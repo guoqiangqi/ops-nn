@@ -25,7 +25,7 @@
 using namespace AscendC;
 
 namespace AdaptiveAvgPool2dOp {
-constexpr static uint32_t THREAD_DIM = 512;
+constexpr static uint32_t THREAD_DIM = 1024;
 constexpr static uint32_t TILING_DATA_NUM = 8;
 constexpr static uint32_t SIMT_PARAMS_NUM = 32;
 constexpr static uint32_t IDX0 = 0;
@@ -135,7 +135,7 @@ __aicore__ inline void AdaptiveAvgPool2dSimt<VALUE_T, OFFSET_T>::Process()
     auto yData = (__gm__ VALUE_T *)y_.GetPhyAddr();
 
     Simt::VF_CALL<AdaptiveAvgPool2dNchw<VALUE_T, OFFSET_T>>(
-        Simt::Dim3(THREAD_DIM),
+        Simt::Dim3(tilingData_->threads),
         xData, yData,
         magicOsizeH, shiftOsizeH,
         magicOsizeW, shiftOsizeW,

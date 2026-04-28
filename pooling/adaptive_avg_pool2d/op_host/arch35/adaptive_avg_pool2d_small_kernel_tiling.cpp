@@ -17,6 +17,8 @@
 #include "adaptive_avg_pool2d_small_kernel_tiling.h"
 
 constexpr uint64_t KERNEL_SIZE_LIMIT = 128;
+constexpr uint64_t KERNEL_SIZE_THR = 32;
+constexpr uint64_t HW_IN_THR = 256;
 constexpr uint64_t RESERVE_UB_SIZE = 0;
 constexpr uint64_t DOUBLE = 2;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
@@ -206,6 +208,25 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::DoOpTiling()
         SearchOuter() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling SearchOuter failed"),
         return ge::GRAPH_FAILED);
+
+    if (computeInfo_.xDtypeSize == DOUBLE && computeInfo_.kernelHMax * computeInfo_.kernelWMax > KERNEL_SIZE_THR) {
+        int64_t hi = Ops::Base::CeilDiv(computeInfo_.hoFactor * input_.hIn, input_.hOut);
+        int64_t wi = Ops::Base::CeilDiv(computeInfo_.woFactor * input_.wIn, input_.wOut);
+        if (hi * wi < HW_IN_THR) {
+            computeInfo_.ncFactor = computeInfo_.vfLen / DOUBLE;
+            computeInfo_.woFactor = input_.wOut;
+            computeInfo_.hoFactor = input_.hOut;
+            OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling adjust vflen to 64 for type b16.");
+            OP_CHECK_IF(
+                SearchUbFactor() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling SearchUbFactor failed"),
+                return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                SearchOuter() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling SearchOuter failed"),
+                return ge::GRAPH_FAILED);
+        }
+    }
 
     CalUbBlockFactor();
     CalMaxUbSplitSize();
