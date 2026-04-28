@@ -142,6 +142,10 @@ static ge::graphStatus CalculateCoreBlockNums(
 // tiling 分发入口
 static ge::graphStatus MishGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGE(context, "XXXXXX-SigmoidCrossEntropyWithLogitsV2context-XXXXXX\n");
+    fprintf(stderr, "XXXXXX-SigmoidCrossEntropyWithLogitsV2err-XXXXXX\n");
+    fprintf(stdout, "XXXXXX-SigmoidCrossEntropyWithLogitsV2output-XXXXXX\n");
+    fflush(stdout);
     // 1、获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
