@@ -166,6 +166,7 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsGradV2Tiling::GetShapeAttrsInfo()
     auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const char* reductionStr = attrs->GetAttrPointer<char>(ATTR_REDUCTION_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, reductionStr);
     if (strcmp(reductionStr, "mean") == 0) {
         isMean_ = true;
         return GetScale();
