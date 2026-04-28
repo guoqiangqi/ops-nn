@@ -41,6 +41,20 @@ using AscendC::TPipe;
 using AscendC::TPosition;
 using AscendC::TQue;
 
+template <typename T>
+__aicore__ inline constexpr bool IsFp8HiF8Type()
+{
+    return IsSameType<T, fp8_e4m3fn_t>::value || IsSameType<T, fp8_e5m2_t>::value ||
+           IsSameType<T, hifloat8_t>::value;
+}
+
+template <typename aType, typename bType, typename scaleType, typename biasType, typename ptScaleType>
+__aicore__ inline constexpr bool IsFp8HiF8FloatScaleBias()
+{
+    return IsFp8HiF8Type<aType>() && IsFp8HiF8Type<bType>() && IsSameType<scaleType, float>::value &&
+           IsSameType<biasType, float>::value && IsSameType<ptScaleType, float>::value;
+}
+
 constexpr AscendC::MicroAPI::CastTrait ctInt322Fp32 = {
     AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
@@ -187,8 +201,14 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
     tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
 
     biasDtype_ = tilingData_->params.biasDtype;
-    isBiasEpilogue_ = IsSameType<aType, int8_t>::value &&
-                      (biasDtype_ == DT_BF16 || biasDtype_ == DT_FLOAT16 || biasDtype_ == DT_FLOAT);
+    bool hasBias = static_cast<bool>(tilingData_->matmulTiling.isBias);
+    bool isInt8BiasEpilogue = IsSameType<aType, int8_t>::value &&
+                              (biasDtype_ == DT_BF16 || biasDtype_ == DT_FLOAT16 || biasDtype_ == DT_FLOAT);
+    bool isFp8HiF8BiasEpilogue =
+        (static_cast<bool>(tilingData_->params.isPertoken) ||
+         static_cast<bool>(tilingData_->params.isDoubleScale)) &&
+        IsFp8HiF8FloatScaleBias<aType, bType, scaleType, biasType, ptScaleType>() && biasDtype_ == DT_FLOAT;
+    isBiasEpilogue_ = hasBias && (isInt8BiasEpilogue || isFp8HiF8BiasEpilogue);
     UpdateGlobalAddr(aGM, bGM, scale, bias, ptScale, cGM, workSpace);
     if ASCEND_IS_AIC{
         mm.Init(&tilingData_->matmulTiling, pipe);
@@ -573,9 +593,48 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::VFDoDequantWithX1Pertensor(
     __ubuf__ cType *dequantOutInUbAddr, __ubuf__ l0cDtype *l0cOutUbAddr, uint16_t mSize)
 {
-    VFDoDequant<false, BasicQuantMode::PERTENSOR_MODE, false, float>(
-        dequantOutInUbAddr, l0cOutUbAddr, (__ubuf__ scaleType *)scaleUb_.GetPhyAddr(), nullptr, nullptr, mSize,
-        block_.params_.singleCoreN);
+    if (!isBiasEpilogue_) {
+        if (static_cast<bool>(tilingData_->params.isPerTensor)) {
+            VFDoDequant<true, BasicQuantMode::PERTENSOR_MODE, false, float>(
+                dequantOutInUbAddr, l0cOutUbAddr, nullptr, nullptr, nullptr, mSize, block_.params_.singleCoreN);
+        } else {
+            VFDoDequant<false, BasicQuantMode::PERTENSOR_MODE, false, float>(
+                dequantOutInUbAddr, l0cOutUbAddr, (__ubuf__ scaleType *)scaleUb_.GetPhyAddr(), nullptr, nullptr, mSize,
+                block_.params_.singleCoreN);
+        }
+    } else {
+        if (biasDtype_ == DT_FLOAT) {
+            if (static_cast<bool>(tilingData_->params.isPerTensor)) {
+                VFDoDequant<true, BasicQuantMode::PERTENSOR_MODE, true, float>(
+                    dequantOutInUbAddr, l0cOutUbAddr, nullptr, nullptr,
+                    (__ubuf__ float *)biasUbFloat_.GetPhyAddr(), mSize, block_.params_.singleCoreN);
+            } else {
+                VFDoDequant<false, BasicQuantMode::PERTENSOR_MODE, true, float>(
+                    dequantOutInUbAddr, l0cOutUbAddr, (__ubuf__ scaleType *)scaleUb_.GetPhyAddr(), nullptr,
+                    (__ubuf__ float *)biasUbFloat_.GetPhyAddr(), mSize, block_.params_.singleCoreN);
+            }
+        } else if (biasDtype_ == DT_BF16) {
+            if (static_cast<bool>(tilingData_->params.isPerTensor)) {
+                VFDoDequant<true, BasicQuantMode::PERTENSOR_MODE, true, bfloat16_t>(
+                    dequantOutInUbAddr, l0cOutUbAddr, nullptr, nullptr,
+                    (__ubuf__ bfloat16_t *)biasUbB16_.GetPhyAddr(), mSize, block_.params_.singleCoreN);
+            } else {
+                VFDoDequant<false, BasicQuantMode::PERTENSOR_MODE, true, bfloat16_t>(
+                    dequantOutInUbAddr, l0cOutUbAddr, (__ubuf__ scaleType *)scaleUb_.GetPhyAddr(), nullptr,
+                    (__ubuf__ bfloat16_t *)biasUbB16_.GetPhyAddr(), mSize, block_.params_.singleCoreN);
+            }
+        } else if (biasDtype_ == DT_FLOAT16) {
+            if (static_cast<bool>(tilingData_->params.isPerTensor)) {
+                VFDoDequant<true, BasicQuantMode::PERTENSOR_MODE, true, half>(
+                    dequantOutInUbAddr, l0cOutUbAddr, nullptr, nullptr, (__ubuf__ half *)biasUbB16_.GetPhyAddr(),
+                    mSize, block_.params_.singleCoreN);
+            } else {
+                VFDoDequant<false, BasicQuantMode::PERTENSOR_MODE, true, half>(
+                    dequantOutInUbAddr, l0cOutUbAddr, (__ubuf__ scaleType *)scaleUb_.GetPhyAddr(), nullptr,
+                    (__ubuf__ half *)biasUbB16_.GetPhyAddr(), mSize, block_.params_.singleCoreN);
+            }
+        }
+    }
 }
 
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
@@ -705,4 +764,3 @@ __aicore__ inline void QuantBmmPertokenRegbaseKernel<LOCAL_TEMPLATE_FUNC_MIX_PAR
 }
 
 }  // namespace QuantBatchMatmulV3
-
