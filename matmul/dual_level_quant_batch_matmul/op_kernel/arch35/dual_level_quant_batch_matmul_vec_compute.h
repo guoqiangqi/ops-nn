@@ -338,9 +338,9 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyUbToGm(
     WaitFlag<HardEvent::V_MTE3>(EVENT_V_MTE3_ID);
 
     uint64_t realML0Size =
-        mL1Offset + l0Params.mL0Size > l0Params.mL1Size ? l0Params.mL1Size - l0Params.mL0Size : l0Params.mL0Size;
+        mL1Offset + l0Params.mL0Size > l0Params.mL1Size ? l0Params.mL1Size - mL1Offset : l0Params.mL0Size;
     uint64_t realNL0Size =
-        nL1Offset + l0Params.nL0Size > l0Params.nL1Size ? l0Params.nL1Size - l0Params.nL0Size : l0Params.nL0Size;
+        nL1Offset + l0Params.nL0Size > l0Params.nL1Size ? l0Params.nL1Size - nL1Offset : l0Params.nL0Size;
     uint64_t mUbSize = Ops::Base::CeilDiv<uint64_t>(realML0Size, 2);
     uint64_t mOutSize = GetSubBlockIdx() == 0 ? mUbSize : realML0Size - mUbSize;
 
