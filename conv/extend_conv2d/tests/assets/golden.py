@@ -65,13 +65,13 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         numpy array with target dtype
     """
     dtype_map = {
-        "float16": (np.float16, True),
-        "float32": (np.float32, False),
-        "bfloat16": ("ml_dtypes.bfloat16", True),
-        "hifloat8": ("en_dtypes.hifloat8", False),
-        "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False),
-        "int8": (np.int8, False),
-        "int32": (np.int32, False),
+        "float16": (np.float16, True, False),
+        "float32": (np.float32, False, False),
+        "bfloat16": ("ml_dtypes.bfloat16", True, False),
+        "hifloat8": ("en_dtypes.hifloat8", False, True),
+        "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False, True),
+        "int8": (np.int8, False, False),
+        "int32": (np.int32, False, False),
     }
     dtype_torch_npu_map = {
         256: "float32",
@@ -95,7 +95,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     if dtype_info is None:
         return out.astype(np.float32)
 
-    dtype_ref, need_overflow = dtype_info
+    dtype_ref, need_overflow, is_npu_dtype = dtype_info
     if need_overflow:
         out = due_fp16_overflow(out)
 
@@ -112,6 +112,9 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
 
     if output_dtype == FP32_STR and enable_hf32:
         out = simulate_hf32_precision(out)
+
+    if is_npu_dtype:
+        out = out.view(np.uint8)
 
     return out
 
