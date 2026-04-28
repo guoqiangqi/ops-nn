@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -69,12 +69,11 @@ void DoLpLossTilingCase(DataType inputDtype, const std::string& reduction)
     ASSERT_NE(opImpl->tiling_parse, nullptr);
     ASSERT_NE(opImpl->tiling, nullptr);
 
-    auto kernelHolder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(kCompileInfoString), reinterpret_cast<void*>(&platformInfo)})
-            .Outputs({&compileInfo})
-            .Build();
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs({const_cast<char*>(kCompileInfoString), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
 
     ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
@@ -100,8 +99,9 @@ void DoLpLossTilingCase(DataType inputDtype, const std::string& reduction)
                       .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"p", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                  {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
+                      .NodeAttrs(
+                          {{"p", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
