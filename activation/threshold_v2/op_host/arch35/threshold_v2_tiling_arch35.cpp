@@ -16,6 +16,7 @@
 #include "threshold_v2_tiling_arch35.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "activation/threshold_v2/op_kernel/arch35/threshold_dag.h"
 #include "activation/threshold_v2/op_kernel/arch35/threshold_cast_dag.h"
 #include "activation/threshold_v2/op_kernel/arch35/threshold_tiling_struct.h"
@@ -28,6 +29,7 @@ using namespace AscendC;
 using namespace ge;
 using namespace ThresholdV2Ns;
 using namespace ThresholdOp;
+using namespace platform_ascendc;
 using namespace Ops::Base;
 
 namespace optiling {
@@ -175,8 +177,15 @@ ge::graphStatus TilingForThreshold(gert::TilingContext* tilingContext)
     return baseOpTiling.RunTiling();
 }
 
-ge::graphStatus TilingPrepareForThreshold([[maybe_unused]] gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForThreshold(gert::TilingParseContext* context)
 {
+    auto compileInfoPtr = context->GetCompiledInfo<ThresholdCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     return ge::GRAPH_SUCCESS;
 }
 
