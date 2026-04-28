@@ -31,16 +31,13 @@ public:
     __aicore__ inline KernelSmoothL1LossGradV2()
     {}
 
-    __aicore__ inline void Init(
-        GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient, uint64_t smallCoreDataNum,
-        uint64_t bigCoreDataNum, uint64_t finalBigTileNum, uint64_t finalSmallTileNum, uint64_t tileDataNum,
-        uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t totalDataNum,
-        uint64_t doutDataNum, float sigma, int reduction)
+    __aicore__ inline void Init(GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
+        SmoothL1LossGradV2TilingData* tilingData)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
-        uint64_t coreId = GetBlockIdx();
-        uint64_t globalBufferIndex = bigCoreDataNum * coreId;
+        uint64_t blockIdx = GetBlockIdx();
+        uint64_t globalBufferIndex = tilingData->bigCoreDataNum * blockIdx;
         constexpr uint64_t kAlignBytes = 32;
         const uint64_t alignPredict = kAlignBytes / sizeof(TYPE_PREDICT);
         const uint64_t alignLabel = kAlignBytes / sizeof(TYPE_LABEL);
@@ -64,7 +61,7 @@ public:
         if (maxTileDataNum == 0) {
             maxTileDataNum = 1;
         }
-        this->tileDataNum = tileDataNum;
+        this->tileDataNum = tilingData->tileDataNum;
         if (this->tileDataNum == 0 || this->tileDataNum > maxTileDataNum) {
             this->tileDataNum = maxTileDataNum;
         }
@@ -76,16 +73,17 @@ public:
             this->alignedTileDataNum = ALIGN_ELEM;
         }
 
-        this->sigma = sigma;
-        this->reduction = reduction;
-        this->totalDataNum = totalDataNum;
-        this->doutDataNum = doutDataNum;
+        this->sigma = tilingData->sigma;
+        this->reduction = tilingData->reduction;
+        this->totalDataNum = tilingData->totalDataNum;
+        this->doutDataNum = tilingData->doutDataNum;
 
-        if (coreId < tailBlockNum) {
-            this->coreDataNum = bigCoreDataNum;
+        if (blockIdx < tilingData->tailBlockNum) {
+            this->coreDataNum = tilingData->bigCoreDataNum;
         } else {
-            this->coreDataNum = smallCoreDataNum;
-            globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
+            this->coreDataNum = tilingData->smallCoreDataNum;
+            globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
+                (blockIdx - tilingData->tailBlockNum);
         }
 
         if (this->alignedTileDataNum == 0) {
@@ -98,7 +96,7 @@ public:
 
         predictGm.SetGlobalBuffer((__gm__ TYPE_PREDICT*)predict + globalBufferIndex, this->coreDataNum);
         labelGm.SetGlobalBuffer((__gm__ TYPE_LABEL*)label + globalBufferIndex, this->coreDataNum);
-        if (doutDataNum == 1) {
+        if (tilingData->doutDataNum == 1) {
             doutGm.SetGlobalBuffer((__gm__ TYPE_DOUT*)dout, 1);
         } else {
             doutGm.SetGlobalBuffer((__gm__ TYPE_DOUT*)dout + globalBufferIndex, this->coreDataNum);
@@ -328,17 +326,17 @@ private:
     GlobalTensor<TYPE_DOUT> doutGm;
     GlobalTensor<TYPE_GRAD> gradientGm;
 
-    uint64_t coreDataNum;
-    uint64_t tileNum;
-    uint64_t tileDataNum;        // 原始传入的 tile 大小（可能未对齐）
-    uint64_t alignedTileDataNum; // 对齐后的 tile 大小（256字节对齐）
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
-    uint64_t totalDataNum;
-    uint64_t doutDataNum;
-    float sigma;
-    int reduction;
-    uint64_t alignUnit;
+    uint64_t coreDataNum = 0;
+    uint64_t tileNum = 0;
+    uint64_t tileDataNum = 0;        // 原始传入的 tile 大小（可能未对齐）
+    uint64_t alignedTileDataNum = 0; // 对齐后的 tile 大小（256字节对齐）
+    uint64_t tailDataNum = 0;
+    uint64_t processDataNum = 0;
+    uint64_t totalDataNum = 0;
+    uint64_t doutDataNum = 0;
+    float sigma = 0.0f;
+    int reduction = 0;
+    uint64_t alignUnit = 0;
 };
 
 } // namespace MySmoothL1LossGradV2
