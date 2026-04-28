@@ -30,6 +30,7 @@ struct LpLossTilingData {
     uint64_t bigTailDataNum;
     uint64_t tailBlockNum;
     uint64_t reduction;
+    float meanFactor;
     uint64_t bufferNum;
 };
 

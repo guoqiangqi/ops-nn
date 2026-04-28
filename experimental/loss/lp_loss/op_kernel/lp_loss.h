@@ -8,10 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file lp_loss.h
- * \brief
- */
 #ifndef LP_LOSS_H
 #define LP_LOSS_H
 
@@ -22,28 +18,122 @@
 namespace MyLpLoss {
 using namespace AscendC;
 
-template <typename TYPE_X, typename TYPE_Y, uint64_t BUFFER_NUM>
+template <typename TYPE_X, typename TYPE_Y, uint64_t BUFFER_NUM, uint32_t IS_REDUCE>
 class KernelLpLoss {
 public:
-    __aicore__ inline KernelLpLoss() {}
-    
-    // Init 改为接收 tilingData 与 pipe 指针，对标 real_div 样例
-    __aicore__ inline void Init(GM_ADDR predict, GM_ADDR label, GM_ADDR y,
-                                const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn) {
+    __aicore__ inline KernelLpLoss()
+    {}
 
+    __aicore__ inline void InitNone(
+        GM_ADDR predict, GM_ADDR label, GM_ADDR y, const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn)
+    {
+        if constexpr (IS_REDUCE == 0) {
+            InitCommon(predict, label, tilingData, pipeIn);
+            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + this->globalBufferIndex, this->coreDataNum);
+
+            pipe->InitBuffer(inQueuePredict, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
+            pipe->InitBuffer(inQueueLabel, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
+            pipe->InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Y));
+
+            if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
+                pipe->InitBuffer(calcBufA, this->tileDataNum * sizeof(float) * 2);
+            }
+        } else {
+            (void)predict;
+            (void)label;
+            (void)y;
+            (void)tilingData;
+            (void)pipeIn;
+        }
+    }
+
+    __aicore__ inline void InitReduce(
+        GM_ADDR predict, GM_ADDR label, GM_ADDR y, GM_ADDR usrWorkspace, const LpLossTilingData* tilingData,
+        AscendC::TPipe* pipeIn)
+    {
+        if constexpr (IS_REDUCE != 0) {
+            InitCommon(predict, label, tilingData, pipeIn);
+            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y, 1);
+
+            const uint64_t syncAllBytes = this->coreNum * BLOCK_SIZE;
+            __gm__ uint8_t* usrWorkspaceBytes = (__gm__ uint8_t*)usrWorkspace;
+            __gm__ float* reduceWorkspace = (__gm__ float*)(usrWorkspaceBytes + syncAllBytes);
+            usrWorkspaceBase.SetGlobalBuffer(reduceWorkspace, this->coreNum);
+
+            this->totalReduceCount = static_cast<uint32_t>(this->coreNum);
+            this->totalReduceAlignedCount =
+                static_cast<uint32_t>(AlignUpElems(this->totalReduceCount, BLOCK_SIZE / sizeof(float)));
+            pipe->InitBuffer(reduceAccumBuf, sizeof(float) * (BLOCK_SIZE / sizeof(float)));
+            pipe->InitBuffer(crossCoreReduceBuf, sizeof(float) * this->totalReduceAlignedCount);
+            pipe->InitBuffer(reductionOutBuf, BLOCK_SIZE);
+
+            uint64_t alignElemsX = BLOCK_SIZE / sizeof(TYPE_X);
+            uint64_t queueAlignSizeX = AlignUpElems(this->tileDataNum, alignElemsX) * sizeof(TYPE_X);
+            pipe->InitBuffer(inQueuePredict, BUFFER_NUM, queueAlignSizeX);
+            pipe->InitBuffer(inQueueLabel, BUFFER_NUM, queueAlignSizeX);
+
+            uint64_t alignElemsF = BLOCK_SIZE / sizeof(float);
+            uint64_t fAlignSize = AlignUpElems(this->tileDataNum, alignElemsF) * sizeof(float);
+            pipe->InitBuffer(calcBufA, fAlignSize);
+            if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
+                pipe->InitBuffer(calcBufB, fAlignSize);
+            }
+        } else {
+            (void)predict;
+            (void)label;
+            (void)y;
+            (void)usrWorkspace;
+            (void)tilingData;
+            (void)pipeIn;
+        }
+    }
+
+    __aicore__ inline void SetProcessDataNum(int32_t index, int32_t loopCount)
+    {
+        if (index == loopCount - 1) {
+            this->processDataNum = this->tailDataNum;
+        } else {
+            this->processDataNum = this->tileDataNum;
+        }
+    }
+
+    __aicore__ inline void Process()
+    {
+        if constexpr (IS_REDUCE == 0) {
+            ProcessNone();
+        } else {
+            ProcessReduce();
+        }
+    }
+
+private:
+    static constexpr uint32_t BLOCK_SIZE = 32;
+
+    __aicore__ inline static uint64_t AlignUpElems(uint64_t x, uint64_t align)
+    {
+        return (x + align - 1) / align * align;
+    }
+
+    __aicore__ inline static bool IsBlockAlignedBytes(uint64_t elemNum, uint64_t elemBytes)
+    {
+        return ((elemNum * elemBytes) % BLOCK_SIZE) == 0;
+    }
+
+    __aicore__ inline void InitCommon(
+        GM_ADDR predict, GM_ADDR label, const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn)
+    {
         ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
 
         this->pipe = pipeIn;
-        // MTE2->V 事件用于确保 DataCopy 完成再参与后续计算/调试打印
-        this->mte2EventId = static_cast<int32_t>(this->pipe->FetchEventID(AscendC::HardEvent::MTE2_V));
         this->reduction = tilingData->reduction;
         this->totalNum = tilingData->totalNum;
+        this->coreNum = tilingData->coreNum;
+        this->meanFactor = tilingData->meanFactor;
 
         uint64_t coreId = AscendC::GetBlockIdx();
-        uint64_t globalBufferIndex = tilingData->bigCoreDataNum * coreId;
+        this->globalBufferIndex = tilingData->bigCoreDataNum * coreId;
         this->tileDataNum = tilingData->tileDataNum;
 
-        // 计算当前核处理的数据范围
         if (coreId < tilingData->tailBlockNum) {
             this->coreDataNum = tilingData->bigCoreDataNum;
             this->tileNum = tilingData->finalBigTileNum;
@@ -52,224 +142,235 @@ public:
             this->coreDataNum = tilingData->smallCoreDataNum;
             this->tileNum = tilingData->finalSmallTileNum;
             this->tailDataNum = tilingData->smallTailDataNum;
-            globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
-                (coreId - tilingData->tailBlockNum);
+            this->globalBufferIndex -=
+                (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreId - tilingData->tailBlockNum);
         }
 
-        // 边界保护：确保不越界处理
-        uint64_t currentCoreStart = globalBufferIndex;
-        if (currentCoreStart >= this->totalNum) {
-            this->coreDataNum = 0;
-        } else if (currentCoreStart + this->coreDataNum > this->totalNum) {
-            this->coreDataNum = this->totalNum - currentCoreStart;
-        }
+        if constexpr (IS_REDUCE != 0) {
+            if (this->globalBufferIndex >= this->totalNum) {
+                this->coreDataNum = 0;
+            } else if (this->globalBufferIndex + this->coreDataNum > this->totalNum) {
+                this->coreDataNum = this->totalNum - this->globalBufferIndex;
+            }
 
-        // 重新计算 tileNum 和 tailDataNum
-        if (this->coreDataNum > 0) {
-            this->tileNum = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
-            this->tailDataNum = this->coreDataNum - (this->tileNum - 1) * this->tileDataNum;
-        } else {
-            this->tileNum = 0;
-            this->tailDataNum = 0;
-        }
-
-        // 设置 Global Tensor
-        predictGm.SetGlobalBuffer((__gm__ TYPE_X*)predict + globalBufferIndex, this->coreDataNum);
-        labelGm.SetGlobalBuffer((__gm__ TYPE_X*)label + globalBufferIndex, this->coreDataNum);
-        
-        // Reduction 模式下，所有核共享输出地址用于累加（需配合原子操作或单核模式）
-        // 题目场景假设 Mean/Sum 为单核，或外部已做处理
-        if (this->reduction != 0) {
-            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y, 1); 
-            // 初始化累加 buffer
-            pipe->InitBuffer(reduceAccumBuf, sizeof(float) * 8);
-            AscendC::LocalTensor<float> accum = reduceAccumBuf.Get<float>();
-            AscendC::Duplicate(accum, float(0), 1);
-        } else {
-            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + globalBufferIndex, this->coreDataNum);
-        }
-
-        // 初始化队列和 Buffer
-        pipe->InitBuffer(inQueuePredict, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
-        pipe->InitBuffer(inQueueLabel, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
-        
-        if (this->reduction == 0) {
-            pipe->InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Y));
-        }
-        
-        // 计算 Buffer 大小
-        if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-            pipe->InitBuffer(calcBuf, this->tileDataNum * sizeof(float) * 4);
-        } else {
-            if (this->reduction != 0) {
-                pipe->InitBuffer(calcBuf, this->tileDataNum * sizeof(float) * 3);
+            if (this->coreDataNum > 0) {
+                this->tileNum = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
+                this->tailDataNum = this->coreDataNum - (this->tileNum - 1) * this->tileDataNum;
+            } else {
+                this->tileNum = 0;
+                this->tailDataNum = 0;
             }
         }
+
+        predictGm.SetGlobalBuffer((__gm__ TYPE_X*)predict + this->globalBufferIndex, this->coreDataNum);
+        labelGm.SetGlobalBuffer((__gm__ TYPE_X*)label + this->globalBufferIndex, this->coreDataNum);
     }
 
-    __aicore__ inline void Process() {
-        if (this->coreDataNum == 0) return;
-        
+    __aicore__ inline void ProcessNone()
+    {
         int32_t loopCount = this->tileNum;
-        
         this->processDataNum = this->tileDataNum;
         for (int32_t i = 0; i < loopCount - 1; i++) {
-            CopyIn(i);
-            Compute(i);
-            if (this->reduction == 0) CopyOut(i);
-        }
-        
-        this->processDataNum = this->tailDataNum;
-        if (this->processDataNum > 0) {
-            CopyIn(loopCount - 1);
-            Compute(loopCount - 1);
-            if (this->reduction == 0) CopyOut(loopCount - 1);
+            CopyInNone(i);
+            ComputeNone();
+            CopyOut(i);
         }
 
-        if (this->reduction != 0) {
-            GlobalReduction();
-        }
+        this->processDataNum = this->tailDataNum;
+        CopyInNone(loopCount - 1);
+        ComputeNone();
+        CopyOut(loopCount - 1);
     }
 
-private:
-    __aicore__ inline void CopyIn(int32_t progress) {
+    __aicore__ inline void ProcessReduce()
+    {
+        AscendC::LocalTensor<float> coreAccum = reduceAccumBuf.template Get<float>();
+        coreAccum.SetValue(0, 0.0f);
+        AscendC::PipeBarrier<PIPE_ALL>();
+
+        int32_t loopCount = this->tileNum;
+        if (this->coreDataNum > 0 && loopCount > 0) {
+            SetProcessDataNum(0, loopCount);
+            CopyInReduce(0);
+
+            for (int32_t i = 1; i < loopCount; ++i) {
+                SetProcessDataNum(i, loopCount);
+                CopyInReduce(i);
+
+                SetProcessDataNum(i - 1, loopCount);
+                ComputeReduce(i - 1);
+            }
+
+            SetProcessDataNum(loopCount - 1, loopCount);
+            ComputeReduce(loopCount - 1);
+        }
+
+        GlobalReduction();
+    }
+
+    __aicore__ inline void AccumulateTileSum(AscendC::LocalTensor<float>& floatRes, uint64_t processLen)
+    {
+        AscendC::ReduceSum<float>(floatRes, floatRes, floatRes, processLen);
+        AscendC::PipeBarrier<PIPE_ALL>();
+
+        AscendC::LocalTensor<float> coreAccum = reduceAccumBuf.template Get<float>();
+        AscendC::Add(coreAccum, coreAccum, floatRes, 1);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+
+    __aicore__ inline void CopyInReduce(int32_t progress)
+    {
         AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template AllocTensor<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template AllocTensor<TYPE_X>();
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_X)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<TYPE_X> padParams{true, 0, 0, 0};
         AscendC::DataCopyPad(predictLocal, predictGm[progress * this->tileDataNum], copyParams, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(this->mte2EventId);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(this->mte2EventId);
         AscendC::DataCopyPad(labelLocal, labelGm[progress * this->tileDataNum], copyParams, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(this->mte2EventId);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(this->mte2EventId);
         inQueuePredict.EnQue(predictLocal);
         inQueueLabel.EnQue(labelLocal);
     }
 
-    __aicore__ inline void Compute(int32_t progress) {
+    __aicore__ inline void CopyInNone(int32_t progress)
+    {
+        AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template AllocTensor<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template AllocTensor<TYPE_X>();
+
+        AscendC::DataCopy(predictLocal, predictGm[progress * this->tileDataNum], this->processDataNum);
+        AscendC::DataCopy(labelLocal, labelGm[progress * this->tileDataNum], this->processDataNum);
+
+        inQueuePredict.EnQue(predictLocal);
+        inQueueLabel.EnQue(labelLocal);
+    }
+
+    __aicore__ inline void ComputeNone()
+    {
         AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template DeQue<TYPE_X>();
-        
-        AscendC::LocalTensor<TYPE_Y> yLocal;
-        if (this->reduction == 0) {
-            yLocal = outQueueY.template AllocTensor<TYPE_Y>();
-        }
-
-        AscendC::LocalTensor<float> tmpBuffer;
-        AscendC::LocalTensor<float> floatRes;
-        AscendC::LocalTensor<float> sumBuf;
-        AscendC::LocalTensor<float> reduceWork;
+        AscendC::LocalTensor<TYPE_Y> yLocal = outQueueY.template AllocTensor<TYPE_Y>();
 
         if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-            tmpBuffer = calcBuf.template Get<float>();
+            AscendC::LocalTensor<float> tmpBuffer = calcBufA.template Get<float>();
             AscendC::LocalTensor<float> val1 = tmpBuffer;
             AscendC::LocalTensor<float> val2 = tmpBuffer[this->tileDataNum];
-            floatRes = tmpBuffer[this->tileDataNum * 2];
-            if (this->reduction != 0) {
-                sumBuf = tmpBuffer[this->tileDataNum * 3];
-                reduceWork = val1;
-            }
-            
-            // [关键修正] 初始化计算 Buffer 为 0，防止 padding 数据影响 ReduceSum
-            AscendC::Duplicate(floatRes, float(0), this->tileDataNum);
 
             AscendC::Cast(val1, predictLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
             AscendC::Cast(val2, labelLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            AscendC::Sub(floatRes, val1, val2, this->processDataNum);
+
+            AscendC::Sub(val1, val1, val2, this->processDataNum);
+            AscendC::Abs(val1, val1, this->processDataNum);
+
+            if constexpr (AscendC::IsSameType<TYPE_Y, bfloat16_t>::value) {
+                AscendC::Cast(yLocal, val1, AscendC::RoundMode::CAST_RINT, this->processDataNum);
+            } else {
+                AscendC::Cast(yLocal, val1, AscendC::RoundMode::CAST_ROUND, this->processDataNum);
+            }
+        } else {
+            AscendC::Sub(yLocal, predictLocal, labelLocal, this->processDataNum);
+            AscendC::Abs(yLocal, yLocal, this->processDataNum);
+        }
+
+        outQueueY.template EnQue<TYPE_Y>(yLocal);
+        inQueuePredict.FreeTensor(predictLocal);
+        inQueueLabel.FreeTensor(labelLocal);
+    }
+
+    __aicore__ inline void ComputeReduce(int32_t progress)
+    {
+        AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template DeQue<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template DeQue<TYPE_X>();
+
+        AscendC::LocalTensor<float> floatRes;
+
+        (void)progress;
+
+        if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
+            AscendC::LocalTensor<float> val1 = calcBufA.template Get<float>();
+            AscendC::LocalTensor<float> val2 = calcBufB.template Get<float>();
+
+            AscendC::Cast(val1, predictLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::Cast(val2, labelLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+            AscendC::Sub(val1, val1, val2, this->processDataNum);
+            AscendC::Abs(val1, val1, this->processDataNum);
+            floatRes = val1;
+        } else {
+            floatRes = calcBufA.template Get<float>();
+            AscendC::Sub(floatRes, predictLocal, labelLocal, this->processDataNum);
             AscendC::Abs(floatRes, floatRes, this->processDataNum);
-        } else {
-            if (this->reduction == 0) {
-                AscendC::Sub(yLocal, predictLocal, labelLocal, this->processDataNum);
-                AscendC::Abs(yLocal, yLocal, this->processDataNum);
-            } else {
-                tmpBuffer = calcBuf.template Get<float>();
-                floatRes = tmpBuffer;
-                sumBuf = tmpBuffer[this->tileDataNum];
-                reduceWork = tmpBuffer[this->tileDataNum * 2];
-
-                // [关键修正] 初始化计算 Buffer 为 0
-                AscendC::Duplicate(floatRes, float(0), this->tileDataNum);
-
-                AscendC::Sub(floatRes, predictLocal, labelLocal, this->processDataNum);
-                AscendC::Abs(floatRes, floatRes, this->processDataNum);
-            }
         }
 
-        if (this->reduction != 0) {
-            AscendC::LocalTensor<float> accum = reduceAccumBuf.template Get<float>();
-            // ReduceSum 通常要求长度按 8 对齐，使用对齐后的 reduceCount，并利用前面的 Duplicate(0) 补零
-            uint32_t reduceCount = static_cast<uint32_t>(this->processDataNum);
-            reduceCount = ((reduceCount + 7U) / 8U) * 8U;
-            if (reduceCount > this->tileDataNum) {
-                reduceCount = static_cast<uint32_t>(this->tileDataNum);
-            }
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::ReduceSum(sumBuf, floatRes, reduceWork, reduceCount);
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Add(accum, accum, sumBuf, 1);
-        } else {
-            if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-                 if constexpr (AscendC::IsSameType<TYPE_X, half>::value) {
-                     AscendC::Cast(yLocal, floatRes, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-                 } else { 
-                     AscendC::Cast(yLocal, floatRes, AscendC::RoundMode::CAST_ROUND, this->processDataNum);
-                 }
-            } else {
-                // float 且 reduction==0 直接使用 yLocal 结果
-                if (this->reduction != 0) {
-                    AscendC::DataCopy(yLocal, floatRes, this->processDataNum);
-                }
-            }
-            outQueueY.template EnQue<TYPE_Y>(yLocal);
-        }
+        AccumulateTileSum(floatRes, this->processDataNum);
 
         inQueuePredict.FreeTensor(predictLocal);
         inQueueLabel.FreeTensor(labelLocal);
     }
 
-    __aicore__ inline void CopyOut(int32_t progress) {
+    __aicore__ inline void CopyOut(int32_t progress)
+    {
         AscendC::LocalTensor<TYPE_Y> yLocal = outQueueY.template DeQue<TYPE_Y>();
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->processDataNum * sizeof(TYPE_Y)), 0, 0, 0};
-        AscendC::DataCopyPad(yGm[progress * this->tileDataNum], yLocal, copyParams);
+
+        AscendC::DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
+
         outQueueY.FreeTensor(yLocal);
     }
 
-    __aicore__ inline void GlobalReduction() {
-        AscendC::LocalTensor<float> accum = reduceAccumBuf.template Get<float>();
-        
-        if (this->reduction == 1) { // 1: mean
-            const int64_t totalNumSigned = static_cast<int64_t>(this->totalNum);
-            float scale = totalNumSigned > 0 ? (1.0f / static_cast<float>(totalNumSigned)) : 0.0f;
-            AscendC::Muls(accum, accum, scale, 1);
-        }
+    __aicore__ inline void GlobalReduction()
+    {
+        AscendC::LocalTensor<float> coreAccum = reduceAccumBuf.template Get<float>();
+        AscendC::DataCopyExtParams wsWriteParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyPad(usrWorkspaceBase[AscendC::GetBlockIdx()], coreAccum, wsWriteParams);
+        AscendC::PipeBarrier<PIPE_ALL>();
 
-        AscendC::LocalTensor<TYPE_Y> outVal;
-        if constexpr (AscendC::IsSameType<TYPE_Y, float>::value) {
-            outVal = accum;
-        } else {
-            outVal = calcBuf.template Get<TYPE_Y>(); 
-            if constexpr (AscendC::IsSameType<TYPE_X, half>::value) {
-                AscendC::Cast(outVal, accum, AscendC::RoundMode::CAST_NONE, 1);
+        AscendC::SyncAll();
+
+        if (AscendC::GetBlockIdx() == 0) {
+            AscendC::LocalTensor<float> allCoreSums = crossCoreReduceBuf.template Get<float>();
+            AscendC::DataCopyExtParams wsReadParams{
+                1, static_cast<uint32_t>(this->totalReduceCount * sizeof(float)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<float> wsReadPadParams{true, 0, 0, 0};
+            AscendC::DataCopyPad(allCoreSums, usrWorkspaceBase, wsReadParams, wsReadPadParams);
+            AscendC::PipeBarrier<PIPE_ALL>();
+
+            AscendC::ReduceSum<float>(allCoreSums, allCoreSums, allCoreSums, this->totalReduceCount);
+            AscendC::PipeBarrier<PIPE_ALL>();
+
+            if (this->reduction == 1) { // reduction mode: Mean
+                AscendC::Muls(allCoreSums, allCoreSums, this->meanFactor, 1);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+
+            if constexpr (AscendC::IsSameType<TYPE_Y, float>::value) {
+                AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(TYPE_Y)), 0, 0, 0};
+                AscendC::DataCopyPad(yGm[0], allCoreSums, copyParams);
             } else {
-                AscendC::Cast(outVal, accum, AscendC::RoundMode::CAST_ROUND, 1);
+                AscendC::LocalTensor<TYPE_Y> outVal = reductionOutBuf.template Get<TYPE_Y>();
+                if constexpr (AscendC::IsSameType<TYPE_Y, bfloat16_t>::value) {
+                    AscendC::Cast(outVal, allCoreSums, AscendC::RoundMode::CAST_RINT, 1);
+                } else {
+                    AscendC::Cast(outVal, allCoreSums, AscendC::RoundMode::CAST_ROUND, 1);
+                }
+                AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(TYPE_Y)), 0, 0, 0};
+                AscendC::DataCopyPad(yGm[0], outVal, copyParams);
             }
         }
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(TYPE_Y)), 0, 0, 0};
-        AscendC::DataCopyPad(yGm[0], outVal, copyParams);
     }
 
 private:
     AscendC::TPipe* pipe;
     AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueuePredict, inQueueLabel;
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueY;
-    AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBuf;
-    AscendC::TBuf<AscendC::QuePosition::VECCALC> reduceAccumBuf; 
-    int32_t mte2EventId;
+
+    // --- 两个分支共用的 TBuf 隔离机制 ---
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBufA;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> calcBufB;
+
+    // --- Reduce分支专用的Buffer ---
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> reduceAccumBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> crossCoreReduceBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> reductionOutBuf;
 
     AscendC::GlobalTensor<TYPE_X> predictGm, labelGm;
     AscendC::GlobalTensor<TYPE_Y> yGm;
+    AscendC::GlobalTensor<float> usrWorkspaceBase;
 
     uint64_t coreDataNum;
     uint64_t tileNum;
@@ -277,9 +378,13 @@ private:
     uint64_t tailDataNum;
     uint64_t processDataNum;
     uint64_t totalNum;
-    
-    // [修改] 成员变量类型改为 uint64_t，与 TilingData 保持一致
-    uint64_t reduction; 
+    uint64_t coreNum;
+    uint64_t globalBufferIndex;
+    uint32_t totalReduceCount;
+    uint32_t totalReduceAlignedCount;
+
+    float meanFactor;
+    uint64_t reduction;
 };
 } // namespace MyLpLoss
 #endif // LP_LOSS_H

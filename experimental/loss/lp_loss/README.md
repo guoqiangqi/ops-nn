@@ -1,74 +1,88 @@
 # LpLoss
 
-## 贡献说明
-| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
-|---|---|---|---|---|
-| [雷洋] | [浙工大] | LpLoss | 2025/01/21 | 新增LpLoss算子 |
+## 产品支持情况
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Atlas A2 训练系列产品</term>     |     √    |
 
-## 支持的产品型号
+## 功能说明
+- 算子功能：计算预测值与标签值之间的 Lp 范数损失。
+- 计算公式：
+$$
+y_i = |predict_i - label_i|^p
+$$
+其中：
+- 当 `reduction="none"` 时，输出为逐元素损失，`y` 的 shape 与输入一致。
+- 当 `reduction="mean"` 时，输出为全部元素损失的平均值。
+- 当 `reduction="sum"` 时，输出为全部元素损失的求和值。
+- 当前仅支持 `p=1`。
 
-- Atlas A2训练系列产品 (Ascend 910B)
+## 参数说明
+<table style="undefined;table-layout: fixed; width: 980px"><colgroup>
+  <col style="width: 100px">
+  <col style="width: 150px">
+  <col style="width: 280px">
+  <col style="width: 330px">
+  <col style="width: 120px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>predict</td>
+      <td>输入</td>
+      <td>预测值输入。</td>
+      <td>fp16、fp32、bf16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>label</td>
+      <td>输入</td>
+      <td>标签值输入。</td>
+      <td>fp16、fp32、bf16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>p</td>
+      <td>属性</td>
+      <td>Lp 范数的阶数，当前仅支持 `1`。</td>
+      <td>int64</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>reduction</td>
+      <td>属性</td>
+      <td>规约模式，可选 `"none"`、`"mean"` 或 `"sum"`。默认为 `"mean"`。</td>
+      <td>string</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>损失计算结果输出。当 `reduction="none"` 时 shape 与输入一致，否则输出标量。</td>
+      <td>fp16、fp32、bf16</td>
+      <td>ND</td>
+    </tr>
+  </tbody></table>
 
-## 算子描述
-- 功能描述
-
-  `LpLoss`算子用于计算预测值与标签值之间的 Lp 范数损失。当前仅支持 p=1 (L1 Loss)。
-
-  公式：$y = |predict - label|^p$ (其中 p=1)
-
-- 原型信息
-
-  <table>
-    <tr><th align="center">算子类型(OpType)</th><th colspan="4" align="center">LpLoss</th></tr> 
-    <tr><td align="center"> </td><td align="center">name</td><td align="center">Type</td><td align="center">data type</td><td align="center">format</td></tr>  
-    <tr><td rowspan="2" align="center">算子输入</td>
-    <td align="center">predict</td><td align="center">tensor</td><td align="center">float32,float16,bfloat16</td><td align="center">ND</td></tr>  
-    <tr><td align="center">label</td><td align="center">tensor</td><td align="center">float32,float16,bfloat16</td><td align="center">ND</td></tr>  
-    <tr><td rowspan="1" align="center">算子输出</td>
-    <td align="center">y</td><td align="center">tensor</td><td align="center">float32,float16,bfloat16</td><td align="center">ND</td></tr>  
-    <tr><td rowspan="2" align="center">算子属性</td>
-    <td align="center">p</td><td align="center">int</td><td align="center">1</td><td align="center">-</td></tr> 
-    <tr><td align="center">reduction</td><td align="center">string</td><td align="center">mean, sum, none</td><td align="center">-</td></tr> 
-    <tr><td rowspan="1" align="center">核函数名</td><td colspan="4" align="center">lp_loss</td></tr>  
-  </table>
-
-## 约束与限制
-
-- predict, label, y 的数据类型支持 float32, float16, bfloat16，数据格式仅支持 ND。
-- predict 与 label 的 shape 必须一致。
-- 属性 p 目前仅支持 1。
-
-## 算子使用
-使用该算子前，请参考[社区版CANN开发套件包安装文档](https://www.hiascend.com/document)完成开发运行环境的部署。
-
-### 编译部署
-  - 进入到仓库目录
-
-    ```bash
-    cd ${git_clone_path}/lp_loss
-    ```
-
-  - 执行编译
-
-    ```bash
-    bash build.sh --pkg --experimental --soc=ascend910b --ops=lp_loss
-    ```
-
-  - 部署算子包
-
-    ```bash
-    ./build_out/custom_opp_<vendor_name>_ascend910b_1.0.run
-    ```
-
-### 算子调用
-  - 执行调用
-
-    ```bash
-    bash build.sh --run_example lp_loss eager cust --vendor_name=custom
-    ```    
+## 约束说明
+- 输入张量 `predict` 和 `label` 的形状必须完全一致，不支持广播机制。
+- 输入输出数据类型必须一致。
+- 数据格式仅支持 ND 格式。
+- 属性 `p` 当前仅支持 `1`。
 
 ## 调用说明
+| 调用方式 | 调用样例                                                               | 说明                                                   |
+|--------------|------------------------------------------------------------------------|--------------------------------------------------------|
+| aclnn调用 | [test_aclnn_lp_loss.cpp](./examples/test_aclnn_lp_loss.cpp) | 通过[aclnnLpLoss](./docs/aclnnLpLoss.md)接口方式调用LpLoss算子。 |
 
-| 调用方式 | 调用样例 | 说明 |
-|---|---|---|
-| aclnn调用 | [test_aclnn_lp_loss](./examples/test_aclnn_lp_loss.cpp) | 通过[aclnnLpLoss](./docs/aclnnLpLoss.md)接口方式调用LpLoss算子。 |
+## 贡献说明
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| 雷洋 | 浙工大 | LpLoss | 2025/01/21 | 新增LpLoss算子 |
