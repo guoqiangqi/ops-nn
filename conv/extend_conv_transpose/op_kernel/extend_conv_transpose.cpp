@@ -62,9 +62,11 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
         opInitOutput.Destroy();
     }
 
-    if (tilingData.conv3DDxTiling.enableVecTrans) {
-        // VecTranspose
-        EXTEND_CONV_TRANSPOSE_RUN_OP_VECTRANSPOSE(DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER>);
+    if ASCEND_IS_AIV {
+        if (tilingData.conv3DDxTiling.enableVecTrans) {
+            // VecTranspose
+            EXTEND_CONV_TRANSPOSE_RUN_OP_VECTRANSPOSE(DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER>);
+        }
     }
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
