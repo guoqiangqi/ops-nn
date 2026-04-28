@@ -121,12 +121,6 @@ ge::graphStatus Conv3dBaseTilingV2::CheckWeightShape()
                 paramInfo_.nodeType.c_str(), oriShapeAttrInfo_.oriWeightW, MAX_KW_BF16_SHAPE);
         return ge::GRAPH_FAILED;
     }
-    if (oriShapeAttrInfo_.oriWeightC < 1 || oriShapeAttrInfo_.oriWeightC > MAX_CIN_BF16_SHAPE) {
-        OP_LOGE(context_->GetNodeName(),
-                "%s AscendC: Cin (%ld) is out of range[1, %ld].",
-                paramInfo_.nodeType.c_str(), oriShapeAttrInfo_.oriWeightC, MAX_CIN_BF16_SHAPE);
-        return ge::GRAPH_FAILED;
-    }
     if (oriShapeAttrInfo_.oriWeightN < 1 || oriShapeAttrInfo_.oriWeightN > MAX_COUT_BF16_SHAPE) {
         OP_LOGE(context_->GetNodeName(),
                 "%s AscendC: Cout (%ld) is out of range[1, %ld].",
@@ -239,8 +233,8 @@ ge::graphStatus Conv3dBaseTilingV2::CheckInputDesc()
                                         descInfo_.weightFormat == ge::FORMAT_NCDHW &&
                                         descInfo_.outFormat == ge::FORMAT_NDHWC;
     std::stringstream ss;
-    ss <<"The support params format list [fmap, weight, output] for scene ";
-    ss <<"(conv3d dequant) is [NCDHW, NCDHW, NDHWC]";
+    ss << "The support params format list [fmap, weight, output] for scene ";
+    ss << "(conv3d dequant) is [NCDHW, NCDHW, NDHWC]";
     if (flagInfo_.isConv3dDequant && !isConv3dDequantFormatLegal) {
         OP_LOGE(context_->GetNodeName(),
             "%s AscendC: unSupported params format [fmap, weight, output]: [%s, %s, %s]. %s",

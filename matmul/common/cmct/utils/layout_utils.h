@@ -13,15 +13,13 @@
  * \brief
  */
 
-#ifndef UTILS_LAYOUT_UTILS_H
-#define UTILS_LAYOUT_UTILS_H
+#pragma once
 
 // dependency of matmul_utils.h
 #include "matmul/tiling.h"
 // CubeFormat
 #include "matmul/matmul_config.h"
-// AscendC::CeilAlign
-#include "../../impl/adv_api/detail/matmul/utils/matmul_utils.h"
+#include "matmul/matmul_client.h"
 #include "./integral_constant.h"
 
 namespace Cmct {
@@ -243,4 +241,4 @@ __aicore__ constexpr inline decltype(auto) MakeLayoutByFormat(int row, int col)
 }
 } // namespace Gemm
 } // namespace Cmct
-#endif
+

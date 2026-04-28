@@ -45,6 +45,10 @@ static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
 static const std::vector<const char*> kSupportedIn16CastOut32OpTypes = {"16cast32"};
 
 bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*>& types) {
+    if (fusedOpType == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedOpType is nullptr");
+        return false;
+    }
     for (const auto& type : types) {
         if (type && fusedOpType && strcmp(fusedOpType, type) == 0) {
             return true;
@@ -255,7 +259,7 @@ static const aclTensor* BuildFusedMatMulGraph(
         return nullptr;
     }
     // 解析当前规格matmulop支持的dtype、format能力
-    MmOpInfo mmOpInfo = GetMatmulOpInfo(x, x2, cubeMathType);
+    MmOpInfo mmOpInfo = GetMatmulOpInfo(x, x2, nullptr, nullptr, cubeMathType);
     // 输出fp32
     if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes)) {
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
