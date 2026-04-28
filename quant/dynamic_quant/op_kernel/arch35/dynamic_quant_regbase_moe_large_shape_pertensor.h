@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the 'License').
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -45,7 +45,7 @@ constexpr float INT4_MAX_VALUE_NO_SYM = 15.0f;
 constexpr float MIN_FLOAT_VALUE = -INFINITY;
 constexpr float MAX_FLOAT_VALUE = INFINITY;
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 class DynamicQuantMoeLargeShapePertensor {
 public:
     using yCopyDtype = std::conditional_t<IsSameType<yDtype, int4b_t>::value, uint8_t, yDtype>;
@@ -169,7 +169,7 @@ private:
         RoundMode::CAST_ROUND};
 };
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::Init(
     GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, GM_ADDR workSpace,
     const DynamicQuantTilingDataArch35& tilingData)
@@ -255,7 +255,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     SetMaxValue();
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::SetMaxValue()
 {
     if constexpr (IsSameType<yDtype, int8_t>::value) {
@@ -276,7 +276,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ParseTilingData(
     const DynamicQuantTilingDataArch35& tilingData)
 {
@@ -296,7 +296,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     tilingData_.dstTypeMax = tilingData.dstTypeMax;
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline uint32_t DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::GetSmoothIndex(
     int32_t realRowNum, int32_t& groupNum, uint32_t startIndex)
 {
@@ -309,7 +309,7 @@ __aicore__ inline uint32_t DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmoo
     return startIndex;
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::Process()
 {
     if (blockIdx >= tilingData_.coreNum) {
@@ -319,7 +319,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     ProcessY();
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ProcessScale()
 {
     ProcessScaleRow();
@@ -327,7 +327,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     ProcessScaleCol();
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ProcessScaleRow()
 {
     LocalTensor<float> MaxToWorkSpaceLocal;
@@ -361,7 +361,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     CopyUB2Workspace(1);
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ProcessScaleRowLoop(
     uint32_t i, uint32_t j)
 {
@@ -387,7 +387,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ProcessScaleCol()
 {
     LocalTensor<float> MaxOutLocal;
@@ -430,7 +430,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ProcessY()
 {
     LocalTensor<float> scaleOutLocal = scaleOutQueue.DeQue<float>();
@@ -466,7 +466,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ProcessYRow(
     uint32_t i, uint32_t j, __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr)
 {
@@ -494,7 +494,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::CopyInByEle(
     int64_t offset, uint32_t loopIndex, uint32_t elementNum, uint8_t rightPad)
 {
@@ -505,7 +505,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     inQueue.EnQue(inLocal);
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::CopyInSmoothByEle(
     uint32_t smoothBaseOffset, uint32_t loopIndex, uint32_t elementNum, uint8_t rightPad)
 {
@@ -516,7 +516,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     smoothQueue.EnQue(smoothLocal);
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::CopyInScaleByEle(
     int64_t offset, uint32_t elementNum)
 {
@@ -540,7 +540,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxRowScale(
     uint32_t elementNum)
 {
@@ -577,7 +577,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     inQueue.FreeTensor(inLocal);
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxColScale(
     uint32_t elementNum, __local_mem__ float* maxAddr, __local_mem__ float* minAddr, __local_mem__ float* scaleAddr,
     __local_mem__ float* offsetAddr)
@@ -610,7 +610,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxRowScaleVF(
     __local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ float* scaleLocalAddr,
     __local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr, uint32_t elementNum)
@@ -699,7 +699,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxColScaleVF(
     __local_mem__ float* scaleLocalAddr, __local_mem__ float* scaleOutLocalAddr, __local_mem__ float* maxLocalAddr,
     __local_mem__ float* maxOutLocalAddr, __local_mem__ float* minLocalAddr, __local_mem__ float* minOutLocalAddr,
@@ -776,7 +776,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ComputeScaleSymVF(
     __local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr, __local_mem__ float* scaleLocalAddr,
     uint32_t elementNum)
@@ -801,7 +801,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ComputeOffsetSymVF(
     __local_mem__ float* maxLocalAddr, __local_mem__ float* scaleLocalAddr, __local_mem__ float* offsetLocalAddr,
     uint32_t elementNum)
@@ -828,7 +828,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ComputeY(
     uint32_t elementNum, __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr)
 {
@@ -844,7 +844,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     outQueue.EnQue(outLocal);
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::ComputeYVF(
     __local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ yCopyDtype* outAddr,
     __local_mem__ float* scaleLocalAddr, __local_mem__ float* offsetLocalAddr, uint32_t elementNum)
@@ -911,7 +911,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     }
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::CopyOutY(
     int64_t offset, uint32_t element)
 {
@@ -926,7 +926,7 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
     outQueue.FreeTensor(outLocal);
 }
 
-template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
+template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, isSymmetrical>::CopyUB2Workspace(
     int64_t size)
 {

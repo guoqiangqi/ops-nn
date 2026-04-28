@@ -106,7 +106,7 @@ __global__ __aicore__ void dynamic_quant_v2(GM_ADDR x, GM_ADDR smooth_scales, GM
         op.Process();
     } else if constexpr (quantMode == TPL_MOE_PER_TENSOR_LARGE_SHAPE) {
         DynamicQuantMoeLargeShapePertensor<DTYPE_X, DTYPE_Y,
-            static_cast<int64_t>(hasSmooth),
+            UIntAsBool<hasSmooth>::value,
             UIntAsBool<isSymmetrical>::value> op(&pipe);
         op.Init(x, smooth_scales, group_index, y, scale, offset, usrWorkspace, tilingData);
         op.Process();
