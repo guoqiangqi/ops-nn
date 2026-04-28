@@ -21,6 +21,7 @@ using namespace ge;
 using namespace AscendC;
 using namespace AscendAntiQuantV2Op;
 
+
 namespace optiling {
 constexpr size_t INPUT_X_INDEX = 0;
 constexpr size_t INPUT_SCALE_INDEX = 1;

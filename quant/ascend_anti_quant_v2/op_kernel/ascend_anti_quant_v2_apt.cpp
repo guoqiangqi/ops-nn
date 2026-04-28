@@ -27,6 +27,7 @@
 #include "arch35/ascend_anti_quant_v2_per_head_nddma_regbase.h"
 #include "arch35/ascend_anti_quant_v2_per_head_nddma_no_offset_regbase.h"
 
+
 using namespace AscendC;
 using namespace AscendAntiQuantV2;
 using namespace AscendAntiQuantV2Op;
