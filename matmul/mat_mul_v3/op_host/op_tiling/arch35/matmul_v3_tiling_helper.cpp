@@ -478,7 +478,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
 }
 
 double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                      const fe::PlatFormInfos* platformInfo)
+                                      fe::PlatFormInfos* platformInfo)
 {
     std::string coreCntStr = "";
     std::string ddrRateStr = "";
@@ -488,7 +488,7 @@ double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, co
 }
 
 double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                     const fe::PlatFormInfos* platformInfo)
+                                     fe::PlatFormInfos* platformInfo)
 {
     std::string coreCntStr = "";
     std::string l2RateStr = "";
@@ -498,7 +498,7 @@ double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, con
 }
 
 double MatMulV3TilingHelper::GetCoreFreq(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                         const fe::PlatFormInfos* platformInfo)
+                                         fe::PlatFormInfos* platformInfo)
 {
     std::string freqStr = "";
     platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
