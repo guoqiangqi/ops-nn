@@ -16,6 +16,30 @@ import stat
 import sys
 
 
+def is_cpu_engine(op_engine):
+    return op_engine == "DNN_VM_AICPU"
+
+
+def get_param_type_by_key(op_info_key):
+    if op_info_key.startswith("dynamic_input") or op_info_key.startswith("dynamic_output"):
+        return "dynamic"
+    if op_info_key.startswith("optional_input") or op_info_key.startswith("optional_output"):
+        return "optional"
+    if op_info_key.startswith("input") or op_info_key.startswith("output"):
+        return "required"
+    return None
+
+
+def is_input_key(op_info_key):
+    return op_info_key.startswith("input") or op_info_key.startswith("dynamic_input") \
+        or op_info_key.startswith("optional_input")
+
+
+def is_output_key(op_info_key):
+    return op_info_key.startswith("output") or op_info_key.startswith("dynamic_output") \
+        or op_info_key.startswith("optional_output")
+
+
 def parse_ini_files(ini_files):
     """
     parse ini files to json
@@ -74,19 +98,24 @@ def check_op_info(tbe_ops):
     not_valid_op = []
     required_op_input_info_keys = ["paramType", "name"]
     required_op_output_info_keys = ["paramType", "name"]
-    shape_type_valid_value = ["fix", "range", "list"]
-    need_compile_valid_value = ["true", "false"]
     param_type_valid_value = ["dynamic", "optional", "required"]
-    required_attr_key = ["type", "value", "paramType"]
     is_valid = True
     for op_key in tbe_ops:
         op = tbe_ops[op_key]
+        op_engine = op.get("opInfo", {}).get("engine", "")
+        cpu_engine = is_cpu_engine(op_engine)
 
         for op_info_key in op:
-            if op_info_key.startswith("input"):
+            if is_input_key(op_info_key):
                 op_input_info = op[op_info_key]
                 missing_keys = []
                 for  required_op_input_info_key in required_op_input_info_keys:
+                    if cpu_engine and required_op_input_info_key == "paramType":
+                        if "paramType" not in op_input_info:
+                            infer_param_type = get_param_type_by_key(op_info_key)
+                            if infer_param_type is not None:
+                                op_input_info["paramType"] = infer_param_type
+                        continue
                     if not required_op_input_info_key in op_input_info:
                         missing_keys.append(required_op_input_info_key)
                 if len(missing_keys) > 0:
@@ -97,10 +126,16 @@ def check_op_info(tbe_ops):
                         print("op: " + op_key + " " + op_info_key + \
                               " paramType not valid, valid key:[dynamic, optional, required]")
                         is_valid = False
-            if op_info_key.startswith("output"):
+            if is_output_key(op_info_key):
                 op_input_info = op[op_info_key]
                 missing_keys = []
                 for  required_op_input_info_key in required_op_output_info_keys:
+                    if cpu_engine and required_op_input_info_key == "paramType":
+                        if "paramType" not in op_input_info:
+                            infer_param_type = get_param_type_by_key(op_info_key)
+                            if infer_param_type is not None:
+                                op_input_info["paramType"] = infer_param_type
+                        continue
                     if not required_op_input_info_key in op_input_info:
                         missing_keys.append(required_op_input_info_key)
                 if len(missing_keys) > 0:
@@ -109,7 +144,7 @@ def check_op_info(tbe_ops):
                 else:
                     if not op_input_info["paramType"] in param_type_valid_value:
                         print("op: " + op_key + " " + op_info_key + \
-                              " paramType not valid, valid key:[fix, range, list]")
+                              " paramType not valid, valid key:[dynamic, optional, required]")
                         is_valid = False
     print("==============check valid for ops info end================\n\n")
     return is_valid
@@ -168,5 +203,4 @@ if __name__ == '__main__':
     if not parse_ini_to_json(ini_file_path_list, output_file_path):
         sys.exit(1)
     sys.exit(0)
-
 
