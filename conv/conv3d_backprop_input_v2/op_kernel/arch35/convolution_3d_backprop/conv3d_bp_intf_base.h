@@ -155,6 +155,14 @@ public:
         }
     }
 
+    __aicore__ inline void FreeBiasTensor()
+    {
+        using Local = typename Ext::FreeBiasTensor;
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this)) {
+            Local::call(this);
+        }
+    }
+
     template <bool sync = true>
     __aicore__ inline bool Iterate(bool enPartialSum = false)
     {
