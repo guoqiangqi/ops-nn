@@ -165,16 +165,32 @@ private:
         LocalTensor<float> reduce_buf_local = reduceFp32Buf.Get<float>();
         Mul(sqx, xLocal, xLocal, numCol);
         PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,1,4);
+        PRINTF("xiaosuanzi1\n");
+        PipeBarrier<PIPE_V>();
 
         Muls(sqx, sqx, avgFactor, numCol);
+        PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,2,4);
+        PRINTF("xiaosuanzi2\n");
         PipeBarrier<PIPE_V>();
 
         ReduceSumCustom(sqx, sqx, reduce_buf_local, numCol);
         PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,3,4);
+        PRINTF("xiaosuanzi3\n");
+        PipeBarrier<PIPE_V>();
         Adds(sqx, sqx, epsilon, 1);
+        PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,4,4);
+        PRINTF("xiaosuanzi4\n");
         PipeBarrier<PIPE_V>();
 
         Sqrt(sqx, sqx, 1);
+        PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,5,4);
+        PRINTF("xiaosuanzi5\n");
+        PipeBarrier<PIPE_V>();
         Duplicate(reduce_buf_local, ONE, 1);
         PipeBarrier<PIPE_V>();
         Div(sqx, reduce_buf_local, sqx, 1);
@@ -206,16 +222,32 @@ private:
 
         Mul(sqx, x_fp32, x_fp32, numCol);
         PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,1,4);
+        PRINTF("xiaosuanzi1\n");
+        PipeBarrier<PIPE_V>();
 
         Muls(sqx, sqx, this->avgFactor, this->numCol);
         PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,2,4);
+        PRINTF("xiaosuanzi4\n");
+        PipeBarrier<PIPE_V>();
         ReduceSumCustom(sqx, sqx, reduce_buf_local, this->numCol);
+        PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,3,4);
+        PRINTF("xiaosuanzi2\n");
         PipeBarrier<PIPE_V>();
 
         Adds(sqx, sqx, this->epsilon, 1);
         PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,4,4);
+        PRINTF("xiaosuanzi3\n");
+        PipeBarrier<PIPE_V>();
 
         Sqrt(sqx, sqx, 1);
+        PipeBarrier<PIPE_V>();
+        DumpTensor(sqx,5,4);
+        PRINTF("xiaosuanzi5\n");
+        PipeBarrier<PIPE_V>();
         Duplicate(reduce_buf_local, ONE, 1);
         PipeBarrier<PIPE_V>();
         Div(sqx, reduce_buf_local, sqx, 1);
