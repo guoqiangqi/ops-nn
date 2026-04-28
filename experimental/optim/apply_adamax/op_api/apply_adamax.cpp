@@ -66,15 +66,8 @@ static const aclTensor* ApplyAdamaxAiCore(
 }
 
 ApplyAdamaxOutputs ApplyAdamax(
-    const aclTensor* var,
-    const aclTensor* m,
-    const aclTensor* v,
-    const aclTensor* grad,
-    float beta1Power,
-    float lr,
-    float beta1,
-    float beta2,
-    float epsilon,
+    const aclTensor* var, const aclTensor* m, const aclTensor* v, const aclTensor* grad,
+    float beta1Power, float lr, float beta1, float beta2, float epsilon,
     aclOpExecutor* executor)
 {
     ApplyAdamaxOutputs emptyResult = {nullptr, nullptr, nullptr};

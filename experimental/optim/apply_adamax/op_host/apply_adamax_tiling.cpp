@@ -141,54 +141,32 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// Tiling entry
-static ge::graphStatus ApplyAdamaxTilingFunc(gert::TilingContext* context)
+// Initialize TilingData buffer (zero-fill).
+static ge::graphStatus InitTilingData(gert::TilingContext* context, ApplyAdamaxTilingData*& tiling)
 {
-    // 1. Platform info
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
-
-    // 2. Shape / dtype
-    int64_t totalIdx = 0;
-    ge::DataType dataType;
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"),
-        return ge::GRAPH_FAILED);
-
-    // 3. Workspace
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
-
-    // 4. TilingData
-    ApplyAdamaxTilingData* tiling = context->GetTilingData<ApplyAdamaxTilingData>();
+    tiling = context->GetTilingData<ApplyAdamaxTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(ApplyAdamaxTilingData), 0, sizeof(ApplyAdamaxTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 5. Multi-core split
+// Compute multi-core split: blockFactor + usedCoreNum, write into tiling.
+static ge::graphStatus ComputeMultiCoreSplit(gert::TilingContext* context, ge::DataType dataType,
+    int64_t totalIdx, int64_t coreNum, ApplyAdamaxTilingData* tiling, int64_t& alignElem, int64_t& usedCoreNum)
+{
     constexpr int64_t TYPE_SIZE_FP32 = 4;
     constexpr int64_t TYPE_SIZE_FP16 = 2;
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);  // 32B
     int64_t typeSize = (dataType == ge::DT_FLOAT) ? TYPE_SIZE_FP32 : TYPE_SIZE_FP16;
-
     tiling->totalNum = totalIdx;
-
-    // Edge case: empty / very small shape
     if (totalIdx <= 0) {
         OP_LOGE(context, "ApplyAdamax: totalIdx must > 0, got %ld", totalIdx);
         return ge::GRAPH_FAILED;
     }
-    int64_t alignElem = ubBlockSize / typeSize;          // fp32: 8, fp16: 16
-    int64_t usedCoreNum = 0;
+    alignElem = ubBlockSize / typeSize;          // fp32: 8, fp16: 16
     if (totalIdx < alignElem) {
         tiling->blockFactor = totalIdx;
         usedCoreNum = 1;
@@ -198,8 +176,13 @@ static ge::graphStatus ApplyAdamaxTilingFunc(gert::TilingContext* context)
         usedCoreNum = Ops::Base::CeilDiv(totalIdx, tiling->blockFactor);
     }
     OP_CHECK_IF(usedCoreNum == 0, OP_LOGE(context, "usedCoreNum is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 6. UB split
+// Compute UB split: ubFactor, write into tiling.
+static ge::graphStatus ComputeUbSplit(gert::TilingContext* context, ge::DataType dataType,
+    uint64_t ubSize, int64_t alignElem, ApplyAdamaxTilingData* tiling)
+{
     constexpr int64_t RESERVED_UB = 48 * 1024;  // 48 KB reserved
     constexpr int64_t BYTE_PER_ELEM_FP32 = 64;
     constexpr int64_t BYTE_PER_ELEM_FP16 = 52;
@@ -212,21 +195,52 @@ static ge::graphStatus ApplyAdamaxTilingFunc(gert::TilingContext* context)
         tileElem = alignElem;
     }
     tiling->ubFactor = tileElem;
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 7. Parse scalar attrs into TilingData (after totalNum / blockFactor / ubFactor)
-    OP_CHECK_IF(
-        ParseScalarAttrs(context, tiling) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "ParseScalarAttrs error"),
-        return ge::GRAPH_FAILED);
-
-    context->SetBlockDim(usedCoreNum);
-
-    // 8. TilingKey: dtype x IS_ALIGN
+// Set TilingKey based on dtype x IS_ALIGN.
+static void SelectTilingKey(gert::TilingContext* context, ge::DataType dataType, int64_t totalIdx, int64_t alignElem)
+{
     uint32_t dtypeKey = (dataType == ge::DT_FLOAT) ?
                         static_cast<uint32_t>(C_DT_FLOAT) :
                         static_cast<uint32_t>(C_DT_FLOAT16);
     uint32_t isAlign = (totalIdx % alignElem == 0) ? 1U : 0U;
     ASCENDC_TPL_SEL_PARAM(context, dtypeKey, isAlign);
+}
+
+// Tiling entry
+static ge::graphStatus ApplyAdamaxTilingFunc(gert::TilingContext* context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    int64_t totalIdx = 0;
+    ge::DataType dataType;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    ApplyAdamaxTilingData* tiling = nullptr;
+    OP_CHECK_IF(InitTilingData(context, tiling) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "InitTilingData error"), return ge::GRAPH_FAILED);
+
+    int64_t alignElem = 0;
+    int64_t usedCoreNum = 0;
+    OP_CHECK_IF(ComputeMultiCoreSplit(context, dataType, totalIdx, coreNum, tiling, alignElem, usedCoreNum)
+        != ge::GRAPH_SUCCESS, OP_LOGE(context, "ComputeMultiCoreSplit error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(ComputeUbSplit(context, dataType, ubSize, alignElem, tiling) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ComputeUbSplit error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(ParseScalarAttrs(context, tiling) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ParseScalarAttrs error"), return ge::GRAPH_FAILED);
+
+    context->SetBlockDim(usedCoreNum);
+    SelectTilingKey(context, dataType, totalIdx, alignElem);
     return ge::GRAPH_SUCCESS;
 }
 
