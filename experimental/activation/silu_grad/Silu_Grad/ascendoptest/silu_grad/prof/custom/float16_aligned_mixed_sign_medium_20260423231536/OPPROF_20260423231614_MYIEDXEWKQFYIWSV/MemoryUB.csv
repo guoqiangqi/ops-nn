@@ -1,0 +1,7 @@
+block_id,sub_block_id,aic_time(us),aic_total_cycles,aiv_time(us),aiv_total_cycles,aiv_ub_read_bw_vector(GB/s),aiv_ub_write_bw_vector(GB/s),aiv_ub_read_bw_scalar(GB/s),aiv_ub_write_bw_scalar(GB/s),
+0,vector0,NA,NA,2.869697,4735,80.672089,80.007439,0.020770,0.000000,
+1,vector0,NA,NA,2.924242,4825,79.167320,78.515068,0.020383,0.000000,
+2,vector0,NA,NA,2.952727,4872,78.403595,77.757637,0.020186,0.000000,
+3,vector0,NA,NA,3.001818,4953,77.121407,76.486008,0.019856,0.000000,
+4,vector0,NA,NA,2.921212,4820,79.249443,78.596512,0.020404,0.000000,
+5,vector0,NA,NA,3.322424,5482,80.299927,79.725838,0.017940,0.000000,

@@ -1,0 +1,7 @@
+block_id,sub_block_id,aic_time(us),aic_total_cycles,aic_cube_ratio,aic_cube_fp16_ratio,aic_cube_int8_ratio,aic_cube_fops,aic_cube_total_instr_number,aic_cube_fp_instr_number,aic_cube_int_instr_number,aiv_time(us),aiv_total_cycles,aiv_vec_ratio,aiv_vec_fp32_ratio,aiv_vec_fp16_ratio,aiv_vec_int32_ratio,aiv_vec_int16_ratio,aiv_vec_misc_ratio,aiv_vec_fops,
+0,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,3.244242,5353,0.353633,0.241360,0.000000,0.000000,0.000000,0.103120,52672,
+1,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,2.985455,4926,0.384287,0.262282,0.000000,0.000000,0.000000,0.112058,52672,
+2,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,2.988485,4931,0.383898,0.262016,0.000000,0.000000,0.000000,0.111945,52672,
+3,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,3.030303,5000,0.378600,0.258400,0.000000,0.000000,0.000000,0.110400,52672,
+4,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,3.301212,5447,0.347531,0.237195,0.000000,0.000000,0.000000,0.101340,52672,
+5,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,3.027879,4996,0.420937,0.288030,0.000000,0.000000,0.000000,0.121697,61408,

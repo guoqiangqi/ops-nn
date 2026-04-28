@@ -1,0 +1,9 @@
+--- Generating Unified Multi-Case Test Project ---
+Parsing operator prototype from: prototypes/silu_grad_custom.json
+Parsing all test cases from: cases/silu_grad_custom_cases.json
+Project files will be generated in: /root/wzy/Silu_Grad/Silu_Grad/ascendoptest/silu_grad/test_aclnn
+  - Generated C++ source: test_aclnn/aclnn_silu_grad.cpp
+  - Generated CMakeLists.txt: test_aclnn/CMakeLists.txt
+  - Generated build_aclnn.sh: test_aclnn/build_aclnn.sh
+
+Project 'silu_grad' generated successfully!

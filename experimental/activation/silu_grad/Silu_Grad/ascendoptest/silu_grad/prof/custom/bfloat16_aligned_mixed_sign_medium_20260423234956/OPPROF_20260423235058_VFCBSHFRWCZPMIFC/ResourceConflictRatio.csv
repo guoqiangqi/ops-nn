@@ -1,0 +1,7 @@
+block_id,sub_block_id,aic_time(us),aic_total_cycles,aic_cube_wait_ratio,aic_mte1_wait_ratio,aic_mte2_wait_ratio,aic_mte3_wait_ratio,aiv_time(us),aiv_total_cycles,aiv_vec_total_cflt_ratio,aiv_vec_bankgroup_cflt_ratio,aiv_vec_bank_cflt_ratio,aiv_vec_resc_cflt_ratio,aiv_vec_mte_cflt_ratio,aiv_vec_wait_ratio,aiv_mte2_wait_ratio,aiv_mte3_wait_ratio,
+0,vector0,NA,NA,NA,NA,NA,NA,2.890909,4770,0.061006,0.056813,0.004193,0.000000,0.000000,0.126625,0.249686,0.569602,
+1,vector0,NA,NA,NA,NA,NA,NA,3.000606,4951,0.058776,0.054736,0.004040,0.000000,0.000000,0.162593,0.282973,0.473642,
+2,vector0,NA,NA,NA,NA,NA,NA,3.052727,5037,0.057772,0.053802,0.003971,0.000000,0.000000,0.124479,0.231884,0.416121,
+3,vector0,NA,NA,NA,NA,NA,NA,3.022424,4987,0.058352,0.054341,0.004010,0.000000,0.000000,0.145980,0.255464,0.425506,
+4,vector0,NA,NA,NA,NA,NA,NA,3.381212,5579,0.052160,0.048575,0.003585,0.000000,0.000000,0.174225,0.269582,0.442015,
+5,vector0,NA,NA,NA,NA,NA,NA,3.103636,5121,0.064831,0.060730,0.004101,0.000000,0.000000,0.114431,0.229838,0.466315,

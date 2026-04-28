@@ -1,0 +1,59 @@
+[
+  {
+    "case_name": "SiluGrad_float16_2D",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          8,
+          1024
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          8,
+          1024
+        ],
+        "data_path": "",
+        "value_range": [
+          -5,
+          5
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          8,
+          1024
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  }
+]

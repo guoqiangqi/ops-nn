@@ -1,0 +1,27 @@
+[
+    {
+        "op": "SiluGrad",
+        "input_desc": [
+            {
+                "name": "dy",
+                "param_type": "required",
+                "format": ["ND"],
+                "type": ["float16", "float", "bfp16"]
+            },
+            {
+                "name": "x",
+                "param_type": "required",
+                "format": ["ND"],
+                "type": ["float16", "float", "bfp16"]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "dx",
+                "param_type": "required",
+                "format": ["ND"],
+                "type": ["float16", "float", "bfp16"]
+            }
+        ]
+    }
+]

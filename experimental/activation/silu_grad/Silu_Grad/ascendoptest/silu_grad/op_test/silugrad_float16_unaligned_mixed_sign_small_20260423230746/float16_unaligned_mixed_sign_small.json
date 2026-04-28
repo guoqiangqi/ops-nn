@@ -1,0 +1,56 @@
+[
+    {
+        "case_name": "float16_unaligned_mixed_sign_small",
+        "op_name": "SiluGrad",
+        "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/silu_grad",
+        "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/silu_grad/golden/silu_grad_expect.py:silu_grad_custom_expect",
+        "input_desc": [
+            {
+                "name": "dy",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type": "required",
+                "shape": [
+                    257
+                ],
+                "data_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/silu_grad/op_test/silugrad_float16_unaligned_mixed_sign_small_20260423230746/input/dy.bin",
+                "value_range": [
+                    0,
+                    1
+                ]
+            },
+            {
+                "name": "x",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type": "required",
+                "shape": [
+                    257
+                ],
+                "data_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/silu_grad/op_test/silugrad_float16_unaligned_mixed_sign_small_20260423230746/input/x.bin",
+                "value_range": [
+                    -10.0,
+                    10.0
+                ]
+            }
+        ],
+        "output_desc": [
+            {
+                "name": "dx",
+                "format": "ND",
+                "data_type": "float16",
+                "param_type": "required",
+                "shape": [
+                    257
+                ],
+                "data_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/silu_grad/op_test/silugrad_float16_unaligned_mixed_sign_small_20260423230746/output/dx.bin",
+                "golden_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/silu_grad/op_test/silugrad_float16_unaligned_mixed_sign_small_20260423230746/output/golden_dx.bin",
+                "err_threshold": [
+                    0.001,
+                    0.001
+                ]
+            }
+        ],
+        "attr_desc": []
+    }
+]

@@ -1,0 +1,2 @@
+Op Name,Op Type,Task Duration(us),Block Dim,Mix Block Dim,Device Id,Pid,Current Freq,Rated Freq,
+SiluGrad_3bdd0b0324606bcf88e2bac2947be558_0,vector,7.040282,40,NA,0,3769256,1650,1650,

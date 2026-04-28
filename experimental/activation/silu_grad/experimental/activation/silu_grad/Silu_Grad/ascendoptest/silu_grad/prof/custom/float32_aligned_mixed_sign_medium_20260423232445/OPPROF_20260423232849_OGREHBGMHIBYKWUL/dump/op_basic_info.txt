@@ -1,0 +1,9 @@
+Op Name=SiluGrad_47f5a188d7e0defaeea152dd6827466e_0
+Block Dim=10
+Run Soc Version=Ascend910B4
+Device Id=0
+Pid=3758033
+Current Freq=1650
+Rated Freq=1650
+Is MC2=0
+Is Lccl=0

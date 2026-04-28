@@ -1,0 +1,1622 @@
+[
+  {
+    "case_name": "float16_aligned_mixed_sign_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_mixed_sign_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_mixed_sign_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_positive_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_positive_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_positive_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_negative_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          -0.001
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_negative_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          -0.001
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_negative_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          -0.001
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_large_input_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          -100.0,
+          100.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_large_input_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          -100.0,
+          100.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_large_input_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          -100.0,
+          100.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_small_input_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "value_range": [
+          -1.0,
+          1.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          256
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_small_input_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "value_range": [
+          -1.0,
+          1.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20480
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_aligned_small_input_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "value_range": [
+          -1.0,
+          1.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262144
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_mixed_sign_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_mixed_sign_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_mixed_sign_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_positive_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_positive_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_positive_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          10.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_negative_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          -0.001
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_negative_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          -0.001
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_negative_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          -10.0,
+          -0.001
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_large_input_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          -100.0,
+          100.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_large_input_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          -100.0,
+          100.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_large_input_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          -100.0,
+          100.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_small_input_small",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "value_range": [
+          -1.0,
+          1.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          257
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_small_input_medium",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "value_range": [
+          -1.0,
+          1.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          20481
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  },
+  {
+    "case_name": "float16_unaligned_small_input_large",
+    "op_name": "SiluGrad",
+    "case_path": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest",
+    "expect_func": "/root/wzy/Silu_Grad/Silu_Grad/ascendoptest/golden/silu_grad_golden.py:silu_grad_custom_expect",
+    "input_desc": [
+      {
+        "name": "dy",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          0,
+          1
+        ]
+      },
+      {
+        "name": "x",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "value_range": [
+          -1.0,
+          1.0
+        ]
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "dx",
+        "format": "ND",
+        "data_type": "float16",
+        "param_type": "required",
+        "shape": [
+          262145
+        ],
+        "data_path": "",
+        "golden_path": "",
+        "err_threshold": [
+          0.001,
+          0.001
+        ]
+      }
+    ],
+    "attr_desc": []
+  }
+]

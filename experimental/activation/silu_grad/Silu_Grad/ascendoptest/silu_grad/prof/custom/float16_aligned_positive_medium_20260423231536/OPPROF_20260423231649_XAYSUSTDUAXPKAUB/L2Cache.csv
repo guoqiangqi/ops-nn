@@ -1,0 +1,7 @@
+block_id,sub_block_id,aic_time(us),aic_total_cycles,aic_write_cache_hit,aic_write_cache_miss_allocate,aic_r0_read_cache_hit,aic_r0_read_cache_miss_allocate,aic_r1_read_cache_hit,aic_r1_read_cache_miss_allocate,aic_write_hit_rate(%),aic_read_hit_rate(%),aic_total_hit_rate(%),aiv_time(us),aiv_total_cycles,aiv_write_cache_hit,aiv_write_cache_miss_allocate,aiv_r0_read_cache_hit,aiv_r0_read_cache_miss_allocate,aiv_r1_read_cache_hit,aiv_r1_read_cache_miss_allocate,aiv_write_hit_rate(%),aiv_read_hit_rate(%),aiv_total_hit_rate(%),
+0,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,2.822424,4657,3,13,3,49,4,52,18.750000,6.481482,8.064516,
+1,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,3.135152,5173,3,13,5,51,3,49,18.750000,7.407407,8.870968,
+2,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,2.912121,4805,3,13,4,49,3,52,18.750000,6.481482,8.064516,
+3,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,2.968485,4898,3,13,4,51,4,49,18.750000,7.407407,8.870968,
+4,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,3.020606,4984,3,13,5,50,4,49,18.750000,8.333333,9.677420,
+5,vector0,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,NA,3.124242,5155,3,15,4,58,4,58,16.666666,6.451613,7.746479,
