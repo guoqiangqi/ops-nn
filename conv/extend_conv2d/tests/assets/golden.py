@@ -73,8 +73,25 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         "int8": (np.int8, False),
         "int32": (np.int32, False),
     }
+    dtype_torch_npu_map = {
+        256: "float32",
+        257: "float16",
+        258: "int8",
+        283: "bfloat16",
+        290: "hifloat8",
+        292: "float8_e4m3fn"
+    }
 
-    dtype_info = dtype_map.get(output_dtype)
+    if isinstance(output_dtype, int):
+        dtype_name = dtype_torch_npu_map.get(output_dtype)
+    elif isinstance(output_dtype, torch.dtype):
+        if  hasattr(output_dtype, '__str__'):
+            dtype_name = str(output_dtype)
+            dtype_name = dtype_name.split('.')[-1] if '.' in dtype_name else dtype_name
+    else:
+        dtype_name = output_dtype
+
+    dtype_info = dtype_map.get(dtype_name)
     if dtype_info is None:
         return out.astype(np.float32)
 
@@ -525,12 +542,7 @@ def aclnn_quant_conv2d_golden(
     if bias_np is not None:
         out_np = out_np + bias_np.reshape(1, bias_np.shape[0], 1, 1)
     
-    output_dtype_str = "float32"
-    if output_dtype is not None and hasattr(output_dtype, '__str__'):
-        dtype_name = str(output_dtype)
-        output_dtype_str = dtype_name.split('.')[-1] if '.' in dtype_name else dtype_name
-    
-    return convert_output_dtype(out_np, output_dtype_str)
+    return convert_output_dtype(out_np, output_dtype)
 
 
 def extend_conv2d_torch_npu_golden(
