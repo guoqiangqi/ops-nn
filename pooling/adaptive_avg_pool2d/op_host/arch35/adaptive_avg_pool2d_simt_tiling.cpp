@@ -47,7 +47,7 @@ void AdaptiveAvgPool2DTilingSimt::SetTilingData()
     tilingData_->wInDim = input_.wIn;
     tilingData_->hOutDim = input_.hOut;
     tilingData_->wOutDim = input_.wOut;
-    tilingData_->wOutDim = threads_;
+    tilingData_->threads = threads_;
 }
 
 ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoOpTiling()
