@@ -24,7 +24,7 @@
   ge::graphStatus MaxPoolGradWithArgmaxTilingCommon::GetPlatformInfo() {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
-      auto compileInfoPtr = static_cast<const MaxPoolGradWithArgmaxCompileInfo*>(context_->GetCompileInfo());
+        auto compileInfoPtr = static_cast<const MaxPoolGradWithArgmaxCompileInfo*>(context_->GetCompileInfo());
       OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
         return ge::GRAPH_FAILED);
       hardwareData.coreNum = compileInfoPtr->coreNum;
@@ -68,8 +68,7 @@ void MaxPoolGradWithArgmaxTilingCommon::PrintInputData() const
      info << "inputData.hX: " << inputData.hX << std::endl;
      info << "inputData.wX: " << inputData.wX << std::endl;
      info << "inputData.inputFormat: " << inputData.inputFormat << std::endl;
-     info << "inputData.isInt32Meet: " << inputData.isInt32Meet << std::endl;
- 
+     info << "inputData.isInt32RangeValid: " << inputData.isInt32RangeValid << std::endl;
     OP_LOGI("MaxPoolGradWithArgmaxBase", "%s", info.str().c_str());
  }
   

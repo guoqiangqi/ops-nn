@@ -47,7 +47,7 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
             wInputAligned * baseData.inputBytes;
         splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
         splitData.argmaxBufferSize =
-            splitData.highAxisInner * inputPlaneSizeHW * (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
+            splitData.highAxisInner * inputPlaneSizeHW * (inputData->isInt32RangeValid ? INT64_SIZE : INT32_SIZE);
         splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
 
         int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize;
@@ -108,7 +108,7 @@ bool MaxPoolGradNCHWTiling::IsCapable()
         return false;
     }
     commonTiling.InitializationVars(context_, &hwInfo);
-    return commonTiling.CheckUBSize() && (inputData.isInt32Meet == 0);
+    return commonTiling.CheckUBSize() && (inputData.isInt32RangeValid == 0);
 }
 
 uint64_t MaxPoolGradNCHWTiling::GetTilingKey() const

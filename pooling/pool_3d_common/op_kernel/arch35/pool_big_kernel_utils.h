@@ -108,15 +108,15 @@ __aicore__ inline void CalcRealIndex(
         MicroAPI::Copy(indexCast, index, pregOneIndex);
     }
     if constexpr (SPLITKW) {
-        MicroAPI::Adds(resIndex, indexCast, (T)offset, pregOneIndex);
+        MicroAPI::Adds(resIndex, indexCast, static_cast<T>(offset), pregOneIndex);
     } else {
         MicroAPI::RegTensor<T> wLen;
         MicroAPI::RegTensor<T> v0;
         MicroAPI::RegTensor<T> v1;
-        MicroAPI::Duplicate(wLen, (T)curKw, pregOneIndex);
+        MicroAPI::Duplicate(wLen, static_cast<T>(curKw), pregOneIndex);
         MicroAPI::Div(v0, indexCast, wLen, pregOneIndex);
         MicroAPI::Muls(resIndex, v0, inputW, pregOneIndex);
-        MicroAPI::Adds(resIndex, resIndex, (T)offset, pregOneIndex);
+        MicroAPI::Adds(resIndex, resIndex, static_cast<T>(offset), pregOneIndex);
         MicroAPI::Mul(wLen, wLen, v0, pregOneIndex);
         MicroAPI::Sub(v0, indexCast, wLen, pregOneIndex);
         MicroAPI::Add(resIndex, resIndex, v0, pregOneIndex);
