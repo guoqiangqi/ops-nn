@@ -204,7 +204,8 @@ static void SelectTilingKey(gert::TilingContext* context, ge::DataType dataType,
     uint32_t dtypeKey = (dataType == ge::DT_FLOAT) ?
                         static_cast<uint32_t>(C_DT_FLOAT) :
                         static_cast<uint32_t>(C_DT_FLOAT16);
-    uint32_t isAlign = (totalIdx % alignElem == 0) ? 1U : 0U;
+    // G.EXP.22-CPP: short-circuit guards alignElem==0 from triggering modulo-by-zero
+    uint32_t isAlign = (alignElem != 0 && totalIdx % alignElem == 0) ? 1U : 0U;
     ASCENDC_TPL_SEL_PARAM(context, dtypeKey, isAlign);
 }
 
