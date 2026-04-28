@@ -38,8 +38,8 @@ constexpr size_t PADS_INDEX = 1;
 constexpr size_t DIALTIONS_INDEX = 2;
 constexpr size_t GROUPS_INDEX = 3;
 constexpr size_t ENABLE_HF32_INDEX = 5;
-constexpr size_t PADDING_INDEX = 6;
-constexpr size_t OUTPUT_PADDING_INDEX = 7;
+constexpr size_t OUTPUT_PADDING_INDEX = 6;
+constexpr size_t PADDING_INDEX = 7;
 
 constexpr size_t DEFAULT_C0 = 16;
 constexpr size_t DEFAULT_FP32_C0 = 8;
