@@ -139,7 +139,9 @@ static bool IsTarget(const GNode& n)
     if (!CheckDtype(n))
         return false;
     bool tx2 = false;
-    n.GetAttr("transpose_x2", tx2);
+    if (n.GetAttr("transpose_x2", tx2) != GRAPH_SUCCESS) {
+        return false;
+    }
     if (tx2)
         return false;
     auto x2 = In(n, kX2);
@@ -247,6 +249,10 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
 
     for (auto& n : tg) {
         auto x2Trans = In(n, kX2);
+        if (!x2Trans) {
+            *graph = orig;
+            return FAILED;
+        }
         auto x2ScaleNode = In(n, kX2Scale);
 
         AscendString x2ScaleType;
@@ -261,6 +267,10 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
         }
 
         if (hasX2ScaleTranspose || hasX2ScaleReshape) {
+            if (!x2ScaleNode) {
+                *graph = orig;
+                return FAILED;
+            }
             if (!RemoveNodeAndRelink(graph, x2ScaleNode, n, kX2Scale)) {
                 *graph = orig;
                 return FAILED;
@@ -268,7 +278,10 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
         }
 
         bool transposeX2 = false;
-        n.GetAttr("transpose_x2", transposeX2);
+        if (n.GetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
+            *graph = orig;
+            return FAILED;
+        }
         transposeX2 = !transposeX2;
         if (n.SetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
             *graph = orig;
