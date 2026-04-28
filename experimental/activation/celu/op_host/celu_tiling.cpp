@@ -165,6 +165,10 @@ static ge::graphStatus CeluTilingFunc(gert::TilingContext* context)
 
     int64_t typeSize = ge::GetSizeByDataType(dataType);
     int64_t ubBlockSize = GetUbBlockSize(context);
+    if (typeSize <= 0 || ubBlockSize <= 0) {
+        OP_LOGE(context, "Celu: invalid typeSize=%ld or ubBlockSize=%ld", typeSize, ubBlockSize);
+        return ge::GRAPH_FAILED;
+    }
     tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, BUFFER_NUM), ubBlockSize);
 
     tiling->alpha1 = alpha1;
