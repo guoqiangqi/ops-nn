@@ -17,8 +17,6 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(GeluGradV2);
 
-static const std::initializer_list<DataType> ASCEND910_AICORE_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT, DataType::DT_FLOAT16};
 
 static const std::initializer_list<DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
@@ -27,15 +25,11 @@ static inline const std::initializer_list<DataType>& GetAiCoreDtypeSupportListBy
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     switch (socVersion) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93: {
+        case SocVersion::ASCEND910B: {
             return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
         }
-        case SocVersion::ASCEND910: {
-            return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
-        }
         default: {
-            return ASCEND910_AICORE_DTYPE_SUPPORT_LIST;
+            return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
         }
     }
 }
