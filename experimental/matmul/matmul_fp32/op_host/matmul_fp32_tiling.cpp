@@ -378,14 +378,14 @@ static ge::graphStatus TilingPrepareForMatmulFp32([[maybe_unused]] gert::TilingP
 static ge::graphStatus MatmulFp32TilingFunc(gert::TilingContext* context)
 {
     // 2.1 平台信息
-    MatmulFp32CompileInfo* compileInfoPtr = new MatmulFp32CompileInfo;
+    auto compileInfoPtr = std::make_unique<MatmulFp32CompileInfo>();
     auto ret =GetPlatformInfo(context, compileInfoPtr);
     if (ret !=ge::GRAPH_SUCCESS){
         return ret;
     }
 
     // 2.2 输入信息
-    MatmulFp32Args* argsPtr = new MatmulFp32Args;
+    auto argsPtr = std::make_unique<MatmulFp32Args>();
     ret = GetShapeAttrsInfo(context, argsPtr);
     if (ret !=ge::GRAPH_SUCCESS){
         return ret;
@@ -394,7 +394,7 @@ static ge::graphStatus MatmulFp32TilingFunc(gert::TilingContext* context)
     // 2.3 计算Tiling参数
     MatmulFp32TilingData* tilingDataPtr = context->GetTilingData<MatmulFp32TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingDataPtr);
-    MatmulFp32RunInfo* runInfoPtr = new MatmulFp32RunInfo;
+    auto runInfoPtr = std::make_unique<MatmulFp32RunInfo>();
     ret = DoOpTiling(tilingDataPtr->tCubeTiling, compileInfoPtr, argsPtr, runInfoPtr);
     if (ret !=ge::GRAPH_SUCCESS){
         return ret;
