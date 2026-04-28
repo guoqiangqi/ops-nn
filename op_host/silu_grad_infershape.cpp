@@ -1,0 +1,41 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 1.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
+ * @file silu_grad_infershape.cpp
+ */
+#include "register/op_impl_registry.h"
+
+namespace ops {
+static ge::graphStatus InferShapeSiluGrad(gert::InferShapeContext* context)
+{
+    const gert::Shape* dyShape = context->GetInputShape(0);
+    if (dyShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    gert::Shape* dxShape = context->GetOutputShape(0);
+    if (dxShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    *dxShape = *dyShape;
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InferDataTypeSiluGrad(gert::InferDataTypeContext* context)
+{
+    const auto inputDataType = context->GetInputDataType(0);
+    context->SetOutputDataType(0, inputDataType);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(SiluGrad).InferShape(InferShapeSiluGrad).InferDataType(InferDataTypeSiluGrad);
+} // namespace ops
