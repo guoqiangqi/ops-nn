@@ -478,31 +478,33 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
 }
 
 double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                      const fe::PlatFormInfos* platformInfo)
+                                      fe::PlatFormInfos* platformInfo)
 {
     std::string coreCntStr = "";
     std::string ddrRateStr = "";
-    platformInfo->GetPlatformRes("SocInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
-    return std::stoll(coreCntStr) * std::stoll(ddrRateStr) * GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
+    return std::atoi(coreCntStr.c_str()) * std::atoi(ddrRateStr.c_str()) *
+           GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                     const fe::PlatFormInfos* platformInfo)
+                                     fe::PlatFormInfos* platformInfo)
 {
     std::string coreCntStr = "";
     std::string l2RateStr = "";
-    platformInfo->GetPlatformRes("SocInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
-    return std::stoll(coreCntStr) * std::stoll(l2RateStr) * GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
+    return std::atoi(coreCntStr.c_str()) * std::atoi(l2RateStr.c_str()) * GetCoreFreq(compileInfo, args, platformInfo) /
+           KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetCoreFreq(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                         const fe::PlatFormInfos* platformInfo)
+                                         fe::PlatFormInfos* platformInfo)
 {
     std::string freqStr = "";
     platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
-    return std::stoll(freqStr) / static_cast<double>(THOUSAND_NUM);
+    return std::atoi(freqStr.c_str()) / static_cast<double>(THOUSAND_NUM);
 }
 }  // namespace matmul_v3_advanced
 }  // namespace optiling
