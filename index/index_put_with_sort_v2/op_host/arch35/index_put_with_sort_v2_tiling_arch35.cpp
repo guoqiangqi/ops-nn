@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -16,8 +16,7 @@
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
 #include "index/index_put_with_sort_v2/op_kernel/arch35/index_put_with_sort_v2_struct.h"
-namespace optiling
-{
+namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 constexpr int64_t INPUT_NUM = 4;
@@ -50,8 +49,8 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapeAllPositive(gert::Shape& sha
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         OP_CHECK_IF(
             shape.GetDim(i) <= 0,
-            OP_LOGE(context_->GetNodeName(),
-                                            "Dim %lu of input should be positive, but actual %ld.", i, shape.GetDim(i)),
+            OP_LOGE(
+                context_->GetNodeName(), "Dim %lu of input should be positive, but actual %ld.", i, shape.GetDim(i)),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -61,15 +60,17 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckShapesEqual(gert::Shape& shape0, 
 {
     OP_CHECK_IF(
         shape0.GetDimNum() != shape1.GetDimNum(),
-        OP_LOGE(context_->GetNodeName(), "DimNum of shapes are not equal: %lu vs %lu",
-                                        shape0.GetDimNum(), shape1.GetDimNum()),
+        OP_LOGE(
+            context_->GetNodeName(), "DimNum of shapes are not equal: %lu vs %lu", shape0.GetDimNum(),
+            shape1.GetDimNum()),
         return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < shape0.GetDimNum(); i++) {
         OP_CHECK_IF(
             shape0.GetDim(i) != shape1.GetDim(i),
-            OP_LOGE(context_->GetNodeName(), "Dim %lu of shapes are not equal: %ld vs %ld", i,
-                                            shape0.GetDim(i), shape1.GetDim(i)),
+            OP_LOGE(
+                context_->GetNodeName(), "Dim %lu of shapes are not equal: %ld vs %ld", i, shape0.GetDim(i),
+                shape1.GetDim(i)),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -82,13 +83,13 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape0 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape0) != ge::GRAPH_SUCCESS) {
-       OP_LOGE(context_->GetNodeName(), "self shape contains zero.");
+        OP_LOGE(context_->GetNodeName(), "self shape contains zero.");
         return ge::GRAPH_FAILED;
     }
     auto inputXDesc = context_->GetInputDesc(INPUT_INDEX_0);
- 	OP_CHECK_NULL_WITH_CONTEXT(context_, inputXDesc);
- 	auto inputXDtype = inputXDesc->GetDataType();
- 	xDataType_ = inputXDtype;
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXDesc);
+    auto inputXDtype = inputXDesc->GetDataType();
+    xDataType_ = inputXDtype;
 
     // check linear_index
     inputShape = context_->GetInputShape(INPUT_INDEX_1);
@@ -100,9 +101,9 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
     }
     indexedDimSize_ = storageShape1.GetShapeSize();
     auto indexed = context_->GetInputDesc(INPUT_INDEX_1);
- 	OP_CHECK_NULL_WITH_CONTEXT(context_, indexed);
- 	auto indexedDtype = indexed->GetDataType();
- 	indicesTypeSize_ = (indexedDtype == ge::DT_INT64) ? B8_SIZE : B4_SIZE;
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indexed);
+    auto indexedDtype = indexed->GetDataType();
+    indicesTypeSize_ = (indexedDtype == ge::DT_INT64) ? B8_SIZE : B4_SIZE;
 
     // check pos_idx
     inputShape = context_->GetInputShape(INPUT_INDEX_2);
@@ -135,7 +136,6 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
     return ge::GRAPH_SUCCESS;
 }
 
-
 bool IndexPutWithSortV2Tiling::IsIndexedContinous(const int64_t* arr, int64_t size)
 {
     int64_t prevIndex = static_cast<int64_t>(-1);
@@ -148,7 +148,7 @@ bool IndexPutWithSortV2Tiling::IsIndexedContinous(const int64_t* arr, int64_t si
                 }
             }
         }
-        prevIndex = i;  // 更新前一个1的位置
+        prevIndex = i; // 更新前一个1的位置
     }
     return true;
 }
@@ -167,8 +167,8 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
     }
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto indexedSizesPtr = attrs->GetListInt(0);  // CheckNull
-    int64_t indexedSizesDimNum = indexedSizesPtr->GetSize();  // check和selfDimNum_是否一致
+    auto indexedSizesPtr = attrs->GetListInt(0);             // CheckNull
+    int64_t indexedSizesDimNum = indexedSizesPtr->GetSize(); // check和selfDimNum_是否一致
     for (int64_t i = 0; i < indexedSizesDimNum; i++) {
         indexedSizes_[i] = indexedSizesPtr->GetData()[i];
     }
@@ -195,7 +195,7 @@ bool IndexPutWithSortV2Tiling::IsCapable()
 
 uint64_t IndexPutWithSortV2Tiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_ , false, 0);
+    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_, false, 0);
 }
 
 ge::graphStatus IndexPutWithSortV2Tiling::PostTiling()
@@ -219,14 +219,14 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-
 void IndexPutWithSortV2Tiling::LogTilingResult()
 {
-    OP_LOGI(context_->GetNodeName(), "indexedDimSize_: %ld, nonIndexedDimSize_: %ld", indexedDimSize_, nonIndexedDimSize_);
+    OP_LOGI(
+        context_->GetNodeName(), "indexedDimSize_: %ld, nonIndexedDimSize_: %ld", indexedDimSize_, nonIndexedDimSize_);
 }
- 	 
-template<typename T>
-void CopyArray(T &arrSrc, T &arrDst, uint8_t count)
+
+template <typename T>
+void CopyArray(T& arrSrc, T& arrDst, uint8_t count)
 {
     for (uint8_t i = 0; i < count; i++) {
         arrDst[i] = arrSrc[i];
@@ -235,8 +235,7 @@ void CopyArray(T &arrSrc, T &arrDst, uint8_t count)
 
 void IndexPutWithSortV2Tiling::SetTilingData()
 {
-    IndexPutWithSortV2TilingData* tilingData =
-    context_->GetTilingData<IndexPutWithSortV2TilingData>();
+    IndexPutWithSortV2TilingData* tilingData = context_->GetTilingData<IndexPutWithSortV2TilingData>();
     tilingData->nonIndexedDimNum = static_cast<int64_t>(nonIndexedDimNum_);
     tilingData->indexedDimSize = indexedDimSize_;
     tilingData->nonIndexedDimSize = nonIndexedDimSize_;
@@ -251,12 +250,12 @@ void IndexPutWithSortV2Tiling::SetTilingData()
 void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride)
 {
     int64_t valueReshapeDims[nonIndexedDimNum_ + 1U];
-    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
+    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++) {
         valueReshapeDims[k] = 0L;
     }
 
     if (isContinous_) {
-        size_t j = 0;  // value
+        size_t j = 0; // value
         bool noWriteIndexd = true;
         for (size_t i = 0; i < selfDimNum_; i++) {
             if (indexedSizes_[i] == 0) {
@@ -271,7 +270,7 @@ void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64
             }
         }
     } else {
-        valueReshapeDims[0] = indexedDimSize_;  // 索引始终在前；
+        valueReshapeDims[0] = indexedDimSize_; // 索引始终在前；
         size_t j = 1;
         for (size_t i = 0; i < selfDimNum_; i++) {
             if (indexedSizes_[i] == 0) {
@@ -282,8 +281,8 @@ void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64
     }
 
     // 计算selfStride和valueStride
-    selfStride[selfDimNum_ - 1U] = 1;  // 最后一维设为1
-    valueStride[nonIndexedDimNum_] = 1;  // 最后一维设为1
+    selfStride[selfDimNum_ - 1U] = 1;   // 最后一维设为1
+    valueStride[nonIndexedDimNum_] = 1; // 最后一维设为1
     for (int32_t i = static_cast<int32_t>(selfDimNum_) - 2; i >= 0; i--) {
         selfStride[i] = selfDims_[i + 1] * selfStride[i + 1];
     }
@@ -301,7 +300,7 @@ void IndexPutWithSortV2Tiling::CalcNonIndexedStride(int64_t* selfStride, int64_t
 
     // 计算value的indexedSizes
     int64_t indexedValueSizes[nonIndexedDimNum_ + 1U];
-    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
+    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++) {
         indexedValueSizes[k] = 0L;
     }
 
@@ -326,7 +325,8 @@ void IndexPutWithSortV2Tiling::CalcNonIndexedStride(int64_t* selfStride, int64_t
     }
 
     j = 0UL;
-    for (size_t i = 0; i < static_cast<size_t>(nonIndexedDimNum_ + 1U); i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
+    for (size_t i = 0; i < static_cast<size_t>(nonIndexedDimNum_ + 1U);
+         i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
         if (indexedValueSizes[i] == 0) {
             nonIdxedValueStride_[j] = valueStride[i];
             j++;
@@ -336,24 +336,70 @@ void IndexPutWithSortV2Tiling::CalcNonIndexedStride(int64_t* selfStride, int64_t
     if (isContinous_) {
         for (size_t i = 0; i < static_cast<size_t>(nonIndexedDimNum_ + 1U); i++) {
             if (indexedValueSizes[i] == 1) {
-                idxedValueStride_ = valueStride[i];  // 相当于索引轴的stride
+                idxedValueStride_ = valueStride[i]; // 相当于索引轴的stride
                 break;
             }
         }
     } else {
-        idxedValueStride_ = nonIndexedDimSize_;  // 可能不用区分是否continous？
+        idxedValueStride_ = nonIndexedDimSize_; // 可能不用区分是否continous？
     }
 }
 
-void IndexPutWithSortV2Tiling::CalcThreadNum() {
-    if (indexedDimSize_ < aivCoreNum_ && nonIndexedDimSize_ > aivCoreNum_) {
-        indexedBlockMode_ = false;
-    } else {
-        indexedBlockMode_ = true;
-    }
+void IndexPutWithSortV2Tiling::CalcThreadNum()
+{
     bool allIndexed = nonIndexedDimSize_ == 1;
     int32_t threadNumPerBlock = allIndexed ? THREAD_NUM_FULL : THREAD_NUM_HALF;
 
+    // ========== 原有indexedBlockMode判断逻辑（保留注释） ==========
+    // 问题：当indexedDimSize_ >> aivCoreNum_时，indexedThreadNum_占用过多线程，
+    // 导致nonIndexedThreadNum_被压缩到1，非索引轴完全串行，性能极差
+    //
+    // 原有逻辑：
+    // if (indexedDimSize_ < aivCoreNum_ && nonIndexedDimSize_ > aivCoreNum_) {
+    //     indexedBlockMode_ = false;
+    // } else {
+    //     indexedBlockMode_ = true;
+    // }
+
+    // ========== 改进的indexedBlockMode判断逻辑 ==========
+
+    if (indexedDimSize_ < aivCoreNum_ && nonIndexedDimSize_ > aivCoreNum_) {
+        // 原场景五条件：索引轴小于核数，非索引轴大于核数
+        indexedBlockMode_ = false;
+    } else if (indexedDimSize_ <= aivCoreNum_) {
+        // 索引轴小于等于核数，必然使用indexedBlockMode=true（原场景三）
+        indexedBlockMode_ = true;
+    } else if (nonIndexedDimSize_ <= aivCoreNum_) {
+        // 非索引轴小于等于核数，必然使用indexedBlockMode=true（原场景一/二）
+        indexedBlockMode_ = true;
+    } else {
+        // ========== 新增：两个轴都大于核数的情况 ==========
+        // 需要智能判断哪个切分方式更优
+
+        // 预估indexedBlockMode=true的效果（原场景二）
+        int64_t indexedThreadNum_if_true = indexedDimSize_ / aivCoreNum_;
+        int64_t nonIndexedThreadNum_if_true = threadNumPerBlock / indexedThreadNum_if_true;
+
+        // 预估indexedBlockMode=false的效果（扩展场景五）
+        int64_t nonIndexedThreadNum_if_false = nonIndexedDimSize_ / aivCoreNum_;
+        int64_t indexedThreadNum_if_false = threadNumPerBlock / nonIndexedThreadNum_if_false;
+
+        // 判断策略：优先保证非索引轴有足够线程（内层循环更频繁，串行影响更大）
+        if (nonIndexedThreadNum_if_true <= 1 && nonIndexedThreadNum_if_false > 1) {
+            // 场景二会导致非索引轴串行，选择场景五
+            indexedBlockMode_ = false;
+        } else if (indexedThreadNum_if_false <= 1 && indexedThreadNum_if_true > 1) {
+            // 场景五会导致索引轴串行，选择场景二
+            indexedBlockMode_ = true;
+        } else {
+            // 两者都能保证基本并行，选择总并行度更高的
+            int64_t parallelism_true = indexedThreadNum_if_true * nonIndexedThreadNum_if_true;
+            int64_t parallelism_false = indexedThreadNum_if_false * nonIndexedThreadNum_if_false;
+            indexedBlockMode_ = (parallelism_true >= parallelism_false) ? true : false;
+        }
+    }
+
+    // ========== 线程分配逻辑（原有逻辑不变） ==========
     if (indexedBlockMode_) {
         if (indexedDimSize_ >= aivCoreNum_ * threadNumPerBlock || allIndexed) {
             // 场景一：索引轴大于总线程数或者全索引，线程全分配索引轴，非索引轴内循环
@@ -374,7 +420,7 @@ void IndexPutWithSortV2Tiling::CalcThreadNum() {
             indexedThreadNum_ = 1;
             nonIndexedThreadNum_ = threadNumPerBlock;
         } else {
-            // 场景五：非索引轴小于于总线程数但大于核数，分配部分线程给索引轴
+            // 场景五：非索引轴小于总线程数但大于核数，分配部分线程给索引轴
             nonIndexedThreadNum_ = nonIndexedDimSize_ / aivCoreNum_;
             indexedThreadNum_ = threadNumPerBlock / nonIndexedThreadNum_;
         }
@@ -386,12 +432,12 @@ ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2Tiling DoOpTiling");
     ge::graphStatus result = ge::GRAPH_SUCCESS;
     int64_t selfStride[selfDimNum_];
-    for (size_t k = 0; k < selfDimNum_; k++){
+    for (size_t k = 0; k < selfDimNum_; k++) {
         selfStride[k] = 0L;
     }
 
     int64_t valueStride[nonIndexedDimNum_ + 1U];
-    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
+    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++) {
         valueStride[k] = 0L;
     }
     CalcSelfAndValueStride(selfStride, valueStride);
@@ -414,12 +460,14 @@ ge::graphStatus Tiling4IndexPutWithSortV2(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus TilingPrepare4IndexPutWithSortV2([[maybe_unused]] gert::TilingParseContext* context) 
+static ge::graphStatus TilingPrepare4IndexPutWithSortV2([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
 struct IndexPutWithSortV2CompileInfo {};
-IMPL_OP_OPTILING(IndexPutWithSortV2).Tiling(Tiling4IndexPutWithSortV2).TilingParse<IndexPutWithSortV2CompileInfo>(TilingPrepare4IndexPutWithSortV2);
+IMPL_OP_OPTILING(IndexPutWithSortV2)
+    .Tiling(Tiling4IndexPutWithSortV2)
+    .TilingParse<IndexPutWithSortV2CompileInfo>(TilingPrepare4IndexPutWithSortV2);
 
-}  // namespace optiling
+} // namespace optiling
