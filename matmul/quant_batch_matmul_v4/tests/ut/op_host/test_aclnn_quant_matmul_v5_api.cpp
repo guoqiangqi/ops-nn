@@ -16,6 +16,8 @@
 #include <vector>
 #include <array>
 #include <map>
+#include <limits.h>
+#include <unistd.h>
 #include "gtest/gtest.h"
 
 #include "../../../op_host/op_api/aclnn_quant_matmul_v5.h"
@@ -144,16 +146,27 @@ static aclFormat ParseAclFormat(const string &value)
     return it == formatMap.end() ? ACL_FORMAT_ND : it->second;
 }
 
+static std::string GetExeDirPath()
+{
+    std::string exePath("./");
+    char path[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
+    if (n > 0) {
+        path[n] = '\0';
+        exePath.assign(path);
+        auto pos = exePath.find_last_of('/');
+        if (pos != std::string::npos) {
+            exePath.erase(pos + 1);
+        } else {
+            exePath.assign("./");
+        }
+    }
+    return exePath;
+}
+
 static std::string GetRepoRootPath()
 {
-    std::string sourcePath = __FILE__;
-    std::replace(sourcePath.begin(), sourcePath.end(), '\\', '/');
-    const std::string marker = "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_aclnn_quant_matmul_v5_api.cpp";
-    const auto markerPos = sourcePath.rfind(marker);
-    if (markerPos == std::string::npos) {
-        return "";
-    }
-    return sourcePath.substr(0, markerPos);
+    return GetExeDirPath() + "../../../../";
 }
 
 static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &socVersion)
