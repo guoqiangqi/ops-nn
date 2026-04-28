@@ -126,18 +126,20 @@ static bool CheckShapeConsistent(
     return true;
 }
 
-// Validate scalar values:
+// Validate scalar values (per README declared ranges):
 //   - epsilon must be >= 0 (Kernel-level floor guard handles == 0)
 //   - beta1Power must be in [0, 1)  (avoid 1 - beta1Power == 0)
+//   - beta1 must be in [0, 1)
+//   - beta2 must be in [0, 1)
 static bool CheckScalarValues(
     const aclScalar* beta1Power, const aclScalar* lr,
     const aclScalar* beta1, const aclScalar* beta2, const aclScalar* epsilon)
 {
     float b1pVal = beta1Power->ToFloat();
     float epsVal = epsilon->ToFloat();
+    float b1Val = beta1->ToFloat();
+    float b2Val = beta2->ToFloat();
     (void)lr;
-    (void)beta1;
-    (void)beta2;
     if (epsVal < 0.0f) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "epsilon must be >= 0, got %f", epsVal);
@@ -146,6 +148,16 @@ static bool CheckScalarValues(
     if (b1pVal < 0.0f || b1pVal >= 1.0f) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "beta1Power must be in [0, 1), got %f", b1pVal);
+        return false;
+    }
+    if (b1Val < 0.0f || b1Val >= 1.0f) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "beta1 must be in [0, 1), got %f", b1Val);
+        return false;
+    }
+    if (b2Val < 0.0f || b2Val >= 1.0f) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "beta2 must be in [0, 1), got %f", b2Val);
         return false;
     }
     return true;
