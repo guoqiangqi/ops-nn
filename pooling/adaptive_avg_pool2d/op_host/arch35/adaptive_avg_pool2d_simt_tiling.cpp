@@ -31,6 +31,9 @@
 using namespace ge;
 namespace optiling{
 using namespace AdaptiveAvgPool2dOp;
+constexpr uint64_t KERNEL_SIZE_RATIO = 8;
+constexpr uint64_t KERNEL_SIZE_THRESHOLD = 64;
+
 bool AdaptiveAvgPool2DTilingSimt::IsCapable()
 {
     return true;
@@ -44,6 +47,7 @@ void AdaptiveAvgPool2DTilingSimt::SetTilingData()
     tilingData_->wInDim = input_.wIn;
     tilingData_->hOutDim = input_.hOut;
     tilingData_->wOutDim = input_.wOut;
+    tilingData_->threads = threads_;
 }
 
 ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoOpTiling()
@@ -57,8 +61,14 @@ ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoOpTiling()
     int64_t outputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->hOutDim * tilingData_->wOutDim;
     maxDivUseNum_ = std::max({tilingData_->hInDim * tilingData_->hOutDim, tilingData_->wInDim * tilingData_->wOutDim, outputSize});
     maxDivUseNum_ = std::max({maxDivUseNum_, tilingData_->nDim * tilingData_->cDim * tilingData_->hInDim * tilingData_->wInDim});
-    int64_t threads = std::min(outputSize, MAX_THREAD_NUM);
-    int64_t blockNum = Ops::Base::CeilDiv(outputSize, threads);
+    threads_ = std::min(outputSize, MAX_THREAD_MIN);
+    uint64_t kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
+    uint64_t kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
+    if (kernelHMax / kernelWMax >= KERNEL_SIZE_RATIO && kernelHMax * kernelWMax >= KERNEL_SIZE_THRESHOLD &&
+        outputSize > MAX_THREAD_MAX * static_cast<int64_t>(input_.coreNum)) {
+        threads_ = MAX_THREAD_MAX;
+    }
+    int64_t blockNum = Ops::Base::CeilDiv(outputSize, threads_);
     blockNum = std::min(blockNum, static_cast<int64_t>(input_.coreNum));
     context_->SetBlockDim(blockNum);
     return ge::GRAPH_SUCCESS;
@@ -95,6 +105,7 @@ void AdaptiveAvgPool2DTilingSimt::DumpTilingInfo()
     str += ", wInDim:" + std::to_string(tilingData_->wInDim);
     str += ", hOutDim:" + std::to_string(tilingData_->hOutDim);
     str += ", wOutDim:" + std::to_string(tilingData_->wOutDim);
+    str += ", threads:" + std::to_string(tilingData_->threads);
     OP_LOGI(context_, "%s.", str.c_str());
 }
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2DTilingSimt, 100);
