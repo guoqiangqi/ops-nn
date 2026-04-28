@@ -137,7 +137,10 @@ static ge::graphStatus GetShapeAttrsInfo(
     uint32_t& reductionMode)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
+    if (blockSize == 0) {
+        OP_LOGE(context, "blockSize is 0");
+        return ge::GRAPH_FAILED;
+    }
 
     auto shape = context->GetInputShape(0);
     OP_CHECK_IF(shape == nullptr, OP_LOGE(context, "input shape is nullptr"), return ge::GRAPH_FAILED);
