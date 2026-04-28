@@ -36,7 +36,7 @@ template <
     class L0TileShape_,
     int64_t FullLoadMode_ = 0
 >
-class BlockSchedulerAswtBuiltIn {
+class BlockSchedulerSwat {
 public:
     int64_t mTileNum_{0};
     int64_t nTileNum_{0};
