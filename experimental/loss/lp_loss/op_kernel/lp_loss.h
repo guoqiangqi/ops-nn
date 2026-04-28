@@ -111,6 +111,10 @@ private:
 
     __aicore__ inline static uint64_t AlignUpElems(uint64_t x, uint64_t align)
     {
+        if (align == 0) {
+            return x;
+        }
+
         return (x + align - 1) / align * align;
     }
 
