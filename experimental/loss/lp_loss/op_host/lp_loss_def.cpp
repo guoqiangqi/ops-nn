@@ -36,16 +36,7 @@ public:
         this->Attr("p").AttrType(REQUIRED).Int(1);
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "lp_loss");
-
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
+        this->AICore().AddConfig("ascend910b");
     }
 };
 OP_ADD(LpLoss);
