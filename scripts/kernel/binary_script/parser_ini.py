@@ -168,5 +168,3 @@ if __name__ == '__main__':
     if not parse_ini_to_json(ini_file_path_list, output_file_path):
         sys.exit(1)
     sys.exit(0)
-
-
