@@ -186,9 +186,16 @@ aclnnStatus aclnnMultilabelMarginLossGetWorkspaceSize(const aclTensor* self, con
   // 固定写法，将输入self转换成连续的tensor
   auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
   CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "contiguous self failed!");
-  
+
+  // Ascend950 (DAV_3510) ships an experimental AscendC MultilabelMarginLoss kernel that
+  // accepts bf16 self and int64 target natively (see experimental/loss/multilabel_margin_loss).
+  // Skip the legacy host-side bf16 -> fp32 / int64 -> int32 casts on that arch so the kernel
+  // sees the original dtypes; legacy ASCEND910B/A3 paths keep the casts to match the
+  // system-shipped kernel binary.
+  bool isAscend950Native = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510);
+
   auto selfCasted = selfContiguous;
-  if (self->GetDataType() == op::DataType::DT_BF16) {
+  if (self->GetDataType() == op::DataType::DT_BF16 && !isAscend950Native) {
     selfCasted = l0op::Cast(selfCasted, DataType::DT_FLOAT, uniqueExecutor.get());
     CHECK_COND(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast self failed!");
   }
@@ -203,8 +210,15 @@ aclnnStatus aclnnMultilabelMarginLossGetWorkspaceSize(const aclTensor* self, con
   auto targetContiguous = l0op::Contiguous(target, uniqueExecutor.get());
   CHECK_COND(targetContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "contiguous target failed!");
 
-  auto targetCasted = l0op::Cast(targetContiguous, DataType::DT_INT32, uniqueExecutor.get());
-  CHECK_COND(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast target failed!");
+  auto targetCasted = targetContiguous;
+  if (!isAscend950Native) {
+    targetCasted = l0op::Cast(targetContiguous, DataType::DT_INT32, uniqueExecutor.get());
+    CHECK_COND(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast target failed!");
+  } else if (target->GetDataType() != op::DataType::DT_INT64) {
+    // Ascend950 kernel takes int64 natively; promote int32 user input.
+    targetCasted = l0op::Cast(targetContiguous, DataType::DT_INT64, uniqueExecutor.get());
+    CHECK_COND(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR, "cast target failed!");
+  }
 
   auto targetReshape =
       target->GetViewShape().GetDimNum() == 0 ? l0op::UnsqueezeNd(targetCasted,
