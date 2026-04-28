@@ -254,14 +254,14 @@ double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCoreNum, ui
     uint64_t totalRound =
         batch * MathUtil::CeilDivision(args.mValue, baseM) * MathUtil::CeilDivision(args.nValue, baseN);
     uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
-    uint64_t totalTailSplit = usedCoreNum / (totalRound - usedCoreNum * mainRound);
-    if (mainRound == 0 || baseM * baseN / totalTailSplit < 8192 || args.batchInfo != nullptr) {
-        return (batch * static_cast<double>(args.mValue) * args.nValue / usedCoreNum) /
+    uint64_t totalTailSplit = ops::FloorDiv(usedCoreNum, (totalRound - usedCoreNum * mainRound));
+    if (mainRound == 0 || ops::FloorDiv(baseM * baseN, totalTailSplit) < MIN_TATL_BLOCK_SIZE ||
+        args.batchInfo != nullptr) {
+        return (static_cast<double>(batch) * args.mValue * args.nValue / usedCoreNum) /
                ((mainRound + 1) * baseM * baseN);
     }
-    uint64_t offset = 1;
     uint64_t tailSplitSqrt = static_cast<uint64_t>(std::sqrt(totalTailSplit));
-    while ((tailSplitSqrt + offset) * tailSplitSqrt <= totalTailSplit) { offset += 1; }
+    uint64_t offset = ops::FloorDiv(totalTailSplit - tailSplitSqrt * tailSplitSqrt, tailSplitSqrt) + 1;
     double tailRound = 1.0 / (tailSplitSqrt * (tailSplitSqrt + offset - 1));
     return (static_cast<double>(args.mValue) * args.nValue / usedCoreNum) / ((mainRound + tailRound) * baseM * baseN);
 }
@@ -400,7 +400,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     }
     double hbmBW = GetHbmBW(compileInfo, args, platformInfo);
     double l2BW = GetL2BW(compileInfo, args, platformInfo);
-    double singleCoreComputePower = GetCoreFreq(compileInfo, args, platformInfo) * 8;
+    double singleCoreComputePower = GetCoreFreq(compileInfo, args, platformInfo) * NUM_EIGHT;
+    // balanceRateEdge用于判断是否取得最优解，进行减枝
     double balanceRateEdge = 0.9;
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);
     double computePower = singleCoreComputePower * compileInfo.aicNum;
@@ -418,9 +419,11 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     runInfo.cubeBoundEdge =
         (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr - (1 + l2BW / hbmBW) / args.kValue;
     uint64_t baseMBest = std::min(ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16), BASIC_BLOCK_SIZE_256);
-    uint64_t baseNBest = std::min(ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16),
-                                  ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest, BASIC_BLOCK_SIZE_16));
-    double cubeBoundParamBest = (1 / static_cast<double>(baseMBest)) + (1 / static_cast<double>(baseNBest));
+    uint64_t baseNBest =
+        std::max(BASIC_BLOCK_SIZE_16,
+                 std::min(ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16),
+                          ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest, BASIC_BLOCK_SIZE_16)));
+    double cubeBoundParamBest = (1.0 / baseMBest) + (1.0 / baseNBest);
     bool isMemoryBound = cubeBoundParamBest > runInfo.cubeBoundEdge;
     uint64_t innerAlignUnit = isMemoryBound ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_64;
 
@@ -437,10 +440,11 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     uint64_t maxBaseN =
         GetMaxBaseWithLimit(compileInfo, args, runInfo, baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
 
-    runInfo.baseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_256);
-    runInfo.baseN =
-        std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit));
-    runInfo.cubeBoundParam = (1 / static_cast<double>(runInfo.baseM)) + (1 / static_cast<double>(runInfo.baseN));
+    runInfo.baseM = std::max(BASIC_BLOCK_SIZE_16, std::min(maxBaseM, BASIC_BLOCK_SIZE_256));
+    runInfo.baseN = std::max(
+        BASIC_BLOCK_SIZE_16,
+        std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit)));
+    runInfo.cubeBoundParam = (1.0 / runInfo.baseM) + (1.0 / runInfo.baseN);
     runInfo.cubeBoundEdge = runInfo.cubeBoundEdge * 0.85;
     double balanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, runInfo.baseM, runInfo.baseN);
 
@@ -448,7 +452,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
         uint64_t curMaxBaseN =
             std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
-            double curCubeBoundParam = (1 / static_cast<double>(curBaseM)) + (1 / static_cast<double>(curBaseN));
+            double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
             double curBalanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, curBaseM, curBaseN);
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             if (balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
@@ -484,8 +488,8 @@ double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, co
     std::string ddrRateStr = "";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
-    return std::atoi(coreCntStr.c_str()) * std::atoi(ddrRateStr.c_str()) *
-           GetCoreFreq(compileInfo, args, platformInfo) / KB_SIZE;
+    return GetCoreFreq(compileInfo, args, platformInfo) * std::atoi(coreCntStr.c_str()) *
+           std::atoi(ddrRateStr.c_str()) / KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -495,7 +499,7 @@ double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, con
     std::string l2RateStr = "";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
-    return std::atoi(coreCntStr.c_str()) * std::atoi(l2RateStr.c_str()) * GetCoreFreq(compileInfo, args, platformInfo) /
+    return GetCoreFreq(compileInfo, args, platformInfo) * std::atoi(coreCntStr.c_str()) * std::atoi(l2RateStr.c_str()) /
            KB_SIZE;
 }
 

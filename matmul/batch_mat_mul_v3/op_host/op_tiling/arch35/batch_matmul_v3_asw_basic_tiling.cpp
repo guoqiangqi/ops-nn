@@ -151,7 +151,7 @@ void BatchMatMulV3AswBasicTiling::CalL1Tiling(const MatmulV3CompileInfo& compile
     bool isKInner = !args.isATrans || args.isBTrans;
     uint64_t totalL1Size = compileInfo.l1Size - (args.hasBias ? runInfo.baseN * DB_SIZE * DATA_SIZE_FP32 : 0UL);
     // Shape约束 && issue queue约束
-    uint64_t maxStepK = std::min(Ops::NN::MathUtil::CeilDivision(args.kValue, runInfo.baseK), 8UL);
+    uint64_t maxStepK = std::min(Ops::NN::MathUtil::CeilDivision(args.kValue, runInfo.baseK), NUM_EIGHT);
     uint64_t kAlignUnit = isKInner ? BASIC_BLOCK_K_512_BYTE / args.aDtypeSize : BASIC_BLOCK_SIZE_16;
     uint64_t resKL1 = 0;
     uint64_t singleMovSize = 0;
