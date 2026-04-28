@@ -101,8 +101,10 @@ private:
         LocalTensor<float> workLocal = workQue_.AllocTensor<float>();
         LocalTensor<int32_t> boundsLocal = boundsQue_.AllocTensor<int32_t>();
 
+        uint32_t copyAlignUnit = BLOCK_BYTES / sizeof(T);
+        uint32_t countCopyAligned = ((count + copyAlignUnit - 1) / copyAlignUnit) * copyAlignUnit;
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
-        uint8_t rightPadCount = static_cast<uint8_t>(countAligned - count);
+        uint8_t rightPadCount = static_cast<uint8_t>(countCopyAligned - count);
         DataCopyPadExtParams<T> padParams{true, 0, rightPadCount, static_cast<T>(0)};
         DataCopyPad(indexLocal, indexGm_[offset], copyParams, padParams);
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
@@ -114,6 +116,11 @@ private:
         } else {
             auto indexInt32Local = indexLocal.template ReinterpretCast<int32_t>();
             DataCopy(workingLocal, indexInt32Local, countAligned);
+            PipeBarrier<PIPE_V>();
+        }
+
+        if (countCopyAligned < countAligned) {
+            Duplicate(workingLocal[countCopyAligned], static_cast<int32_t>(0), countAligned - countCopyAligned);
             PipeBarrier<PIPE_V>();
         }
 
