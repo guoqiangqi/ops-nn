@@ -73,7 +73,7 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
 #endif
-        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_);
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_, this->fullLoadBiasFlag);
     }
 
     __aicore__ inline void Process() {
@@ -327,7 +327,12 @@ protected:
             if (j == 0) {
                 this->CrossCoreWaitVecTrans();
             }
+            this->dedx_.CalcBiasFullLoadFlag();
+            if (this->fullLoadBiasFlag && this->batchCoreIdx_ > 0) {
+                this->dedx_.FreeBiasTensor();
+            }
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic
+            this->fullLoadBiasFlag = false;
         }
     }
 

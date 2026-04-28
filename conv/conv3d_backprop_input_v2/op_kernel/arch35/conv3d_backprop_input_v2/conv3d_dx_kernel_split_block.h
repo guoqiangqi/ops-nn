@@ -63,7 +63,7 @@ public:
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
-        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_);
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_, this->fullLoadBiasFlag);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
@@ -308,7 +308,12 @@ protected:
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
+            this->CalcBiasFullLoadFlag();
+            if (this->fullLoadBiasFlag && this->batchCoreIdx_ > 0) {
+                this->dedx_.FreeBiasTensor();
+            }
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic add
+            this->fullLoadBiasFlag = false;
         }
     }
 
