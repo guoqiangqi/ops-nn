@@ -55,10 +55,7 @@ static std::string GetReductionAttr(gert::InferShapeContext* context)
 static ge::graphStatus InferShapeSmoothL1LossGradV2(gert::InferShapeContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeSmoothL1LossGradV2");
-
-    // get input shapes
     const gert::Shape* predictShape = context->GetInputShape(IDX_PREDICT);
     const gert::Shape* labelShape = context->GetInputShape(IDX_LABEL);
     const gert::Shape* doutShape = context->GetInputShape(IDX_DOUT);
@@ -71,7 +68,6 @@ static ge::graphStatus InferShapeSmoothL1LossGradV2(gert::InferShapeContext* con
         OP_LOGE(
             context, "Predict and label rank mismatch: %zu vs %zu", predictShape->GetDimNum(), labelShape->GetDimNum()),
         return ge::GRAPH_FAILED);
-
     for (size_t i = 0; i < predictShape->GetDimNum(); ++i) {
         OP_CHECK_IF(
             predictShape->GetDim(i) != labelShape->GetDim(i),
@@ -79,10 +75,8 @@ static ge::graphStatus InferShapeSmoothL1LossGradV2(gert::InferShapeContext* con
                 context, "Shape mismatch at dim %zu: %ld vs %ld", i, predictShape->GetDim(i), labelShape->GetDim(i)),
             return ge::GRAPH_FAILED);
     }
-
     std::string reduction = GetReductionAttr(context);
     bool doutScalar = (doutShape->GetDimNum() == 0) || (doutShape->GetDimNum() == 1 && doutShape->GetDim(0) == 1);
-
     if (reduction == "sum" || reduction == "mean") {
         if (!doutScalar) {
             OP_LOGE(
@@ -109,7 +103,6 @@ static ge::graphStatus InferShapeSmoothL1LossGradV2(gert::InferShapeContext* con
         OP_LOGE(context, "Invalid reduction: %s", reduction.c_str());
         return GRAPH_FAILED;
     }
-
     gert::Shape* outShape = context->GetOutputShape(IDX_OUTPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
     *outShape = *predictShape;

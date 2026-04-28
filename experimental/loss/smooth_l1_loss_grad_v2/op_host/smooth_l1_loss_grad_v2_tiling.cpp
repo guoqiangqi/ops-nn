@@ -196,6 +196,7 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     uint32_t blocksize = Ops::Base::GetUbBlockSize(context);
+    OP_CHECK_IF(blocksize == 0, OP_LOGE(context, "blocksize is 0"), return ge::GRAPH_FAILED);
 
     uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin32;
     ret = GetShapeAttrsInfo(
