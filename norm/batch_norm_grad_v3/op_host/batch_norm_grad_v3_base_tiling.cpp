@@ -233,7 +233,7 @@ ge::graphStatus BatchNormGradV3Base::CheckInputValid()
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dy, weight and running_var",
             (Ops::Base::ToString(dyDtype_) + ", " + Ops::Base::ToString(weightDtype_) + " and " +
              Ops::Base::ToString(runningVarDtype_)).c_str(),
-            "the combination of dy, weight and running_var dtypes is not supported"),
+            "The combination of dy, weight and running_var dtypes is not supported"),
         return ge::GRAPH_FAILED);
 
     bool shapeValid = weightDimNum_ == runningVarDimNum_ && dyDimNum_ == dxDimNum_ && weightDimNum_ == 1 &&
