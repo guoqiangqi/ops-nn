@@ -41,7 +41,7 @@ public:
     {
     }
 
-    __aicore__ inline void Init(GM_ADDR xGrad, GM_ADDR grad, GM_ADDR argmax);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y);
     __aicore__ inline void Process();
 
 private:
@@ -89,15 +89,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
         static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
 
     for (INDEX_T index = threadStart; index < outCount; index += threadStride) {
-        const INDEX_T temp1 = index / static_cast<INDEX_T>(outW);
-        const DIV_T ow = static_cast<DIV_T>(index - temp1 * static_cast<INDEX_T>(outW));
-        const INDEX_T temp2 = temp1 / static_cast<INDEX_T>(outH);
-        const DIV_T oh = static_cast<DIV_T>(temp1 - temp2 * static_cast<INDEX_T>(outH));
-        const INDEX_T temp3 = temp2 / static_cast<INDEX_T>(outD);
-        const DIV_T od = static_cast<DIV_T>(temp2 - temp3 * static_cast<INDEX_T>(outD));
-        const INDEX_T n64 = temp3 / static_cast<INDEX_T>(cDims);
-        const DIV_T n = static_cast<DIV_T>(n64);
-        const DIV_T c = static_cast<DIV_T>(temp3 - n64 * static_cast<INDEX_T>(cDims));
+        const INDEX_T dhOutPlaneSize = static_cast<INDEX_T>(outD) * static_cast<INDEX_T>(outH) *
+            static_cast<INDEX_T>(outW);
+        const INDEX_T ncOffset = index / dhOutPlaneSize;
+        const DIV_T n = static_cast<DIV_T>(ncOffset / static_cast<INDEX_T>(cDims));
+        const DIV_T c = static_cast<DIV_T>(ncOffset - static_cast<INDEX_T>(n) * static_cast<INDEX_T>(cDims));
 
         OFFSET_T maxIdx = argmaxData[index];
         INDEX_T inputIdx = static_cast<INDEX_T>(n) * static_cast<INDEX_T>(cDims) * inPlaneSize +
@@ -111,9 +107,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
 
 template <typename VALUE_T, typename OFFSET_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RANGE>::Init(
-    GM_ADDR xGrad, GM_ADDR grad, GM_ADDR argmax)
+    GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y)
 {
-    xGrad_.SetGlobalBuffer((__gm__ VALUE_T *)(xGrad));
+    xGrad_.SetGlobalBuffer((__gm__ VALUE_T *)(y));
     grad_.SetGlobalBuffer((__gm__ VALUE_T *)(grad));
     argmax_.SetGlobalBuffer((__gm__ OFFSET_T *)(argmax));
     pipe_->InitBuffer(simtTilingDataBuf_, TILING_DATA_NUM * sizeof(int64_t));

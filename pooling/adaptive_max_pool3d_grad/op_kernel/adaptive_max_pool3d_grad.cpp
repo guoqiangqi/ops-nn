@@ -72,13 +72,13 @@ __global__ __aicore__ void adaptive_max_pool3d_grad(
         REGISTER_TILING_DEFAULT(AdaptiveMaxPool3dGradTilingDataV35);
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dGradTilingDataV35, tilingData, tiling);
         AdaptiveMaxPool3dGradSimt<DTYPE_X, int32_t, IS_CHECK_RANGE> op(&pipe, &tilingData);
-        op.Init(x, grad, argmax);
+        op.Init(x, grad, argmax, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL && INDEX_DTYPE == TPL_INT64) {
         REGISTER_TILING_DEFAULT(AdaptiveMaxPool3dGradTilingDataV35);
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dGradTilingDataV35, tilingData, tiling);
         AdaptiveMaxPool3dGradSimt<DTYPE_X, int64_t, IS_CHECK_RANGE> op(&pipe, &tilingData);
-        op.Init(x, grad, argmax);
+        op.Init(x, grad, argmax, y);
         op.Process();
     }
 }
