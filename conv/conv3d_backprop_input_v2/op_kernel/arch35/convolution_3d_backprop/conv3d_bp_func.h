@@ -274,7 +274,6 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
     self->ctx.computeBiasOnce_ = false;
-    self->ctx.isLoadBias_ = true;
 }
 
 template <class Intf>
@@ -986,11 +985,11 @@ struct Iterate {
 template <class Intf, bool sync>
 struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
+    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag)
     {
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_ && self->ctx.isLoadBias_) {
+        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_ && fullLoadBiasFlag) {
+            // 
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
-            self->ctx.isLoadBias_ = false;
         }
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
