@@ -203,6 +203,8 @@ static ge::graphStatus EluTilingFunc(gert::TilingContext* context)
 
 static ge::graphStatus TilingParseForElu([[maybe_unused]] gert::TilingParseContext* context)
 {   
+    auto compileInfoPtr = context->GetCompiledInfo<EluCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     return ge::GRAPH_SUCCESS;
 }
 

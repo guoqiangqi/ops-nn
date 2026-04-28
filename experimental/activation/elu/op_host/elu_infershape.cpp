@@ -21,9 +21,15 @@ namespace ops {
 
 static ge::graphStatus InferShapeElu(gert::InferShapeContext* context)
 {
-    const gert::Shape* x_shape = context->GetInputShape(0);
-    gert::Shape* y_shape = context->GetOutputShape(0);
-    *y_shape = *x_shape;
+    const gert::Shape* inputShape = context->GetInputShape(0);
+    if (inputShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    gert::Shape* outputShape = context->GetOutputShape(0);
+    if (outputShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    *outputShape = *inputShape;
     return ge::GRAPH_SUCCESS;
 }
 

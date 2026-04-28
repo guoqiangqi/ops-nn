@@ -192,6 +192,7 @@ namespace NsElu
         AscendC::LocalTensor<uint8_t> selMask = selMaskBuf.Get<uint8_t>();
         
         AscendC::printf("opsnn elu.h\n\n");
+        AscendC::printf("processDataNum: %d\n\n", this->processDataNum);
         AscendC::printf("alpha: %f  scale: %f   inputScale: %f\n\n", this->alpha, this->scale, this->inputScale);
         AscendC::printf("x: %f  %f %f %f\n\n", x.GetValue(0), x.GetValue(1), x.GetValue(2), x.GetValue(3));
 
