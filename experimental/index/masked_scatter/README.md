@@ -55,7 +55,7 @@
     <td>x</td>
     <td>输入</td>
     <td>输入张量，输出将在其基础上修改。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+    <td>FLOAT、FLOAT16、INT8、UINT8、INT16、INT32、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -69,14 +69,14 @@
     <td>updates</td>
     <td>输入</td>
     <td>更新值张量，元素数必须等于 mask 中 True 值的个数（或为 1 时作为标量填充值）。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+    <td>FLOAT、FLOAT16、INT8、UINT8、INT16、INT32、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>y</td>
     <td>输出</td>
     <td>输出张量，形状与 x 相同。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+    <td>FLOAT、FLOAT16、INT8、UINT8、INT16、INT32、BFLOAT16</td>
     <td>ND</td>
   </tr>
 </tbody>
