@@ -55,12 +55,14 @@ static bool IsReshapeValid(const GNode& n)
 {
     auto pack = In(n, 1);
     AscendString t;
-    if (!pack || pack->GetType(t) != GRAPH_SUCCESS || t != "Pack")
+    if (!pack || pack->GetType(t) != GRAPH_SUCCESS || t != "Pack") {
         return false;
+    }
     auto g = In(*pack, 0);
     AscendString gt;
-    if (!g || g->GetType(gt) != GRAPH_SUCCESS || gt != "Gather")
+    if (!g || g->GetType(gt) != GRAPH_SUCCESS || gt != "Gather") {
         return false;
+    }
     auto s = In(*g, 0);
     AscendString st;
     return s && s->GetType(st) == GRAPH_SUCCESS && st == "Shape";
@@ -69,16 +71,17 @@ static bool IsReshapeValid(const GNode& n)
 static bool IsSimpleReshape(const GNode& n)
 {
     TensorDesc d;
-    if (!UpDesc(n, 0, d))
+    if (!UpDesc(n, 0, d)) {
         return false;
+    }
     auto s = d.GetShape();
-    // 源代码逻辑：静态shape为2维且其中含有1，才认为是简单Reshape
-    // 动态shape（含有-1）不属于静态场景，需要走IsReshapeValid逻辑
-    if (s.GetDimNum() != 2)
+    if (s.GetDimNum() != 2) {
         return false;
+    }
     for (size_t i = 0; i < s.GetDimNum(); ++i) {
-        if (s.GetDim(i) < 0) // 动态维度
+        if (s.GetDim(i) < 0) {
             return false;
+        }
     }
     return s.GetDim(0) == 1 || s.GetDim(1) == 1;
 }
@@ -87,16 +90,16 @@ static bool X2ScaleOk(const GNode& n)
 {
     auto x = In(n, kX2Scale);
     AscendString t;
-    if (!x || x->GetType(t) != GRAPH_SUCCESS)
+    if (!x || x->GetType(t) != GRAPH_SUCCESS) {
         return false;
-    if (IsTrans(t))
+    }
+    if (IsTrans(t)) {
         return true;
+    }
     if (t == "Reshape") {
-        // 源代码逻辑：静态场景IsSimpleReshape返回true可融合
-        // 动态场景IsReshapeValid必须返回true才融合
-        // IsReshapeValid检查Pack的第0个输入是否是Gather
-        if (IsSimpleReshape(*x))
+        if (IsSimpleReshape(*x)) {
             return true;
+        }
         return IsReshapeValid(*x);
     }
     return false;
@@ -105,28 +108,34 @@ static bool X2ScaleOk(const GNode& n)
 static bool CheckDtype(const GNode& n)
 {
     int64_t d = DT_BF16;
-    if (n.GetAttr("dtype", d) != GRAPH_SUCCESS || !Legal(static_cast<DataType>(d), kLegalOut))
+    if (n.GetAttr("dtype", d) != GRAPH_SUCCESS || !Legal(static_cast<DataType>(d), kLegalOut)) {
         return false;
+    }
     TensorDesc d1;
     if (UpDesc(n, kX1, d1)) {
         auto dt = d1.GetDataType();
         auto s = d1.GetOriginShape();
-        if (dt != DT_UNDEFINED && !Legal(dt, kLegalX1))
+        if (dt != DT_UNDEFINED && !Legal(dt, kLegalX1)) {
             return false;
-        if (s.GetDimNum() > 0 && s.GetDimNum() != 2)
+        }
+        if (s.GetDimNum() > 0 && s.GetDimNum() != 2) {
             return false;
+        }
     }
     auto x2 = In(n, kX2);
-    if (!x2)
+    if (!x2) {
         return true;
+    }
     TensorDesc d2;
     if (UpDesc(*x2, 0, d2)) {
         auto dt = d2.GetDataType();
         auto s = d2.GetOriginShape();
-        if (dt != DT_UNDEFINED && !Legal(dt, kLegalX2))
+        if (dt != DT_UNDEFINED && !Legal(dt, kLegalX2)) {
             return false;
-        if (s.GetDimNum() > 0 && s.GetDimNum() != 2)
+        }
+        if (s.GetDimNum() > 0 && s.GetDimNum() != 2) {
             return false;
+        }
     }
     return true;
 }
@@ -134,16 +143,19 @@ static bool CheckDtype(const GNode& n)
 static bool IsTarget(const GNode& n)
 {
     AscendString t;
-    if (n.GetType(t) != GRAPH_SUCCESS || t != "QuantBatchMatmulV4")
+    if (n.GetType(t) != GRAPH_SUCCESS || t != "QuantBatchMatmulV4") {
         return false;
-    if (!CheckDtype(n))
+    }
+    if (!CheckDtype(n)) {
         return false;
+    }
     bool tx2 = false;
     if (n.GetAttr("transpose_x2", tx2) != GRAPH_SUCCESS) {
         return false;
     }
-    if (tx2)
+    if (tx2) {
         return false;
+    }
     auto x2 = In(n, kX2);
     AscendString x2t;
     return x2 && x2->GetType(x2t) == GRAPH_SUCCESS && IsTrans(x2t) && X2ScaleOk(n);
@@ -151,49 +163,57 @@ static bool IsTarget(const GNode& n)
 
 static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& reshapeNode)
 {
-    if (!reshapeNode)
+    if (!reshapeNode) {
         return true;
+    }
 
     AscendString reshapeType;
-    if (reshapeNode->GetType(reshapeType) != GRAPH_SUCCESS || reshapeType != "Reshape")
+    if (reshapeNode->GetType(reshapeType) != GRAPH_SUCCESS || reshapeType != "Reshape") {
         return true;
+    }
 
-    if (!IsReshapeValid(*reshapeNode))
+    if (!IsReshapeValid(*reshapeNode)) {
         return true;
+    }
 
     auto packNode = In(*reshapeNode, 1);
-    if (!packNode)
+    if (!packNode) {
         return false;
+    }
 
     auto gatherNode = In(*packNode, 0);
-    if (!gatherNode)
+    if (!gatherNode) {
         return false;
+    }
 
     auto shapeNode = In(*gatherNode, 0);
-    if (!shapeNode)
+    if (!shapeNode) {
         return false;
+    }
 
-    // 断开reshape-pack边（第1个输入）
-    if (graph->RemoveEdge(*packNode, 0, *reshapeNode, 1) != GRAPH_SUCCESS)
+    if (graph->RemoveEdge(*packNode, 0, *reshapeNode, 1) != GRAPH_SUCCESS) {
         return false;
+    }
 
-    // 断开pack-gather边（第0个输入）
-    if (graph->RemoveEdge(*gatherNode, 0, *packNode, 0) != GRAPH_SUCCESS)
+    if (graph->RemoveEdge(*gatherNode, 0, *packNode, 0) != GRAPH_SUCCESS) {
         return false;
+    }
 
-    // 断开gather-shape边（第0个输入）
-    if (graph->RemoveEdge(*shapeNode, 0, *gatherNode, 0) != GRAPH_SUCCESS)
+    if (graph->RemoveEdge(*shapeNode, 0, *gatherNode, 0) != GRAPH_SUCCESS) {
         return false;
+    }
 
-    // 按源代码顺序移除节点：Pack -> Gather -> Shape
-    if (graph->RemoveNode(*packNode) != GRAPH_SUCCESS)
+    if (graph->RemoveNode(*packNode) != GRAPH_SUCCESS) {
         return false;
+    }
 
-    if (graph->RemoveNode(*gatherNode) != GRAPH_SUCCESS)
+    if (graph->RemoveNode(*gatherNode) != GRAPH_SUCCESS) {
         return false;
+    }
 
-    if (graph->RemoveNode(*shapeNode) != GRAPH_SUCCESS)
+    if (graph->RemoveNode(*shapeNode) != GRAPH_SUCCESS) {
         return false;
+    }
 
     return true;
 }
@@ -201,38 +221,46 @@ static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& re
 static bool RemoveNodeAndRelink(
     const GraphPtr& graph, const GNodePtr& nodeToRemove, GNode& targetNode, int64_t targetInputIdx)
 {
-    // 先移除Pack-Gather-Shape链（在断开reshape输入边之前）
-    if (!RemovePackGatherShapeChain(graph, nodeToRemove))
+    if (!RemovePackGatherShapeChain(graph, nodeToRemove)) {
         return false;
+    }
 
     auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
-    if (!dataNode)
+    if (!dataNode) {
         return false;
+    }
 
     TensorDesc dataDesc;
-    if (dataNode->GetOutputDesc(dataOutputIdx, dataDesc) != GRAPH_SUCCESS)
+    if (dataNode->GetOutputDesc(dataOutputIdx, dataDesc) != GRAPH_SUCCESS) {
         return false;
+    }
 
     size_t inputSize = nodeToRemove->GetInputsSize();
     for (size_t i = 0; i < inputSize; ++i) {
         auto [inNode, inOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(i);
-        if (!inNode)
+        if (!inNode) {
             continue;
-        if (graph->RemoveEdge(*inNode, inOutputIdx, *nodeToRemove, i) != GRAPH_SUCCESS)
+        }
+        if (graph->RemoveEdge(*inNode, inOutputIdx, *nodeToRemove, i) != GRAPH_SUCCESS) {
             return false;
+        }
     }
 
-    if (graph->RemoveEdge(*nodeToRemove, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS)
+    if (graph->RemoveEdge(*nodeToRemove, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
         return false;
+    }
 
-    if (graph->AddDataEdge(*dataNode, dataOutputIdx, targetNode, targetInputIdx) != GRAPH_SUCCESS)
+    if (graph->AddDataEdge(*dataNode, dataOutputIdx, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
         return false;
+    }
 
-    if (targetNode.UpdateInputDesc(targetInputIdx, dataDesc) != GRAPH_SUCCESS)
+    if (targetNode.UpdateInputDesc(targetInputIdx, dataDesc) != GRAPH_SUCCESS) {
         return false;
+    }
 
-    if (graph->RemoveNode(*nodeToRemove) != GRAPH_SUCCESS)
+    if (graph->RemoveNode(*nodeToRemove) != GRAPH_SUCCESS) {
         return false;
+    }
 
     return true;
 }
@@ -241,11 +269,14 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
 {
     Graph orig = *graph;
     std::vector<GNode> tg;
-    for (auto& n : graph->GetDirectNode())
-        if (IsTarget(n))
+    for (auto& n : graph->GetDirectNode()) {
+        if (IsTarget(n)) {
             tg.emplace_back(n);
-    if (tg.empty())
+        }
+    }
+    if (tg.empty()) {
         return SUCCESS;
+    }
 
     for (auto& n : tg) {
         auto x2Trans = In(n, kX2);
