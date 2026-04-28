@@ -344,6 +344,9 @@ protected:
         if ASCEND_IS_AIC_SCALAR {
             // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放
             this->dedx_.FreeB1Tensor();
+            // Release bias after full load.
+            // Note: Currently only the bias full-load scenario exists.
+            this->dedx_.FreeBiasTensor();
         }
     }
 

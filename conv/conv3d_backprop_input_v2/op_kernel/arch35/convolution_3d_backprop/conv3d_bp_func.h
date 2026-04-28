@@ -29,6 +29,7 @@ DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetFullLoadFlag);
 DECLARE_CHECK_IMPL(SetBatchCoreIdx);
+DECLARE_CHECK_IMPL(FreeBiasTensor);
 DECLARE_CHECK_SYNC_IMPL(Iterate);
 DECLARE_CHECK_SYNC_IMPL(IterateAll);
 DECLARE_CHECK_SYNC_IMPL(GetTensorC);
@@ -273,6 +274,7 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
     self->ctx.computeBiasOnce_ = false;
+    self->ctx.isLoadBias_ = true;
 }
 
 template <class Intf>
@@ -767,6 +769,20 @@ struct Init {
 };
 
 template <class Intf>
+struct FreeBiasTensor {
+    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
+    static __aicore__ inline void call(Intf *self)
+    {
+        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
+            if ASCEND_IS_AIC_SCALAR {
+                self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
+                self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
+            }
+        }
+    }
+};
+
+template <class Intf>
 struct SetWeight {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::SrcBT> &weight)
@@ -972,8 +988,9 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
+        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_ && self->ctx.isLoadBias_) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
+            self->ctx.isLoadBias_ = false;
         }
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
@@ -1003,12 +1020,6 @@ struct IterateAll {
             }
         } else {
             self->template IterateAllForKernelSplit<sync>(output, enAtomic);
-        }
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
-            if ASCEND_IS_AIC_SCALAR {
-                self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
-                self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
-            }
         }
 
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&

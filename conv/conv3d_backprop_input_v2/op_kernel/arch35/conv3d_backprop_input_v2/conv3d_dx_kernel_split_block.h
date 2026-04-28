@@ -330,6 +330,9 @@ protected:
                 this->dedx_.FreeB1Tensor();
             }
         }
+        // Release bias after full load.
+        // Note: Currently only the bias full-load scenario exists.
+        this->dedx_.FreeBiasTensor();
     }
 };
 }
