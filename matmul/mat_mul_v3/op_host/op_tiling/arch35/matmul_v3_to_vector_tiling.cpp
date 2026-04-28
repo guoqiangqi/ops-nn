@@ -23,9 +23,9 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToMulTiling, DAV_3510, TO_VECTOR);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToVectorTiling, DAV_3510, TO_VECTOR);
 
-bool MatMulV3ToMulTiling::IsCapable()
+bool MatMulV3ToVectorTiling::IsCapable()
 {
     // 未使能高精度模式
     if (!args_.isForceGrpAccForFp32) {
@@ -44,7 +44,7 @@ bool MatMulV3ToMulTiling::IsCapable()
     return true;
 }
 
-ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
+ge::graphStatus MatMulV3ToVectorTiling::DoOpTiling()
 {
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
@@ -52,7 +52,7 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t MatMulV3ToMulTiling::GetTilingKey() const
+uint64_t MatMulV3ToVectorTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
@@ -65,7 +65,7 @@ uint64_t MatMulV3ToMulTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-ge::graphStatus MatMulV3ToMulTiling::GetTilingData(TilingResult& tiling) const
+ge::graphStatus MatMulV3ToVectorTiling::GetTilingData(TilingResult& tiling) const
 {
     return GetTilingDataImpl<MatMulToVectorBasicTilingData>(tiling);
 }
