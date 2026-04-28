@@ -17,8 +17,8 @@
 
 #include "blaze/kernel/kernel_matmul_basic.h"
 #include "blaze/block/block_mmad.h"
-#include "blaze/block/block_mmad_pingpong_basic.h"
-#include "blaze/block/block_scheduler_aswt.h"
+#include "blaze/block/block_mmad_basic.h"
+#include "blaze/block/block_scheduler_swat.h"
 #include "blaze/policy/dispatch_policy.h"
 
 namespace MatmulV3Advanced {
@@ -45,7 +45,7 @@ __aicore__ inline void MatMulBasicKernel(
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerAswtBuiltIn<ProblemShape, FULL_LOAD_MODE>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerSwat<ProblemShape, FULL_LOAD_MODE>;
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockWithTensorApi<FULL_LOAD_MODE, FUSED_OP_TYPE>;
