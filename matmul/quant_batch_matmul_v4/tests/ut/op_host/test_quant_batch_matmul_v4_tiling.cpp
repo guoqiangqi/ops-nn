@@ -13,6 +13,8 @@
 
 #include <fstream>
 #include <iostream>
+#include <limits>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -38,9 +40,12 @@ using namespace std;
 struct QuantBatchMatmulV4TilingTestParam {
     string caseName;
     // output
-    uint32_t numBlocks;
-    ge::graphStatus tilingResult;
-    uint64_t tilingKey;
+    uint32_t numBlocks = 0;
+    ge::graphStatus tilingResult = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
+    size_t csvLineNo = 0;
+    bool parseOk = true;
+    string parseError;
 };
 
 class TestQuantBatchMatmulV4Tiling : public testing::TestWithParam<QuantBatchMatmulV4TilingTestParam> {};
@@ -61,6 +66,88 @@ static ge::graphStatus ParseGraphStatus(const string &statusStr)
     return ge::GRAPH_FAILED;
 }
 
+static void AppendCsvParseError(const string &casePath, size_t lineNo, const string &fieldName, const string &value,
+                                const string &error, string &parseError)
+{
+    const string msg = "invalid csv field in " + casePath + ":" + std::to_string(lineNo) + ", field: " + fieldName +
+                       ", value: \"" + value + "\", error: " + error;
+    std::cerr << msg << std::endl;
+    if (!parseError.empty()) {
+        parseError += "\n";
+    }
+    parseError += msg;
+}
+
+static bool ParseCsvUint32(const string &casePath, size_t lineNo, const string &fieldName, const string &value,
+                           uint32_t &result, string &parseError)
+{
+    const string trimmed = Trim(value);
+    try {
+        size_t pos = 0;
+        const auto parsedValue = std::stoull(trimmed, &pos);
+        if (pos != trimmed.size()) {
+            throw std::invalid_argument("contains trailing characters");
+        }
+        if (parsedValue > std::numeric_limits<uint32_t>::max()) {
+            throw std::out_of_range("exceeds uint32_t");
+        }
+        result = static_cast<uint32_t>(parsedValue);
+        return true;
+    } catch (const std::exception &e) {
+        AppendCsvParseError(casePath, lineNo, fieldName, value, e.what(), parseError);
+        return false;
+    }
+}
+
+static bool ParseCsvUint64(const string &casePath, size_t lineNo, const string &fieldName, const string &value,
+                           uint64_t &result, string &parseError)
+{
+    const string trimmed = Trim(value);
+    try {
+        size_t pos = 0;
+        const auto parsedValue = std::stoull(trimmed, &pos);
+        if (pos != trimmed.size()) {
+            throw std::invalid_argument("contains trailing characters");
+        }
+        result = static_cast<uint64_t>(parsedValue);
+        return true;
+    } catch (const std::exception &e) {
+        AppendCsvParseError(casePath, lineNo, fieldName, value, e.what(), parseError);
+        return false;
+    }
+}
+
+static bool ParseCsvInt64(const string &casePath, size_t lineNo, const string &fieldName, const string &value,
+                          int64_t &result, string &parseError)
+{
+    const string trimmed = Trim(value);
+    try {
+        size_t pos = 0;
+        result = std::stoll(trimmed, &pos);
+        if (pos != trimmed.size()) {
+            throw std::invalid_argument("contains trailing characters");
+        }
+        return true;
+    } catch (const std::exception &e) {
+        AppendCsvParseError(casePath, lineNo, fieldName, value, e.what(), parseError);
+        return false;
+    }
+}
+
+static bool ParseCaseNameInt64(const QuantBatchMatmulV4TilingTestParam &param, const string &fieldName,
+                               const string &value, int64_t &result)
+{
+    string parseError;
+    return ParseCsvInt64("caseName: " + param.caseName, param.csvLineNo, fieldName, value, result, parseError);
+}
+
+static bool ParseCaseNameUint32(const QuantBatchMatmulV4TilingTestParam &param, const string &fieldName,
+                                const string &value, uint32_t &result)
+{
+    string parseError;
+    return ParseCsvUint32("caseName: " + param.caseName, param.csvLineNo, fieldName, value, result, parseError);
+}
+
 static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
 {
     std::vector<QuantBatchMatmulV4TilingTestParam> params;
@@ -75,7 +162,9 @@ static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
 
     std::string line;
     bool headerSkipped = false;
+    size_t lineNo = 0;
     while (std::getline(csvData, line)) {
+        ++lineNo;
         line = Trim(line);
         if (line.empty() || line[0] == '#') {
             continue;
@@ -88,15 +177,20 @@ static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
         std::vector<std::string> testParam;
         SplitStr2Vec(line, ",", testParam);
         if (testParam.size() < 4) {
+            std::cerr << "invalid csv row in " << casePath << ":" << lineNo
+                      << ", expected at least 4 columns, actual: " << testParam.size() << std::endl;
             continue;
         }
 
         QuantBatchMatmulV4TilingTestParam param;
         size_t idx = 0;
+        param.csvLineNo = lineNo;
         param.caseName = Trim(testParam[idx++]);
-        param.numBlocks = static_cast<uint32_t>(std::stoul(Trim(testParam[idx++])));
+        param.parseOk &= ParseCsvUint32(casePath, lineNo, "numBlocks", testParam[idx++], param.numBlocks,
+                                        param.parseError);
         param.tilingResult = ParseGraphStatus(Trim(testParam[idx++]));
-        param.tilingKey = std::stoull(Trim(testParam[idx++]));
+        param.parseOk &= ParseCsvUint64(casePath, lineNo, "tilingKey", testParam[idx++], param.tilingKey,
+                                        param.parseError);
         params.push_back(param);
     }
     return params;
@@ -104,6 +198,7 @@ static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
 
 static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
 {
+    ASSERT_TRUE(param.parseOk) << param.parseError;
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
     SplitStr2Vec(param.caseName.substr(param.caseName.find_first_of('_') + 1), "_", testParam);
@@ -129,16 +224,22 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
 
     size_t idx = 0;
     string socVersion = testParam[idx++];
-    int64_t m = stol(testParam[idx++]);
-    int64_t k = stol(testParam[idx++]);
+    int64_t m = 0;
+    ASSERT_TRUE(ParseCaseNameInt64(param, "m", testParam[idx++], m));
+    int64_t k = 0;
+    ASSERT_TRUE(ParseCaseNameInt64(param, "k", testParam[idx++], k));
     int64_t k0 = 16;
     int64_t k1 = ops::CeilDiv(k, k0);
-    int64_t n = stol(testParam[idx++]);
+    int64_t n = 0;
+    ASSERT_TRUE(ParseCaseNameInt64(param, "n", testParam[idx++], n));
     int64_t n0 = 32;
     int64_t n1 = ops::CeilDiv(n, n0);
-    int64_t transA = stol(testParam[idx++]);
-    int64_t transB = stol(testParam[idx++]);
-    int64_t group = stol(testParam[idx++]);
+    int64_t transA = 0;
+    ASSERT_TRUE(ParseCaseNameInt64(param, "transA", testParam[idx++], transA));
+    int64_t transB = 0;
+    ASSERT_TRUE(ParseCaseNameInt64(param, "transB", testParam[idx++], transB));
+    int64_t group = 0;
+    ASSERT_TRUE(ParseCaseNameInt64(param, "group", testParam[idx++], group));
     ge::Format x1Format = formatMap[testParam[idx++]];
     ge::Format x2Format = formatMap[testParam[idx++]];
     ge::DataType x1Dtype = dtypeMap[testParam[idx++]];
@@ -198,8 +299,10 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam &param)
     }
 
     ge::DataType yDtype = dtypeMap[testParam[idx++]];
-    uint32_t aicNum = stoul(testParam[idx++]);
-    uint32_t aivNum = stoul(testParam[idx++]);
+    uint32_t aicNum = 0;
+    ASSERT_TRUE(ParseCaseNameUint32(param, "aicNum", testParam[idx++], aicNum));
+    uint32_t aivNum = 0;
+    ASSERT_TRUE(ParseCaseNameUint32(param, "aivNum", testParam[idx++], aivNum));
     string compileInfoStr = R"({
          "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0",
                            "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,

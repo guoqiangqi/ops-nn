@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -65,14 +66,18 @@ inline std::vector<int64_t> ParseInt64Vec(const std::string &value)
     }
     std::vector<std::string> items;
     SplitStr2Vec(trimmed, " ", items);
-    for (const auto &item : items) {
+    for (size_t tokenIdx = 0; tokenIdx < items.size(); ++tokenIdx) {
+        const auto &item = items[tokenIdx];
         const std::string token = Trim(item);
         if (token.empty()) {
             continue;
         }
         try {
             result.push_back(static_cast<int64_t>(std::stoll(token)));
-        } catch (const std::exception &) {
+        } catch (const std::exception &e) {
+            std::cerr << "ParseInt64Vec skip invalid token, original value: \"" << value
+                      << "\", token index: " << tokenIdx << ", token: \"" << token
+                      << "\", error: " << e.what() << std::endl;
             continue;
         }
     }
