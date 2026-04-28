@@ -46,6 +46,7 @@ constexpr uint32_t F8_C0_BITS = 5;
 constexpr uint32_t F16_C0_BITS = 4;
 constexpr uint32_t F32_C0_BITS = 3;
 constexpr uint32_t BIT8_DATA_SIZE = 1; // for hif8 and fp8
+constexpr uint64_t MAX_UINT16 = 65535;
 const int32_t kInputSizeDim = 1;
 const int32_t kConv3DbpDim = 5;
 const int32_t strideIndex = 0;
