@@ -17,12 +17,19 @@
 
 namespace optiling {
 
-static constexpr int64_t ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD = 128;
+static constexpr int64_t ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD = 256;
 static constexpr int64_t UB_MAX_INDICES_USE_COUNT = 1024;
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOAT16_BYTES = 2;
 static constexpr int64_t FLOAT32_BYTES = 4;
 static constexpr int64_t STORE_ADD_SIZE = 1024;
+static constexpr int64_t AVG_POOL2D_KERNELSIZE_MIN = 256;
+static constexpr int64_t AVG_POOL2D_KERNELSIZE_MAX = 768;
+static constexpr int64_t AVG_POOL2D_KERNEL_MININ_MAXOUT = 1024;
+static constexpr int64_t AVG_POOL2D_ALIGN_BYTES = 32;
+static constexpr int64_t AVG_POOL2D_KERNEL_HDIVW = 6;
+static constexpr int64_t AVG_POOL2D_SIMT_THREAD = 512;
+static constexpr int64_t AVG_POOL2D_SIMT_USE_CORE = 16;
 
 ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::CheckOutputDtypeInfo()
 {
@@ -43,10 +50,23 @@ bool AdaptiveAvgPool2dBigKernelTiling::IsCapable()
 {
     // 按照搬运对齐的大小全载UB 和 kernelW<=16, 判断是否走当前模板
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check.");
-    uint64_t kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
-    uint64_t kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
-    avgBigKernelInfo.kernelMaxHW = kernelHMax * kernelWMax;
-    bool isCapable = avgBigKernelInfo.kernelMaxHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD;
+    uint64_t kernelHMin = CalKernelSizeOneDimMin(input_.hIn, input_.hOut);
+    uint64_t kernelWMin = CalKernelSizeOneDimMin(input_.wIn, input_.wOut);
+    if ((input_.hIn < input_.hOut || input_.wIn < input_.wOut)
+        && (kernelHMin * kernelWMin <= AVG_POOL2D_KERNEL_MININ_MAXOUT)
+        && ((input_.nIn * input_.cIn * input_.hOut * input_.wOut / AVG_POOL2D_SIMT_THREAD) 
+            > AVG_POOL2D_SIMT_USE_CORE)) {
+        return false;
+    }
+    auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES; 
+    if ((kernelHMin * kernelWMin <= AVG_POOL2D_KERNELSIZE_MAX) 
+        && (kernelHMin * kernelWMin >= AVG_POOL2D_KERNELSIZE_MIN)
+        && (kernelWMin < AVG_POOL2D_ALIGN_BYTES / static_cast<int64_t>(xDtypeSize)) 
+        && (kernelHMin > AVG_POOL2D_KERNEL_HDIVW * kernelWMin)) {
+        return false;
+    }
+    avgBigKernelInfo.kernelMinHW = kernelHMin * kernelWMin;
+    bool isCapable = avgBigKernelInfo.kernelMinHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD;
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check: %s", isCapable ? "true" : "false");
     return isCapable;
 }
@@ -73,7 +93,7 @@ void AdaptiveAvgPool2dBigKernelTiling::DoBlockTiling()
     int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTES * STORE_ADD_SIZE; 
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
     avgBigKernelInfo.maxCount = defaultMaxSize / FLOAT32_BYTES;
-    avgBigKernelInfo.batchCount = avgBigKernelInfo.maxCount / avgBigKernelInfo.kernelMaxHW;
+    avgBigKernelInfo.batchCount = avgBigKernelInfo.maxCount / avgBigKernelInfo.kernelMinHW;
 }
 
 void AdaptiveAvgPool2dBigKernelTiling::PrintTilingData() const
@@ -126,6 +146,27 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::PostTiling()
 {
     context_->SetBlockDim(avgBigKernelInfo.coreNums);
     return ge::GRAPH_SUCCESS;
+}
+
+uint64_t AdaptiveAvgPool2dBigKernelTiling::CalKernelSizeOneDimMin(uint64_t inSize, uint64_t outSize)
+{
+    // kernel sizemax
+    uint64_t kernelSize;
+    outSize = outSize == 0 ? 1 : outSize;
+    if (outSize > KERNEL_CALC_COUNT_THERSHOLD) {
+        return (inSize + outSize - 1) / outSize + 1;
+    }
+    for (uint64_t i = 0; i < outSize; i++) {
+        auto kernelLeft = (i * inSize) / outSize;
+        auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize;
+        auto kernelCurrent = kernelRight - kernelLeft;
+        if (i == 0) {
+            kernelSize = kernelCurrent;
+        } else {
+            kernelSize = kernelCurrent < kernelSize ? kernelCurrent : kernelSize;
+        }
+    }
+    return kernelSize;
 }
 
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dBigKernelTiling, 1);
