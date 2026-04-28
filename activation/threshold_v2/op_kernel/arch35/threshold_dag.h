@@ -19,9 +19,9 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
+namespace ThresholdOp {
 using namespace Ops::Base;
 const int VSEL_TENSOR_TENSOR_MODE = 2;
-const int GT = 4;
 
 template <typename T>
 struct ThresholdDag {
@@ -29,8 +29,8 @@ struct ThresholdDag {
     using OpCopyInThreshold = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
     using OpCopyInValue = Bind<Vec::CopyIn<T>, Placeholder::In2<T>>;
 
-    using OpCompare = Bind<Vec::Compare<uint8_t, T, GT>, OpCopyInX, OpCopyInThreshold>;
-    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInX, OpCopyInValue>;
+    using OpCompare = Bind<Vec::Compare<uint8_t, T, static_cast<int>(AscendC::CMPMODE::GT)>, OpCopyInX, OpCopyInThreshold>;
+    using OpSelectResult = Bind<Vec::Select<uint8_t, T, static_cast<int>(AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE)>, OpCompare, OpCopyInX, OpCopyInValue>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
 
@@ -38,5 +38,6 @@ struct ThresholdDag {
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
+}
 
 #endif // CANN_CUSTOM_OPS_THRESHOLD_DAG_H

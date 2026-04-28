@@ -27,6 +27,7 @@
 using namespace AscendC;
 using namespace ge;
 using namespace ThresholdV2Ns;
+using namespace ThresholdOp;
 using namespace Ops::Base;
 
 namespace optiling {
