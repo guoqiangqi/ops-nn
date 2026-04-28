@@ -18,6 +18,7 @@
 using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(MultilabelMarginLoss);
+OP_TYPE_REGISTER(MultilabelMarginLossV2);
 
 const std::tuple<aclTensor*, aclTensor*> MultilabelMarginLoss(const aclTensor* self,
                                                               const aclTensor* target,
@@ -29,8 +30,20 @@ const std::tuple<aclTensor*, aclTensor*> MultilabelMarginLoss(const aclTensor* s
   CHECK_RET(out != nullptr, (std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr)));
   auto isTarget = executor->AllocTensor(target->GetViewShape(), DataType::DT_INT32, target->GetStorageFormat());
   CHECK_RET(isTarget != nullptr, (std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr)));
-  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MultilabelMarginLoss, OP_INPUT(self, target),
-                                         OP_ATTR(reduction), OP_OUTPUT(out, isTarget));
+
+  // Ascend950 routes to the experimental MultilabelMarginLossV2 op type
+  // (experimental/loss/multilabel_margin_loss). The V2 contract takes int64
+  // target and bf16 self natively; legacy ASCEND910B/A3 keep the original
+  // MultilabelMarginLoss kernel binary.
+  bool isAscend950Native = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510);
+  aclnnStatus ret;
+  if (isAscend950Native) {
+      ret = ADD_TO_LAUNCHER_LIST_AICORE(MultilabelMarginLossV2, OP_INPUT(self, target),
+                                        OP_ATTR(reduction), OP_OUTPUT(out, isTarget));
+  } else {
+      ret = ADD_TO_LAUNCHER_LIST_AICORE(MultilabelMarginLoss, OP_INPUT(self, target),
+                                        OP_ATTR(reduction), OP_OUTPUT(out, isTarget));
+  }
   if (ret !=  ACL_SUCCESS) {
       OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MultilabelMarginLossAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
       return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
