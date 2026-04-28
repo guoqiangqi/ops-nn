@@ -19,6 +19,7 @@ using namespace ge;
 namespace ops {
 constexpr size_t g_AttrDstType = 0;
 
+
 static graphStatus InferShapeForAscendAntiQuantV2(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForAscendAntiQuantV2");

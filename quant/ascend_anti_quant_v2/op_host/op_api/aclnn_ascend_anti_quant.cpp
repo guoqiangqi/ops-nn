@@ -98,6 +98,7 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND950;
     }
+    
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
         case NpuArch::DAV_2201:{
