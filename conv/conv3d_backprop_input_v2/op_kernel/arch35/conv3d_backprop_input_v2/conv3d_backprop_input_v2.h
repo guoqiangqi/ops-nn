@@ -231,6 +231,7 @@ protected:
     uint64_t offsetScale_ = 0;
     uint32_t kSCoreIdx_ = 0;
     uint32_t batchCoreIdx_ = 0;
+    uint32_t preBatchCoreIdx_ = 0;
     uint32_t mCoreIdx_ = 0;
     uint32_t nCoreIdx_ = 0;
     uint32_t kCoreIdx_ = 0;
@@ -249,6 +250,7 @@ protected:
     bool enableSplitDk_ = false;
     bool enableVecTrans_ = false;
     bool hasbias_ = false;
+    bool fullLoadBiasFlag = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
@@ -383,6 +385,15 @@ protected:
             // bias需要叠加额外的group偏移
             offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
         }
+    }
+
+    __aicore__ inline void CalcBiasFullLoadFlag()
+    {
+        if (hasbias_ && (batchCoreIdx_ == 0 || batchCoreIdx_ != preBatchCoreIdx_)) {
+            // bias按照batch全载
+            fullLoadBiasFlag = true;
+        }
+        preBatchCoreIdx_ = batchCoreIdx_;
     }
 
     __aicore__ inline void CalcScaleOffset()
