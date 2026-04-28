@@ -13,7 +13,7 @@
  */
 #include <algorithm>
 #include <cstdint>
-
+#include "../op_kernel/silu_grad_tiling_data.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 
