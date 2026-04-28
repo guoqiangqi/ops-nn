@@ -739,11 +739,19 @@ TEST_P(TestQuantBatchMatmulV3Tiling, generalTest)
     GetParam().Test();
 }
 
-INSTANTIATE_TEST_CASE_P(QUANTMM910B, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend910B2")));
-INSTANTIATE_TEST_CASE_P(QUANTMM910B4, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend910B4")));
-INSTANTIATE_TEST_CASE_P(QUANTMM310P, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend310P3")));
-INSTANTIATE_TEST_CASE_P(QUANTMM950, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("Ascend950")));
-INSTANTIATE_TEST_CASE_P(QUANTMMMC62CM12AA, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(GetParams("MC62CM12AA")));
+static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParams910B2 = GetParams("Ascend910B2");
+static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParams910B4 = GetParams("Ascend910B4");
+static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParams310P3 = GetParams("Ascend310P3");
+static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParams950 = GetParams("Ascend950");
+static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParamsMC62CM12AA = GetParams("MC62CM12AA");
+
+INSTANTIATE_TEST_CASE_P(QUANTMM910B, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(kCasesParams910B2));
+INSTANTIATE_TEST_CASE_P(QUANTMM910B4, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(kCasesParams910B4));
+INSTANTIATE_TEST_CASE_P(QUANTMM310P, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(kCasesParams310P3));
+INSTANTIATE_TEST_CASE_P(QUANTMM950, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(kCasesParams950));
+INSTANTIATE_TEST_CASE_P(QUANTMMMC62CM12AA, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(kCasesParamsMC62CM12AA));
+
+static mutex tilingTestMutex;
 
 static void ThreadFunc(const QuantBatchMatmulV3TilingTestParam *params, size_t testcaseNum, size_t threadIdx,
                        size_t threadNum)
@@ -751,7 +759,12 @@ static void ThreadFunc(const QuantBatchMatmulV3TilingTestParam *params, size_t t
     int32_t logLevel = 0;
     int32_t enableEvent = 0;
     for (size_t idx = threadIdx; idx < testcaseNum; idx += threadNum) {
-        params[idx].Test();
+        if (params[idx].socVersion == "Ascend950") {
+            lock_guard<mutex> lock(tilingTestMutex);
+            params[idx].Test();
+        } else {
+            params[idx].Test();
+        }
     }
 }
 
@@ -819,12 +832,10 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
 
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
-    auto casesParams310P3 = GetParams("Ascend310P3");
-    TestMultiThread(casesParams310P3.data(), casesParams310P3.size(), 3);
+    TestMultiThread(kCasesParams310P3.data(), kCasesParams310P3.size(), 3);
 }
 
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread950)
 {
-    auto casesParams950 = GetParams("Ascend950");
-    TestMultiThread(casesParams950.data(), casesParams950.size(), 3);
+    TestMultiThread(kCasesParams950.data(), kCasesParams950.size(), 3);
 }
