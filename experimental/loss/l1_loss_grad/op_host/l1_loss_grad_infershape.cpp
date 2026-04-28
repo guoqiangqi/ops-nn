@@ -13,12 +13,19 @@
  * \brief infer shape
  */
 #include "register/op_impl_registry.h"
+#include "log/log.h"
 
 namespace ops {
 static ge::graphStatus InferShape(gert::InferShapeContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+
     const gert::Shape* predictShape = context->GetInputShape(1); // predict is index 1
+    OP_CHECK_NULL_WITH_CONTEXT(context, predictShape);
+
     gert::Shape* yShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+
     *yShape = *predictShape;
     return ge::GRAPH_SUCCESS;
 }

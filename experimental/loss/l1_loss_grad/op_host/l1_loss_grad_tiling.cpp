@@ -19,13 +19,13 @@
 #include "register/op_def_registry.h"
 #include "register/op_impl_registry.h"
 #include "graph/utils/type_utils.h"
+#include "op_common/op_host/util/platform_util.h"
 #include <cstring>
 #include "../op_kernel/l1_loss_grad_tiling_data.h"
 #include "../op_kernel/l1_loss_grad_tiling_key.h"
 
 namespace optiling {
 
-#define BLOCK_SIZE_32 32U
 #define UB_BLOCK_NUM_FLOAT 12U
 #define UB_BLOCK_NUM_NARROW 16U
 
@@ -42,26 +42,26 @@ static ge::graphStatus TilingParseForL1LossGrad([[maybe_unused]] gert::TilingPar
 }
 
 static ge::graphStatus CalculateCoreBlockNums(
-    uint64_t inputLengthAlgin, int64_t coreNum, uint64_t tileBlockNum, uint64_t inputBytes, uint64_t tileDataNum,
-    uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum,
-    uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
+    uint64_t inputLengthAlgin, uint32_t blockSize, int64_t coreNum, uint64_t tileBlockNum, uint64_t inputBytes,
+    uint64_t tileDataNum, uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum,
+    uint64_t& bigTailDataNum, uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
 {
     // Declare safe fallback constants to satisfy static divide-by-zero checks.
     const uint64_t safeCoreNum = (coreNum <= 0) ? 1U : static_cast<uint64_t>(coreNum);
     const uint64_t safeTileBlockNum = (tileBlockNum == 0) ? 1U : tileBlockNum;
     const uint64_t safeInputBytes = (inputBytes == 0) ? 1U : inputBytes;
 
-    uint64_t everyCoreInputBlockNum = inputLengthAlgin / BLOCK_SIZE_32 / safeCoreNum;
-    tailBlockNum = (inputLengthAlgin / BLOCK_SIZE_32) % safeCoreNum;
+    uint64_t everyCoreInputBlockNum = inputLengthAlgin / blockSize / safeCoreNum;
+    tailBlockNum = (inputLengthAlgin / blockSize) % safeCoreNum;
 
-    smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE_32 / safeInputBytes;
+    smallCoreDataNum = everyCoreInputBlockNum * blockSize / safeInputBytes;
     uint64_t smallTileNum = everyCoreInputBlockNum / safeTileBlockNum;
     finalSmallTileNum = (everyCoreInputBlockNum % safeTileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
     smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
     smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
 
     everyCoreInputBlockNum += 1;
-    bigCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE_32 / safeInputBytes;
+    bigCoreDataNum = everyCoreInputBlockNum * blockSize / safeInputBytes;
     uint64_t bigTileNum = everyCoreInputBlockNum / safeTileBlockNum;
     finalBigTileNum = (everyCoreInputBlockNum % safeTileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
     bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
@@ -74,17 +74,20 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
 {
     constexpr uint64_t RESERVED_UB_SIZE = 64U * 1024U;
     constexpr uint64_t FAST_PATH_BYTES = 64U * 1024U;
-    OP_CHECK_IF(
-        context == nullptr || context->GetInputShape(1) == nullptr, OP_LOGE(context, "context is nullptr"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    auto inputShapePtr = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShapePtr);
     OP_CHECK_IF(
         context->GetPlatformInfo() == nullptr, OP_LOGE(context, "context->GetPlatformInfo() is nullptr"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        context->GetInputDesc(1) == nullptr, OP_LOGE(context, "context->GetInputDesc(1) is nullptr"),
         return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
-    uint64_t inputNum = context->GetInputShape(1)->GetStorageShape().GetShapeSize();
+    uint64_t inputNum = inputShapePtr->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(inputNum == 0, OP_LOGE(context, "inputNum is 0"), return ge::GRAPH_FAILED);
 
     auto inputDataType = context->GetInputDesc(1)->GetDataType();
@@ -109,7 +112,9 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
     }
 
     uint64_t inputLength = inputNum * inputBytes;
-    uint64_t inputLengthAlgin = ((inputLength + BLOCK_SIZE_32 - 1) / BLOCK_SIZE_32) * BLOCK_SIZE_32;
+    uint32_t blockSize = Ops::Base::GetUbBlockSize(context);
+    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
+    uint64_t inputLengthAlgin = ((inputLength + blockSize - 1) / blockSize) * blockSize;
 
     bool isMeanReduction = true;
     auto* attrs = context->GetAttrs();
@@ -133,7 +138,7 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
         optimalCoreNum = 1;
     }
 
-    uint64_t totalBlocks = inputLengthAlgin / BLOCK_SIZE_32;
+    uint64_t totalBlocks = inputLengthAlgin / blockSize;
     if (totalBlocks == 0) {
         totalBlocks = 1;
     }
@@ -149,10 +154,10 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     ubSize -= RESERVED_UB_SIZE;
 
-    uint64_t tileBlockNum = (ubSize / BLOCK_SIZE_32) / currentUbBlockNum;
+    uint64_t tileBlockNum = (ubSize / blockSize) / currentUbBlockNum;
     OP_CHECK_IF(tileBlockNum == 0, OP_LOGE(context, "tileBlockNum is 0"), return ge::GRAPH_FAILED);
 
-    uint64_t tileDataNum = (tileBlockNum * BLOCK_SIZE_32) / inputBytes;
+    uint64_t tileDataNum = (tileBlockNum * blockSize) / inputBytes;
     OP_CHECK_IF(tileDataNum == 0, OP_LOGE(context, "tileDataNum is 0"), return ge::GRAPH_FAILED);
 
     uint64_t smallCoreDataNum = 0;
@@ -164,7 +169,7 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
     uint64_t tailBlockNum = 0;
 
     CalculateCoreBlockNums(
-        inputLengthAlgin, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
+        inputLengthAlgin, blockSize, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
 
     L1LossGradTilingData* tilingData = context->GetTilingData<L1LossGradTilingData>();
