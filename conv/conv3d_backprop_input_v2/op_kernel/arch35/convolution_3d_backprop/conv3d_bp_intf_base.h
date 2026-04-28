@@ -46,12 +46,12 @@ public:
 public:
     __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling)
+    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasbias_=false)
     {
         using Local = typename Ext::Init;
         // CheckFun检查impl是否实现了Init的call函数
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling)) {
-            Local::call(this, tiling);
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasbias_)) {
+            Local::call(this, tiling, hasbias_);
         }
     }
 
@@ -79,7 +79,6 @@ public:
         }
     }
 
-#if (__NPU_ARCH__ == 5102)
     __aicore__ inline void SetBias(const GlobalTensor<BiasT> &bias)
     {
         using Local = typename Ext::SetBias;
@@ -87,7 +86,6 @@ public:
             Local::call(this, bias);
         }
     }
-#endif
 
     __aicore__ inline void SetScale(const GlobalTensor<ScaleT> &scale)
     {
