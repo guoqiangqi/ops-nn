@@ -386,4 +386,6 @@ TEST_P(TestQuantBatchMatmulV4Tiling, generalTest)
     TestOneParamCase(param);
 }
 
-INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4Tiling, testing::ValuesIn(GetParams()));
+static const std::vector<QuantBatchMatmulV4TilingTestParam> kCaseParams = GetParams();
+
+INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4Tiling, testing::ValuesIn(kCaseParams));
