@@ -117,7 +117,8 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::Init(
     SetFlag<HardEvent::V_MTE2>(EVENT_V_MTE2_ID_X1);
 }
 
-__aicore__ inline uint64_t CalcRealMSizeForVec(uint64_t totalMSize, uint64_t mUbSize)
+DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
+__aicore__ inline uint64_t DLQBMM_VEC_COMPUTE_CLASS::CalcRealMSizeForVec(uint64_t totalMSize, uint64_t mUbSize)
 {
     if (GetSubBlockIdx() == 0) {
         return DualLevelQuantBatchMatmul::Arch35::Min<uint64_t>(mUbSize, totalMSize);
