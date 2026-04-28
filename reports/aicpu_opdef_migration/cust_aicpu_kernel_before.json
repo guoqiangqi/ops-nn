@@ -1,0 +1,201 @@
+{
+  "Assert": {
+    "dynamic_input1": {
+      "name": "input_data",
+      "type": "DT_INT8,DT_INT16,DT_UINT16,DT_UINT8,DT_INT32,DT_INT64,DT_UINT32,DT_UINT64,DT_BOOL"
+    },
+    "input0": {
+      "name": "input_condition",
+      "type": "DT_BOOL"
+    },
+    "opInfo": {
+      "computeCost": "100",
+      "engine": "DNN_VM_AICPU",
+      "flagAsync": "False",
+      "flagPartial": "False",
+      "functionName": "RunCpuKernel",
+      "kernelSo": "libnn_aicpu_kernels.so",
+      "opKernelLib": "CUSTAICPUKernel",
+      "userDefined": "True",
+      "workspaceSize": "100"
+    }
+  },
+  "Elu": {
+    "input0": {
+      "name": "x",
+      "type": "DT_DOUBLE,DT_FLOAT,DT_FLOAT16,DT_BF16"
+    },
+    "opInfo": {
+      "computeCost": "100",
+      "engine": "DNN_VM_AICPU",
+      "flagAsync": "False",
+      "flagPartial": "False",
+      "functionName": "RunCpuKernel",
+      "kernelSo": "libnn_aicpu_kernels.so",
+      "opKernelLib": "CUSTAICPUKernel",
+      "opsFlag": "OPS_FLAG_OPEN",
+      "subTypeOfInferShape": "1",
+      "userDefined": "True"
+    },
+    "output0": {
+      "name": "y",
+      "type": "DT_DOUBLE,DT_FLOAT,DT_FLOAT16,DT_BF16"
+    }
+  },
+  "GatherV2": {
+    "input0": {
+      "name": "x",
+      "type": "DT_INT8,DT_INT16,DT_UINT16,DT_UINT8,DT_INT32,DT_INT64,DT_UINT32,DT_UINT64,DT_FLOAT,DT_FLOAT16,DT_DOUBLE,DT_COMPLEX64,DT_COMPLEX128"
+    },
+    "input1": {
+      "name": "indices",
+      "type": "DT_INT32,DT_INT64"
+    },
+    "input2": {
+      "name": "axis",
+      "type": "DT_INT32,DT_INT64"
+    },
+    "opInfo": {
+      "computeCost": "100",
+      "engine": "DNN_VM_AICPU",
+      "flagAsync": "False",
+      "flagPartial": "False",
+      "functionName": "RunCpuKernel",
+      "kernelSo": "libnn_aicpu_kernels.so",
+      "opKernelLib": "CUSTAICPUKernel",
+      "userDefined": "True",
+      "workspaceSize": "100"
+    },
+    "output0": {
+      "name": "y",
+      "type": "DT_INT8,DT_INT16,DT_UINT16,DT_UINT8,DT_INT32,DT_INT64,DT_UINT32,DT_UINT64,DT_FLOAT,DT_FLOAT16,DT_DOUBLE,DT_COMPLEX64,DT_COMPLEX128"
+    }
+  },
+  "Identity": {
+    "input0": {
+      "name": "x",
+      "type": "DT_FLOAT,DT_FLOAT16,DT_INT8,DT_INT16,DT_UINT16,DT_UINT8,DT_INT32,DT_INT64,DT_UINT32,DT_UINT64,DT_BOOL,DT_DOUBLE"
+    },
+    "opInfo": {
+      "computeCost": "100",
+      "engine": "DNN_VM_AICPU",
+      "flagAsync": "False",
+      "flagPartial": "False",
+      "functionName": "RunCpuKernel",
+      "kernelSo": "libnn_aicpu_kernels.so",
+      "opKernelLib": "CUSTAICPUKernel",
+      "userDefined": "True",
+      "workspaceSize": "100"
+    },
+    "output0": {
+      "name": "y",
+      "type": "DT_FLOAT,DT_FLOAT16,DT_INT8,DT_INT16,DT_UINT16,DT_UINT8,DT_INT32,DT_INT64,DT_UINT32,DT_UINT64,DT_BOOL,DT_DOUBLE"
+    }
+  },
+  "ReverseSequence": {
+    "input0": {
+      "name": "x",
+      "type": "DT_BOOL,DT_FLOAT,DT_FLOAT16,DT_DOUBLE,DT_UINT8,DT_INT8,DT_UINT16,DT_INT16,DT_INT32,DT_UINT32,DT_UINT64,DT_INT64"
+    },
+    "input1": {
+      "name": "seq_lengths",
+      "type": "DT_INT32,DT_INT64"
+    },
+    "opInfo": {
+      "computeCost": "100",
+      "engine": "DNN_VM_AICPU",
+      "flagAsync": "False",
+      "flagPartial": "False",
+      "formatAgnostic": "False",
+      "functionName": "RunCpuKernel",
+      "kernelSo": "libnn_aicpu_kernels.so",
+      "opKernelLib": "CUSTAICPUKernel",
+      "userDefined": "True"
+    },
+    "output0": {
+      "name": "y",
+      "type": "DT_BOOL,DT_FLOAT,DT_FLOAT16,DT_DOUBLE,DT_UINT8,DT_INT8,DT_UINT16,DT_INT16,DT_INT32,DT_UINT32,DT_UINT64,DT_INT64"
+    }
+  },
+  "ScatterElements": {
+    "input0": {
+      "name": "data",
+      "type": "DT_FLOAT16,DT_BF16,DT_FLOAT,DT_DOUBLE,DT_INT8,DT_INT16,DT_INT32,DT_INT64,DT_UINT8,DT_UINT16,DT_UINT32,DT_UINT64,DT_BOOL,DT_COMPLEX64,DT_COMPLEX128"
+    },
+    "input1": {
+      "name": "indices",
+      "type": "DT_INT32,DT_INT64"
+    },
+    "input2": {
+      "name": "updates",
+      "type": "DT_FLOAT16,DT_BF16,DT_FLOAT,DT_DOUBLE,DT_INT8,DT_INT16,DT_INT32,DT_INT64,DT_UINT8,DT_UINT16,DT_UINT32,DT_UINT64,DT_BOOL,DT_COMPLEX64,DT_COMPLEX128"
+    },
+    "opInfo": {
+      "computeCost": "100",
+      "engine": "DNN_VM_AICPU",
+      "flagAsync": "False",
+      "flagPartial": "False",
+      "functionName": "RunCpuKernel",
+      "kernelSo": "libnn_aicpu_kernels.so",
+      "opKernelLib": "CUSTAICPUKernel",
+      "userDefined": "True",
+      "workspaceSize": "100"
+    },
+    "output0": {
+      "name": "y",
+      "type": "DT_FLOAT16,DT_BF16,DT_FLOAT,DT_DOUBLE,DT_INT8,DT_INT16,DT_INT32,DT_INT64,DT_UINT8,DT_UINT16,DT_UINT32,DT_UINT64,DT_BOOL,DT_COMPLEX64,DT_COMPLEX128"
+    }
+  },
+  "TensorScatterUpdate": {
+    "input0": {
+      "name": "x",
+      "type": "DT_COMPLEX128,DT_COMPLEX64,DT_DOUBLE,DT_FLOAT,DT_FLOAT16,DT_INT16,DT_INT32,DT_INT64,DT_INT8,DT_QINT16,DT_QINT32,DT_QINT8,DT_QUINT16,DT_QUINT8,DT_UINT16,DT_UINT32,DT_UINT64,DT_UINT8,DT_BOOL"
+    },
+    "input1": {
+      "name": "indices",
+      "type": "DT_INT32,DT_INT64"
+    },
+    "input2": {
+      "name": "updates",
+      "type": "DT_COMPLEX128,DT_COMPLEX64,DT_DOUBLE,DT_FLOAT,DT_FLOAT16,DT_INT16,DT_INT32,DT_INT64,DT_INT8,DT_QINT16,DT_QINT32,DT_QINT8,DT_QUINT16,DT_QUINT8,DT_UINT16,DT_UINT32,DT_UINT64,DT_UINT8,DT_BOOL"
+    },
+    "opInfo": {
+      "computeCost": "100",
+      "engine": "DNN_VM_AICPU",
+      "flagAsync": "False",
+      "flagPartial": "False",
+      "functionName": "RunCpuKernel",
+      "kernelSo": "libnn_aicpu_kernels.so",
+      "opKernelLib": "CUSTAICPUKernel",
+      "userDefined": "True",
+      "workspaceSize": "100"
+    },
+    "output0": {
+      "name": "y",
+      "type": "DT_COMPLEX128,DT_COMPLEX64,DT_DOUBLE,DT_FLOAT,DT_FLOAT16,DT_INT16,DT_INT32,DT_INT64,DT_INT8,DT_QINT16,DT_QINT32,DT_QINT8,DT_QUINT16,DT_QUINT8,DT_UINT16,DT_UINT32,DT_UINT64,DT_UINT8,DT_BOOL"
+    }
+  },
+  "Where": {
+    "input0": {
+      "name": "x",
+      "type": "DT_DOUBLE,DT_FLOAT,DT_FLOAT16,DT_INT8,DT_UINT8,DT_QINT8,DT_QUINT8,DT_INT16,DT_UINT16,DT_INT32,DT_UINT32,DT_QINT32,DT_INT64,DT_UINT64,DT_BOOL,DT_COMPLEX64,DT_COMPLEX128"
+    },
+    "opInfo": {
+      "computeCost": "100",
+      "engine": "DNN_VM_AICPU",
+      "flagAsync": "False",
+      "flagPartial": "False",
+      "formatAgnostic": "True",
+      "functionName": "RunCpuKernel",
+      "kernelSo": "libnn_aicpu_kernels.so",
+      "opKernelLib": "AICPUKernel",
+      "opsFlag": "OPS_FLAG_OPEN",
+      "subTypeOfInferShape": "3",
+      "userDefined": "False"
+    },
+    "output0": {
+      "name": "y",
+      "type": "DT_INT64"
+    }
+  }
+}
