@@ -131,19 +131,9 @@ static uint64_t GetUbDataNumber(ge::DataType dataType, uint32_t reductionMode)
     }
 }
 
-static ge::graphStatus GetShapeAttrsInfo(
-    gert::TilingContext* context, uint64_t blockSize, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes,
-    uint64_t& tileBlockNum, uint64_t& tileDataNum, uint64_t& inputLengthAlign32, uint32_t& bufferNum,
-    uint32_t& reductionMode)
+static ge::graphStatus GetInputMeta(
+    gert::TilingContext* context, uint64_t& inputNum, uint64_t& inputBytes, ge::DataType& dataType)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    if (blockSize == 0) {
-        OP_LOGE(context, "blockSize is 0");
-        return ge::GRAPH_FAILED;
-    }
-
-    const uint64_t checkedBlockSize = blockSize;
-
     auto shape = context->GetInputShape(0);
     OP_CHECK_IF(shape == nullptr, OP_LOGE(context, "input shape is nullptr"), return ge::GRAPH_FAILED);
     inputNum = shape->GetStorageShape().GetShapeSize();
@@ -163,11 +153,30 @@ static ge::graphStatus GetShapeAttrsInfo(
         desc->GetDataType() != labelDesc->GetDataType(), OP_LOGE(context, "predict and label dtypes must match"),
         return ge::GRAPH_FAILED);
 
-    ge::DataType dataType = desc->GetDataType();
+    dataType = desc->GetDataType();
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
     OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return ge::GRAPH_FAILED);
     inputBytes = typeLength;
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus GetShapeAttrsInfo(
+    gert::TilingContext* context, uint64_t blockSize, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes,
+    uint64_t& tileBlockNum, uint64_t& tileDataNum, uint64_t& inputLengthAlign32, uint32_t& bufferNum,
+    uint32_t& reductionMode)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    if (blockSize == 0) {
+        OP_LOGE(context, "blockSize is 0");
+        return ge::GRAPH_FAILED;
+    }
+
+    const uint64_t checkedBlockSize = blockSize;
+    ge::DataType dataType {};
+    OP_CHECK_IF(
+        GetInputMeta(context, inputNum, inputBytes, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetInputMeta failed"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         GetReductionMode(context, reductionMode) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetReductionMode failed"),
@@ -175,9 +184,7 @@ static ge::graphStatus GetShapeAttrsInfo(
 
     inputLengthAlign32 =
         (((inputNum * inputBytes + checkedBlockSize - 1) / checkedBlockSize) * checkedBlockSize);
-
     uint64_t ubDataNumber = GetUbDataNumber(dataType, reductionMode);
-
     // UB is per-core. Compare single-buffer need against per-core UB size only.
     uint64_t singleBufferNeedSize = inputLengthAlign32 * ubDataNumber;
     bufferNum = (singleBufferNeedSize <= ubSize) ? SINGLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
@@ -185,7 +192,6 @@ static ge::graphStatus GetShapeAttrsInfo(
         OP_LOGE(context, "ubDataNumber is 0");
         return ge::GRAPH_FAILED;
     }
-
     if (bufferNum == 0) {
         OP_LOGE(context, "bufferNum is 0");
         return ge::GRAPH_FAILED;
