@@ -48,7 +48,7 @@ __aicore__ inline void MatMulBasicKernel(
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockWithTensorApi<FULL_LOAD_MODE, FUSED_OP_TYPE>;
-    using BlockMmad = Blaze::Gemm::Block::BlockMmadTensor<
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<
         DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
 
     // 定义Fusion类型
