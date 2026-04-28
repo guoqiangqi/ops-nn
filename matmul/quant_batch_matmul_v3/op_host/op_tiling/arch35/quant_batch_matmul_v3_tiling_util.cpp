@@ -16,6 +16,18 @@
 
 namespace optiling {
 
+bool QuantBatchMatMulV3TilingUtil::IsFp8HiF8DoubleScaleFloatBias(const QuantBatchMatmulInfo &inputParams)
+{
+    bool isFp8HiF8Input =
+        (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
+         inputParams.aDtype == ge::DT_HIFLOAT8) &&
+        (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2 ||
+         inputParams.bDtype == ge::DT_HIFLOAT8);
+    return isFp8HiF8Input && inputParams.isDoubleScale && inputParams.scaleDtype == ge::DT_FLOAT &&
+           inputParams.perTokenScaleDtype == ge::DT_FLOAT && inputParams.hasBias &&
+           inputParams.biasDtype == ge::DT_FLOAT;
+}
+
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo &inputParams,
                                                              const BasicRunInfoTiling &basicTiling,
                                                              DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData)
@@ -101,9 +113,11 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo 
     uint64_t kernelType = 0UL;
     bool isScaleVecPostProcess = inputParams.isPerChannel &&
                                  !(inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64);
-    bool isVecPostProcess = (isScaleVecPostProcess || inputParams.isPertoken || inputParams.isPerBlock || isBf16Mix) &&
+    bool needFp8HiF8DoubleScaleBiasPostProcess = IsFp8HiF8DoubleScaleFloatBias(inputParams);
+    bool isVecPostProcess = (isScaleVecPostProcess || inputParams.isPertoken || inputParams.isPerBlock || isBf16Mix ||
+                             needFp8HiF8DoubleScaleBiasPostProcess) &&
                             (inputParams.cDtype != ge::DT_INT32);
-    if (basicTiling.iterBatch >= 1U) {
+    if (basicTiling.iterBatch >= 1U && !needFp8HiF8DoubleScaleBiasPostProcess) {
         if (basicTiling.baseM == basicTiling.singleCoreM && basicTiling.baseN == basicTiling.singleCoreN) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI);
         } else {
@@ -117,9 +131,11 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo 
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
     } else if (!isVecPostProcess && isBFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI);
-    } else if ((isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix) && !isAFullLoad) {
+    } else if ((isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix ||
+                needFp8HiF8DoubleScaleBiasPostProcess) && !isAFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_MMAPI);
-    } else if ((isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix) && isAFullLoad) {
+    } else if ((isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix ||
+                needFp8HiF8DoubleScaleBiasPostProcess) && isAFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
     } else if (inputParams.isPerBlock) {
         kernelType = static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_CUSTOM_MM);
