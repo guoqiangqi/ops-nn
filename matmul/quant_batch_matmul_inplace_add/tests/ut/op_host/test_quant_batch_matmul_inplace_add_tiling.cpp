@@ -249,8 +249,6 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
 
-    gert::StorageShape yInputShape({m, n}, {m, n});
-
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
