@@ -176,6 +176,7 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
     gert::StorageShape x2Shape;
     gert::StorageShape x1ScaleShape;
     gert::StorageShape x2ScaleShape;
+    gert::StorageShape yInputShape;
     gert::StorageShape outputShape({m, n}, {m, n});
 
     if (transA) {
@@ -211,6 +212,8 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
             x2ScaleShape.MutableStorageShape() = gert::Shape({groupNum, n, 2});
         }
     }
+    yInputShape.MutableOriginShape() = gert::Shape({m, n});
+    yInputShape.MutableStorageShape() = gert::Shape({m, n});
     x1ScaleShape.MutableOriginShape() = gert::Shape({k1, m, 2});
     x1ScaleShape.MutableStorageShape() = gert::Shape({k1, m, 2});
     x2ScaleShape.MutableOriginShape() = gert::Shape({k1, n, 2});
@@ -285,7 +288,7 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
-    ge:graphStatus ret = tilingFunc(tilingContext);
+    ge::graphStatus ret = tilingFunc(tilingContext);
     ASSERT_EQ(ret, param.tilingResult);
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
