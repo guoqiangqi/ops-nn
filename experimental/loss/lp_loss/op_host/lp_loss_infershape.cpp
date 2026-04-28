@@ -16,6 +16,8 @@ namespace ops {
 
 static ge::graphStatus LpLossInferShape(gert::InferShapeContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+
     const gert::Shape* xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 

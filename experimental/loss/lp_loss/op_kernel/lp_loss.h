@@ -55,24 +55,24 @@ public:
             InitCommon(predict, label, tilingData, pipeIn);
             yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y, 1);
 
-            const uint64_t syncAllBytes = this->coreNum * BLOCK_SIZE;
+            const uint64_t syncAllBytes = this->coreNum * this->blockSize;
             __gm__ uint8_t* usrWorkspaceBytes = (__gm__ uint8_t*)usrWorkspace;
             __gm__ float* reduceWorkspace = (__gm__ float*)(usrWorkspaceBytes + syncAllBytes);
             usrWorkspaceBase.SetGlobalBuffer(reduceWorkspace, this->coreNum);
 
             this->totalReduceCount = static_cast<uint32_t>(this->coreNum);
             this->totalReduceAlignedCount =
-                static_cast<uint32_t>(AlignUpElems(this->totalReduceCount, BLOCK_SIZE / sizeof(float)));
-            pipe->InitBuffer(reduceAccumBuf, sizeof(float) * (BLOCK_SIZE / sizeof(float)));
+                static_cast<uint32_t>(AlignUpElems(this->totalReduceCount, this->blockSize / sizeof(float)));
+            pipe->InitBuffer(reduceAccumBuf, sizeof(float) * (this->blockSize / sizeof(float)));
             pipe->InitBuffer(crossCoreReduceBuf, sizeof(float) * this->totalReduceAlignedCount);
-            pipe->InitBuffer(reductionOutBuf, BLOCK_SIZE);
+            pipe->InitBuffer(reductionOutBuf, this->blockSize);
 
-            uint64_t alignElemsX = BLOCK_SIZE / sizeof(TYPE_X);
+            uint64_t alignElemsX = this->blockSize / sizeof(TYPE_X);
             uint64_t queueAlignSizeX = AlignUpElems(this->tileDataNum, alignElemsX) * sizeof(TYPE_X);
             pipe->InitBuffer(inQueuePredict, BUFFER_NUM, queueAlignSizeX);
             pipe->InitBuffer(inQueueLabel, BUFFER_NUM, queueAlignSizeX);
 
-            uint64_t alignElemsF = BLOCK_SIZE / sizeof(float);
+            uint64_t alignElemsF = this->blockSize / sizeof(float);
             uint64_t fAlignSize = AlignUpElems(this->tileDataNum, alignElemsF) * sizeof(float);
             pipe->InitBuffer(calcBufA, fAlignSize);
             if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
@@ -107,8 +107,6 @@ public:
     }
 
 private:
-    static constexpr uint32_t BLOCK_SIZE = 32;
-
     __aicore__ inline static uint64_t AlignUpElems(uint64_t x, uint64_t align)
     {
         if (align == 0) {
@@ -120,25 +118,29 @@ private:
 
     __aicore__ inline static bool IsBlockAlignedBytes(uint64_t elemNum, uint64_t elemBytes)
     {
-        return ((elemNum * elemBytes) % BLOCK_SIZE) == 0;
+        constexpr uint64_t blockSize = ONE_BLK_SIZE;
+        return ((elemNum * elemBytes) % blockSize) == 0;
     }
 
     __aicore__ inline void InitCommon(
         GM_ADDR predict, GM_ADDR label, const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn)
     {
         ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
+        ASSERT(tilingData != nullptr && "tilingData can not be nullptr!");
+        ASSERT(pipeIn != nullptr && "pipeIn can not be nullptr!");
 
         this->pipe = pipeIn;
         this->reduction = tilingData->reduction;
         this->totalNum = tilingData->totalNum;
         this->coreNum = tilingData->coreNum;
+        this->blockSize = tilingData->blockSize;
         this->meanFactor = tilingData->meanFactor;
 
-        uint64_t coreId = AscendC::GetBlockIdx();
-        this->globalBufferIndex = tilingData->bigCoreDataNum * coreId;
+        uint64_t blockIdx = AscendC::GetBlockIdx();
+        this->globalBufferIndex = tilingData->bigCoreDataNum * blockIdx;
         this->tileDataNum = tilingData->tileDataNum;
 
-        if (coreId < tilingData->tailBlockNum) {
+        if (blockIdx < tilingData->tailBlockNum) {
             this->coreDataNum = tilingData->bigCoreDataNum;
             this->tileNum = tilingData->finalBigTileNum;
             this->tailDataNum = tilingData->bigTailDataNum;
@@ -147,7 +149,7 @@ private:
             this->tileNum = tilingData->finalSmallTileNum;
             this->tailDataNum = tilingData->smallTailDataNum;
             this->globalBufferIndex -=
-                (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreId - tilingData->tailBlockNum);
+                (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (blockIdx - tilingData->tailBlockNum);
         }
 
         if constexpr (IS_REDUCE != 0) {
@@ -383,6 +385,7 @@ private:
     uint64_t processDataNum;
     uint64_t totalNum;
     uint64_t coreNum;
+    uint64_t blockSize;
     uint64_t globalBufferIndex;
     uint32_t totalReduceCount;
     uint32_t totalReduceAlignedCount;

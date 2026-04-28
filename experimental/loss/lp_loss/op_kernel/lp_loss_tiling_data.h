@@ -21,6 +21,7 @@
 struct LpLossTilingData {
     uint64_t totalNum;
     uint64_t coreNum;
+    uint64_t blockSize;
     uint64_t smallCoreDataNum;
     uint64_t bigCoreDataNum;
     uint64_t finalBigTileNum;
