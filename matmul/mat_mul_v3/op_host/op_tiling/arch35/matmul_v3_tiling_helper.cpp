@@ -473,6 +473,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
             }
         }
     }
+    runInfo.baseM = std::min(ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16), runInfo.baseM);
+    runInfo.baseN = std::min(ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16), runInfo.baseN);
     GetBaseK(compileInfo, args, runInfo);
     uint64_t mCore = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
     uint64_t nCore = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
