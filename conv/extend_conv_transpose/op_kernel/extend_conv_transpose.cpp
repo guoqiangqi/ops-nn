@@ -74,10 +74,6 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,
                                                       DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode,
                                                       TPL_GM_TO_L1, true, DTYPE_SCALE, FORMAT_SCALE>);
-    } else if constexpr ((isBasicBlockTiling == false) && (loadB1Condition == TPL_GM_TO_L1)) {
-        EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDx<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,
-                                              DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode,
-                                              TPL_GM_TO_L1, false, DTYPE_SCALE, FORMAT_SCALE>);
     } else {
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,
                                                       DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode,
