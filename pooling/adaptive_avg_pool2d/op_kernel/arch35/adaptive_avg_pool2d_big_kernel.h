@@ -237,7 +237,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T>::ComputeSum(
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool2dBigKernel<T>::ComputeSplitH(int64_t curIdx)
 {
-    int64_t hFactor = this->tilingData_.maxCount / this->curkW_;
+    int64_t hFactor = this->tilingData_.maxCount / this->alignW_;
     int64_t hLoops = ops::CeilDiv(this->curkH_, hFactor);
     int64_t hTail = this->curkH_ - (hLoops - DIGHT1) * hFactor;
     int64_t inputOffset = this->curInOffset_;
@@ -245,7 +245,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T>::ComputeSplitH(int64_t curI
         int64_t curHFactor = hLoop == (hLoops - 1) ? hTail : hFactor;
         AdaptivePool2dBigKernel<T>::CopyIn(inputOffset, this->curkW_, curHFactor);
         LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-        ComputeSum<SPLIT_H, float>(xLocal, curIdx, this->curkW_ * curHFactor);
+        ComputeSum<SPLIT_H, float>(xLocal, curIdx, this->alignW_ * curHFactor);
         inputOffset += hFactor * this->tilingData_.wInDim;
         this->inputQue_.template FreeTensor<T>(xLocal);
     }
@@ -276,7 +276,7 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T>::NoSplitProcess(int64_t cur
 {
     AdaptivePool2dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_);
     LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
-    ComputeSum<NO_SPLIT, float>(xLocal, curIdx, this->curkHW_);
+    ComputeSum<NO_SPLIT, float>(xLocal, curIdx, this->alignHW_);
     this->inputQue_.template FreeTensor<T>(xLocal);
 }
 
@@ -284,7 +284,7 @@ template <typename T>
 __aicore__ inline void AdaptiveAvgPool2dBigKernel<T>::SplitProcess(int64_t curIdx)
 {
     InitStoreOutBuffer<float>();
-    if (this->curkW_ <= this->tilingData_.maxCount) {
+    if (this->alignW_ <= this->tilingData_.maxCount) {
         ComputeSplitH(curIdx);
     } else {
         ComputeSplitW(curIdx);
@@ -295,7 +295,7 @@ template <typename T>
 __aicore__ inline void AdaptiveAvgPool2dBigKernel<T>::BaseCompute(int64_t curIdx)
 {
     LocalTensor<float> storeAddLocal = this->storeAddUB_.template Get<float>();
-    if (this->curkHW_ <= this->tilingData_.maxCount) {
+    if (this->alignHW_ <= this->tilingData_.maxCount) {
         NoSplitProcess(curIdx);
     } else {
         SplitProcess(curIdx);

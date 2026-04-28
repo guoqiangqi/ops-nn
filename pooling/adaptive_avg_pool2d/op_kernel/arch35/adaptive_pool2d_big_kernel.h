@@ -45,6 +45,7 @@ constexpr uint32_t MIN_FLOAT32 = 0xFF800000; // float32's -inf
 constexpr uint16_t MIN_FLOAT16 = 0xFC00;     // float16(half)'s -inf
 constexpr uint16_t MIN_BFLOAT16 = 0xFF80;    // bfloat16's -inf
 constexpr int32_t HALF_OVERFLOW_MODE_CTRL = 48;
+constexpr int32_t DATABLOCK = 32;
 
 constexpr MicroAPI::CastTrait CASTB4TOB2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
                                                   MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
@@ -93,6 +94,9 @@ protected:
     int64_t curkHW_ = 1;
     int64_t curInOffset_ = 0;
 
+    int64_t alignW_ = 0;
+    int64_t alignHW_ = 0;
+
     T minValue_ = 0;
 };
 
@@ -120,23 +124,16 @@ __aicore__ inline void AdaptivePool2dBigKernel<T>::CopyIn(
     int64_t offset, int64_t blockLen, int64_t blockCount)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    // NDDMA loopInfo init
-    MultiCopyLoopInfo<DIM3> loopInfo;
-    loopInfo.loopSize[DIM0] = blockLen;
-    loopInfo.loopSize[DIM1] = blockCount;
-    loopInfo.loopSize[DIM2] = 1;
+    DataCopyExtParams copyParamsWs;
+    copyParamsWs.blockCount = blockCount;
+    copyParamsWs.blockLen = blockLen * sizeof(T);
+    copyParamsWs.srcStride = (tilingData_.wInDim - blockLen) * sizeof(T);
+    copyParamsWs.dstStride = 0;
 
-    loopInfo.loopSrcStride[DIM0] = DIGHT1;
-    loopInfo.loopSrcStride[DIM1] = tilingData_.wInDim;
-    loopInfo.loopSrcStride[DIM2] = inHW_;
-
-    loopInfo.loopDstStride[DIM0] = DIGHT1;
-    loopInfo.loopDstStride[DIM1] = blockLen;
-    loopInfo.loopDstStride[DIM2] = blockLen * blockCount;
-
-    static constexpr MultiCopyConfig mulConfig = { false };
-    MultiCopyParams<T, DIM3> paramsMain = { loopInfo };
-    DataCopy<T, DIM3, mulConfig>(xLocal, xGm_[offset], paramsMain);
+    uint32_t rightPadLen = ops::CeilAlign(static_cast<uint32_t>(blockLen), 
+                            static_cast<uint32_t>(DATABLOCK / sizeof(T))) - blockLen;
+    DataCopyPadExtParams<T> padWs{true, 0, static_cast<uint8_t>(rightPadLen), static_cast<T>(0)};
+    DataCopyPad(xLocal, xGm_[offset], copyParamsWs, padWs);
     inputQue_.EnQue(xLocal);
 }
 
@@ -192,6 +189,8 @@ __aicore__ inline void AdaptivePool2dBigKernel<T>::CalcWindowSize(int64_t curOut
 
     curkH_ = CalEndIdx(curHo, tilingData_.hInDim, tilingData_.hOutDim) - curOriginH;
     curkW_ = CalEndIdx(curWo, tilingData_.wInDim, tilingData_.wOutDim) - curOriginW;
+    alignW_ = ops::CeilAlign(curkW_, static_cast<int64_t>(DATABLOCK / sizeof(T)));
+    alignHW_ = curkH_ * alignW_;
     curkHW_ = curkH_ * curkW_;
 
     // calc output idx offset on current nc
