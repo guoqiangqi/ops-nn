@@ -506,18 +506,18 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::Process()
         AdaptivePool3dBigKernel<T>::CalcWindowSize(outIdx);
         BaseCompute(curLocalIdx);
         curLocalIdx++;
-        if (curLocalIdx == BATCH_COPYOUT_COUNT) {
-            AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
-            CopyOutIndices(curLocalIdx, outputOffset);
-            InitOutputBuffer();
-            outputOffset = outIdx + 1;
-            curLocalIdx = 0;
-        }
+        // if (curLocalIdx == BATCH_COPYOUT_COUNT) {
+        //     AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
+        //     CopyOutIndices(curLocalIdx, outputOffset);
+        //     InitOutputBuffer();
+        //     outputOffset = outIdx + 1;
+        //     curLocalIdx = 0;
+        // }
     }
-    if (curLocalIdx != 0) {
-        AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
-        CopyOutIndices(curLocalIdx, outputOffset);
-    }
+    // if (curLocalIdx != 0) {
+    //     AdaptivePool3dBigKernel<T>::CopyOut(curLocalIdx, outputOffset);
+    //     CopyOutIndices(curLocalIdx, outputOffset);
+    // }
 }
 } // namespace AdaptivePool3d
 #endif // ADAPTIVE_MAX_POOL3D_BIG_KERNEL_H

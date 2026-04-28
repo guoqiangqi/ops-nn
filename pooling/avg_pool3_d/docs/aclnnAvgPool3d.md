@@ -29,7 +29,17 @@
   W_{out}=\lfloor \frac{W_{in}+2*padding[2]-kernelSize[2]}{stride[2]}+1 \rfloor
   $$
 
+<<<<<<< HEAD
   D、H、W的outputSize计算完成后，当(ceilMode == Ture)且((outputSize -1) * stride >= inputSize + padding)时，outputSize需减1。
+=======
+  若ceilMode为true，且满足
+
+  $$
+  (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
+  $$
+  
+  则D_{out}的shape需减1。H_{out},W_{out}同理。
+>>>>>>> 1b400ef1a4ac9c2b7f5c7b5266ff5d2387837372
 
   $$
   out(N_i,C_i,d,h,w)=\frac{1}{kD*kH*kW}\sum_{k=0}^{kD-1}\sum_{m=0}^{kH-1}\sum_{n=0}^{kW-1}input(N_i,C_i,stride[0]*d+k,stride[1]*h+m,stride[2]*w+n)
