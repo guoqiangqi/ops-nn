@@ -361,7 +361,7 @@ private:
     }
 
 private:
-    AscendC::TPipe* pipe;
+    AscendC::TPipe* pipe = nullptr;
     AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueuePredict, inQueueLabel;
     AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueueY;
 
@@ -378,20 +378,19 @@ private:
     AscendC::GlobalTensor<TYPE_Y> yGm;
     AscendC::GlobalTensor<float> usrWorkspaceBase;
 
-    uint64_t coreDataNum;
-    uint64_t tileNum;
-    uint64_t tileDataNum;
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
-    uint64_t totalNum;
-    uint64_t coreNum;
-    uint64_t blockSize;
-    uint64_t globalBufferIndex;
-    uint32_t totalReduceCount;
-    uint32_t totalReduceAlignedCount;
-
-    float meanFactor;
-    uint64_t reduction;
+    uint64_t coreDataNum = 0;
+    uint64_t tileNum = 0;
+    uint64_t tileDataNum = 0;
+    uint64_t tailDataNum = 0;
+    uint64_t processDataNum = 0;
+    uint64_t totalNum = 0;
+    uint64_t coreNum = 0;
+    uint64_t blockSize = 0;
+    uint64_t globalBufferIndex = 0;
+    uint32_t totalReduceCount = 0;
+    uint32_t totalReduceAlignedCount = 0;
+    float meanFactor = 0.0f;
+    uint64_t reduction = 0;
 };
 } // namespace MyLpLoss
 #endif // LP_LOSS_H
