@@ -223,15 +223,15 @@ static ge::graphStatus TilingParseForWeightQuantBatchMatmulExperiment(
 static ge::graphStatus WeightQuantBatchMatmulExperimentTilingFunc(gert::TilingContext *context)
 {
     // 2.1 平台信息
-    WeightQuantBatchMatmulExperimentCompileInfo *compileInfoPtr = new WeightQuantBatchMatmulExperimentCompileInfo;
-    auto ret = GetPlatformInfo(context, compileInfoPtr);
+    WeightQuantBatchMatmulExperimentCompileInfo compileInfo;
+    auto ret = GetPlatformInfo(context, &compileInfo);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
 
     // 2.2 输入信息
-    WeightQuantBatchMatmulExperimentArgs *argsPtr = new WeightQuantBatchMatmulExperimentArgs;
-    ret = GetShapeAttrsInfo(context, argsPtr);
+    WeightQuantBatchMatmulExperimentArgs args;
+    ret = GetShapeAttrsInfo(context, &args);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
@@ -240,13 +240,13 @@ static ge::graphStatus WeightQuantBatchMatmulExperimentTilingFunc(gert::TilingCo
     WeightQuantBatchMatmulExperimentTilingData *tilingDataPtr =
         context->GetTilingData<WeightQuantBatchMatmulExperimentTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingDataPtr);
-    ret = DoOpTiling(tilingDataPtr, compileInfoPtr, argsPtr);
+    ret = DoOpTiling(tilingDataPtr, &compileInfo, &args);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
 
     // 2.4 设置tilingkey
-    ret = PostTiling(context, compileInfoPtr, tilingDataPtr);
+    ret = PostTiling(context, &compileInfo, tilingDataPtr);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }

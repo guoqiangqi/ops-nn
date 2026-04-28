@@ -63,6 +63,15 @@ OpRunner::~OpRunner()
 
 bool OpRunner::Init()
 {
+    devInputs_.clear();
+    hostInputs_.clear();
+    inputBuffers_.clear();
+    inputTensor_.clear();
+    devOutputs_.clear();
+    hostOutputs_.clear();
+    outputBuffers_.clear();
+    outputTensor_.clear();
+
     for (size_t i = 0; i < numInputs_; ++i) {
         auto size = GetInputSize(i);
         void *devMem = nullptr;
@@ -308,11 +317,15 @@ bool OpRunner::RunOp()
     if (workspaceSize != 0) {
         if (aclrtMalloc(&workspace_, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) {
             ERROR_LOG("Malloc device memory failed");
+            (void)aclnnDestroyWeightQuantBatchmatmulExperimentHandle(handle);
+            (void)aclrtDestroyStream(stream);
+            return false;
         }
     }
 
     ret = aclnnWeightQuantBatchMatmulExperiment(workspace_, workspaceSize, handle, stream);
     if (ret != ACL_SUCCESS) {
+        (void)aclnnDestroyWeightQuantBatchmatmulExperimentHandle(handle);
         (void)aclrtDestroyStream(stream);
         ERROR_LOG("Execute Operator failed. error code is %d", static_cast<int32_t>(ret));
         return false;
@@ -341,6 +354,7 @@ bool OpRunner::RunOp()
         INFO_LOG("Copy output[%zu] success", i);
     }
 
+    (void)aclnnDestroyWeightQuantBatchmatmulExperimentHandle(handle);
     (void)aclrtDestroyStream(stream);
     return true;
 }
