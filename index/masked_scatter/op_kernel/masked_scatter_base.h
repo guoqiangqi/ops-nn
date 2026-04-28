@@ -145,7 +145,8 @@ protected:
 
     uint32_t xBlockOffset, xBlockLength, maskBlockOffset, maskBlockLength, alignedUpdatesLineNum, alignedMaskLengthB,
         alignedMaskLengthFp32, alignedMaskLengthHf, circleNum, loopNum, remainNum, alignedPreMaskTileLength, totalUpdatesNum,
-        preMaskLoopNum, preMaskComputeNum, tailPreMaskNum, tailMaskTileLength, updatesLineNum, totalPreMaskLength;
+        preMaskLoopNum, preMaskComputeNum, tailPreMaskNum, tailMaskTileLength, updatesLineNum, totalPreMaskLength, updatesNum, aviUpdates;
+    int32_t remainUpdates = 0;
     uint32_t updatesIndex = 0;
 };
 

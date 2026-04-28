@@ -70,6 +70,7 @@ private:
     uint32_t maskTileLength = 0;
     uint32_t updatesLineNum = 0;
     uint32_t updateLineLength = 0;
+    uint32_t updatesNum = 0;
     bool isUpdateLengthExceed = false;
 };
 
@@ -114,6 +115,11 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputShape(const gert::TilingConte
     auto updatesShape = context->GetInputShape(UPDATES_INDEX)->GetStorageShape();
     size_t updatesDimNum = updatesShape.GetDimNum();
     
+    uint32_t updatesElement = 1;
+    for (size_t i = 0; i < updatesDimNum; i++) {
+        updatesElement = updatesElement * updatesShape.GetDim(i);
+    }
+
     if (xDimNum != maskDimNum) {
         OP_LOGE(context->GetNodeName(), "Invalid shape!");
         return ge::GRAPH_FAILED;
@@ -125,6 +131,7 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputShape(const gert::TilingConte
         }
         updatesLineNum = 1;
         totalUpdatesNum = totalMaskLength;
+        updatesNum = updatesElement;
         OP_LOGD(context, "CheckOpInputShape end.");
         return ge::GRAPH_SUCCESS;
     }
@@ -142,6 +149,7 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputShape(const gert::TilingConte
     }
     updatesLineNum = xShape.GetDim(xDimNum - 1);
     totalUpdatesNum = totalMaskLength * updatesLineNum;
+    updatesNum = updatesElement / updatesLineNum;
     OP_LOGD(context, "CheckOpInputShape end.");
     return ge::GRAPH_SUCCESS;
 }
@@ -184,13 +192,14 @@ uint32_t MaskedScatterV1Tiling::ComputeupdateLineLength(gert::TilingContext* con
 
 void MaskedScatterV1Tiling::TilingDataPrint(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "loopNum: %llu.", loopNum);
-    OP_LOGD(context->GetNodeName(), "remainNum: %llu.", remainNum);
+    OP_LOGD(context->GetNodeName(), "loopNum: %lu.", loopNum);
+    OP_LOGD(context->GetNodeName(), "remainNum: %lu.", remainNum);
     OP_LOGD(context->GetNodeName(), "isUpdateLengthExceed: %d.", isUpdateLengthExceed);
-    OP_LOGD(context->GetNodeName(), "updatesLineNum: %llu.", updatesLineNum);
-    OP_LOGD(context->GetNodeName(), "totalUpdatesNum: %llu.", totalUpdatesNum);
-    OP_LOGD(context->GetNodeName(), "maskTileLength: %llu.", maskTileLength);
+    OP_LOGD(context->GetNodeName(), "updatesLineNum: %lu.", updatesLineNum);
+    OP_LOGD(context->GetNodeName(), "totalUpdatesNum: %lu.", totalUpdatesNum);
+    OP_LOGD(context->GetNodeName(), "maskTileLength: %lu.", maskTileLength);
     OP_LOGD(context->GetNodeName(), "ubSize: %llu.", ubSize);
+    OP_LOGD(context->GetNodeName(), "updatesNum: %lu.", updatesNum);
 }
 
 ge::graphStatus MaskedScatterV1Tiling::SetOpTilingData(gert::TilingContext* context)
@@ -219,6 +228,7 @@ ge::graphStatus MaskedScatterV1Tiling::SetOpTilingData(gert::TilingContext* cont
     tilingData->updatesLineNum = updatesLineNum;
     tilingData->totalUpdatesNum = totalUpdatesNum;
     tilingData->maskTileLength = maskTileLength;
+    tilingData->updatesNum = updatesNum;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = compileInfo.sysWorkspace;
     return ge::GRAPH_SUCCESS;
