@@ -216,17 +216,13 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
         coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin32 / blocksize) ? coreNum :
                                                                                       inputLengthAlgin32 / blocksize;
     }
-
     uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum,
         tailBlockNum;
     ret = CalculateCoreBlockNums(
         inputLengthAlgin32, coreNum, blocksize, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums error"), return ge::GRAPH_FAILED);
-
-    // 获取 dout 元素个数（用于判断是否为标量）
     uint64_t doutDataNum = context->GetInputShape(2)->GetStorageShape().GetShapeSize();
-
     tiling->smallCoreDataNum = smallCoreDataNum;
     tiling->bigCoreDataNum = bigCoreDataNum;
     tiling->tileDataNum = tileDataNum;
