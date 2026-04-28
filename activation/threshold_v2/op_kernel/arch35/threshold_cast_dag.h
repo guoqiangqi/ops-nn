@@ -19,6 +19,7 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
+namespace ThresholdOp {
 using namespace Ops::Base;
 constexpr int CAST_NONE = 0;
 constexpr int CAST_RINT = 1;
@@ -33,7 +34,7 @@ struct ThresholdCastDag {
     using OpCopyInThresholdCast = Bind<Vec::Cast<U, T, CAST_NONE>, OpCopyInThreshold>;
     using OpCopyInValueCast = Bind<Vec::Cast<U, T, CAST_NONE>, OpCopyInValue>;
 
-    using OpCompare = Bind<Vec::Compare<uint8_t, U, GT>, OpCopyInXCast, OpCopyInThresholdCast>;
+    using OpCompare = Bind<Vec::Compare<uint8_t, U, static_cast<int>(AscendC::CMPMODE::GT)>, OpCopyInXCast, OpCopyInThresholdCast>;
     using OpSelect =
         Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInXCast, OpCopyInValueCast>;
 
@@ -45,5 +46,5 @@ struct ThresholdCastDag {
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
-
+}
 #endif // CANN_CUSTOM_OPS_THRESHOLD_CAST_DAG_H

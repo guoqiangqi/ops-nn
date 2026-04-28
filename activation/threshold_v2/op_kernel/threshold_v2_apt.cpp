@@ -21,6 +21,7 @@
 #include "atvoss/elewise/elewise_sch.h"
 
 using namespace AscendC;
+using namespace ThresholdOp;
 
 template <uint64_t schMode, uint64_t dType>
 __global__ __aicore__ void threshold_v2(GM_ADDR x, GM_ADDR threshold, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
