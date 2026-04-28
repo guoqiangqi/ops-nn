@@ -111,7 +111,7 @@ apply_adadelta/
 
 ## 调用示例
 
-本算子提供 ACLNN 调用示例，样例代码位于 [`examples/test_aclnn_apply_adadelta.cpp`](examples/test_aclnn_apply_adadelta.cpp)。
+本算子提供 ACLNN 调用示例，样例代码位于 [`examples/test_aclnn_apply_adadelta.cpp`](../../../experimental/optim/apply_adadelta/examples/arch35/test_aclnn_apply_adadelta.cpp)。
 
 ### 编译运行
 
