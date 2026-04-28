@@ -52,9 +52,6 @@ __aicore__ inline void MatMulBasicKernel(
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
         DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
 
-    // 定义Fusion类型
-    using FusionOp = Blaze::Gemm::Block::DefaultFusion<OutType, OutType>;
-
     // 定义BlockEpilogue类型
     using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
 
