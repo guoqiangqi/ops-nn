@@ -142,6 +142,8 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
 
+    const uint64_t checkedBlockSize = blockSize;
+
     auto shape = context->GetInputShape(0);
     OP_CHECK_IF(shape == nullptr, OP_LOGE(context, "input shape is nullptr"), return ge::GRAPH_FAILED);
     inputNum = shape->GetStorageShape().GetShapeSize();
@@ -171,7 +173,8 @@ static ge::graphStatus GetShapeAttrsInfo(
         GetReductionMode(context, reductionMode) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetReductionMode failed"),
         return ge::GRAPH_FAILED);
 
-    inputLengthAlign32 = (((inputNum * inputBytes + blockSize - 1) / blockSize) * blockSize);
+    inputLengthAlign32 =
+        (((inputNum * inputBytes + checkedBlockSize - 1) / checkedBlockSize) * checkedBlockSize);
 
     uint64_t ubDataNumber = GetUbDataNumber(dataType, reductionMode);
 
@@ -188,7 +191,7 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
 
-    tileBlockNum = (ubSize / bufferNum / blockSize) / ubDataNumber;
+    tileBlockNum = (ubSize / bufferNum / checkedBlockSize) / ubDataNumber;
     OP_CHECK_IF(tileBlockNum == 0, OP_LOGE(context, "tileBlockNum is 0"), return ge::GRAPH_FAILED);
     if (inputBytes == 0) {
         OP_LOGE(context, "inputBytes is 0");
