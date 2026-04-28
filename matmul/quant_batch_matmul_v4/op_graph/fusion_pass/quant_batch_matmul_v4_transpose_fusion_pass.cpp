@@ -14,6 +14,51 @@
  *
  * Fusion pattern: bypass Transpose/Reshape nodes before QuantBatchMatmulV4's x2 and x2_scale inputs
  * by flipping the transpose_x2 attribute.
+ *
+ * parse nodes matched in mapping and call graph DoFusion. fusion rule like this:
+ *
+ * 
+ *                     x2          x2_scale
+ *                      |             /
+ *            x1     transpose    transpose                    x1          x2     x2_scale 
+ *             \        |           /                             \         |          /
+ *              \       |          /                               \        |         /
+ *               quantBatchMatmulV4                                 quantBatchMatmulV4
+ *                      |                    -------->                      |  
+ *                      |                                                   |
+ *                      |                                                   |
+ *                     out                                                 out
+ *
+ *
+ *                      x2          x2_scale
+ *                      |             /
+ *            x1     transpose      reshape                       x1          x2     x2_scale 
+ *             \        |           /                             \         |          /
+ *              \       |          /                               \        |         /
+ *               quantBatchMatmulV4                                 quantBatchMatmulV4
+ *                      |                    -------->                      |  
+ *                      |                                                   |
+ *                      |                                                   |
+ *                     out                                                 out 
+ * 
+ *                                    x2_scale
+ *                                    |    \
+ *                                    |     \                        
+ *                                    |     shape
+ *                                    |       /
+ *                                    |    gather
+ *                                    |     /
+ *                      x2            |   pack
+ *                      |             |   /
+ *            x1     transpose      reshape                       x1          x2     x2_scale 
+ *             \        |           /                             \         |          /
+ *              \       |          /                               \        |         /
+ *               quantBatchMatmulV4                                 quantBatchMatmulV4
+ *                      |                    -------->                      |  
+ *                      |                                                   |
+ *                      |                                                   |
+ *                     out                                                 out                 
+ *
  */
 
 #include <algorithm>
