@@ -57,16 +57,13 @@ static bool IsReshapeValid(const GNode& n)
     AscendString t;
     if (!pack || pack->GetType(t) != GRAPH_SUCCESS || t != "Pack")
         return false;
-    for (size_t i = 0; i < pack->GetInputsSize(); ++i) {
-        auto g = In(*pack, i);
-        AscendString gt;
-        if (g && g->GetType(gt) == GRAPH_SUCCESS && gt == "Gather") {
-            auto s = In(*g, 0);
-            AscendString st;
-            return s && s->GetType(st) == GRAPH_SUCCESS && st == "Shape";
-        }
-    }
-    return false;
+    auto g = In(*pack, 0);
+    AscendString gt;
+    if (!g || g->GetType(gt) != GRAPH_SUCCESS || gt != "Gather")
+        return false;
+    auto s = In(*g, 0);
+    AscendString st;
+    return s && s->GetType(st) == GRAPH_SUCCESS && st == "Shape";
 }
 
 static bool IsSimpleReshape(const GNode& n)
@@ -75,7 +72,15 @@ static bool IsSimpleReshape(const GNode& n)
     if (!UpDesc(n, 0, d))
         return false;
     auto s = d.GetShape();
-    return s.GetDimNum() == 2 && (s.GetDim(0) == 1 || s.GetDim(1) == 1);
+    // 源代码逻辑：静态shape为2维且其中含有1，才认为是简单Reshape
+    // 动态shape（含有-1）不属于静态场景，需要走IsReshapeValid逻辑
+    if (s.GetDimNum() != 2)
+        return false;
+    for (size_t i = 0; i < s.GetDimNum(); ++i) {
+        if (s.GetDim(i) < 0) // 动态维度
+            return false;
+    }
+    return s.GetDim(0) == 1 || s.GetDim(1) == 1;
 }
 
 static bool X2ScaleOk(const GNode& n)
@@ -86,9 +91,15 @@ static bool X2ScaleOk(const GNode& n)
         return false;
     if (IsTrans(t))
         return true;
-    if (t == "Reshape")
-        return IsSimpleReshape(*x) || IsReshapeValid(*x);
-    return true;
+    if (t == "Reshape") {
+        // 源代码逻辑：静态场景IsSimpleReshape返回true可融合
+        // 动态场景IsReshapeValid必须返回true才融合
+        // IsReshapeValid检查Pack的第0个输入是否是Gather
+        if (IsSimpleReshape(*x))
+            return true;
+        return IsReshapeValid(*x);
+    }
+    return false;
 }
 
 static bool CheckDtype(const GNode& n)
@@ -152,52 +163,34 @@ static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& re
     if (!packNode)
         return false;
 
-    GNodePtr gatherNode = nullptr;
-    GNodePtr shapeNode = nullptr;
+    auto gatherNode = In(*packNode, 0);
+    if (!gatherNode)
+        return false;
 
-    for (size_t i = 0; i < packNode->GetInputsSize(); ++i) {
-        auto g = In(*packNode, i);
-        AscendString gt;
-        if (g && g->GetType(gt) == GRAPH_SUCCESS && gt == "Gather") {
-            gatherNode = g;
-            shapeNode = In(*g, 0);
-            break;
-        }
-    }
+    auto shapeNode = In(*gatherNode, 0);
+    if (!shapeNode)
+        return false;
 
-    // 先断开所有边（参考旧代码RelinkGraph的BreakInput逻辑）
     // 断开reshape-pack边（第1个输入）
     if (graph->RemoveEdge(*packNode, 0, *reshapeNode, 1) != GRAPH_SUCCESS)
         return false;
 
-    // 断开pack-gather边
-    if (gatherNode) {
-        for (size_t i = 0; i < packNode->GetInputsSize(); ++i) {
-            auto [inNode, inOutputIdx] = packNode->GetInDataNodesAndPortIndexs(i);
-            if (inNode && inNode == gatherNode) {
-                if (graph->RemoveEdge(*gatherNode, 0, *packNode, i) != GRAPH_SUCCESS)
-                    return false;
-                break;
-            }
-        }
-    }
-
-    // 断开gather-shape边
-    if (shapeNode && gatherNode) {
-        if (graph->RemoveEdge(*shapeNode, 0, *gatherNode, 0) != GRAPH_SUCCESS)
-            return false;
-    }
-
-    // 移除节点：从叶子节点开始（Shape -> Gather -> Pack）
-    // 顺序与旧代码相反，旧代码是Pack -> Gather -> Shape
-    // 但逻辑上应该先移除没有输出边的节点
-    if (shapeNode && graph->RemoveNode(*shapeNode) != GRAPH_SUCCESS)
+    // 断开pack-gather边（第0个输入）
+    if (graph->RemoveEdge(*gatherNode, 0, *packNode, 0) != GRAPH_SUCCESS)
         return false;
 
-    if (gatherNode && graph->RemoveNode(*gatherNode) != GRAPH_SUCCESS)
+    // 断开gather-shape边（第0个输入）
+    if (graph->RemoveEdge(*shapeNode, 0, *gatherNode, 0) != GRAPH_SUCCESS)
         return false;
 
+    // 按源代码顺序移除节点：Pack -> Gather -> Shape
     if (graph->RemoveNode(*packNode) != GRAPH_SUCCESS)
+        return false;
+
+    if (graph->RemoveNode(*gatherNode) != GRAPH_SUCCESS)
+        return false;
+
+    if (graph->RemoveNode(*shapeNode) != GRAPH_SUCCESS)
         return false;
 
     return true;
@@ -218,7 +211,6 @@ static bool RemoveNodeAndRelink(
     if (dataNode->GetOutputDesc(dataOutputIdx, dataDesc) != GRAPH_SUCCESS)
         return false;
 
-    std::vector<GNodePtr> nodesToRemoveAfterRelink;
     size_t inputSize = nodeToRemove->GetInputsSize();
     for (size_t i = 0; i < inputSize; ++i) {
         auto [inNode, inOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(i);
@@ -226,12 +218,6 @@ static bool RemoveNodeAndRelink(
             continue;
         if (graph->RemoveEdge(*inNode, inOutputIdx, *nodeToRemove, i) != GRAPH_SUCCESS)
             return false;
-        if (i > 0) {
-            AscendString inType;
-            if (inNode->GetType(inType) == GRAPH_SUCCESS && inType == "Const") {
-                nodesToRemoveAfterRelink.push_back(inNode);
-            }
-        }
     }
 
     if (graph->RemoveEdge(*nodeToRemove, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS)
@@ -245,10 +231,6 @@ static bool RemoveNodeAndRelink(
 
     if (graph->RemoveNode(*nodeToRemove) != GRAPH_SUCCESS)
         return false;
-
-    for (auto& extraNode : nodesToRemoveAfterRelink) {
-        graph->RemoveNode(*extraNode);
-    }
 
     return true;
 }
@@ -285,7 +267,9 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
             }
         }
 
-        bool transposeX2 = true;
+        bool transposeX2 = false;
+        n.GetAttr("transpose_x2", transposeX2);
+        transposeX2 = !transposeX2;
         if (n.SetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
             *graph = orig;
             return FAILED;

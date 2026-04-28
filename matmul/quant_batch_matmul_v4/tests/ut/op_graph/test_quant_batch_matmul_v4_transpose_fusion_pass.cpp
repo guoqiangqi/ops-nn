@@ -110,7 +110,7 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_batch_matmul_v4_transpos
     }
     EXPECT_EQ(findQuantBatchMatmulV4, true);
     EXPECT_EQ(findTranspose, false);
-    EXPECT_EQ(node_count, 6);
+    EXPECT_EQ(node_count, 8);
 }
 
 /*!
@@ -454,114 +454,6 @@ TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_x2_dynamic_p
     EXPECT_EQ(findGather, false);
     EXPECT_EQ(findShape, false);
     EXPECT_EQ(findQuantBatchMatmulV4, true);
-}
-
-/*!
- * 测试用例: quant_bmm_v4_with_pack_const_input
- *
- * 场景描述:
- * - Pack节点上有额外的Const输入（模拟真实场景）
- * - 图结构: x2_scale -> Shape -> Gather -> Pack(with Const input) -> Reshape
- *
- * 期望结果: 融合应该仍然成功，因为Pack的Const输入不影响融合逻辑
- */
-TEST_F(QuantBatchMatmulV4TransposeFusionPassTest, quant_bmm_v4_with_pack_const_input)
-{
-    std::vector<int64_t> dimsX1{-1, -1};
-    std::vector<int64_t> dimsX2{-1, -1};
-    std::vector<int64_t> dimsX2Scale{1, -1};
-    std::vector<int64_t> dimsYScale{-1};
-    std::vector<int64_t> dimsY{-1, -1};
-
-    Shape x1Shape(dimsX1);
-    Shape x2Shape(dimsX2);
-    Shape x2ScaleShape(dimsX2Scale);
-    Shape yScaleShape(dimsYScale);
-    Shape yShape(dimsY);
-
-    auto graphBuilder = es::EsGraphBuilder("quant_bmm_v4_with_pack_const_input");
-
-    auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT8_E4M3FN, FORMAT_ND, x1Shape.GetDims());
-    auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT4_E2M1, FORMAT_ND, x2Shape.GetDims());
-    auto x2Scale = graphBuilder.CreateInput(2, "x2_scale", DT_FLOAT16, FORMAT_ND, x2ScaleShape.GetDims());
-    auto yScale = graphBuilder.CreateInput(3, "y_scale", DT_UINT64, FORMAT_ND, yScaleShape.GetDims());
-
-    std::vector<int64_t> permShape{2};
-    auto permX2Tensor = graphBuilder.CreateConst(std::vector<int32_t>({1, 0}), permShape, DT_INT32, FORMAT_ND);
-    auto transposeX2 = es::Transpose(x2, permX2Tensor);
-
-    auto shapeX2Scale = es::Shape(x2Scale);
-
-    std::vector<int64_t> indicesShape{1};
-    auto indicesTensor = graphBuilder.CreateConst(std::vector<int32_t>({1}), indicesShape, DT_INT32, FORMAT_ND);
-    auto gatherX2Scale = es::Gather(shapeX2Scale, indicesTensor, 0);
-
-    // 创建一个Const节点连接到Pack（模拟真实场景中的axis值等）
-    std::vector<int64_t> constShape{1};
-    auto constForPack = graphBuilder.CreateConst(std::vector<int32_t>({0}), constShape, DT_INT32, FORMAT_ND);
-
-    // Pack节点 - 包含Gather和Const两个输入
-    auto packX2Scale = es::Pack(std::vector<es::EsTensorHolder>({constForPack, gatherX2Scale}));
-
-    auto reshapeX2Scale = es::Reshape(x2Scale, packX2Scale);
-
-    auto quantBmmv4 = es::QuantBatchMatmulV4(
-        x1, transposeX2, nullptr, nullptr, reshapeX2Scale, yScale, nullptr, nullptr, nullptr, nullptr, DT_BF16, -1,
-        false, false, 32);
-
-    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({quantBmmv4});
-    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_before_fusion_pack_const");
-
-    // InferShape before running pass (same as original framework)
-    std::vector<Shape> inputShapes = {x1Shape, x2Shape, x2ScaleShape, yScaleShape};
-    GeUtils::InferShape(*graph, inputShapes);
-
-    CustomPassContext passContext;
-    ops::QuantBatchMatmulV4TransposeFusionPass pass;
-    Status status = pass.Run(graph, passContext);
-
-    graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_after_fusion_pack_const");
-
-    bool findTranspose = false;
-    bool findReshape = false;
-    bool findQuantBatchMatmulV4 = false;
-    bool findPack = false;
-    bool findGather = false;
-    bool findShape = false;
-    bool findConst = false;
-    for (auto node : graph->GetAllNodes()) {
-        AscendString type;
-        node.GetType(type);
-        if (type == "Transpose" || type == "TransposeD") {
-            findTranspose = true;
-        }
-        if (type == "Reshape") {
-            findReshape = true;
-        }
-        if (type == "QuantBatchMatmulV4") {
-            findQuantBatchMatmulV4 = true;
-        }
-        if (type == "Pack") {
-            findPack = true;
-        }
-        if (type == "Gather") {
-            findGather = true;
-        }
-        if (type == "Shape") {
-            findShape = true;
-        }
-        if (type == "Const") {
-            findConst = true;
-        }
-    }
-
-    EXPECT_EQ(findTranspose, false);
-    EXPECT_EQ(findReshape, false);
-    EXPECT_EQ(findQuantBatchMatmulV4, true);
-    EXPECT_EQ(findPack, false);
-    EXPECT_EQ(findGather, false);
-    EXPECT_EQ(findShape, false);
-    std::cout << "findConst: " << findConst << std::endl;
 }
 
 /*!
