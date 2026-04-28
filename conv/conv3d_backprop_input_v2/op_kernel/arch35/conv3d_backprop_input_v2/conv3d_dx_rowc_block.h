@@ -73,7 +73,7 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
 #endif
-        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_);
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_, this->fullLoadBiasFlag);
     }
 
     __aicore__ inline void Process() {
@@ -290,6 +290,7 @@ protected:
      }
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum) {
+        bool firstloadbias = false;
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(j * blockNum + blockIdx);
             uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
@@ -327,7 +328,15 @@ protected:
             if (j == 0) {
                 this->CrossCoreWaitVecTrans();
             }
+            this->CalcBiasFullLoadFlag();
+            if (this->fullLoadBiasFlag) {
+                if (firstloadbias) {
+                    this->dedx_.FreeBiasTensor();
+                }
+                firstloadbias = true;
+            }
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic
+            this->fullLoadBiasFlag = false;
         }
     }
 

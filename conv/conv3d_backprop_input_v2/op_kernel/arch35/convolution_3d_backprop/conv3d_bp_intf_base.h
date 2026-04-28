@@ -46,12 +46,12 @@ public:
 public:
     __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasbias_=false)
+    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasbias_=false,  const bool fullLoadBiasFlag=false)
     {
         using Local = typename Ext::Init;
         // CheckFun检查impl是否实现了Init的call函数
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasbias_)) {
-            Local::call(this, tiling, hasbias_);
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasbias_, fullLoadBiasFlag)) {
+            Local::call(this, tiling, hasbias_, fullLoadBiasFlag);
         }
     }
 

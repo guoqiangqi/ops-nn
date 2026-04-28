@@ -274,7 +274,6 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
     self->ctx.computeBiasOnce_ = false;
-    self->ctx.isLoadBias_ = true;
 }
 
 template <class Intf>
@@ -753,9 +752,10 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasbias_)
+    static __aicore__ inline void call(Intf *self, const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasbias_, const bool fullLoadBiasFlag)
     {
         self->ctx.hasbias_ = hasbias_;
+        self->ctx.fullLoadBiasFlag = fullLoadBiasFlag;
         self->ctx.tiling_ = tiling;
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
@@ -988,9 +988,10 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
     {
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_ && self->ctx.isLoadBias_) {
+        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_ && self->ctx.fullLoadBiasFlag) {
+            // 
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
-            self->ctx.isLoadBias_ = false;
+            self->ctx.fullLoadBiasFlag = false;
         }
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
