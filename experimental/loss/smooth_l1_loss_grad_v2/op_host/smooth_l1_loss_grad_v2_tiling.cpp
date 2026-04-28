@@ -212,9 +212,11 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
     if (tileDataNum >= inputNum) {
         coreNum = 1;
     } else {
-        OP_CHECK_IF(blocksize == 0, OP_LOGE(context, "blocksize is 0"), return ge::GRAPH_FAILED);
-        coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin32 / blocksize) ? coreNum :
-                                                                                      inputLengthAlgin32 / blocksize;
+        uint64_t maxCoreByBlocks = 0;
+        if (blocksize != 0) {
+            maxCoreByBlocks = inputLengthAlgin32 / blocksize;
+        }
+        coreNum = (static_cast<uint64_t>(coreNum) < maxCoreByBlocks) ? coreNum : maxCoreByBlocks;
     }
     uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum,
         tailBlockNum;
