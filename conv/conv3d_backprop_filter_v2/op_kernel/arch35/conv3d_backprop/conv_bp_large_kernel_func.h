@@ -185,7 +185,7 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
     }
 
     SetFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
-    self->ctx.l0aPingPongFlag_ ^= self->ctx.useL0PingPong;
+    self->ctx.l0aPingPongFlag_ ^= self->ctx.useL0PingPong_;
 }
 
 template <class Intf>
