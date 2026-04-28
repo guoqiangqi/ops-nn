@@ -366,6 +366,59 @@ run_pta_test() {
     return 0
 }
 
+summarize_op_results() {
+    local op_name="$1"
+    local test_type="$2"
+    local result_csvs="$3"
+    
+    local summary_file="${log_path}/${test_type}_summary.csv"
+    local summary_header="op_name,testcase_name,result_csv,status"
+    
+    if [[ ! -f "${summary_file}" ]]; then
+        echo "${summary_header}" > "${summary_file}"
+    fi
+    
+    if [[ -z "${result_csvs}" ]]; then
+        return 0
+    fi
+    
+    for result_csv in ${result_csvs}; do
+        if [[ -f "${result_csv}" ]]; then
+            local testcase_name=$(basename "${result_csv}" _result.csv)
+            local status="PASS"
+            
+            python3 << EOF
+import csv
+import sys
+
+result_csv = "${result_csv}"
+try:
+    with open(result_csv, 'r') as f:
+        reader = csv.reader(f)
+        headers = next(reader)
+        try:
+            precision_idx = headers.index('precision_status')
+        except ValueError:
+            sys.exit(0)
+        
+        for row in reader:
+            if len(row) <= precision_idx:
+                continue
+            if row[precision_idx] != "PASS":
+                sys.exit(1)
+    sys.exit(0)
+except:
+    sys.exit(1)
+EOF
+            if [[ $? -ne 0 ]]; then
+                status="FAIL"
+            fi
+            
+            echo "${op_name},${testcase_name},${result_csv},${status}" >> "${summary_file}"
+        fi
+    done
+}
+
 run_single_op_test() {
     local op_name="$1"
     
@@ -399,6 +452,9 @@ run_single_op_test() {
     fi
     
     local result_csvs=()
+    local kernel_csvs=()
+    local aclnn_csvs=()
+    local pta_csvs=()
     local test_case_array=(${test_cases})
     local result_csv
     local testcase_name
@@ -410,12 +466,21 @@ run_single_op_test() {
         case "${test_type}" in
             kernel)
                 result_csv=$(run_kernel_test "${op_name}" "${test_csv}" "${ops_test_path}") || return 1
+                if [[ -n "${result_csv}" ]]; then
+                    kernel_csvs+=("${result_csv}")
+                fi
                 ;;
             aclnn)
                 result_csv=$(run_aclnn_test "${op_name}" "${test_csv}" "${ops_test_path}") || return 1
+                if [[ -n "${result_csv}" ]]; then
+                    aclnn_csvs+=("${result_csv}")
+                fi
                 ;;
             pta)
                 result_csv=$(run_pta_test "${op_name}" "${test_csv}" "${ops_test_path}") || return 1
+                if [[ -n "${result_csv}" ]]; then
+                    pta_csvs+=("${result_csv}")
+                fi
                 ;;
             *)
                 print_warning "Unknown test type: ${test_type}, skipping"
@@ -427,6 +492,10 @@ run_single_op_test() {
             result_csvs+=("${result_csv}")
         fi
     done
+    
+    summarize_op_results "${op_name}" "kernel" "${kernel_csvs[*]}"
+    summarize_op_results "${op_name}" "aclnn" "${aclnn_csvs[*]}"
+    summarize_op_results "${op_name}" "pta" "${pta_csvs[*]}"
     
     for csv in "${result_csvs[@]}"; do
         testcase_name=$(basename "${csv}" _result.csv)
