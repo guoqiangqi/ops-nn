@@ -362,10 +362,9 @@ aclnnStatus aclnnConvolutionBackward(
    <tr>
      <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
      <td rowspan="2">161001</td>
-     <td>传入的gradOutput、input、weight、biasSizes、stride、padding、dilation、outputPadding、outputMask、gradInput、gradWeight是空指针。</td>
+     <td>传入的gradOutput、input、weight、biasSizes、stride、padding、dilation、outputPadding、outputMask、求解gradInput、求解gradWeight、求解gradBias时是空指针。</td>
    </tr>
    <tr>
-     <td>输出中包含偏差的梯度时，传入的gradBias是空指针。</td>
    </tr>
    <tr>
      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
@@ -451,7 +450,7 @@ aclnnStatus aclnnConvolutionBackward(
   </colgroup>
    <thead>
     <tr>
-     <th><term>约束类型</term></th>
+     <th>约束类型</th>
      <th><term>Ascend 950PR/Ascend 950DT</term></th>
      <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
      <th><term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term></th>
