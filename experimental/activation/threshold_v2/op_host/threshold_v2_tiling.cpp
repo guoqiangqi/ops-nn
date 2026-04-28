@@ -92,6 +92,8 @@ static ge::graphStatus ThresholdV2TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(!isSupportedDtype,
         OP_LOGE(context, "ThresholdV2: unsupported dtype"), return ge::GRAPH_FAILED);
     int64_t typeSize = GetTypeSizeFromDtype(inputDtype);
+    OP_CHECK_IF(typeSize <= 0,
+        OP_LOGE(context, "ThresholdV2: invalid typeSize"), return ge::GRAPH_FAILED);
     uint64_t dtypeSelf = GetDtypeSelfFromDtype(inputDtype);
 
     OP_CHECK_IF(
@@ -112,9 +114,11 @@ static ge::graphStatus ThresholdV2TilingFunc(gert::TilingContext* context)
 
     uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
     int64_t bufferNum = useDoubleBuffer ? 4 : 2;
-    int64_t vectorAlign = 256 / typeSize;
     int64_t maskReserve = 4096;
     int64_t availUb = static_cast<int64_t>(ubSize) - maskReserve;
+    OP_CHECK_IF(availUb <= 0,
+        OP_LOGE(context, "ThresholdV2: insufficient UB memory"), return ge::GRAPH_FAILED);
+    int64_t vectorAlign = 256 / typeSize;
     int64_t ubFactorRaw = FloorDiv((availUb / typeSize), bufferNum);
     tiling->ubFactor = (ubFactorRaw / vectorAlign) * vectorAlign;
 
