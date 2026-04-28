@@ -448,9 +448,7 @@ def aclnn_quant_conv2d_golden(
     Args:
         x: Input feature map (N, C, H, W) - int8, float8_e4m3fn, hifloat8
         weight: Weight tensor (OutC, InC/groups, kH, kW) - int8, float8_e4m3fn, hifloat8
-        scale_tensor: Per-channel scale (OutC) - float, int64 (stored as float32 binary)
-        bias_tensor: Bias tensor (OutC) or None - int32, float, bfloat16, float16
-        offset_tensor: Offset tensor or None (reserved, not supported)
+        scale: Per-channel scale (OutC) - float, int64 (stored as float32 binary)
         strides: Convolution stride [strideH, strideW]
         pads: Padding [padH, padW] or [padTop, padBottom, padLeft, padRight]
         dilations: Dilation [dilationH, dilationW]
@@ -458,6 +456,8 @@ def aclnn_quant_conv2d_golden(
         offset_x: Padding offset value (quantization factor, range [-128, 127] or 0)
         round_mode: Rounding mode ("rint", "round", or None)
         output_dtype: Output dtype string ("bfloat16", "float16", "float32", "float8_e4m3fn", "hifloat8")
+        bias: Bias tensor (OutC) or None - int32, float, bfloat16, float16
+        offset: Offset tensor or None (reserved, not supported)
         input_dtype: Input dtype string (for reference)
         weight_dtype: Weight dtype string (for reference)
         enable_hf32: Enable HF32 precision simulation
@@ -479,16 +479,16 @@ def aclnn_quant_conv2d_golden(
     if weight_dtype is not None and hasattr(weight_dtype, '__str__'):
         weight_dtype_str = str(weight_dtype)
 
-    scale_np = decode_scale_tensor(scale_tensor)
+    scale_np = decode_scale_tensor(scale)
     
     bias_np = None
-    if bias_tensor is not None:
-        if isinstance(bias_tensor, np.ndarray):
-            bias_np = bias_tensor.astype(np.float32)
-        elif isinstance(bias_tensor, torch.Tensor):
-            bias_np = bias_tensor.cpu().numpy().astype(np.float32)
+    if bias is not None:
+        if isinstance(bias, np.ndarray):
+            bias_np = bias.astype(np.float32)
+        elif isinstance(bias, torch.Tensor):
+            bias_np = bias.cpu().numpy().astype(np.float32)
         else:
-            bias_np = np.array(bias_tensor).astype(np.float32)
+            bias_np = np.array(bias).astype(np.float32)
 
     x_calc = x_np.astype(np.float32)
     w_calc = w_np.astype(np.float32)
@@ -591,7 +591,7 @@ def extend_conv2d_torch_npu_golden(
     return aclnn_quant_conv2d_golden(
         x=x,
         weight=weight,
-        offset_tensor=offset,
+        offset=offset,
         strides=strides,
         pads=pads,
         dilations=dilations,
@@ -599,8 +599,8 @@ def extend_conv2d_torch_npu_golden(
         offset_x=offset_x,
         round_mode=round_mode,
         output_dtype=output_dtype,
-        scale_tensor=scale,
-        bias_tensor=bias,
+        scale=scale,
+        bias=bias,
         input_dtype=input_dtype,
         weight_dtype=weight_dtype,
         **kwargs
