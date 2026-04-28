@@ -199,8 +199,7 @@ static bool IsTarget(const GNode& n)
     }
     bool tx2 = false;
     if (n.GetAttr("transpose_x2", tx2) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to get transpose_x2 attribute");
-        return false;
+        tx2 = false;
     }
     if (tx2) {
         OP_LOGD(kFusedOpType, "transpose_x2 is already true, skip fusion");
@@ -400,9 +399,7 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
 
         bool transposeX2 = false;
         if (n.GetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to get transpose_x2 attribute before update");
-            *graph = orig;
-            return FAILED;
+            transposeX2 = false;
         }
         transposeX2 = !transposeX2;
         if (n.SetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
