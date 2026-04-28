@@ -127,7 +127,7 @@ static std::vector<ThresholdV2TilingTestParam> GetParams(const std::string &socV
 {
     std::vector<ThresholdV2TilingTestParam> params;
     std::string rootPath(GetExeDirPath() + "../../../../");
-    std::string casePath(rootPath + "activation/threshold_v2/tests/ut/op_host/arch35/test_threshold_tiling_arch35.csv");
+    std::string casePath(rootPath + "activation/threshold_v2/tests/ut/op_host/arch35/test_threshold_v2_tiling.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
