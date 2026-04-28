@@ -877,4 +877,4 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 }
 
 } // namespace MaxPoolGradNCHWBackwardBaseNameSpace
-#endif // MAX_POOL_GRAD_BACKWARD_BASE_H_
+#endif // MAX_POOL_GRAD_NCHW_BACKWARD_BASE_H_
