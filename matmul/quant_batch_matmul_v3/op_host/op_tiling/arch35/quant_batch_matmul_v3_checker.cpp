@@ -911,9 +911,9 @@ but atcually last axis of x1 is [%ld], last axis of x2 is [%ld].",
                                               x1Inner, x2Inner), return false);
         // 当输入为INT4, transA必须为false
         OP_TILING_CHECK(inputParams_.transA,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, 
-                                              "When input dtype is INT4, transposeX1 should be false, actually is %s.",
-                                              inputParams_.transA ? "true" : "false"), return false);
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "When input dtype is INT4, transposeX1 should be false, actually is true."),
+                                              return false);
     }
     
     return true;
