@@ -582,7 +582,7 @@ bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, 
 
 ge::graphStatus MatmulV3BaseTiling::SelectNZTiling() 
 { 
-    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) { 
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) { 
         if (tilingSelect_ == TilingCalcSelect::ALL) { 
             tilingSelect_ = TilingCalcSelect::BASE; 
         } else if (tilingSelect_ != TilingCalcSelect::BASE) { 
