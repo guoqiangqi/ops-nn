@@ -287,6 +287,7 @@ protected:
         uint64_t mCoreUse = 0;
         this->kSTailM_ = (static_cast<uint64_t>(this->tiling_->hi) / this->tiling_->strideH) * this->tiling_->wi;
         this->CrossCoreWaitVecTrans();
+        bool firstloadbias = false;
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             CalBasicBlockIdx(j * blockNum + blockIdx);
             uint32_t kernelIdx = this->kSCoreIdx_ + kernelStartIdx;
@@ -306,7 +307,15 @@ protected:
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic add
+            this->CalcBiasFullLoadFlag();
+            if (this->fullLoadBiasFlag) {
+                if (firstloadbias) {
+                    this->dedx_.FreeBiasTensor();
+                }
+                firstloadbias = true;
+            }
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag);  // 1 means atomic add
+            this->fullLoadBiasFlag = false;
         }
     }
 
