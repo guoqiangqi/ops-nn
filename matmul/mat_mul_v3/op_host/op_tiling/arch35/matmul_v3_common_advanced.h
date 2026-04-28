@@ -13,8 +13,7 @@
  * \file matmul_v3_common_advanced.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_V3_COMMON_ADVANCED_H__
-#define __OP_HOST_MATMUL_V3_COMMON_ADVANCED_H__
+#pragma once
 
 #include <cstdint>
 #include "graph/types.h"
@@ -135,6 +134,7 @@ struct MatMulV3ToMulInfo {
     uint64_t baseK = 1UL;
     uint64_t tailK = 1UL;
     uint64_t loopK = 1UL;
+    uint64_t loopM = 1UL;
     bool dataCopyMode = false;
 };
 
@@ -175,4 +175,4 @@ struct MatMulV3RunInfo {
 };
 }
 }
-#endif // __OP_HOST_MATMUL_V3_COMMON_ADVANCED_H__
+

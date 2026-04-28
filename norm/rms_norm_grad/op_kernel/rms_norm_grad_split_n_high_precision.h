@@ -124,7 +124,7 @@ public:
 
     __aicore__ inline void InitInputQue()
     {
-        ubFactorAlign_ = ubFactor_ * colValAlign_;
+        ubFactorAlign_ = (ubFactor_ * colValAlign_) > (blockDim_ * 64) ? (ubFactor_ * colValAlign_) : (blockDim_ * 64);
         rstdLen_ = (ubFactor_ + alignLen_ - 1) / alignLen_ * alignLen_;
         bufferLenSize_ = ubFactorAlign_ * sizeof(float);
         bufferNum_ = BUFFER_NUM_DB;
@@ -201,7 +201,7 @@ public:
         LocalTensor<float> buffer1_ = inQueX_.AllocTensor<float>();
         LocalTensor<float> buffer2_ = inQueDY_.AllocTensor<float>();
         deterministic_struct deterministicStruct = {buffer1_, buffer2_, workspaceGmOri_, dgammaGm_};
-        FinalProcessDeterministic(colValAlign_, blockDim_, colVal_, deterministicStruct);
+        FinalProcessDeterministic(colValAlign_, blockDim_, colVal_, 0, colValAlign_, deterministicStruct);
         inQueX_.FreeTensor(buffer1_);
         inQueDY_.FreeTensor(buffer2_);
     }
