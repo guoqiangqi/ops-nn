@@ -299,13 +299,6 @@ template <typename T_OUT>
 __aicore__ inline void StoreTensorForDtypeTOut(
     __local_mem__ T_OUT* dst, RegTensor<float>& xRegFp32, MaskReg& preg, uint32_t offset)
 {
-#if (__NPU_ARCH__ == 3510)
-    int64_t oriOverflowMode = 0;
-    if constexpr (IsSameType<T_OUT, fp8_e4m3fn_t>::value || IsSameType<T_OUT, fp8_e5m2_t>::value || IsSameType<T_OUT, hifloat8_t>::value) {
-        oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-    }
-#endif
     if constexpr (IsSameType<T_OUT, float>::value) {
         DataCopy<T_OUT, StoreDist::DIST_NORM>(dst + offset, xRegFp32, preg);
     } else if constexpr (IsSameType<T_OUT, int8_t>::value) {
@@ -330,11 +323,6 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         Cast<T_OUT, float, castTraitB322B16>(xOut, xRegFp32, preg);
         DataCopy<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);        
     }
-#if (__NPU_ARCH__ == 3510)
-    if constexpr (IsSameType<T_OUT, fp8_e4m3fn_t>::value || IsSameType<T_OUT, fp8_e5m2_t>::value || IsSameType<T_OUT, hifloat8_t>::value) {
-        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-    }
-#endif
 }
 
     __aicore__ inline void CopyOutX(uint64_t offset, uint32_t realM)

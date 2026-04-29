@@ -34,8 +34,6 @@ using AscendC::MicroAPI::UpdateMask;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 
-#define FLOAT_OVERFLOW_MODE_CTRL 60
-
 constexpr int64_t ALIGN_512_FACTOR = 512;
 constexpr int64_t ALIGN_32_FACTOR = 32;
 constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
