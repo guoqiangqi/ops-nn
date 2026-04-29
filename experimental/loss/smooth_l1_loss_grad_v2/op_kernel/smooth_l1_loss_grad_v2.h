@@ -34,8 +34,8 @@ public:
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
-        uint64_t coreId = GetBlockIdx();
-        uint64_t globalBufferIndex = tilingData->bigCoreDataNum * coreId;
+        uint64_t blockIdx = GetBlockIdx();
+        uint64_t globalBufferIndex = tilingData->bigCoreDataNum * blockIdx;
         constexpr uint64_t kAlignBytes = 32;
         const uint64_t alignPredict = kAlignBytes / sizeof(TYPE_PREDICT);
         const uint64_t alignLabel = kAlignBytes / sizeof(TYPE_LABEL);
@@ -76,11 +76,11 @@ public:
         this->totalDataNum = tilingData->totalDataNum;
         this->doutDataNum = tilingData->doutDataNum;
 
-        if (coreId < tilingData->tailBlockNum) {
+        if (blockIdx < tilingData->tailBlockNum) {
             this->coreDataNum = tilingData->bigCoreDataNum;
         } else {
             this->coreDataNum = tilingData->smallCoreDataNum;
-            globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreId - tilingData->tailBlockNum);
+            globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (blockIdx - tilingData->tailBlockNum);
         }
 
         if (this->alignedTileDataNum == 0) {
@@ -93,6 +93,7 @@ public:
 
         predictGm.SetGlobalBuffer((__gm__ TYPE_PREDICT*)predict + globalBufferIndex, this->coreDataNum);
         labelGm.SetGlobalBuffer((__gm__ TYPE_LABEL*)label + globalBufferIndex, this->coreDataNum);
+
         if (tilingData->doutDataNum == 1) {
             doutGm.SetGlobalBuffer((__gm__ TYPE_DOUT*)dout, 1);
         } else {
@@ -147,10 +148,7 @@ private:
             DataCopy(dst, src, alignedDown);
         }
         if (count > alignedDown) {
-            uint64_t tailCount = count - alignedDown;
-            for (uint64_t i = 0; i < tailCount; ++i) {
-                dst.SetValue(alignedDown + i, src.GetValue(alignedDown + i));
-            }
+            CopyTailByDataCopyPad(dst[alignedDown], src[alignedDown], count - alignedDown);
         }
     }
 
@@ -162,11 +160,7 @@ private:
             DataCopy(dst, src, alignedDown);
         }
         if (count > alignedDown) {
-            uint64_t tailCount = (this->alignUnit == 0) ? count : this->alignUnit;
-            if (tailCount > count)
-                tailCount = count;
-            uint64_t tailOffset = (count >= tailCount) ? (count - tailCount) : 0;
-            DataCopy(dst[tailOffset], src[tailOffset], tailCount);
+            CopyTailByDataCopyPad(dst[alignedDown], src[alignedDown], count - alignedDown);
         }
     }
 
@@ -185,8 +179,37 @@ private:
             DataCopy(dst[tailOffset], src[tailOffset], tailCount);
         }
     }
+    template <typename T>
+    __aicore__ inline void CopyTailByDataCopyPad(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint64_t tailCount)
+    {
+        DataCopyExtParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen   = static_cast<uint32_t>(tailCount * sizeof(T));
+        copyParams.srcStride  = 0;
+        copyParams.dstStride  = 0;
+        copyParams.rsv        = 0;
 
-    // ---------- 数据搬运 ----------
+        DataCopyPadExtParams<T> padParams;
+        padParams.isPad        = false;
+        padParams.leftPadding  = 0;
+        padParams.rightPadding = 0;
+        padParams.paddingValue = static_cast<T>(0);
+
+        DataCopyPad(dst, src, copyParams, padParams);
+    }
+    template <typename T>
+    __aicore__ inline void CopyTailByDataCopyPad(const GlobalTensor<T>& dst, const LocalTensor<T>& src, uint64_t tailCount)
+    {
+        DataCopyExtParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen   = static_cast<uint32_t>(tailCount * sizeof(T));
+        copyParams.srcStride  = 0;
+        copyParams.dstStride  = 0;
+        copyParams.rsv        = 0;
+
+        DataCopyPad(dst, src, copyParams);
+    }
+
     __aicore__ inline void CopyIn(int32_t progress)
     {
         LocalTensor<TYPE_PREDICT> predictLocal = inQueuePredict.AllocTensor<TYPE_PREDICT>();
@@ -214,7 +237,6 @@ private:
         outQueueGrad.FreeTensor(gradLocal);
     }
 
-    // ---------- 计算 ----------
     __aicore__ inline void Compute(int32_t progress)
     {
         LocalTensor<TYPE_PREDICT> predictLocal = inQueuePredict.DeQue<TYPE_PREDICT>();
@@ -237,6 +259,7 @@ private:
         Duplicate(absDiff, 0.0f, alignedNum);
         Duplicate(temp, 0.0f, alignedNum);
 
+        // 类型转换（仅前 processDataNum 个有效元素）
         if constexpr (std::is_same_v<TYPE_PREDICT, float>) {
             CopyLocalToLocalAligned(diff, predictLocal, processNum);
         } else {
@@ -259,6 +282,7 @@ private:
         Muls(temp, diff, invSigma, processNum);
         Compares(mask, absDiff, sigmaVal, CMPMODE::LT, alignedNum);
         Select(smooth1, mask, temp, smooth1, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
+
         if (this->doutDataNum == 1) {
             float doutScalar;
             if constexpr (std::is_same_v<TYPE_DOUT, float>) {
@@ -307,8 +331,8 @@ private:
     TBuf<QuePosition::VECCALC> tmpAbsDiff;
     TBuf<QuePosition::VECCALC> tmpTemp;
     TBuf<QuePosition::VECCALC> tmpSmooth1;
-    TBuf<QuePosition::VECCALC> tmpOnes;    // 全 1.0 常量
-    TBuf<QuePosition::VECCALC> tmpNegOnes; // 全 -1.0 常量
+    TBuf<QuePosition::VECCALC> tmpOnes;
+    TBuf<QuePosition::VECCALC> tmpNegOnes;
     TBuf<QuePosition::VECCALC> tmpMask;
 
     GlobalTensor<TYPE_PREDICT> predictGm;
