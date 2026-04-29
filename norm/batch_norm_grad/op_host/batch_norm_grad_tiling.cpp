@@ -229,7 +229,7 @@ ge::graphStatus BatchNormGradTilingBase::CheckBigShapesValid()
     // 校验dim相等
     if (dyDimNum != xDimNum || dyDimNum != dxDimNum) {
         std::string dimsStr = std::to_string(dyDimNum) + ", " + std::to_string(xDimNum) + " and " + std::to_string(dxDimNum);
-        std::string reasonMsg = "the dimNum of input Dy, x and output dx should be the same";
+        std::string reasonMsg = "The shape dims of input Dy, x and output dx should be the same";
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "y_backprop, x and x_backprop",
             dimsStr.c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
@@ -248,14 +248,14 @@ ge::graphStatus BatchNormGradTilingBase::CheckBigShapesValid()
 
     if (dyFormat == ge::FORMAT_NCHW || dyFormat == ge::FORMAT_NHWC) {
         if (dyDimNum != DIM_NUM_4) {
-            std::string reason = "the dimNum of y_backprop should be 4 with " + std::string(ge::TypeUtils::FormatToSerialString(dyFormat)) + " format";
+            std::string reason = "The shape dim of y_backprop should be 4 with " + std::string(ge::TypeUtils::FormatToSerialString(dyFormat)) + " format";
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyDimNum).c_str(), reason.c_str());
             return ge::GRAPH_FAILED;
         }
     } else if (dyFormat == ge::FORMAT_NCDHW || dyFormat == ge::FORMAT_NDHWC) {
         if (dyDimNum != DIM_NUM_5) {
-            std::string reason = "the dimNum of y_backprop should be 5 with " + std::string(ge::TypeUtils::FormatToSerialString(dyFormat)) + " format";
+            std::string reason = "The shape dim of y_backprop should be 5 with " + std::string(ge::TypeUtils::FormatToSerialString(dyFormat)) + " format";
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "y_backprop",
                 std::to_string(dyDimNum).c_str(), reason.c_str());
             return ge::GRAPH_FAILED;
