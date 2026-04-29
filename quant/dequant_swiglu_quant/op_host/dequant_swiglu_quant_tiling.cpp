@@ -278,7 +278,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckForStaticQuant() {
                       context_->GetNodeName(), "quant_offset and quant_scale",
                       (ge::TypeUtils::DataTypeToSerialString(quantOffsetDtype) + " and " +
                        ge::TypeUtils::DataTypeToSerialString(quantScaleDtype)).c_str(),
-                      "quantOffset dtype must be same as quantScale dtype"),
+                      "The datatypes of quant_offset and quant_scale must be the same"),
                   return ge::GRAPH_FAILED);
 
   int64_t quantScaleColLen = 0;

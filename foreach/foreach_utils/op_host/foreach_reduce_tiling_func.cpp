@@ -259,10 +259,9 @@ private:
         // check tensorlist size
         size_t xSize = anchorInstanceInfo->GetInstanceNum();
         OP_CHECK_IF(
-            xSize > MAX_TENSOR_CONT,
-            OP_LOGE(
-                tilingContext->GetNodeName(), "The number of input tensors [%lu] not in [0, %d].", xSize,
-                MAX_TENSOR_CONT),
+            xSize > MAX_TENSOR_CONT, OP_LOGE_FOR_INVALID_LISTSIZE(
+                                         tilingContext->GetNodeName(), "x", std::to_string(xSize).c_str(),
+                                         ("in the range of [0," + std::to_string(MAX_TENSOR_CONT) + "]").c_str());
             return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(
