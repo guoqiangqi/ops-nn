@@ -30,7 +30,8 @@ using namespace optiling::matmul_v3;
 using Ops::NN::Optiling::TilingRegistry;
 using Ops::NN::TilingPrepareForOpCache;
 
-namespace {
+namespace
+{
 static const size_t DEST_MAX = 100;
 static const size_t MAX_LEN_SIMPLIFIED_KEY = 256;
 static const int32_t INPUT0_INDEX = 0;
@@ -38,7 +39,8 @@ static const int32_t INPUT1_INDEX = 1;
 static const int32_t BIAS_INDEX = 2;
 }
 
-namespace optiling {
+namespace optiling
+{
 
 REGISTER_TILING_TEMPLATE("MatMulV3", MatmulV3BaseTiling, 0);
 
@@ -51,10 +53,10 @@ static ge::graphStatus MatmulV3TilingFunc(gert::TilingContext *context) {
 }
 
 static ge::graphStatus TilingPrepareForMatmulV3(gert::TilingParseContext *context) {
-  if (IsAdvancedSocVersion(context)) {
+   if (IsAdvancedSocVersion(context)) {
       return matmul_v3_advanced::InitCompileInfo(context);
   }
-  OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("MatMulV3", "context is null"), return ge::GRAPH_FAILED);
+   OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("MatMulV3", "context is null"), return ge::GRAPH_FAILED);
   fe::PlatFormInfos *platformInfo = context->GetPlatformInfo();
   OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null"),
                   return ge::GRAPH_FAILED);
