@@ -46,12 +46,12 @@ public:
 public:
     __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasbias_=false)
+    __aicore__ inline void Init(const conv_bp_v2_kernel::TConv3DInputV2Tiling * tiling, const bool hasBias_=false)
     {
         using Local = typename Ext::Init;
         // CheckFun检查impl是否实现了Init的call函数
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasbias_)) {
-            Local::call(this, tiling, hasbias_);
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, tiling, hasBias_)) {
+            Local::call(this, tiling, hasBias_);
         }
     }
 
@@ -173,11 +173,11 @@ public:
     }
 
     template <bool sync = true>
-    __aicore__ inline void IterateAll(const GlobalTensor<DstT> &output, uint8_t enAtomic = 0, bool fullLoadBiasFlag=false, bool freebiasflag=false)
+    __aicore__ inline void IterateAll(const GlobalTensor<DstT> &output, uint8_t enAtomic = 0, bool fullLoadBiasFlag_=false, bool freeBiasFlag_=false)
     {
         using Local = typename Ext::template IterateAll<sync>;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, output, enAtomic, fullLoadBiasFlag, freebiasflag)) {
-            Local::call(this, output, enAtomic, fullLoadBiasFlag, freebiasflag);
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, output, enAtomic, fullLoadBiasFlag_, freeBiasFlag_)) {
+            Local::call(this, output, enAtomic, fullLoadBiasFlag_, freeBiasFlag_);
         }
     }
 
