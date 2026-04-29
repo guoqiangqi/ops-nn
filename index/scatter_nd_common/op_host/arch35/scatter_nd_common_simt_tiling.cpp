@@ -67,9 +67,13 @@ void ScatterNdCommonSimtTiling::SetTilingData()
 }
 
 
-void ScatterNdCommonSimtTiling::BlockTiling()
+ge::graphStatus ScatterNdCommonSimtTiling::BlockTiling()
 {
     auto typeSize = ge::GetSizeByDataType(updateDtype_);
+    OP_CHECK_IF(
+        typeSize <= 0,
+        OP_LOGE(context_, "update dtypeSize must be greater than 0, dtypeSize: %ld", typeSize),
+        return ge::GRAPH_FAILED);
     alignFactor_ = Ops::Base::GetUbBlockSize(context_) / typeSize;
     auto blockFactor = Ops::Base::CeilDiv(updateShapeSize_, totalCoreNum_);
     auto blockAlignFactor = Ops::Base::CeilDiv(blockFactor, alignFactor_) * alignFactor_;
@@ -80,6 +84,7 @@ void ScatterNdCommonSimtTiling::BlockTiling()
                "updateShapeSize = %lld, blockFactor = %lld, blockAlignFactor = %lld,"
                "blockTilingSize = %d, tailBlockTilingSize = %d", updateShapeSize_,
                blockFactor, blockAlignFactor, blockTilingSize_, tailBlockTilingSize_);
+    return ge::GRAPH_SUCCESS;
 }
 
 
@@ -96,6 +101,10 @@ ge::graphStatus ScatterNdCommonSimtTiling::UbTiling()
                     OP_LOGE(context_->GetNodeName(), "sliceSize %lu is zero. please check.", sliceSize_),
                     return ge::GRAPH_FAILED);
     auto updateTypeSize = ge::GetSizeByDataType(updateDtype_);
+    OP_CHECK_IF(
+        updateTypeSize <= 0,
+        OP_LOGE(context_, "updateTypeSize must be greater than 0, updateTypeSize: %ld", updateTypeSize),
+        return ge::GRAPH_FAILED);
     indiceDtype_ = context_->GetInputDesc(INPUT_IDX_INDICES)->GetDataType();
     auto indiceTypeSize = ge::GetSizeByDataType(indiceDtype_);
     // sliceUb : the required size of UB for one scatter operation;
@@ -117,8 +126,11 @@ ge::graphStatus ScatterNdCommonSimtTiling::UbTiling()
 
 ge::graphStatus ScatterNdCommonSimtTiling::DoOpTiling()
 {
-    BlockTiling();
-    ge::graphStatus res = UbTiling();
+    ge::graphStatus res = BlockTiling();
+    if (res == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    res = UbTiling();
     if (res == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }

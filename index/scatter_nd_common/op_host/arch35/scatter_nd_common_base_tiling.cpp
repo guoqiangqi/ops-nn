@@ -131,6 +131,10 @@ ge::graphStatus ScatterNdCommonBaseTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, varDesc);
     auto varDtype = varDesc->GetDataType();
     varTypeSize_ = ge::GetSizeByDataType(varDtype);
+    OP_CHECK_IF(
+        varTypeSize_ <= 0,
+        OP_LOGE(context_, "varTypeSize must be greater than 0, varTypeSize: %ld", varTypeSize_),
+        return ge::GRAPH_FAILED);
 
     auto indices = context_->GetInputTensor(INPUT_IDX_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indices);

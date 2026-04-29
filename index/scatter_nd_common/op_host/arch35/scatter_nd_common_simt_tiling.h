@@ -37,7 +37,7 @@ protected:
     std::string TilingDataToString();
     void SetTilingData();
     ge::graphStatus UbTiling();
-    void BlockTiling();
+    ge::graphStatus BlockTiling();
 
     int64_t blockNum_ = 0;
     int64_t alignFactor_ = 0;
