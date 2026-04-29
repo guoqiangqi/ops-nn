@@ -27,7 +27,6 @@ static constexpr int64_t ALIGN_SIZE = 32;
 static constexpr int64_t MIN_HANDLE_SIZE = 128;
 static constexpr int64_t INT32_BYTES = 4;
 static constexpr int64_t FP32_BYTES = 4;
-static constexpr int64_t TWO = 2;
 static constexpr int64_t DCACHE_SIZE = 32768;  // 32k
 static constexpr int64_t INDICES_MIN_BLOCK_SIZE = 1024;
 static constexpr int64_t TEMPLATE_MODE_SIMT_SORT = 5;
