@@ -39,11 +39,73 @@ constexpr int64_t MIN_UB_FOR_INDICES = 8*1024; // 8K;
 
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
+    bool requiresNonIndexed = nonIndexedDimSize_ * ge::GetSizeByDataType(xDataType_) > SPLIT_LIMIT;
+    // 满足条件直接进入，不能return false
+    if (CheckIndexedSizesPattern() && requiresNonIndexed) {
+        return true;
+    }
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling IsCapable isContinous_: %ld, nonIndexedDimSize_: %ld", static_cast<int64_t>(isContinous_), nonIndexedDimSize_);
     isContinous_ = (isContinous_ && (indexed0_ == 1));
-    return isContinous_ && (nonIndexedDimSize_ * ge::GetSizeByDataType(xDataType_) > SPLIT_LIMIT);
+    return isContinous_ && requiresNonIndexed;
 }
 
+bool IndexPutWithSortV2SIMDTiling::CheckIndexedSizesPattern()
+{
+    auto const inputShape = context_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    auto const inShapeVal = inputShape->GetStorageShape();
+    const size_t inputRank = inShapeVal.GetDimNum();
+    for (size_t i = 0; i < inputRank; ++i) {
+        inputShapes_[i] = inShapeVal.GetDim(i);
+    }
+
+    if (inputRank == 0 || inputRank > MAX_DIM_NUM) {
+        OP_LOGI(context_->GetNodeName(), "CheckIndexedSizesPattern: invalid selfDimNum_=%u", selfDimNum_);
+        return false;
+    }
+
+    size_t firstOneIdx = selfDimNum_;
+    for (size_t i = 0; i < selfDimNum_; ++i) {
+        if (indexedSizes_[i] == 1) {
+            firstOneIdx = i;
+            break;
+        }
+    }
+
+    if (firstOneIdx == selfDimNum_) {
+        return false;
+    }
+
+    for (size_t i = 0; i < firstOneIdx; ++i) {
+        if (indexedSizes_[i] != 0) {
+            return false;
+        }
+    }
+
+    for (size_t i = firstOneIdx; i < selfDimNum_; ++i) {
+        if (indexedSizes_[i] != 1) {
+            for (size_t j = i + 1; j < selfDimNum_; ++j) {
+                if (indexedSizes_[j] != 0) {
+                    return false;
+                }
+            }
+            break;
+        }
+    }
+
+    if (indexedSizes_[selfDimNum_ - 1] == 1) {
+        return false;
+    }
+
+    for (size_t i = 0; i < firstOneIdx; ++i) {
+        if (inputShapes_[i] != 1) {
+            return false;
+        }
+    }
+
+    OP_LOGI(context_->GetNodeName(), "CheckIndexedSizesPattern: pattern check passed");
+    return true;
+}
 
 uint64_t IndexPutWithSortV2SIMDTiling::GetTilingKey() const
 {
