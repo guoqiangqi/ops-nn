@@ -52,11 +52,25 @@ static bool MeetRequirements(const GNode& node)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for IndexByTensorStaticFusionPass");
 
+    // 1. Platform check - regbase architectures only
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
+        OP_LOGE(kPassName.c_str(), "Get platform info failed.");
+        return false;
+    }
+    const std::string soc = platformInfo.str_info.short_soc_version;
+    if (soc != "Ascend950") {
+        OP_LOGD(kPassName.c_str(), "Platform %s is not supported, skip.", soc.c_str());
+        return false;
+    }
+
     AscendString nodeType;
     if (node.GetType(nodeType) != GRAPH_SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Failed to get node type.");
         return false;
     }
+
     if (nodeType != "IndexByTensor") {
         return false;
     }

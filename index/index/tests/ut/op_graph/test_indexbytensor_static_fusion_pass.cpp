@@ -35,9 +35,9 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend910_93";
-        optiCompilationInfo.soc_version = "Ascend910_93";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+        platformInfo.str_info.short_soc_version = "Ascend950";
+        optiCompilationInfo.soc_version = "Ascend950";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
@@ -46,9 +46,9 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend910_93";
-        optiCompilationInfo.soc_version = "Ascend910_93";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+        platformInfo.str_info.short_soc_version = "Ascend950";
+        optiCompilationInfo.soc_version = "Ascend950";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 };
@@ -180,6 +180,31 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionDynamicShapeFail)
     std::vector<int64_t> dimsY{2, 3, 2, 5};
 
     GraphPtr graph = BuildIndexByTensorGraph("indexbytensor_dynamic_test", dimsX, DT_FLOAT, FORMAT_ND,
+                                             indicesDims, indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+}
+
+TEST_F(IndexByTensorStaticFusionPassTest, unsupportedPlatformFail)
+{
+    // Set unsupported platform Ascend910_93
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend910_93";
+    optiCompilationInfo.soc_version = "Ascend910_93";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    std::vector<int64_t> dimsX{2, 3, 4, 5};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}};
+    std::vector<int64_t> indicesMask{0, 1};
+    std::vector<int64_t> dimsY{2, 3, 2, 5};
+
+    GraphPtr graph = BuildIndexByTensorGraph("indexbytensor_unsupported_platform", dimsX, DT_FLOAT, FORMAT_ND,
                                              indicesDims, indicesMask, dimsY);
 
     CustomPassContext passContext;
