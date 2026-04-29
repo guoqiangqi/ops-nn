@@ -15,10 +15,9 @@
 #include <string>
 #include <vector>
 #include <fstream>
+#include <limits.h>
 #include <tuple>
 #include <functional>
-
-#include "../../../../../tests/ut/common/ut_string_utils.h"
 
 #ifdef __CCE_KT_TEST__
 #include "quant_batch_matmul_v3_tiling_def.h"
@@ -122,10 +121,29 @@ public:
         }
     }
 
+    static std::string GetExeDirPath()
+    {
+        std::string exe_path("./");
+        char path[PATH_MAX];
+        ssize_t n = readlink("/proc/self/exe", path, sizeof(path));
+        if (n > 0) {
+            path[n] = '\0';
+            exe_path.assign(path);
+            auto pos = exe_path.find_last_of('/');
+            if (pos != std::string::npos) {
+                exe_path.erase(pos + 1);
+            } else {
+                exe_path.assign("./");
+            }
+        }
+
+        return exe_path;
+    }
+
     static vector<QuantBatchMatmulV3TestParam> GetParams(const string &socVersion, const string &testSuite)
     {
         std::vector<QuantBatchMatmulV3TestParam> params;
-        std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
+        std::string rootPath(GetExeDirPath() + "../../../../");
         std::string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_kernel/test_quant_batch_matmul_v3.csv");
         std::ifstream csvData(casePath, std::ios::in);
         if (!csvData.is_open()) {
