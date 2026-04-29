@@ -136,7 +136,7 @@ ge::graphStatus ScatterNdCommonSimtSortTiling::PostTiling()
     context_->SetTilingKey(GetTilingKey());
     context_->SetScheduleMode(1);
     context_->SetBlockDim(usedCoreNumBefore_);
-    if (indiceShapeSize == 0 || updateShapeSize == 0) {
+    if (indiceShapeSize_ == 0 || updateShapeSize_ == 0) {
         // 输入为空tensor时，设置blockNum为1，在kernel中直接返回
         context_->SetBlockDim(1);
     }
