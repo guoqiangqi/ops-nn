@@ -21,6 +21,7 @@ __global__ __aicore__ void silu_grad(
 {
     (void)schMode;
     (void)workspace;
+    REGISTER_TILING_DEFAULT(SiluGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SiluGradTilingData, tilingData, tiling);
     KernelSiluGrad<DTYPE_DY> op;
     op.Init(dy, x, dx, &tilingData);
