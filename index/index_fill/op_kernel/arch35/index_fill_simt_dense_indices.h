@@ -411,8 +411,7 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
     COM_T threadNum = static_cast<COM_T>(Simt::GetBlockNum() * Simt::GetThreadNum());
 
     for (COM_T i = threadIdx; i < total_num; i += threadNum) {
-        COM_T sliceId = Simt::UintDiv(i, magic, shift);
-        COM_T nIdx = sliceId;
+        COM_T nIdx = Simt::UintDiv(i, magic, shift);
         if (mask[nIdx] == 0) {
             continue;
         }
