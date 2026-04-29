@@ -152,6 +152,12 @@ __aicore__ inline void MatmulBaseKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK
     if (block_.params_.isHf32) {
         mm_.SetHF32(true, 1);
     }
+    if (block_.params_.mTileCntL2 == 1) {
+        aGlobal_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+    }
+    if (block_.params_.nTileCntL2 == 1) {
+        bGlobal_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+    }
     bool reverse = true;
     for (uint64_t mTileIndex = 0; mTileIndex < block_.params_.mTileCntL2; mTileIndex++) {
         reverse = !reverse;
