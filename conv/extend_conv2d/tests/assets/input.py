@@ -15,12 +15,6 @@ import numpy as np
 __input__ = {
     "kernel": {
         "extend_conv2d": "extend_conv2d_input"
-    },
-    "e2e": {
-        "torch_npu.npu_quant_conv2d": "extend_conv2d_torch_npu_input"
-    },
-    "aclnn": {
-        "aclnnQuantConvolution": "aclnn_quant_conv2d_input"
     }
 }
 
@@ -86,53 +80,3 @@ def extend_conv2d_input(x, filter, bias=None, offset_w=None,
     return [x_input, filter_input, bias_input, offset_w_input, scale0_input,
             relu_weight0_input, clip_value0_input, scale1_input,
             relu_weight1_input, clip_value1_input]
-
-
-def extend_conv2d_torch_npu_input(x,
-                                  weight,
-                                  scale,
-                                  strides=1,
-                                  pads=0,
-                                  dilations=1,
-                                  groups=1,
-                                  offset_x=0,
-                                  round_mode="rint",
-                                  output_dtype=None,
-                                  bias=None,
-                                  offset=None,
-                                  input_dtype=None,
-                                  weight_dtype=None,
-                                  **kwargs):
-
-    scale_input = scale
-
-    if scale_input is not None:
-        scale_np = scale_input if isinstance(scale_input, np.ndarray) else np.array(scale_input)
-        scale_input = np.bitwise_and(scale_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
-        scale_input = scale_input.view(np.uint32).astype(np.uint64)
-
-    return [x, weight, scale_input, bias, offset]
-
-
-def aclnn_quant_conv2d_input(x, weight, scale_tensor, bias_tensor=None, offset_tensor=None,
-                              *,
-                              strides=[1, 1],
-                              pads=[0, 0],
-                              dilations=[1, 1],
-                              groups=1,
-                              offset_x=0,
-                              round_mode="rint",
-                              output_dtype="int8",
-                              input_dtype="int8",
-                              weight_dtype="int8",
-                              enable_hf32=False,
-                              **kwargs):
-
-    bias_input = bias_tensor
-
-    if scale_input is not None:
-        scale_np = scale_input if isinstance(scale_input, np.ndarray) else np.array(scale_input)
-        scale_input = np.bitwise_and(scale_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
-        scale_input = scale_input.view(np.uint32).astype(np.uint64)
-
-    return [x, weight, scale_input, bias, offset]

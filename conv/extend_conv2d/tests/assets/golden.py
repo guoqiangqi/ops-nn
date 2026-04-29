@@ -4,7 +4,7 @@
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
+# Please refer to License for details. You may not use this file except in compliance with License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
@@ -17,12 +17,6 @@ import torch
 __golden__ = {
     "kernel": {
         "extend_conv2d": "extend_conv2d_golden"
-    },
-    "e2e": {
-        "torch_npu.npu_quant_conv2d": "extend_conv2d_torch_npu_golden"
-    },
-    "aclnn": {
-        "aclnnQuantConvolution": "aclnn_quant_conv2d_golden"
     }
 }
 
@@ -41,7 +35,6 @@ def due_fp16_overflow(data):
 def simulate_hf32_precision(data):
     """
     Simulate HF32 (Half Float 32) precision.
-    
     HF32 truncates lower 12 bits of float32 mantissa, keeping 11 bits with rounding.
     """
     if data.dtype == np.float32:
@@ -58,7 +51,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     
     Args:
         out: Output numpy array
-        output_dtype: Target dtype string (float16, float32, bfloat16, int8, int32, etc.)
+        output_dtype: Target dtype - can be str, torch.dtype, int (torch_npu dtype code)
         enable_hf32: Apply HF32 precision simulation for float32
     
     Returns:
@@ -83,11 +76,9 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     }
 
     if isinstance(output_dtype, int):
-        dtype_name = dtype_torch_npu_map.get(output_dtype)
+        dtype_name = dtype_torch_npu_map.get(output_dtype, "float32")
     elif isinstance(output_dtype, torch.dtype):
-        if  hasattr(output_dtype, '__str__'):
-            dtype_name = str(output_dtype)
-            dtype_name = dtype_name.split('.')[-1] if '.' in dtype_name else dtype_name
+        dtype_name = str(output_dtype).split('.')[-1]
     else:
         dtype_name = output_dtype
 
@@ -100,9 +91,9 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         out = due_fp16_overflow(out)
 
     if isinstance(dtype_ref, str):
-        module_name, dtype_name = dtype_ref.split(".")
+        module_name, dtype_cls_name = dtype_ref.split(".")
         try:
-            dtype_cls = getattr(__import__(module_name, fromlist=[dtype_name]), dtype_name)
+            dtype_cls = getattr(__import__(module_name, fromlist=[dtype_cls_name]), dtype_cls_name)
         except (ImportError, AttributeError):
             raise RuntimeError(f"{module_name} is required for {output_dtype}. "
                                f"Install: pip install {module_name}")
@@ -110,7 +101,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     else:
         out = out.astype(dtype_ref)
 
-    if output_dtype == FP32_STR and enable_hf32:
+    if dtype_name == FP32_STR and enable_hf32:
         out = simulate_hf32_precision(out)
 
     if is_npu_dtype:
@@ -392,216 +383,3 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,
         out = process_output_format(out, output_formats[0], input_format)
         
         return out, None
-
-
-def is_float8_dtype(dtype_str):
-    """Check if dtype string is a float8 variant."""
-    return dtype_str in ["float8_e4m3fn", "float8_e5m3fn", "hifloat8"]
-
-
-def decode_scale_tensor(scale_tensor):
-    """
-    Decode scale tensor from uint32 storage to float32 values.
-    
-    Scale tensors are stored as uint32 to preserve float32 binary representation.
-    
-    Args:
-        scale_tensor: Scale value(s) as numpy array, torch tensor, or scalar
-    
-    Returns:
-        numpy float32 array of scale values
-    """
-    if scale_tensor is None:
-        return None
-
-    if isinstance(scale_tensor, np.ndarray):
-        return scale_tensor.astype(np.uint32).view(np.float32)
-    
-    return np.array(scale_tensor).astype(np.uint32).view(np.float32)
-
-
-def aclnn_quant_conv2d_golden(
-    x,
-    weight,
-    scale,
-    strides=1,
-    pads=0,
-    dilations=1,
-    groups=1,
-    offset_x=0,
-    round_mode="rint",
-    output_dtype=None,
-    bias=None,
-    offset=None,
-    input_dtype=None,
-    weight_dtype=None,
-    **kwargs
-):
-    """
-    ACLNN API golden for aclnnQuantConvolution (quantized convolution).
-    
-    Compute formula: output = [input * weight] * scale + bias
-    
-    For INT8 inputs, the INT8 values are directly treated as float values for computation
-    (no dequantization). The scale is applied per-channel after convolution.
-    
-    Args:
-        x: Input feature map (N, C, H, W) - int8, float8_e4m3fn, hifloat8
-        weight: Weight tensor (OutC, InC/groups, kH, kW) - int8, float8_e4m3fn, hifloat8
-        scale: Per-channel scale (OutC) - float, int64 (stored as float32 binary)
-        strides: Convolution stride [strideH, strideW]
-        pads: Padding [padH, padW] or [padTop, padBottom, padLeft, padRight]
-        dilations: Dilation [dilationH, dilationW]
-        groups: Number of groups
-        offset_x: Padding offset value (quantization factor, range [-128, 127] or 0)
-        round_mode: Rounding mode ("rint", "round", or None)
-        output_dtype: Output dtype string ("bfloat16", "float16", "float32", "float8_e4m3fn", "hifloat8")
-        bias: Bias tensor (OutC) or None - int32, float, bfloat16, float16
-        offset: Offset tensor or None (reserved, not supported)
-        input_dtype: Input dtype string (for reference)
-        weight_dtype: Weight dtype string (for reference)
-        enable_hf32: Enable HF32 precision simulation
-        **kwargs: Additional parameters
-    
-    Returns:
-        numpy array: Quantized convolution output
-    """
-    import torch.nn.functional as F
-    
-    x_np = x if isinstance(x, np.ndarray) else x.cpu().numpy()
-    w_np = weight if isinstance(weight, np.ndarray) else weight.cpu().numpy()
-    
-    input_dtype_str = str(x_np.dtype)
-    if input_dtype is not None and hasattr(input_dtype, '__str__'):
-        input_dtype_str = str(input_dtype)
-    
-    weight_dtype_str = str(w_np.dtype)
-    if weight_dtype is not None and hasattr(weight_dtype, '__str__'):
-        weight_dtype_str = str(weight_dtype)
-
-    scale_np = decode_scale_tensor(scale)
-    
-    bias_np = None
-    if bias is not None:
-        if isinstance(bias, np.ndarray):
-            bias_np = bias.astype(np.float32)
-        elif isinstance(bias, torch.Tensor):
-            bias_np = bias.cpu().numpy().astype(np.float32)
-        else:
-            bias_np = np.array(bias).astype(np.float32)
-
-    x_calc = x_np.astype(np.float32)
-    w_calc = w_np.astype(np.float32)
-    
-    if isinstance(strides, (list, tuple)):
-        stride_h, stride_w = strides[0], strides[1]
-    else:
-        stride_h = stride_w = int(strides)
-
-    if isinstance(dilations, (list, tuple)):
-        dilation_h, dilation_w = dilations[0], dilations[1]
-    else:
-        dilation_h = dilation_w = int(dilations)
-    
-    if isinstance(pads, (list, tuple)):
-        if len(pads) == 4:
-            pad_top, pad_bottom, pad_left, pad_right = pads[0], pads[1], pads[2], pads[3]
-        elif len(pads) == 2:
-            pad_top, pad_bottom = pads[0], pads[0]
-            pad_left, pad_right = pads[1], pads[1]
-        else:
-            pad_val = int(pads[0])
-            pad_top = pad_bottom = pad_left = pad_right = pad_val
-    else:
-        pad_val = int(pads)
-        pad_top = pad_bottom = pad_left = pad_right = pad_val
-    
-    x_torch = torch.from_numpy(x_calc)
-    w_torch = torch.from_numpy(w_calc)
-    b_torch = torch.from_numpy(bias_np) if bias_np is not None else None
-    
-    if any(pad > 0 for pad in (pad_top, pad_bottom, pad_left, pad_right)):
-        pad_value = float(offset_x) if offset_x != 0 else 0.0
-        x_torch = F.pad(x_torch, (pad_left, pad_right, pad_top, pad_bottom), "constant", pad_value)
-    
-    out = torch.nn.functional.conv2d(
-        x_torch,
-        w_torch,
-        bias=None,
-        stride=(stride_h, stride_w),
-        padding=0,
-        dilation=(dilation_h, dilation_w),
-        groups=groups,
-    )
-    
-    if scale_np is not None:
-        scale_tensor = torch.from_numpy(scale_np.reshape(1, scale_np.shape[0], 1, 1))
-        out = torch.multiply(out, scale_tensor)
-    
-    out_np = out.numpy()
-    
-    if bias_np is not None:
-        out_np = out_np + bias_np.reshape(1, bias_np.shape[0], 1, 1)
-    
-    return convert_output_dtype(out_np, output_dtype)
-
-
-def extend_conv2d_torch_npu_golden(
-    x,
-    weight,
-    scale,
-    strides=1,
-    pads=0,
-    dilations=1,
-    groups=1,
-    offset_x=0,
-    round_mode="rint",
-    output_dtype=None,
-    bias=None,
-    offset=None,
-    input_dtype=None,
-    weight_dtype=None,
-    **kwargs
-):
-    """
-    E2E golden for torch_npu.npu_quant_conv2d.
-    
-    Wrapper that adapts torch_npu API to aclnn_quant_conv2d_golden.
-    
-    Args:
-        x: Input tensor
-        weight: Weight tensor
-        scale: Scale tensor (int64 storing float32 binary)
-        strides: Stride (int or list)
-        pads: Padding (int or list)
-        dilations: Dilation (int or list)
-        groups: Groups count
-        offset_x: Padding offset
-        round_mode: Rounding mode
-        output_dtype: Output dtype
-        bias: Bias tensor
-        offset: Offset tensor
-        input_dtype: Input dtype
-        weight_dtype: Weight dtype
-        **kwargs: Additional parameters
-    
-    Returns:
-        numpy array: Quantized convolution output
-    """
-    return aclnn_quant_conv2d_golden(
-        x=x,
-        weight=weight,
-        offset=offset,
-        strides=strides,
-        pads=pads,
-        dilations=dilations,
-        groups=groups,
-        offset_x=offset_x,
-        round_mode=round_mode,
-        output_dtype=output_dtype,
-        scale=scale,
-        bias=bias,
-        input_dtype=input_dtype,
-        weight_dtype=weight_dtype,
-        **kwargs
-    )
