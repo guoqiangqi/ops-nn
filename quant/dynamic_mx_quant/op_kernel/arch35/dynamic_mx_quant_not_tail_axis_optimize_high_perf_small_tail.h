@@ -448,8 +448,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype,
             mxScaleAddr, (AscendC::MicroAPI::RegTensor<uint8_t>&)lhsRegs.mxScaleRegTensor, auxRegs.p2);
 
         if constexpr (
-            IsSame<DTYPE_X, half>::value || IsSame<DTYPE_Y, fp8_e4m3fn_t>::value ||
-            IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
+            IsSame<DTYPE_X, half>::value || IsSame<DTYPE_X, float>::value ||
+            IsSame<DTYPE_Y, fp8_e4m3fn_t>::value || IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
             static constexpr AscendC::MicroAPI::CastTrait castTraitZero = {
                 AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
                 AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
@@ -513,7 +513,7 @@ DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::
     AscendC::MicroAPI::Duplicate(regs.manForFP32, MAN_FOR_FP32);
     AscendC::MicroAPI::Duplicate(regs.dstTypeMaxReg, invDstTypeMax_);
 
-    if constexpr (IsSame<DTYPE_X, half>::value) {
+    if constexpr (IsSame<DTYPE_X, half>::value || IsSame<DTYPE_X, float>::value) {
         if constexpr (IsSame<DTYPE_Y, fp4x2_e2m1_t>::value) {
             AscendC::MicroAPI::Duplicate(regs.maxExpFP32RegTensor, MAX_EXP_FOR_FP32);
             AscendC::MicroAPI::Duplicate(regs.negZeroRegTensor, NEG_ZERO);
@@ -566,6 +566,14 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype,
             AscendC::MicroAPI::And(
                 reg.expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)reg.expRegTensor, auxRegs.maxEleRegTensor,
                 auxRegs.p0);
+        } else if constexpr (IsSame<DTYPE_X, float>::value) {
+            // fp32: Cast 到 bf16，省掉 FP16 INF 检测
+            AscendC::MicroAPI::Cast<bfloat16_t, DTYPE_X, castTraitHalf2Bf16>(
+                (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reg.expRegTensor,
+                (AscendC::MicroAPI::RegTensor<DTYPE_X>&)reg.xRegTensor, auxRegs.p0);
+            AscendC::MicroAPI::And(
+                reg.expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)reg.expRegTensor, auxRegs.maxEleRegTensor,
+                auxRegs.p0);
         } else {
             AscendC::MicroAPI::And(
                 reg.expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)reg.xRegTensor, auxRegs.maxEleRegTensor,
@@ -575,7 +583,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype,
     } else {
         AscendC::MicroAPI::And(
             reg.expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)reg.xRegTensor, auxRegs.absForX, auxRegs.p0);
-        if constexpr (calcMode == ModeTwo && (IsSame<DTYPE_X, half>::value)) {
+        if constexpr (calcMode == ModeTwo &&
+                      (IsSame<DTYPE_X, half>::value || IsSame<DTYPE_X, float>::value)) {
             AscendC::MicroAPI::Cast<bfloat16_t, DTYPE_X, castTraitCublsHalf2Bf16>(
                 (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reg.expRegTensor,
                 (AscendC::MicroAPI::RegTensor<DTYPE_X>&)reg.expRegTensor, auxRegs.p0);
@@ -758,8 +767,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype,
             lhsRegs, rhsRegs, auxRegs, lhsXAddr + xOffset1 * alignedPostAxisSize_,
             rhsXAddr + xOffset1 * alignedPostAxisSize_);
         if constexpr (
-            IsSame<DTYPE_X, half>::value || IsSame<DTYPE_Y, fp8_e4m3fn_t>::value ||
-            IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
+            IsSame<DTYPE_X, half>::value || IsSame<DTYPE_X, float>::value ||
+            IsSame<DTYPE_Y, fp8_e4m3fn_t>::value || IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
             ProcessFP32Quantization<canInterleave, true>(
                 lhsRegs, rhsRegs, auxRegs, lhsYAddr + xOffset1 * alignedOutputPostAxisSize_,
                 rhsYAddr + xOffset1 * alignedOutputPostAxisSize_);
@@ -775,8 +784,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype,
             lhsRegs, rhsRegs, auxRegs, lhsXAddr + xOffset1 * alignedPostAxisSize_,
             rhsXAddr + xOffset1 * alignedPostAxisSize_);
         if constexpr (
-            IsSame<DTYPE_X, half>::value || IsSame<DTYPE_Y, fp8_e4m3fn_t>::value ||
-            IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
+            IsSame<DTYPE_X, half>::value || IsSame<DTYPE_X, float>::value ||
+            IsSame<DTYPE_Y, fp8_e4m3fn_t>::value || IsSame<DTYPE_Y, fp8_e5m2_t>::value) {
             ProcessFP32Quantization<canInterleave, false>(
                 lhsRegs, rhsRegs, auxRegs, lhsYAddr + xOffset1 * alignedOutputPostAxisSize_,
                 rhsYAddr + xOffset1 * alignedOutputPostAxisSize_);
