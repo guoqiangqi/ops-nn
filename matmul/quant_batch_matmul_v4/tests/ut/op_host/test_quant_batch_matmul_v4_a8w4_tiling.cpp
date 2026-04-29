@@ -49,13 +49,6 @@ class TestQuantBatchMatmulV4TilingMsd : public testing::TestWithParam<QuantBatch
 using namespace ge;
 using namespace ut_util;
 
-
-
-static ge::graphStatus ParseGraphStatus(const string &statusStr)
-{
-    return Trim(statusStr) == "GRAPH_SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
-}
-
 static std::vector<QuantBatchMatmulV4TilingMsdTestParam> GetParams()
 {
     std::vector<QuantBatchMatmulV4TilingMsdTestParam> params;
@@ -117,22 +110,6 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
     SplitStr2Vec(param.caseName.substr(param.caseName.find_first_of('_') + 1), "_", testParam);
-    map<string, ge::DataType> dtypeMap = {
-        {"FP16", ge::DT_FLOAT16},
-        {"FP32", ge::DT_FLOAT},
-        {"BF16", ge::DT_BF16},
-        {"INT8", ge::DT_INT8},
-        {"INT4", ge::DT_INT4},
-        {"UINT64", ge::DT_UINT64},
-        {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
-        {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
-        {"FP4-E2M1", ge::DT_FLOAT4_E2M1}
-    };
-
-    map<string, ge::Format> formatMap = {
-        {"ND", ge::FORMAT_ND},
-        {"NZ", ge::FORMAT_FRACTAL_NZ}
-    };
 
     size_t idx = 0;
     int64_t m = stol(testParam[idx++]);
@@ -145,17 +122,17 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     int64_t transA = stol(testParam[idx++]);
     int64_t transB = stol(testParam[idx++]);
     int64_t groupSize = stol(testParam[idx++]);
-    ge::Format x1Format = formatMap[testParam[idx++]];
-    ge::Format x2Format = formatMap[testParam[idx++]];
-    ge::DataType x1Dtype = dtypeMap[testParam[idx++]];
-    ge::DataType x2Dtype = dtypeMap[testParam[idx++]];
+    ge::Format x1Format = ParseFormat(testParam[idx++]);
+    ge::Format x2Format = ParseFormat(testParam[idx++]);
+    ge::DataType x1Dtype = ParseDtype(testParam[idx++]);
+    ge::DataType x2Dtype = ParseDtype(testParam[idx++]);
     bool hasBias = true;
     ge::DataType biasDtype = ge::DT_FLOAT;
     string biasDtypeStr = testParam[idx++];
     if (biasDtypeStr == "NULL") {
         hasBias = false;
     } else {
-        biasDtype = dtypeMap[biasDtypeStr];
+        biasDtype = ParseDtype(biasDtypeStr);
     }
 
     bool hasX1Scale = true;
@@ -164,7 +141,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     if (x1ScaleDtypeStr == "NULL") {
         hasX1Scale = false;
     } else {
-        x1ScaleDtype = dtypeMap[x1ScaleDtypeStr];
+        x1ScaleDtype = ParseDtype(x1ScaleDtypeStr);
     }
 
     bool hasX2Scale = true;
@@ -173,7 +150,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     if (x2ScaleDtypeStr == "NULL") {
         hasX2Scale = false;
     } else {
-        x2ScaleDtype = dtypeMap[x2ScaleDtypeStr];
+        x2ScaleDtype = ParseDtype(x2ScaleDtypeStr);
     }
 
     bool hasYScale = true;
@@ -182,7 +159,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     if (yScaleDtypeStr == "NULL") {
         hasYScale = false;
     } else {
-        yScaleDtype = dtypeMap[yScaleDtypeStr];
+        yScaleDtype = ParseDtype(yScaleDtypeStr);
     }
 
     bool hasYOffset = true;
@@ -191,9 +168,9 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     if (yOffsetDtypeStr == "NULL") {
         hasYOffset = false;
     } else {
-        yOffsetDtype = dtypeMap[yOffsetDtypeStr];
+        yOffsetDtype = ParseDtype(yOffsetDtypeStr);
     }
-    ge::DataType yDtype = dtypeMap[testParam[idx++]];
+    ge::DataType yDtype = ParseDtype(testParam[idx++]);
     uint32_t aicNum = stoul(testParam[idx++]);
     uint32_t aivNum = stoul(testParam[idx++]);
     string compileInfoStr;

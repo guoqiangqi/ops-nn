@@ -14,11 +14,7 @@
 #include <vector>
 #include <array>
 #include <fstream>
-#include <map>
-#include <sstream>
 #include <memory>
-#include <limits.h>
-#include <unistd.h>
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_matmul_weight_nz.h"
@@ -32,18 +28,6 @@ using namespace ut_str;
 
 using namespace std;
 using namespace op;
-
-static int64_t ParseInt64(const string &value, int64_t defaultValue = 0)
-{
-    const string trimValue = Trim(value);
-    if (trimValue.empty()) {
-        return defaultValue;
-    }
-    std::istringstream stream(trimValue);
-    int64_t result = defaultValue;
-    stream >> result;
-    return result;
-}
 
 struct QuantBatchMatmulWeightNzParam {
     string caseName;
@@ -111,7 +95,7 @@ struct QuantBatchMatmulWeightNzParam {
 static vector<QuantBatchMatmulWeightNzParam> GetParams()
 {
     vector<QuantBatchMatmulWeightNzParam> params;
-    string rootPath(GetExeDirPath() + "../../../../");
+    string rootPath(ut_str::GetExeDirPath() + "../../../../");
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_weight_nz.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
@@ -194,7 +178,7 @@ static vector<QuantBatchMatmulWeightNzParam> GetParams()
 
         p.transposeX1 = ParseBool(cols[idx++]);
         p.transposeX2 = ParseBool(cols[idx++]);
-        p.groupSize = ParseInt64(cols[idx++], 0);
+        p.groupSize = ParseInt64OrDefault(cols[idx++], 0);
         p.expectRet = ParseAclnnStatus(cols[idx++]);
         p.checkRet = ParseBool(cols[idx++]);
         params.push_back(p);

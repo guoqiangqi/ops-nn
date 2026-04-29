@@ -16,7 +16,6 @@
 #include <cstdint>
 #include <iostream>
 #include <map>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -32,8 +31,10 @@
 #define NN_TESTS_UT_COMMON_HAS_ACLNN_TYPES
 #endif
 
-#if __has_include("exe_graph/runtime/shape.h") && __has_include("graph/types.h")
+#if __has_include("exe_graph/runtime/shape.h") && __has_include("exe_graph/runtime/storage_shape.h") && \
+    __has_include("graph/types.h")
 #include "exe_graph/runtime/shape.h"
+#include "exe_graph/runtime/storage_shape.h"
 #include "graph/types.h"
 #define NN_TESTS_UT_COMMON_HAS_GE_TYPES
 #endif
@@ -159,39 +160,110 @@ inline int64_t ParseInt64OrDefault(const std::string &value, int64_t defaultValu
 }
 
 #ifdef NN_TESTS_UT_COMMON_HAS_GE_TYPES
-inline gert::Shape ParseShape(const std::string &value)
+inline ge::graphStatus ParseGraphStatus(const std::string &value, ge::graphStatus defaultValue = ge::GRAPH_FAILED)
+{
+    std::string lowered = Trim(value);
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    if (lowered == "graph_success" || lowered == "success" || lowered == "1") {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (lowered == "graph_failed" || lowered == "failed" || lowered == "0") {
+        return ge::GRAPH_FAILED;
+    }
+    return defaultValue;
+}
+
+inline gert::Shape ToShape(const std::vector<int64_t> &dims)
 {
     gert::Shape shape;
-    std::istringstream stream(Trim(value));
-    int64_t dim = 0;
-    while (stream >> dim) {
+    for (const auto dim : dims) {
         shape.AppendDim(dim);
     }
     return shape;
 }
 
-inline ge::DataType ParseDtype(const std::string &value)
+inline gert::StorageShape MakeStorageShape(const std::vector<int64_t> &dims)
+{
+    gert::StorageShape shape;
+    shape.MutableStorageShape() = ToShape(dims);
+    shape.MutableOriginShape() = shape.MutableStorageShape();
+    return shape;
+}
+
+inline gert::Shape ParseShape(const std::string &value)
+{
+    return ToShape(ParseInt64Vec(value));
+}
+
+inline ge::DataType ParseDtype(const std::string &value, ge::DataType defaultValue = ge::DT_FLOAT16)
 {
     static const std::map<std::string, ge::DataType> kDtypeMap = {
         {"FLOAT16", ge::DT_FLOAT16},
+        {"FP16", ge::DT_FLOAT16},
+        {"DT_FLOAT16", ge::DT_FLOAT16},
         {"FLOAT", ge::DT_FLOAT},
+        {"FP32", ge::DT_FLOAT},
+        {"DT_FLOAT", ge::DT_FLOAT},
         {"BF16", ge::DT_BF16},
+        {"DT_BF16", ge::DT_BF16},
         {"INT8", ge::DT_INT8},
+        {"DT_INT8", ge::DT_INT8},
         {"INT4", ge::DT_INT4},
+        {"DT_INT4", ge::DT_INT4},
+        {"INT2", ge::DT_INT2},
+        {"DT_INT2", ge::DT_INT2},
+        {"UINT1", ge::DT_UINT1},
+        {"DT_UINT1", ge::DT_UINT1},
+        {"UINT64", ge::DT_UINT64},
+        {"DT_UINT64", ge::DT_UINT64},
         {"INT32", ge::DT_INT32},
+        {"DT_INT32", ge::DT_INT32},
         {"INT64", ge::DT_INT64},
+        {"DT_INT64", ge::DT_INT64},
+        {"HIFLOAT8", ge::DT_HIFLOAT8},
+        {"DT_HIFLOAT8", ge::DT_HIFLOAT8},
+        {"FLOAT8-E8M0", ge::DT_FLOAT8_E8M0},
+        {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
+        {"DT_FLOAT8_E8M0", ge::DT_FLOAT8_E8M0},
+        {"FLOAT8-E5M2", ge::DT_FLOAT8_E5M2},
+        {"FP8-E5M2", ge::DT_FLOAT8_E5M2},
+        {"DT_FLOAT8_E5M2", ge::DT_FLOAT8_E5M2},
+        {"FLOAT8-E4M3", ge::DT_FLOAT8_E4M3FN},
+        {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
+        {"DT_FLOAT8_E4M3FN", ge::DT_FLOAT8_E4M3FN},
+        {"FLOAT4-E2M1", ge::DT_FLOAT4_E2M1},
+        {"FP4-E2M1", ge::DT_FLOAT4_E2M1},
+        {"DT_FLOAT4_E2M1", ge::DT_FLOAT4_E2M1},
     };
     const auto dtypeStr = Trim(value);
     const auto it = kDtypeMap.find(dtypeStr);
     if (it != kDtypeMap.end()) {
         return it->second;
     }
-    return ge::DT_FLOAT16;
+    return defaultValue;
+}
+
+inline ge::Format ParseFormat(const std::string &value, ge::Format defaultValue = ge::FORMAT_ND)
+{
+    static const std::map<std::string, ge::Format> kFormatMap = {
+        {"ND", ge::FORMAT_ND},
+        {"FORMAT_ND", ge::FORMAT_ND},
+        {"NZ", ge::FORMAT_FRACTAL_NZ},
+        {"FORMAT_FRACTAL_NZ", ge::FORMAT_FRACTAL_NZ},
+    };
+    const auto formatStr = Trim(value);
+    const auto it = kFormatMap.find(formatStr);
+    if (it != kFormatMap.end()) {
+        return it->second;
+    }
+    return defaultValue;
 }
 #endif
 
 #ifdef NN_TESTS_UT_COMMON_HAS_ACLNN_TYPES
-inline aclDataType ParseAclDataType(const std::string &value)
+inline aclDataType ParseAclDataType(const std::string &value, aclDataType defaultValue = ACL_FLOAT16)
 {
     static const std::map<std::string, aclDataType> kDtypeMap = {
         {"ACL_INT4", ACL_INT4},
@@ -202,7 +274,9 @@ inline aclDataType ParseAclDataType(const std::string &value)
         {"ACL_FLOAT", ACL_FLOAT},
         {"ACL_FLOAT16", ACL_FLOAT16},
         {"ACL_BF16", ACL_BF16},
+        {"ACL_HIFLOAT8", ACL_HIFLOAT8},
         {"ACL_FLOAT8_E4M3FN", ACL_FLOAT8_E4M3FN},
+        {"ACL_FLOAT8_E5M2", ACL_FLOAT8_E5M2},
         {"ACL_FLOAT8_E8M0", ACL_FLOAT8_E8M0},
         {"ACL_FLOAT4_E2M1", ACL_FLOAT4_E2M1},
     };
@@ -210,7 +284,7 @@ inline aclDataType ParseAclDataType(const std::string &value)
     if (it != kDtypeMap.end()) {
         return it->second;
     }
-    return ACL_FLOAT16;
+    return defaultValue;
 }
 
 inline aclnnStatus ParseAclnnStatus(const std::string &value)
@@ -233,6 +307,7 @@ inline aclFormat ParseAclFormat(const std::string &value)
         {"ACL_FORMAT_ND", ACL_FORMAT_ND},
         {"ACL_FORMAT_NCHW", ACL_FORMAT_NCHW},
         {"ACL_FORMAT_FRACTAL_NZ", ACL_FORMAT_FRACTAL_NZ},
+        {"ACL_FORMAT_FRACTAL_NZ_C0_32", ACL_FORMAT_FRACTAL_NZ_C0_32},
     };
     const auto it = kFormatMap.find(Trim(value));
     if (it != kFormatMap.end()) {

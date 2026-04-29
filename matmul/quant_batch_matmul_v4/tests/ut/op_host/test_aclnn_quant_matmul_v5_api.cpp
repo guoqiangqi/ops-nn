@@ -16,8 +16,6 @@
 #include <vector>
 #include <array>
 #include <map>
-#include <limits.h>
-#include <unistd.h>
 #include "gtest/gtest.h"
 
 #include "../../../op_host/op_api/aclnn_quant_matmul_v5.h"
@@ -103,70 +101,9 @@ vector<int64_t> GenerateNZShape(const vector<int64_t> &viewShape, const aclDataT
     return storageShape;
 }
 
-static aclDataType ParseAclDataType(const string &value)
-{
-    static const map<string, aclDataType> typeMap = {
-        {"ACL_FLOAT", ACL_FLOAT},
-        {"ACL_FLOAT16", ACL_FLOAT16},
-        {"ACL_BF16", ACL_BF16},
-        {"ACL_INT4", ACL_INT4},
-        {"ACL_INT8", ACL_INT8},
-        {"ACL_INT32", ACL_INT32},
-        {"ACL_UINT64", ACL_UINT64},
-        {"ACL_HIFLOAT8", ACL_HIFLOAT8},
-        {"ACL_FLOAT8_E4M3FN", ACL_FLOAT8_E4M3FN},
-        {"ACL_FLOAT8_E5M2", ACL_FLOAT8_E5M2},
-        {"ACL_FLOAT8_E8M0", ACL_FLOAT8_E8M0},
-        {"ACL_FLOAT4_E2M1", ACL_FLOAT4_E2M1}
-    };
-    const auto it = typeMap.find(Trim(value));
-    return it == typeMap.end() ? ACL_FLOAT : it->second;
-}
-
-
-static aclnnStatus ParseAclnnStatus(const string &value)
-{
-    static const map<string, aclnnStatus> statusMap = {
-        {"ACLNN_SUCCESS", ACLNN_SUCCESS},
-        {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
-        {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR}
-    };
-    const auto it = statusMap.find(Trim(value));
-    return it == statusMap.end() ? ACLNN_ERR_PARAM_INVALID : it->second;
-}
-
-static aclFormat ParseAclFormat(const string &value)
-{
-    static const map<string, aclFormat> formatMap = {
-        {"ACL_FORMAT_ND", ACL_FORMAT_ND},
-        {"ACL_FORMAT_FRACTAL_NZ", ACL_FORMAT_FRACTAL_NZ},
-        {"ACL_FORMAT_FRACTAL_NZ_C0_32", ACL_FORMAT_FRACTAL_NZ_C0_32}
-    };
-    const auto it = formatMap.find(Trim(value));
-    return it == formatMap.end() ? ACL_FORMAT_ND : it->second;
-}
-
-static std::string GetExeDirPath()
-{
-    std::string exePath("./");
-    char path[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
-    if (n > 0) {
-        path[n] = '\0';
-        exePath.assign(path);
-        auto pos = exePath.find_last_of('/');
-        if (pos != std::string::npos) {
-            exePath.erase(pos + 1);
-        } else {
-            exePath.assign("./");
-        }
-    }
-    return exePath;
-}
-
 static std::string GetRepoRootPath()
 {
-    return ::GetExeDirPath() + "../../../../";
+    return ut_str::GetExeDirPath() + "../../../../";
 }
 
 static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &socVersion)
@@ -223,16 +160,16 @@ static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &
         param.outShape = ParseInt64Vec(row["outShape"]);
         param.x1_stride = ParseInt64Vec(row["x1Stride"]);
         param.x2_stride = ParseInt64Vec(row["x2Stride"]);
-        param.x1Type = ParseAclDataType(row["x1Type"]);
-        param.x2Type = ParseAclDataType(row["x2Type"]);
-        param.scaleType = ParseAclDataType(row["scaleType"]);
-        param.offsetType = ParseAclDataType(row["offsetType"]);
-        param.pertokenType = ParseAclDataType(row["pertokenType"]);
-        param.biasType = ParseAclDataType(row["biasType"]);
-        param.yScaleType = ParseAclDataType(row["yScaleType"]);
-        param.x1OffsetType = ParseAclDataType(row["x1OffsetType"]);
-        param.yOffsetType = ParseAclDataType(row["yOffsetType"]);
-        param.outType = ParseAclDataType(row["outType"]);
+        param.x1Type = ParseAclDataType(row["x1Type"], ACL_FLOAT);
+        param.x2Type = ParseAclDataType(row["x2Type"], ACL_FLOAT);
+        param.scaleType = ParseAclDataType(row["scaleType"], ACL_FLOAT);
+        param.offsetType = ParseAclDataType(row["offsetType"], ACL_FLOAT);
+        param.pertokenType = ParseAclDataType(row["pertokenType"], ACL_FLOAT);
+        param.biasType = ParseAclDataType(row["biasType"], ACL_FLOAT);
+        param.yScaleType = ParseAclDataType(row["yScaleType"], ACL_FLOAT);
+        param.x1OffsetType = ParseAclDataType(row["x1OffsetType"], ACL_FLOAT);
+        param.yOffsetType = ParseAclDataType(row["yOffsetType"], ACL_FLOAT);
+        param.outType = ParseAclDataType(row["outType"], ACL_FLOAT);
         param.transposeX1 = ParseBool(row["transposeX1"]);
         param.transposeX2 = ParseBool(row["transposeX2"]);
         param.groupSize = row["groupSize"].empty() ? 0 : stoll(row["groupSize"]);

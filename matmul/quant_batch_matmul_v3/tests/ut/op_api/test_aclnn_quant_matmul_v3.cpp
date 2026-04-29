@@ -11,10 +11,6 @@
 #include <float.h>
 #include <array>
 #include <fstream>
-#include <map>
-#include <sstream>
-#include <limits.h>
-#include <unistd.h>
 #include <vector>
 #include <thread>
 #include "gtest/gtest.h"
@@ -72,7 +68,7 @@ struct QuantBatchMatmulV3CsvRow {
 static vector<QuantBatchMatmulV3CsvRow> GetCsvRows()
 {
     vector<QuantBatchMatmulV3CsvRow> rows;
-    string rootPath(GetExeDirPath() + "../../../../");
+    string rootPath(ut_str::GetExeDirPath() + "../../../../");
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v3.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {

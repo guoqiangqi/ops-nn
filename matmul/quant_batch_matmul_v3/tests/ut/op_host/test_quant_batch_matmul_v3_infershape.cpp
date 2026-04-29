@@ -9,8 +9,6 @@
  */
 
 #include <gtest/gtest.h>
-#include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
@@ -44,21 +42,6 @@ struct QuantBatchMatmulV3InferShapeParam {
     gert::Shape expectOutput;
 };
 
-
-static graphStatus ParseGraphStatus(const std::string &value)
-{
-    const std::string lowered = [&value]() {
-        std::string ret = Trim(value);
-        std::transform(ret.begin(), ret.end(), ret.begin(), [](unsigned char ch) {
-            return static_cast<char>(std::tolower(ch));
-        });
-        return ret;
-    }();
-    if (lowered == "graph_failed" || lowered == "failed" || lowered == "0") {
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
 
 static std::vector<QuantBatchMatmulV3InferShapeParam> GetParams()
 {
@@ -99,7 +82,7 @@ static std::vector<QuantBatchMatmulV3InferShapeParam> GetParams()
         param.dtype = ParseDtype(cols[idx++]);
         param.transposeX1 = ParseBool(cols[idx++]);
         param.transposeX2 = ParseBool(cols[idx++]);
-        param.expectStatus = ParseGraphStatus(cols[idx++]);
+        param.expectStatus = ParseGraphStatus(cols[idx++], ge::GRAPH_SUCCESS);
         param.expectOutput = ParseShape(cols[idx++]);
         params.push_back(param);
     }
