@@ -265,5 +265,7 @@ TEST_P(TestQuantBatchMatmulV4PergroupBasicApiTiling, ShapeGuard)
 // 2) Ascend910B maps Short_SoC_version=Ascend910B.
 // 3) Verify by only changing x1/x2 dims below.
 // 4) Add future guard cases in this table.
-INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PergroupBasicApiTiling, testing::ValuesIn(GetParams()));
+static const std::vector<PergroupBasicApiShapeGuardCase> kPergroupBasicApiCaseParams = GetParams();
+INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PergroupBasicApiTiling,
+                        testing::ValuesIn(kPergroupBasicApiCaseParams));
 } // namespace

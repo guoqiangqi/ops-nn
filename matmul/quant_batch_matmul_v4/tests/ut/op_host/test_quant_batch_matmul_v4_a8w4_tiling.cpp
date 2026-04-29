@@ -316,4 +316,5 @@ TEST_P(TestQuantBatchMatmulV4TilingMsd, generalTest)
 // format: platform
 //         caseName m k n transA transB groupSize x1Format x2Format x1Dtype x2Dtype biasDtype x1ScaleDtype x2ScaleDtype yScaleDtype yOffset yDtype aicNum aivNum
 //         bolckdim, result, tilingkey
-INSTANTIATE_TEST_CASE_P(MMA8W4MSD, TestQuantBatchMatmulV4TilingMsd, testing::ValuesIn(GetParams()));
+static const std::vector<QuantBatchMatmulV4TilingMsdTestParam> kA8W4MsdCaseParams = GetParams();
+INSTANTIATE_TEST_CASE_P(MMA8W4MSD, TestQuantBatchMatmulV4TilingMsd, testing::ValuesIn(kA8W4MsdCaseParams));

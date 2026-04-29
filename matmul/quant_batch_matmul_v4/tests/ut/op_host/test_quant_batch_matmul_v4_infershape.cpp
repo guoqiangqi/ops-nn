@@ -245,6 +245,7 @@ TEST_P(TestQuantBatchMatmulV4InferShapeCsv, runCase)
     }
 }
 
-INSTANTIATE_TEST_CASE_P(MMInferShape, TestQuantBatchMatmulV4InferShapeCsv, testing::ValuesIn(GetParams()));
+static const std::vector<Param> kInferShapeCaseParams = GetParams();
+INSTANTIATE_TEST_CASE_P(MMInferShape, TestQuantBatchMatmulV4InferShapeCsv, testing::ValuesIn(kInferShapeCaseParams));
 } // namespace
 } // namespace ge

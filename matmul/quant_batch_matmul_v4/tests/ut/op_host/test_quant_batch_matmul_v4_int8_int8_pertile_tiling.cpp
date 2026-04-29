@@ -349,4 +349,5 @@ TEST_P(TestQuantBatchMatmulV4PerTileTiling, generalTest)
 
 // format: caseName m k n transA transB groupSize x1Format x2Format x1Dtype x2Dtype biasDtype x1ScaleDtype
 //         x2ScaleDtype yScaleDtype x2TableDtype yDtype aicNum aivNum platform weightFormat
-INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PerTileTiling, testing::ValuesIn(GetParams()));
+static const std::vector<QuantBatchMatmulV4TilingTestParam> kPerTileCaseParams = GetParams();
+INSTANTIATE_TEST_CASE_P(MM, TestQuantBatchMatmulV4PerTileTiling, testing::ValuesIn(kPerTileCaseParams));
