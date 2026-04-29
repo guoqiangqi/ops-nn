@@ -559,13 +559,13 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
                 absRegTensor0, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor0, absForX, pregAll16);
             AscendC::MicroAPI::And(
                 absRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor1, absForX, pregAll16);
-            if constexpr (IsSame<xDtype, half>::value) {
+            if constexpr (IsSame<xDtype, half>::value || IsSame<xDtype, float>::value) {
                 AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitCublsHalf2Bf16>(
                     (AscendC::MicroAPI::RegTensor<bfloat16_t>&)absRegTensor0,
-                    (AscendC::MicroAPI::RegTensor<float16_t>&)absRegTensor0, pregAll16);
+                    (AscendC::MicroAPI::RegTensor<xDtype>&)absRegTensor0, pregAll16);
                 AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitCublsHalf2Bf16>(
                     (AscendC::MicroAPI::RegTensor<bfloat16_t>&)absRegTensor1,
-                    (AscendC::MicroAPI::RegTensor<float16_t>&)absRegTensor1, pregAll16);
+                    (AscendC::MicroAPI::RegTensor<xDtype>&)absRegTensor1, pregAll16);
             }
             AscendC::MicroAPI::Max(absRegTensor1, absRegTensor1, absRegTensor0, pregAll16);
             AscendC::MicroAPI::Max(maxRegTensor, maxRegTensor, absRegTensor1, pregAll16);
@@ -658,15 +658,15 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
             DataCopy(xRegTensor, xAddr + j * dataLen16Align_);
             DataCopy(xRegTensor1, xAddr + (blockCount - j - 1) * dataLen16Align_);
 
-            if constexpr (IsSame<xDtype, half>::value) {
+            if constexpr (IsSame<xDtype, half>::value || IsSame<xDtype, float>::value) {
                 AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitOcpHalf2Bf16>(
                     (AscendC::MicroAPI::RegTensor<bfloat16_t>&)expRegTensor,
-                    (AscendC::MicroAPI::RegTensor<float16_t>&)xRegTensor, pregAll16);
+                    (AscendC::MicroAPI::RegTensor<xDtype>&)xRegTensor, pregAll16);
                 AscendC::MicroAPI::And(
                     expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)expRegTensor, maxEleRegTensor, pregAll16);
                 AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitOcpHalf2Bf16>(
                     (AscendC::MicroAPI::RegTensor<bfloat16_t>&)expRegTensor1,
-                    (AscendC::MicroAPI::RegTensor<float16_t>&)xRegTensor1, pregAll16);
+                    (AscendC::MicroAPI::RegTensor<xDtype>&)xRegTensor1, pregAll16);
                 AscendC::MicroAPI::And(
                     expRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)expRegTensor1, maxEleRegTensor, pregAll16);
             } else {
@@ -709,7 +709,8 @@ template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t c
 __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeYVf(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpAddr, __ubuf__ uint8_t* yAddr)
 {
-    if constexpr (IsSame<xDtype, half>::value) {
+    if constexpr (IsSame<xDtype, half>::value || IsSame<xDtype, float>::value) {
+        // half: fp16 → fp32 widen via ZERO/ONE cast；float: layout-only register split
         ComputeYFromHalf(dataLen, blockCount, xAddr, tmpAddr, yAddr);
     } else {
         ComputeYFromBf16(dataLen, blockCount, xAddr, tmpAddr, yAddr);
