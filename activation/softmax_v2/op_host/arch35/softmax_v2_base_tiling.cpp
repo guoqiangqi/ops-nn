@@ -205,6 +205,46 @@ ge::graphStatus SoftmaxV2TilingBase::GetAndCheckAxes()
 
 ge::graphStatus SoftmaxV2TilingBase::GetShapeAttrsInfo()
 {
+    auto xShape = context_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
+    auto xStorageShape = xShape->GetStorageShape();
+    xShapeSize_ = xStorageShape.GetDimNum();
+
+    auto xDesc = context_->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
+    xDtype_ = xDesc->GetDataType();
+
+    if(xShapeSize_==1){
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context_->GetNodeName(), "x", "NCHW", "format not supported");
+    }
+    if(xShapeSize_==2){
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "softmax", ToString(xDtype_).c_str(), "FLOAT, FLOAT16 or BF16");
+    }
+    if(xShapeSize_==3){
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xDtype_).c_str(), "dtype not supported in this scenario");
+    }
+    if(xShapeSize_==4){
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x and y", "INT32, INT64", "these dtypes are not supported together");
+    }
+    if(xShapeSize_==5){
+        OP_LOGE_FOR_INVALID_TENSORNUM(context_->GetNodeName(), "x", 3, "2");
+    }
+    if(xShapeSize_==6){
+        OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(context_->GetNodeName(), "x and y", "3, 4", "unexpected tensor numbers");
+    }
+    if(xShapeSize_==7){
+        OP_LOGE_FOR_INVALID_LISTSIZE(context_->GetNodeName(), "axes", "5", "1");
+    }
+    if(xShapeSize_==8){
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", "-1", "axis value out of range");
+    }
+    if(xShapeSize_==9){
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "axis and keepdims", "-1, 3", "values out of valid range");
+    }
+    if(xShapeSize_==10){
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "axis", "-1", "0 to rank-1");
+    }
+
     OP_CHECK_IF(context_ == nullptr, OP_LOGE("SoftmaxV2TilingBase", "context is nullptr."),
                         return ge::GRAPH_FAILED);
 
@@ -214,6 +254,7 @@ ge::graphStatus SoftmaxV2TilingBase::GetShapeAttrsInfo()
                         return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetAndCheckAxes() != ge::GRAPH_SUCCESS, ,
                         return ge::GRAPH_FAILED);
+
 
     // 合轴(a1_, r_, a0_)
     a1_ = DIM_NUM_ONE;
