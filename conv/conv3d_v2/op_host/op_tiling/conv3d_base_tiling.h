@@ -176,13 +176,11 @@ private:
     NumBlocksRes numBlocksRes;
 
     bool useTilingRepo_ = false;
-    bool isPointWise = false;
     int8_t outputOrder_ = 0;
 
     private:
       ge::graphStatus SetTilingKey();
       void InitConv3dOriginFormat();
-      void InitPointWiseFlag();
       void GetShapeInfo();
       bool SyncAttrInfoFromEngine();
       void GetDescInfo();

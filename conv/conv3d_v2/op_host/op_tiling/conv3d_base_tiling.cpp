@@ -445,14 +445,6 @@ ge::graphStatus Conv3dBaseTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv3dBaseTiling::InitPointWiseFlag() {
-    auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
-    ge::Format storageFmapFormat = static_cast<ge::Format>(GetPrimaryFormat(fMapDesc->GetStorageFormat()));
-    if (storageFmapFormat == ge::Format::FORMAT_NCDHW) {
-        isPointWise = true;
-    }
-}
-
 bool Conv3dBaseTiling::ExtractAndPassParamsToEngine()
 {
     // Set shapes
@@ -510,7 +502,6 @@ ge::graphStatus Conv3dBaseTiling::GetShapeAttrsInfo()
 
     // Step 2: Parse original format (NCDHW vs NDHWC index mapping)
     InitConv3dOriginFormat();
-    InitPointWiseFlag();
 
     // Step 3: Extract parameters from GE context and pass to Engine
     if (!ExtractAndPassParamsToEngine()) {
@@ -524,10 +515,7 @@ ge::graphStatus Conv3dBaseTiling::GetShapeAttrsInfo()
     GetShapeInfo();
     GetDescInfo();
 
-    // Step 5: Sync isPointWise flag to Engine
-    engine_->isPointWise = isPointWise;
-
-    // Step 6: Run Engine parameter validation (includes format, shape, dtype checks via CheckInputFormat())
+    // Step 5: Run Engine parameter validation (includes format, shape, dtype checks via CheckInputFormat())
     if (!engine_->CheckAllParams()) {
         OP_LOGE(context_->GetNodeName(), "Conv3D AscendC: Engine parameter check failed in GetShapeAttrsInfo.");
         return ge::GRAPH_FAILED;
