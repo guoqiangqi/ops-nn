@@ -18,6 +18,7 @@
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include <dlfcn.h>
 #include "securec.h"
+
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
