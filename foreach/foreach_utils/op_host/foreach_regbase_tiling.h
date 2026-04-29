@@ -58,6 +58,7 @@ protected:
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetShapeAttrsInfo() override;
 
+    std::string firstTensorName_ = "x";
     ge::DataType dataType_ = ge::DT_UNDEFINED;
     ge::DataType scalarDtype_ = ge::DT_UNDEFINED;
     int64_t numBlocks_ = 0;
@@ -79,7 +80,7 @@ class ForeachRegbaseTilingUnaryScalar : public ForeachRegbaseTiling
 {
 public:
     explicit ForeachRegbaseTilingUnaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    { firstTensorName_ = "x"; }
     ~ForeachRegbaseTilingUnaryScalar() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -97,7 +98,7 @@ class ForeachRegbaseTilingTernaryScalar : public ForeachRegbaseTiling
 {
 public:
     explicit ForeachRegbaseTilingTernaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    { firstTensorName_ = "x1"; }
     ~ForeachRegbaseTilingTernaryScalar() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -119,7 +120,7 @@ class ForeachRegbaseTilingBinaryScalar : public ForeachRegbaseTiling
 {
 public:
     explicit ForeachRegbaseTilingBinaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    { firstTensorName_ = "x1"; }
     ~ForeachRegbaseTilingBinaryScalar() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -145,7 +146,7 @@ class ForeachRegbaseTilingUnaryScalarList : public ForeachRegbaseTiling
 {
 public:
     explicit ForeachRegbaseTilingUnaryScalarList(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    { firstTensorName_ = "x"; }
     ~ForeachRegbaseTilingUnaryScalarList() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -167,7 +168,7 @@ class ForeachRegbaseTilingUnaryScalarList2 : public ForeachRegbaseTiling
 {
 public:
     explicit ForeachRegbaseTilingUnaryScalarList2(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    { firstTensorName_ = "x"; }
     ~ForeachRegbaseTilingUnaryScalarList2() override = default;
 
     void Reset(gert::TilingContext* context) override

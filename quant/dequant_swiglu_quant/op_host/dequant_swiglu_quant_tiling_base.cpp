@@ -502,7 +502,7 @@ bool DequantSwigluQuantTiling::CalcTiling(
         (tilingData.get_colLen() % blockSizeOf64B != 0)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
             std::to_string(tilingData.get_colLen()).c_str(),
-            "colLen (the last dimension of x) must be 64B aligned on ASCEND310P");
+            "The last axis of x must be 64B aligned on ASCEND310P");
         return false;
     }
     GluSingleTilingOptParam optTilingDb;
