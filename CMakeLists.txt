@@ -11,7 +11,7 @@
 cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
 include(cmake/fetch_cann_cmake.cmake)
-
+ 
 project(${PKG_NAME} VERSION 1.0.0)
 
 set(CMAKE_C_FLAGS_RELEASE "")
