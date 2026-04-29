@@ -14,8 +14,6 @@
 #include <cstdint>
 #include <fstream>
 #include <iostream>
-#include <map>
-#include <sstream>
 #include <vector>
 
 #include "ut_op_common.h"
@@ -46,38 +44,6 @@ struct QuantBatchMatmulV3InferShapeParam {
     gert::Shape expectOutput;
 };
 
-
-
-
-static gert::Shape ParseShape(const std::string &value)
-{
-    gert::Shape shape;
-    std::istringstream stream(Trim(value));
-    int64_t dim = 0;
-    while (stream >> dim) {
-        shape.AppendDim(dim);
-    }
-    return shape;
-}
-
-static ge::DataType ParseDtype(const std::string &value)
-{
-    static const std::map<std::string, ge::DataType> kDtypeMap = {
-        {"FLOAT16", ge::DT_FLOAT16},
-        {"FLOAT", ge::DT_FLOAT},
-        {"BF16", ge::DT_BF16},
-        {"INT8", ge::DT_INT8},
-        {"INT4", ge::DT_INT4},
-        {"INT32", ge::DT_INT32},
-        {"INT64", ge::DT_INT64},
-    };
-    const auto dtypeStr = Trim(value);
-    const auto it = kDtypeMap.find(dtypeStr);
-    if (it != kDtypeMap.end()) {
-        return it->second;
-    }
-    return ge::DT_FLOAT16;
-}
 
 static graphStatus ParseGraphStatus(const std::string &value)
 {
