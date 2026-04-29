@@ -27,36 +27,11 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
-#include "aclnn_quant_matmul_csv_utils.h"
 #include "../../../../../tests/ut/common/ut_string_utils.h"
 using namespace ut_str;
-using quant_matmul_csv::ParseAclDataType;
-using quant_matmul_csv::ParseAclFormat;
-using quant_matmul_csv::ParseAclnnStatus;
 
 using namespace std;
 using namespace op;
-
-static std::string GetExeDirPath()
-{
-    std::string exePath("./");
-    char path[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", path, sizeof(path));
-    if (n > 0) {
-        path[n] = '\0';
-        exePath.assign(path);
-        auto pos = exePath.find_last_of('/');
-        if (pos != std::string::npos) {
-            exePath.erase(pos + 1);
-        } else {
-            exePath.assign("./");
-        }
-    }
-    return exePath;
-}
-
-
-
 
 static int64_t ParseInt64(const string &value, int64_t defaultValue = 0)
 {
