@@ -329,13 +329,10 @@ protected:
                 this->CrossCoreWaitVecTrans();
             }
             this->CalcBiasFullLoadFlag();
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag, this->fullLoadBiasFlag && firstloadbias);  // 1 means atomic add
             if (this->fullLoadBiasFlag) {
-                if (firstloadbias) {
-                    this->dedx_.FreeBiasTensor();
-                }
                 firstloadbias = true;
             }
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag);  // 1 means atomic
             this->fullLoadBiasFlag = false;
         }
     }
