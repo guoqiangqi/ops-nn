@@ -1376,6 +1376,7 @@ void MatmulV3BaseTiling::DoSelectTiling()
         case TilingCalcSelect::ALL:
             DO_CACL_TILING_ENABLE(DoBL1FullloadWithFixpipeTiling())
             DO_CACL_TILING_ENABLE(DoAL1FullLoadTiling())
+            DO_CACL_TILING_ENABLE(DoSingleCoreSplitKAL1FullLoadTiling())
             DO_CACL_TILING_ENABLE(DoBL1FullLoadTiling())
             DO_CACL_TILING_ENABLE(DoL2CacheTiling())
             DO_CACL_TILING_ENABLE(DoSingleCoreSplitKTiling())
@@ -2831,6 +2832,237 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
     workspaces[0] = workspaceSize_;
 
     return ge::GRAPH_SUCCESS;
+}
+
+bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
+{
+    if (!compileInfo_.supportL0c2out) {
+        OP_LOGI(args_.opName, "Not support L0c2out, skip AL1 full load split K template");
+        return false;
+    }
+
+    if (args_.isATrans) {
+        OP_LOGI(args_.opName, "A transposed not supported yet, skip AL1 full load split K template");
+        return false;
+    }
+
+    constexpr uint64_t AL1_FULLLOAD_M_MAX = 256;
+    constexpr uint64_t AL1_FULLLOAD_K_MIN = 4096;
+    constexpr uint64_t AL1_FULLLOAD_N_MIN = 4096;
+
+    if (args_.mValue > AL1_FULLLOAD_M_MAX) {
+        OP_LOGI(args_.opName, "M=%lu > %lu, skip AL1 full load split K template",
+            args_.mValue, AL1_FULLLOAD_M_MAX);
+        return false;
+    }
+
+    if (args_.kValue < AL1_FULLLOAD_K_MIN) {
+        OP_LOGI(args_.opName, "K=%lu < %lu, skip AL1 full load split K template",
+            args_.kValue, AL1_FULLLOAD_K_MIN);
+        return false;
+    }
+
+    if (args_.nValue < AL1_FULLLOAD_N_MIN) {
+        OP_LOGI(args_.opName, "N=%lu < %lu, skip AL1 full load split K template",
+            args_.nValue, AL1_FULLLOAD_N_MIN);
+        return false;
+    }
+
+    return true;
+}
+
+bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
+{
+    OP_LOGI(args_.opName, "Start DoSingleCoreSplitKAL1FullLoadTiling");
+
+    if (!IsSupportSingleCoreSplitKAL1FullLoad()) {
+        return false;
+    }
+
+    MatmulV3RunInfo tmpRunInfo = runInfo_;
+
+    constexpr uint64_t DEFAULT_BASE_K = 64;
+    constexpr uint64_t DEFAULT_BASE_N_WITH_BIAS = 128;
+    constexpr uint64_t DEFAULT_BASE_N_NO_BIAS = 256;
+    constexpr uint64_t BIAS_TABLE_SIZE = 1024;
+    constexpr uint64_t C0_SIZE_FP16 = 16;
+    tmpRunInfo.baseK = DEFAULT_BASE_K;
+
+    if (args_.mValue < DEFAULT_BASE_N_NO_BIAS) {
+        tmpRunInfo.baseM = ops::CeilAlign(args_.mValue, BASIC_ALIGN_16);
+    } else {
+        tmpRunInfo.baseM = DEFAULT_BASE_N_NO_BIAS;
+    }
+    tmpRunInfo.baseN = args_.hasBias ? DEFAULT_BASE_N_WITH_BIAS : DEFAULT_BASE_N_NO_BIAS;
+
+    uint64_t nAlignForC0 = ops::CeilAlign(tmpRunInfo.baseN, C0_SIZE_FP16);
+
+    uint64_t baseBlockASize = tmpRunInfo.baseM * tmpRunInfo.baseK * aDtypeSize_;
+    uint64_t baseBlockBSize = nAlignForC0 * tmpRunInfo.baseK * bDtypeSize_;
+
+    uint64_t totalL1Size = compileInfo_.l1Size + 256; // 256B为预留给rpc使用，单算子不涉及
+    uint64_t biasL1Size = args_.hasBias ? tmpRunInfo.baseN * DATA_SIZE_FP32 : 0;
+    uint64_t availableL1Size = totalL1Size - biasL1Size;
+
+    uint64_t maxDepthA1 = availableL1Size / (2 * baseBlockASize);
+    uint64_t maxDepthB1 = availableL1Size / (2 * baseBlockBSize);
+    maxDepthA1 = ops::FloorAlign(maxDepthA1, 2UL);
+    maxDepthB1 = ops::FloorAlign(maxDepthB1, 2UL);
+    if (maxDepthA1 < 2) { maxDepthA1 = 2; }
+    if (maxDepthB1 < 2) { maxDepthB1 = 2; }
+
+    uint64_t stepM = MathUtil::CeilDivision(args_.mValue, tmpRunInfo.baseM);
+    stepM = std::min(stepM, maxDepthA1);
+    if (stepM < 1) { stepM = 1; }
+
+    uint64_t stepKa = maxDepthA1 / stepM;
+    stepKa = ops::FloorAlign(stepKa, 2UL);
+    if (stepKa < 2) { stepKa = 2; }
+
+    uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, tmpRunInfo.baseN);
+    uint64_t usedCoreNum = std::min(nCnt, compileInfo_.aicNum);
+    tmpRunInfo.usedCoreNum = usedCoreNum;
+
+    uint64_t singleCoreN = MathUtil::CeilDivision(args_.nValue, usedCoreNum);
+    singleCoreN = ops::CeilAlign(singleCoreN, BASIC_ALIGN_16);
+    singleCoreN = std::min(singleCoreN, args_.nValue);
+
+    uint64_t stepN = MathUtil::CeilDivision(singleCoreN, tmpRunInfo.baseN);
+    if (stepN > 1 && stepN % 2 != 0) {
+        stepN = stepN + 1;
+    }
+
+    uint64_t innerBlockN = stepN * tmpRunInfo.baseN;
+    uint64_t innerBlockNAlign = ops::CeilAlign(innerBlockN, C0_SIZE_FP16);
+    uint64_t bBlockSize = innerBlockNAlign * tmpRunInfo.baseK * bDtypeSize_;
+    uint64_t halfL1Size = availableL1Size / 2;
+
+    uint64_t maxStepKb = halfL1Size / bBlockSize;
+    maxStepKb = ops::FloorAlign(maxStepKb, 2UL);
+    if (maxStepKb < 2) { maxStepKb = 2; }
+
+    uint64_t stepKb = std::min(stepKa, maxStepKb);
+    if (stepKa % stepKb != 0 && stepKb % stepKa != 0) {
+        if (stepKa <= maxStepKb) {
+            stepKb = stepKa;
+        } else {
+            for (uint64_t divisor = 2; divisor <= maxStepKb && divisor <= stepKa; divisor += 2) {
+                if (stepKa % divisor == 0) {
+                    stepKb = divisor;
+                }
+            }
+            if (stepKb % stepKa != 0 && stepKa % stepKb != 0) {
+                stepKb = ops::FloorAlign(maxStepKb, 2UL);
+            }
+        }
+    }
+
+    uint64_t depthA1 = stepM * stepKa;
+    uint64_t depthB1 = stepN * stepKb; 
+
+    tmpRunInfo.stepM = stepM;
+    tmpRunInfo.stepN = stepN;
+    tmpRunInfo.stepKa = stepKa;
+    tmpRunInfo.stepKb = stepKb;
+    tmpRunInfo.depthA1 = depthA1;
+    tmpRunInfo.depthB1 = depthB1;
+
+    tmpRunInfo.singleCoreM = args_.mValue;
+    tmpRunInfo.singleCoreN = singleCoreN;
+    tmpRunInfo.singleCoreK = args_.kValue;
+
+    tmpRunInfo.iterateOrder = 0;
+    tmpRunInfo.dbL0c = 1;
+
+    uint64_t actualAL1Size = tmpRunInfo.baseM * tmpRunInfo.baseK * depthA1 * aDtypeSize_;
+    uint64_t actualBL1Size = innerBlockNAlign * tmpRunInfo.baseK * stepKb * bDtypeSize_;
+    uint64_t totalActualL1Size = actualAL1Size + actualBL1Size + biasL1Size;
+
+    OP_LOGI(args_.opName, "L1 check: AL1=%lu (baseM=%lu×baseK=%lu×depthA1=%lu×%lu) + "
+        "BL1=%lu (innerBlockNAlign=%lu×baseK=%lu×stepKb=%lu×%lu) + Bias=%lu = %lu, L1_total=%lu",
+        actualAL1Size, tmpRunInfo.baseM, tmpRunInfo.baseK, depthA1, aDtypeSize_,
+        actualBL1Size, innerBlockNAlign, tmpRunInfo.baseK, stepKb, bDtypeSize_,
+        biasL1Size, totalActualL1Size, totalL1Size);
+
+    if (totalActualL1Size > totalL1Size) {
+        OP_LOGI(args_.opName, "L1 size overflow, adjusting stepKa/stepKb");
+        
+        while (depthA1 > stepM && totalActualL1Size > totalL1Size) {
+            depthA1 -= stepM;
+            stepKa = depthA1 / stepM;
+            tmpRunInfo.stepKa = stepKa;
+            tmpRunInfo.depthA1 = depthA1;
+            
+            actualAL1Size = tmpRunInfo.baseM * tmpRunInfo.baseK * depthA1 * aDtypeSize_;
+            totalActualL1Size = actualAL1Size + actualBL1Size + biasL1Size;
+        }
+        
+        while (stepKb > 2 && totalActualL1Size > totalL1Size) {
+            stepKb -= 2;
+            depthB1 = stepN * stepKb;
+            tmpRunInfo.stepKb = stepKb;
+            tmpRunInfo.depthB1 = depthB1;
+            
+            actualBL1Size = innerBlockNAlign * tmpRunInfo.baseK * stepKb * bDtypeSize_;
+            totalActualL1Size = actualAL1Size + actualBL1Size + biasL1Size;
+        }
+
+        if (totalActualL1Size > totalL1Size) {
+            OP_LOGI(args_.opName, "L1 size still overflow after adjustment, skip template");
+            return false;
+        }
+    }
+
+    OP_LOGI(args_.opName, "AL1 Full Load Split K Tiling: M=%lu, N=%lu, K=%lu, "
+        "singleCoreM=%lu, singleCoreN=%lu, singleCoreK=%lu, "
+        "baseM=%lu, baseN=%lu, baseK=%lu, "
+        "stepM=%lu, stepN=%lu, stepKa=%lu, stepKb=%lu, "
+        "depthA1=%lu, depthB1=%lu, usedCoreNum=%lu",
+        args_.mValue, args_.nValue, args_.kValue,
+        tmpRunInfo.singleCoreM, tmpRunInfo.singleCoreN, tmpRunInfo.singleCoreK,
+        tmpRunInfo.baseM, tmpRunInfo.baseN, tmpRunInfo.baseK,
+        tmpRunInfo.stepM, tmpRunInfo.stepN, tmpRunInfo.stepKa, tmpRunInfo.stepKb,
+        tmpRunInfo.depthA1, tmpRunInfo.depthB1, tmpRunInfo.usedCoreNum);
+
+    if (!CheckSingleCoreSplitKAL1FullLoadTilingOk(tmpRunInfo)) {
+        OP_LOGI(args_.opName, "CheckSingleCoreSplitKAL1FullLoadTilingOk failed");
+        return false;
+    }
+
+    runInfo_ = tmpRunInfo;
+    runInfo_.needUpdate = true;
+    tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::AL1_FULL_LOAD;
+    tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_SPLIT_K;
+
+    return true;
+}
+
+bool MatmulV3BaseTiling::CheckSingleCoreSplitKAL1FullLoadTilingOk(const MatmulV3RunInfo &tmpRunInfo)
+{
+    if (tmpRunInfo.usedCoreNum < 1) {
+        OP_LOGI(args_.opName, "usedCoreNum is 0, invalid");
+        return false;
+    }
+
+    if (tmpRunInfo.singleCoreK < tmpRunInfo.baseK) {
+        OP_LOGI(args_.opName, "singleCoreK=%lu < baseK=%lu, invalid",
+                tmpRunInfo.singleCoreK, tmpRunInfo.baseK);
+        return false;
+    }
+
+    if (tmpRunInfo.singleCoreN < 1) {
+        OP_LOGI(args_.opName, "singleCoreN is 0, invalid");
+        return false;
+    }
+
+    if (tmpRunInfo.depthA1 < 1 || tmpRunInfo.depthB1 < 1) {
+        OP_LOGI(args_.opName, "depthA1=%lu or depthB1=%lu is invalid",
+                tmpRunInfo.depthA1, tmpRunInfo.depthB1);
+        return false;
+    }
+
+    OP_LOGI(args_.opName, "SingleCoreSplitKAL1FullLoad tiling check passed");
+    return true;
 }
 }
 }
