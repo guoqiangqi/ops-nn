@@ -66,7 +66,6 @@ TEST_F(l1_loss_grad_test, test_case_0)
     tilingDataFromBin->finalBigTileNum = 1;
     tilingDataFromBin->tailBlockNum = 0;
     tilingDataFromBin->scaleValue = 1.0f;
-    tilingDataFromBin->dtype = 0;
 
     auto l1LossGradKernel = l1_loss_grad;
 

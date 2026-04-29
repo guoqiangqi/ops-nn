@@ -20,17 +20,7 @@ extern "C" __global__ __aicore__ void l1_loss_grad(
     REGISTER_TILING_DEFAULT(L1LossGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(L1LossGradTilingData, tilingData, tiling);
 
-    if (tilingData.dtype == 0) { // float
-        MyL1LossGrad::KernelL1LossGrad<float> op;
-        op.Init(grads, predict, label, y, tilingData);
-        op.Process();
-    } else if (tilingData.dtype == 1) { // half
-        MyL1LossGrad::KernelL1LossGrad<half> op;
-        op.Init(grads, predict, label, y, tilingData);
-        op.Process();
-    } else { // bfloat16 或其它，默认走 bf16 路径
-        MyL1LossGrad::KernelL1LossGrad<bfloat16_t> op;
-        op.Init(grads, predict, label, y, tilingData);
-        op.Process();
-    }
+    MyL1LossGrad::KernelL1LossGrad<DTYPE_GRADS> op;
+    op.Init(grads, predict, label, y, tilingData);
+    op.Process();
 }

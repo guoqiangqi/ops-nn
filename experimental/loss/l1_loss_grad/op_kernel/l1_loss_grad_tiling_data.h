@@ -27,7 +27,6 @@ struct L1LossGradTilingData {
     uint64_t bigTailDataNum = 0;
     uint64_t tailBlockNum = 0;
     float scaleValue = 1.0f;
-    uint32_t dtype = 0;
 };
 
 #endif

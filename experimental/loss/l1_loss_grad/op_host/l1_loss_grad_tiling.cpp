@@ -92,19 +92,15 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(inputNum == 0, OP_LOGE(context, "inputNum is 0"), return ge::GRAPH_FAILED);
 
     auto inputDataType = context->GetInputDesc(1)->GetDataType();
-    uint32_t dtype = 0;
     uint64_t inputBytes = 0;
     uint32_t currentUbBlockNum = UB_BLOCK_NUM_FLOAT;
     if (inputDataType == ge::DT_FLOAT) {
-        dtype = 0;
         inputBytes = sizeof(float);
         currentUbBlockNum = UB_BLOCK_NUM_FLOAT;
     } else if (inputDataType == ge::DT_FLOAT16) {
-        dtype = 1;
         inputBytes = sizeof(uint16_t);
         currentUbBlockNum = UB_BLOCK_NUM_NARROW;
     } else if (inputDataType == ge::DT_BF16) {
-        dtype = 2;
         inputBytes = sizeof(uint16_t);
         currentUbBlockNum = UB_BLOCK_NUM_NARROW;
     } else {
@@ -186,7 +182,6 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
     tilingData->finalBigTileNum = finalBigTileNum;
     tilingData->tailBlockNum = tailBlockNum;
     tilingData->scaleValue = scaleValue;
-    tilingData->dtype = dtype;
 
     context->SetBlockDim(coreNum);
     uint64_t tilingKey = GET_TPL_TILING_KEY(0);
