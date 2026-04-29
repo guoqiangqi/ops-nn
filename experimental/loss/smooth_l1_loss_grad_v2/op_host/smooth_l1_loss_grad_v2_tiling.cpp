@@ -1,30 +1,28 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License")
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+
 #include <algorithm>
 #include <cctype>
 #include <string>
 #include "log/log.h"
 #include "util/math_util.h"
-#include "op_host/tiling_util.h"
+#include "tiling_base/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
-#include "op_host/tiling_templates_registry.h"
+#include "tiling_base/tiling_templates_registry.h"
 #include "../op_kernel/smooth_l1_loss_grad_v2_tiling_data.h"
 #include "../op_kernel/smooth_l1_loss_grad_v2_tiling_key.h"
-
 #include "util/platform_util.h"
-#include "register/op_impl_registry.h"
 
 namespace optiling {
-
 using namespace Ops::NN::OpTiling;
 
 #define UB_DATA_NUM_FLOAT 10U
@@ -43,7 +41,9 @@ static ge::graphStatus TilingParseForSmoothL1LossGradV2([[maybe_unused]] gert::T
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context, "platform info is nullptr"), return ge::GRAPH_FAILED);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     coreNum = ascendcPlatform.GetCoreNum();
     OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
@@ -55,7 +55,9 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     size_t usrSize = 0;
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context, "platform info is nullptr"), return ge::GRAPH_FAILED);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_IF(
@@ -109,34 +111,41 @@ static int GetReductionType(const std::string& reduction)
 }
 
 static ge::graphStatus GetShapeAttrsInfo(
-    gert::TilingContext* context, uint64_t ubSize, uint32_t blockSize, uint64_t& inputNum, uint64_t& inputBytes,
-    uint64_t& tileBlockNum, uint64_t& tileDataNum, uint64_t& inputLengthAlgin32)
+    gert::TilingContext* context, uint32_t blockSize, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes,
+    uint64_t& tileBlockNum,
+    uint64_t& tileDataNum, uint64_t& inputLengthAlgin32)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
     auto shapeInputPtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, shapeInputPtr);
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "input desc is nullptr"), return ge::GRAPH_FAILED);
 
-    inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    inputNum = shapeInputPtr->GetStorageShape().GetShapeSize();
     uint32_t typeLength = 0;
-    ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
+    ge::TypeUtils::GetDataTypeLength(inputDesc->GetDataType(), typeLength);
     uint64_t inputLength = inputNum * typeLength;
-    if (inputNum == 0)
+    if (inputNum == 0) {
+        OP_LOGE(context, "inputNum is 0");
         return ge::GRAPH_FAILED;
+    }
     inputBytes = inputLength / inputNum;
-    if (inputBytes == 0)
+    if (inputBytes == 0) {
+        OP_LOGE(context, "inputBytes is 0");
         return ge::GRAPH_FAILED;
-    if (blockSize == 0)
-        return ge::GRAPH_FAILED;
-
-    // 原始计算（保持不变）
-    uint64_t ubDataNumber =
-        (context->GetInputDesc(0)->GetDataType() == ge::DT_FLOAT) ? UB_DATA_NUM_FLOAT : UB_DATA_NUM_OTHER;
+    }
+    uint64_t ubDataNumber = (inputDesc->GetDataType() == ge::DT_FLOAT) ? UB_DATA_NUM_FLOAT : UB_DATA_NUM_OTHER;
     tileBlockNum = (ubSize / blockSize) / ubDataNumber / BUFFER_NUM;
-    if (tileBlockNum == 0)
+    if (tileBlockNum == 0) {
+        OP_LOGE(context, "tileBlockNum is 0");
         return ge::GRAPH_FAILED;
+    }
     tileDataNum = (tileBlockNum * blockSize) / inputBytes;
-    if (tileDataNum == 0)
+    if (tileDataNum == 0) {
+        OP_LOGE(context, "tileDataNum is 0");
         return ge::GRAPH_FAILED;
+    }
 
     // 限制不超过基于 UB 容量的最大安全值
     uint64_t queueBytesPerElem = BUFFER_NUM * (inputBytes * 4);
@@ -149,19 +158,31 @@ static ge::graphStatus GetShapeAttrsInfo(
         tileDataNum = maxSafeElem;
     }
 
-    if (tileDataNum == 0)
-        tileDataNum = 1;
-
     inputLengthAlgin32 = (((inputLength + blockSize - 1) / blockSize) * blockSize);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus CalculateCoreBlockNums(
-    uint64_t inputLengthAlgin32, int64_t coreNum, uint32_t blockSize, uint64_t tileBlockNum, uint64_t inputBytes,
-    uint64_t tileDataNum, uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum,
-    uint64_t& bigTailDataNum, uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
+    gert::TilingContext* context, uint32_t blockSize, uint64_t inputLengthAlgin32, int64_t coreNum,
+    uint64_t tileBlockNum, uint64_t inputBytes,
+    uint64_t tileDataNum,
+    uint64_t& smallCoreDataNum, uint64_t& bigCoreDataNum, uint64_t& smallTailDataNum, uint64_t& bigTailDataNum,
+    uint64_t& finalSmallTileNum, uint64_t& finalBigTileNum, uint64_t& tailBlockNum)
 {
-    if (blockSize == 0 || coreNum == 0 || tileBlockNum == 0 || inputBytes == 0) {
+    if (blockSize == 0) {
+        OP_LOGE(context, "blockSize is 0");
+        return ge::GRAPH_FAILED;
+    }
+    if (coreNum == 0) {
+        OP_LOGE(context, "coreNum is 0");
+        return ge::GRAPH_FAILED;
+    }
+    if (tileBlockNum == 0) {
+        OP_LOGE(context, "tileBlockNum is 0 in CalculateCoreBlockNums");
+        return ge::GRAPH_FAILED;
+    }
+    if (inputBytes == 0) {
+        OP_LOGE(context, "inputBytes is 0 in CalculateCoreBlockNums");
         return ge::GRAPH_FAILED;
     }
     uint64_t everyCoreInputBlockNum = inputLengthAlgin32 / blockSize / coreNum;
@@ -184,10 +205,12 @@ static ge::graphStatus CalculateCoreBlockNums(
 
 static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
+    uint32_t blockSize = Ops::Base::GetUbBlockSize(context);
+    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
     SmoothL1LossGradV2TilingData* tiling = context->GetTilingData<SmoothL1LossGradV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(SmoothL1LossGradV2TilingData), 0, sizeof(SmoothL1LossGradV2TilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(SmoothL1LossGradV2TilingData), 0, sizeof(SmoothL1LossGradV2TilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     uint64_t ubSize;
@@ -195,36 +218,28 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
     ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
-    uint32_t blocksize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF(blocksize == 0, OP_LOGE(context, "blocksize is 0"), return ge::GRAPH_FAILED);
-
     uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin32;
-    ret = GetShapeAttrsInfo(
-        context, ubSize, blocksize, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin32);
+    ret = GetShapeAttrsInfo(context, blockSize, ubSize, inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin32);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     const std::string reductionStr = GetReductionAttr(context);
     int reductionType = GetReductionType(reductionStr);
-    OP_CHECK_IF(
-        reductionType < 0, OP_LOGE(context, "Invalid reduction: %s", reductionStr.c_str()), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(reductionType < 0, OP_LOGE(context, "Invalid reduction: %s", reductionStr.c_str()), return ge::GRAPH_FAILED);
     float sigma = GetSigmaAttr(context);
-
     if (tileDataNum >= inputNum) {
         coreNum = 1;
     } else {
-        uint64_t maxCoreByBlocks = 0;
-        if (blocksize != 0) {
-            maxCoreByBlocks = inputLengthAlgin32 / blocksize;
-        }
-        coreNum = (static_cast<uint64_t>(coreNum) < maxCoreByBlocks) ? coreNum : maxCoreByBlocks;
+        coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin32 / blockSize) ? coreNum : inputLengthAlgin32 / blockSize;
     }
-    uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum,
-        tailBlockNum;
-    ret = CalculateCoreBlockNums(
-        inputLengthAlgin32, coreNum, blocksize, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
+    uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum;
+    ret = CalculateCoreBlockNums(context, blockSize, inputLengthAlgin32, coreNum, tileBlockNum, inputBytes, tileDataNum, smallCoreDataNum, bigCoreDataNum,
         smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum, tailBlockNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateCoreBlockNums error"), return ge::GRAPH_FAILED);
-    uint64_t doutDataNum = context->GetInputShape(2)->GetStorageShape().GetShapeSize();
+
+    auto doutShape = context->GetInputShape(2);
+    OP_CHECK_IF(doutShape == nullptr, OP_LOGE(context, "dout shape is nullptr"), return ge::GRAPH_FAILED);
+    uint64_t doutDataNum = doutShape->GetStorageShape().GetShapeSize();
+
     tiling->smallCoreDataNum = smallCoreDataNum;
     tiling->bigCoreDataNum = bigCoreDataNum;
     tiling->tileDataNum = tileDataNum;
@@ -237,7 +252,8 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
     tiling->doutDataNum = doutDataNum;
     tiling->sigma = sigma;
     tiling->reduction = reductionType;
-
+    
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
     uint64_t tilingKey = GET_TPL_TILING_KEY(0);
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(coreNum);

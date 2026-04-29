@@ -1,12 +1,13 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License")
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 
 #ifndef SMOOTH_L1_LOSS_GRAD_V2_H
 #define SMOOTH_L1_LOSS_GRAD_V2_H
@@ -23,7 +24,6 @@ using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 
 template <typename T>
-constexpr bool kIsBFloat16 = std::is_same_v<T, bfloat16_t>;
 
 template <typename TYPE_PREDICT, typename TYPE_LABEL, typename TYPE_DOUT, typename TYPE_GRAD>
 class KernelSmoothL1LossGradV2 {
@@ -31,13 +31,13 @@ public:
     __aicore__ inline KernelSmoothL1LossGradV2()
     {}
 
-    __aicore__ inline void Init(GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient,
-        SmoothL1LossGradV2TilingData* tilingData)
+    __aicore__ inline void Init(
+        GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient, SmoothL1LossGradV2TilingData* tilingData)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
-        uint64_t blockIdx = GetBlockIdx();
-        uint64_t globalBufferIndex = tilingData->bigCoreDataNum * blockIdx;
+        uint64_t coreId = GetBlockIdx();
+        uint64_t globalBufferIndex = tilingData->bigCoreDataNum * coreId;
         constexpr uint64_t kAlignBytes = 32;
         const uint64_t alignPredict = kAlignBytes / sizeof(TYPE_PREDICT);
         const uint64_t alignLabel = kAlignBytes / sizeof(TYPE_LABEL);
@@ -78,12 +78,11 @@ public:
         this->totalDataNum = tilingData->totalDataNum;
         this->doutDataNum = tilingData->doutDataNum;
 
-        if (blockIdx < tilingData->tailBlockNum) {
+        if (coreId < tilingData->tailBlockNum) {
             this->coreDataNum = tilingData->bigCoreDataNum;
         } else {
             this->coreDataNum = tilingData->smallCoreDataNum;
-            globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
-                (blockIdx - tilingData->tailBlockNum);
+            globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (coreId - tilingData->tailBlockNum);
         }
 
         if (this->alignedTileDataNum == 0) {
@@ -145,8 +144,6 @@ private:
     template <typename T>
     __aicore__ inline void CopyGmToLocalAligned(LocalTensor<T> dst, GlobalTensor<T> src, uint64_t count)
     {
-        if (count == 0)
-            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
@@ -162,8 +159,6 @@ private:
     template <typename T>
     __aicore__ inline void CopyLocalToGmAligned(GlobalTensor<T> dst, LocalTensor<T> src, uint64_t count)
     {
-        if (count == 0)
-            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
@@ -180,8 +175,6 @@ private:
     template <typename T>
     __aicore__ inline void CopyLocalToLocalAligned(LocalTensor<T> dst, LocalTensor<T> src, uint64_t count)
     {
-        if (count == 0)
-            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
@@ -241,12 +234,11 @@ private:
         LocalTensor<float> negOnes = tmpNegOnes.Get<float>();
         uint64_t alignedNum = this->alignedTileDataNum;
         uint64_t processNum = this->processDataNum;
-        // 清零缓冲区，确保填充部分为 0，消除未定义行为
+
         Duplicate(diff, 0.0f, alignedNum);
         Duplicate(absDiff, 0.0f, alignedNum);
         Duplicate(temp, 0.0f, alignedNum);
 
-        // 类型转换（仅前 processDataNum 个有效元素）
         if constexpr (std::is_same_v<TYPE_PREDICT, float>) {
             CopyLocalToLocalAligned(diff, predictLocal, processNum);
         } else {
@@ -295,7 +287,7 @@ private:
         }
         if constexpr (std::is_same_v<TYPE_GRAD, float>) {
             CopyLocalToLocalAligned(gradLocal, smooth1, processNum);
-        } else if constexpr (kIsBFloat16<TYPE_GRAD>) {
+        } else if constexpr (std::is_same_v<TYPE_GRAD, bfloat16_t>) {
             Cast(gradLocal, smooth1, RoundMode::CAST_RINT, processNum);
         } else {
             Cast(gradLocal, smooth1, RoundMode::CAST_NONE, processNum);
@@ -334,7 +326,7 @@ private:
     uint64_t processDataNum = 0;
     uint64_t totalDataNum = 0;
     uint64_t doutDataNum = 0;
-    float sigma = 0.0f;
+    float sigma = 1.0f;
     int reduction = 0;
     uint64_t alignUnit = 0;
 };

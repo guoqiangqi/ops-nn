@@ -8,10 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file smooth_l1_loss_grad_v2_tiling_key.h
- * \brief smooth l1 loss grad v2 tiling key declare
- */
 
 #ifndef SMOOTH_L1_LOSS_GRAD_V2_TILING_KEY_H_
 #define SMOOTH_L1_LOSS_GRAD_V2_TILING_KEY_H_
@@ -23,11 +19,16 @@
 
 ASCENDC_TPL_ARGS_DECL(
     SmoothL1LossGradV2,
-    ASCENDC_TPL_UINT_DECL(
-        schMode, 1, ASCENDC_TPL_UI_LIST, SMOOTHL1LOSSGRADV2_TPL_SCH_MODE_0, SMOOTHL1LOSSGRADV2_TPL_SCH_MODE_1));
+    ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST,
+                          SMOOTHL1LOSSGRADV2_TPL_SCH_MODE_0,
+                          SMOOTHL1LOSSGRADV2_TPL_SCH_MODE_1));
 
 ASCENDC_TPL_SEL(
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(
-        schMode, ASCENDC_TPL_UI_LIST, SMOOTHL1LOSSGRADV2_TPL_SCH_MODE_0, SMOOTHL1LOSSGRADV2_TPL_SCH_MODE_1)), );
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
+                             SMOOTHL1LOSSGRADV2_TPL_SCH_MODE_0,
+                             SMOOTHL1LOSSGRADV2_TPL_SCH_MODE_1)
+    ),
+);
 
 #endif
