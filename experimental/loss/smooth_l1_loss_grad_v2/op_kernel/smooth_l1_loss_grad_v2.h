@@ -1,7 +1,13 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * ...
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 
 #ifndef SMOOTH_L1_LOSS_GRAD_V2_H
 #define SMOOTH_L1_LOSS_GRAD_V2_H
@@ -17,9 +23,6 @@ namespace MySmoothL1LossGradV2 {
 using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 
-template <typename T>
-constexpr bool kIsBFloat16 = std::is_same_v<T, bfloat16_t>;
-
 template <typename TYPE_PREDICT, typename TYPE_LABEL, typename TYPE_DOUT, typename TYPE_GRAD>
 class KernelSmoothL1LossGradV2 {
 public:
@@ -27,15 +30,12 @@ public:
     {}
 
     __aicore__ inline void Init(
-        GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient, uint64_t smallCoreDataNum,
-        uint64_t bigCoreDataNum, uint64_t finalBigTileNum, uint64_t finalSmallTileNum, uint64_t tileDataNum,
-        uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, uint64_t totalDataNum,
-        uint64_t doutDataNum, float sigma, int reduction)
+        GM_ADDR predict, GM_ADDR label, GM_ADDR dout, GM_ADDR gradient, SmoothL1LossGradV2TilingData* tilingData)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
 
-        uint64_t coreId = GetBlockIdx();
-        uint64_t globalBufferIndex = bigCoreDataNum * coreId;
+        uint64_t blockIdx = GetBlockIdx();
+        uint64_t globalBufferIndex = tilingData->bigCoreDataNum * blockIdx;
         constexpr uint64_t kAlignBytes = 32;
         const uint64_t alignPredict = kAlignBytes / sizeof(TYPE_PREDICT);
         const uint64_t alignLabel = kAlignBytes / sizeof(TYPE_LABEL);
@@ -59,7 +59,7 @@ public:
         if (maxTileDataNum == 0) {
             maxTileDataNum = 1;
         }
-        this->tileDataNum = tileDataNum;
+        this->tileDataNum = tilingData->tileDataNum;
         if (this->tileDataNum == 0 || this->tileDataNum > maxTileDataNum) {
             this->tileDataNum = maxTileDataNum;
         }
@@ -71,16 +71,16 @@ public:
             this->alignedTileDataNum = ALIGN_ELEM;
         }
 
-        this->sigma = sigma;
-        this->reduction = reduction;
-        this->totalDataNum = totalDataNum;
-        this->doutDataNum = doutDataNum;
+        this->sigma = tilingData->sigma;
+        this->reduction = tilingData->reduction;
+        this->totalDataNum = tilingData->totalDataNum;
+        this->doutDataNum = tilingData->doutDataNum;
 
-        if (coreId < tailBlockNum) {
-            this->coreDataNum = bigCoreDataNum;
+        if (blockIdx < tilingData->tailBlockNum) {
+            this->coreDataNum = tilingData->bigCoreDataNum;
         } else {
-            this->coreDataNum = smallCoreDataNum;
-            globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
+            this->coreDataNum = tilingData->smallCoreDataNum;
+            globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (blockIdx - tilingData->tailBlockNum);
         }
 
         if (this->alignedTileDataNum == 0) {
@@ -93,7 +93,8 @@ public:
 
         predictGm.SetGlobalBuffer((__gm__ TYPE_PREDICT*)predict + globalBufferIndex, this->coreDataNum);
         labelGm.SetGlobalBuffer((__gm__ TYPE_LABEL*)label + globalBufferIndex, this->coreDataNum);
-        if (doutDataNum == 1) {
+
+        if (tilingData->doutDataNum == 1) {
             doutGm.SetGlobalBuffer((__gm__ TYPE_DOUT*)dout, 1);
         } else {
             doutGm.SetGlobalBuffer((__gm__ TYPE_DOUT*)dout + globalBufferIndex, this->coreDataNum);
@@ -142,8 +143,6 @@ private:
     template <typename T>
     __aicore__ inline void CopyGmToLocalAligned(LocalTensor<T> dst, GlobalTensor<T> src, uint64_t count)
     {
-        if (count == 0)
-            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
@@ -159,8 +158,6 @@ private:
     template <typename T>
     __aicore__ inline void CopyLocalToGmAligned(GlobalTensor<T> dst, LocalTensor<T> src, uint64_t count)
     {
-        if (count == 0)
-            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
@@ -177,8 +174,6 @@ private:
     template <typename T>
     __aicore__ inline void CopyLocalToLocalAligned(LocalTensor<T> dst, LocalTensor<T> src, uint64_t count)
     {
-        if (count == 0)
-            return;
         uint64_t alignedDown = (this->alignUnit == 0) ? count : (count / this->alignUnit) * this->alignUnit;
         if (alignedDown > 0) {
             DataCopy(dst, src, alignedDown);
@@ -238,7 +233,7 @@ private:
         LocalTensor<float> negOnes = tmpNegOnes.Get<float>();
         uint64_t alignedNum = this->alignedTileDataNum;
         uint64_t processNum = this->processDataNum;
-        // 清零缓冲区，确保填充部分为 0，消除未定义行为
+
         Duplicate(diff, 0.0f, alignedNum);
         Duplicate(absDiff, 0.0f, alignedNum);
         Duplicate(temp, 0.0f, alignedNum);
@@ -266,6 +261,7 @@ private:
         Muls(temp, diff, invSigma, processNum);
         Compares(mask, absDiff, sigmaVal, CMPMODE::LT, alignedNum);
         Select(smooth1, mask, temp, smooth1, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum);
+
         if (this->doutDataNum == 1) {
             float doutScalar;
             if constexpr (std::is_same_v<TYPE_DOUT, float>) {
@@ -292,7 +288,7 @@ private:
         }
         if constexpr (std::is_same_v<TYPE_GRAD, float>) {
             CopyLocalToLocalAligned(gradLocal, smooth1, processNum);
-        } else if constexpr (kIsBFloat16<TYPE_GRAD>) {
+        } else if constexpr (std::is_same_v<TYPE_GRAD, bfloat16_t>) {
             Cast(gradLocal, smooth1, RoundMode::CAST_RINT, processNum);
         } else {
             Cast(gradLocal, smooth1, RoundMode::CAST_NONE, processNum);
@@ -323,17 +319,17 @@ private:
     GlobalTensor<TYPE_DOUT> doutGm;
     GlobalTensor<TYPE_GRAD> gradientGm;
 
-    uint64_t coreDataNum;
-    uint64_t tileNum;
-    uint64_t tileDataNum;        // 原始传入的 tile 大小（可能未对齐）
-    uint64_t alignedTileDataNum; // 对齐后的 tile 大小（256字节对齐）
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
-    uint64_t totalDataNum;
-    uint64_t doutDataNum;
-    float sigma;
-    int reduction;
-    uint64_t alignUnit;
+    uint64_t coreDataNum = 0;
+    uint64_t tileNum = 0;
+    uint64_t tileDataNum = 0;        // 原始传入的 tile 大小（可能未对齐）
+    uint64_t alignedTileDataNum = 0; // 对齐后的 tile 大小（256字节对齐）
+    uint64_t tailDataNum = 0;
+    uint64_t processDataNum = 0;
+    uint64_t totalDataNum = 0;
+    uint64_t doutDataNum = 0;
+    float sigma = 1.0f;
+    int reduction = 0;
+    uint64_t alignUnit = 0;
 };
 
 } // namespace MySmoothL1LossGradV2

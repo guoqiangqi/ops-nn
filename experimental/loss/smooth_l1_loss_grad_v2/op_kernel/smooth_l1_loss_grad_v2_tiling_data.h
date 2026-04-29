@@ -1,8 +1,14 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * ...
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+ 
 #ifndef SMOOTH_L1_LOSS_GRAD_V2_TILING_DATA_H_
 #define SMOOTH_L1_LOSS_GRAD_V2_TILING_DATA_H_
 
@@ -21,7 +27,6 @@ struct SmoothL1LossGradV2TilingData {
     uint64_t doutDataNum;           // dout 元素个数（1 表示标量）
     float sigma;                    // 平滑系数
     int reduction;                  // 归约模式（0:none, 1:mean, 2:sum）
-    uint64_t bufferNum;
 };
 
 #endif
