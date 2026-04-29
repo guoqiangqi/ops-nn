@@ -218,6 +218,30 @@ static bool IsTarget(const GNode& n)
     return true;
 }
 
+static bool ExtractPackGatherShapeChain(
+    const GNode& reshapeNode, GNodePtr& packNode, GNodePtr& gatherNode, GNodePtr& shapeNode)
+{
+    packNode = In(reshapeNode, 1);
+    if (!packNode) {
+        OP_LOGW(kFusedOpType, "Failed to get pack node");
+        return false;
+    }
+
+    gatherNode = In(*packNode, 0);
+    if (!gatherNode) {
+        OP_LOGW(kFusedOpType, "Failed to get gather node");
+        return false;
+    }
+
+    shapeNode = In(*gatherNode, 0);
+    if (!shapeNode) {
+        OP_LOGW(kFusedOpType, "Failed to get shape node");
+        return false;
+    }
+
+    return true;
+}
+
 static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& reshapeNode)
 {
     if (!reshapeNode) {
@@ -234,21 +258,9 @@ static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& re
     }
 
     OP_LOGD(kFusedOpType, "Removing Pack-Gather-Shape chain for dynamic reshape");
-    auto packNode = In(*reshapeNode, 1);
-    if (!packNode) {
-        OP_LOGW(kFusedOpType, "Failed to get pack node");
-        return false;
-    }
 
-    auto gatherNode = In(*packNode, 0);
-    if (!gatherNode) {
-        OP_LOGW(kFusedOpType, "Failed to get gather node");
-        return false;
-    }
-
-    auto shapeNode = In(*gatherNode, 0);
-    if (!shapeNode) {
-        OP_LOGW(kFusedOpType, "Failed to get shape node");
+    GNodePtr packNode, gatherNode, shapeNode;
+    if (!ExtractPackGatherShapeChain(*reshapeNode, packNode, gatherNode, shapeNode)) {
         return false;
     }
 
@@ -342,16 +354,75 @@ static bool RemoveNodeAndRelink(
     return true;
 }
 
+static bool FlipTransposeX2Attr(GNode& n)
+{
+    bool transposeX2 = false;
+    if (n.GetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
+        transposeX2 = false;
+    }
+    transposeX2 = !transposeX2;
+    if (n.SetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to set transpose_x2 attribute");
+        return false;
+    }
+    OP_LOGD(kFusedOpType, "Successfully set transpose_x2 to %d", transposeX2);
+    return true;
+}
+
+static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Graph& orig)
+{
+    auto x2Trans = In(n, kX2);
+    if (!x2Trans) {
+        OP_LOGW(kFusedOpType, "Failed to get x2 transpose node");
+        return FAILED;
+    }
+
+    auto x2ScaleNode = In(n, kX2Scale);
+    AscendString x2ScaleType;
+    bool hasX2ScaleTranspose =
+        x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && IsTrans(x2ScaleType);
+    bool hasX2ScaleReshape =
+        x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && x2ScaleType == "Reshape";
+
+    OP_LOGD(kFusedOpType, "hasX2ScaleTranspose: %d, hasX2ScaleReshape: %d", hasX2ScaleTranspose, hasX2ScaleReshape);
+
+    if (!RemoveNodeAndRelink(graph, x2Trans, n, kX2)) {
+        OP_LOGW(kFusedOpType, "Failed to remove x2 transpose node and relink");
+        return FAILED;
+    }
+    OP_LOGD(kFusedOpType, "Successfully removed x2 transpose node");
+
+    if (hasX2ScaleTranspose || hasX2ScaleReshape) {
+        if (!x2ScaleNode) {
+            OP_LOGW(kFusedOpType, "x2ScaleNode is null but hasX2ScaleTranspose or hasX2ScaleReshape is true");
+            return FAILED;
+        }
+        if (!RemoveNodeAndRelink(graph, x2ScaleNode, n, kX2Scale)) {
+            OP_LOGW(kFusedOpType, "Failed to remove x2_scale node and relink");
+            return FAILED;
+        }
+        OP_LOGD(kFusedOpType, "Successfully removed x2_scale transpose/reshape node");
+    }
+
+    if (!FlipTransposeX2Attr(n)) {
+        return FAILED;
+    }
+
+    return SUCCESS;
+}
+
 Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&)
 {
     OP_LOGD(kFusedOpType, "Enter QuantBatchMatmulV4TransposeFusionPass");
     Graph orig = *graph;
+
     std::vector<GNode> tg;
     for (auto& n : graph->GetDirectNode()) {
         if (IsTarget(n)) {
             tg.emplace_back(n);
         }
     }
+
     if (tg.empty()) {
         OP_LOGD(kFusedOpType, "No matched QuantBatchMatmulV4 node found, exit fusion pass");
         return SUCCESS;
@@ -360,59 +431,15 @@ Status QuantBatchMatmulV4TransposeFusionPass::Run(GraphPtr& graph, CustomPassCon
     OP_LOGD(kFusedOpType, "Found %zu QuantBatchMatmulV4 nodes to fuse", tg.size());
     for (auto& n : tg) {
         OP_LOGD(kFusedOpType, "Processing QuantBatchMatmulV4 node");
-        auto x2Trans = In(n, kX2);
-        if (!x2Trans) {
-            OP_LOGW(kFusedOpType, "Failed to get x2 transpose node");
+        auto status = ProcessSingleNodeFusion(graph, n, orig);
+        if (status != SUCCESS) {
             *graph = orig;
-            return FAILED;
+            return status;
         }
-        auto x2ScaleNode = In(n, kX2Scale);
-
-        AscendString x2ScaleType;
-        bool hasX2ScaleTranspose =
-            x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && IsTrans(x2ScaleType);
-        bool hasX2ScaleReshape =
-            x2ScaleNode && x2ScaleNode->GetType(x2ScaleType) == GRAPH_SUCCESS && x2ScaleType == "Reshape";
-
-        OP_LOGD(kFusedOpType, "hasX2ScaleTranspose: %d, hasX2ScaleReshape: %d", hasX2ScaleTranspose, hasX2ScaleReshape);
-
-        if (!RemoveNodeAndRelink(graph, x2Trans, n, kX2)) {
-            OP_LOGW(kFusedOpType, "Failed to remove x2 transpose node and relink");
-            *graph = orig;
-            return FAILED;
-        }
-        OP_LOGD(kFusedOpType, "Successfully removed x2 transpose node");
-
-        if (hasX2ScaleTranspose || hasX2ScaleReshape) {
-            if (!x2ScaleNode) {
-                OP_LOGW(kFusedOpType, "x2ScaleNode is null but hasX2ScaleTranspose or hasX2ScaleReshape is true");
-                *graph = orig;
-                return FAILED;
-            }
-            if (!RemoveNodeAndRelink(graph, x2ScaleNode, n, kX2Scale)) {
-                OP_LOGW(kFusedOpType, "Failed to remove x2_scale node and relink");
-                *graph = orig;
-                return FAILED;
-            }
-            OP_LOGD(kFusedOpType, "Successfully removed x2_scale transpose/reshape node");
-        }
-
-        bool transposeX2 = false;
-        if (n.GetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
-            transposeX2 = false;
-        }
-        transposeX2 = !transposeX2;
-        if (n.SetAttr("transpose_x2", transposeX2) != GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to set transpose_x2 attribute");
-            *graph = orig;
-            return FAILED;
-        }
-        OP_LOGD(kFusedOpType, "Successfully set transpose_x2 to %d", transposeX2);
     }
+
     OP_LOGD(kFusedOpType, "QuantBatchMatmulV4TransposeFusionPass completed successfully");
     return SUCCESS;
 }
-
-// REG_FUSION_PASS(QuantBatchMatmulV4TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops
