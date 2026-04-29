@@ -309,6 +309,11 @@ const void* AdaptiveSlidingWindowTiling::GetTilingData() const
 
 void AdaptiveSlidingWindowTiling::SetBf16Compat()
 {
+    bool isFp8Pair = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                      inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
+                     (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN ||
+                      inputParams_.bDtype == ge::DT_FLOAT8_E5M2);
+    bool isHif8Pair = inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.bDtype == ge::DT_HIFLOAT8;
     bool isMix = (inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64 &&
                   inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0) &&
                  inputParams_.isPerChannel;
@@ -316,7 +321,11 @@ void AdaptiveSlidingWindowTiling::SetBf16Compat()
                      inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0) &&
                     inputParams_.isPerTensor && inputParams_.aDtype == ge::DT_INT8 && inputParams_.hasBias &&
                     (inputParams_.biasDtype == ge::DT_FLOAT || inputParams_.biasDtype == ge::DT_BF16);
-    isBf16Mix_ = (isMix || isCompat) && (inputParams_.cDtype != ge::DT_INT32);
+    bool isFp8Hif8BiasEpilogue = (isFp8Pair || isHif8Pair) && inputParams_.hasBias &&
+                                 inputParams_.biasDtype == ge::DT_FLOAT &&
+                                 inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                 (inputParams_.isPerTensor || inputParams_.isDoubleScale);
+    isBf16Mix_ = (isMix || isCompat || isFp8Hif8BiasEpilogue) && (inputParams_.cDtype != ge::DT_INT32);
 }
 
 bool AdaptiveSlidingWindowTiling::IsMxKOdd() const

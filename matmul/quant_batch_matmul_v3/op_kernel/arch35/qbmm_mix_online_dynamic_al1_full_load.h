@@ -64,9 +64,15 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
     this->tilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
 
     this->biasDtype_ = this->tilingData_->params.biasDtype;
+    constexpr bool isFp8Input = (IsSameType<aType, fp8_e4m3fn_t>::value ||
+                                 IsSameType<aType, fp8_e5m2_t>::value) &&
+                                (IsSameType<bType, fp8_e4m3fn_t>::value ||
+                                 IsSameType<bType, fp8_e5m2_t>::value);
+    constexpr bool isHif8Input = IsSameType<aType, hifloat8_t>::value && IsSameType<bType, hifloat8_t>::value;
     this->isBiasEpilogue_ =
-        IsSameType<aType, int8_t>::value &&
-        (this->biasDtype_ == DT_BF16 || this->biasDtype_ == DT_FLOAT16 || this->biasDtype_ == DT_FLOAT);
+        (IsSameType<aType, int8_t>::value &&
+         (this->biasDtype_ == DT_BF16 || this->biasDtype_ == DT_FLOAT16 || this->biasDtype_ == DT_FLOAT)) ||
+        ((isFp8Input || isHif8Input) && this->biasDtype_ == DT_FLOAT);
     this->UpdateGlobalAddr(aGM, bGM, scale, bias, ptScale, cGM, workSpace);
 }
 
@@ -209,4 +215,3 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
 }
 
 }  // namespace QuantBatchMatmulV3
-
