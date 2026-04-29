@@ -298,7 +298,10 @@ public:
     __aicore__ inline void CopyInC1(
         const AscendC::GlobalTensor<Bias_T> &biasGlobal, const AscendC::LocalTensor<Bias_T> &cl1Local, uint64_t curNL1)
     {
-        AscendC::DataCopyPadParams padParams;
+        // 32B对齐并补零，rightPadding是补零的元素个数
+        uint8_t rightPadding = static_cast<uint8_t>(
+            Cmct::Gemm::CeilAlign(curNL1 * sizeof(Bias_T), ONE_BLK_SIZE) / sizeof(Bias_T) - curNL1);
+        AscendC::DataCopyPadParams padParams(1, 0, rightPadding, 0);
         // 单位为Byte
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(curNL1 * sizeof(Bias_T)), 0, 0};
         AscendC::DataCopyPad(cl1Local, biasGlobal, biasParam, padParams);
