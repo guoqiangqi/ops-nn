@@ -14,10 +14,6 @@
 #include <vector>
 #include <array>
 #include <fstream>
-#include <map>
-#include <sstream>
-#include <limits.h>
-#include <unistd.h>
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_matmul_v4.h"
@@ -120,7 +116,7 @@ struct QuantBatchMatmulV4CsvRow {
 static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
 {
     vector<QuantBatchMatmulV4CsvRow> rows;
-    string rootPath(GetExeDirPath() + "../../../../");
+    string rootPath(ut_str::GetExeDirPath() + "../../../../");
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {

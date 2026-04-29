@@ -224,13 +224,6 @@ static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::strin
         return params;
     }
 
-    map<string, ge::DataType> dtypeMap = {{"FLOAT16", ge::DT_FLOAT16}, {"FLOAT", ge::DT_FLOAT},
-                                          {"BF16", ge::DT_BF16},       {"INT8", ge::DT_INT8},
-                                          {"INT4", ge::DT_INT4},       {"UINT64", ge::DT_UINT64},
-                                          {"INT32", ge::DT_INT32},     {"INT64", ge::DT_INT64}, {"FLOAT8-E8M0", ge::DT_FLOAT8_E8M0},
-                                          {"HIFLOAT8", ge::DT_HIFLOAT8},{"FLOAT8-E5M2", ge::DT_FLOAT8_E5M2},
-                                          {"FLOAT8-E4M3", ge::DT_FLOAT8_E4M3FN}, {"FLOAT4-E2M1", ge::DT_FLOAT4_E2M1}};
-
     std::string line;
     while (std::getline(csvData, line)) {
         std::vector<std::string> testParam;
@@ -273,12 +266,12 @@ static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::strin
         param.transA = stol(testParam[idx++]);
         param.transB = stol(testParam[idx++]);
         param.quantMode = stol(testParam[idx++]);
-        param.x1Dtype = dtypeMap[testParam[idx++]];
-        param.x2Dtype = dtypeMap[testParam[idx++]];
-        param.scaleDtype = dtypeMap[testParam[idx++]];
-        param.perTokenScaleDtype = dtypeMap[testParam[idx++]];
-        param.biasDtype = dtypeMap[testParam[idx++]];
-        param.yDtype = dtypeMap[testParam[idx++]];
+        param.x1Dtype = ParseDtype(testParam[idx++]);
+        param.x2Dtype = ParseDtype(testParam[idx++]);
+        param.scaleDtype = ParseDtype(testParam[idx++]);
+        param.perTokenScaleDtype = ParseDtype(testParam[idx++]);
+        param.biasDtype = ParseDtype(testParam[idx++]);
+        param.yDtype = ParseDtype(testParam[idx++]);
         param.fmapNz = testParam[idx++] == "NZ";
         param.weightNz = testParam[idx++] == "NZ";
         param.result = (strcasecmp(testParam[idx++].c_str(), "true") == 0);

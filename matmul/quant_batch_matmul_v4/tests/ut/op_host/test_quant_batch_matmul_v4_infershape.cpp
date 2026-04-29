@@ -12,7 +12,6 @@
 
 #include <fstream>
 #include <iostream>
-#include <map>
 #include <vector>
 
 #include "ut_op_common.h"
@@ -56,40 +55,6 @@ struct Param {
     std::vector<int64_t> expectRangeMin;
     std::vector<int64_t> expectRangeMax;
 };
-
-
-
-static ge::DataType ParseDataType(const std::string &dtypeStr)
-{
-    static const std::map<std::string, ge::DataType> dtypeMap = {
-        {"DT_FLOAT", ge::DT_FLOAT},
-        {"DT_FLOAT16", ge::DT_FLOAT16},
-        {"DT_BF16", ge::DT_BF16},
-        {"DT_INT8", ge::DT_INT8},
-        {"DT_FLOAT8_E4M3FN", ge::DT_FLOAT8_E4M3FN},
-        {"DT_FLOAT4_E2M1", ge::DT_FLOAT4_E2M1}
-    };
-    auto it = dtypeMap.find(Trim(dtypeStr));
-    if (it != dtypeMap.end()) {
-        return it->second;
-    }
-    return ge::DT_FLOAT16;
-}
-
-static ge::graphStatus ParseGraphStatus(const std::string &statusStr)
-{
-    return Trim(statusStr) == "GRAPH_SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
-}
-
-
-static gert::Shape ToShape(const std::vector<int64_t> &dims)
-{
-    gert::Shape shape;
-    for (auto dim : dims) {
-        shape.AppendDim(dim);
-    }
-    return shape;
-}
 
 static std::vector<Param> GetParams()
 {
@@ -136,9 +101,9 @@ static std::vector<Param> GetParams()
         param.in5Null = ParseBool(cols[12]);
         param.transposeX1 = ParseBool(cols[13]);
         param.transposeX2 = ParseBool(cols[14]);
-        param.x1Dtype = ParseDataType(cols[15]);
-        param.x2Dtype = ParseDataType(cols[16]);
-        param.dtype = ParseDataType(cols[17]);
+        param.x1Dtype = ParseDtype(cols[15]);
+        param.x2Dtype = ParseDtype(cols[16]);
+        param.dtype = ParseDtype(cols[17]);
         param.expectRet = ParseGraphStatus(cols[18]);
         param.expectOutShape = ParseInt64Vec(cols[19]);
         param.x1RangeMin = ParseInt64Vec(cols[20]);

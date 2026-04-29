@@ -12,7 +12,6 @@
 
 #include <cstdint>
 #include <fstream>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -48,15 +47,6 @@ struct PergroupBasicApiCaseResult {
 
 class TestQuantBatchMatmulV4PergroupBasicApiTiling
     : public testing::TestWithParam<PergroupBasicApiShapeGuardCase> {};
-
-
-
-
-static ge::graphStatus ParseGraphStatus(const std::string &status)
-{
-    return Trim(status) == "GRAPH_SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
-}
-
 
 static std::vector<PergroupBasicApiShapeGuardCase> GetParams()
 {
@@ -99,17 +89,6 @@ static std::vector<PergroupBasicApiShapeGuardCase> GetParams()
         params.push_back(param);
     }
     return params;
-}
-
-static gert::StorageShape MakeStorageShape(const std::vector<int64_t> &dims)
-{
-    gert::StorageShape shape;
-    auto &storageShape = shape.MutableStorageShape();
-    for (const auto dim : dims) {
-        storageShape.AppendDim(dim);
-    }
-    shape.MutableOriginShape() = shape.MutableStorageShape();
-    return shape;
 }
 
 static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApiShapeGuardCase &param)
