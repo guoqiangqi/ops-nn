@@ -261,7 +261,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
             "2"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        inputShape.GetDim(DIM_0) != 0 && inputShape.GetDim(DIM_1) == 0,
+        inputShape.GetDim(DIM_0) != 0 && inputShape.GetDim(DIM_1) == 0,p
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "x",
             (std::to_string(inputShape.GetDim(DIM_0)) + ", " + std::to_string(inputShape.GetDim(DIM_1))).c_str(),
