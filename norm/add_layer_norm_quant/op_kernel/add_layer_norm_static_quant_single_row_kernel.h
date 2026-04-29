@@ -28,9 +28,16 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales1, __gm__ uint8_t* scales2, __gm__ uint8_t* zeroPoints1, __gm__ uint8_t* zeroPoints2,
-        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
+        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
+        if(layernormRes == nullptr){
+            // 不输出layernormRes，走v1
+            layernormExist = false;
+        }else{
+            layernormExist = true;
+            layernormGm.SetGlobalBuffer((__gm__ T*)(layernormRes) + block_idx * this->gmOffset_);
+        }
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y1, y2, x);
@@ -178,6 +185,9 @@ private:
         PipeBarrier<PIPE_V>();
         Cast(xTensor, constsTensor.ReinterpretCast<T>(), RoundMode::CAST_NONE, this->numLastDim);
         PipeBarrier<PIPE_V>();
+        if(layernormExist == true){
+            DataCopyEx(this->layernormGm[gm_offset], constsTensor.ReinterpretCast<T>(), this->numLastDim);
+        }
 
         Div(constsTensor, xTensor, tmpTensor,
             this->numLastDim); // constsTensor <-- ((x - E(X)) * rstd * gamma + beta) / scales
@@ -266,11 +276,13 @@ private:
     GlobalTensor<T> scales2Gm;
     GlobalTensor<T> zeroPoints1Gm;
     GlobalTensor<T> zeroPoints2Gm;
+    GlobalTensor<T> layernormGm;
 
     GlobalTensor<float> workspaceGm;
 
     bool isZeroPoint1Exist;
     bool isZeroPoint2Exist;
+    bool layernormExist;
 };
 
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
@@ -284,9 +296,16 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales, __gm__ uint8_t* fakeScale, __gm__ uint8_t* offsets, __gm__ uint8_t* fakeOffsets,
-        __gm__ uint8_t* y, __gm__ uint8_t* fakeY, __gm__ uint8_t* x, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
+        __gm__ uint8_t* y, __gm__ uint8_t* fakeY, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
+        if(layernormRes == nullptr){
+            // 不输出layernormRes，走v1
+            layernormExist = false;
+        }else{
+            layernormExist = true;
+            layernormGm.SetGlobalBuffer((__gm__ T*)(layernormRes) + block_idx * this->gmOffset_);
+        }
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y, fakeY, x);
@@ -413,12 +432,16 @@ private:
         PipeBarrier<PIPE_V>();
         Add(xTensor, tmpTensor, xTensor, this->numLastDim);
 
+        uint32_t gm_offset = row_idx * this->numLastDim;
         // small operator action
         if constexpr (!is_same<float, T>::value) {
             PipeBarrier<PIPE_V>();
             Cast(tmpTensor.ReinterpretCast<T>(), xTensor, RoundMode::CAST_RINT, this->numLastDim);
             PipeBarrier<PIPE_V>();
             Cast(xTensor, tmpTensor.ReinterpretCast<T>(), RoundMode::CAST_NONE, this->numLastDim);
+            if (layernormExist == true) {
+                DataCopyEx(this->layernormGm[gm_offset], tmpTensor.ReinterpretCast<T>(), this->numLastDim);
+            }
         }
         PipeBarrier<PIPE_V>();
 
@@ -497,10 +520,12 @@ private:
 
     GlobalTensor<T> scalesGm;
     GlobalTensor<T> offsetsGm;
+    GlobalTensor<T> layernormGm;
 
     GlobalTensor<float> workspaceGm;
 
     bool isOffsetExist;
+    bool layernormExist;
 };
 
 #endif // __ADD_LAYER_NORM_STATIC_QUANT_SINGLE_ROW_KERNEL_H_

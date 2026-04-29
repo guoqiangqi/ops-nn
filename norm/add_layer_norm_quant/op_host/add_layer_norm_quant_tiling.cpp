@@ -182,7 +182,7 @@ inline bool CheckScaleOffset(bool isDynamicQuant, uint32_t mode)
 {
     bool ret = true;
     if (isDynamicQuant) {
-        ret = (mode % MODE_CODE_INPUT_SCALES) == 0;
+        ret = (mode % MODE_CODE_INPUT_SCALES) == 0;  // 有zeropoint不合法，
     } else {
         ret =
             ((mode == MODE_DUAL_WITHOUT_OFFSETS) || (mode == MODE_DUAL_WITH_OFFSETS) ||
@@ -198,10 +198,10 @@ static inline uint32_t ComputeOptCode(gert::TilingContext* context)
     auto scale2Shape = context->GetOptionalInputShape(SCALE2_IDX);
     auto zeroPoint1Shape = context->GetOptionalInputShape(ZERO_POINT1_IDX);
     auto zeroPoint2Shape = context->GetOptionalInputShape(ZERO_POINT2_IDX);
-    optionalScaleOffsetMode += (nullptr != scale1Shape) ? MODE_CODE_INPUT_SCALES : 0;
-    optionalScaleOffsetMode += (nullptr != scale2Shape) ? MODE_CODE_INPUT_SCALES : 0;
-    optionalScaleOffsetMode += (nullptr != zeroPoint1Shape) ? MODE_CODE_INPUT_ZEROPOINTS1 : 0;
-    optionalScaleOffsetMode += (nullptr != zeroPoint2Shape) ? MODE_CODE_INPUT_ZEROPOINTS2 : 0;
+    optionalScaleOffsetMode += (nullptr != scale1Shape) ? MODE_CODE_INPUT_SCALES : 0;  // 0 + 100 || 0                                       -----  0 ; 100
+    optionalScaleOffsetMode += (nullptr != scale2Shape) ? MODE_CODE_INPUT_SCALES : 0;  // 100 || 0  + 100 || 0                               -----  0 ; 100 ; 100 ; 200
+    optionalScaleOffsetMode += (nullptr != zeroPoint1Shape) ? MODE_CODE_INPUT_ZEROPOINTS1 : 0; // 100 || 0  + 100 || 0  + 10 || 0            -----  0 ; 10  ; 100 ; 110 ; 200 ; 210
+    optionalScaleOffsetMode += (nullptr != zeroPoint2Shape) ? MODE_CODE_INPUT_ZEROPOINTS2 : 0; // 100 || 0  + 100 || 0  + 10 || 0  + 1 || 0  -----  0 ; 1   ; 10  ; 11  ; 100 ; 101 ; 110 ; 111 ; 200 ; 201 ; 210 ; 211
     OP_LOGD(context, "optionalScaleOffsetMode=%d", optionalScaleOffsetMode);
     return optionalScaleOffsetMode;
 }
@@ -290,23 +290,36 @@ static inline void GetSocVersion(gert::TilingContext* context, uint64_t& maxUbSi
 }
 
 static inline void ComputeFusedAxis(
-    gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, int32_t& numRow, int32_t& numCol, int64_t& dtSize)
+    gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, uint64_t& numRow, uint64_t& numCol, int64_t& dtSize)
 {
+    auto xShape = context->GetInputShape(X1_IDX)->GetStorageShape();
+    auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
+    size_t xDimNum = xShape.GetDimNum();
+    size_t gammaDimNum = gammaShape.GetDimNum();
+
     numRow = 1;
-    for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
-        numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
+    for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
+        numRow *= xShape.GetDim(i);
     }
-    numCol = context->GetInputShape(0)->GetStorageShape().GetDim(
-        context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
+    numCol = 1;
+    for (size_t i = 0; i < gammaDimNum; i++) {
+        numCol *= gammaShape.GetDim(i);
+    }
+    // numRow = 1;
+    // for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
+    //     numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
+    // }
+    // numCol = context->GetInputShape(0)->GetStorageShape().GetDim(
+    //     context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
     float tempAve = (numCol == 0) ? 0 : float(1.0 / numCol);
     int32_t numColAligned = numCol;
     if (dtSize > 0) {
-        numColAligned = ((numCol * dtSize + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE) / dtSize;
+        numColAligned = ((numCol * dtSize + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE) / dtSize;  // numcol * dtypeSize 对齐？
     }
     int32_t numLastDimRoundUp32 = (numCol + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
 
-    uint32_t mulLoopFp32 = numColAligned / ELEM_PER_REP_FP32;
-    uint32_t mulTailFp32 = numColAligned - mulLoopFp32 * ELEM_PER_REP_FP32;
+    uint32_t mulLoopFp32 = numColAligned / ELEM_PER_REP_FP32;  // numcol / 64
+    uint32_t mulTailFp32 = numColAligned - mulLoopFp32 * ELEM_PER_REP_FP32;  // numcol - (numcol / 64) *64
     uint8_t dstRepStrideFp32 = numColAligned / 8; 
 
     uint32_t mulLoopFp16 = numColAligned / 128;
@@ -327,8 +340,8 @@ static inline void DoBlockTiling(
     gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, uint32_t maxCoreNum, int32_t numRow,
     uint32_t& firstdimPerCore, uint32_t& numCore, int32_t& nlFirstdimPerCoreNum)
 {
-    firstdimPerCore = CEIL_DIV(tiling->get_numFirstDim(), maxCoreNum);
-    numCore = CEIL_DIV(tiling->get_numFirstDim(), firstdimPerCore);
+    firstdimPerCore = CEIL_DIV(tiling->get_numFirstDim(), maxCoreNum);  // numRow / maxCoreNum   向上取整
+    numCore = CEIL_DIV(tiling->get_numFirstDim(), firstdimPerCore);     // numRow /             
     tiling->set_numCore(numCore);
     context->SetBlockDim(numCore);
     firstdimPerCore = CEIL_DIV(numRow, numCore);
@@ -395,7 +408,7 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
         OP_LOGE(context, "GetAttrs failed"), return ge::GRAPH_FAILED);
 
     auto scale1Shape = context->GetOptionalInputShape(SCALE1_IDX);
-    uint32_t optionalScaleOffsetMode = ComputeOptCode(context);
+    uint32_t optionalScaleOffsetMode = ComputeOptCode(context);  // 可选参数组合
 
     OP_CHECK_IF(
         !CheckScaleOffset(isDynamicQuant, optionalScaleOffsetMode),
@@ -405,7 +418,7 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
         return ge::GRAPH_FAILED);
 
     tiling.set_scaleOffsetMode(optionalScaleOffsetMode);
-    tiling.set_isPerTensor(0);
+    tiling.set_isPerTensor(0);  // ?
     if ((nullptr != scale1Shape)) {
         OP_LOGD(context, "scale1Shape size : %ld", scale1Shape->GetStorageShape().GetShapeSize());
         if (!isDynamicQuant && (scale1Shape->GetStorageShape().GetShapeSize() == 1)) {
@@ -422,8 +435,8 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
     uint32_t maxCoreNum = 0;
     GetSocVersion(context, maxUbSize, maxCoreNum);
 
-    int32_t numRow = 1;
-    int32_t numCol = 1;
+    uint64_t numRow = 1;
+    uint64_t numCol = 1;
     uint32_t firstdimPerCore = 1;
     uint32_t numCore = 1;
     int32_t nlFirstdimPerCoreNum = 1;
@@ -600,4 +613,8 @@ IMPL_OP_OPTILING(AddLayerNormQuant)
     .Tiling(Tiling4AddLayerNormQuant)
     .TilingParse<AddLayerNormQuantCompileInfo>(TilingPrepare4AddLayerNormQuant)
     .GenSimplifiedKey(GenSimplifiedKey4AddLayerNormQuant);
+
+IMPL_OP_OPTILING(AddLayerNormQuantV2)
+    .Tiling(Tiling4AddLayerNormQuant)
+    .TilingParse<AddLayerNormQuantCompileInfo>(TilingPrepare4AddLayerNormQuant);
 } // namespace optiling

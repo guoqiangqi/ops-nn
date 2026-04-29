@@ -29,9 +29,17 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales1, __gm__ uint8_t* scales2, __gm__ uint8_t* zeroPoints1, __gm__ uint8_t* zeroPoints2,
-        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* outScale1, __gm__ uint8_t* outScale2,
+        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes, __gm__ uint8_t* outScale1, __gm__ uint8_t* outScale2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
+        if(layernormRes == nullptr){
+            // 不输出layernormRes，走v1
+            layernormResExist = false;
+        }else{
+            layernormResExist = true;
+            resGm.SetGlobalBuffer((__gm__ T*)(layernormRes) + block_idx * this->gmOffset_);
+        }
+        
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y1, y2, x);
@@ -92,7 +100,7 @@ public:
             AddX1X2Bias(elementCount, this->rowStep);
             CopyInScaleOffset(scales1Gm, zeroPoints1Gm, isZeroPoint1Exist);
             CopyOutAdditionalOutput(gmOffset, this->rowStep, elementCount);
-            ComputeLayerNorm(this->rowStep, elementCount, gammaLocal, betaLocal);
+            ComputeLayerNorm(gmOffset, this->rowStep, elementCount, gammaLocal, betaLocal);
             ComputeStaticQuant(this->rowStep, elementCount);
             CopyOut(gmOffset, gmOffsetScale, this->rowStep);
             gmOffset += this->rowStep * this->numLastDim;
@@ -105,7 +113,7 @@ public:
             AddX1X2Bias(elementCount, this->rowTail_);
             CopyInScaleOffset(scales1Gm, zeroPoints1Gm, isZeroPoint1Exist);
             CopyOutAdditionalOutput(gmOffset, this->rowTail_, elementCount);
-            ComputeLayerNorm(this->rowTail_, elementCount, gammaLocal, betaLocal);
+            ComputeLayerNorm(gmOffset, this->rowTail_, elementCount, gammaLocal, betaLocal);
             ComputeStaticQuant(this->rowTail_, elementCount);
             CopyOut(gmOffset, gmOffsetScale, this->rowTail_);
         }
@@ -154,6 +162,7 @@ private:
             }
         } else {
             if constexpr (IS_BIAS_BROADCAST) {
+                printf("==========IS_BIAS_BROADCAST==\n");
                 auto biasLocal = biasBuf.template Get<T>();
                 Cast(xLocalFp32, x1Local, RoundMode::CAST_NONE, elementCount);
                 Cast(yLocalFp32, x2Local, RoundMode::CAST_NONE, elementCount);
@@ -203,7 +212,7 @@ private:
     }
 
     __aicore__ inline void ComputeLayerNorm(
-        int32_t nums, int32_t elementCount, LocalTensor<T>& gammaLocal, LocalTensor<T>& betaLocal)
+        int32_t gmOffset, int32_t nums, int32_t elementCount, LocalTensor<T>& gammaLocal, LocalTensor<T>& betaLocal)
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- x1 + x2 + bias
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
@@ -261,12 +270,21 @@ private:
         if constexpr (is_same<T, half>::value) {
             Cast(yLocalFp32.template ReinterpretCast<T>(), xLocalFp32, RoundMode::CAST_NONE, elementCount);
             PipeBarrier<PIPE_V>();
+            //res -》 yLocalFp32.template ReinterpretCast<T>()
             Cast(xLocalFp32, yLocalFp32.template ReinterpretCast<T>(), RoundMode::CAST_NONE, elementCount);
+            PipeBarrier<PIPE_V>();
+            if(layernormResExist == true){
+                DataCopyEx(this->resGm[gmOffset], yLocalFp32.template ReinterpretCast<T>(), this->numLastDim, nums);
+            }
             PipeBarrier<PIPE_V>();
         } else if constexpr (is_same<T, bfloat16_t>::value) {
             Cast(yLocalFp32.template ReinterpretCast<T>(), xLocalFp32, RoundMode::CAST_RINT, elementCount);
             PipeBarrier<PIPE_V>();
             Cast(xLocalFp32, yLocalFp32.template ReinterpretCast<T>(), RoundMode::CAST_NONE, elementCount);
+            PipeBarrier<PIPE_V>();
+            if(layernormResExist == true){
+                DataCopyEx(this->resGm[gmOffset], yLocalFp32.template ReinterpretCast<T>(), this->numLastDim, nums);
+            }
             PipeBarrier<PIPE_V>();
         }
     }
@@ -431,11 +449,13 @@ private:
     GlobalTensor<S> scales2Gm;
     GlobalTensor<S> zeroPoints1Gm;
     GlobalTensor<S> zeroPoints2Gm;
+    GlobalTensor<T> resGm;
 
     bool scales1Exist;
     bool scales2Exist;
     bool isZeroPoint1Exist;
     bool isZeroPoint2Exist;
+    bool layernormResExist;
 };
 
 #endif // __ADD_LAYER_NORM_STATIC_QUANT_NORMAL_KERNEL_H_
