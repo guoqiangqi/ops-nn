@@ -2137,7 +2137,6 @@ __aicore__ inline void AdaptiveMaxPool3dGradNCDHWSimdKernel<T, INDEX, IS_CHECK_R
     uint32_t calCount = outputBufferSize_ / sizeof(computeType);
     LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
     Duplicate(yLocal, computeType(0), calCount);
-    PipeBarrier<PIPE_V>();
 
     LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
     LocalTensor<INDEX> argmaxLocal = argmaxQue_.DeQue<INDEX>();
@@ -2161,6 +2160,8 @@ __aicore__ inline void AdaptiveMaxPool3dGradNCDHWSimdKernel<T, INDEX, IS_CHECK_R
         __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
         multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
     }
+
+    PipeBarrier<PIPE_V>();
 
     if constexpr (std::negation<std::is_same<T, computeType>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calCount);
