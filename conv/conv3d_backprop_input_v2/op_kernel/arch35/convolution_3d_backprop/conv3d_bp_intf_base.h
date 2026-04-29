@@ -173,11 +173,11 @@ public:
     }
 
     template <bool sync = true>
-    __aicore__ inline void IterateAll(const GlobalTensor<DstT> &output, uint8_t enAtomic = 0, bool fullLoadBiasFlag=false)
+    __aicore__ inline void IterateAll(const GlobalTensor<DstT> &output, uint8_t enAtomic = 0, bool fullLoadBiasFlag=false, bool freebiasflag=false)
     {
         using Local = typename Ext::template IterateAll<sync>;
-        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, output, enAtomic, fullLoadBiasFlag)) {
-            Local::call(this, output, enAtomic);
+        if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, output, enAtomic, fullLoadBiasFlag, freebiasflag)) {
+            Local::call(this, output, enAtomic, fullLoadBiasFlag, freebiasflag);
         }
     }
 
