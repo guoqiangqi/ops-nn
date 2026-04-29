@@ -97,7 +97,7 @@ static graphStatus ParseGraphStatus(const std::string &value)
 static std::vector<QuantBatchMatmulV3InferShapeParam> GetParams()
 {
     std::vector<QuantBatchMatmulV3InferShapeParam> params;
-    std::string rootPath(GetExeDirPath() + "../../../../");
+    std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     std::string casePath(rootPath +
                          "matmul/quant_batch_matmul_v3/tests/ut/op_host/test_quant_batch_matmul_v3_infershape.csv");
     std::ifstream csvData(casePath, std::ios::in);

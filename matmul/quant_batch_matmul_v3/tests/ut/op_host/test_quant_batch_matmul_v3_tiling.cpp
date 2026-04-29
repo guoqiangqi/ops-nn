@@ -217,7 +217,7 @@ static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext 
 static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::string &socVersion)
 {
     std::vector<QuantBatchMatmulV3TilingTestParam> params;
-    std::string rootPath(GetExeDirPath() + "../../../../");
+    std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     std::string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_host/test_quant_batch_matmul_v3.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {

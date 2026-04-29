@@ -59,7 +59,7 @@ static ge::graphStatus ParseGraphStatus(const string &statusStr)
 static std::vector<QuantBatchMatmulV4TilingMsdTestParam> GetParams()
 {
     std::vector<QuantBatchMatmulV4TilingMsdTestParam> params;
-    const std::string rootPath(GetExeDirPath() + "../../../../");
+    const std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     const std::string casePath(
         rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_a8w4_tiling.csv");
     std::ifstream csvData(casePath, std::ios::in);
