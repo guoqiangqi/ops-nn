@@ -101,7 +101,7 @@ protected:
 
 private:
     // tiling data
-    const DynamicDualLevelMxQuantTilingData* tilingData_;
+    const DynamicDualLevelMxQuantTilingData* tilingData_{};
 
     // pipe & queue & buf
     TPipe* pipe_;
