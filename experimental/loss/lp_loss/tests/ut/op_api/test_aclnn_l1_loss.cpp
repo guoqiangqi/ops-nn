@@ -44,7 +44,6 @@ static const int64_t REDUCTION_MEAN_NUM = 1;
 static const int64_t REDUCTION_SUM_NUM = 2;
 static const int64_t P_LOSS = 1;
 
-// 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_NOT_SUPPORT_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64};
 
@@ -62,7 +61,6 @@ static const std::initializer_list<op::DataType> CheckSocVersionIsSupportBf16(vo
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, const aclTensor* out, int64_t reduction)
 {
-    // 与Cuda行为保持一致
     // 1. If reduction='none', when dtype of self is no floating point, than target must not be floating point.
     if (reduction == REDUCTION_NONE_NUM) {
         if (!IsFloatingType(self->GetDataType()) && IsFloatingType(target->GetDataType())) {
