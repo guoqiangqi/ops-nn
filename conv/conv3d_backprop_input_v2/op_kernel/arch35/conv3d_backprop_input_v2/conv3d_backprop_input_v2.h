@@ -99,10 +99,10 @@ public:
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
 
         if (bias != nullptr) {
-            hasbias_ = true;
+            hasBias_ = true;
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        dedx_.Init(&(tilingData->conv3DDxTiling), hasbias_);
+        dedx_.Init(&(tilingData->conv3DDxTiling), hasBias_);
 
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
@@ -145,14 +145,14 @@ public:
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-                if (hasbias_) {
+                if (hasBias_) {
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
 
                 if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
-                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag, freebiasflag);  // 1 means atomic add
+                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag_, freeBiasFlag_);  // 1 means atomic add
                 CalcBatchOffset();
             }
         } else {
@@ -177,7 +177,7 @@ public:
                 dedx_.SetWeight(filterGm_[offsetB_]);
                 dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-                if (hasbias_) {
+                if (hasBias_) {
                     offsetBias_ = nCoreIdx_ * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
                     dedx_.SetBias(biasGm_[offsetBias_]);
                 }
@@ -185,7 +185,7 @@ public:
                 if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
-                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag, freebiasflag);  // 1 means atomic add
+                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag_, freeBiasFlag_);  // 1 means atomic add
                 CalcGroupOffset();
             }
             CalcBatchOffset(backupOffsetA, backupOffsetB, backupOffsetC);
@@ -249,9 +249,9 @@ protected:
     uint64_t singleShapeKInGroup_ = 0;
     bool enableSplitDk_ = false;
     bool enableVecTrans_ = false;
-    bool hasbias_ = false;
-    bool fullLoadBiasFlag = false;
-    bool freebiasflag = false;
+    bool hasBias_ = false;
+    bool fullLoadBiasFlag_ = false;
+    bool freeBiasFlag_ = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
@@ -382,7 +382,7 @@ protected:
 
     __aicore__ inline void CalcBiasOffset(uint32_t groupIdx)
     {
-        if (hasbias_) {
+        if (hasBias_) {
             // bias需要叠加额外的group偏移
             offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
         }
@@ -390,9 +390,9 @@ protected:
 
     __aicore__ inline void CalcBiasFullLoadFlag()
     {
-        if (hasbias_ && (offsetBias_ != preOffsetBias_)) {
+        if (hasBias_ && (offsetBias_ != preOffsetBias_)) {
             // bias按照group全载
-            fullLoadBiasFlag = true;
+            fullLoadBiasFlag_ = true;
         }
         preOffsetBias_ = offsetBias_;
     }
