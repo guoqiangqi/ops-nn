@@ -985,8 +985,17 @@ struct Iterate {
 template <class Intf, bool sync>
 struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag)
+    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag, bool freebiasflag)
     {
+        //freebias
+        if (freebiasflag) {
+            if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_) {
+                if ASCEND_IS_AIC_SCALAR {
+                    self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
+                    self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
+                }
+            } 
+        }
         if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasbias_ && fullLoadBiasFlag) {
             // 
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);

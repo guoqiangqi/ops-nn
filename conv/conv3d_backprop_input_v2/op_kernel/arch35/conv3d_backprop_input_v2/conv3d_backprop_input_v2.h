@@ -152,7 +152,7 @@ public:
                 if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
-                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag);  // 1 means atomic add
+                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag, freebiasflag);  // 1 means atomic add
                 CalcBatchOffset();
             }
         } else {
@@ -185,7 +185,7 @@ public:
                 if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
-                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag);  // 1 means atomic add
+                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag, freebiasflag);  // 1 means atomic add
                 CalcGroupOffset();
             }
             CalcBatchOffset(backupOffsetA, backupOffsetB, backupOffsetC);
@@ -251,6 +251,7 @@ protected:
     bool enableVecTrans_ = false;
     bool hasbias_ = false;
     bool fullLoadBiasFlag = false;
+    bool freebiasflag = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
