@@ -134,13 +134,13 @@ __aicore__ inline uint64_t DLQBMM_VEC_COMPUTE_CLASS::CalcRealMSizeForVec(uint64_
 }
 
 /**
- * 数据处理逻辑：
+ * 数据搬运逻辑：
  * - mL1Size: 当前core在M方向处理的总数据量（典型值256）
  * - mL0Size: 每轮L0处理的大小（min(128, mL1Size)），分两轮处理完mL1Size
  * - mUbSize: 每个vector core处理的大小（ceil(mL0Size/2)，典型值64）
  * - 两个vector core分别处理每轮的前半段和后半段
  * 
- * 越界场景处理：
+ * 切分处理：
  * 1. mL1Size < 256: 第二轮数据不足128，vec1可能无数据需要处理
  * 2. mL0Size为奇数: 第一轮vec1的处理量 = mL0Size - mUbSize < mUbSize
  * 3. mL1Size < 128: 只有第一轮，且vec1可能无数据需要处理
@@ -156,8 +156,7 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUb(
             Ops::Base::CeilDiv(basicBlockParam.level0ScaleKUbSize, basicBlockParam.level0GroupSize);
 
     // 第一轮：处理M方向 [0, mL0Size) 范围的数据
-    uint64_t realML0Size =
-        DualLevelQuantBatchMatmul::Arch35::Min<uint64_t>(l0Params.mL0Size, l0Params.mL1Size);
+    uint64_t realML0Size = DualLevelQuantBatchMatmul::Arch35::Min<uint64_t>(l0Params.mL0Size, l0Params.mL1Size);
     uint64_t realMFirstRound = CalcRealMSizeForVec(realML0Size, basicBlockParam.mUbSize);
     uint64_t vectorMOffset = GetSubBlockIdx() * basicBlockParam.mUbSize;
 
@@ -165,11 +164,11 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUb(
     // - K方向多倍载入一次全部搬运：scale的K维度覆盖全部K轴
     // - K方向部分搬运：scale的K维度只覆盖部分K轴
     if (basicBlockParam.level0ScaleKUbSize > basicBlockParam.kSize) {
-        CopyX1Level0ScaleToUbForAllKDim(basicBlockParam, l0Params, x1Level0ScaleGroupNum,
-                                         realMFirstRound, vectorMOffset);
+        CopyX1Level0ScaleToUbForAllKDim(
+            basicBlockParam, l0Params, x1Level0ScaleGroupNum, realMFirstRound, vectorMOffset);
     } else {
-        CopyX1Level0ScaleToUbForTileKDim(basicBlockParam, l0Params, x1Level0ScaleGroupNum,
-                                         realMFirstRound, vectorMOffset);
+        CopyX1Level0ScaleToUbForTileKDim(
+            basicBlockParam, l0Params, x1Level0ScaleGroupNum, realMFirstRound, vectorMOffset);
     }
 }
 
@@ -184,21 +183,21 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUbForAllKDim
         uint64_t firstRoundBlockLen = realMFirstRound * x1Level0ScaleGroupNum;
         DataCopyPad2D<float>(
             x1Level0ScaleB32Ub_[mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET],
-            x1Level0ScaleB32Gm_[(basicBlockParam.mGmOffset + vectorMOffset) * basicBlockParam.level0ScaleGmGroupNum],
-            1, firstRoundBlockLen, X1_SCALE_B32_OFFSET, firstRoundBlockLen);
+            x1Level0ScaleB32Gm_[(basicBlockParam.mGmOffset + vectorMOffset) * basicBlockParam.level0ScaleGmGroupNum], 1,
+            firstRoundBlockLen, X1_SCALE_B32_OFFSET, firstRoundBlockLen);
     }
 
     // 第二轮：处理M方向 [mL0Size, mL1Size) 范围的数据
     // 如果存在第二轮才处理
     if (l0Params.mL0Size < l0Params.mL1Size) {
-        uint64_t realMSecondRound =
-            CalcRealMSizeForVec(l0Params.mL1Size - l0Params.mL0Size, basicBlockParam.mUbSize);
+        uint64_t realMSecondRound = CalcRealMSizeForVec(l0Params.mL1Size - l0Params.mL0Size, basicBlockParam.mUbSize);
         // 同理，第二轮有尾块的情况，两个vector处理大小不同
         if (realMSecondRound > 0) {
             uint64_t secondRoundBlockLen = realMSecondRound * x1Level0ScaleGroupNum;
             DataCopyPad2D<float>(
-                x1Level0ScaleB32Ub_[mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET +
-                                    realMFirstRound * x1Level0ScaleGroupNum],
+                x1Level0ScaleB32Ub_
+                    [mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET +
+                     realMFirstRound * x1Level0ScaleGroupNum],
                 x1Level0ScaleB32Gm_
                     [(basicBlockParam.mGmOffset + l0Params.mL0Size + vectorMOffset) *
                      basicBlockParam.level0ScaleGmGroupNum],
@@ -224,12 +223,11 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::CopyX1Level0ScaleToUbForTileKDi
     }
 
     if (l0Params.mL0Size < l0Params.mL1Size) {
-        uint64_t realMSecondRound =
-            CalcRealMSizeForVec(l0Params.mL1Size - l0Params.mL0Size, basicBlockParam.mUbSize);
+        uint64_t realMSecondRound = CalcRealMSizeForVec(l0Params.mL1Size - l0Params.mL0Size, basicBlockParam.mUbSize);
         if (realMSecondRound > 0) {
             DataCopyPad2D<float>(
-                x1Level0ScaleB32Ub_[mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET +
-                                    X1_LEVEL0_SCALE_B32_OFFSET],
+                x1Level0ScaleB32Ub_
+                    [mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET + X1_LEVEL0_SCALE_B32_OFFSET],
                 x1Level0ScaleB32Gm_
                     [(basicBlockParam.mGmOffset + l0Params.mL0Size + vectorMOffset) *
                          basicBlockParam.level0ScaleGmGroupNum +
