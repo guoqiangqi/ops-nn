@@ -91,8 +91,6 @@ private:
 
     __aicore__ inline void ProcessBatch(uint64_t tensorIdx, uint32_t count, uint64_t offset)
     {
-        uint32_t idxAlignUnit = BLOCK_BYTES / sizeof(int32_t);
-        uint32_t countAligned = ((count + idxAlignUnit - 1) / idxAlignUnit) * idxAlignUnit;
 
         LocalTensor<T> indexLocal = indicesQue_.AllocTensor<T>();
         LocalTensor<int32_t> workingLocal = workingQue_.AllocTensor<int32_t>();
@@ -118,11 +116,11 @@ private:
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
 
         if constexpr (std::is_same<T, int64_t>::value) {
-            Cast(workingLocal, indexLocal, RoundMode::CAST_NONE, countAligned);
+            Cast(workingLocal, indexLocal, RoundMode::CAST_NONE, count);
             PipeBarrier<PIPE_V>();
         } else {
             auto indexInt32Local = indexLocal.template ReinterpretCast<int32_t>();
-            DataCopy(workingLocal, indexInt32Local, countAligned);
+            DataCopy(workingLocal, indexInt32Local, countCopyAligned);
             PipeBarrier<PIPE_V>();
         }
 
