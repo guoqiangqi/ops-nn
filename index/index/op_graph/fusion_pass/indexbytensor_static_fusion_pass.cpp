@@ -48,15 +48,35 @@ static bool IsDynamicShape(const std::vector<int64_t>& dims)
 }
 
 // 判断节点是否为 IndexByTensor 且满足替换条件
+static bool IsSupportedPlatform()
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
+        OP_LOGE(kPassName.c_str(), "Get platform info failed.");
+        return false;
+    }
+    const std::string soc = platformInfo.str_info.short_soc_version;
+    if (soc != "Ascend950") {
+        OP_LOGD(kPassName.c_str(), "Platform %s is not supported, skip.", soc.c_str());
+        return false;
+    }
+    return true;
+}
+
 static bool MeetRequirements(const GNode& node)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for IndexByTensorStaticFusionPass");
+    if (!IsSupportedPlatform()) {
+        return false;
+    }
 
     AscendString nodeType;
     if (node.GetType(nodeType) != GRAPH_SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Failed to get node type.");
         return false;
     }
+
     if (nodeType != "IndexByTensor") {
         return false;
     }
