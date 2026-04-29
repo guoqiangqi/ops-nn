@@ -261,11 +261,11 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
             "2"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        inputShape.GetDim(DIM_0) != 0 && inputShape.GetDim(DIM_1) == 0,
+        inputShape.GetDim(DIM_0) != 0 && inputShape.GetDim(DIM_1) == 0,p
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "x",
             (std::to_string(inputShape.GetDim(DIM_0)) + ", " + std::to_string(inputShape.GetDim(DIM_1))).c_str(),
-            "When the N dimension(first dimension) of x is NOT zero, the C dimension(second dimension) of x cann't be zero"),
+            "When the N dimension(first dimension) of x is NOT zero, the C dimension(second dimension) of x cannot be zero"),
         return ge::GRAPH_FAILED);
     auto target = context_->GetInputShape(INPUT_TARGET_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, target);
