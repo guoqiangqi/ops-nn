@@ -70,7 +70,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::GetPlatformInfo()
     auto compileInfo = context_->GetCompileInfo<GroupNormGradCompileInfo>();
     ubSize_ = compileInfo->ubSizePlatForm;
     OP_TILING_CHECK(
-        (ubSize_ <= 0), OP_LOGE(context_->GetNodeName(), "ubSize should be greater than zeor."),
+        (ubSize_ <= 0), OP_LOGE(context_->GetNodeName(), "ubSize should be greater than zero."),
         return ge::GRAPH_FAILED);
     coreNum_ = compileInfo->totalCoreNum;
     OP_TILING_CHECK(
