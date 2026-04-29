@@ -8,8 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+/**
  * \file threshold_v2.h
- * \brief ThresholdV2 Kernel class (hand-written AscendC, fp32/fp16/bf16)
+ * \brief ThresholdV2 Kernel class
  *
  * Formula: y = (x > threshold) ? x : value
  */

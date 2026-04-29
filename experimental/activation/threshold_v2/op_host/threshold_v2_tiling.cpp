@@ -8,8 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+/**
  * \file threshold_v2_tiling.cpp
- * \brief ThresholdV2 Host Tiling (hand-written, fp32/fp16/bf16)
+ * \brief ThresholdV2 Host Tiling
  */
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
@@ -37,7 +41,7 @@ static int64_t GetTypeSizeFromDtype(ge::DataType dt) {
     switch (static_cast<int>(dt)) {
         case 0:  return 4;  // DT_FLOAT
         case 1:  return 2;  // DT_FLOAT16
-        case 27: return 2;  // DT_BF16
+        case 27: return 2;  // DT_BFLOAT16
         default: return 4;
     }
 }
@@ -59,7 +63,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(static_cast<int64_t>(ubSize) <= 0, OP_LOGE(context, "ubSize is invalid"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

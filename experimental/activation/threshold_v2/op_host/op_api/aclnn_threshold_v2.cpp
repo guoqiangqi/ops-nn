@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+/**
  * \file aclnn_threshold_v2.cpp
  * \brief ACLNN L2 API for ThresholdV2
  */
@@ -48,7 +52,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK(IsDtypeSupported(self->GetDataType()),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "self dtype not supported: dtype=%d. Supports FLOAT/FLOAT16/BF16.",
+                     "self dtype not supported: dtype=%d. Supports FLOAT/FLOAT16/BFLOAT16.",
                      static_cast<int>(self->GetDataType())),
              return false);
     OP_CHECK_DTYPE_NOT_MATCH(out, self->GetDataType(), return false);

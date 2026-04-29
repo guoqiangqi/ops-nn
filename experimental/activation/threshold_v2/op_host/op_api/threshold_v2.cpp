@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+/**
  * \file threshold_v2.cpp
  * \brief ACLNN L0 API for ThresholdV2
  */
@@ -39,7 +43,7 @@ static bool IsAiCoreSupport(const aclTensor* self)
              return false);
     OP_CHECK(CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "ThresholdV2 supports DT_FLOAT/DT_FLOAT16/DT_BF16, got %d.",
+                     "ThresholdV2 supports DT_FLOAT/DT_FLOAT16/DT_BFLOAT16, got %d.",
                      static_cast<int>(self->GetDataType())),
              return false);
     return true;

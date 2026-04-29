@@ -7,5 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+# NOTE: Portions of this code were AI-generated and have been
+# technically reviewed for functional accuracy and security
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE threshold_v2 ACLNNTYPE aclnn_exclude COMPUTE_UNIT ascend950 TILING_DIR dynamic DISABLE_IN_OPP TRUE)

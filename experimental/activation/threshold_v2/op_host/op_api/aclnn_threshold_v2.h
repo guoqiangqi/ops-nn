@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+/**
  * \file aclnn_threshold_v2.h
  * \brief ACLNN L2 API declaration for ThresholdV2
  */
