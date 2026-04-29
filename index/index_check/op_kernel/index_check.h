@@ -79,14 +79,14 @@ private:
     __aicore__ inline void InitBuffers(TPipe& pipe)
     {
         uint32_t idxAlignUnit = BLOCK_BYTES / sizeof(int32_t);
-        uint32_t alignedBatch = ((maxBatchSize_ + idxAlignUnit - 1) / idxAlignUnit) * idxAlignUnit;
+        alignedBatch_ = ((maxBatchSize_ + idxAlignUnit - 1) / idxAlignUnit) * idxAlignUnit;
 
-        pipe.InitBuffer(indicesQue_, BUFFER_NUM, alignedBatch * sizeof(T));
-        pipe.InitBuffer(workingQue_, BUFFER_NUM, alignedBatch * sizeof(int32_t));
-        pipe.InitBuffer(tempQue_, BUFFER_NUM, alignedBatch * sizeof(int32_t));
-        pipe.InitBuffer(floatQue_, BUFFER_NUM, alignedBatch * sizeof(float));
-        pipe.InitBuffer(workQue_, BUFFER_NUM, alignedBatch * sizeof(float));
-        pipe.InitBuffer(boundsQue_, BUFFER_NUM, alignedBatch * sizeof(int32_t));
+        pipe.InitBuffer(indicesQue_, BUFFER_NUM, alignedBatch_ * sizeof(T));
+        pipe.InitBuffer(workingQue_, BUFFER_NUM, alignedBatch_ * sizeof(int32_t));
+        pipe.InitBuffer(tempQue_, BUFFER_NUM, alignedBatch_ * sizeof(int32_t));
+        pipe.InitBuffer(floatQue_, BUFFER_NUM, alignedBatch_ * sizeof(float));
+        pipe.InitBuffer(workQue_, BUFFER_NUM, alignedBatch_ * sizeof(float));
+        pipe.InitBuffer(boundsQue_, BUFFER_NUM, alignedBatch_ * sizeof(int32_t));
     }
 
     __aicore__ inline void ProcessBatch(uint64_t tensorIdx, uint32_t count, uint64_t offset)
@@ -100,6 +100,9 @@ private:
         LocalTensor<float> floatLocal = floatQue_.AllocTensor<float>();
         LocalTensor<float> workLocal = workQue_.AllocTensor<float>();
         LocalTensor<int32_t> boundsLocal = boundsQue_.AllocTensor<int32_t>();
+
+        Duplicate(workingLocal, static_cast<int32_t>(0), alignedBatch_);
+        PipeBarrier<PIPE_V>();
 
         uint32_t copyAlignUnit = BLOCK_BYTES / sizeof(T);
         uint32_t countCopyAligned = ((count + copyAlignUnit - 1) / copyAlignUnit) * copyAlignUnit;
@@ -116,11 +119,6 @@ private:
         } else {
             auto indexInt32Local = indexLocal.template ReinterpretCast<int32_t>();
             DataCopy(workingLocal, indexInt32Local, countAligned);
-            PipeBarrier<PIPE_V>();
-        }
-
-        if (countCopyAligned < countAligned) {
-            Duplicate(workingLocal[countCopyAligned], static_cast<int32_t>(0), countAligned - countCopyAligned);
             PipeBarrier<PIPE_V>();
         }
 
@@ -200,6 +198,7 @@ private:
     uint64_t dataNum_ = 0;
     uint64_t formerCoreNum_ = 0;
     uint64_t maxBatchSize_ = 0;
+    uint32_t alignedBatch_ = 0;
     int64_t bounds_[8];
 };
 
