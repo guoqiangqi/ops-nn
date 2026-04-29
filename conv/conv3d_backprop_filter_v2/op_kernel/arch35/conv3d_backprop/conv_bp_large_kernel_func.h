@@ -111,12 +111,10 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
     constexpr uint32_t l0bPingPongAddr = TOTAL_L0B_SIZE / 2 / sizeof(typename Intf::SrcT);
 
     if (self->ctx.l0aPingPongFlag_) {
+        l0a = l0a[l0aPingPongAddr];
         l0b = l0b[l0bPingPongAddr];
     }
-    if (self->ctx.l0aPingPongFlag_) {
-        l0a = l0a[l0aPingPongAddr];
-    }
-
+    
     LocalTensor<typename Intf::SrcT> useB1Buf = self->ctx.b1Ping_.template AllocTensor<typename Intf::SrcT>();
     InitZeroValue(self, useB1Buf);
     self->ctx.b1Ping_.EnQue(useB1Buf);
