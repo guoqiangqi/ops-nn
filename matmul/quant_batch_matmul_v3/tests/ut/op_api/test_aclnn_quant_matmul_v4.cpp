@@ -14,10 +14,6 @@
 #include <vector>
 #include <array>
 #include <fstream>
-#include <map>
-#include <sstream>
-#include <limits.h>
-#include <unistd.h>
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_matmul_v4.h"
@@ -31,78 +27,6 @@ using namespace ut_str;
 
 using namespace std;
 using namespace op;
-
-static std::string GetExeDirPath()
-{
-    std::string exePath("./");
-    char path[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", path, sizeof(path));
-    if (n > 0) {
-        path[n] = '\0';
-        exePath.assign(path);
-        auto pos = exePath.find_last_of('/');
-        if (pos != std::string::npos) {
-            exePath.erase(pos + 1);
-        } else {
-            exePath.assign("./");
-        }
-    }
-    return exePath;
-}
-
-
-
-
-static aclDataType ParseAclDataType(const string &value)
-{
-    static const map<string, aclDataType> kDtypeMap = {
-        {"ACL_INT4", ACL_INT4},
-        {"ACL_INT8", ACL_INT8},
-        {"ACL_INT64", ACL_INT64},
-        {"ACL_INT32", ACL_INT32},
-        {"ACL_UINT64", ACL_UINT64},
-        {"ACL_FLOAT", ACL_FLOAT},
-        {"ACL_FLOAT16", ACL_FLOAT16},
-        {"ACL_BF16", ACL_BF16},
-    };
-    const string key = Trim(value);
-    const auto it = kDtypeMap.find(key);
-    if (it != kDtypeMap.end()) {
-        return it->second;
-    }
-    return ACL_FLOAT16;
-}
-
-static aclnnStatus ParseAclnnStatus(const string &value)
-{
-    static const map<string, aclnnStatus> kStatusMap = {
-        {"ACLNN_SUCCESS", ACLNN_SUCCESS},
-        {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
-        {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR},
-    };
-    const string key = Trim(value);
-    const auto it = kStatusMap.find(key);
-    if (it != kStatusMap.end()) {
-        return it->second;
-    }
-    return ACLNN_ERR_PARAM_INVALID;
-}
-
-static aclFormat ParseAclFormat(const string &value)
-{
-    static const map<string, aclFormat> kFormatMap = {
-        {"ACL_FORMAT_ND", ACL_FORMAT_ND},
-        {"ACL_FORMAT_NCHW", ACL_FORMAT_NCHW},
-        {"ACL_FORMAT_FRACTAL_NZ", ACL_FORMAT_FRACTAL_NZ},
-    };
-    const string key = Trim(value);
-    const auto it = kFormatMap.find(key);
-    if (it != kFormatMap.end()) {
-        return it->second;
-    }
-    return ACL_FORMAT_ND;
-}
-
 
 struct QuantBatchMatmulV4TestParam {
     string socVersion;
@@ -192,7 +116,7 @@ struct QuantBatchMatmulV4CsvRow {
 static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
 {
     vector<QuantBatchMatmulV4CsvRow> rows;
-    string rootPath(GetExeDirPath() + "../../../../");
+    string rootPath(GetUtExeDirPath() + "../../../../");
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_v4.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
@@ -229,25 +153,25 @@ static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
         row.out = ParseInt64Vec(cols[idx++]);
         row.x1Stride = ParseInt64Vec(cols[idx++]);
         row.x2Stride = ParseInt64Vec(cols[idx++]);
-        row.scaleType = ParseAclDataType(cols[idx++]);
-        row.outType = ParseAclDataType(cols[idx++]);
-        row.expectRet = ParseAclnnStatus(cols[idx++]);
-        row.x1Type = ParseAclDataType(cols[idx++]);
-        row.x1Format = ParseAclFormat(cols[idx++]);
+        row.scaleType = ParseUtAclDataType(cols[idx++]);
+        row.outType = ParseUtAclDataType(cols[idx++]);
+        row.expectRet = ParseUtAclnnStatus(cols[idx++]);
+        row.x1Type = ParseUtAclDataType(cols[idx++]);
+        row.x1Format = ParseUtAclFormat(cols[idx++]);
         row.x1StorageShape = ParseInt64Vec(cols[idx++]);
-        row.x2Type = ParseAclDataType(cols[idx++]);
-        row.x2Format = ParseAclFormat(cols[idx++]);
+        row.x2Type = ParseUtAclDataType(cols[idx++]);
+        row.x2Format = ParseUtAclFormat(cols[idx++]);
         row.x2StorageShape = ParseInt64Vec(cols[idx++]);
         row.offsetNull = ParseBool(cols[idx++]);
-        row.offsetType = ParseAclDataType(cols[idx++]);
-        row.offsetFormat = ParseAclFormat(cols[idx++]);
+        row.offsetType = ParseUtAclDataType(cols[idx++]);
+        row.offsetFormat = ParseUtAclFormat(cols[idx++]);
         row.pertokenNull = ParseBool(cols[idx++]);
         row.pertoken = ParseInt64Vec(cols[idx++]);
-        row.pertokenType = ParseAclDataType(cols[idx++]);
-        row.pertokenFormat = ParseAclFormat(cols[idx++]);
+        row.pertokenType = ParseUtAclDataType(cols[idx++]);
+        row.pertokenFormat = ParseUtAclFormat(cols[idx++]);
         row.biasNull = ParseBool(cols[idx++]);
-        row.biasType = ParseAclDataType(cols[idx++]);
-        row.biasFormat = ParseAclFormat(cols[idx++]);
+        row.biasType = ParseUtAclDataType(cols[idx++]);
+        row.biasFormat = ParseUtAclFormat(cols[idx++]);
         row.transposeX1 = ParseBool(cols[idx++]);
         row.transposeX2 = ParseBool(cols[idx++]);
         const string checkRetStr = Trim(cols[idx++]);

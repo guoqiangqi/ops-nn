@@ -15,11 +15,44 @@
 #include <cctype>
 #include <cstdint>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#ifndef _WIN32
+#include <limits.h>
+#include <unistd.h>
+#endif
+
+#if __has_include("opdev/common_types.h")
+#include "opdev/common_types.h"
+#define NN_TESTS_UT_COMMON_HAS_ACL_TYPES
+#endif
+
 namespace ut_str {
+
+inline std::string GetUtExeDirPath()
+{
+#ifdef _WIN32
+    return "./";
+#else
+    std::string exePath("./");
+    char path[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", path, sizeof(path) - 1);
+    if (n > 0) {
+        path[n] = '\0';
+        exePath.assign(path);
+        auto pos = exePath.find_last_of('/');
+        if (pos != std::string::npos) {
+            exePath.erase(pos + 1);
+        } else {
+            exePath.assign("./");
+        }
+    }
+    return exePath;
+#endif
+}
 
 inline std::string Trim(const std::string &input)
 {
@@ -116,6 +149,61 @@ inline int64_t ParseInt64OrDefault(const std::string &value, int64_t defaultValu
         return defaultValue;
     }
 }
+
+#ifdef NN_TESTS_UT_COMMON_HAS_ACL_TYPES
+inline aclDataType ParseUtAclDataType(const std::string &value)
+{
+    static const std::map<std::string, aclDataType> kDtypeMap = {
+        {"ACL_INT4", ACL_INT4},
+        {"ACL_INT8", ACL_INT8},
+        {"ACL_INT64", ACL_INT64},
+        {"ACL_INT32", ACL_INT32},
+        {"ACL_UINT64", ACL_UINT64},
+        {"ACL_FLOAT", ACL_FLOAT},
+        {"ACL_FLOAT16", ACL_FLOAT16},
+        {"ACL_BF16", ACL_BF16},
+        {"ACL_FLOAT8_E4M3FN", ACL_FLOAT8_E4M3FN},
+        {"ACL_FLOAT8_E8M0", ACL_FLOAT8_E8M0},
+        {"ACL_FLOAT4_E2M1", ACL_FLOAT4_E2M1},
+    };
+    const std::string key = Trim(value);
+    const auto it = kDtypeMap.find(key);
+    if (it != kDtypeMap.end()) {
+        return it->second;
+    }
+    return ACL_FLOAT16;
+}
+
+inline aclnnStatus ParseUtAclnnStatus(const std::string &value)
+{
+    static const std::map<std::string, aclnnStatus> kStatusMap = {
+        {"ACLNN_SUCCESS", ACLNN_SUCCESS},
+        {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
+        {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR},
+    };
+    const std::string key = Trim(value);
+    const auto it = kStatusMap.find(key);
+    if (it != kStatusMap.end()) {
+        return it->second;
+    }
+    return ACLNN_ERR_PARAM_INVALID;
+}
+
+inline aclFormat ParseUtAclFormat(const std::string &value)
+{
+    static const std::map<std::string, aclFormat> kFormatMap = {
+        {"ACL_FORMAT_ND", ACL_FORMAT_ND},
+        {"ACL_FORMAT_NCHW", ACL_FORMAT_NCHW},
+        {"ACL_FORMAT_FRACTAL_NZ", ACL_FORMAT_FRACTAL_NZ},
+    };
+    const std::string key = Trim(value);
+    const auto it = kFormatMap.find(key);
+    if (it != kFormatMap.end()) {
+        return it->second;
+    }
+    return ACL_FORMAT_ND;
+}
+#endif
 
 inline std::vector<int64_t> MakeDefaultStride(const std::vector<int64_t> &shape)
 {

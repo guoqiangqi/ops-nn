@@ -14,11 +14,7 @@
 #include <vector>
 #include <array>
 #include <fstream>
-#include <map>
-#include <sstream>
 #include <memory>
-#include <limits.h>
-#include <unistd.h>
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_matmul_weight_nz.h"
@@ -32,92 +28,6 @@ using namespace ut_str;
 
 using namespace std;
 using namespace op;
-
-static std::string GetExeDirPath()
-{
-    std::string exePath("./");
-    char path[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", path, sizeof(path));
-    if (n > 0) {
-        path[n] = '\0';
-        exePath.assign(path);
-        auto pos = exePath.find_last_of('/');
-        if (pos != std::string::npos) {
-            exePath.erase(pos + 1);
-        } else {
-            exePath.assign("./");
-        }
-    }
-    return exePath;
-}
-
-
-
-
-static int64_t ParseInt64(const string &value, int64_t defaultValue = 0)
-{
-    const string trimValue = Trim(value);
-    if (trimValue.empty()) {
-        return defaultValue;
-    }
-    std::istringstream stream(trimValue);
-    int64_t result = defaultValue;
-    stream >> result;
-    return result;
-}
-
-static aclDataType ParseAclDataType(const string &value)
-{
-    static const map<string, aclDataType> kDtypeMap = {
-        {"ACL_INT4", ACL_INT4},
-        {"ACL_INT8", ACL_INT8},
-        {"ACL_INT64", ACL_INT64},
-        {"ACL_INT32", ACL_INT32},
-        {"ACL_UINT64", ACL_UINT64},
-        {"ACL_FLOAT", ACL_FLOAT},
-        {"ACL_FLOAT16", ACL_FLOAT16},
-        {"ACL_BF16", ACL_BF16},
-        {"ACL_FLOAT8_E4M3FN", ACL_FLOAT8_E4M3FN},
-        {"ACL_FLOAT8_E8M0", ACL_FLOAT8_E8M0},
-        {"ACL_FLOAT4_E2M1", ACL_FLOAT4_E2M1},
-    };
-    const string key = Trim(value);
-    const auto it = kDtypeMap.find(key);
-    if (it != kDtypeMap.end()) {
-        return it->second;
-    }
-    return ACL_FLOAT16;
-}
-
-static aclnnStatus ParseAclnnStatus(const string &value)
-{
-    static const map<string, aclnnStatus> kStatusMap = {
-        {"ACLNN_SUCCESS", ACLNN_SUCCESS},
-        {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
-        {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR},
-    };
-    const string key = Trim(value);
-    const auto it = kStatusMap.find(key);
-    if (it != kStatusMap.end()) {
-        return it->second;
-    }
-    return ACLNN_ERR_PARAM_INVALID;
-}
-
-static aclFormat ParseAclFormat(const string &value)
-{
-    static const map<string, aclFormat> kFormatMap = {
-        {"ACL_FORMAT_ND", ACL_FORMAT_ND},
-        {"ACL_FORMAT_FRACTAL_NZ", ACL_FORMAT_FRACTAL_NZ},
-    };
-    const string key = Trim(value);
-    const auto it = kFormatMap.find(key);
-    if (it != kFormatMap.end()) {
-        return it->second;
-    }
-    return ACL_FORMAT_ND;
-}
-
 
 struct QuantBatchMatmulWeightNzParam {
     string caseName;
@@ -185,7 +95,7 @@ struct QuantBatchMatmulWeightNzParam {
 static vector<QuantBatchMatmulWeightNzParam> GetParams()
 {
     vector<QuantBatchMatmulWeightNzParam> params;
-    string rootPath(GetExeDirPath() + "../../../../");
+    string rootPath(GetUtExeDirPath() + "../../../../");
     string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_api/test_aclnn_quant_matmul_weight_nz.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
@@ -215,61 +125,61 @@ static vector<QuantBatchMatmulWeightNzParam> GetParams()
         p.arch = Trim(cols[idx++]);
 
         p.x1Shape = ParseInt64Vec(cols[idx++]);
-        p.x1Type = ParseAclDataType(cols[idx++]);
-        p.x1Format = ParseAclFormat(cols[idx++]);
+        p.x1Type = ParseUtAclDataType(cols[idx++]);
+        p.x1Format = ParseUtAclFormat(cols[idx++]);
         p.x1Stride = ParseInt64Vec(cols[idx++]);
         p.x1StorageShape = ParseInt64Vec(cols[idx++]);
 
         p.x2Null = ParseBool(cols[idx++]);
         p.x2Shape = ParseInt64Vec(cols[idx++]);
-        p.x2Type = ParseAclDataType(cols[idx++]);
-        p.x2Format = ParseAclFormat(cols[idx++]);
+        p.x2Type = ParseUtAclDataType(cols[idx++]);
+        p.x2Format = ParseUtAclFormat(cols[idx++]);
         p.x2Stride = ParseInt64Vec(cols[idx++]);
         p.x2StorageShape = ParseInt64Vec(cols[idx++]);
 
         p.x1ScaleNull = ParseBool(cols[idx++]);
         p.x1ScaleShape = ParseInt64Vec(cols[idx++]);
-        p.x1ScaleType = ParseAclDataType(cols[idx++]);
-        p.x1ScaleFormat = ParseAclFormat(cols[idx++]);
+        p.x1ScaleType = ParseUtAclDataType(cols[idx++]);
+        p.x1ScaleFormat = ParseUtAclFormat(cols[idx++]);
 
         p.x2ScaleNull = ParseBool(cols[idx++]);
         p.x2ScaleShape = ParseInt64Vec(cols[idx++]);
-        p.x2ScaleType = ParseAclDataType(cols[idx++]);
-        p.x2ScaleFormat = ParseAclFormat(cols[idx++]);
+        p.x2ScaleType = ParseUtAclDataType(cols[idx++]);
+        p.x2ScaleFormat = ParseUtAclFormat(cols[idx++]);
 
         p.yScaleNull = ParseBool(cols[idx++]);
         p.yScaleShape = ParseInt64Vec(cols[idx++]);
-        p.yScaleType = ParseAclDataType(cols[idx++]);
-        p.yScaleFormat = ParseAclFormat(cols[idx++]);
+        p.yScaleType = ParseUtAclDataType(cols[idx++]);
+        p.yScaleFormat = ParseUtAclFormat(cols[idx++]);
 
         p.x1OffsetNull = ParseBool(cols[idx++]);
         p.x1OffsetShape = ParseInt64Vec(cols[idx++]);
-        p.x1OffsetType = ParseAclDataType(cols[idx++]);
-        p.x1OffsetFormat = ParseAclFormat(cols[idx++]);
+        p.x1OffsetType = ParseUtAclDataType(cols[idx++]);
+        p.x1OffsetFormat = ParseUtAclFormat(cols[idx++]);
 
         p.groupScaleNull = ParseBool(cols[idx++]);
         p.groupScaleShape = ParseInt64Vec(cols[idx++]);
-        p.groupScaleType = ParseAclDataType(cols[idx++]);
-        p.groupScaleFormat = ParseAclFormat(cols[idx++]);
+        p.groupScaleType = ParseUtAclDataType(cols[idx++]);
+        p.groupScaleFormat = ParseUtAclFormat(cols[idx++]);
 
         p.yOffsetNull = ParseBool(cols[idx++]);
         p.yOffsetShape = ParseInt64Vec(cols[idx++]);
-        p.yOffsetType = ParseAclDataType(cols[idx++]);
-        p.yOffsetFormat = ParseAclFormat(cols[idx++]);
+        p.yOffsetType = ParseUtAclDataType(cols[idx++]);
+        p.yOffsetFormat = ParseUtAclFormat(cols[idx++]);
 
         p.biasNull = ParseBool(cols[idx++]);
         p.biasShape = ParseInt64Vec(cols[idx++]);
-        p.biasType = ParseAclDataType(cols[idx++]);
-        p.biasFormat = ParseAclFormat(cols[idx++]);
+        p.biasType = ParseUtAclDataType(cols[idx++]);
+        p.biasFormat = ParseUtAclFormat(cols[idx++]);
 
         p.outShape = ParseInt64Vec(cols[idx++]);
-        p.outType = ParseAclDataType(cols[idx++]);
-        p.outFormat = ParseAclFormat(cols[idx++]);
+        p.outType = ParseUtAclDataType(cols[idx++]);
+        p.outFormat = ParseUtAclFormat(cols[idx++]);
 
         p.transposeX1 = ParseBool(cols[idx++]);
         p.transposeX2 = ParseBool(cols[idx++]);
-        p.groupSize = ParseInt64(cols[idx++], 0);
-        p.expectRet = ParseAclnnStatus(cols[idx++]);
+        p.groupSize = ParseInt64OrDefault(cols[idx++], 0);
+        p.expectRet = ParseUtAclnnStatus(cols[idx++]);
         p.checkRet = ParseBool(cols[idx++]);
         params.push_back(p);
     }
