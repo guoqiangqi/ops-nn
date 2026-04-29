@@ -719,7 +719,8 @@ __aicore__ inline void AdaptiveMaxPool3dGradNCDHWSimdKernel<T, INDEX, IS_CHECK_R
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     if (blockIdx_ == 0) {
-        InitGlobalMemory(yGm_, highAxisOuter_ * gradInputPlaneSize_, (T)0);
+        int64_t totalOutputSize = highAxisOuter_ * highAxisInner_ * gradInputPlaneSize_;
+        InitGlobalMemory(yGm_, totalOutputSize, (T)0);
     }
     SyncAll();
 
