@@ -28,7 +28,6 @@
      $$
      x_1 = \text{input}[..., :d], \quad x_2 = \text{input}[..., d:]
      $$
-
   2. 对x1应用Threshold激活函数，定义如下：
 
      $$
@@ -44,7 +43,6 @@
      $$
      x_1 = \text{Threshold}(x_1, \text{threshold})
      $$
-
   3. 最终输出是x1和x2的逐元素乘积：
   
      $$
@@ -373,7 +371,7 @@ int main() {
   // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
   PrintOutResult(outShape, &outDeviceAddr);
 
-  // 6. 释放aclTensor和aclTensor，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(input);
   aclDestroyTensor(threshold);
   aclDestroyTensor(out);
