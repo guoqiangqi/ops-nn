@@ -28,11 +28,11 @@ constexpr int VSEL_TENSOR_TENSOR_MODE = 2;
 template <typename T>
 struct ThresholdDag {
     using OpCopyInX = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using OpCopyInThreshold = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
-    using OpCopyInValue = Bind<Vec::CopyIn<T>, Placeholder::In2<T>>;
+    using ThresholdScalarHolder = Placeholder::In1<T, Placeholder::ScalarAttr<1>>;
+    using ValueScalarHolder = Placeholder::In2<T, Placeholder::ScalarAttr<1>>;
 
-    using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE_GT>, OpCopyInX, OpCopyInThreshold>;
-    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInX, OpCopyInValue>;
+    using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE_GT>, OpCopyInX, ThresholdScalarHolder>;
+    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInX, ValueScalarHolder>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
 
