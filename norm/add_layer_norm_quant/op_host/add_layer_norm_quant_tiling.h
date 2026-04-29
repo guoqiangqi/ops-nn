@@ -94,6 +94,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_9, AddLayerNormQuantEmptyTilingData)
 
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant, AddLayerNormQuantTilingData)
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2, AddLayerNormQuantTilingData)
 
 BEGIN_TILING_DATA_DEF(AddLayerNormQuantRegbaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);

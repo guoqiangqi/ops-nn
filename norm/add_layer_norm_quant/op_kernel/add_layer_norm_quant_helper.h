@@ -71,7 +71,7 @@ __aicore__ inline uint32_t TWO_NUMS_MAX(uint32_t x, uint32_t y)
 
 template <typename T, template <typename U> typename R, template <typename U> typename S>
 __aicore__ inline void DataCopyEx(
-    const R<T>& dst, const S<T>& src, const uint32_t len, const uint32_t count = 1,
+    const R<T>& dst, const S<T>& src, const AscendC::LocalTensor<T> &tmp, const uint32_t len, const uint32_t count = 1,
     const DataCopyPadParams& padParams = {})
 {
 #if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
@@ -100,11 +100,11 @@ __aicore__ inline void DataCopyEx(
                 WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
                 for (int32_t i = 0; i < numPerBlock; i++) {
                     auto tensorValue = src.GetValue(elementCount - numPerBlock + i);
-                    src.SetValue(i, tensorValue);
+                    tmp.SetValue(i, tensorValue);
                 }
                 SetFlag<HardEvent::S_MTE3>(EVENT_ID0);
                 WaitFlag<HardEvent::S_MTE3>(EVENT_ID0);
-                DataCopy(dst[elementCount - numPerBlock], src, numPerBlock);
+                DataCopy(dst[elementCount - numPerBlock], tmp, numPerBlock);
             }
         }
     }
