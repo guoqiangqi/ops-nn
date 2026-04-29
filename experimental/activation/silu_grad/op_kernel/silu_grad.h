@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "silu_grad_tiling_data.h"
+#include "silu_grad_tiling_key.h"
 
 namespace NsSiluGrad {
 using namespace AscendC;
