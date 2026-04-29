@@ -156,7 +156,6 @@ static ge::graphStatus GetShapeAttrsInfo(
     uint64_t queueBytesPerElem = BUFFER_NUM * (inputBytes * 4);
     uint64_t calcBytesPerElem = 3 * sizeof(float) + sizeof(uint8_t);
     uint64_t totalBytesPerElem = queueBytesPerElem + calcBytesPerElem;
-    OP_CHECK_IF(totalBytesPerElem == 0, OP_LOGE(context, "totalBytesPerElem is 0"), return ge::GRAPH_FAILED);
     uint64_t maxSafeElem = ubSize / totalBytesPerElem;
     if (maxSafeElem == 0)
         maxSafeElem = 1;
@@ -242,9 +241,14 @@ static ge::graphStatus SmoothL1LossGradV2TilingFunc(gert::TilingContext* context
     if (tileDataNum >= inputNum) {
         coreNum = 1;
     } else {
-        OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
-        coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin32 / blockSize) ? coreNum :
-                                                                                      inputLengthAlgin32 / blockSize;
+        if (blockSize == 0) {
+            OP_LOGE(context, "blockSize is 0");
+            return ge::GRAPH_FAILED;
+        } else {
+            coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlgin32 / blockSize) ?
+                          coreNum :
+                          inputLengthAlgin32 / blockSize;
+        }
     }
     uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum, finalSmallTileNum, finalBigTileNum,
         tailBlockNum;
