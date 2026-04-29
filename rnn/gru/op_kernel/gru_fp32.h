@@ -1,0 +1,525 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file gru_fp32.h
+ * \brief
+ */
+
+#ifndef _GRU_FP32_H_
+#define _GRU_FP32_H_
+
+#include "kernel_operator.h"
+#include "lib/matmul_intf.h"
+
+using namespace AscendC;
+
+constexpr int64_t GRU_GATE_SIZE = 3;
+constexpr int64_t FLOAT_BYTES = 4;
+
+//  偏移量结构
+struct TRnnOffsets {
+    int64_t AOffset{0};
+    int64_t BOffset{0};
+    int64_t COffset{0};
+    int64_t BiasOffset{0};
+};
+
+//  UB分块信息结构
+struct tailSize {
+    int64_t tailSingleCoreN{0};     //  N维度尾块大小，即最后一个N分块的元素数量
+    int64_t tailSingleCoreM{0};     //  M维度尾块大小，即最后一个M分块的元素数量
+    int64_t notTailNCoreCount{0};   //  N维度完整分块的数量，即除去最后一个尾块的分块数量
+    int64_t notTailMCoreCount{0};   //  M维度完整分块的数量，即除去最后一个尾块的分块数量
+    int32_t nCoreLoop{0};           //  N维度分块的总循环次数，包括尾块
+    int32_t mCoreLoop{0};           //  M维度分块的总循环次数，包括尾块
+    int64_t nCoreIndx{0};           //  当前处理的N维度分块索引
+    int64_t mCoreIndx{0};           //  当前处理的M维度分块索引
+};
+
+template <typename T>
+class GruFP32 {
+public:
+    __aicore__ inline GruFP32() = default;
+
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR wi, GM_ADDR wh, GM_ADDR bi, GM_ADDR bh,
+                                GM_ADDR batch_sizes, GM_ADDR init_h, GM_ADDR y, GM_ADDR output_h,
+                                GM_ADDR r, GM_ADDR z, GM_ADDR n, GM_ADDR n_h,
+                                const GruTilingData* __restrict gruTiling, GM_ADDR workspace) {
+        this->tiling = gruTiling;
+        this->inputMMTiling = this->tiling->inputMMParam;
+        this->hiddenMMTiling = this->tiling->hiddenMMParam;
+
+        this->InitGlobalBuffers(x, wi, wh, bi, bh, batch_sizes, init_h, y, output_h, r, z, n, n_h, workspace);
+        this->InitVectorBuf();
+    }
+
+    __aicore__ inline void Process() {
+        //  计算input的matmul
+        this->ProcessInputMM();
+
+        //  如果没有初始隐藏态，初始化状态
+        if (this->tiling->isInith == 0) {
+            //  确保matmul完成
+            SyncAll();
+
+            //  执行一次T,生成初始隐藏态
+            this->ProcessInitHZero();
+            //  根据方向，更新下一时刻隐藏态
+            if (this->tiling->direction == 1) {
+                this->inputGm.initHGm = 
+                    this->outputGm.outHGm[(this->tiling->timeStep - 1) * this->tiling->batch * this->tiling->hiddenSize];
+            } else {
+                this->inputGm.initHGm = this->outputGm.outHGm;
+            }
+        }
+
+        int64_t tIdx = this->tiling->isInith == 0 ? 1 : 0;
+        for(; tIdx < this->tiling->timeStep; tIdx++) {
+            SyncAll();
+            //  计算hidden的matmul
+            this->ProcessHiddenMM(tIdx);
+
+            SyncAll();
+
+            this->ProcessVector(tIdx);
+
+            SyncAll();
+            // 更新下一时刻的初始隐藏态
+            if (this->tiling->direction == 1) {
+                this->inputGm.initHGm = 
+                    this->outputGm.outHGm[(this->tiling->timeStep - 1 - tIdx) * this->tiling->batch * this->tiling->hiddenSize];
+            } else {
+                this->inputGm.initHGm = this->outputGm.outHGm[tIdx * this->tiling->batch * this->tiling->hiddenSize];
+            }
+        }
+    }
+
+    AscendC::TPipe pipe;
+
+    // describe Matmul input/output dtype&format
+    matmul::Matmul<matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, T>,
+                    matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, T>,
+                    matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, float>,
+                    matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, T>>
+                    inputMM;
+    
+    matmul::Matmul<matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, T>,
+                    matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, T>,
+                    matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, float>,
+                    matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, T>>
+                    hiddenMM;
+private:
+    // input GlobalTensors
+    struct InputGm {
+        __aicore__ inline InputGm() = default;
+        AscendC::GlobalTensor<T> xGm;
+        AscendC::GlobalTensor<T> weightInputGm;
+        AscendC::GlobalTensor<T> weightHiddenGm;
+        AscendC::GlobalTensor<T> biasInputGm;
+        AscendC::GlobalTensor<T> biasHiddenGm;
+        AscendC::GlobalTensor<T> initHGm;
+        AscendC::GlobalTensor<int64_t> batchSizesGm;
+    };
+
+    // output GlobalTensors
+    struct OutputGm {
+        __aicore__ inline OutputGm() = default;
+        AscendC::GlobalTensor<T> outYGm;
+        AscendC::GlobalTensor<T> outHGm;
+        AscendC::GlobalTensor<T> outRGm;
+        AscendC::GlobalTensor<T> outZGm;
+        AscendC::GlobalTensor<T> outNGm;
+        AscendC::GlobalTensor<T> outNHGm;
+        AscendC::GlobalTensor<float> inputMMWorkspace;
+        AscendC::GlobalTensor<float> hiddenMMWorkspace;
+    };  
+
+    // LocalTensor
+    AscendC::LocalTensor<float> ubLocal1; 
+    AscendC::LocalTensor<float> ubLocal2; 
+    AscendC::LocalTensor<float> ubLocal3; 
+    AscendC::LocalTensor<float> ubLocal4; 
+    AscendC::LocalTensor<float> ubLocal5; 
+    AscendC::LocalTensor<half> ubFp16;
+
+    TBuf<AscendC::TPosition::VECCALC> buf1; 
+    TBuf<AscendC::TPosition::VECCALC> buf2;
+    TBuf<AscendC::TPosition::VECCALC> buf3;
+    TBuf<AscendC::TPosition::VECCALC> buf4;
+    TBuf<AscendC::TPosition::VECCALC> buf5; 
+
+    OutputGm outputGm;
+    InputGm inputGm;
+
+    TRnnOffsets inputOffsets;
+    TRnnOffsets hiddenOffsets;
+
+    int64_t allCellSize;
+    int64_t oneCellSize;
+    int64_t calBlockSize;
+    tailSize hiddenTail;
+    tailSize inputTail;
+    TRnnOffsets oriHiddenOffsets;
+
+    const GruTilingData* __restrict tiling;
+    TCubeTiling inputMMTiling;
+    TCubeTiling hiddenMMTiling;
+    
+    __aicore__ inline int64_t Ceil(int64_t x, int64_t y) {
+        if (y == 0) {
+            return x;
+        }
+        return (x + y - 1) / y;
+    }
+    //  计算所有数据分给所有核
+    __aicore__ inline void CalcGMOffset(TCubeTiling& param, TRnnOffsets& offset, tailSize& mmTail, int32_t kSize) {
+        //  计算M、N方向上的核数
+        mmTail.mCoreLoop = this->Ceil(param.M, param.singleCoreM);
+        mmTail.nCoreLoop = this->Ceil(param.N, param.singleCoreN);
+
+        int64_t blockIdx = GetBlockIdx();
+        //  计算当前core在M、N上的索引 N优先
+        mmTail.mCoreIndx = blockIdx / mmTail.nCoreLoop;
+        mmTail.nCoreIndx = blockIdx % mmTail.nCoreLoop;
+
+        //  尾核大小
+        mmTail.tailSingleCoreM = param.M - (mmTail.mCoreLoop - 1) * param.singleCoreM;
+        mmTail.tailSingleCoreN = param.N - (mmTail.nCoreLoop - 1) * param.singleCoreN;
+
+        //  尾核判断用索引
+        mmTail.notTailMCoreCount = mmTail.mCoreLoop - 1;
+        mmTail.notTailNCoreCount = mmTail.nCoreLoop - 1;
+
+        //  行号*每行元素数*每块行数 [M,K]上core的偏移元素数
+        offset.AOffset = mmTail.mCoreIndx * kSize * param.singleCoreM;
+        //  列号*每块列数 [K,N]上core的偏移元素数
+        offset.BOffset = mmTail.nCoreIndx * param.singleCoreN;
+        offset.BiasOffset = mmTail.nCoreIndx * param.singleCoreN;
+
+        offset.COffset = mmTail.mCoreIndx * param.N * param.singleCoreM + 
+                            mmTail.nCoreIndx * param.singleCoreN;
+    }
+
+    __aicore__ inline void InitGlobalBuffers(GM_ADDR x, GM_ADDR wi, GM_ADDR wh, GM_ADDR bi, GM_ADDR bh,
+                                            GM_ADDR batch_sizes, GM_ADDR init_h, GM_ADDR y, GM_ADDR output_h,
+                                            GM_ADDR r, GM_ADDR z, GM_ADDR n, GM_ADDR n_h, GM_ADDR workspace) {
+        this->CalcGMOffset(this->inputMMTiling, this->inputOffsets, this->inputTail, static_cast<int32_t>(this->tiling->inputSize));
+        this->CalcGMOffset(this->hiddenMMTiling, this->hiddenOffsets, this->hiddenTail, static_cast<int32_t>(this->tiling->hiddenSize));
+
+        this->calBlockSize  = 32 / sizeof(float);
+        //  1个时刻的h状态大小
+        this->oneCellSize = this->tiling->batch * this->tiling->hiddenSize;
+        this->allCellSize = this->oneCellSize * GRU_GATE_SIZE;
+
+        //  备份hidden偏移
+        this->oriHiddenOffsets = this->hiddenOffsets;
+
+        //  绑定输入
+        this->inputGm.xGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x),
+                                this->tiling->timeStep * this->tiling->batch * this->tiling->inputSize);
+        this->inputGm.weightInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wi),
+                                this->tiling->inputSize * GRU_GATE_SIZE * this->tiling->hiddenSize);
+        this->inputGm.weightHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wh),
+                                this->tiling->hiddenSize * GRU_GATE_SIZE * this->tiling->hiddenSize);
+        this->inputGm.biasInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bi),
+                                GRU_GATE_SIZE * this->tiling->hiddenSize);
+        this->inputGm.biasHiddenGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bh),
+                                GRU_GATE_SIZE * this->tiling->hiddenSize);
+        
+        if (this->tiling->isInith == 1) {
+            this->inputGm.initHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(init_h),
+                                this->tiling->batch * this->tiling->hiddenSize);
+        }
+
+        if (this->tiling->isSeqLength != 0) {
+            this->inputGm.batchSizesGm.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(batch_sizes),
+                                this->tiling->timeStep);
+        }
+
+        //  绑定输出
+        this->outputGm.outYGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(y),
+                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+        this->outputGm.outHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output_h),
+                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+        if (this->tiling->isTraining == 1) {
+            this->outputGm.outRGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(r),
+                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+            this->outputGm.outZGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(z),
+                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+            this->outputGm.outNGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(n),
+                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+            this->outputGm.outNHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(n_h),
+                                this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+        }
+
+        int64_t oneTimeStepMMSize = this->tiling->batch * GRU_GATE_SIZE * this->tiling->hiddenSize;
+        int64_t totalMMSize = this->tiling->timeStep * oneTimeStepMMSize;
+        this->outputGm.inputMMWorkspace.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace),
+                        totalMMSize);
+        this->outputGm.hiddenMMWorkspace.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) + totalMMSize, 
+                        totalMMSize);
+    }
+
+    __aicore__ inline void InitVectorBuf() {
+        auto size = this->tiling->baseM * this->tiling->baseN * FLOAT_BYTES;
+
+        this->pipe.Reset();
+        this->pipe.InitBuffer(buf1, size);
+        this->pipe.InitBuffer(buf2, size);
+        this->pipe.InitBuffer(buf3, size);
+        this->pipe.InitBuffer(buf4, size);
+        this->pipe.InitBuffer(buf5, size);
+
+        this->ubLocal1 = buf1.Get<float>();
+        this->ubLocal2 = buf2.Get<float>();
+        this->ubLocal3 = buf3.Get<float>();
+        this->ubLocal4 = buf4.Get<float>();
+        this->ubLocal5 = buf5.Get<float>();
+
+        this->ubFp16 = buf2.Get<half>();
+    }
+
+    __aicore__ inline void ProcessInputMM() {
+        if (GetBlockIdx() < this->inputMMTiling.usedCoreNum) {
+            this->inputMM.SetTensorA(this->inputGm.xGm[this->inputOffsets.AOffset]);
+            this->inputMM.SetTensorB(this->inputGm.weightInputGm[this->inputOffsets.BOffset]);
+            if (this->tiling->isBias == 1) {
+                this->inputMM.SetBias(this->inputGm.biasInputGm[this->inputOffsets.BiasOffset]);
+            }
+
+            //  尾块处理
+            if (this->inputTail.nCoreIndx == this->inputTail.notTailNCoreCount &&
+                this->inputTail.mCoreIndx == this->inputTail.notTailMCoreCount) {
+                //  M和N同时是尾部
+                this->inputMM.SetTail(this->inputTail.tailSingleCoreM, this->inputTail.tailSingleCoreN);
+            } else if (this->inputTail.nCoreIndx == this->inputTail.notTailNCoreCount) {
+                //  仅N维度是尾部
+                this->inputMM.SetTail(this->inputMMTiling.singleCoreM, this->inputTail.tailSingleCoreN);
+            } else if (this->inputTail.mCoreIndx == this->inputTail.notTailMCoreCount) {
+                //  仅N维度是尾部
+                this->inputMM.SetTail(this->inputTail.tailSingleCoreM, this->inputMMTiling.singleCoreN);
+            }
+
+            // 执行矩阵乘
+            this->inputMM.IterateAll(this->outputGm.inputMMWorkspace[this->inputOffsets.COffset], true);
+        }
+    }
+
+    __aicore__ inline void ProcessHiddenMM(int64_t tIdx) {
+        if (GetBlockIdx() < this->hiddenMMTiling.usedCoreNum) {
+            if (this->tiling->direction == 1) {
+                this->hiddenOffsets.COffset = 
+                    this->oriHiddenOffsets.COffset + (this->tiling->timeStep - 1 - tIdx) * this->allCellSize;
+            } else {
+                this->hiddenOffsets.COffset = 
+                    this->oriHiddenOffsets.COffset + tIdx * this->allCellSize;
+            }
+
+            this->hiddenMM.SetTensorA(this->inputGm.initHGm[this->hiddenOffsets.AOffset]);
+            this->hiddenMM.SetTensorB(this->inputGm.weightHiddenGm[this->hiddenOffsets.BOffset]);
+            if (this->hiddenTail.nCoreIndx == this->hiddenTail.notTailNCoreCount && 
+                this->hiddenTail.mCoreIndx == this->hiddenTail.notTailMCoreCount) {
+                this->hiddenMM.SetTail(this->hiddenTail.tailSingleCoreM, this->hiddenTail.tailSingleCoreN);
+            } else if (this->hiddenTail.nCoreIndx == this->hiddenTail.notTailNCoreCount) {
+                this->hiddenMM.SetTail(this->hiddenMMTiling.singleCoreM, this->hiddenTail.tailSingleCoreN);
+            } else if (this->hiddenTail.mCoreIndx == this->hiddenTail.notTailMCoreCount) {
+                this->hiddenMM.SetTail(this->hiddenTail.tailSingleCoreM, this->hiddenMMTiling.singleCoreN);
+            }
+
+            if (this->tiling->isBias == 1) {
+                this->hiddenMM.SetBias(this->inputGm.biasHiddenGm[this->hiddenOffsets.BiasOffset]);
+            }
+            this->hiddenMM.IterateAll(this->outputGm.hiddenMMWorkspace[this->hiddenOffsets.COffset], true);
+        }
+    }
+
+    //  处理初试时间步
+    __aicore__ inline void ProcessInitHZero() {
+        auto CoreIndex = GetBlockIdx();
+        if (CoreIndex >= this->tiling->usedCoreNum) {
+            return;
+        }
+
+        //  判断是否是M、N方向上的尾块
+        bool isTailM = (this->inputTail.mCoreIndx == this->inputTail.notTailMCoreCount);
+        bool isTailN = (this->inputTail.nCoreIndx == this->inputTail.notTailNCoreCount);
+
+        //  当前核处理的M、N
+        auto curCoreM = isTailM ? this->inputTail.tailSingleCoreM : this->tiling->singleCoreM;
+        auto curCoreN = isTailN ? this->inputTail.tailSingleCoreN : this->tiling->singleCoreN;
+
+        //  核内切UB的次数
+        int64_t coreLoopM = this->Ceil(curCoreM, this->tiling->baseM);
+        int64_t coreLoopN = this->Ceil(curCoreN, this->tiling->baseN);
+
+        int64_t offset;
+        if (this->tiling->direction == 1) {
+            offset = (this->tiling->timeStep - 1) * this->allCellSize;
+        } else {
+            offset = 0;
+        }
+        auto minGm = this->outputGm.inputMMWorkspace[offset];
+
+        for (int64_t j = 0; j < coreLoopM; ++j) {
+            for (int64_t k = 0; k < coreLoopN; ++k) {
+                this->ProcessVectorInitH(j, k, minGm);
+            }
+        }
+    }
+
+    __aicore__ inline void ProcessVectorOnce(int64_t tIdx, int64_t mIdx, int64_t nIdx, 
+                                    GlobalTensor<T> &inputOutGm, GlobalTensor<T> &hiddenOutGm) {
+        bool isTailM = (this->inputTail.mCoreIndx == this->inputTail.notTailMCoreCount);
+        bool isTailN = (this->inputTail.nCoreIndx == this->inputTail.notTailNCoreCount);
+        auto curCoreM = isTailM ? this->inputTail.tailSingleCoreM : this->tiling->singleCoreM;
+        auto curCoreN = isTailN ? this->inputTail.tailSingleCoreN : this->tiling->singleCoreN;
+
+        // 核内，当前UB计算的M、N大小
+        int64_t calcM = (mIdx == this->Ceil(curCoreM, this->tiling->baseM) - 1) 
+                        ? (curCoreM - mIdx * this->tiling->baseM) : this->tiling->baseM;
+        int64_t calcN = (nIdx == this->Ceil(curCoreN, this->tiling->baseN) - 1) 
+                        ? (curCoreN - nIdx * this->tiling->baseN) : this->tiling->baseN;
+        // 对齐后的实际计算长度
+        int64_t calcSizeAlign = calcM * this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
+
+        // 全局偏移计算
+        auto coreStartM = this->inputTail.mCoreIndx * this->tiling->singleCoreM;    //  核起始行
+        auto blockStartM = mIdx * this->tiling->baseM;  //  UB内起始行
+        auto allStartM = coreStartM + blockStartM;      //  总的起始行
+
+        auto coreStartN = this->inputTail.nCoreIndx * this->tiling->singleCoreN;    //  核起始列
+        auto blockStartN = nIdx * this->tiling->baseN;  //  UB内起始列
+        auto allStartN = coreStartN + blockStartN;      //  总的起始列
+
+        //  gm里的门偏移
+        auto gateR = allStartM * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN;
+        auto gateZ = allStartM * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN + this->tiling->hiddenSize;
+        auto gateN = allStartM * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN + 2 * this->tiling->hiddenSize;
+        //  h_prev偏移 [B,H]
+        auto hPrevAddr = allStartM * this->tiling->hiddenSize + allStartN;
+
+        //  输出偏移
+        auto baseOut = tIdx * this->tiling->batch * this->tiling->hiddenSize + allStartM * this->tiling->hiddenSize + allStartN;
+        if (this->tiling->direction == 1) {
+            baseOut = (this->tiling->timeStep - tIdx - 1) * this->tiling->batch * this->tiling->hiddenSize +
+                        allStartM * this->tiling->hiddenSize + allStartN;
+        }
+        PipeBarrier<PIPE_V>();
+
+        //  重置门 r
+        auto ubInputR = this->ubLocal1;
+        auto ubHiddenR = this->ubLocal2;
+        auto ubResetGate = this->ubLocal3;
+
+        DataCopy(ubInputR, inputOutGm[gateR], calcSizeAlign);
+        DataCopy(ubHiddenR, hiddenOutGm[gateR], calcSizeAlign);
+        
+        Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
+        Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);   //  r = sigmoid(i_r + h_r)  Ub3
+        if (this->tiling->isTraining == 1) {
+            DataCopy(this->outputGm.outRGm[baseOut], ubResetGate, calcSizeAlign);
+        }
+
+        //  更新门 z
+        auto ubInputZ = this->ubLocal1;
+        auto ubHiddenZ = this->ubLocal2;
+        auto ubUpdateGate = this->ubLocal4;
+
+        DataCopy(ubInputZ, inputOutGm[gateZ], calcSizeAlign);
+        DataCopy(ubHiddenZ, hiddenOutGm[gateZ], calcSizeAlign);
+        
+        Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
+        Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);   // z = sigmoid(i_z + h_z)  Ub4
+        if (this->tiling->isTraining == 1) {
+            DataCopy(this->outputGm.outZGm[baseOut], ubUpdateGate, calcSizeAlign);
+        }
+
+        //  new_gate
+        auto ubInputN = this->ubLocal1;
+        auto ubHiddenN = this->ubLocal2;
+        auto ubNewGate = this->ubLocal5;
+
+        DataCopy(ubInputN, inputOutGm[gateN], calcSizeAlign);
+        DataCopy(ubHiddenN, hiddenOutGm[gateN], calcSizeAlign);
+        //  反向输出h_n 存疑？
+        if (this->tiling->isTraining == 1) {
+            DataCopy(this->outputGm.outNHGm[baseOut], ubHiddenN, calcSizeAlign);
+        }
+
+        Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
+        Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
+        Tanh(ubNewGate, ubNewGate, calcSizeAlign);          //  n = tanh(i_n + r * h_n) Ub5
+        if (this->tiling->isTraining == 1) {
+            DataCopy(this->outputGm.outNGm[baseOut], ubNewGate, calcSizeAlign);
+        }
+
+        //  h_t
+        auto ubHPrev = this->ubLocal3;
+        DataCopy(ubHPrev, this->inputGm.initHGm[hPrevAddr], calcSizeAlign);
+
+        auto ubHt = this->ubLocal1;
+        auto ubBufTemp = this->ubLocal2;
+
+        //  1 - z
+        Duplicate(ubBufTemp, 1.0f, calcSizeAlign);
+        Sub(ubBufTemp, ubBufTemp, ubUpdateGate, calcSizeAlign);
+        //  (1 - z) * new_gate
+        Mul(ubBufTemp, ubBufTemp, ubNewGate, calcSizeAlign);
+        //  z * h_prev
+        Mul(ubHt, ubUpdateGate, ubHPrev, calcSizeAlign);
+        //  (1 - z) * new_gate + z * h_t
+        Add(ubHt, ubHt, ubBufTemp, calcSizeAlign);
+
+        DataCopy(this->outputGm.outHGm[baseOut], ubHt, calcSizeAlign); 
+        DataCopy(this->outputGm.outYGm[baseOut], ubHt, calcSizeAlign); 
+    } 
+
+    __aicore__ inline void ProcessVectorInitH(int64_t mIdx, int64_t nIdx, GlobalTensor<T> &minGm) {
+
+    }
+    
+    __aicore__ inline void ProcessVector(int64_t tIdx) {
+        auto CoreIndex = GetBlockIdx();
+        if (CoreIndex >= this->tiling->usedCoreNum) {
+            return;
+        }
+
+        //  判断是否是M、N方向上的尾块
+        bool isTailM = (this->inputTail.mCoreIndx == this->inputTail.notTailMCoreCount);
+        bool isTailN = (this->inputTail.nCoreIndx == this->inputTail.notTailNCoreCount);
+
+        //  当前核处理的M、N
+        auto curCoreM = isTailM ? this->inputTail.tailSingleCoreM : this->tiling->singleCoreM;
+        auto curCoreN = isTailN ? this->inputTail.tailSingleCoreN : this->tiling->singleCoreN;
+
+        //  核内切UB的次数
+        int64_t coreLoopM = this->Ceil(curCoreM, this->tiling->baseM);
+        int64_t coreLoopN = this->Ceil(curCoreN, this->tiling->baseN);
+
+        int64_t offset;
+        if (this->tiling->direction == 1) {
+            offset = (this->tiling->timeStep - 1 - tIdx) * this->allCellSize;
+        } else {
+            offset = tIdx * this->allCellSize;
+        }
+
+        auto inputOutGm = this->outputGm.inputMMWorkspace[offset];
+        auto hiddenOutGm = this->outputGm.hiddenMMWorkspace[offset];
+
+        for (int64_t j = 0; j < coreLoopM; ++j) {
+            for (int64_t k = 0; k < coreLoopN; ++k) {
+                this->ProcessVector(tIdx, j, k, inputOutGm, hiddenOutGm);
+            }
+        } 
+    }
+};
+
+#endif
