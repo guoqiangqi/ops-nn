@@ -37,12 +37,15 @@ protected:
     std::string TilingDataToString();
     void SetTilingData();
 
-    int64_t blockNum_ = 0;
-    int64_t alignFactor_ = 0;
-    int64_t blockTilingSize_ = 0;
-    uint64_t tailBlockTilingSize_ = 0;
-    uint32_t ubTilingSize_ = 0;
-    uint64_t sliceSize_ = 0;
+    int64_t eachCoreIndexCount_ = 0;
+    int64_t usedCoreNumBefore_ = 0;
+    int64_t tailCoreIndexCount_ = 0;
+    int64_t indicesFactor_ = 0;
+    int64_t afterAxisFactor_ = 0;
+    int64_t updateLoopSize_ = 0;
+    int64_t updateTailNum_ = 0;
+    int64_t eachCoreAfterAxisCount_ = 0;//todo
+
 private:
     bool IsSimtSortSupportType(ge::DataType updateDtype);
     void DoOpTilingSimdSplitIndices();
