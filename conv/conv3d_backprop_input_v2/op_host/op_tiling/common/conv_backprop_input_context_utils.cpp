@@ -1869,12 +1869,14 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
         OP_CHECK_IF((!outputPaddingAllzero) &&
                 ((context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_BF16 &&
                 context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_FLOAT16 &&
-                context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_FLOAT) ||
+                context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_FLOAT &&
+                context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_INT8) ||
                 (context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_BF16 &&
                 context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_FLOAT16 &&
-                context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_FLOAT)),
+                context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_FLOAT &&
+                context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_INT8)),
                 CUBE_INNER_ERR_REPORT(opName,
-                "when output_padding[%s] is not all zero, op can only support all input are bfloat16 or float16 or float32, get filter dtype[%s], output backprop dtype[%s]",
+                "when output_padding[%s] is not all zero, op can only support all input are bfloat16 or float16 or float32 or INT8, get filter dtype[%s], output backprop dtype[%s]",
                 DebugString(outputPaddingValue).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(FILTER_INDEX)->GetDataType()).c_str(),
                 ge::TypeUtils::DataTypeToSerialString(context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType()).c_str()),
