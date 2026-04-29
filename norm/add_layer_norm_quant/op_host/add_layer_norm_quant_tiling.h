@@ -67,7 +67,7 @@ TILING_DATA_FIELD_DEF(uint32_t, numLastDimAlign);
 TILING_DATA_FIELD_DEF(uint32_t, numLastDimAlign32);
 TILING_DATA_FIELD_DEF(uint32_t, mulLoopFp32);
 TILING_DATA_FIELD_DEF(uint32_t, mulTailFp32);
-TILING_DATA_FIELD_DEF(uint8_t, dstRepStrideFp32);
+TILING_DATA_FIELD_DEF(uint8_t,  dstRepStrideFp32);
 TILING_DATA_FIELD_DEF(uint32_t, firstDimPerTimeTail);
 TILING_DATA_FIELD_DEF(uint32_t, rowTailPerBlock);
 TILING_DATA_FIELD_DEF(uint32_t, rowTailLastBlock);
@@ -94,6 +94,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_9, AddLayerNormQuantEmptyTilingData)
 
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant, AddLayerNormQuantTilingData)
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2, AddLayerNormQuantTilingData)
 
 BEGIN_TILING_DATA_DEF(AddLayerNormQuantRegbaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);
@@ -136,6 +137,12 @@ enum class BIAS_TYPE {
     NO_BIAS,
     BROADCAST_BIAS,
     ELEWISE_BIAS
+};
+enum class TILING_TYPE : uint32_t {
+    NORMAL,
+    SINGLE_ROW,
+    SLICE_EXT,
+    SMALL_D
 };
 enum class UB_TILING_POLICY {
     FULL_LOAD,
@@ -289,6 +296,62 @@ private:
     bool scale2Exist_{false};
     bool offset1Exist_{false};
     bool offset2Exist_{false};
+};
+
+class AddLayerNormQuantTiling {
+public:
+    explicit AddLayerNormQuantTiling(gert::TilingContext* context) : context(context)
+    {}
+
+    ~AddLayerNormQuantTiling() = default;
+    ge::graphStatus Tiling4AddLayerNormQuantMembase();
+
+private:
+    void PostUbTiling(AddLayerNormQuantTilingData* tiling);
+    void SetWorkSapce4AddLayerNormQuant(AddLayerNormQuantTilingData* tiling, TILING_TYPE tilingType);
+    void DoBlockTiling(AddLayerNormQuantTilingData* tiling);
+    void ComputeFusedAxis(AddLayerNormQuantTilingData* tiling, int64_t& dtSize);
+    BIAS_TYPE FindBiasType();
+    uint64_t ComputeTilingKey(ge::DataType dataType, TILING_TYPE tilingType, BIAS_TYPE biasType);
+    bool GetAttrs(AddLayerNormQuantTilingData* tiling);
+    uint32_t ComputeOptCode();
+    bool CheckScaleOffset(uint32_t optionalScaleOffsetMode);
+    TILING_TYPE AddLayerNormQuantTilingImpl(int64_t& dtSize, int32_t bufferNum, enum BIAS_TYPE biasType);
+    void GetSocVersion();
+    void PrintTilingData(AddLayerNormQuantTilingData tilingData);
+
+
+private:
+    gert::TilingContext* context{nullptr};
+    // attrs
+    float eps{0.0};
+    bool isXOut{true};
+    bool isDynamicQuant{false};
+
+    uint64_t maxUbSize{0};
+    uint32_t maxCoreNum{0};
+
+    uint64_t numRow{1};
+    uint64_t numCol{1};
+    int32_t numColAligned{1};
+    uint32_t firstdimPerCore{1};
+    uint32_t numCore{1};
+    int32_t nlFirstdimPerCoreNum{1};
+
+
+    uint32_t numLastDim{1};
+    uint32_t numFirstDim{1};
+    
+    uint32_t rowPerTime{1};
+    uint32_t colPerTime{1};
+    int64_t numPerBlock{1};
+    
+    uint64_t dstRepStrideFp32{1};
+    uint64_t firstDimPerTimeTail{1};
+    uint64_t rowTailPerBlock{1};
+    uint64_t rowTailLastBlock{1};
+
+    AddLayerNormQuantTilingData tilingData;
 };
 
 struct AddLayerNormQuantCompileInfo {

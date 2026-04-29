@@ -63,13 +63,6 @@ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     return 0;
 }
 
-enum class TILING_TYPE : uint32_t {
-    NORMAL,
-    SINGLE_ROW,
-    SLICE_EXT,
-    SMALL_D
-};
-
 template <typename T>
 auto GetOptionalAttr(const gert::RuntimeAttrs* attrs, const size_t idx, const T& defaultValue) -> T
 {
@@ -135,13 +128,12 @@ static ge::graphStatus CanUseRegbase(gert::TilingContext* context, bool& useRegb
  * @param rowPerTime
  * @param colPerTime
  */
-inline TILING_TYPE AddLayerNormQuantTilingImpl(
-    uint64_t maxUbSize, int64_t& dtSize, int32_t bufferNum, int32_t numCol, int32_t firstdimPerCore, bool enableXOut,
-    enum BIAS_TYPE biasType, uint32_t& rowPerTime, uint32_t& colPerTime)
+TILING_TYPE AddLayerNormQuantTiling::AddLayerNormQuantTilingImpl(
+    int64_t& dtSize, int32_t bufferNum, enum BIAS_TYPE biasType)
 {
-    int64_t additionalOutputNum = enableXOut ? 1 : 0;
+    int64_t additionalOutputNum = isXOut ? 1 : 0;
     int64_t biasNum = biasType == BIAS_TYPE::BROADCAST_BIAS ? 1 : 0;
-    auto numColAligned = (numCol + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
+    numColAligned = (numCol + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
 
     // try Normal case:
     float avaUb = static_cast<float>(static_cast<float>(maxUbSize) - 1024);
@@ -163,7 +155,6 @@ inline TILING_TYPE AddLayerNormQuantTilingImpl(
     }
 
     // try Silce case
-    int64_t numPerBlock = 1;
     if (dtSize > 0) {
         numPerBlock = BLOCK_SIZE / dtSize;
     }
@@ -178,11 +169,11 @@ inline TILING_TYPE AddLayerNormQuantTilingImpl(
     return TILING_TYPE::SLICE_EXT;
 }
 
-inline bool CheckScaleOffset(bool isDynamicQuant, uint32_t mode)
+bool AddLayerNormQuantTiling::CheckScaleOffset(uint32_t mode)
 {
     bool ret = true;
     if (isDynamicQuant) {
-        ret = (mode % MODE_CODE_INPUT_SCALES) == 0;
+        ret = (mode % MODE_CODE_INPUT_SCALES) == 0;  // 有zeropoint不合法，
     } else {
         ret =
             ((mode == MODE_DUAL_WITHOUT_OFFSETS) || (mode == MODE_DUAL_WITH_OFFSETS) ||
@@ -191,24 +182,22 @@ inline bool CheckScaleOffset(bool isDynamicQuant, uint32_t mode)
     return ret;
 }
 
-static inline uint32_t ComputeOptCode(gert::TilingContext* context)
+uint32_t AddLayerNormQuantTiling::ComputeOptCode()
 {
     uint32_t optionalScaleOffsetMode = 0;
     auto scale1Shape = context->GetOptionalInputShape(SCALE1_IDX);
     auto scale2Shape = context->GetOptionalInputShape(SCALE2_IDX);
     auto zeroPoint1Shape = context->GetOptionalInputShape(ZERO_POINT1_IDX);
     auto zeroPoint2Shape = context->GetOptionalInputShape(ZERO_POINT2_IDX);
-    optionalScaleOffsetMode += (nullptr != scale1Shape) ? MODE_CODE_INPUT_SCALES : 0;
-    optionalScaleOffsetMode += (nullptr != scale2Shape) ? MODE_CODE_INPUT_SCALES : 0;
-    optionalScaleOffsetMode += (nullptr != zeroPoint1Shape) ? MODE_CODE_INPUT_ZEROPOINTS1 : 0;
-    optionalScaleOffsetMode += (nullptr != zeroPoint2Shape) ? MODE_CODE_INPUT_ZEROPOINTS2 : 0;
+    optionalScaleOffsetMode += (nullptr != scale1Shape) ? MODE_CODE_INPUT_SCALES : 0;  // 0 + 100 || 0                                       -----  0 ; 100
+    optionalScaleOffsetMode += (nullptr != scale2Shape) ? MODE_CODE_INPUT_SCALES : 0;  // 100 || 0  + 100 || 0                               -----  0 ; 100 ; 100 ; 200
+    optionalScaleOffsetMode += (nullptr != zeroPoint1Shape) ? MODE_CODE_INPUT_ZEROPOINTS1 : 0; // 100 || 0  + 100 || 0  + 10 || 0            -----  0 ; 10  ; 100 ; 110 ; 200 ; 210
+    optionalScaleOffsetMode += (nullptr != zeroPoint2Shape) ? MODE_CODE_INPUT_ZEROPOINTS2 : 0; // 100 || 0  + 100 || 0  + 10 || 0  + 1 || 0  -----  0 ; 1   ; 10  ; 11  ; 100 ; 101 ; 110 ; 111 ; 200 ; 201 ; 210 ; 211
     OP_LOGD(context, "optionalScaleOffsetMode=%d", optionalScaleOffsetMode);
     return optionalScaleOffsetMode;
 }
 
-static inline bool GetAttrs(
-    gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, bool& isDynamicQuant,
-    bool& enableAdditionalOutput)
+bool AddLayerNormQuantTiling::GetAttrs(AddLayerNormQuantTilingData* tiling)
 {
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
 
@@ -219,10 +208,10 @@ static inline bool GetAttrs(
     OP_LOGD("GetAttrs", "isDynamicQuant=%d", isDynamicQuant);
 
     float eps = GetOptionalAttr<float>(attrs, EPS_IDX, (float)1e-5);
-    enableAdditionalOutput = GetOptionalAttr<bool>(attrs, X_OUT_IDX, false);
-    OP_LOGD("GetAttrs", "Attrs: quantMode=%s, eps=%f, additionalOutput=%d", qms, eps, enableAdditionalOutput);
+    isXOut = GetOptionalAttr<bool>(attrs, X_OUT_IDX, false);
+    OP_LOGD("GetAttrs", "Attrs: quantMode=%s, eps=%f, additionalOutput=%d", qms, eps, isXOut);
     tiling->set_eps(eps);
-    if (enableAdditionalOutput) {
+    if (isXOut) {
         tiling->set_isXOut(1);
     } else {
         tiling->set_isXOut(0);
@@ -230,8 +219,8 @@ static inline bool GetAttrs(
     return true;
 }
 
-static inline uint64_t ComputeTilingKey(
-    ge::DataType dataType, bool isDynamicQuant, TILING_TYPE tilingType, BIAS_TYPE biasType)
+uint64_t AddLayerNormQuantTiling::ComputeTilingKey(
+    ge::DataType dataType, TILING_TYPE tilingType, BIAS_TYPE biasType)
 {
     uint64_t tilingKey = 0;
     if (dataType == ge::DT_FLOAT16) {
@@ -261,7 +250,7 @@ static inline uint64_t ComputeTilingKey(
     return tilingKey;
 }
 
-static inline BIAS_TYPE FindBiasType(gert::TilingContext* context, int64_t numRow, int64_t numCol)
+BIAS_TYPE AddLayerNormQuantTiling::FindBiasType()
 {
     BIAS_TYPE biasType = BIAS_TYPE::NO_BIAS;
     auto biasShape = context->GetOptionalInputShape(BIAS_IDX);
@@ -281,7 +270,7 @@ static inline BIAS_TYPE FindBiasType(gert::TilingContext* context, int64_t numRo
     return biasType;
 }
 
-static inline void GetSocVersion(gert::TilingContext* context, uint64_t& maxUbSize, uint32_t& maxCoreNum)
+void AddLayerNormQuantTiling::GetSocVersion()
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize);
@@ -289,24 +278,34 @@ static inline void GetSocVersion(gert::TilingContext* context, uint64_t& maxUbSi
     OP_LOGI(context, "Get Platform Info: maxUbSize = %lu, maxCoreNum = %u", maxUbSize, maxCoreNum);
 }
 
-static inline void ComputeFusedAxis(
-    gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, int32_t& numRow, int32_t& numCol, int64_t& dtSize)
+void AddLayerNormQuantTiling::ComputeFusedAxis(AddLayerNormQuantTilingData* tiling, int64_t& dtSize)
 {
-    numRow = 1;
-    for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
-        numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
+    auto xShape = context->GetInputShape(X1_IDX)->GetStorageShape();
+    auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
+    size_t xDimNum = xShape.GetDimNum();
+    size_t gammaDimNum = gammaShape.GetDimNum();
+
+    for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
+        numRow *= xShape.GetDim(i);
     }
-    numCol = context->GetInputShape(0)->GetStorageShape().GetDim(
-        context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
+    for (size_t i = 0; i < gammaDimNum; i++) {
+        numCol *= gammaShape.GetDim(i);
+    }
+    // numRow = 1;
+    // for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
+    //     numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
+    // }
+    // numCol = context->GetInputShape(0)->GetStorageShape().GetDim(
+    //     context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
     float tempAve = (numCol == 0) ? 0 : float(1.0 / numCol);
-    int32_t numColAligned = numCol;
+    numColAligned = numCol;
     if (dtSize > 0) {
-        numColAligned = ((numCol * dtSize + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE) / dtSize;
+        numColAligned = ((numCol * dtSize + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE) / dtSize;  // numcol * dtypeSize 对齐？
     }
     int32_t numLastDimRoundUp32 = (numCol + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
 
-    uint32_t mulLoopFp32 = numColAligned / ELEM_PER_REP_FP32;
-    uint32_t mulTailFp32 = numColAligned - mulLoopFp32 * ELEM_PER_REP_FP32;
+    uint32_t mulLoopFp32 = numColAligned / ELEM_PER_REP_FP32;  // numcol / 64
+    uint32_t mulTailFp32 = numColAligned - mulLoopFp32 * ELEM_PER_REP_FP32;  // numcol - (numcol / 64) *64
     uint8_t dstRepStrideFp32 = numColAligned / 8; 
 
     uint32_t mulLoopFp16 = numColAligned / 128;
@@ -323,12 +322,10 @@ static inline void ComputeFusedAxis(
     tiling->set_dstRepStrideFp32(dstRepStrideFp32);
 }
 
-static inline void DoBlockTiling(
-    gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, uint32_t maxCoreNum, int32_t numRow,
-    uint32_t& firstdimPerCore, uint32_t& numCore, int32_t& nlFirstdimPerCoreNum)
+void AddLayerNormQuantTiling::DoBlockTiling(AddLayerNormQuantTilingData* tiling)
 {
-    firstdimPerCore = CEIL_DIV(tiling->get_numFirstDim(), maxCoreNum);
-    numCore = CEIL_DIV(tiling->get_numFirstDim(), firstdimPerCore);
+    firstdimPerCore = CEIL_DIV(tiling->get_numFirstDim(), maxCoreNum);  // numRow / maxCoreNum   向上取整
+    numCore = CEIL_DIV(tiling->get_numFirstDim(), firstdimPerCore);     // numRow /             
     tiling->set_numCore(numCore);
     context->SetBlockDim(numCore);
     firstdimPerCore = CEIL_DIV(numRow, numCore);
@@ -341,9 +338,8 @@ static inline void DoBlockTiling(
     OP_LOGI("AddLayerNormQuant", "numCore = %u", numCore);
 }
 
-static inline void SetWorkSapce4AddLayerNormQuant(
-    gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, TILING_TYPE tilingType, int32_t numRow,
-    int32_t numCol)
+void AddLayerNormQuantTiling::SetWorkSapce4AddLayerNormQuant(
+    AddLayerNormQuantTilingData* tiling, TILING_TYPE tilingType)
 {
     size_t workspaceSize = (tilingType == TILING_TYPE::SLICE_EXT) ? (numRow * numCol * sizeof(float)) : 1;
     tiling->set_workspaceSize(workspaceSize);
@@ -353,9 +349,7 @@ static inline void SetWorkSapce4AddLayerNormQuant(
     OP_LOGI("AddLayerNormQuant", "workspaceSize = %zu", workspaceSize);
 }
 
-static inline void PostUbTiling(
-    AddLayerNormQuantTilingData* tiling, int32_t firstdimPerCore, int32_t numCol, uint32_t colPerTime,
-    uint32_t& rowPerTime)
+void AddLayerNormQuantTiling::PostUbTiling(AddLayerNormQuantTilingData* tiling)
 {
     uint32_t firstDimPerCoreTail = tiling->get_firstDimPerCoreTail();
     
@@ -384,28 +378,26 @@ static inline void PostUbTiling(
         colMoveCnt, colTail);
 }
 
-static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* context)
+ge::graphStatus AddLayerNormQuantTiling::Tiling4AddLayerNormQuantMembase()
 {
     AddLayerNormQuantTilingData tiling;
     OP_LOGI(context, "Begin to do Tiling4AddLayerNormQuant");
-    bool isDynamicQuant = false;
-    bool enableAdditionalOutput = false;
     OP_CHECK_IF(
-        !GetAttrs(context, &tiling, isDynamicQuant, enableAdditionalOutput),
+        !GetAttrs(&tiling),
         OP_LOGE(context, "GetAttrs failed"), return ge::GRAPH_FAILED);
 
     auto scale1Shape = context->GetOptionalInputShape(SCALE1_IDX);
-    uint32_t optionalScaleOffsetMode = ComputeOptCode(context);
+    uint32_t optionalScaleOffsetMode = ComputeOptCode();  // 可选参数组合
 
     OP_CHECK_IF(
-        !CheckScaleOffset(isDynamicQuant, optionalScaleOffsetMode),
+        !CheckScaleOffset(optionalScaleOffsetMode),
         OP_LOGE(
             context, "Optional input Scales and Offsets are invalid, get mode = %u, tiling failed",
             optionalScaleOffsetMode),
         return ge::GRAPH_FAILED);
 
     tiling.set_scaleOffsetMode(optionalScaleOffsetMode);
-    tiling.set_isPerTensor(0);
+    tiling.set_isPerTensor(0);  // ?
     if ((nullptr != scale1Shape)) {
         OP_LOGD(context, "scale1Shape size : %ld", scale1Shape->GetStorageShape().GetShapeSize());
         if (!isDynamicQuant && (scale1Shape->GetStorageShape().GetShapeSize() == 1)) {
@@ -418,39 +410,69 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
     int64_t dtSize = GetSizeByDataType(dataType);
     int64_t bufferNum = 1;
 
-    uint64_t maxUbSize = 0;
-    uint32_t maxCoreNum = 0;
-    GetSocVersion(context, maxUbSize, maxCoreNum);
+    GetSocVersion();
 
-    int32_t numRow = 1;
-    int32_t numCol = 1;
-    uint32_t firstdimPerCore = 1;
-    uint32_t numCore = 1;
-    int32_t nlFirstdimPerCoreNum = 1;
-    ComputeFusedAxis(context, &tiling, numRow, numCol, dtSize);
-    DoBlockTiling(context, &tiling, maxCoreNum, numRow, firstdimPerCore, numCore, nlFirstdimPerCoreNum);
+    ComputeFusedAxis(&tiling, dtSize);
+    DoBlockTiling(&tiling);
 
-    uint32_t rowPerTime;
-    uint32_t colPerTime;
-    BIAS_TYPE biasType = FindBiasType(context, numRow, numCol);
+    BIAS_TYPE biasType = FindBiasType();
 
     // UB Tiling
-    auto tilingType = AddLayerNormQuantTilingImpl(
-        maxUbSize, dtSize, bufferNum, numCol, firstdimPerCore, enableAdditionalOutput, biasType, rowPerTime, colPerTime);
-    PostUbTiling(&tiling, firstdimPerCore, numCol, colPerTime, rowPerTime);
+    auto tilingType = AddLayerNormQuantTilingImpl(dtSize, bufferNum, biasType);
+    PostUbTiling(&tiling);
 
-    SetWorkSapce4AddLayerNormQuant(context, &tiling, tilingType, numRow, numCol);
+    SetWorkSapce4AddLayerNormQuant(&tiling, tilingType);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 
-    uint64_t tilingKey = ComputeTilingKey(dataType, isDynamicQuant, tilingType, biasType);
+    uint64_t tilingKey = ComputeTilingKey(dataType, tilingType, biasType);
     context->SetTilingKey(tilingKey);
+
+    PrintTilingData(tiling);
 
     OP_CHECK_IF(
         tilingType == TILING_TYPE::SLICE_EXT,
         OP_LOGE(context, "D-axis is too big to do AddLayerNormQuant compute"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
+}
+void AddLayerNormQuantTiling::PrintTilingData(AddLayerNormQuantTilingData tilingData)
+{
+    OP_LOGD(context, "Start AddLayerNormQuantTilingData printing");
+    OP_LOGD(context, "------------------------------------------");
+    OP_LOGD(context, "------------------------------------------");
+    OP_LOGD(context, "numCore is %u", tilingData.get_numCore());
+    OP_LOGD(context, "numLastDimAlign is %u", tilingData.get_numLastDimAlign());
+    OP_LOGD(context, "numLastDimAlign32 is %u", tilingData.get_numLastDimAlign32());
+    
+    OP_LOGD(context, "firstDimPerCore is %u", tilingData.get_firstDimPerCore());
+    OP_LOGD(context, "firstDimPerCoreTail is %u", tilingData.get_firstDimPerCoreTail());
+    OP_LOGD(context, "eps is %f", tilingData.get_eps());
+    OP_LOGD(context, "aveFactor is %f", tilingData.get_aveFactor());
+
+    OP_LOGD(context, "numLastDim is %u", tilingData.get_numLastDim());
+    OP_LOGD(context, "numFirstDim is %u", tilingData.get_numFirstDim());
+
+    OP_LOGD(context, "firstDimPerTime is %u", tilingData.get_firstDimPerTime());
+    OP_LOGD(context, "lastDimPerTime is %u", tilingData.get_lastDimPerTime());
+
+    OP_LOGD(context, "colMoveCnt is %u", tilingData.get_colMoveCnt());
+    OP_LOGD(context, "colTail is %u", tilingData.get_colTail());
+    OP_LOGD(context, "isXOut is %u", tilingData.get_isXOut());
+    OP_LOGD(context, "scaleOffsetMode is %u", tilingData.get_scaleOffsetMode());
+    OP_LOGD(context, "isPerTensor is %lu", tilingData.get_isPerTensor());
+    OP_LOGD(context, "workspaceSize is %lu", tilingData.get_workspaceSize());
+    OP_LOGD(context, "mulLoopFp32 is %lu", tilingData.get_mulLoopFp32());
+    OP_LOGD(context, "mulTailFp32 is %lu", tilingData.get_mulTailFp32());
+    OP_LOGD(context, "dstRepStrideFp32 is %lu", tilingData.get_dstRepStrideFp32());
+    OP_LOGD(context, "firstDimPerTimeTail is %lu", tilingData.get_firstDimPerTimeTail());
+    OP_LOGD(context, "rowTailPerBlock is %lu", tilingData.get_rowTailPerBlock());
+    OP_LOGD(context, "rowTailLastBlock is %lu", tilingData.get_rowTailLastBlock());
+    OP_LOGD(context, "gmOffset is %lu", tilingData.get_gmOffset());
+    OP_LOGD(context, "tilingkey is %lu", context->GetTilingKey());
+    OP_LOGD(context, "------------------------------------------");
+    OP_LOGD(context, "------------------------------------------");
+    OP_LOGD(context, "End LayerNormQuantTilingData printing");
 }
 
 static ge::graphStatus TilingPrepare4AddLayerNormQuant(gert::TilingParseContext* context)
@@ -520,8 +542,14 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
         AddLayerNormQuantRegbaseTilingData tiling;
         addLayerNormQuantRegTiling.SetTilingDataAndTilingKeyAndWorkSpace(&tiling);
         return ge::GRAPH_SUCCESS;
+    }else {
+        AddLayerNormQuantTiling addLayerNormQuantTiling(context);
+        OP_CHECK_IF(
+            !(addLayerNormQuantTiling.Tiling4AddLayerNormQuantMembase()), OP_LOGE(context, "Tiling failed."),
+            return ge::GRAPH_FAILED);
+        OP_LOGW(context, "AddLayerNormQuant tiling success, set tiling data");
+        return ge::GRAPH_SUCCESS;
     }
-    return Tiling4AddLayerNormQuantMembase(context);
 }
 
 inline ge::graphStatus GenSimplifiedKey4AddLayerNormQuant(gert::TilingContext* context, ge::char_t* simplifiedKey)
@@ -600,4 +628,8 @@ IMPL_OP_OPTILING(AddLayerNormQuant)
     .Tiling(Tiling4AddLayerNormQuant)
     .TilingParse<AddLayerNormQuantCompileInfo>(TilingPrepare4AddLayerNormQuant)
     .GenSimplifiedKey(GenSimplifiedKey4AddLayerNormQuant);
+
+IMPL_OP_OPTILING(AddLayerNormQuantV2)
+    .Tiling(Tiling4AddLayerNormQuant)
+    .TilingParse<AddLayerNormQuantCompileInfo>(TilingPrepare4AddLayerNormQuant);
 } // namespace optiling
