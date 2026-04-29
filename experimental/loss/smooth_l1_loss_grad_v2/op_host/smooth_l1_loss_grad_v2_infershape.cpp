@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 #include <algorithm>
 #include <cctype>
 #include <string>
@@ -20,9 +19,9 @@ using namespace ge;
 namespace ops {
 
 static constexpr int64_t IDX_PREDICT = 0;
-static constexpr int64_t IDX_LABEL   = 1;
-static constexpr int64_t IDX_DOUT    = 2;
-static constexpr int64_t IDX_OUTPUT  = 0;
+static constexpr int64_t IDX_LABEL = 1;
+static constexpr int64_t IDX_DOUT = 2;
+static constexpr int64_t IDX_OUTPUT = 0;
 
 static std::string GetReductionAttr(gert::InferShapeContext* context)
 {
@@ -42,73 +41,67 @@ static std::string GetReductionAttr(gert::InferShapeContext* context)
             reduction = *attr;
         }
     }
-    std::transform(reduction.begin(), reduction.end(), reduction.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (reduction == "n") reduction = "none";
-    else if (reduction == "s") reduction = "sum";
-    else if (reduction == "m") reduction = "mean";
+    std::transform(reduction.begin(), reduction.end(), reduction.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    if (reduction == "n")
+        reduction = "none";
+    else if (reduction == "s")
+        reduction = "sum";
+    else if (reduction == "m")
+        reduction = "mean";
     return reduction;
 }
 
 static ge::graphStatus InferShapeSmoothL1LossGradV2(gert::InferShapeContext* context)
 {
-    
-    OP_CHECK_IF(context == nullptr,
-                OP_LOGE(context, "context is nullptr"),
-                return ge::GRAPH_FAILED);
-
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeSmoothL1LossGradV2");
 
-    // get input shapes
     const gert::Shape* predictShape = context->GetInputShape(IDX_PREDICT);
-    const gert::Shape* labelShape   = context->GetInputShape(IDX_LABEL);
-    const gert::Shape* doutShape    = context->GetInputShape(IDX_DOUT);
+    const gert::Shape* labelShape = context->GetInputShape(IDX_LABEL);
+    const gert::Shape* doutShape = context->GetInputShape(IDX_DOUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, predictShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, labelShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, doutShape);
 
-    // check rank and dimensions of predict and label
-    OP_CHECK_IF(predictShape->GetDimNum() != labelShape->GetDimNum(),
-                OP_LOGE(context,
-                        "Predict and label rank mismatch: %zu vs %zu",
-                        predictShape->GetDimNum(),
-                        labelShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        predictShape->GetDimNum() != labelShape->GetDimNum(),
+        OP_LOGE(
+            context, "Predict and label rank mismatch: %zu vs %zu", predictShape->GetDimNum(), labelShape->GetDimNum()),
+        return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < predictShape->GetDimNum(); ++i) {
-        OP_CHECK_IF(predictShape->GetDim(i) != labelShape->GetDim(i),
-                    OP_LOGE(context,
-                            "Shape mismatch at dim %zu: %ld vs %ld",
-                            i,
-                            predictShape->GetDim(i),
-                            labelShape->GetDim(i)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            predictShape->GetDim(i) != labelShape->GetDim(i),
+            OP_LOGE(
+                context, "Shape mismatch at dim %zu: %ld vs %ld", i, predictShape->GetDim(i), labelShape->GetDim(i)),
+            return ge::GRAPH_FAILED);
     }
 
-    // get reduction attribute
     std::string reduction = GetReductionAttr(context);
-    bool doutScalar = (doutShape->GetDimNum() == 0) ||
-                      (doutShape->GetDimNum() == 1 && doutShape->GetDim(0) == 1);
-    std::cout<<"lnlninfershape";
-    
-    // validate dout shape according to reduction
-     if (reduction == "sum" || reduction == "mean") {
+    bool doutScalar = (doutShape->GetDimNum() == 0) || (doutShape->GetDimNum() == 1 && doutShape->GetDim(0) == 1);
+    std::cout << "lnlninfershape";
+
+    if (reduction == "sum" || reduction == "mean") {
         if (!doutScalar) {
-            OP_LOGE(context, "For reduction='%s', dout must be scalar (0D or 1D length 1), but got %zuD",
-                    reduction.c_str(), doutShape->GetDimNum());
+            OP_LOGE(
+                context, "For reduction='%s', dout must be scalar (0D or 1D length 1), but got %zuD", reduction.c_str(),
+                doutShape->GetDimNum());
             return GRAPH_FAILED;
         }
     } else if (reduction == "none") {
-        // none 模式：dout 必须与 predict 形状相同，或可广播（此处简化为必须相同）
         if (doutShape->GetDimNum() != predictShape->GetDimNum()) {
-            OP_LOGE(context, "For reduction='none', dout rank must match predict rank: %zu vs %zu",
-                    doutShape->GetDimNum(), predictShape->GetDimNum());
+            OP_LOGE(
+                context, "For reduction='none', dout rank must match predict rank: %zu vs %zu", doutShape->GetDimNum(),
+                predictShape->GetDimNum());
             return GRAPH_FAILED;
         }
         for (size_t i = 0; i < predictShape->GetDimNum(); ++i) {
             if (doutShape->GetDim(i) != predictShape->GetDim(i)) {
-                OP_LOGE(context, "For reduction='none', dout shape mismatch at dim %zu: %ld vs %ld",
-                        i, doutShape->GetDim(i), predictShape->GetDim(i));
+                OP_LOGE(
+                    context, "For reduction='none', dout shape mismatch at dim %zu: %ld vs %ld", i,
+                    doutShape->GetDim(i), predictShape->GetDim(i));
                 return GRAPH_FAILED;
             }
         }
@@ -116,8 +109,6 @@ static ge::graphStatus InferShapeSmoothL1LossGradV2(gert::InferShapeContext* con
         OP_LOGE(context, "Invalid reduction: %s", reduction.c_str());
         return GRAPH_FAILED;
     }
-
-    // set output shape
     gert::Shape* outShape = context->GetOutputShape(IDX_OUTPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
     *outShape = *predictShape;
