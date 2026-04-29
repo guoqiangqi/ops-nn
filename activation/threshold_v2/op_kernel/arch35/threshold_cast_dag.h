@@ -24,8 +24,6 @@ using namespace Ops::Base;
 
 constexpr int CAST_NONE = 0;
 constexpr int CAST_RINT = 1;
-constexpr int CMPMODE_GT = 1;
-constexpr int VSEL_TENSOR_TENSOR_MODE = 2;
 
 template <typename T, typename U>
 struct ThresholdCastDag {
