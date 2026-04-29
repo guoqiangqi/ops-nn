@@ -23,8 +23,6 @@ namespace MySmoothL1LossGradV2 {
 using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 
-template <typename T>
-
 template <typename TYPE_PREDICT, typename TYPE_LABEL, typename TYPE_DOUT, typename TYPE_GRAD>
 class KernelSmoothL1LossGradV2 {
 public:
