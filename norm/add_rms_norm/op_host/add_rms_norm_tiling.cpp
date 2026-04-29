@@ -239,7 +239,7 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
                 context->GetNodeName(), "y and x1",
                 (Ops::Base::ToString(y_shape->GetStorageShape()) + " and " +
                  Ops::Base::ToString(x1_shape->GetStorageShape())).c_str(),
-                "The shapes of x2 and x1 should be the same"),
+                "The shapes of y and x1 should be the same"),
             return false);
         // x out shape check by mode
         if (norm_key == RMS_NORM_KEY || norm_key == PRE_RMS_NORM) {
