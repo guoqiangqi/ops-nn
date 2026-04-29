@@ -70,6 +70,7 @@ protected:
     virtual void SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
 
     virtual bool IsL1ParamsValid(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
+    void AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
     virtual void SetTilingData(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
 
@@ -107,7 +108,6 @@ private:
     ge::graphStatus CalcKSegment();
     uint32_t CalculateMaxBaseM(uint32_t baseN);
     void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params);
-    void AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
     void AdjustBaseMWhenSmallN(uint32_t& baseM, uint32_t baseN, const L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo);
     void AdjustBaseNWhenSmallM(uint32_t& baseN, uint32_t baseM, const L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo);
     void AdjustBaseMNCommon(L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo, uint32_t& baseM, uint32_t& baseN, uint32_t& baseK);
