@@ -68,10 +68,10 @@ protected:
     virtual void InitBaseMNK(L0TilingParams& l0Params);
     virtual void InitL1Params(L1TilingParams& l1Params);
     virtual void SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
-    void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params);
+    virtual void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params);
 
     virtual bool IsL1ParamsValid(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
-    void AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
+    virtual void AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
     virtual void SetTilingData(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
 
