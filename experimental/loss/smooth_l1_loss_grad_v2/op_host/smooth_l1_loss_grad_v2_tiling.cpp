@@ -113,6 +113,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     gert::TilingContext* context, uint32_t blockSize, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes,
     uint64_t& tileBlockNum, uint64_t& tileDataNum, uint64_t& inputLengthAlgin32)
 {
+    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     auto shapeInputPtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, shapeInputPtr);
@@ -133,8 +134,14 @@ static ge::graphStatus GetShapeAttrsInfo(
         return ge::GRAPH_FAILED;
     }
     uint64_t ubDataNumber = (inputDesc->GetDataType() == ge::DT_FLOAT) ? UB_DATA_NUM_FLOAT : UB_DATA_NUM_OTHER;
-    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
-    tileBlockNum = (ubSize / blockSize) / ubDataNumber / BUFFER_NUM;
+    OP_CHECK_IF(ubDataNumber == 0, OP_LOGE(context, "ubDataNumber is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(BUFFER_NUM == 0, OP_LOGE(context, "BUFFER_NUM is 0"), return ge::GRAPH_FAILED);
+    if (blockSize == 0) {
+        OP_LOGE(context, "blockSize is 0");
+        return ge::GRAPH_FAILED;
+    } else {
+        tileBlockNum = (ubSize / blockSize) / ubDataNumber / BUFFER_NUM;
+    }
     if (tileBlockNum == 0) {
         OP_LOGE(context, "tileBlockNum is 0");
         return ge::GRAPH_FAILED;
@@ -149,13 +156,19 @@ static ge::graphStatus GetShapeAttrsInfo(
     uint64_t queueBytesPerElem = BUFFER_NUM * (inputBytes * 4);
     uint64_t calcBytesPerElem = 3 * sizeof(float) + sizeof(uint8_t);
     uint64_t totalBytesPerElem = queueBytesPerElem + calcBytesPerElem;
+    OP_CHECK_IF(totalBytesPerElem == 0, OP_LOGE(context, "totalBytesPerElem is 0"), return ge::GRAPH_FAILED);
     uint64_t maxSafeElem = ubSize / totalBytesPerElem;
     if (maxSafeElem == 0)
         maxSafeElem = 1;
     if (tileDataNum > maxSafeElem) {
         tileDataNum = maxSafeElem;
     }
-    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
+    if (blockSize == 0) {
+        OP_LOGE(context, "blockSize is 0");
+        return ge::GRAPH_FAILED;
+    } else {
+        tileBlockNum = (ubSize / blockSize) / ubDataNumber / BUFFER_NUM;
+    }
     inputLengthAlgin32 = (((inputLength + blockSize - 1) / blockSize) * blockSize);
     return ge::GRAPH_SUCCESS;
 }
