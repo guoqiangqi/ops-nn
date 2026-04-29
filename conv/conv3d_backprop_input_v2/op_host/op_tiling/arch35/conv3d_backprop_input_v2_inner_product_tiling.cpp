@@ -63,6 +63,14 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+void Conv3DDXV2InnerProductTiling::Reset()
+{
+    OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                                 1, context_->GetRawTilingData()->GetCapacity()) != EOK,
+                        CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
+    opName_ = nullptr;
+}
+
 int32_t Conv3DDXV2InnerProductTiling::CalFmapH(const int32_t& mL1Size, bool isL1SplitHk) const
 {
     int32_t hiCal;
