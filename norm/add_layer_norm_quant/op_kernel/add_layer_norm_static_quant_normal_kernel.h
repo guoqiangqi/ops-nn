@@ -29,9 +29,17 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales1, __gm__ uint8_t* scales2, __gm__ uint8_t* zeroPoints1, __gm__ uint8_t* zeroPoints2,
-        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* outScale1, __gm__ uint8_t* outScale2,
+        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes, __gm__ uint8_t* outScale1, __gm__ uint8_t* outScale2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
+        if(layernormRes == nullptr){
+            // 不输出layernormRes，走v1
+            layernormResExist = false;
+        }else{
+            layernormResExist = true;
+            resGm.SetGlobalBuffer((__gm__ T*)(layernormRes) + block_idx * this->gmOffset_);
+        }
+        
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y1, y2, x);
@@ -261,7 +269,10 @@ private:
         if constexpr (is_same<T, half>::value) {
             Cast(yLocalFp32.template ReinterpretCast<T>(), xLocalFp32, RoundMode::CAST_NONE, elementCount);
             PipeBarrier<PIPE_V>();
+            //res -》 yLocalFp32.template ReinterpretCast<T>()
             Cast(xLocalFp32, yLocalFp32.template ReinterpretCast<T>(), RoundMode::CAST_NONE, elementCount);
+            PipeBarrier<PIPE_V>();
+            DataCopyEx(this->layernormResGm[gmOffset], yLocalFp32.template ReinterpretCast<T>(), this->numLastDim, nums);
             PipeBarrier<PIPE_V>();
         } else if constexpr (is_same<T, bfloat16_t>::value) {
             Cast(yLocalFp32.template ReinterpretCast<T>(), xLocalFp32, RoundMode::CAST_RINT, elementCount);
@@ -436,6 +447,7 @@ private:
     bool scales2Exist;
     bool isZeroPoint1Exist;
     bool isZeroPoint2Exist;
+    bool layernormResExist;
 };
 
 #endif // __ADD_LAYER_NORM_STATIC_QUANT_NORMAL_KERNEL_H_
