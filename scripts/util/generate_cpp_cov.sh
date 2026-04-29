@@ -51,7 +51,7 @@ generate_coverage() {
   fi
 
   lcov -c -d "${_source_dir}" -o "${_coverage_file}"
-  lcov --ignore-errors inconsistent -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
+  lcov --ignore-errors empty inconsistent -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
   logging "generated coverage file ${_coverage_file}"
 }
 
