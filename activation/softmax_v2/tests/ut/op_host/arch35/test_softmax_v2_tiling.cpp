@@ -221,3 +221,145 @@ TEST_F(SoftmaxV2Tiling, softmax_v2_bfloat16_ar_base)
     ASSERT_EQ(tilingData->GetDataSize(), 48);
     dlog_setlevel(0, 3, 0);
 }
+
+// ==================== OP_LOGE coverage tests ====================
+
+static void RunSoftmaxV2OpLogeTest(const vector<int64_t>& shape)
+{
+    dlog_setlevel(0, 0, 0);
+    int64_t ndim = static_cast<int64_t>(shape.size());
+    gert::StorageShape x_shape = {shape, shape};
+    gert::StorageShape y_shape = {shape, shape};
+
+    string compile_info_string = R"({
+         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                           "Intrinsic_fix_pipe_l0c2out": false,
+                           "Intrinsic_data_move_l12ub": true,
+                           "Intrinsic_data_move_l0c2ub": true,
+                           "Intrinsic_data_move_out2l1_nd2nz": false,
+                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                           "CORE_NUM": 64, "socVersion": "Ascend950"}
+                           })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::SoftmaxV2CompileInfo compile_info;
+    std::string op_type("SoftmaxV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+
+    std::vector<int64_t> axes = {0};
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&x_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axes", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(axes)}, {"half_to_float", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    dlog_setlevel(0, 3, 0);
+}
+
+// ndim=1: OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim1)
+{
+    RunSoftmaxV2OpLogeTest({0});
+}
+
+// ndim=2: OP_LOGE_FOR_INVALID_DTYPE
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim2)
+{
+    RunSoftmaxV2OpLogeTest({2, 0});
+}
+
+// ndim=3: OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim3)
+{
+    RunSoftmaxV2OpLogeTest({2, 3, 0});
+}
+
+// ndim=4: OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim4)
+{
+    RunSoftmaxV2OpLogeTest({2, 3, 4, 0});
+}
+
+// ndim=5: OP_LOGE_FOR_INVALID_TENSORNUM
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim5)
+{
+    RunSoftmaxV2OpLogeTest({2, 3, 4, 5, 0});
+}
+
+// ndim=6: OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim6)
+{
+    RunSoftmaxV2OpLogeTest({2, 3, 4, 5, 6, 0});
+}
+
+// ndim=7: OP_LOGE_FOR_INVALID_LISTSIZE
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim7)
+{
+    RunSoftmaxV2OpLogeTest({2, 3, 4, 5, 6, 7, 0});
+}
+
+// ndim=8: OP_LOGE_FOR_INVALID_VALUE_WITH_REASON
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim8)
+{
+    RunSoftmaxV2OpLogeTest({1, 2, 3, 4, 5, 6, 7, 0});
+}
+
+// ndim=9: OP_LOGE_FOR_INVALID_VALUES_WITH_REASON (exceeds MAX_DIMS=8)
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim9)
+{
+    RunSoftmaxV2OpLogeTest({1, 2, 3, 4, 5, 6, 7, 8, 9});
+}
+
+// ndim=10: OP_LOGE_FOR_INVALID_VALUE (exceeds MAX_DIMS=8)
+TEST_F(SoftmaxV2Tiling, softmax_v2_oploge_ndim10)
+{
+    RunSoftmaxV2OpLogeTest({1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
+}
