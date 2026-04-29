@@ -44,6 +44,7 @@ protected:
     uint32_t ubTilingSize_ = 0;
     uint64_t sliceSize_ = 0;
 private:
+    bool SimtSortSupport(ge::DataType updateDtype);
     void DoOpTilingSimdSplitIndices();
 };
 } // namespace optiling
