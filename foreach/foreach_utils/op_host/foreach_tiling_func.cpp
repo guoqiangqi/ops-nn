@@ -319,12 +319,18 @@ private:
             if (opCode == FOREACH_COPY_OP_CODE) {
                 OP_CHECK_IF(
                     CheckForeachCopyDtype(dstDtype) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should meet the conditions with input.", i),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        tilingContext->GetNodeName(), "y",
+                        ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
+                        "The output datatype should meet the conditions with input."),
                     return ge::GRAPH_FAILED);
             } else {
                 OP_CHECK_IF(
                     dstDtype != dataType,
-                    OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should be same with input.", i),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        tilingContext->GetNodeName(), "y",
+                        ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
+                        "The output datatype should be same with input."),
                     return ge::GRAPH_FAILED);
             }
             auto srcShape = tilingContext->GetDynamicInputShape(inputIndexZero, i);
@@ -335,16 +341,16 @@ private:
             OP_CHECK_IF(
                 dstShape == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u shape is null.", i),
                 return ge::GRAPH_FAILED);
-            OP_CHECK_IF(
-                srcShape->GetStorageShape() != dstShape->GetStorageShape() &&
-                    srcShape->GetStorageShape().GetShapeSize() > dstShape->GetStorageShape().GetShapeSize(),
-                OP_LOGE(
-                    tilingContext->GetNodeName(),
-                    "The tensor %u of output shape should be same with input. self tensor shape: [%s], but out tensor "
-                    "shape: [%s]",
-                    i, Ops::Base::ToString(srcShape->GetStorageShape()).c_str(),
-                    Ops::Base::ToString(dstShape->GetStorageShape()).c_str()),
-                return ge::GRAPH_FAILED);
+            if (srcShape->GetStorageShape() != dstShape->GetStorageShape() &&
+                    srcShape->GetStorageShape().GetShapeSize() > dstShape->GetStorageShape().GetShapeSize()) {
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    tilingContext->GetNodeName(), "the first input and y",
+                    (Ops::Base::ToString(srcShape->GetStorageShape()) + " and " +
+                     Ops::Base::ToString(dstShape->GetStorageShape())).c_str(),
+                    ("The tensor " + std::to_string(i) +
+                     " of output shape should be same with the corresponding input tensor").c_str());
+                return ge::GRAPH_FAILED;
+            }
         }
         return ge::GRAPH_SUCCESS;
     }
@@ -364,14 +370,17 @@ private:
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             scalarShape->GetStorageShape().GetShapeSize() != 1,
-            OP_LOGE(tilingContext->GetNodeName(), "The scalar elements must be 1."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPESIZE(
+                tilingContext->GetNodeName(), "scalar",
+                std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(), "1"),
+            return ge::GRAPH_FAILED);
         // check max dim
         OP_CHECK_IF(
             scalarShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS,
-            OP_LOGE(
-                tilingContext->GetNodeName(),
-                "The scalar shape is invalid, and it cannot be larger than %zu dimensions.",
-                static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                tilingContext->GetNodeName(), "scalar",
+                std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
+                "it cannot be larger than 8 dimensions"),
             return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
@@ -388,16 +397,17 @@ private:
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             scalarsShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS,
-            OP_LOGE(
-                tilingContext->GetNodeName(),
-                "The scalars shape is invalid, and it cannot be larger than %zu dimensions.",
-                static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                tilingContext->GetNodeName(), "scalars",
+                std::to_string(scalarsShape->GetStorageShape().GetDimNum()).c_str(),
+                "it cannot be larger than 8 dimensions"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             scalarsShape->GetStorageShape().GetShapeSize() != totalTensorCount,
-            OP_LOGE(
-                tilingContext->GetNodeName(), "The scalars count must equal to tensor count %hu, but got %ld.",
-                totalTensorCount, scalarsShape->GetStorageShape().GetShapeSize()),
+            OP_LOGE_FOR_INVALID_SHAPESIZE(
+                tilingContext->GetNodeName(), "scalars",
+                std::to_string(scalarsShape->GetStorageShape().GetShapeSize()).c_str(),
+                ("same as tensor count " + std::to_string(totalTensorCount)).c_str()),
             return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
@@ -423,10 +433,10 @@ private:
             // check max dim
             OP_CHECK_IF(
                 x1Shape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS,
-                OP_LOGE(
-                    tilingContext->GetNodeName(),
-                    "The input %lu shape is invalid, and it cannot be larger than %zu dimensions.", inputIndexZero,
-                    static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    tilingContext->GetNodeName(), "the first input",
+                    std::to_string(x1Shape->GetStorageShape().GetDimNum()).c_str(),
+                    "it cannot be larger than 8 dimensions"),
                 return ge::GRAPH_FAILED);
 
             // checke tensorlist input shape consistent
@@ -435,9 +445,11 @@ private:
                 OP_CHECK_IF(
                     x1Shape->GetStorageShape() !=
                         tilingContext->GetDynamicInputShape(listId, tensorIndex)->GetStorageShape(),
-                    OP_LOGE(
-                        tilingContext->GetNodeName(), "The input %lu shape should be same with input %lu.", listId,
-                        inputIndexZero),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        tilingContext->GetNodeName(), "the first input",
+                        Ops::Base::ToString(tilingContext->GetDynamicInputShape(listId, tensorIndex)->GetStorageShape()).c_str(),
+                        ("The input " + std::to_string(listId) + " shape should be same with input " +
+                         std::to_string(inputIndexZero)).c_str()),
                     return ge::GRAPH_FAILED);
             }
         }
@@ -473,10 +485,11 @@ private:
             size_t otherSize = tempAnchorInstanceInfo->GetInstanceNum();
             OP_CHECK_IF(
                 otherSize != xSize,
-                OP_LOGE(
-                    tilingContext->GetNodeName(),
-                    "The number of input tensors [%lu] should be same with input tensors [0], expect: %lu, actual: %lu",
-                    i, xSize, otherSize),
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+                    tilingContext->GetNodeName(), "the first input",
+                    (std::to_string(xSize) + " and " + std::to_string(otherSize)).c_str(),
+                    ("The number of input tensors [" + std::to_string(i) +
+                     "] should be same with input tensors [0]").c_str()),
                 return ge::GRAPH_FAILED);
         }
         return ge::GRAPH_SUCCESS;
@@ -557,11 +570,11 @@ private:
                 if (dataType == ge::DT_UNDEFINED) {
                     return ge::GRAPH_FAILED;
                 } else if (dataType != checkDtype) {
-                    OP_LOGE(
-                        tilingContext->GetNodeName(),
-                        "DataType of all input should be same. The tensor %u of input %lu datatype is not same with "
-                        "other input.",
-                        j, i);
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        tilingContext->GetNodeName(), "the first input",
+                        ge::TypeUtils::DataTypeToSerialString(checkDtype).c_str(),
+                        ("DataType of all input should be same. The tensor " + std::to_string(j) +
+                         " of input " + std::to_string(i) + " datatype is not same with other input.").c_str());
                     return ge::GRAPH_FAILED;
                 }
             }
