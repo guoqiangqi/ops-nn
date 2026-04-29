@@ -166,7 +166,7 @@ static std::string GetExeDirPath()
 
 static std::string GetRepoRootPath()
 {
-    return GetExeDirPath() + "../../../../";
+    return ::GetExeDirPath() + "../../../../";
 }
 
 static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &socVersion)

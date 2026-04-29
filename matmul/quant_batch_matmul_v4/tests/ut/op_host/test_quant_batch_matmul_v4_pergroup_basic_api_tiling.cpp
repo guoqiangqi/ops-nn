@@ -61,7 +61,7 @@ static ge::graphStatus ParseGraphStatus(const std::string &status)
 static std::vector<PergroupBasicApiShapeGuardCase> GetParams()
 {
     std::vector<PergroupBasicApiShapeGuardCase> params;
-    const std::string rootPath(GetExeDirPath() + "../../../../");
+    const std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     const std::string casePath(
         rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_pergroup_basic_api_tiling.csv");
     std::ifstream csvData(casePath, std::ios::in);

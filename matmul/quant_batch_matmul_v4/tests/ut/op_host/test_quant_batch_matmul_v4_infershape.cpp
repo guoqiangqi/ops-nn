@@ -94,7 +94,7 @@ static gert::Shape ToShape(const std::vector<int64_t> &dims)
 static std::vector<Param> GetParams()
 {
     std::vector<Param> params;
-    const std::string rootPath(GetExeDirPath() + "../../../../");
+    const std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     const std::string casePath(
         rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_infershape.csv");
     std::ifstream csvData(casePath, std::ios::in);
