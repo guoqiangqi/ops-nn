@@ -23,8 +23,12 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
+#include "aclnn_quant_matmul_csv_utils.h"
 #include "../../../../../tests/ut/common/ut_string_utils.h"
 using namespace ut_str;
+using quant_matmul_csv::ParseAclDataType;
+using quant_matmul_csv::ParseAclFormat;
+using quant_matmul_csv::ParseAclnnStatus;
 
 static std::string GetExeDirPath()
 {
@@ -59,59 +63,6 @@ struct QuantBatchMatmulV3TestParam {
     // out
     aclnnStatus expect_ret;
 };
-
-
-
-
-static aclDataType ParseAclDataType(const string &value)
-{
-    static const map<string, aclDataType> kDtypeMap = {
-        {"ACL_INT4", ACL_INT4},
-        {"ACL_INT8", ACL_INT8},
-        {"ACL_INT32", ACL_INT32},
-        {"ACL_UINT64", ACL_UINT64},
-        {"ACL_FLOAT", ACL_FLOAT},
-        {"ACL_FLOAT16", ACL_FLOAT16},
-        {"ACL_BF16", ACL_BF16},
-    };
-    const string key = Trim(value);
-    const auto it = kDtypeMap.find(key);
-    if (it != kDtypeMap.end()) {
-        return it->second;
-    }
-    return ACL_FLOAT16;
-}
-
-static aclnnStatus ParseAclnnStatus(const string &value)
-{
-    static const map<string, aclnnStatus> kStatusMap = {
-        {"ACLNN_SUCCESS", ACLNN_SUCCESS},
-        {"ACLNN_ERR_PARAM_INVALID", ACLNN_ERR_PARAM_INVALID},
-        {"ACLNN_ERR_PARAM_NULLPTR", ACLNN_ERR_PARAM_NULLPTR},
-    };
-    const string key = Trim(value);
-    const auto it = kStatusMap.find(key);
-    if (it != kStatusMap.end()) {
-        return it->second;
-    }
-    return ACLNN_ERR_PARAM_INVALID;
-}
-
-static aclFormat ParseAclFormat(const string &value)
-{
-    static const map<string, aclFormat> kFormatMap = {
-        {"ACL_FORMAT_ND", ACL_FORMAT_ND},
-        {"ACL_FORMAT_FRACTAL_NZ", ACL_FORMAT_FRACTAL_NZ},
-    };
-    const string key = Trim(value);
-    const auto it = kFormatMap.find(key);
-    if (it != kFormatMap.end()) {
-        return it->second;
-    }
-    return ACL_FORMAT_ND;
-}
-
-
 struct QuantBatchMatmulV3CsvRow {
     string caseGroup;
     string caseName;
