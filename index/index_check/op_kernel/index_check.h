@@ -102,6 +102,10 @@ private:
         LocalTensor<int32_t> boundsLocal = boundsQue_.AllocTensor<int32_t>();
 
         Duplicate(workingLocal, static_cast<int32_t>(0), alignedBatch_);
+        Duplicate(tempLocal, static_cast<int32_t>(0), alignedBatch_);
+        Duplicate(floatLocal, static_cast<float>(0.0f), alignedBatch_);
+        Duplicate(workLocal, static_cast<float>(0.0f), alignedBatch_);
+        Duplicate(boundsLocal, static_cast<int32_t>(0), alignedBatch_);
         PipeBarrier<PIPE_V>();
 
         uint32_t copyAlignUnit = BLOCK_BYTES / sizeof(T);
@@ -122,17 +126,17 @@ private:
             PipeBarrier<PIPE_V>();
         }
 
-        ShiftRight(tempLocal, workingLocal, 31, countAligned);
+        ShiftRight(tempLocal, workingLocal, 31, count);
         PipeBarrier<PIPE_V>();
-        Muls(tempLocal, tempLocal, static_cast<int32_t>(bounds_[tensorIdx]), countAligned);
+        Muls(tempLocal, tempLocal, static_cast<int32_t>(bounds_[tensorIdx]), count);
         PipeBarrier<PIPE_V>();
-        Sub(workingLocal, workingLocal, tempLocal, countAligned);
-        PipeBarrier<PIPE_V>();
-
-        Cast(floatLocal, workingLocal, RoundMode::CAST_NONE, countAligned);
+        Sub(workingLocal, workingLocal, tempLocal, count);
         PipeBarrier<PIPE_V>();
 
-        ReduceMin(floatLocal, floatLocal, workLocal, static_cast<int32_t>(countAligned), false);
+        Cast(floatLocal, workingLocal, RoundMode::CAST_NONE, count);
+        PipeBarrier<PIPE_V>();
+
+        ReduceMin(floatLocal, floatLocal, workLocal, static_cast<int32_t>(count), false);
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -144,15 +148,15 @@ private:
                "Index out of range in dimension %lu: index value %f is too negative for bounds %ld!\n",
                tensorIdx, minValue, bounds_[tensorIdx]);
 
-        Duplicate(boundsLocal, static_cast<int32_t>(bounds_[tensorIdx]), countAligned);
+        Duplicate(boundsLocal, static_cast<int32_t>(bounds_[tensorIdx]), count);
         PipeBarrier<PIPE_V>();
-        Sub(workingLocal, workingLocal, boundsLocal, countAligned);
-        PipeBarrier<PIPE_V>();
-
-        Cast(floatLocal, workingLocal, RoundMode::CAST_NONE, countAligned);
+        Sub(workingLocal, workingLocal, boundsLocal, count);
         PipeBarrier<PIPE_V>();
 
-        ReduceMax(floatLocal, floatLocal, workLocal, static_cast<int32_t>(countAligned), false);
+        Cast(floatLocal, workingLocal, RoundMode::CAST_NONE, count);
+        PipeBarrier<PIPE_V>();
+
+        ReduceMax(floatLocal, floatLocal, workLocal, static_cast<int32_t>(count), false);
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
