@@ -22,7 +22,6 @@
 #include "index_put_with_sort_v2_tiling_arch35.h"
 
 namespace optiling {
-constexpr size_t MAX_DIM_NUM = 8;
 class IndexPutWithSortV2SIMDTiling : public IndexPutWithSortV2Tiling
 {
 public:
