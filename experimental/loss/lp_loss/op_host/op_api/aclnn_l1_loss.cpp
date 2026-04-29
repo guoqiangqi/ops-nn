@@ -45,7 +45,6 @@ static const int64_t REDUCTION_MEAN_NUM = 1;
 static const int64_t REDUCTION_SUM_NUM = 2;
 static const int64_t P_LOSS = 1;
 
-// 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_NOT_SUPPORT_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64};
 
