@@ -290,7 +290,8 @@ void ScatterNdCommonSimdSortTiling::DoOpTilingSimdSplitIndices() // TODO: 没开
     ge::DataType sortTmpType = indiceCastMode_ ?  indiceCastDtype_ : outOfSetDtype_;
 
     int64_t alignNum = ALIGN_SIZE / varTypeSize_;
-    int64_t halfUbSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE) / DB_BUFFER);
+    // int64_t halfUbSize = static_cast<int64_t>((ubSize_ - RESERVE_SIZE) / DB_BUFFER);
+    int64_t halfUbSize = static_cast<int64_t>(ubSize_ - RESERVE_SIZE);
     halfUbSize = halfUbSize - MIN_HANDLE_SIZE * FP32_BYTES;//maxScore
 
     /* split indices分核 */
