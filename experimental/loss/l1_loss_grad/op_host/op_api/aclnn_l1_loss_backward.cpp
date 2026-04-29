@@ -24,6 +24,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "loss/common/level2_base_loss.h"
 #include "op_api/aclnn_util.h"
+#include "platform/soc_spec.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -67,11 +68,9 @@ static bool CheckDtypeValid(
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(promoteType2, gradInput->GetDataType(), return false);
 
     // 检查promoteType的数据类型是否在支持列表内
+    const auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     const std::initializer_list<op::DataType> CURRENT_DTYPE_SUPPORT_LIST =
-        (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ?
-            ASCEND910B_DTYPE_SUPPORT_LIST :
-            ASCEND910_DTYPE_SUPPORT_LIST;
+        (npuArch == NpuArch::DAV_2201) ? ASCEND910B_DTYPE_SUPPORT_LIST : ASCEND910_DTYPE_SUPPORT_LIST;
     if (!CheckType(promoteType2, CURRENT_DTYPE_SUPPORT_LIST)) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "promoteType dtype %s should be in dtype support list [%s].",
