@@ -31,6 +31,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 #include "loss/common/level2_base_loss.h"
 
 using namespace op;
@@ -50,10 +51,10 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_NOT_SUPPORT_
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_SUPPORT_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> CheckSocVersionIsSupportBf16(void)
+static const std::initializer_list<op::DataType> CheckNpuArchIsSupportBf16(void)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return DTYPE_SUPPORT_LIST_SUPPORT_BF16;
     }
     return DTYPE_SUPPORT_LIST_NOT_SUPPORT_BF16;
@@ -93,7 +94,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* target, cons
     }
 
     // 检查promoteType的数据类型是否在支持列表内
-    auto dtypeSupportList = CheckSocVersionIsSupportBf16();
+    auto dtypeSupportList = CheckNpuArchIsSupportBf16();
     if (!CheckType(promoteType, dtypeSupportList)) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "promoteType dtype %s should be in dtype support list %s.",

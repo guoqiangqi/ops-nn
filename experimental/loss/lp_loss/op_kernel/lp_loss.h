@@ -27,23 +27,16 @@ public:
     __aicore__ inline void InitNone(
         GM_ADDR predict, GM_ADDR label, GM_ADDR y, const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn)
     {
-        if constexpr (IS_REDUCE == 0) {
-            InitCommon(predict, label, tilingData, pipeIn);
-            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + this->globalBufferIndex, this->coreDataNum);
 
-            pipe->InitBuffer(inQueuePredict, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
-            pipe->InitBuffer(inQueueLabel, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
-            pipe->InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Y));
+        InitCommon(predict, label, tilingData, pipeIn);
+        yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + this->globalBufferIndex, this->coreDataNum);
 
-            if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-                pipe->InitBuffer(calcBufA, this->tileDataNum * sizeof(float) * 2);
-            }
-        } else {
-            (void)predict;
-            (void)label;
-            (void)y;
-            (void)tilingData;
-            (void)pipeIn;
+        pipe->InitBuffer(inQueuePredict, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
+        pipe->InitBuffer(inQueueLabel, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
+        pipe->InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_Y));
+
+        if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
+            pipe->InitBuffer(calcBufA, this->tileDataNum * sizeof(float) * 2);
         }
     }
 
@@ -51,40 +44,33 @@ public:
         GM_ADDR predict, GM_ADDR label, GM_ADDR y, GM_ADDR usrWorkspace, const LpLossTilingData* tilingData,
         AscendC::TPipe* pipeIn)
     {
-        if constexpr (IS_REDUCE != 0) {
-            InitCommon(predict, label, tilingData, pipeIn);
-            yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y, 1);
 
-            const uint64_t syncAllBytes = this->coreNum * this->blockSize;
-            __gm__ uint8_t* usrWorkspaceBytes = (__gm__ uint8_t*)usrWorkspace;
-            __gm__ float* reduceWorkspace = (__gm__ float*)(usrWorkspaceBytes + syncAllBytes);
-            usrWorkspaceBase.SetGlobalBuffer(reduceWorkspace, this->coreNum);
 
-            this->totalReduceCount = static_cast<uint32_t>(this->coreNum);
-            this->totalReduceAlignedCount =
-                static_cast<uint32_t>(AlignUpElems(this->totalReduceCount, this->blockSize / sizeof(float)));
-            pipe->InitBuffer(reduceAccumBuf, sizeof(float) * (this->blockSize / sizeof(float)));
-            pipe->InitBuffer(crossCoreReduceBuf, sizeof(float) * this->totalReduceAlignedCount);
-            pipe->InitBuffer(reductionOutBuf, this->blockSize);
+        InitCommon(predict, label, tilingData, pipeIn);
+        yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y, 1);
 
-            uint64_t alignElemsX = this->blockSize / sizeof(TYPE_X);
-            uint64_t queueAlignSizeX = AlignUpElems(this->tileDataNum, alignElemsX) * sizeof(TYPE_X);
-            pipe->InitBuffer(inQueuePredict, BUFFER_NUM, queueAlignSizeX);
-            pipe->InitBuffer(inQueueLabel, BUFFER_NUM, queueAlignSizeX);
+        const uint64_t syncAllBytes = this->coreNum * this->blockSize;
+        __gm__ uint8_t* usrWorkspaceBytes = (__gm__ uint8_t*)usrWorkspace;
+        __gm__ float* reduceWorkspace = (__gm__ float*)(usrWorkspaceBytes + syncAllBytes);
+        usrWorkspaceBase.SetGlobalBuffer(reduceWorkspace, this->coreNum);
 
-            uint64_t alignElemsF = this->blockSize / sizeof(float);
-            uint64_t fAlignSize = AlignUpElems(this->tileDataNum, alignElemsF) * sizeof(float);
-            pipe->InitBuffer(calcBufA, fAlignSize);
-            if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
-                pipe->InitBuffer(calcBufB, fAlignSize);
-            }
-        } else {
-            (void)predict;
-            (void)label;
-            (void)y;
-            (void)usrWorkspace;
-            (void)tilingData;
-            (void)pipeIn;
+        this->totalReduceCount = static_cast<uint32_t>(this->coreNum);
+        this->totalReduceAlignedCount =
+            static_cast<uint32_t>(AlignUpElems(this->totalReduceCount, this->blockSize / sizeof(float)));
+        pipe->InitBuffer(reduceAccumBuf, sizeof(float) * (this->blockSize / sizeof(float)));
+        pipe->InitBuffer(crossCoreReduceBuf, sizeof(float) * this->totalReduceAlignedCount);
+        pipe->InitBuffer(reductionOutBuf, this->blockSize);
+
+        uint64_t alignElemsX = this->blockSize / sizeof(TYPE_X);
+        uint64_t queueAlignSizeX = AlignUpElems(this->tileDataNum, alignElemsX) * sizeof(TYPE_X);
+        pipe->InitBuffer(inQueuePredict, BUFFER_NUM, queueAlignSizeX);
+        pipe->InitBuffer(inQueueLabel, BUFFER_NUM, queueAlignSizeX);
+
+        uint64_t alignElemsF = this->blockSize / sizeof(float);
+        uint64_t fAlignSize = AlignUpElems(this->tileDataNum, alignElemsF) * sizeof(float);
+        pipe->InitBuffer(calcBufA, fAlignSize);
+        if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
+            pipe->InitBuffer(calcBufB, fAlignSize);
         }
     }
 
@@ -204,11 +190,11 @@ private:
                 CopyInReduce(i);
 
                 SetProcessDataNum(i - 1, loopCount);
-                ComputeReduce(i - 1);
+                ComputeReduce();
             }
 
             SetProcessDataNum(loopCount - 1, loopCount);
-            ComputeReduce(loopCount - 1);
+            ComputeReduce();
         }
 
         GlobalReduction();
@@ -280,14 +266,12 @@ private:
         inQueueLabel.FreeTensor(labelLocal);
     }
 
-    __aicore__ inline void ComputeReduce(int32_t progress)
+    __aicore__ inline void ComputeReduce()
     {
         AscendC::LocalTensor<TYPE_X> predictLocal = inQueuePredict.template DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> labelLocal = inQueueLabel.template DeQue<TYPE_X>();
 
         AscendC::LocalTensor<float> floatRes;
-
-        (void)progress;
 
         if constexpr (!AscendC::IsSameType<TYPE_X, float>::value) {
             AscendC::LocalTensor<float> val1 = calcBufA.template Get<float>();
