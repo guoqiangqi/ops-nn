@@ -65,13 +65,13 @@ public:
         }
 
         if (bias != nullptr) {
-            this->hasbias_ = true;
+            this->hasBias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
 #endif
-        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_);
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
     }
 
     __aicore__ inline void Process() {
@@ -316,7 +316,7 @@ protected:
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
 
-            if (this->hasbias_) {
+            if (this->hasBias_) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
             }
 
@@ -327,12 +327,12 @@ protected:
                 this->CrossCoreWaitVecTrans();
             }
             this->CalcBiasFullLoadFlag();
-            this->freebiasflag = this->fullLoadBiasFlag && firstloadbias;
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag, this->freebiasflag);  // 1 means atomic add
-            if (this->fullLoadBiasFlag) {
+            this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);  // 1 means atomic add
+            if (this->fullLoadBiasFlag_) {
                 firstloadbias = true;
             }
-            this->fullLoadBiasFlag = false;
+            this->fullLoadBiasFlag_ = false;
         }
     }
 

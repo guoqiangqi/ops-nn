@@ -54,14 +54,14 @@ public:
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
 
         if (bias != nullptr) {
-            this->hasbias_ = true;
+            this->hasBias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
 
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
-        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasbias_);
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
@@ -266,7 +266,7 @@ protected:
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
 
-        if (this->hasbias_) {
+        if (this->hasBias_) {
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
 
@@ -308,12 +308,12 @@ protected:
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
             this->CalcBiasFullLoadFlag();
-            this->freebiasflag = this->fullLoadBiasFlag && firstloadbias;
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag, this->freebiasflag);  // 1 means atomic add
-            if (this->fullLoadBiasFlag) {
+            this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);  // 1 means atomic add
+            if (this->fullLoadBiasFlag_) {
                 firstloadbias = true;
             }
-            this->fullLoadBiasFlag = false;
+            this->fullLoadBiasFlag_ = false;
         }
     }
 
