@@ -427,7 +427,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
     if(xDtype == ge::DataType::DT_FLOAT){
         if(scales1Dtype != ge::DataType::DT_FLOAT){
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1", 
-                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT when the dtype of input x is FLOAT, ");
+                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT when the dtype of input x is FLOAT");
             return false;
         }
         if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT){
@@ -458,12 +458,16 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
     }else if(xDtype == ge::DataType::DT_BF16){
         if(scales1Dtype == ge::DataType::DT_FLOAT){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT && zeroPointsDtype != ge::DataType::DT_INT32){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16 and scales1 dtype is fp32, zeropoints dtype should be fp32 or int32.");
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
+                    "The dtypes of input zero_points1 and zero_points2 should be FLOAT or INT32, "
+                    "when the dtype of input x is BF16 and the dtype of input scales1 is FLOAT");
                 return false;
             }
         }else if(scales1Dtype == ge::DataType::DT_BF16){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_BF16 && zeroPointsDtype != ge::DataType::DT_INT8){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16 and scales1 dtype is bf16, zeropoints dtype should be bf16 or int8.");
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
+                    "The dtypes of input zero_points1 and zero_points2 should be BF16 or INT8, "
+                    "when the dtype of input x is BF16 and the dtype of input scales1 is BF16");
                 return false;
             }
         }else {
