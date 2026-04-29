@@ -122,6 +122,10 @@ static ge::graphStatus ThresholdV2TilingFunc(gert::TilingContext* context)
     int64_t availUb = static_cast<int64_t>(ubSize) - maskReserve;
     OP_CHECK_IF(availUb <= 0,
         OP_LOGE(context, "ThresholdV2: insufficient UB memory"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(typeSize == 0,
+        OP_LOGE(context, "ThresholdV2: typeSize is 0, division by zero"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(bufferNum == 0,
+        OP_LOGE(context, "ThresholdV2: bufferNum is 0, division by zero"), return ge::GRAPH_FAILED);
     int64_t vectorAlign = 256 / typeSize;
     int64_t ubFactorRaw = FloorDiv((availUb / typeSize), bufferNum);
     tiling->ubFactor = (ubFactorRaw / vectorAlign) * vectorAlign;
