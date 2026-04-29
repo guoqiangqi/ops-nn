@@ -38,9 +38,9 @@ static constexpr uint64_t DB_BUFFER = 2;
 
 static constexpr uint64_t MIN_TILING_SIZE = 128;
 
-bool ScatterNdCommonSimtSortTiling::SimtSortSupport(ge::DataType updateDtype)
+bool ScatterNdCommonSimtSortTiling::IsSimtSortSupportType(ge::DataType updateDtype)
 {
-    if (updateDtype != ge::DT_INT64) {
+    if (updateDtype == ge::DT_FLOAT || updateDtype == ge::DT_FLOAT16 || updateDtype == ge::DT_INT32 || updateDtype == ge::DT_BOOL) {
         return true;
     }
     return false;
@@ -49,7 +49,7 @@ bool ScatterNdCommonSimtSortTiling::SimtSortSupport(ge::DataType updateDtype)
 bool ScatterNdCommonSimtSortTiling::IsCapable()
 {
      //是否排序
-    if (indicesAxis_ / varInAxis_ >= SORT_LIMIT && SimtSortSupport(updateDtype_)) {
+    if (indicesAxis_ / varInAxis_ >= SORT_LIMIT && IsSimtSortSupportType(updateDtype_)) {
         return true;
     }
     return false;
