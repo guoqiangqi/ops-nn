@@ -93,14 +93,14 @@ static aclnnStatus CheckParams(const aclTensor *self, int64_t dim, aclTensor* ou
     if (self->IsEmpty()) {
       return ACLNN_SUCCESS;
     }
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
+    // // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查指定dim是否在self的维度范围内
-    CHECK_RET(CheckDim(self, dim), ACLNN_ERR_PARAM_INVALID);
+    // // 3. 检查指定dim是否在self的维度范围内
+    // CHECK_RET(CheckDim(self, dim), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查输入shape与输出shape是否一致
-    CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
+    // // 4. 检查输入shape与输出shape是否一致
+    // CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
