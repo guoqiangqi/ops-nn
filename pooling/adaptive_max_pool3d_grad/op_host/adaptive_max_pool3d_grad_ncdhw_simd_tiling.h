@@ -97,6 +97,7 @@ private:
     void DoBlockTiling();
     void DoBufferCalculate();
     void SetTilingData();
+    void PrintSimdTilingData();
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;

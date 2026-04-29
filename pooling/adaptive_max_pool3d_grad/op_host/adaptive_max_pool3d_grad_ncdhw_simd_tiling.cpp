@@ -304,11 +304,53 @@ void AdaptiveMaxPool3DGradSimdTiling::SetTilingData()
     tilingData->dProBatchSize = splitData.dProBatchSize;
 }
 
+void AdaptiveMaxPool3DGradSimdTiling::PrintSimdTilingData()
+{
+    OP_LOGI(context_->GetNodeName(),
+        "SimdTilingData dInput: %ld, hInput: %ld, wInput: %ld, "
+        "dOutput: %ld, hOutput: %ld, wOutput: %ld.",
+        splitData.dOutputInner > 0 ? gradInputD : 0,
+        splitData.dOutputInner > 0 ? gradInputH : 0,
+        splitData.dOutputInner > 0 ? gradInputW : 0,
+        splitData.dOutputInner > 0 ? gradOutputD : 0,
+        splitData.dOutputInner > 0 ? gradOutputH : 0,
+        splitData.dOutputInner > 0 ? gradOutputW : 0);
+
+    OP_LOGI(context_->GetNodeName(),
+        "SimdTilingData highAxisInner: %ld, highAxisTail: %ld, highAxisOuter: %ld.",
+        splitData.highAxisInner, splitData.highAxisTail, splitData.highAxisOuter);
+
+    OP_LOGI(context_->GetNodeName(),
+        "SimdTilingData dOutputInner: %ld, dOutputTail: %ld, dOutputOuter: %ld.",
+        splitData.dOutputInner, splitData.dOutputTail, splitData.dOutputOuter);
+
+    OP_LOGI(context_->GetNodeName(),
+        "SimdTilingData hOutputInner: %ld, hOutputTail: %ld, hOutputOuter: %ld.",
+        splitData.hOutputInner, splitData.hOutputTail, splitData.hOutputOuter);
+
+    OP_LOGI(context_->GetNodeName(),
+        "SimdTilingData wOutputInner: %ld, wOutputTail: %ld, wOutputOuter: %ld.",
+        splitData.wOutputInner, splitData.wOutputTail, splitData.wOutputOuter);
+
+    OP_LOGI(context_->GetNodeName(),
+        "SimdTilingData normalCoreProcessNum: %ld, tailCoreProcessNum: %ld, usedCoreNum: %ld.",
+        splitData.normalCoreProcessNum, splitData.tailCoreProcessNum, splitData.usedCoreNum);
+
+    OP_LOGI(context_->GetNodeName(),
+        "SimdTilingData outputBufferSize: %ld, gradBufferSize: %ld, isOverLap: %ld.",
+        splitData.outputBufferSize, splitData.gradBufferSize, baseData.isOverlap);
+
+    OP_LOGI(context_->GetNodeName(),
+        "SimdTilingData wProBatchSize: %u, hProBatchSize: %u, dProBatchSize: %u, isCheckRange: %u.",
+        splitData.wProBatchSize, splitData.hProBatchSize, splitData.dProBatchSize, splitData.isCheckRange);
+}
+
 ge::graphStatus AdaptiveMaxPool3DGradSimdTiling::DoOpTiling()
 {
     DoUBTiling();
     DoBlockTiling();
     SetTilingData();
+    PrintSimdTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
