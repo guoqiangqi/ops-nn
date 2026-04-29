@@ -1055,9 +1055,9 @@ static bool CheckWeightPreTransposeEnable(const aclTensor *weight, const aclTens
 
     auto inputShape = input->GetOriginalShape();
     uint64_t batch = inputShape[N_DIM_NCDHW_INDEX];
-    uint64_t di = weightShape[D_DIM_NCDHW_INDEX];
-    uint64_t hi = weightShape[H_DIM_NCDHW_INDEX];
-    uint64_t wi = weightShape[W_DIM_NCDHW_INDEX];
+    uint64_t di = inputShape[D_DIM_NCDHW_INDEX];
+    uint64_t hi = inputShape[H_DIM_NCDHW_INDEX];
+    uint64_t wi = inputShape[W_DIM_NCDHW_INDEX];
 
     auto strideData = stride5->GetData();
     auto strideH = strideData[H_DIM_NCDHW_INDEX];
