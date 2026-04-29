@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <iostream>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -29,6 +30,12 @@
 #include "aclnn/aclnn_base.h"
 #include "opdev/platform.h"
 #define NN_TESTS_UT_COMMON_HAS_ACLNN_TYPES
+#endif
+
+#if __has_include("exe_graph/runtime/shape.h") && __has_include("graph/types.h")
+#include "exe_graph/runtime/shape.h"
+#include "graph/types.h"
+#define NN_TESTS_UT_COMMON_HAS_GE_TYPES
 #endif
 
 namespace ut_str {
@@ -150,6 +157,38 @@ inline int64_t ParseInt64OrDefault(const std::string &value, int64_t defaultValu
         return defaultValue;
     }
 }
+
+#ifdef NN_TESTS_UT_COMMON_HAS_GE_TYPES
+inline gert::Shape ParseShape(const std::string &value)
+{
+    gert::Shape shape;
+    std::istringstream stream(Trim(value));
+    int64_t dim = 0;
+    while (stream >> dim) {
+        shape.AppendDim(dim);
+    }
+    return shape;
+}
+
+inline ge::DataType ParseDtype(const std::string &value)
+{
+    static const std::map<std::string, ge::DataType> kDtypeMap = {
+        {"FLOAT16", ge::DT_FLOAT16},
+        {"FLOAT", ge::DT_FLOAT},
+        {"BF16", ge::DT_BF16},
+        {"INT8", ge::DT_INT8},
+        {"INT4", ge::DT_INT4},
+        {"INT32", ge::DT_INT32},
+        {"INT64", ge::DT_INT64},
+    };
+    const auto dtypeStr = Trim(value);
+    const auto it = kDtypeMap.find(dtypeStr);
+    if (it != kDtypeMap.end()) {
+        return it->second;
+    }
+    return ge::DT_FLOAT16;
+}
+#endif
 
 #ifdef NN_TESTS_UT_COMMON_HAS_ACLNN_TYPES
 inline aclDataType ParseAclDataType(const std::string &value)
