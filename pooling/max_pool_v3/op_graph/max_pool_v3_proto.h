@@ -26,10 +26,9 @@ namespace ge {
 * @par Attributes:
 * @li ksize: A required list of int8, int16, int32, or int64 values,
 * specifying the size of the window for each dimension of the input tensor.
-* No default value.
 * @li strides: A required list of int8, int16, int32, or int64 values,
 * specifying the stride of the sliding window for each dimension of
-* the input tensor. No default value.
+* the input tensor.
 * @li padding_mode: An optional string. Supported modes: SAME, VALID, CALCULATE. Defaults to "CALCULATED". \n
 * when padding_mode is "SAME": pads 0 to ensure output shape equal to ceil(input shape / stride) ,
 * (output shape equal to input shape when stride=1). \n
