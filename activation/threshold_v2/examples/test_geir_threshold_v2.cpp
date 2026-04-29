@@ -20,6 +20,8 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <cstdlib>
+#include <ctime>
 #include "assert.h"
 #include "graph.h"
 #include "types.h"
@@ -38,7 +40,7 @@ using namespace ge;
 using std::map;
 using std::string;
 using std::vector;
-#define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                             \
+#define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape, useRandom, minVal, maxVal, fixedValue) \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                              \
     auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);                    \
     TensorDesc placeholder##intputIndex##_desc =                                                                \
@@ -46,8 +48,13 @@ using std::vector;
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                           \
     placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                       \
     Tensor tensor_placeholder##intputIndex;                                                                     \
-    ret = GenOnesDataFloat32(                                                                                   \
-        placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, 2); \
+    if (useRandom) {                                                                                            \
+        ret = GenRandomDataFloat32(                                                                             \
+            placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, minVal, maxVal); \
+    } else {                                                                                                    \
+        ret = GenOnesDataFloat32(                                                                               \
+            placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, fixedValue); \
+    }                                                                                                           \
     if (ret != SUCCESS) {                                                                                       \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                          \
         return FAILED;                                                                                          \
@@ -133,6 +140,24 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
+int32_t GenRandomDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float minVal, float maxVal)
+{
+    input_tensor_desc.SetRealDimCnt(shapes.size());
+    size_t size = 1;
+    for (uint32_t i = 0; i < shapes.size(); i++) {
+        size *= shapes[i];
+    }
+    uint32_t byteSizeFloat32 = 4;
+    uint32_t data_len = size * byteSizeFloat32;
+    float* pData = new (std::nothrow) float[size];
+
+    for (size_t i = 0; i < size; ++i) {
+        *(pData + i) = minVal + static_cast<float>(rand()) / static_cast<float>(RAND_MAX) * (maxVal - minVal);
+    }
+    input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
+    return SUCCESS;
+}
+
 int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
@@ -183,11 +208,11 @@ int CreateOppInGraph(
     Status ret = SUCCESS;
     auto thresholdV21 = op::ThresholdV2("thresholdV21");
     std::vector<int64_t> xShape = {8};
-    std::vector<int64_t> thresholdShape = {1};
-    std::vector<int64_t> valueShape = {1};
-    ADD_INPUT(1, x, inDtype, xShape);
-    ADD_INPUT(2, threshold, inDtype, thresholdShape);
-    ADD_INPUT(3, value, inDtype, valueShape);
+    std::vector<int64_t> thresholdShape = {8};
+    std::vector<int64_t> valueShape = {8};
+    ADD_INPUT(1, x, inDtype, xShape, true, -2.0f, 2.0f, 0.0f);
+    ADD_INPUT(2, threshold, inDtype, thresholdShape, false, 0.0f, 0.0f, 0.5f);
+    ADD_INPUT(3, value, inDtype, valueShape, false, 0.0f, 0.0f, 0.0f);
 
     outputs.push_back(thresholdV21);
     return SUCCESS;
@@ -195,6 +220,7 @@ int CreateOppInGraph(
 
 int main(int argc, char* argv[])
 {
+    srand(time(NULL));
     const char* graph_name = "tc_ge_irrun_test";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
@@ -213,7 +239,7 @@ int main(int argc, char* argv[])
 
     std::cout << argv[1] << std::endl;
 
-    DataType inDtype = DT_FLOAT16;
+    DataType inDtype = DT_FLOAT;
 
     std::cout << inDtype << std::endl;
 
@@ -281,10 +307,16 @@ int main(int argc, char* argv[])
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
         WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
+        float* xData = (float*)input[0].GetData();
+        float* thresholdData = (float*)input[1].GetData();
+        float* valueData = (float*)input[2].GetData();
         float* resultData = (float*)output_data_i;
+        LOG_PRINT("\n========== threshold_v2 result ==========\n");
+        LOG_PRINT("x            threshold    value        result\n");
         for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
+            LOG_PRINT("%f    %f    %f    %f\n", xData[j], thresholdData[j], valueData[j], resultData[j]);
         }
+        LOG_PRINT("==========================================\n");
     }
 
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
