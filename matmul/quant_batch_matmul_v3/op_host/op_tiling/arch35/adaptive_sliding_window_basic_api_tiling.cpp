@@ -87,6 +87,14 @@ bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
                    inputParams_.isMxPerGroup;
     bool isMxfp4 = inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
                    inputParams_.bDtype == ge::DT_FLOAT4_E2M1;
+    bool isFp8Pair = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                      inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
+                     (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN ||
+                      inputParams_.bDtype == ge::DT_FLOAT8_E5M2);
+    bool isHif8Pair = inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.bDtype == ge::DT_HIFLOAT8;
+    bool isFp8Hif8BiasEpilogue = (isFp8Pair || isHif8Pair) && inputParams_.hasBias &&
+                                 inputParams_.biasDtype == ge::DT_FLOAT &&
+                                 inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.cDtype != ge::DT_INT32;
     bool isCubePerTensor =
         inputParams_.isPerTensor &&
         ((inputParams_.aDtype == ge::DT_INT8 && inputParams_.biasDtype == ge::DT_INT32 && !inputParams_.isPertoken) ||
@@ -96,7 +104,8 @@ bool AdaptiveSlidingWindowBasicAPITiling::IsCapable()
     bool isCubePerChannel =
         inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
                                       inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
-    return (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel ||
+    return ((((inputParams_.isDoubleScale && !inputParams_.isPerChannel) && !isFp8Hif8BiasEpilogue) ||
+             isCubePerTensor || isCubePerChannel ||
              inputParams_.isPerBlock) &&
             inputParams_.bFormat == ge::FORMAT_ND) ||
            isMxfp8 || isMxfp4;
