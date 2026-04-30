@@ -2884,7 +2884,6 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     constexpr uint64_t DEFAULT_BASE_K = 64;
     constexpr uint64_t DEFAULT_BASE_N_WITH_BIAS = 128;
     constexpr uint64_t DEFAULT_BASE_N_NO_BIAS = 256;
-    constexpr uint64_t C0_SIZE_FP16 = 16;
     tmpRunInfo.baseK = DEFAULT_BASE_K;
 
     tmpRunInfo.baseM = ops::CeilAlign(args_.mValue, BASIC_ALIGN_16);

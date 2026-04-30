@@ -57,7 +57,7 @@ protected:
 private:
     __aicore__ inline void InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspaceGM, GM_ADDR biasGM);
     __aicore__ inline void SetOrgShape();
-    __aicore__ inline void CopyInAL1(uint64_t kIndex);
+    __aicore__ inline void CopyInAL1();
     __aicore__ inline void ProcessKBlock(uint64_t kIndex);
 };
 
@@ -145,10 +145,8 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
 template <class A_TYPE, class B_TYPE, class L0C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE, const MatmulConfig &MM_CFG>
 __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE,
-    BLOCK_TYPE, MM_CFG>::CopyInAL1(uint64_t kIndex)
+    BLOCK_TYPE, MM_CFG>::CopyInAL1()
 {
-    block_.template CalcAL1Offset<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE>(kIndex);
-
     LocalTensor<A_T> al1Local = inQueueAL1_.AllocTensor<A_T>();
 
     uint64_t baseM = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseM);
@@ -158,12 +156,13 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
 
     Nd2NzParams nd2nzParams;
     nd2nzParams.ndNum = 1;
+    // 单次搬入的 ND 子块：非转置 A[M,K] 为 (baseM*stepM) 行 × currentKBlockSize 列（与 SetSingleShape 的 K 一致）
     uint64_t nDim = A_TYPE::isTrans ?
         static_cast<uint64_t>(block_.params_.currentKBlockSize) :
         baseM * stepM;
     uint64_t dDim = A_TYPE::isTrans ?
         baseM * stepM :
-        baseK * stepKa;
+        static_cast<uint64_t>(block_.params_.currentKBlockSize);
     nd2nzParams.nValue = nDim;
     nd2nzParams.dValue = dDim;
     nd2nzParams.srcNdMatrixStride = 0;
@@ -183,16 +182,6 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
                 static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.M);
         }
     }
-
-    AscendC::printf("CopyInAL1: kIndex=%lu, gmOffset=%lu, "
-        "currentKBlockStart=%lu, currentKBlockSize=%lu, "
-        "nDim=%lu, dDim=%lu, srcDValue=%lu, dstNzC0Stride=%lu, "
-        "baseM=%lu, baseK=%lu, stepM=%lu, stepKa=%lu\n",
-        kIndex, gmOffset,
-        block_.params_.currentKBlockStart, block_.params_.currentKBlockSize,
-        nDim, dDim, nd2nzParams.srcDValue, nd2nzParams.dstNzC0Stride,
-        baseM, baseK, stepM, stepKa);
-
     DataCopy(al1Local, aGlobal_[gmOffset], nd2nzParams);
     inQueueAL1_.EnQue(al1Local);
 }
@@ -204,11 +193,13 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
 {
     if ASCEND_IS_AIC {
         block_.UpdateBlockParamsK(kIndex);
-        CopyInAL1(kIndex);
+        CopyInAL1();
         LocalTensor<A_T> al1Local = inQueueAL1_.DeQue<A_T>();
 
         block_.template CalcGMOffset<A_TYPE, B_TYPE, L0C_TYPE, BIAS_TYPE>(kIndex);
-        mm_.SetSingleShape(block_.params_.curCoreM, block_.params_.curCoreN,
+        // 输出仍为 M×curCoreN；K 维使用本条带实际载入 L1 的 K（非 tiling 中语义上的整条 singleCoreK）
+        mm_.SetSingleShape(block_.matmulTilingData_->matmulTiling.M,
+            block_.params_.curCoreN,
             block_.params_.currentKBlockSize);
         mm_.SetTensorA(al1Local, block_.params_.isTransposeA);
         mm_.SetTensorB(bGlobal_[block_.offset_.offsetB], block_.params_.isTransposeB);
@@ -243,11 +234,12 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
     if ASCEND_IS_AIC {
         mm_.SetHF32(block_.params_.isHf32, 1);
     }
-    for (uint64_t j = 0; j < block_.params_.realRound; ++j) {
+    for (uint64_t j = 0; j < block_.params_.nBaseTileItersThisCore; ++j) {
         block_.UpdateBlockCnt();
-        for (uint64_t kIndex = 0; kIndex < block_.params_.loopK; ++kIndex) {
+        for (uint64_t kIndex = 0; kIndex < block_.params_.kAL1LoopNum; ++kIndex) {
             ProcessKBlock(kIndex);
         }
+        block_.AdvanceNBaseTileGlobalIdx();
     }
 
     SetAtomicNone();

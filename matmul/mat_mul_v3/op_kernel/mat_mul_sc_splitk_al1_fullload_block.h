@@ -15,6 +15,7 @@
 #ifndef __OP_KERNEL_MATMUL_V3_SC_SPLITK_AL1_FULLLOAD_BLOCK_H__
 #define __OP_KERNEL_MATMUL_V3_SC_SPLITK_AL1_FULLLOAD_BLOCK_H__
 
+#include <cstdint>
 #include "mat_mul_v3_common.h"
 #include "kernel_operator.h"
 #include "mat_mul_base_block.h"
@@ -27,30 +28,28 @@ struct SingleCoreSplitKAL1FullLoadBlockArgs {
     bool isTransposeB;
     uint32_t isHf32;
 
+    /// 沿 N 方向以 baseN 为步长的基本块个数 ceil(N / baseN)
     uint64_t nCnt;
-    uint64_t nCoreTail;
+    uint64_t curCoreN;
 
-    uint64_t kAL1LoopNum;           // A矩阵在L1上重复载入次数
-    uint64_t kAL1LoopTail;          // A矩阵k轴循环的尾块大小
-    uint64_t kAL1FullLoadSize;      // stepKa * basek
+    uint64_t kAL1LoopNum;           // A 矩阵在 L1 上按 K 条带重复载入次数
+    uint64_t kAL1LoopTail;          // 最后一圈 K 条带大小（元素个数，沿 K）
+    uint64_t kAL1FullLoadSize;      // stepKa * baseK，单条带满载 K 尺寸
 
-    uint64_t currentKBlockStart;    // 当前k循环的起始kOffset
-    uint64_t currentKBlockSize;     // 当前k循环的块大小（k在AL1上的大小）
+    uint64_t currentKBlockStart;    // 当前 k 循环在 K 轴上的起始偏移（元素）
+    uint64_t currentKBlockSize;     // 当前 k 条带实际大小（与高阶 API SetSingleShape 的 K 一致）
 
     uint64_t innerBlockN;
     uint64_t innerLoopN;
     bool atomicAddFlag;
 
-    uint64_t index;
-    uint64_t totalCnt;
-    uint64_t round;
-    uint64_t realRound;
+    /// N 方向 baseN 条带的全局编号，范围 [0, nCnt)；每完成一条带上的全部 K 累加后 +1
+    uint64_t nBaseTileGlobalIdx;
+    /// ceil(nCnt / usedCoreNum)，单核至多要处理的 N 条带条数（用于头/尾核分配）
+    uint64_t nBaseTileCeilPerCore;
+    /// 当前核实际要循环的 N 条带条数（头核 = ceil，其余尾核可能少 1）
+    uint64_t nBaseTileItersThisCore;
     uint64_t preCoreNum;
-
-    uint64_t curCoreN;
-    uint64_t curCoreM;
-
-    uint64_t nIndex;
 
     uint64_t outNAlign;
     uint64_t c0Size;
@@ -71,10 +70,9 @@ public:
     __aicore__ inline void UpdateBlockCnt();
     __aicore__ inline void InitBlockIndex();
     __aicore__ inline void UpdateBlockParamsK(uint64_t kIndex);
+    __aicore__ inline void AdvanceNBaseTileGlobalIdx();
     template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
     __aicore__ inline void CalcGMOffset(uint64_t kIndex);
-    template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-    __aicore__ inline void CalcAL1Offset(uint64_t kIndex);
 
 public:
     BlockOffset offset_;
@@ -91,32 +89,31 @@ __aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::Init(
     params_.isTransposeB = matmulTilingData_->matmulRunInfo.transB;
     params_.isHf32 = matmulTilingData_->matmulRunInfo.isHf32;
 
-    params_.curCoreM = static_cast<uint64_t>(matmulTilingData_->matmulTiling.M);
-    params_.nCnt = MMV3DivCeil(matmulTilingData_->matmulTiling.N,
-                               matmulTilingData_->matmulTiling.singleCoreN);
+    const uint64_t baseN = static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseN);
+    const uint64_t fullN = static_cast<uint64_t>(matmulTilingData_->matmulTiling.N);
+
+    params_.nCnt = MMV3DivCeil(fullN, baseN);
+
+    params_.curCoreN = baseN;
 
     params_.kAL1FullLoadSize = static_cast<uint64_t>(matmulTilingData_->matmulTiling.stepKa) *
-                                static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseK);
+        static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseK);
 
     params_.kAL1LoopNum = MMV3DivCeil(matmulTilingData_->matmulTiling.Ka, params_.kAL1FullLoadSize);
     params_.kAL1LoopTail = static_cast<uint64_t>(matmulTilingData_->matmulTiling.Ka) -
-                        (params_.kAL1LoopNum - 1) * params_.kAL1FullLoadSize;
-
-    params_.nCoreTail = static_cast<uint64_t>(matmulTilingData_->matmulTiling.N) -
-                        (params_.nCnt - 1) * matmulTilingData_->matmulTiling.singleCoreN;
+        (params_.kAL1LoopNum - 1UL) * params_.kAL1FullLoadSize;
 
     params_.innerBlockN = static_cast<uint64_t>(matmulTilingData_->matmulTiling.stepN) *
-                          matmulTilingData_->matmulTiling.baseN;
+        matmulTilingData_->matmulTiling.baseN;
     params_.atomicAddFlag = false;
-    params_.index = 0;
-    params_.totalCnt = params_.nCnt;
-    params_.round = MMV3DivCeil(params_.totalCnt, matmulTilingData_->matmulTiling.usedCoreNum);
-    params_.realRound = 0;
-    params_.preCoreNum = params_.totalCnt % matmulTilingData_->matmulTiling.usedCoreNum;
+    params_.nBaseTileGlobalIdx = 0;
+    params_.nBaseTileCeilPerCore =
+        MMV3DivCeil(params_.nCnt, matmulTilingData_->matmulTiling.usedCoreNum);
+    params_.nBaseTileItersThisCore = 0;
+    params_.preCoreNum = params_.nCnt % matmulTilingData_->matmulTiling.usedCoreNum;
     if (params_.preCoreNum == 0) {
         params_.preCoreNum = matmulTilingData_->matmulTiling.usedCoreNum;
     }
-    params_.curCoreN = matmulTilingData_->matmulTiling.singleCoreN;
     params_.coreIdx = GetCurrentBlockIdx();
 
     uint64_t cTypeSize = 64;
@@ -139,26 +136,29 @@ __aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::Init(
 __aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::InitBlockIndex()
 {
     if (params_.coreIdx < params_.preCoreNum) {
-        params_.index = params_.coreIdx * params_.round;
-        params_.realRound = params_.round;
+        params_.nBaseTileGlobalIdx = params_.coreIdx * params_.nBaseTileCeilPerCore;
+        params_.nBaseTileItersThisCore = params_.nBaseTileCeilPerCore;
     } else {
-        params_.index = params_.coreIdx * (params_.round - 1) + params_.preCoreNum;
-        params_.realRound = params_.round - 1;
+        params_.nBaseTileGlobalIdx =
+            params_.coreIdx * (params_.nBaseTileCeilPerCore - 1UL) + params_.preCoreNum;
+        params_.nBaseTileItersThisCore = params_.nBaseTileCeilPerCore - 1UL;
     }
-    params_.nIndex = params_.index;
-    params_.coreOffsetN = params_.nIndex * matmulTilingData_->matmulTiling.singleCoreN;
+    params_.coreOffsetN =
+        params_.nBaseTileGlobalIdx * static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseN);
 }
 
 __aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::UpdateBlockCnt()
 {
-    if (params_.index == (params_.totalCnt - 1)) {
-        params_.curCoreN = params_.nCoreTail;
+    const uint64_t baseN = static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseN);
+    const uint64_t fullN = static_cast<uint64_t>(matmulTilingData_->matmulTiling.N);
+
+    params_.coreOffsetN = params_.nBaseTileGlobalIdx * baseN;
+    if (params_.nBaseTileGlobalIdx == (params_.nCnt - 1UL)) {
+        params_.curCoreN = fullN - (params_.nCnt - 1UL) * baseN;
     } else {
-        params_.curCoreN = matmulTilingData_->matmulTiling.singleCoreN;
+        params_.curCoreN = baseN;
     }
     params_.innerLoopN = MMV3DivCeil(params_.curCoreN, params_.innerBlockN);
-    AscendC::printf("UpdateBlockCnt: index=%lu, nIndex=%lu, curCoreN=%lu, innerLoopN=%lu\n",
-        params_.index, params_.nIndex, params_.curCoreN, params_.innerLoopN);
 }
 
 __aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::UpdateBlockParamsK(uint64_t kIndex)
@@ -169,40 +169,37 @@ __aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::UpdateBlockParams
     } else {
         params_.currentKBlockSize = params_.kAL1FullLoadSize;
     }
-    AscendC::printf("UpdateBlockParamsK: kIndex=%lu, kAL1LoopNum=%lu, currentKBlockStart=%lu, currentKBlockSize=%lu\n",
-        kIndex, params_.kAL1LoopNum, params_.currentKBlockStart, params_.currentKBlockSize);
 }
 
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
 __aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::CalcGMOffset(uint64_t kIndex)
 {
+    (void)kIndex;
     if constexpr (B_TYPE::format == CubeFormat::ND) {
         if (params_.isTransposeB) {
-            offset_.offsetB = params_.currentKBlockStart;
+            offset_.offsetB =
+                params_.currentKBlockStart + params_.coreOffsetN * matmulTilingData_->matmulTiling.Kb;
         } else {
-            offset_.offsetB = params_.currentKBlockStart * matmulTilingData_->matmulTiling.N;
+            offset_.offsetB =
+                params_.currentKBlockStart * matmulTilingData_->matmulTiling.N + params_.coreOffsetN;
         }
     } else if constexpr (B_TYPE::format == CubeFormat::NZ) {
         if (params_.isTransposeB) {
-            offset_.offsetB = params_.currentKBlockStart * params_.alignedOriN;
+            offset_.offsetB =
+                params_.currentKBlockStart * params_.alignedOriN + params_.coreOffsetN * params_.c0Size;
         } else {
-            offset_.offsetB = params_.currentKBlockStart * params_.c0Size;
+            offset_.offsetB =
+                params_.currentKBlockStart * params_.c0Size + params_.coreOffsetN * params_.alignedKbSize;
         }
     }
     offset_.offsetC = params_.coreOffsetN;
     offset_.offsetBias = params_.coreOffsetN;
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-__aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::CalcAL1Offset(uint64_t kIndex)
+__aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::AdvanceNBaseTileGlobalIdx()
 {
-    params_.currentKBlockStart = kIndex * params_.kAL1FullLoadSize;
-    if (kIndex == params_.kAL1LoopNum - 1) {
-        params_.currentKBlockSize = params_.kAL1LoopTail;
-    } else {
-        params_.currentKBlockSize = params_.kAL1FullLoadSize;
-    }
+    params_.nBaseTileGlobalIdx += 1UL;
 }
 
 #endif // __OP_KERNEL_MATMUL_V3_SC_SPLITK_AL1_FULLLOAD_BLOCK_H__
