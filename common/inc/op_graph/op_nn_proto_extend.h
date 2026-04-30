@@ -2276,5 +2276,12 @@ REG_OP(Resize)
     .ATTR(mode, String, "nearest")
     .ATTR(nearest_mode, String, "round_prefer_floor")
     .OP_END_FACTORY_REG(Resize)
+
+REG_OP(IndexByTensor)
+    .INPUT(x, TensorType({TensorType::BasicType(), DT_BOOL}))
+    .DYNAMIC_INPUT(indices, TensorType({DT_INT64}))
+    .OUTPUT(y, TensorType({TensorType::BasicType(), DT_BOOL}))
+    .ATTR(indices_mask, ListInt, {})
+    .OP_END_FACTORY_REG(IndexByTensor)
 } // namespace ge
 #endif
