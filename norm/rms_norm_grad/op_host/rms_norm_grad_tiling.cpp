@@ -181,7 +181,7 @@ static bool CheckInputDim(const gert::TilingContext* context, size_t dyDimNum, s
     if (gammaDimNum > xDimNum) {
         std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(xDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and x", dimsMsg.c_str(),
-            "The dim num of input gamma can not be greater than the dim num of input x");
+            "The shape dim of input gamma can not be greater than that of input x");
         return false;
     }
     if (dyDimNum != xDimNum) {
@@ -288,7 +288,7 @@ static bool CheckGammaAndDgammaShape(
     if (dyDimNum < gammaDimNum) {
         std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(dyDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and dy", dimsMsg.c_str(),
-            "The dim num of input gamma can not be greater than the dim num of input dy");
+            "The shape dim of input gamma can not be greater than that of input dy");
         return false;
     }
     for (uint32_t i = 0; i < gammaDimNum; i++) {

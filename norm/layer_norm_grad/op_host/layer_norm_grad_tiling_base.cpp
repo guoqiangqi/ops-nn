@@ -152,7 +152,7 @@ ge::graphStatus LayerNormGradTilingBase::GetShapeAttrsInfo()
     if (dyDimNum < gammaDimNum) {
         std::string dimsMsg = std::to_string(dyDimNum) + " and " + std::to_string(gammaDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "dy and gamma", dimsMsg.c_str(),
-            "The dim num of input dy should be greater than or equal to the dim num of input gamma");
+            "The shape dim of input dy should be greater than or equal to that of input gamma");
         return ge::GRAPH_FAILED;
     }
     // fuse dims

@@ -79,7 +79,7 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
         std::string dimsMsg = std::to_string(gammaShape.GetDimNum()) + " and " +
             std::to_string(xShape.GetDimNum());
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "gamma and x", dimsMsg.c_str(),
-            "The dim num of input gamma should be less than or equal to the dim num of input x");
+            "The shape dim of input gamma should be less than or equal to that of input x");
         return ge::GRAPH_FAILED;
     }
 
@@ -90,13 +90,25 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(
-        !isIndexValid(xShape, beginNormAxis), OP_LOGE(context_->GetNodeName(), "begin_norm_axis is invalid."),
-        return ge::GRAPH_FAILED);
+    int64_t dimNum = static_cast<int64_t>(xShape.GetDimNum());
+    if (!isIndexValid(xShape, beginNormAxis)) {
+        std::string correctMsg = 
+            "The attr begin_norm_axis should be in the range of [-" + std::to_string(dimNum) +
+            ", " + std::to_string(dimNum) + ") for the shape of input x";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",
+            std::to_string(beginNormAxis).c_str(), correctMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+        
 
-    OP_CHECK_IF(
-        !isIndexValid(xShape, beginParamsAxis), OP_LOGE(context_->GetNodeName(), "begin_params_axis is invalid."),
-        return ge::GRAPH_FAILED);
+    if (!isIndexValid(xShape, beginParamsAxis)) {
+        std::string correctMsg = 
+            "The attr begin_params_axis should be in the range of [-" + std::to_string(dimNum) +
+            ", " + std::to_string(dimNum) + ") for the shape of input x";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_params_axis",
+            std::to_string(beginParamsAxis).c_str(), correctMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     beginNormAxis = beginNormAxis < 0 ? beginNormAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginNormAxis;
 

@@ -95,7 +95,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xDimNum != NCHW_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", 
-                std::to_string(xDimNum).c_str(), "The dim num of input x should be 4 in NCHW format"),
+                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 4 in NCHW format"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
@@ -104,7 +104,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xDimNum != NCDHW_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-                std::to_string(xDimNum).c_str(), "The dim num of input x should be 5 in NCDHW format"),
+                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 5 in NCDHW format"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
@@ -113,7 +113,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xDimNum != NHWC_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-                std::to_string(xDimNum).c_str(), "The dim num of input x should be 4 in NHWC format"),
+                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 4 in NHWC format"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
@@ -122,7 +122,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xDimNum != NDHWC_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-                std::to_string(xDimNum).c_str(), "The dim num of input x should be 5 in NDHWC format"),
+                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 5 in NDHWC format"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
@@ -132,7 +132,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
             xDimNum < ND_MIN_DIM_NUM || xDimNum > ND_MAX_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
                 std::to_string(xDimNum).c_str(),
-                "The dim num of input x should be in the range of [2, 8] in ND format"),
+                "The shape dim of input x should be in the range of [2, 8] in ND format"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
@@ -354,7 +354,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else if (j == 1 && (format == ge::FORMAT_NCHW || format == ge::FORMAT_NCDHW || format == ge::FORMAT_ND)) {
                 // 第二个维度，对于X的NCHW/NCDHW/ND格式下，需要与X的第二维相等（C轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg =" The C axis of output " + outputName +
+                    std::string reasonMsg = "The C axis of output " + outputName +
                         " should be equal to the C axis of input x, "
                         "where C refers to the 1st dim when x's format is NCHW, NCDHW or ND";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
@@ -364,7 +364,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else if (j == (meanVarianceDimNum - 1) && (format == ge::FORMAT_NHWC || format == ge::FORMAT_NDHWC)) {
                 // 最后一个维度，对于X的NHWC/NDHWC格式下，需要与X的最后一维相等（C轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg =" The C axis of output " + outputName +
+                    std::string reasonMsg = "The C axis of output " + outputName +
                         " should be equal to the C axis of input x, "
                         "where C refers to the last dim when x's format is NHWC or NDHWC";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
