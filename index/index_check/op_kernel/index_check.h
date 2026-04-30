@@ -81,7 +81,7 @@ private:
         tensorId_ = tiling.params.tensorId;
         maxBatchSize_ = tiling.params.maxBatchSize;
         for (uint64_t i = 0; i < tensorId_; i++) {
-            tensorLens_[i] = tiling.params.tensorLen[i];
+            tensorLens_[i] = tiling.params.tensorLens[i];
         }
     }
 

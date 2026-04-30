@@ -128,10 +128,7 @@ ge::graphStatus IndexCheckTiling::RunKernelTiling()
     tilingData_.params.set_usedCoreNum(usedCoreNum_);
     tilingData_.params.set_tensorId(tensorId_);
     tilingData_.params.set_maxBatchSize(maxBatchSize_);
-    tilingData_.params.set_tensorLen_count(tensorId_);
-    for (uint64_t i = 0; i < tensorId_; i++) {
-        tilingData_.params.set_tensorLen(i, tensorLens_[i]);
-    }
+    tilingData_.params.set_tensorLens(tensorLens_.data());
 
     tilingData_.SaveToBuffer(
         tilingContext_->GetRawTilingData()->GetData(), tilingContext_->GetRawTilingData()->GetCapacity());
