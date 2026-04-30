@@ -1,5 +1,22 @@
+def get_out_shape(in_width, pad_left, pad_right, kw, dilation, stride, ceil_mode=False):
+    out_width = 0
+    if ceil_mode:
+        out_width = (in_width + pad_left + pad_right - (dilation * (kw - 1) + 1) + stride - 1) // stride + 1
+        if (out_width - 1) * stride >= in_width + pad_left:
+            out_width = out_width - 1
+    else :
+        out_width = (in_width + pad_left + pad_right - (dilation * (kw - 1) + 1)) // stride + 1
+    return out_width
 
-def max_pool_3d_grad_tensorflow(context: "tbetoolkits.UniversalTestcaseStructure"):
+def get_pad_for_same(out_width, stride, kw, dilation, in_width):
+    pad_need = max((out_width - 1) * stride + ((kw - 1) * dilation + 1) - in_width, 0)
+    pad_left = pad_need // 2
+    pad_right = pad_need - pad_left
+    return pad_left, pad_right
+
+
+
+def max_pool_3d(context: "tbetoolkits.UniversalTestcaseStructure"):
     import torch
     import numpy as np
     inputx = context.input_arrays[0]
@@ -35,7 +52,6 @@ def max_pool_3d_grad_tensorflow(context: "tbetoolkits.UniversalTestcaseStructure
          raise Exception("MaxPoolV3 only support NDHWC and NCDHW")
     if data_format == "NDHWC":
         inputx = np.transpose(inputx, (0, 4, 1, 2, 3))
-        grad_out = np.transpose(grad_out, (0, 4, 1, 2, 3))
         if len(ksize) == 5:
             ksize = [ksize[1], ksize[2],ksize[3]]
         if len(strides) == 5:
@@ -73,6 +89,7 @@ def max_pool_3d_grad_tensorflow(context: "tbetoolkits.UniversalTestcaseStructure
     pads[1] = max(in_d - inputx.shape[2] - pads[0], 0)
     pads[3] = max(in_h - inputx.shape[3] - pads[2], 0)
     pads[5] = max(in_w - inputx.shape[4] - pads[4], 0)
+
 
     orig_d = inputx.shape[2]
     orig_h = inputx.shape[3]
