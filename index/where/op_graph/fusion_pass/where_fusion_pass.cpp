@@ -64,11 +64,10 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
         false, FUSION_PASS_NAME.c_str(), "Get platform_info failed.");
     const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform910_93 = (soc == "Ascend910_93");
     bool is_platform950 = (soc == "Ascend950");
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
-    if (!(is_platform910_93 || is_platform950)) {
-        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Only support Ascend910_93 and Ascend950");
+    if (!is_platform950) {
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Only support Ascend950");
         return false;
     }
 
