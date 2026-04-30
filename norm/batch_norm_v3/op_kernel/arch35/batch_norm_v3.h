@@ -17,6 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
@@ -56,10 +57,6 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-static constexpr float SCALAR1 = -0.5f;
-static constexpr float SCALAR2 = 1.5f;
-static constexpr float SCALAR3 = 0.5f;
-static constexpr float SCALAR0 = -99.99f;
 
 __aicore__ inline constexpr uint32_t GetUbBlockSize()
 {
@@ -91,53 +88,8 @@ __aicore__ inline T CeilDiv(T a, T b)
 
 __aicore__ inline void CalRstdByHighPrecision(RegTensor<float>& var, RegTensor<float>& rstd, float epsilon)
 {
-    RegTensor<float> r;
-    RegTensor<float> y;
-    RegTensor<float> s;
-    RegTensor<float> t;
-    RegTensor<float> e;
-    RegTensor<float> one;
-    RegTensor<float> scalar1;
-    RegTensor<float> scalar2;
-    RegTensor<float> t1;
-    RegTensor<float> t2;
-    RegTensor<float> t3;
-    RegTensor<float> t4;
-    RegTensor<float> scalarInf;
-    RegTensor<float> scalarZero;
-    MaskReg cmpRegZero;
-    MaskReg cmpRegInf;
     MaskReg pregMerge = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-
-    Duplicate(scalarInf, POS_INF, pregMerge);
-    Duplicate(scalarZero, ZERO, pregMerge);
-    Duplicate(one, float(1.0), pregMerge);
-    Duplicate(scalar1, SCALAR3, pregMerge);
-    Duplicate(t1, SCALAR2, pregMerge);
-    Duplicate(s, float(1.0), pregMerge);
-
-    Adds(var, var, epsilon, pregMerge);
-    // we need sqrt(1/var) = nan, when var < 0.
-    // But div donot support subnormal(when var is less -1e38, 1/var will be 0), then sqrt(1/var) is 0.
-    // So we do maxs to avoid the subnormal problem, sqrt(1/var) = nan
-    Maxs(var, var, SCALAR0, pregMerge);
-    Div(r, one, var, pregMerge);
-    Sqrt(y, r, pregMerge);
-    Muls(t, var, SCALAR1, pregMerge);
-    Mul(t, t, y, pregMerge);                // -0.5 * x * y
-    Mula(t1, t, y, pregMerge);              // 1.5 + (-0.5 * x * y) * y
-    Mul(rstd, y, t1, pregMerge);            // y = y * (1.5 - 0.5 * x * y)
-    Muls(t3, var, float(-1.0), pregMerge);  // -1 * x
-    Mula(s, t3, r, pregMerge);              // 1 + (-1) * x * r
-    Muls(t4, rstd, float(-1.0), pregMerge); // (-1) * y
-    Mula(r, t4, rstd, pregMerge);           // r + (-1) * y * y
-    Mula(s, var, r, pregMerge);             // s + x * t
-    Mul(s, s, rstd, pregMerge);             // e * y
-    Mula(rstd, s, scalar1, pregMerge);      // y + y * e * 0.5
-    CompareScalar(cmpRegZero, var, POS_INF, pregMerge);
-    Select(rstd, scalarZero, rstd, cmpRegZero);
-    CompareScalar(cmpRegInf, var, ZERO, pregMerge);
-    Select(rstd, scalarInf, rstd, cmpRegInf);
+    NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregMerge, epsilon);
 }
 
 template <typename T, typename T_BETA, typename T_RUNNING_MEAN>
@@ -520,7 +472,6 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> x;
-            RegTensor<float> y;
             RegTensor<float> mean_sum;
             RegTensor<float> mean;
 
@@ -748,9 +699,7 @@ private:
             RegTensor<float> mean;
             RegTensor<float> var;
 
-            RegTensor<float> sqrtVar;
             RegTensor<float> one;
-            RegTensor<float> rsqrtVar;
 
             RegTensor<float> runningMean;
             RegTensor<float> saveMean;
@@ -763,12 +712,10 @@ private:
             RegTensor<float> y;
             RegTensor<float> s;
             RegTensor<float> t;
-            RegTensor<float> e;
             RegTensor<float> scalar1;
             RegTensor<float> scalarInf;
             RegTensor<float> scalarZero;
             RegTensor<float> t1;
-            RegTensor<float> t2;
             RegTensor<float> t3;
             RegTensor<float> t4;
             RegTensor<float> rstd;

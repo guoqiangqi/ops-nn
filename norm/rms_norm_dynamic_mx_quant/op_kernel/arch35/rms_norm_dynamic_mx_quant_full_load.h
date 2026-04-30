@@ -337,9 +337,6 @@ public:
             RegTensor<float> squareReg3;
             RegTensor<float> sumReg3;
 
-            RegTensor<float> mulsReg;
-            RegTensor<float> addsReg;
-            RegTensor<float> sqrtReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
