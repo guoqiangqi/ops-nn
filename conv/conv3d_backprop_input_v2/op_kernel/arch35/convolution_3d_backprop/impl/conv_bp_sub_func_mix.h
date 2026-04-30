@@ -856,7 +856,7 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
     uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
     uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
     uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
-                                       self->ctx.tiling_->di;
+                                       self->ctx.tiling_->singleCoreDin;
     uint64_t srcOffset = GetAicBlockIdx() * singleCoreWorkspaceSize;
 
     // 获取UB cast缓冲区
