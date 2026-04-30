@@ -58,8 +58,8 @@ flowchart TD
       lt --否--> com["res_tmp1 = tbe.vmul(target, grad)<br/>res_tmp2 = tbe.vmuls(res_tmp1, -1)"]
       exp --> com
 
-      com --> etc["获取cof_batch_size: input的元素个数的倒数"]
-      etc --> cbs["获取element_total_cof: input的batchsize（即shape[0]）的倒数"]
+      com --> etc["<table><tr><td style='text-align:center'>获取cof_batch_size: input的元素个数的倒数</td></tr><tr><td style='text-align:left'>element_total_cof = 1.0<br/>if int(-1) in input_shape_ori or int(-2) in input_shape_ori:<br/>&nbsp;&nbsp;&nbsp;&nbsp;element_total_cof = tbe.var('cof', dtype=input_dtype)<br/>else:<br/>&nbsp;&nbsp;&nbsp;&nbsp;for i in input_shape_ori:<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;element_total_cof *= i<br/>&nbsp;&nbsp;&nbsp;&nbsp;element_total_cof = element_total_cof ** (-1)<br/>&nbsp;&nbsp;&nbsp;&nbsp;element_total_cof = tvm.const(element_total_cof, dtype=input_dtype)</td></tr></table>"]
+      etc --> cbs["<table><tr><td style='text-align:center'>获取element_total_cof: input的batchsize（即shape[0]）的倒数</td></tr><tr><td style='text-align:left'>cof_batch_size = input_shape_ori[0] * 1.0<br/>if int(-1) in input_shape_ori or int(-2) in input_shape_ori:<br/>&nbsp;&nbsp;&nbsp;&nbsp;cof_batch_size = tbe.var('cof_else', dtype=input_dtype)<br/>else:<br/>&nbsp;&nbsp;&nbsp;&nbsp;cof_batch_size = cof_batch_size ** (-1)<br/>&nbsp;&nbsp;&nbsp;&nbsp;cof_batch_size = tvm.const(cof_batch_size, dtype=input_dtype)</td></tr></table>"]
       
       cbs --> sth["<div style=text-align:left>if input_dtype == &quot;float16&quot;:<br/>&nbsp;&nbsp;&nbsp;&nbsp;tbe.var(&quot;cof_empty&quot;, dtype=input_dtype)<br/>tbe_context.get_context().add_compile_info(&quot;reduce_mean_cof_dtype&quot;, input_dtype)"]
 
