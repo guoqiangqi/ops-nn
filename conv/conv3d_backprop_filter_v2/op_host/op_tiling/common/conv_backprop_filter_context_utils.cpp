@@ -566,7 +566,7 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext* context, Conv3dBpFilt
     // set output_padding
     if (attrs->GetAttrNum() > OUTPUT_PADDING_INDEX) {
         const auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_PADDING_INDEX);
-        if (outputPadding != nullptr) {
+        if (outputPadding != nullptr && outputPadding->GetSize() > 0) {
             OP_CHECK_IF(
                 outputPadding->GetSize() != CONV_BACKPROP_SHAPE_DIM,
                 OP_LOGE(op_name, "output_padding length = %zu must be 5.", outputPadding->GetSize()), return false);
