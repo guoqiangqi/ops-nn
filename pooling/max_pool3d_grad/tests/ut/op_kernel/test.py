@@ -16,7 +16,7 @@ def get_pad_for_same(out_width, stride, kw, dilation, in_width):
 
 
 
-def max_pool_3d(context: "tbetoolkits.UniversalTestcaseStructure"):
+def max_pool_3d(context):
     import torch
     import numpy as np
     inputx = context.input_arrays[0]
