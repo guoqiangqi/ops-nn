@@ -83,14 +83,14 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> inputShape = {2, 4, 2};
-    std::vector<int64_t> meanShape = {4, 4};
-    std::vector<int64_t> rMeanShape = {4};
-    std::vector<int64_t> rVarShape = {4};
-    std::vector<int64_t> countsShape = {4};
-    std::vector<int64_t> invstdShape = {4, 4};
-    std::vector<int64_t> meanAllShape = {4};
-    std::vector<int64_t> invstdAllShape = {4};
+    std::vector<int64_t> inputShape = {16, 33};
+    std::vector<int64_t> meanShape = {800, 33};
+    std::vector<int64_t> rMeanShape = {33};
+    std::vector<int64_t> rVarShape = {33};
+    std::vector<int64_t> countsShape = {800};
+    std::vector<int64_t> invstdShape = {800, 33};
+    std::vector<int64_t> meanAllShape = {33};
+    std::vector<int64_t> invstdAllShape = {33};
     void* inputDeviceAddr = nullptr;
     void* meanDeviceAddr = nullptr;
     void* rMeanDeviceAddr = nullptr;
@@ -107,16 +107,34 @@ int main()
     aclTensor* invstd = nullptr;
     aclTensor* meanAll = nullptr;
     aclTensor* invstdAll = nullptr;
-    std::vector<float> inputHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-    std::vector<float> meanHostData = {0, 1, 2, 3, 4, 5, 6, 7};
-    std::vector<float> rMeanHostData = {1, 2, 3, 4};
-    std::vector<float> rVarHostData = {5, 6, 7, 8};
-    std::vector<float> countsHostData = {1, 2, 3, 4};
-    std::vector<float> invstdHostData = {1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4};
-    std::vector<float> meanAllHostData = {4, 0};
-    std::vector<float> invstdAllHostData = {4, 0};
-    double momentum = 1e-2;
-    double eps = 1e-4;
+    std::vector<float> inputHostData(16 * 33);
+    for (size_t i = 0; i < inputHostData.size(); ++i) {
+        inputHostData[i] = static_cast<float>((i % 11) - 5);
+    }
+    std::vector<float> meanHostData(800 * 33);
+    for (size_t i = 0; i < meanHostData.size(); ++i) {
+        meanHostData[i] = static_cast<float>((i % 11) - 5);
+    }
+    std::vector<float> rMeanHostData(33);
+    for (size_t i = 0; i < rMeanHostData.size(); ++i) {
+        rMeanHostData[i] = static_cast<float>((i % 11) - 5);
+    }
+    std::vector<float> rVarHostData(33);
+    for (size_t i = 0; i < rVarHostData.size(); ++i) {
+        rVarHostData[i] = static_cast<float>((i % 11) - 5);
+    }
+    std::vector<float> countsHostData(800);
+    for (size_t i = 0; i < countsHostData.size(); ++i) {
+        countsHostData[i] = static_cast<float>((i % 11) - 5);
+    }
+    std::vector<float> invstdHostData(800 * 33);
+    for (size_t i = 0; i < invstdHostData.size(); ++i) {
+        invstdHostData[i] = static_cast<float>((i % 11) - 5);
+    }
+    std::vector<float> meanAllHostData(33, 0);
+    std::vector<float> invstdAllHostData(33, 0);
+    double momentum = 0.001;
+    double eps = 0.0001;
 
     // 创建input aclTensor
     ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
