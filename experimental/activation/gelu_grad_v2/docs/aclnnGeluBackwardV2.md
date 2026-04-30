@@ -85,7 +85,7 @@ aclnnStatus aclnnGeluBackwardV2(
     </tr></thead>
   <tbody>
       <tr>
-      <td>gradOutput</td>
+      <td>gradOutput （aclTensor*）</td>
       <td>输入</td>
       <td>求梯度时的权重，即为了将正向输出的tensor变为标量所相乘的权重tensor，公式中的gradOutput。</td>
       <td><ul><li>shape需要和正向self的shape满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>dtype与self的dtype满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li><li>支持空Tensor。</li></ul></td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnGeluBackwardV2(
       <td>√</td>
     </tr>
       <tr>
-      <td>self</td>
+      <td>self （aclTensor*）</td>
       <td>输入</td>
       <td>Gelu的正向输入值，公式中的x。</td>
       <td><ul><li>shape需要和gradOutput的shape满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li><li>dtype与gradOutput的dtype满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</li><li>支持空Tensor。</li></ul></td>
@@ -105,7 +105,7 @@ aclnnStatus aclnnGeluBackwardV2(
       <td>√</td>
     </tr>
       <tr>
-      <td>approximate</td>
+      <td>approximate （char*）</td>
       <td>输入</td>
       <td>计算使用的激活函数模式。</td>
       <td>可配置为"none"或者"tanh"，其中"none"代表使用erf模式，"tanh"代表使用tanh模式。</td>
@@ -115,10 +115,10 @@ aclnnStatus aclnnGeluBackwardV2(
       <td>-</td>
     </tr>
        <tr>
-      <td>gradInput</td>
+      <td>gradInput （aclTensor*）</td>
       <td>输出</td>
       <td>backward计算的输出，为GELU正向入参的梯度值，即对输入进行求导后的结果，公式中的gradInput。</td>
-      <td><ul><li>dtype与self和gradOutput进行数据类型推导后的结果一致。</li><li>shape与gradOutput和self进行broadcast后的shape一致。</li></ul></td>
+      <td><ul><li>dtype与self和gradOutput进行数据类型推导后的结果一致。</li><li>shape与gradOutput和self进行broadcast后的shape一致。<li>支持空Tensor输入，直接返回调用成功</li></li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -150,7 +150,9 @@ aclnnStatus aclnnGeluBackwardV2(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
   第一段接口会完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -170,8 +172,8 @@ aclnnStatus aclnnGeluBackwardV2(
       <td>传入的gradOutput、self、approximate、gradInput是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>gradOutput、self、gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -237,8 +239,20 @@ aclnnStatus aclnnGeluBackwardV2(
   - aclnnGeluBackwardV2默认确定性实现。
 
 ## 调用示例
+
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../../docs/zh/context/编译与运行样例.md)。
+
 ```Cpp
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -320,7 +334,7 @@ int main() {
   std::vector<int> gradOutputHostData = {1, 1, 1, 1, 1, 1, 1, 1};
   std::vector<int> gradInputHostData = {0, 0, 0, 0, 0, 0, 0, 0};
 
-  char *approximate = "tanh";
+  char approximate[] = "tanh";
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
@@ -356,7 +370,7 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(gradOutput);
   aclDestroyTensor(self);
   aclDestroyTensor(gradInput);
