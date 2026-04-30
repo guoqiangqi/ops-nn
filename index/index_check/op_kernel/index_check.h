@@ -63,11 +63,16 @@ public:
             }
 
             uint64_t processed = 0;
-            while (processed < dataNum) {
-                uint64_t remaining = dataNum - processed;
-                uint64_t currentBatch = (remaining > maxBatchSize_) ? maxBatchSize_ : remaining;
-                ProcessBatch(i, static_cast<uint32_t>(currentBatch), idxAddrOffset + processed);
-                processed += currentBatch;
+            uint32_t blockElementCount = BLOCK_BYTES / sizeof(T);
+            if (dataNum < blockElementCount) {
+                ProcessScalar(i, static_cast<uint32_t>(dataNum), idxAddrOffset);
+            } else {
+                while (processed < dataNum) {
+                    uint64_t remaining = dataNum - processed;
+                    uint64_t currentBatch = (remaining > maxBatchSize_) ? maxBatchSize_ : remaining;
+                    ProcessBatch(i, static_cast<uint32_t>(currentBatch), idxAddrOffset + processed);
+                    processed += currentBatch;
+                }
             }
         }
     }
@@ -104,6 +109,24 @@ private:
         pipe.InitBuffer(floatQue_, BUFFER_NUM, alignedBatch_ * sizeof(float));
         pipe.InitBuffer(workQue_, BUFFER_NUM, alignedBatch_ * sizeof(float));
         pipe.InitBuffer(boundsQue_, BUFFER_NUM, alignedBatch_ * sizeof(int32_t));
+    }
+
+    __aicore__ inline void ProcessScalar(uint64_t tensorIdx, uint32_t count, uint64_t offset)
+    {
+        int64_t bound = bounds_[tensorIdx];
+        for (uint32_t i = 0; i < count; i++) {
+            T idxVal = indexGm_.GetValue(offset + i);
+            int64_t idx = static_cast<int64_t>(idxVal);
+            if (idx < 0) {
+                idx += bound;
+            }
+            ascendc_assert((idx >= 0),
+                "Index out of range in dimension %lu: index value %ld is too negative for bounds %ld!\n",
+                tensorIdx, static_cast<int64_t>(idxVal), bound);
+            ascendc_assert((idx < bound),
+                "Index out of range in dimension %lu: index value %ld exceeds bounds %ld!\n",
+                tensorIdx, static_cast<int64_t>(idxVal), bound);
+        }
     }
 
     __aicore__ inline void ProcessBatch(uint64_t tensorIdx, uint32_t count, uint64_t offset)
