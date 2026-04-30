@@ -28,8 +28,6 @@ public:
     }
 };
 
+OP_ADD(MaskedScatter);
+
 }  // namespace ops
-
-static ops::MaskedScatter g_masked_scatter("MaskedScatter");
-
-OP_ADD(ops::MaskedScatter);
