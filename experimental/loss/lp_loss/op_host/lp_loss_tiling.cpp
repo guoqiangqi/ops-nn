@@ -155,13 +155,13 @@ static ge::graphStatus GetInputMeta(
 {
     auto shape = context->GetInputShape(0);
     OP_CHECK_IF(shape == nullptr, OP_LOGE(context, "input shape is nullptr"), return ge::GRAPH_FAILED);
-    const gert::Shape& inputShape = Ops::Base::EnsureNotScalar(shape->GetStorageShape());
+    const gert::Shape& inputShape = EnsureNotScalar(shape->GetStorageShape());
     inputNum = inputShape.GetShapeSize();
     OP_CHECK_IF(inputNum == 0, OP_LOGE(context, "input num is 0"), return ge::GRAPH_FAILED);
 
     auto labelShape = context->GetInputShape(1);
     OP_CHECK_IF(labelShape == nullptr, OP_LOGE(context, "label shape is nullptr"), return ge::GRAPH_FAILED);
-    const gert::Shape& inputLabelShape = Ops::Base::EnsureNotScalar(labelShape->GetStorageShape());
+    const gert::Shape& inputLabelShape = EnsureNotScalar(labelShape->GetStorageShape());
     OP_CHECK_IF(
         inputShape != inputLabelShape, OP_LOGE(context, "predict and label shapes must match"),
         return ge::GRAPH_FAILED);
