@@ -165,7 +165,10 @@ public:
         if (!needBias) {
             return;
         }
-        AscendC::DataCopyPadParams padParams;
+        // 32B对齐并补零，rightPadding是补零的元素个数
+        uint8_t rightPadding = static_cast<uint8_t>(
+            Cmct::Gemm::CeilAlign(nInL1B * sizeof(Bias_T), ONE_BLK_SIZE) / sizeof(Bias_T) - nInL1B);
+        AscendC::DataCopyPadParams padParams(1, 0, rightPadding, 0);
         // 单位为Byte
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(nInL1B * sizeof(Bias_T)), 0, 0};
         AscendC::DataCopyPad(cl1Local, biasGlobal, biasParam, padParams);
