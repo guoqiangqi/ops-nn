@@ -26,7 +26,7 @@
   amax = \max(|x|)
   $$
 
-  其中，$x$表示输入张量，$scale$表示量化缩放因子，$\text{dst\_type}$指定输出类型，$\text{round\_mode}$指定舍入模式，$amax$ 为输入张量所有元素绝对值的最大值。
+  其中，$x$表示输入张量，$scale$表示量化缩放因子，$\text{dst\_type}$指定输出类型，$\text{round\_mode}$指定舍入模式，$amax$为输入张量所有元素绝对值的最大值。
 
 
 ## 参数说明
