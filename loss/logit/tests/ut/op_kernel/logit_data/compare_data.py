@@ -23,6 +23,15 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         precision = 1/100
     elif d_type == "float32":
         precision = 1/10000
+    elif d_type == "int16":
+        np_dtype = np.int16
+        precision = 1/100
+    elif d_type == "int8":
+        np_dtype = np.int8
+        precision = 1/100
+    elif d_type == "uint8":
+        np_dtype = np.uint8
+        precision = 1/100
     else:
         precision = 1/100
 

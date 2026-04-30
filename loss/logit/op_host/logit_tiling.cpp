@@ -27,6 +27,9 @@ constexpr int64_t MAX_ELEMENT_NUM_EACH_CORE = 8 * 1024;
 constexpr uint64_t TILING_KEY_HALF = 1;
 constexpr uint64_t TILING_KEY_FLOAT = 2;
 constexpr uint64_t TILING_KEY_BFLOAT16 = 3;
+constexpr uint64_t TILING_KEY_INT16 = 4;
+constexpr uint64_t TILING_KEY_INT8 = 5;
+constexpr uint64_t TILING_KEY_UINT8 = 6;
 
 const static int64_t SIZE_16 = 16;
 const static int64_t LENGTH_1024 = 1024;
@@ -90,6 +93,12 @@ ge::graphStatus LogitTiling::RunBigKernelTiling()
         tilingKey = TILING_KEY_FLOAT;
     } else if (dataType == ge::DT_BF16) {
         tilingKey = TILING_KEY_BFLOAT16;
+    } else if (dataType == ge::DT_INT16) {
+        tilingKey = TILING_KEY_INT16;
+    } else if (dataType == ge::DT_INT8) {
+        tilingKey = TILING_KEY_INT8;
+    } else if (dataType == ge::DT_UINT8) {
+        tilingKey = TILING_KEY_UINT8;
     } else {
         return ge::GRAPH_FAILED;
     }
