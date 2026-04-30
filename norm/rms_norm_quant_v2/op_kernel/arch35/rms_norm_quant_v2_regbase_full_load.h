@@ -729,10 +729,7 @@ private:
         int64_t zeroPointsAlign, int64_t yAlign)
     {
 #if (__NPU_ARCH__ == 3510)
-        int64_t oriOverflowMode = 0;
-        if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value || IsSameType<yDtype, hifloat8_t>::value) {
-            oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-        }
+        int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
         uint16_t loopsA = static_cast<uint16_t>(curUbFactor);
         uint16_t loopsR = static_cast<uint16_t>(CeilDiv(static_cast<uint32_t>(numR), vectorLenB32));
