@@ -40,15 +40,57 @@ constexpr int64_t MIN_UB_FOR_INDICES = 8*1024; // 8K;
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
     bool requiresNonIndexed = nonIndexedDimSize_ * ge::GetSizeByDataType(xDataType_) > SPLIT_LIMIT;
-    // 满足条件直接进入，不能return false
+    
     if (CheckIndexedSizesPattern() && requiresNonIndexed) {
+        size_t firstOneIdx = 0;
+        for (size_t i = 0; i < selfDimNum_; ++i) {
+            if (indexedSizes_[i] == 1) {
+                firstOneIdx = i;
+                break;
+            }
+        }
+
+        size_t newDimNum = selfDimNum_ - firstOneIdx;
+        for (size_t i = 0; i < newDimNum; ++i) {
+            indexedSizes_[i] = indexedSizes_[firstOneIdx + i];
+            selfDims_[i] = selfDims_[firstOneIdx + i];
+        }
+        
+        selfDimNum_ = static_cast<uint32_t>(newDimNum);
+        
+        indexedDimNum_ = 0;
+        nonIndexedDimNum_ = 0;
+        nonIndexedDimSize_ = 1;
+        for (size_t i = 0; i < selfDimNum_; ++i) {
+            if (indexedSizes_[i] == 0) {
+                nonIdxedDims_[nonIndexedDimNum_] = selfDims_[i];
+                nonIndexedDimNum_++;
+                nonIndexedDimSize_ *= selfDims_[i];
+            } else {
+                indexedDimNum_++;
+            }
+        }
+        
+        indexed0_ = indexedSizes_[0];
+        isContinous_ = true;
+        
+        OP_LOGI(context_->GetNodeName(), 
+                "SIMD adapted: firstOneIdx=%zu, newDimNum=%u, indexedDimNum=%u, nonIndexedDimNum=%u, "
+                "indexed0_=%ld, isContinous_=%d",
+                firstOneIdx, selfDimNum_, indexedDimNum_, nonIndexedDimNum_,
+                indexed0_, static_cast<int>(isContinous_));
+        
         return true;
     }
-    OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling IsCapable isContinous_: %ld, nonIndexedDimSize_: %ld", static_cast<int64_t>(isContinous_), nonIndexedDimSize_);
+    
+    OP_LOGI(context_->GetNodeName(), 
+            "IndexPutWithSortV2SIMDTiling IsCapable isContinous_: %ld, nonIndexedDimSize_: %ld", 
+            static_cast<int64_t>(isContinous_), nonIndexedDimSize_);
     isContinous_ = (isContinous_ && (indexed0_ == 1));
     return isContinous_ && requiresNonIndexed;
 }
 
+// [001100]
 bool IndexPutWithSortV2SIMDTiling::CheckIndexedSizesPattern()
 {
     auto const inputShape = context_->GetInputShape(0);
