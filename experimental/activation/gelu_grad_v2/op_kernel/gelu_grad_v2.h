@@ -20,8 +20,6 @@
 #include "gelu_grad_v2_tiling_data.h"
 #include "gelu_grad_v2_tiling_key.h"
 
-#include "kernel_operator.h"
-
 namespace NsGeluGradV2 {
 
 using namespace AscendC;
