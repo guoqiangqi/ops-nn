@@ -178,6 +178,7 @@ private:
             khUbOnPadBottom = self_->ctx.convTiling->khUb - khUbOnFmapCountTemp;
         } else if (hIdxWithPadStartOrg < 0 && hIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.orgHi)) {
             khUbOnPadTop = (-hIdxWithPadStartOrg - 1) / self_->ctx.convTiling->dilationH + 1;
+            hIdxWithPadStart += khUbOnPadTop * self_->ctx.convTilingData->convApiTiling.dilationH;
             uint32_t khUbOnPadTopAndFmapCountTemp = (static_cast<int64_t>(self_->ctx.orgHi) - 1 - hIdxWithPadStartOrg) /
                 self_->ctx.convTiling->dilationH + 1;
             khUbOnPadBottom = self_->ctx.convTiling->khUb - khUbOnPadTopAndFmapCountTemp;
@@ -193,6 +194,7 @@ private:
             kwUbOnPadRight = self_->ctx.convTiling->kwUb - kwUbOnFmapCountTemp;
         } else if (wIdxWithPadStartOrg < 0 && wIdxWithPadEndOrg >= static_cast<int64_t>(self_->ctx.orgWi)) {
             kwUbOnPadLeft = (-wIdxWithPadStartOrg - 1) / self_->ctx.convTiling->dilationW + 1;
+            wIdxWithPadStart += kwUbOnPadLeft * self_->ctx.convTilingData->convApiTiling.dilationW;
             uint32_t kwUbOnPadLeftAndFmapCountTemp =
                 (static_cast<int64_t>(self_->ctx.orgWi) - 1 - wIdxWithPadStartOrg) /
                     self_->ctx.convTiling->dilationW + 1;
