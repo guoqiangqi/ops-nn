@@ -21,6 +21,7 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "batch_norm_grad_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace BatchNormGrad {
 using namespace AscendC;
@@ -401,25 +402,7 @@ public:
     __aicore__ inline void ComputeRstd(const int64_t curALen, const int64_t gmOffset, uint16_t vlLoopNum)
     {
         __local_mem__ float* var = (__local_mem__ float*)var_.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            MaskReg pregMask;
-            uint32_t sreg = curALen;
-            uint16_t loopNum = vlLoopNum;
-
-            RegTensor<float> varReg;
-            RegTensor<float> rstdReg;
-
-            for (uint16_t j = 0; j < loopNum; ++j) {
-                pregMask = UpdateMask<float>(sreg);
-                uint32_t varOffset = j * VL_FP32;
-                LoadOneTensor<float>(var, varReg, pregMask, varOffset);
-
-                CalRstdByHighPrecision(varReg, rstdReg, epsilon);
-
-                StoreOneTensor<float>(var, rstdReg, pregMask, varOffset);
-            }
-        }
+        NormCommon::ComputeRstdNewtonRaphson(var, var, static_cast<uint32_t>(curALen), epsilon, 1.0f, VL_FP32);
     }
 
     // copy to main
