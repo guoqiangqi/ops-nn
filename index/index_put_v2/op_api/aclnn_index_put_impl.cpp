@@ -1395,6 +1395,13 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     // 调用IndexPut算子kernel
     bool isSupportAiCpu = IsAiCPUSupport(selfRef, allDefinedIndices, values, accumulate, masks);
     if (isSupportAiCpu) {
+      FVector<int64_t, DIMLIMIT> boundsVec;
+      for (size_t i = 0; i < selfCast->GetViewShape().GetDimNum(); i++) {
+        boundsVec.emplace_back(selfCast->GetViewShape().GetDim(i));
+      }
+      auto boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
+      auto boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+      l0op::IndexCheck(boundsTensor, indicesTensorList, uniqueExecutor.get());
       aclTensor* out = const_cast<aclTensor*>(selfCast);
       if(deterministicValue != 0) {
           indexPutOpOut = l0op::IndexPutV3(selfCast, indicesTensorList, valuesCast, maskTensor,
