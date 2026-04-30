@@ -168,11 +168,11 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__ void CalGradCompute(
     __gm__ float* logBetaGm, __gm__ float* tempGradGm, ThreadType maxInputLength, ThreadType batchSize,
     ThreadType symbolSet, ThreadType zeroInfinity)
 {
-    ThreadType threadIdx = threadIdx.x;
+    ThreadType thread_idx = threadIdx.x;
     ThreadType blockDimX = blockDim.x;
     ThreadType gradBatchOffset = batchSize * symbolSet;
     ThreadType length = maxInputLength * batchSize * symbolSet;
-    for (ThreadType index = threadIdx + block_idx * blockDimX; index < length; index += block_num * blockDimX) {
+    for (ThreadType index = thread_idx + block_idx * blockDimX; index < length; index += block_num * blockDimX) {
         ThreadType t = index / gradBatchOffset;
         ThreadType offset = index % gradBatchOffset;
         ThreadType b = offset / symbolSet;
@@ -201,10 +201,10 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__ void UpdateLcabCompute(
     ThreadType batchSize, ThreadType symbolSet, ThreadType zeroInfinity, ThreadType blank, ThreadType logAlphaT,
     ThreadType alphaLength, ThreadType targetsDimNum, ThreadType sDimRange)
 {
-    ThreadType threadIdx = threadIdx.x;
+    ThreadType thread_idx = threadIdx.x;
     ThreadType blockDimX = blockDim.x;
     ThreadType length = maxInputLength * batchSize;
-    for (ThreadType index = threadIdx + block_idx * blockDimX; index < length; index += block_num * blockDimX) {
+    for (ThreadType index = thread_idx + block_idx * blockDimX; index < length; index += block_num * blockDimX) {
         ThreadType b = index / maxInputLength;
         ThreadType t = index % maxInputLength;
         if ((t >= maxInputLength) || (b >= batchSize)) {
@@ -272,7 +272,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__ void LogBetaCompute(
 {
     constexpr float neginf = -INFINITY;
     ThreadType threadIdy = threadIdx.y;
-    ThreadType threadIdx = threadIdx.x;
+    ThreadType thread_idx = threadIdx.x;
     ThreadType blockDimx = blockDim.x;
     ThreadType blockDimy = blockDim.y;
     for (ThreadType index = threadIdy + block_idx * blockDimy; index < batchSize; index += block_num * blockDimy) {
@@ -288,7 +288,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__ void LogBetaCompute(
             ProcessTgBatchOffsets<T, DataType, ThreadType>(b, targetLengthsGm, targetsDimNum, sDimRange);
         for (ThreadType block_s = alphaLength - 1 - ((alphaLength - 1) % blockDimx); block_s >= 0;
              block_s -= blockDimx) {
-            ThreadType s = threadIdx + block_s;
+            ThreadType s = thread_idx + block_s;
             float lb;
             if (s == 2 * targetLength) {
                 lb = logProbsGm[logProbsBatchOffset + (inputLength - 1) * batchSize * symbolSet + blank];
@@ -305,7 +305,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__ void LogBetaCompute(
         }
         for (ThreadType block_s = alphaLength - 1 - ((alphaLength - 1) % blockDimx); block_s >= 0;
              block_s -= blockDimx) {
-            ThreadType s = threadIdx + block_s;
+            ThreadType s = thread_idx + block_s;
             ThreadType currentTargetPrime;
             bool haveThree;
             if (s < 2 * targetLength + 1 && targetLength > 0) {

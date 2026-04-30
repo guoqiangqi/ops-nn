@@ -19,7 +19,6 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "ctc_loss_v2_base.h"
-#include "simt_api/asc_simt.h"
 
 namespace CTCLossV2 {
 using namespace AscendC;
@@ -69,7 +68,7 @@ __simt_callee__  __aicore__ __attribute__((always_inline)) inline void CalcLogAl
     __gm__ DataType *inputLengthsGm, __gm__ DataType *targetLengthsGm, __gm__ T *negLogLikelihoodGm, __gm__ T *logAlphaGm, __gm__ float *tmpDataGm)
 {
     int32_t threadIdy = threadIdx.y;
-    int32_t threadIdx = threadIdx.x;
+    int32_t thread_idx = threadIdx.x;
     int32_t blockDimx = blockDim.x;
     int32_t blockDimy = blockDim.y;
     int32_t blkIdx = blockIdx.x;
@@ -90,7 +89,7 @@ __simt_callee__  __aicore__ __attribute__((always_inline)) inline void CalcLogAl
         }
 
         for (int32_t block_s = 0; block_s < laInputStride; block_s += blockDimx) {
-            int32_t s = threadIdx + block_s;
+            int32_t s = thread_idx + block_s;
             float la = 0;
             switch (s) {
                 case 0:
@@ -110,7 +109,7 @@ __simt_callee__  __aicore__ __attribute__((always_inline)) inline void CalcLogAl
             }
         }
         for (int32_t block_s = 0; block_s < laInputStride; block_s += blockDimx) {
-            int32_t s = threadIdx + block_s;
+            int32_t s = thread_idx + block_s;
             int32_t currentChar;
             bool haveThree;
             if (s < 2 * targetLength + 1 && targetLength > 0) {
@@ -158,7 +157,7 @@ __simt_callee__  __aicore__ __attribute__((always_inline)) inline void CalcLogAl
         asc_syncthreads();
 
         // compute the loss
-        if (threadIdx == 0) {
+        if (thread_idx == 0) {
             float l1 = tmpDataGm[laBatchOffset + laInputStride * (inputLength - 1) + (targetLength * 2)];
             float l2 = targetLength > 0 ?
                 tmpDataGm[laBatchOffset + laInputStride * (inputLength - 1) + (targetLength * 2 - 1)] :

@@ -20,7 +20,6 @@
 #include "../inc/kernel_utils.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "ctc_loss_v2_base.h"
-#include "simt_api/asc_simt.h"
 namespace CTCLossV2 {
 using namespace AscendC;
 
@@ -91,7 +90,7 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline void CalcLogAlp
     __gm__ DataType *targetLengthsGm, __gm__ T *negLogLikelihoodGm, __gm__ T *logAlphaGm, __ubuf__ DataType *tensor)
 {
     int32_t threadIdy = threadIdx.y;
-    int32_t threadIdx = threadIdx.x;
+    int32_t thread_idx = threadIdx.x;
     int32_t blockDimx = blockDim.x;
     int32_t blockDimy = blockDim.y;
     int32_t blkIdx = blockIdx.x;
@@ -104,14 +103,14 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline void CalcLogAlp
         ThreadType tgBatchOffset = ProcessTgBatchOffsets<DataType>(tensor, targetsDim, tgBatchStride, b);
 
         if (inputLength == 0) {
-            if (threadIdx == 0) {
+            if (thread_idx == 0) {
                 float log_likelihood = targetLength == 0 ? 0 : neginf;
                 negLogLikelihoodGm[b] = -log_likelihood;
             }
             continue;
         }
         for (int32_t block_s = 0; block_s < laInputStride; block_s += blockDimx) {
-            int32_t s = threadIdx + block_s;
+            int32_t s = thread_idx + block_s;
             float la = 0;
             if(s == 0) {
                 la = logProbsGm[lpBatchOffset + blank];
@@ -128,7 +127,7 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline void CalcLogAlp
         }
 
         for (int32_t block_s = 0; block_s < laInputStride; block_s += blockDimx) {
-            int32_t s = threadIdx + block_s;
+            int32_t s = thread_idx + block_s;
             int32_t currentChar;
             bool haveThree;
             if (s < 2 * targetLength + 1 && targetLength > 0) {
@@ -161,7 +160,7 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline void CalcLogAlp
         asc_syncthreads();
 
         // compute the loss
-        if (threadIdx == 0) {
+        if (thread_idx == 0) {
             float l1 = logAlphaGm[laBatchOffset + laInputStride * (inputLength - 1) + (targetLength * 2)];
             float l2 = targetLength > 0 ?
                 logAlphaGm[laBatchOffset + laInputStride * (inputLength - 1) + (targetLength * 2 - 1)] :
