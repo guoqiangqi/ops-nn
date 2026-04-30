@@ -56,6 +56,15 @@ const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
 const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
 
+struct DtypeFlags {
+    bool hif8flag = false;
+    bool fp8e4m3flag = false;
+    bool bf16flag = false;
+    bool f16flag = false;
+    bool f32flag = false;
+    bool int8flag = false;
+};
+
 constexpr int32_t NUM_THREE = 3;
 constexpr uint32_t NUM_FIVE = 5;
 constexpr uint32_t MAX_K_VALUE_SPLIT_K = 32768;
@@ -97,6 +106,7 @@ protected:
     bool GetShapeFormatInfo();
     bool AnalyzeDtype() const;
     ge::graphStatus GetPublicShapeAttrsInfo();
+    bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
     void EqualL1MatchStepMNKCore(
         L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize,
         bool isNeedShrinkStepKa = false);
