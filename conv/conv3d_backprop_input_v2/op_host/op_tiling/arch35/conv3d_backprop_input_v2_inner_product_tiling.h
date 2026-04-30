@@ -93,6 +93,9 @@ protected:
     ge::graphStatus PostTiling() override;
 
     void Reset();
+    ge::graphStatus SetCoreMemSizeInfo();
+    bool GetShapeFormatInfo();
+    bool AnalyzeDtype() const;
     ge::graphStatus GetPublicShapeAttrsInfo();
     void EqualL1MatchStepMNKCore(
         L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize,
@@ -189,6 +192,10 @@ private:
     uint32_t GetLoadB1Condition();
     uint32_t GetLoadB2Condition(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     uint32_t GetLoadB2ConditionByFormatAndKernel(const L0TilingParams& l0Params);
+    bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
+        const ge::DataType filterDtype, const ge::DataType yDtype) const;
+    DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
+        const ge::DataType yDtype) const;
 };
 
 } // namespace Conv

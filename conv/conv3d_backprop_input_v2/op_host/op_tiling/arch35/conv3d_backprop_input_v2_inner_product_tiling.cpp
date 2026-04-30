@@ -233,40 +233,171 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
+{
+    OP_TILING_CHECK(context_ == nullptr,
+                    CUBE_INNER_ERR_REPORT(this->opName_, "context is null"),
+                return ge::GRAPH_FAILED);
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr,
+                    CUBE_INNER_ERR_REPORT(this->opName_, "platformInfoPtr is null"),
+                return ge::GRAPH_FAILED);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, platformInfo_.l0_ab_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, platformInfo_.l0_c_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, platformInfo_.l1_size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformInfo_.ub_size);
+
+    OP_LOGD(opName_, "L0ab size:%d, L0c size:%d, L1 size:%d, UB size:%d",
+            platformInfo_.l0_ab_size,
+            platformInfo_.l0_c_size,
+            platformInfo_.l1_size,
+            platformInfo_.ub_size);
+    return ge::GRAPH_SUCCESS;
+}
+
+bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
+{
+    size_t aMatrixIndex = OUTPUT_BP_INDEX;
+    size_t bMatrixIndex = FILTER_INDEX;
+
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
+        aMatrixIndex = FILTER_INDEX;
+        bMatrixIndex = OUTPUT_BP_INDEX;
+    }
+
+    const auto out_backprop_desc = context_->GetInputDesc(aMatrixIndex);
+    OP_TILING_CHECK(
+        out_backprop_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "out_backprop_desc is null"), return false);
+    runInfo_.outBackpropFormat = out_backprop_desc->GetStorageFormat();
+
+    const auto filter_desc = context_->GetInputDesc(bMatrixIndex);
+    OP_TILING_CHECK(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "filter_desc is null"), return false);
+    runInfo_.filterFormat = filter_desc->GetStorageFormat();
+
+    const auto y_desc = context_->GetOutputDesc(Y_INDEX);
+    OP_TILING_CHECK(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "y_desc is null"), return false);
+    runInfo_.yFormat = y_desc->GetStorageFormat();
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
+    const ge::DataType filterDtype, const ge::DataType yDtype) const
+{
+    if (!IsSocVersionFuse(context_)) {
+        return true;
+    }
+    bool int8flag = outputBackpropDtype == ge::DT_INT8 && filterDtype == ge::DT_INT8 &&
+        (yDtype == ge::DT_INT8 || yDtype == ge::DT_FLOAT16);
+    bool fp16int8flag = outputBackpropDtype == ge::DT_FLOAT16 && filterDtype == ge::DT_INT8 &&
+        (yDtype == ge::DT_INT8 || yDtype == ge::DT_FLOAT16);
+
+    OP_TILING_CHECK(
+        !f16flag && !int8flag && !fp16int8flag,
+        CUBE_INNER_ERR_REPORT(
+            opName_,
+            "the fuse dtype of outputBackprop, filter, y only support DT_FLOAT16/DT_INT8"
+            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
+            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
+        return false);
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::CheckDtypeFormatAttrs(
+    size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const
+{
+    const auto out_backprop_desc = context_->GetInputDesc(aMatrixesIndex);
+    const auto filter_desc = context_->GetInputDesc(bMatrixesIndex);
+    const auto y_desc = context_->GetOutputDesc(Y_INDEX);
+    bool isFormatNotDn = runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.filterFormat != ge::FORMAT_NCDHW ||
+                         runInfo_.yFormat != ge::FORMAT_NCDHW;
+
+    OP_TILING_CHECK(
+        (hif8flag || fp8e4m3flag) && isFormatNotDn,
+        CUBE_INNER_ERR_REPORT(
+            opName_,
+            "the current output_backprop_dtype is [%s], filter_dtype is [%s], y_dtype is [%s], "
+            "and format only support NCDHW, but actually get out_backprop_format is [%s], filter_format is [%s], "
+            "y_format is [%s]",
+            ge::TypeUtils::DataTypeToSerialString(out_backprop_desc->GetDataType()).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(filter_desc->GetDataType()).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(y_desc->GetDataType()).c_str(),
+            ge::TypeUtils::FormatToSerialString(runInfo_.outBackpropFormat).c_str(),
+            ge::TypeUtils::FormatToSerialString(runInfo_.filterFormat).c_str(),
+            ge::TypeUtils::FormatToSerialString(runInfo_.yFormat).c_str()),
+        return false);
+
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::AnalyzeDtype() const
+{
+    size_t inputSizeIndex = INPUT_SIZE_INDEX;
+    size_t outputBackpropIndex = OUTPUT_BP_INDEX;
+    size_t filterIndex = FILTER_INDEX;
+
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
+        outputBackpropIndex = FILTER_INDEX;
+        filterIndex = OUTPUT_BP_INDEX;
+    }
+    OP_TILING_CHECK(
+        context_->GetInputDesc(outputBackpropIndex) == nullptr || context_->GetInputDesc(filterIndex) == nullptr ||
+            context_->GetOutputDesc(Y_INDEX) == nullptr || context_->GetInputDesc(inputSizeIndex) == nullptr,
+        CUBE_INNER_ERR_REPORT(opName_, "failed to get out_backprop/filter/y/input_size tensor desc from context"),
+        return false);
+
+    ge::DataType outputBackpropDtype = context_->GetInputDesc(outputBackpropIndex)->GetDataType();
+    ge::DataType filterDtype = context_->GetInputDesc(filterIndex)->GetDataType();
+    ge::DataType inputSizeDtype = context_->GetInputDesc(inputSizeIndex)->GetDataType();
+    ge::DataType yDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
+
+    DtypeFlags flags = ComputeDtypeFlags(outputBackpropDtype, filterDtype, yDtype);
+    if (IsSocVersionFuse(context_)) {
+        OP_TILING_CHECK(!AnalyzeFuseDtype(flags.f16flag, outputBackpropDtype, filterDtype, yDtype),
+            CUBE_INNER_ERR_REPORT(opName_, "check dtype failed!"), return false);
+    } else {
+        OP_TILING_CHECK(
+        !flags.hif8flag && !flags.fp8e4m3flag && !flags.bf16flag && !flags.f16flag && !flags.f32flag && !flags.int8flag,
+        CUBE_INNER_ERR_REPORT(
+            opName_,
+            "the dtype of outputBackprop, filter, y only support DT_HIFLOAT8/DT_FLOAT8_E4M3FN/DT_BF16/DT_FLOAT16/DT_FLOAT/DT_INT8,"
+            "but actually get outputBackpropDtype is [%s], filterDtype is [%s], yDtype is [%s]",
+            ge::TypeUtils::DataTypeToSerialString(outputBackpropDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(filterDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str()),
+        return false);
+    }
+
+    OP_TILING_CHECK(
+        opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && inputSizeDtype != ge::DT_INT32 && inputSizeDtype != ge::DT_INT64,
+        CUBE_INNER_ERR_REPORT(
+            opName_, "input_size dtype should be int32 or int64, but actually get inputSizeDtype is [%s]",
+            ge::TypeUtils::DataTypeToSerialString(inputSizeDtype).c_str()),
+        return false);
+    if (!CheckDtypeFormatAttrs(outputBackpropIndex, filterIndex, flags.hif8flag, flags.fp8e4m3flag)) {
+        return false;
+    }
+    return true;
+}
+
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
 {
+    opName_ = context_->GetNodeName();
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
         NpuArch::DAV_3510 && !IsSocVersionFuse(context_)) {
         return ge::GRAPH_SUCCESS;
     }
-
-    if (GetPublicShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
+    if (SetCoreMemSizeInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
-    tilingRunInfo_.m0 = BLOCK_CUBE;
-    tilingRunInfo_.n0 = BLOCK_CUBE;
-    tilingRunInfo_.k0 = static_cast<uint32_t>(blockSize_);
-    tilingRunInfo_.mValue = Ops::Base::CeilAlign(
-        static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w, static_cast<uint64_t>(tilingRunInfo_.m0));
-    tilingRunInfo_.nValue =
-        Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
-    tilingRunInfo_.kValue = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * runInfo_.dedy_cout1_g *
-                            tilingRunInfo_.k0; // kernel_d是单独的循环，不算在L0的K值上
-    tilingRunInfo_.lenHkWkC0 = runInfo_.kernel_h * runInfo_.kernel_w * tilingRunInfo_.k0;
-    if (GetLargeHkWkTilingMode() != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    SetGroupConvMode(tilingData_.conv3DDxTiling);
-
-    tilingRunInfo_.enableC04Flag = CheckC04Enable();
-    if (tilingRunInfo_.enableC04Flag) {
-        tilingRunInfo_.kValue = Ops::Base::CeilAlign(
-            static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * C04_COUT_SIZE,
-            static_cast<uint64_t>(tilingRunInfo_.k0));
-        tilingRunInfo_.lenHkWkC0 = tilingRunInfo_.kValue;
-    }
-
+    OP_TILING_CHECK(
+        !GetShapeFormatInfo(), CUBE_INNER_ERR_REPORT(opName_, "fail to shape format info"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !AnalyzeDtype(), CUBE_INNER_ERR_REPORT(opName_, "fail to analyze context info"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
