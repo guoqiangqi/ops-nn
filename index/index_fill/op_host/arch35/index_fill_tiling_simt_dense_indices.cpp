@@ -28,8 +28,8 @@ using namespace IndexFill;
 
 constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 constexpr uint64_t SIMD_THRESHOLD = 128;
-constexpr uint64_t UB_AGLIN_VALUE = 32;
 constexpr uint64_t INDICES_DENSE_THRESHOLD = 5;
+constexpr int64_t UB_AGLIN_VALUE = 32;
 constexpr int64_t N_LIMIT = 2048;
 constexpr int64_t INDICES_UB_LENGTH = 2048;
 
@@ -62,7 +62,7 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
         int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / nBuffer / indicesDtypeSize, oneBlockNum);
         int64_t indicesUbFactor = maxUbIndicesNum;
         int64_t calcBufSize = indicesUbFactor * nBuffer * indicesDtypeSize + indicesDtypeSize + UB_AGLIN_VALUE + indicesUbFactor * sizeof(int32_t);
-        while (Ops::Base::CeilAlign(calcBufSize, 32) > maxUbAvailable) {
+        while (Ops::Base::CeilAlign(calcBufSize, UB_AGLIN_VALUE) > maxUbAvailable) {
             indicesUbFactor = indicesUbFactor - 1024;
             calcBufSize = indicesUbFactor * nBuffer * indicesDtypeSize + indicesDtypeSize + UB_AGLIN_VALUE + indicesUbFactor * sizeof(int32_t);
         }
