@@ -63,14 +63,15 @@ ge::graphStatus ScatterAddWithSortedSimtTiling::DoOpTiling()
 uint64_t ScatterAddWithSortedSimtTiling::GetTilingKey() const
 {
     if (varShape_[0] * varShape_[1] * indicesNum_ == 0) {
-        return GET_TPL_TILING_KEY(TPL_MODE_EMPTY, TPL_SCALAR_FALSE, TPL_DETERM_FALSE, TPL_ADDR_B32);
+        return GET_TPL_TILING_KEY(TPL_MODE_EMPTY, TPL_SCALAR_FALSE, TPL_DETERM_FALSE, TPL_ADDR_B32, TPL_WITH_POS_FALSE);
     }
 
     uint64_t isScalar = isUpdateScalar_ ? TPL_SCALAR_TRUE : TPL_SCALAR_FALSE;
     uint64_t isDeterm = isDeterminTemplate_ ? TPL_DETERM_TRUE : TPL_DETERM_FALSE;
     uint64_t addrType =
         ((varShape_[1] * indicesNum_ > INT32_MAX) || (varSize_ > INT32_MAX)) ? TPL_ADDR_B64 : TPL_ADDR_B32;
-    return GET_TPL_TILING_KEY(TPL_MODE_SIMT, isScalar, isDeterm, addrType);
+    uint64_t withPos = hasPos_ ? TPL_WITH_POS_TRUE : TPL_WITH_POS_FALSE;
+    return GET_TPL_TILING_KEY(TPL_MODE_SIMT, isScalar, isDeterm, addrType, withPos);
 }
 
 ge::graphStatus ScatterAddWithSortedSimtTiling::GetWorkspaceSize()

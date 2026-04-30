@@ -28,18 +28,11 @@
 using namespace std;
 using namespace ge;
 
-class ScatterAddWithSortedTiling : public testing::Test
-{
+class ScatterAddWithSortedTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ScatterAddWithSortedTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ScatterAddWithSortedTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ScatterAddWithSortedTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ScatterAddWithSortedTiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)
@@ -1349,7 +1342,7 @@ TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simt_float32)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1);
+    ASSERT_EQ(tiling_key, 33);
 }
 
 TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_float32)
@@ -1433,7 +1426,7 @@ TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_float32)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
+    ASSERT_EQ(tiling_key, 32);
 }
 
 TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_deterministic_float32)
@@ -1519,7 +1512,7 @@ TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_determinist
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 8);
+    ASSERT_EQ(tiling_key, 40);
 }
 
 TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_deterministic_float16)
@@ -1605,7 +1598,7 @@ TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_determinist
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 8);
+    ASSERT_EQ(tiling_key, 40);
 }
 
 TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_deterministic_bf16)
@@ -1691,7 +1684,7 @@ TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_determinist
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 8);
+    ASSERT_EQ(tiling_key, 40);
 }
 
 TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_scalar_update)
@@ -1734,9 +1727,9 @@ TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_scalar_upda
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+        "version", soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
@@ -1859,7 +1852,7 @@ TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_split_col_f
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
+    ASSERT_EQ(tiling_key, 32);
 }
 
 TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_int64_indices)
@@ -1943,7 +1936,7 @@ TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_int64_indic
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
+    ASSERT_EQ(tiling_key, 32);
 }
 
 TEST_F(ScatterAddWithSortedTiling, test_scatter_add_with_sorted_simd_without_pos)

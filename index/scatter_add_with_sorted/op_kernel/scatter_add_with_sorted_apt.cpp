@@ -22,7 +22,7 @@
 using namespace AscendC;
 using namespace ScatterAddWithSorted;
 
-template <uint64_t TEMPLATE_MODE, uint64_t IS_SCALAR, uint64_t IS_DETERM, uint64_t ADDR_TYPE>
+template <uint64_t TEMPLATE_MODE, uint64_t IS_SCALAR, uint64_t IS_DETERM, uint64_t ADDR_TYPE, uint64_t WITH_POS>
 __global__ __aicore__ void scatter_add_with_sorted(
     GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -37,7 +37,7 @@ __global__ __aicore__ void scatter_add_with_sorted(
         GET_TILING_DATA_WITH_STRUCT(ScatterAddWithSortedSimdTilingData, tilingData, tiling);
 
         if constexpr (IS_DETERM == TPL_DETERM_TRUE) {
-            if (tilingData.withPos) {
+            if constexpr (WITH_POS == TPL_WITH_POS_TRUE) {
                 ScatterAddWithSortedSimdDterm<DTYPE_VAR, DTYPE_SORTED_INDEX, true> op;
                 op.Init(var, updates, indices, pos, y, workspace, pipe, &tilingData);
                 op.Process();
@@ -56,7 +56,7 @@ __global__ __aicore__ void scatter_add_with_sorted(
             op.Init(var, updates, indices, pos, y, workspace, pipe, &tilingData);
             op.Process();
         } else {
-            if (tilingData.withPos) {
+            if constexpr (WITH_POS == TPL_WITH_POS_TRUE) {
                 ScatterAddWithSortedSIMD<DTYPE_VAR, DTYPE_SORTED_INDEX, false, true> op;
                 op.Init(var, updates, indices, pos, y, workspace, pipe, &tilingData);
                 op.Process();
@@ -72,7 +72,7 @@ __global__ __aicore__ void scatter_add_with_sorted(
 
         if constexpr (IS_DETERM == TPL_DETERM_TRUE) {
             if constexpr (ADDR_TYPE == TPL_ADDR_B32) {
-                if (tilingData.withPos) {
+                if constexpr (WITH_POS == TPL_WITH_POS_TRUE) {
                     ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, true> op(tilingData);
                     op.Init(var, updates, indices, pos, workspace);
                     op.Process();
@@ -82,7 +82,7 @@ __global__ __aicore__ void scatter_add_with_sorted(
                     op.Process();
                 }
             } else {
-                if (tilingData.withPos) {
+                if constexpr (WITH_POS == TPL_WITH_POS_TRUE) {
                     ScatterAddWithSortedDetermSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, true> op(tilingData);
                     op.Init(var, updates, indices, pos, workspace);
                     op.Process();
@@ -104,7 +104,7 @@ __global__ __aicore__ void scatter_add_with_sorted(
             }
         } else {
             if constexpr (ADDR_TYPE == TPL_ADDR_B32) {
-                if (tilingData.withPos) {
+                if constexpr (WITH_POS == TPL_WITH_POS_TRUE) {
                     ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint32_t, false, true> op(tilingData);
                     op.Init(var, updates, indices, pos);
                     op.Process();
@@ -114,7 +114,7 @@ __global__ __aicore__ void scatter_add_with_sorted(
                     op.Process();
                 }
             } else {
-                if (tilingData.withPos) {
+                if constexpr (WITH_POS == TPL_WITH_POS_TRUE) {
                     ScatterAddWithSortedSIMT<DTYPE_VAR, DTYPE_SORTED_INDEX, uint64_t, false, true> op(tilingData);
                     op.Init(var, updates, indices, pos);
                     op.Process();
