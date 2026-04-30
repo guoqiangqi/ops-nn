@@ -129,7 +129,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 {
-    if (Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
+    if (Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
@@ -398,6 +398,43 @@ bool Conv3DDXV2InnerProductTiling::AnalyzeDtype() const
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
+{
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
+        NpuArch::DAV_3510 && !IsSocVersionFuse(context_)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    if (GetPublicShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    tilingRunInfo_.m0 = BLOCK_CUBE;
+    tilingRunInfo_.n0 = BLOCK_CUBE;
+    tilingRunInfo_.k0 = static_cast<uint32_t>(blockSize_);
+    tilingRunInfo_.mValue = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w, static_cast<uint64_t>(tilingRunInfo_.m0));
+    tilingRunInfo_.nValue =
+        Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
+    tilingRunInfo_.kValue = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * runInfo_.dedy_cout1_g *
+                            tilingRunInfo_.k0; // kernel_d是单独的循环，不算在L0的K值上
+    tilingRunInfo_.lenHkWkC0 = runInfo_.kernel_h * runInfo_.kernel_w * tilingRunInfo_.k0;
+    if (GetLargeHkWkTilingMode() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    SetGroupConvMode(tilingData_.conv3DDxTiling);
+
+    tilingRunInfo_.enableC04Flag = CheckC04Enable();
+    if (tilingRunInfo_.enableC04Flag) {
+        tilingRunInfo_.kValue = Ops::Base::CeilAlign(
+            static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * C04_COUT_SIZE,
+            static_cast<uint64_t>(tilingRunInfo_.k0));
+        tilingRunInfo_.lenHkWkC0 = tilingRunInfo_.kValue;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase()
 {
     opName_ = context_->GetNodeName();
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=

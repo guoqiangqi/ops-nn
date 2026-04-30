@@ -102,6 +102,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
     void Reset();
+    ge::graphStatus GetShapeAttrsInfoBase();
     ge::graphStatus SetCoreMemSizeInfo();
     bool GetShapeFormatInfo();
     bool AnalyzeDtype() const;
