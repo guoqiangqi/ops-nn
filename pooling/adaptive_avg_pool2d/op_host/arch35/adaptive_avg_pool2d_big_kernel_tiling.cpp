@@ -23,11 +23,8 @@ static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOAT16_BYTES = 2;
 static constexpr int64_t FLOAT32_BYTES = 4;
 static constexpr int64_t STORE_ADD_SIZE = 1024;
-static constexpr int64_t AVG_POOL2D_KERNELSIZE_MIN = 256;
-static constexpr int64_t AVG_POOL2D_KERNELSIZE_MAX = 768;
 static constexpr int64_t AVG_POOL2D_KERNEL_MININ_MAXOUT = 1024;
 static constexpr int64_t AVG_POOL2D_ALIGN_BYTES = 32;
-static constexpr int64_t AVG_POOL2D_KERNEL_HDIVW = 6;
 static constexpr int64_t AVG_POOL2D_SIMT_THREAD = 512;
 static constexpr int64_t AVG_POOL2D_SIMT_USE_CORE = 16;
 
@@ -48,27 +45,27 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::CheckOutputDtypeInfo()
 
 bool AdaptiveAvgPool2dBigKernelTiling::IsCapable()
 {
-    // 按照搬运对齐的大小全载UB 和 kernelW<=16, 判断是否走当前模板
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check.");
     uint64_t kernelHMin = CalKernelSizeOneDimMin(input_.hIn, input_.hOut);
     uint64_t kernelWMin = CalKernelSizeOneDimMin(input_.wIn, input_.wOut);
+    avgBigKernelInfo.kernelMinHW = kernelHMin * kernelWMin;
+    if (avgBigKernelInfo.kernelMinHW < ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD) {
+        return false;
+    }
+    if (avgBigKernelInfo.kernelMinHW >= AVG_POOL2D_KERNEL_MININ_MAXOUT) {
+        return true;
+    }
     if ((input_.hIn < input_.hOut || input_.wIn < input_.wOut)
-        && (kernelHMin * kernelWMin <= AVG_POOL2D_KERNEL_MININ_MAXOUT)
         && ((input_.nIn * input_.cIn * input_.hOut * input_.wOut / AVG_POOL2D_SIMT_THREAD) 
             > AVG_POOL2D_SIMT_USE_CORE)) {
         return false;
     }
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES; 
-    if ((kernelHMin * kernelWMin <= AVG_POOL2D_KERNELSIZE_MAX) 
-        && (kernelHMin * kernelWMin >= AVG_POOL2D_KERNELSIZE_MIN)
-        && (kernelWMin < AVG_POOL2D_ALIGN_BYTES / static_cast<int64_t>(xDtypeSize)) 
-        && (kernelHMin > AVG_POOL2D_KERNEL_HDIVW * kernelWMin)) {
+    if ((input_.hIn >= input_.hOut && input_.wIn >= input_.wOut)
+        && (kernelWMin < AVG_POOL2D_ALIGN_BYTES / static_cast<int64_t>(xDtypeSize))) {
         return false;
     }
-    avgBigKernelInfo.kernelMinHW = kernelHMin * kernelWMin;
-    bool isCapable = avgBigKernelInfo.kernelMinHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD;
-    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check: %s", isCapable ? "true" : "false");
-    return isCapable;
+    return true;
 }
 
 uint64_t AdaptiveAvgPool2dBigKernelTiling::GetTilingKey() const
