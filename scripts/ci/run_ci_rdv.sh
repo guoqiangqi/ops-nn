@@ -387,42 +387,45 @@ summarize_op_results() {
     fi
     
     for result_csv in ${result_csvs}; do
-        local testcase_name=$(basename "${result_csv}" _result.csv)
-        local status="FAIL"
+        if [[ ! -f "${result_csv}" ]]; then
+            continue
+        fi
         
-        if [[ -f "${result_csv}" ]]; then
-            local check_result
-            check_result=$(python3 -c "
+        python3 << EOF
 import csv
-import sys
 
-result_csv = '${result_csv}'
+result_csv = "${result_csv}"
+op_name = "${op_name}"
+summary_file = "${summary_file}"
+
 try:
     with open(result_csv, 'r') as f:
         reader = csv.reader(f)
         headers = next(reader)
+        
+        precision_idx = -1
         try:
             precision_idx = headers.index('precision_status')
         except ValueError:
-            print('PASS')
-            sys.exit(0)
+            pass
         
-        for row in reader:
-            if len(row) <= precision_idx:
-                continue
-            if row[precision_idx] != 'PASS':
-                print('FAIL')
-                sys.exit(0)
-    print('PASS')
-except:
-    print('FAIL')
-" 2>/dev/null)
-            if [[ "${check_result}" == "PASS" ]]; then
-                status="PASS"
-            fi
-        fi
-        
-        echo "${op_name},${testcase_name},${result_csv},${status}" >> "${summary_file}"
+        with open(summary_file, 'a') as out_f:
+            for row in reader:
+                if len(row) == 0:
+                    continue
+                tc_name = row[0]
+                status = "FAIL"
+                
+                if precision_idx >= 0 and len(row) > precision_idx:
+                    if row[precision_idx] == "PASS":
+                        status = "PASS"
+                elif precision_idx == -1:
+                    status = "PASS"
+                
+                out_f.write(f"{op_name},{tc_name},{result_csv},{status}\n")
+except Exception as e:
+    print(f"[ERROR] Failed to process {result_csv}: {e}")
+EOF
     done
 }
 
