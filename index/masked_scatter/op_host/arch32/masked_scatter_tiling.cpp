@@ -125,6 +125,7 @@ ge::graphStatus MaskedScatterV1Tiling::CheckOpInputShape(const gert::TilingConte
         return ge::GRAPH_FAILED;
     }
 
+    
     if (maskShape == xShape) {
         for (size_t i = 0; i < maskDimNum; i++) {
             totalMaskLength = totalMaskLength * maskShape.GetDim(i);
