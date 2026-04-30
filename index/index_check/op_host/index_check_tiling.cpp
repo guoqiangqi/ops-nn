@@ -43,11 +43,8 @@ private:
     uint64_t totalCoreNum_ = 0;
     uint64_t usedCoreNum_ = 0;
     uint64_t tensorId_ = 0;
-    uint64_t formerCoreNum_ = 0;
-    uint64_t formerCoreDataNum_ = 0;
-    uint64_t tailCoreNum_ = 0;
-    uint64_t tailCoreDataNum_ = 0;
     uint64_t maxBatchSize_ = 0;
+    std::vector<uint64_t> tensorLens_;
 };
 
 ge::graphStatus IndexCheckTiling::Init()
@@ -86,23 +83,27 @@ ge::graphStatus IndexCheckTiling::Init()
     }
     tilingKey_ = (idxDtype == ge::DT_INT32) ? 1 : 0;
 
-    auto idxTensorShapePtr = tilingContext_->GetDynamicInputShape(1, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorShapePtr);
-    auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
-    uint64_t idxNum = 1;
-    for (uint32_t i = 0; i < idxTensorShape.GetDimNum(); i++) {
-        idxNum *= idxTensorShape.GetDim(i);
+    tensorLens_.resize(tensorId_);
+    uint64_t maxTensorLen = 0;
+    for (uint64_t i = 0; i < tensorId_; i++) {
+        auto idxTensorShapePtr = tilingContext_->GetDynamicInputShape(1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorShapePtr);
+        auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
+        uint64_t tensorLen = 1;
+        for (uint32_t d = 0; d < idxTensorShape.GetDimNum(); d++) {
+            tensorLen *= idxTensorShape.GetDim(d);
+        }
+        tensorLens_[i] = tensorLen;
+        if (tensorLen > maxTensorLen) {
+            maxTensorLen = tensorLen;
+        }
+        OP_LOGD(tilingContext_, "tensor[%lu] len: %lu", i, tensorLen);
     }
 
-    usedCoreNum_ = std::min(totalCoreNum_, idxNum);
-    OP_CHECK_IF(
-        (usedCoreNum_ == 0), OP_LOGE(tilingContext_, "coreNum in common must greater than 0."),
-        return ge::GRAPH_FAILED);
-    
-    formerCoreNum_ = idxNum % usedCoreNum_;
-    tailCoreNum_ = usedCoreNum_ - formerCoreNum_;
-    formerCoreDataNum_ = (idxNum + usedCoreNum_ - 1) / usedCoreNum_;
-    tailCoreDataNum_ = idxNum / usedCoreNum_;
+    usedCoreNum_ = std::min(totalCoreNum_, maxTensorLen);
+    if (usedCoreNum_ == 0) {
+        usedCoreNum_ = 1;
+    }
 
     uint64_t bytesPerElement = sizeof(int32_t) + sizeof(int32_t) + sizeof(float) + sizeof(float) + sizeof(int32_t);
     if (tilingKey_ == 0) {
@@ -126,11 +127,11 @@ ge::graphStatus IndexCheckTiling::RunKernelTiling()
     OP_LOGD(tilingContext_, "set tiling data start.");
     tilingData_.params.set_usedCoreNum(usedCoreNum_);
     tilingData_.params.set_tensorId(tensorId_);
-    tilingData_.params.set_formerCoreNum(formerCoreNum_);
-    tilingData_.params.set_formerCoreDataNum(formerCoreDataNum_);
-    tilingData_.params.set_tailCoreNum(tailCoreNum_);
-    tilingData_.params.set_tailCoreDataNum(tailCoreDataNum_);
     tilingData_.params.set_maxBatchSize(maxBatchSize_);
+    tilingData_.params.set_tensorLen_count(tensorId_);
+    for (uint64_t i = 0; i < tensorId_; i++) {
+        tilingData_.params.set_tensorLen(i, tensorLens_[i]);
+    }
 
     tilingData_.SaveToBuffer(
         tilingContext_->GetRawTilingData()->GetData(), tilingContext_->GetRawTilingData()->GetCapacity());
@@ -149,11 +150,10 @@ void IndexCheckTiling::TilingDataPrint() const
     OP_LOGD(tilingContext_, "tilingKey:              %lu", tilingKey_);
     OP_LOGD(tilingContext_, "usedCoreNum:            %lu", usedCoreNum_);
     OP_LOGD(tilingContext_, "tensorId:               %lu", tensorId_);
-    OP_LOGD(tilingContext_, "formerCoreNum:          %lu", formerCoreNum_);
-    OP_LOGD(tilingContext_, "formerCoreDataNum:      %lu", formerCoreDataNum_);
-    OP_LOGD(tilingContext_, "tailCoreNum:            %lu", tailCoreNum_);
-    OP_LOGD(tilingContext_, "tailCoreDataNum:        %lu", tailCoreDataNum_);
     OP_LOGD(tilingContext_, "maxBatchSize:           %lu", maxBatchSize_);
+    for (uint64_t i = 0; i < tensorId_; i++) {
+        OP_LOGD(tilingContext_, "tensorLen[%lu]:         %lu", i, tensorLens_[i]);
+    }
 }
 
 ge::graphStatus TilingIndexCheck(gert::TilingContext* context)

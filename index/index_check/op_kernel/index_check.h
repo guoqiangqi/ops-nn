@@ -37,13 +37,36 @@ public:
     __aicore__ inline void Process()
     {
         for (uint64_t i = 0; i < tensorId_; i++) {
-            indexGm_.SetGlobalBuffer(GetTensorAddr(indexList_, i) + idxAddrOffset_);
-            uint64_t totalElements = dataNum_;
+            uint64_t tensorLen = tensorLens_[i];
+            if (tensorLen == 0) {
+                continue;
+            }
+            indexGm_.SetGlobalBuffer(GetTensorAddr(indexList_, i));
+
+            uint64_t formerCoreNum = tensorLen % usedCoreNum_;
+            uint64_t formerCoreDataNum = (tensorLen + usedCoreNum_ - 1) / usedCoreNum_;
+            uint64_t tailCoreDataNum = tensorLen / usedCoreNum_;
+
+            uint64_t dataNum = 0;
+            uint64_t idxAddrOffset = 0;
+            if (blockIdx_ < formerCoreNum) {
+                dataNum = formerCoreDataNum;
+                idxAddrOffset = formerCoreDataNum * blockIdx_;
+            } else {
+                dataNum = tailCoreDataNum;
+                idxAddrOffset = formerCoreDataNum * formerCoreNum +
+                                tailCoreDataNum * (blockIdx_ - formerCoreNum);
+            }
+
+            if (dataNum == 0) {
+                continue;
+            }
+
             uint64_t processed = 0;
-            while (processed < totalElements) {
-                uint64_t remaining = totalElements - processed;
+            while (processed < dataNum) {
+                uint64_t remaining = dataNum - processed;
                 uint64_t currentBatch = (remaining > maxBatchSize_) ? maxBatchSize_ : remaining;
-                ProcessBatch(i, static_cast<uint32_t>(currentBatch), processed);
+                ProcessBatch(i, static_cast<uint32_t>(currentBatch), idxAddrOffset + processed);
                 processed += currentBatch;
             }
         }
@@ -54,17 +77,11 @@ private:
     {
         indexList_ = indexList;
         blockIdx_ = GetBlockIdx();
-        formerCoreNum_ = tiling.params.formerCoreNum;
+        usedCoreNum_ = tiling.params.usedCoreNum;
         tensorId_ = tiling.params.tensorId;
         maxBatchSize_ = tiling.params.maxBatchSize;
-
-        if (blockIdx_ < formerCoreNum_) {
-            dataNum_ = tiling.params.formerCoreDataNum;
-            idxAddrOffset_ = tiling.params.formerCoreDataNum * blockIdx_;
-        } else {
-            dataNum_ = tiling.params.tailCoreDataNum;
-            idxAddrOffset_ = tiling.params.formerCoreDataNum * formerCoreNum_ +
-                             tiling.params.tailCoreDataNum * (blockIdx_ - formerCoreNum_);
+        for (uint64_t i = 0; i < tensorId_; i++) {
+            tensorLens_[i] = tiling.params.tensorLen[i];
         }
     }
 
@@ -91,7 +108,6 @@ private:
 
     __aicore__ inline void ProcessBatch(uint64_t tensorIdx, uint32_t count, uint64_t offset)
     {
-
         LocalTensor<T> indexLocal = indicesQue_.AllocTensor<T>();
         LocalTensor<int32_t> workingLocal = workingQue_.AllocTensor<int32_t>();
         LocalTensor<int32_t> tempLocal = tempQue_.AllocTensor<int32_t>();
@@ -194,13 +210,12 @@ private:
     TQue<TPosition::VECCALC, BUFFER_NUM> workQue_;
     TQue<TPosition::VECCALC, BUFFER_NUM> boundsQue_;
 
-    uint64_t idxAddrOffset_ = 0;
     uint64_t blockIdx_ = 0;
+    uint64_t usedCoreNum_ = 0;
     uint64_t tensorId_ = 0;
-    uint64_t dataNum_ = 0;
-    uint64_t formerCoreNum_ = 0;
     uint64_t maxBatchSize_ = 0;
     uint32_t alignedBatch_ = 0;
+    uint64_t tensorLens_[8];
     int64_t bounds_[8];
 };
 
