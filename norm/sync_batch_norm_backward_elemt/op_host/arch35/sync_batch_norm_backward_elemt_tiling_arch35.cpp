@@ -23,6 +23,9 @@
 #include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
+using namespace Ops::Base;
+using SyncBatchNormBackwardElemt::SyncBatchNormBackwardElemtDag;
+using SyncBatchNormBackwardElemtNs::SyncBatchNormBackwardElemtTilingData;
 
 namespace optiling {
 constexpr uint64_t SYNC_BATCH_NORM_BACKWARD_ELEMT_TILING_KEY_ELEMENTWISE = 0UL;
@@ -48,7 +51,7 @@ ge::graphStatus SyncBatchNormBackwardElemtTiling::SetTilingData()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     tilingContext->SetTilingKey(SYNC_BATCH_NORM_BACKWARD_ELEMT_TILING_KEY_ELEMENTWISE);
-    tilingContext->SetBlockDim(tiling->baseTiling.blockNum);
+    tilingContext->SetBlockDim(tilingData->baseTiling.blockNum);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -142,20 +145,20 @@ ge::graphStatus SyncBatchNormBackwardElemtTiling::RunTiling()
         CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check output dtype failed"),
         return ge::GRAPH_FAILED);
 
-    tiling = tilingContext->GetTilingData<SyncBatchNormBackwardElemtTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
+    tilingData = tilingContext->GetTilingData<SyncBatchNormBackwardElemtTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tilingData);
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
         if (this->meanDtype == DT_FLOAT) {
             res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<half, float>::OpDag>(
-                tiling->baseTiling);
+                tilingData->baseTiling);
         } else {
-            res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<half, half>::OpDag>(tiling->baseTiling);
+            res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<half, half>::OpDag>(tilingData->baseTiling);
         }
     } else if (this->outputDtype == ge::DT_FLOAT) {
-        res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<float, float>::OpDag>(tiling->baseTiling);
+        res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<float, float>::OpDag>(tilingData->baseTiling);
     } else if (this->outputDtype == ge::DT_BF16) {
-        res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<bfloat16_t, bfloat16_t>::OpDag>(tiling->baseTiling);
+        res = elewiseBaseTiling.DoTiling<SyncBatchNormBackwardElemtDag<bfloat16_t, bfloat16_t>::OpDag>(tilingData->baseTiling);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "grad_input",
             ge::TypeUtils::DataTypeToSerialString(this->gradOutputDtype).c_str(), "float16, bfloat16 and float");
