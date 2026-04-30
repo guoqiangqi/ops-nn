@@ -36,5 +36,13 @@ static ge::graphStatus LpLossInferShape(gert::InferShapeContext* context)
 
     return ge::GRAPH_SUCCESS;
 }
-IMPL_OP_INFERSHAPE(LpLoss).InferShape(LpLossInferShape);
+
+static ge::graphStatus LpLossInferDataType(gert::InferDataTypeContext* context)
+{
+    const auto inputDataType = context->GetInputDataType(0);
+    context->SetOutputDataType(0, inputDataType);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(LpLoss).InferShape(LpLossInferShape).InferDataType(LpLossInferDataType);
 } // namespace ops
