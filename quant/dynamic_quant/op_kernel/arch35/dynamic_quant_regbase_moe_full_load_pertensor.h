@@ -198,6 +198,7 @@ public:
         PreloadGroupIndex();
         ProcessScale();
         ProcessY();
+        groupIndexQueue.FreeTensor(groupIndexLocal);
     }
 
 private:
@@ -255,16 +256,17 @@ private:
         pPipe->InitBuffer(smoothQueue, useBufferNum, smoothBufSize);
 
         uint32_t groupIndexAlignSize = ((tilingData_.groupNum * sizeof(int32_t) + ALIGN_32B - 1) / ALIGN_32B) * ALIGN_32B;
-        pPipe->InitBuffer(groupIndexBuf, groupIndexAlignSize);
+        pPipe->InitBuffer(groupIndexQueue, 1, groupIndexAlignSize);
     }
 
     __aicore__ inline void PreloadGroupIndex()
     {
-        groupIndexLocal = groupIndexBuf.Get<int32_t>();
+        groupIndexLocal = groupIndexQueue.template AllocTensor<int32_t>();
         uint32_t groupIndexAlignNum =
             ((tilingData_.groupNum * sizeof(int32_t) + ALIGN_32B - 1) / ALIGN_32B) * ALIGN_32B / sizeof(int32_t);
         DataCopy(groupIndexLocal, groupIndexGm, groupIndexAlignNum);
-        PipeBarrier<PIPE_ALL>();
+        groupIndexQueue.EnQue(groupIndexLocal);
+        groupIndexLocal = groupIndexQueue.DeQue<int32_t>();
     }
 
     __aicore__ inline void LoadSmooth(uint32_t smoothIdx)
@@ -838,7 +840,7 @@ private:
     TQue<QuePosition::VECOUT, useBufferNum> offsetQueue;
     TQue<QuePosition::VECOUT, useBufferNum> outQueue;
 
-    TBuf<TPosition::VECCALC> groupIndexBuf;
+    TQue<QuePosition::VECIN, 1> groupIndexQueue;
 
     TQue<QuePosition::VECIN, useBufferNum> smoothQueue;
 
