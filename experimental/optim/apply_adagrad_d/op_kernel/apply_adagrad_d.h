@@ -75,6 +75,8 @@ private:
     uint32_t processDataNum;
     float    lrScalar;
     int32_t  updateSlots;  // runtime: 1=true, 0=false
+    uint64_t globalOffset_;
+    uint64_t totalElems_;
 };
 
 // ---------------------------------------------------------------------------
@@ -91,8 +93,9 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
 
     this->tileDataNum  = static_cast<uint32_t>(tilingData->tileDataNum);
     this->updateSlots  = tilingData->updateSlots;
+    this->totalElems_  = static_cast<uint64_t>(tilingData->totalElems);
 
-    uint32_t globalOffset = static_cast<uint32_t>(tilingData->bigCoreDataNum) * blockIdx;
+    uint64_t globalOffset = static_cast<uint64_t>(tilingData->bigCoreDataNum) * blockIdx;
     if (blockIdx < static_cast<uint32_t>(tilingData->tailBlockNum)) {
         this->coreDataNum = static_cast<uint32_t>(tilingData->bigCoreDataNum);
         this->tileNum     = static_cast<uint32_t>(tilingData->finalBigTileNum);
@@ -101,9 +104,25 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
         this->coreDataNum = static_cast<uint32_t>(tilingData->smallCoreDataNum);
         this->tileNum     = static_cast<uint32_t>(tilingData->finalSmallTileNum);
         this->tailDataNum = static_cast<uint32_t>(tilingData->smallTailDataNum);
-        globalOffset -= static_cast<uint32_t>(
+        globalOffset -= static_cast<uint64_t>(
             (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
             (blockIdx - tilingData->tailBlockNum));
+    }
+    this->globalOffset_ = globalOffset;
+
+    // Clamp coreDataNum so this core does not exceed tensor boundary.
+    // The original tiling rounds totalElems up to 32B blocks, so the last core
+    // may be assigned elements that do not exist. We clamp here to avoid GM OOB.
+    if (globalOffset + static_cast<uint64_t>(this->coreDataNum) > this->totalElems_) {
+        this->coreDataNum = static_cast<uint32_t>(this->totalElems_ - globalOffset);
+        // Recompute tileNum and tailDataNum based on clamped coreDataNum
+        this->tileNum = this->coreDataNum / this->tileDataNum;
+        this->tailDataNum = this->coreDataNum % this->tileDataNum;
+        if (this->tailDataNum == 0) {
+            this->tailDataNum = this->tileDataNum;
+        } else {
+            this->tileNum += 1;
+        }
     }
 
     gmLrRaw.SetGlobalBuffer((__gm__ T*)lr, 1);
@@ -133,15 +152,11 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
         pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(T));
     }
 
-    // lr scalar: one 32B block (covers 16×half or 8×float)
+    // lr scalar: read exactly 1 element from GM (host only allocates 1 element)
     pipe.InitBuffer(lrBuf, 32U);
-
-    // Read lr scalar from GM into UB using DataCopy (32B = 1 block, satisfies alignment)
-    // gmLrRaw has shape=[1] but we read 32/sizeof(T) elements to meet the 32B DMA requirement.
-    // The GM allocation is always at least 32B aligned so this does not out-of-bounds.
     LocalTensor<T> lrLocal = lrBuf.Get<T>();
-    DataCopy(lrLocal, gmLrRaw, static_cast<uint32_t>(32 / sizeof(T)));
-    PipeBarrier<PIPE_V>();
+    DataCopy(lrLocal, gmLrRaw, 1);
+    PipeBarrier<PIPE_ALL>();
 
     if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value ||
                   AscendC::Std::is_same<T, half>::value) {
