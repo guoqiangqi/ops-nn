@@ -138,13 +138,6 @@ private:
         LocalTensor<float> workLocal = workQue_.AllocTensor<float>();
         LocalTensor<int32_t> boundsLocal = boundsQue_.AllocTensor<int32_t>();
 
-        Duplicate(workingLocal, static_cast<int32_t>(0), alignedBatch_);
-        Duplicate(tempLocal, static_cast<int32_t>(0), alignedBatch_);
-        Duplicate(floatLocal, static_cast<float>(0.0f), alignedBatch_);
-        Duplicate(workLocal, static_cast<float>(0.0f), alignedBatch_);
-        Duplicate(boundsLocal, static_cast<int32_t>(0), alignedBatch_);
-        PipeBarrier<PIPE_V>();
-
         uint32_t copyAlignUnit = BLOCK_BYTES / sizeof(T);
         uint32_t countCopyAligned = ((count + copyAlignUnit - 1) / copyAlignUnit) * copyAlignUnit;
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
