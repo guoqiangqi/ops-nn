@@ -156,6 +156,7 @@ ge::graphStatus GeluV2Tiling::RunTiling()
                 return ge::GRAPH_FAILED);
             
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = ASCEND_WORKSPACE;
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(1, approximate, dType);
@@ -181,7 +182,7 @@ static ge::graphStatus TilingPrepare4GeluV2Arch35(gert::TilingParseContext* cont
 static ge::graphStatus Tiling4GeluV2Arch35(gert::TilingContext* tilingContextGen)
 {
     OP_LOGD(tilingContextGen->GetNodeName(), "Tiling4GeluV2 rt2.0 is running.");
-    auto compileInfo = reinterpret_cast<const GeluV2CompileInfoArch35*>(tilingContextGen->GetCompileInfo());
+    auto compileInfo = tilingContextGen->GetCompileInfo<GeluV2CompileInfoArch35>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextGen, compileInfo);
 
     GeluV2Tiling GeluV2OpTiling(tilingContextGen);

@@ -334,6 +334,7 @@ aclnnStatus aclnnTopKTopPSample(
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
@@ -539,7 +540,7 @@ aclnnStatus aclnnTopKTopPSample(
       // 创建q aclTensor
       ret = CreateAclTensor(qHostData, logitsShape, &qDeviceAddr, aclDataType::ACL_FLOAT, &q);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-      // 创建logtisSelected aclTensor
+      // 创建logitsSelected aclTensor
       ret = CreateAclTensor(logitsSelectedIdxHostData, topKPShape, &logitsSelectedIdxDeviceAddr, aclDataType::ACL_INT64, &logitsSelectedIdx);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建logitsTopKPSelect aclTensor

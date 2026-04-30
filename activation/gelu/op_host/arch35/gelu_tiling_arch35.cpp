@@ -107,6 +107,7 @@ ge::graphStatus GeluTiling::RunTiling()
                OP_LOGE(tilingContext, "elewiseBaseTiling failed"), return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = ASCEND_WORKSPACE;
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(1, dType);
@@ -119,7 +120,7 @@ ge::graphStatus GeluTiling::RunTiling()
 static ge::graphStatus Tiling4Gelu(gert::TilingContext* tilingContextGen)
 {
     OP_LOGD(tilingContextGen->GetNodeName(), "Tiling4Gelu rt2.0 is running.");
-    auto compileInfo = reinterpret_cast<const GeluCompileInfo*>(tilingContextGen->GetCompileInfo());
+    auto compileInfo = tilingContextGen->GetCompileInfo<GeluCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextGen, compileInfo);
 
     GeluTiling baseOpTiling(tilingContextGen);

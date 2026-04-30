@@ -22,7 +22,7 @@ bool Conv3dBaseTilingV2::CheckSupportCacheTiling()
         return false;
     }
 
-    return true;    
+    return true;
 }
 
 bool Conv3dBaseTilingV2::GetTilingFromCache()
@@ -74,7 +74,7 @@ void Conv3dBaseTilingV2::GetCacheTilingInputArgs()
     cacheInputArgs_.weightShapeD = shapeInfo_.kd;
     cacheInputArgs_.weightShapeH = shapeInfo_.kh;
     cacheInputArgs_.weightShapeW = shapeInfo_.kw;
-    cacheInputArgs_.outputShapeD = shapeInfo_.dout;;
+    cacheInputArgs_.outputShapeD = shapeInfo_.dout;
     cacheInputArgs_.outputShapeH = shapeInfo_.ho;
     cacheInputArgs_.outputShapeW = shapeInfo_.wo;
     cacheInputArgs_.inputFormat = descInfo_.fMapFormat;
@@ -107,17 +107,18 @@ void Conv3dBaseTilingV2::GetCacheTilingInputArgs()
 }
 
 
-void Conv3dBaseTilingV2::GetCachedTilingData() {
+void Conv3dBaseTilingV2::GetCachedTilingData()
+{
     cachedTilingData_ = tilingData_;
 }
 
 void Conv3dBaseTilingV2::TranslateCachedTilingData()
 {
     tilingData_ = cachedTilingData_;
-    tilingData_.conv3dApiTiling.hasScale = static_cast<uint8_t>(flagInfo_.quantFlag);
-    tilingData_.conv3dApiTiling.offsetx = attrInfo_.offsetx;
-    tilingData_.conv3dApiTiling.roundMode = attrInfo_.roundMode;
-    flagInfo_.mSplitModeFlag = cachedTilingData_.conv3dApiTiling.outputOrder == 0 ? true : false;
+    tilingData_.convApiTiling.hasScale = static_cast<uint8_t>(flagInfo_.quantFlag);
+    tilingData_.convApiTiling.offsetx = attrInfo_.offsetx;
+    tilingData_.convApiTiling.roundMode = attrInfo_.roundMode;
+    flagInfo_.mSplitModeFlag = cachedTilingData_.convApiTiling.outputOrder == 0 ? true : false;
 }
 }
 }

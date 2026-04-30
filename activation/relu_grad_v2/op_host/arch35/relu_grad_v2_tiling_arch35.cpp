@@ -144,6 +144,7 @@ ge::graphStatus ReluGradV2Tiling::RunTiling()
         return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = ASCEND_WORKSPACE;
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(tiling->scheMode, dType);
@@ -161,7 +162,7 @@ static ge::graphStatus TilingForReluGradV2(gert::TilingContext* tilingContextGen
         OP_LOGE("ReluGradV2", "Tiling context is null");
         return ge::GRAPH_FAILED;
     }
-    auto compileInfo = reinterpret_cast<const ReluGradV2CompileInfo*>(tilingContextGen->GetCompileInfo());
+    auto compileInfo = tilingContextGen->GetCompileInfo<ReluGradV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextGen, compileInfo);
 
     OP_LOGD("ReluGradV2", "Enter new ReluGradV2Tiling");

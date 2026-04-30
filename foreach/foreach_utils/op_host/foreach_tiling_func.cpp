@@ -188,6 +188,10 @@ public:
             } else if (srcDtype != dataType) {
                 return ge::GRAPH_FAILED;
             }
+            if (opCode == FOREACH_COPY_OP_CODE) {
+                auto tempDstDesc = tilingContext->GetOutputDesc(i);
+                dstDataType = tempDstDesc->GetDataType();
+            }
             gert::Shape tempShape = srcTensor->GetStorageShape();
             // Make a 32-byte alignment for each Tensor
             tensorDataCountList[i] = tempShape.GetShapeSize();
@@ -211,8 +215,11 @@ public:
 
         uint64_t ubSizePlatForm = 0;
         platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-
-        tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
+        if (opCode == FOREACH_COPY_OP_CODE) {
+            tilingContext->SetTilingKey(GetTilingKeyForForeachCopy(dataType, dstDataType));
+        } else {
+            tilingContext->SetTilingKey(GetTilingKeyByDtypeOnly(dataType));
+        }
 
         uint32_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());
         needCoreNum = needCoreNum > MAX_CORE_CONT ? MAX_CORE_CONT : needCoreNum;
@@ -267,6 +274,28 @@ public:
     }
 
 private:
+
+    ge::graphStatus CheckForeachCopyDtype(ge::DataType dstDtype)
+    {
+        if (dstDtype != dstDataType) {
+            return ge::GRAPH_FAILED;
+        }
+        if (dataType == dstDtype) {
+            return ge::GRAPH_SUCCESS;
+        }
+        if (dataType == ge::DT_FLOAT && dstDtype == ge::DT_FLOAT16) {
+            return ge::GRAPH_SUCCESS;
+        } else if (dataType == ge::DT_FLOAT16 && dstDtype == ge::DT_FLOAT) {
+            return ge::GRAPH_SUCCESS;
+        } else if (dataType == ge::DT_FLOAT && dstDtype == ge::DT_BF16) {
+            return ge::GRAPH_SUCCESS;
+        } else if (dataType == ge::DT_BF16 && dstDtype == ge::DT_FLOAT) {
+            return ge::GRAPH_SUCCESS;
+        } else {
+            return ge::GRAPH_FAILED;
+        }
+    }
+
     /**
      ** function: Check output tensor list shape and dtype invalid
      */
@@ -287,10 +316,17 @@ private:
                 tempDesc == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u desc is null.", i),
                 return ge::GRAPH_FAILED);
             auto dstDtype = tempDesc->GetDataType();
-            OP_CHECK_IF(
-                dstDtype != dataType,
-                OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should be same with input.", i),
-                return ge::GRAPH_FAILED);
+            if (opCode == FOREACH_COPY_OP_CODE) {
+                OP_CHECK_IF(
+                    CheckForeachCopyDtype(dstDtype) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should meet the conditions with input.", i),
+                    return ge::GRAPH_FAILED);
+            } else {
+                OP_CHECK_IF(
+                    dstDtype != dataType,
+                    OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should be same with input.", i),
+                    return ge::GRAPH_FAILED);
+            }
             auto srcShape = tilingContext->GetDynamicInputShape(inputIndexZero, i);
             OP_CHECK_IF(
                 srcShape == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The input %u shape is null.", i),
@@ -1090,11 +1126,12 @@ private:
             // The remaining UB size is one buffer enabled, and rounded down 32 bytes.
             // foreach_copy
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
-            if (dataType == ge::DT_BF16) {
-                totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
-            }
+
             uint32_t canUseUbSize = totalSize;
             inputsTensorUbSize = static_cast<uint64_t>(canUseUbSize / BYTE_BLOCK * BYTE_BLOCK);
+            if (dataType != dstDataType) {
+                inputsTensorUbSize /= BUFFER_ATTENUATION;
+            }
         }
     }
 
@@ -1153,6 +1190,7 @@ private:
     gert::TilingContext* tilingContext = nullptr;
 
     ge::DataType dataType = ge::DT_UNDEFINED;
+    ge::DataType dstDataType = ge::DT_UNDEFINED;
 
     uint64_t inputsTensorUbSize = 0;
     int64_t tensorDataCountList[MAX_TENSOR_CONT] = {0};
@@ -1222,11 +1260,7 @@ static ge::graphStatus Tiling4ForeachAddScalarTiling(gert::TilingContext* contex
 
 static ge::graphStatus Tiling4ForeachAddScalarListTiling(gert::TilingContext* context)
 {
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(ZERO_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* context)
@@ -1326,11 +1360,7 @@ static ge::graphStatus Tiling4ForeachDivListTiling(gert::TilingContext* context)
 
 static ge::graphStatus Tiling4ForeachDivScalarTiling(gert::TilingContext* context)
 {
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_DIV_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigScalarKernelTiling();
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus Tiling4ForeachDivScalarListTiling(gert::TilingContext* context)
@@ -1707,16 +1737,20 @@ ge::graphStatus ForeachBaseClass::GetWorkspaceSize()
 }
 
 MEMBASE_TILING(ForeachAddScalar, ZERO_OP_CODE, ForeachInputType::TYPE_SCALAR);
+MEMBASE_TILING(ForeachAddScalarList, ZERO_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR);
 MEMBASE_TILING(ForeachMulScalar, FOREACH_MUL_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALAR);
 MEMBASE_TILING(ForeachAddcmulScalar, FOREACH_POINTWISE_OP_CODE, ForeachInputType::TYPE_SCALAR);
 MEMBASE_TILING(ForeachLerpScalar, FOREACH_LERP_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALAR);
+MEMBASE_TILING(ForeachDivScalar, FOREACH_DIV_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALAR);
 MEMBASE_TILING(ForeachDivScalarList, FOREACH_DIV_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR);
 MEMBASE_TILING(ForeachMulScalarList, FOREACH_MUL_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR);
 MEMBASE_TILING(ForeachSqrt, ZERO_OP_CODE, ForeachInputType::TYPE_TENSORS);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalar, ForeachAddScalarMembaseTiling, 10000);
+REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalarList, ForeachAddScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalar, ForeachMulScalarMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddcmulScalar, ForeachAddcmulScalarMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachLerpScalar, ForeachLerpScalarMembaseTiling, 10000);
+REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalar, ForeachDivScalarMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalarList, ForeachDivScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalarList, ForeachMulScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachSqrt, ForeachSqrtMembaseTiling, 10000);
@@ -1795,7 +1829,7 @@ IMPL_OP_OPTILING(ForeachDivList)
 
 IMPL_OP_OPTILING(ForeachDivScalar)
     .Tiling(Tiling4ForeachDivScalarTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachDivScalarList)
     .Tiling(Tiling4ForeachDivScalarListTiling)
