@@ -189,7 +189,11 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize) {
         }
         // 如果shape不是2的倍数,返回
         if (shapeAfter % 2 != 0) {
-            OP_LOGE(opName_, "SetTotalShape Unsupported inDim %d, shapeAfter %ld %% 2 != 0", inDim, shapeAfter);
+            std::string reasonMsg =
+                "The shape size of input x starting from the attribute dim axis should be divisible by 2, "
+                "where dim refers to the " + std::to_string(splitDim) + "th dim";
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_.c_str(), "x", std::to_string(shapeAfter).c_str(),
+                reasonMsg.c_str());
             return false;
         }
 
@@ -461,9 +465,9 @@ inline ge::graphStatus processEmptyTensor(gert::TilingContext* context, const ui
     auto yTotalLength = outputShape->GetStorageShape().GetShapeSize();
     OP_TILING_CHECK(
         yTotalLength != 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context->GetNodeName(), "y must be an empty tensor when x is empty, but total num of y is %ld.",
-            yTotalLength),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "y", std::to_string(yTotalLength).c_str(),
+            "The shape of output y must be an empty tensor when input x is empty"),
         return ge::GRAPH_FAILED);
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     context->SetBlockDim(totalCore);

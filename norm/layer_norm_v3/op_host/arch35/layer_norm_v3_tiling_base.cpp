@@ -90,13 +90,25 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(
-        !isIndexValid(xShape, beginNormAxis), OP_LOGE(context_->GetNodeName(), "begin_norm_axis is invalid."),
-        return ge::GRAPH_FAILED);
+    int64_t dimNum = static_cast<int64_t>(xShape.GetDimNum());
+    if (!isIndexValid(xShape, beginNormAxis)) {
+        std::string correctMsg = 
+            "The attr begin_norm_axis in the range of [-" + std::to_string(dimNum) +
+            ", " + std::to_string(dimNum) + ") for the shape of input x";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",
+            std::to_string(beginNormAxis).c_str(), correctMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+        
 
-    OP_CHECK_IF(
-        !isIndexValid(xShape, beginParamsAxis), OP_LOGE(context_->GetNodeName(), "begin_params_axis is invalid."),
-        return ge::GRAPH_FAILED);
+    if (!isIndexValid(xShape, beginParamsAxis)) {
+        std::string correctMsg = 
+            "The attr begin_params_axis in the range of [-" + std::to_string(dimNum) +
+            ", " + std::to_string(dimNum) + ") for the shape of input x";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_params_axis",
+            std::to_string(beginParamsAxis).c_str(), correctMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     beginNormAxis = beginNormAxis < 0 ? beginNormAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginNormAxis;
 

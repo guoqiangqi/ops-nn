@@ -423,52 +423,65 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
         return false;
     }
     //check support dtypes 
-    std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
     if(xDtype == ge::DataType::DT_FLOAT){
         if(scales1Dtype != ge::DataType::DT_FLOAT){
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1", 
-                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT when the dtype of input x is FLOAT, ");
+                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT when the dtype of input x is FLOAT");
             return false;
         }
         if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT){
+            std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+            std::string reasonMsg = "The dtype of input " + paramMsg + " should be FLOAT when the dtype of input x is FLOAT";
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
-                "The dtypes of input zero_points1 and zero_points2 should be FLOAT when the dtype of input x is FLOAT");
+                reasonMsg.c_str());
             return false;
         }
     }else if(xDtype == ge::DataType::DT_FLOAT16){
         if(scales1Dtype == ge::DataType::DT_FLOAT){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT && zeroPointsDtype != ge::DataType::DT_INT32){
+                std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+                std::string reasonMsg = "The dtype of input " + paramMsg + " should be FLOAT or INT32, "
+                    "when the dtype of input x is FLOAT16 and the dtype of input scales1 is FLOAT";
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
-                    "The dtypes of input zero_points1 and zero_points2 should be FLOAT or INT32, "
-                    "when the dtype of input x is FLOAT16 and the dtype of input scales1 is FLOAT");
+                    reasonMsg.c_str());
                 return false;
             }
         }else if(scales1Dtype == ge::DataType::DT_FLOAT16){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT16 && zeroPointsDtype != ge::DataType::DT_INT8){
+                std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+                std::string reasonMsg = "The dtype of input " + paramMsg + " should be FLOAT16 or INT8, "
+                    "when the dtype of input x is FLOAT16 and the dtype of input scales1 is FLOAT16";
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
-                    "The dtypes of input zero_points1 and zero_points2 should be FLOAT16 or INT8, "
-                    "when the dtype of input x is FLOAT16 and the dtype of input scales1 is FLOAT16");
+                    reasonMsg.c_str());
                 return false;
             }
         }else {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
-                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT or FLOAT16 when the dtype of Input x is FLOAT16");
+                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT or FLOAT16 when the dtype of input x is FLOAT16");
             return false;
         }
     }else if(xDtype == ge::DataType::DT_BF16){
         if(scales1Dtype == ge::DataType::DT_FLOAT){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_FLOAT && zeroPointsDtype != ge::DataType::DT_INT32){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16 and scales1 dtype is fp32, zeropoints dtype should be fp32 or int32.");
+                std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+                std::string reasonMsg = "The dtype of input " + paramMsg + " should be FLOAT or INT32, "
+                    "when the dtype of input x is BF16 and the dtype of input scales1 is FLOAT";
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
+                    reasonMsg.c_str());
                 return false;
             }
         }else if(scales1Dtype == ge::DataType::DT_BF16){
             if(hasZeroPoints && zeroPointsDtype != ge::DataType::DT_BF16 && zeroPointsDtype != ge::DataType::DT_INT8){
-                OP_LOGE(context_->GetNodeName(), "Input x dtype is bf16 and scales1 dtype is bf16, zeropoints dtype should be bf16 or int8.");
+                std::string paramMsg = tilingParams.hasZeroPoints1 ? "zero_points1" : "zero_points2";
+                std::string reasonMsg = "The dtype of input " + paramMsg + " should be BF16 or INT8, "
+                    "when the dtype of input x is BF16 and the dtype of input scales1 is BF16";
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(), ToString(zeroPointsDtype).c_str(),
+                    reasonMsg.c_str());
                 return false;
             }
         }else {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "scales1",
-                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT or BF16 when the dtype of Input x is BF16");
+                ToString(scales1Dtype).c_str(), "The dtype of input scales1 should be FLOAT or BF16 when the dtype of input x is BF16");
             return false;
         }
     }
@@ -504,7 +517,9 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
         tilingParams.q *= scales1Shape.GetDim(i);
     }
     if (0 == tilingParams.r) {
-        OP_LOGE(context_->GetNodeName(), "Can not div zero.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "gamma",
+            std::to_string(tilingParams.r).c_str(),
+            "The shape of input gamma cannot be an empty tensor");
         return ge::GRAPH_FAILED;
     }
 

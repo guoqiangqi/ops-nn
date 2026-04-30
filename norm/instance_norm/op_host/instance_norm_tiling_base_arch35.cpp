@@ -354,7 +354,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else if (j == 1 && (format == ge::FORMAT_NCHW || format == ge::FORMAT_NCDHW || format == ge::FORMAT_ND)) {
                 // 第二个维度，对于X的NCHW/NCDHW/ND格式下，需要与X的第二维相等（C轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg =" The C axis of output " + outputName +
+                    std::string reasonMsg = "The C axis of output " + outputName +
                         " should be equal to the C axis of input x, "
                         "where C refers to the 1st dim when x's format is NCHW, NCDHW or ND";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
@@ -364,7 +364,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else if (j == (meanVarianceDimNum - 1) && (format == ge::FORMAT_NHWC || format == ge::FORMAT_NDHWC)) {
                 // 最后一个维度，对于X的NHWC/NDHWC格式下，需要与X的最后一维相等（C轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg =" The C axis of output " + outputName +
+                    std::string reasonMsg = "The C axis of output " + outputName +
                         " should be equal to the C axis of input x, "
                         "where C refers to the last dim when x's format is NHWC or NDHWC";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
