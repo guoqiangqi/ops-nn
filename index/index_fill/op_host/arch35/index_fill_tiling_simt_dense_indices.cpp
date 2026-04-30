@@ -29,7 +29,7 @@ using namespace IndexFill;
 constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 constexpr uint64_t SIMD_THRESHOLD = 128;
 constexpr uint64_t UB_AGLIN_VALUE = 32;
-constexpr uint64_t INDICES_DENSE_THRESHOLD = 8;
+constexpr uint64_t INDICES_DENSE_THRESHOLD = 5;
 constexpr int64_t N_LIMIT = 2048;
 constexpr int64_t INDICES_UB_LENGTH = 2048;
 
@@ -39,7 +39,7 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
         return false;
     }
 
-    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHOLD && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHOLD) {
+    if (inputData.Q * inputData.dtypeSize <= SIMD_THRESHOLD && inputData.P * inputData.Q * inputData.indicesNum > 2048 && inputData.indicesNum >= inputData.N * INDICES_DENSE_THRESHOLD) {
         return true;
     }
     return false;
@@ -61,8 +61,10 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
         int64_t nBuffer = static_cast<int64_t>(N_BUFFER + 1);
         int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / nBuffer / indicesDtypeSize, oneBlockNum);
         int64_t indicesUbFactor = maxUbIndicesNum;
-        while (indicesUbFactor * nBuffer * indicesDtypeSize + indicesDtypeSize + UB_AGLIN_VALUE + indicesUbFactor * sizeof(int32_t) > maxUbAvailable) {
+        int64_t calcBufSize = indicesUbFactor * nBuffer * indicesDtypeSize + indicesDtypeSize + UB_AGLIN_VALUE + indicesUbFactor * sizeof(int32_t);
+        while (Ops::Base::CeilAlign(calcBufSize, 32) > maxUbAvailable) {
             indicesUbFactor = indicesUbFactor - 1024;
+            calcBufSize = indicesUbFactor * nBuffer * indicesDtypeSize + indicesDtypeSize + UB_AGLIN_VALUE + indicesUbFactor * sizeof(int32_t);
         }
 
         OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 06, indicesUbFactor:%ld, maskUbFactor:%ld", indicesUbFactor, maskUbFactor);
