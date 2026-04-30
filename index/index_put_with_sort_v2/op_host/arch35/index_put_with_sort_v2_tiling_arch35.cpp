@@ -153,6 +153,58 @@ bool IndexPutWithSortV2Tiling::IsIndexedContinous(const int64_t* arr, int64_t si
     return true;
 }
 
+bool IndexPutWithSortV2Tiling::AdjustForPreZeros()
+{
+    int64_t firstIndexedPos = -1;
+    for (size_t i = 0; i < selfDimNum_; i++) {
+        if (indexedSizes_[i] == 1) {
+            firstIndexedPos = static_cast<int64_t>(i);
+            break;
+        }
+    }
+    
+    if (firstIndexedPos <= 0) {
+        return false;
+    }
+    
+    for (int64_t i = 0; i < firstIndexedPos; i++) {
+        if (indexedSizes_[i] == 0 && selfDims_[i] != 1) {
+            return false;
+        }
+    }
+    
+    uint32_t preZeroNum = static_cast<uint32_t>(firstIndexedPos);
+    uint32_t newDimNum = selfDimNum_ - preZeroNum;
+    
+    for (uint32_t i = 0; i < newDimNum; i++) {
+        selfDims_[i] = selfDims_[i + preZeroNum];
+        indexedSizes_[i] = indexedSizes_[i + preZeroNum];
+    }
+    for (uint32_t i = newDimNum; i < MAX_DIM_NUM; i++) {
+        selfDims_[i] = 0;
+        indexedSizes_[i] = 0;
+    }
+    
+    selfDimNum_ = newDimNum;
+    indexed0_ = indexedSizes_[0];
+    isContinous_ = true;
+    
+    nonIndexedDimSize_ = 1;
+    nonIndexedDimNum_ = 0;
+    for (uint32_t i = 0; i < selfDimNum_; i++) {
+        if (indexedSizes_[i] == 0) {
+            nonIdxedDims_[nonIndexedDimNum_] = selfDims_[i];
+            nonIndexedDimSize_ *= selfDims_[i];
+            nonIndexedDimNum_++;
+        }
+    }
+    
+    OP_LOGI(context_->GetNodeName(), "AdjustForPreZeros: preZeroNum=%u, selfDimNum=%u, nonIndexedDimNum=%u, nonIndexedDimSize=%ld", 
+            preZeroNum, selfDimNum_, nonIndexedDimNum_, nonIndexedDimSize_);
+    
+    return true;
+}
+
 ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
 {
     if (context_ == nullptr) {

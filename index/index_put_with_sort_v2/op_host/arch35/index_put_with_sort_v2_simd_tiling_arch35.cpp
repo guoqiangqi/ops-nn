@@ -40,6 +40,12 @@ constexpr int64_t MIN_UB_FOR_INDICES = 8*1024; // 8K;
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2SIMDTiling IsCapable isContinous_: %ld, nonIndexedDimSize_: %ld", static_cast<int64_t>(isContinous_), nonIndexedDimSize_);
+    
+    bool adjusted = AdjustForPreZeros();
+    if (adjusted) {
+        return nonIndexedDimSize_ * ge::GetSizeByDataType(xDataType_) > SPLIT_LIMIT;
+    }
+    
     isContinous_ = (isContinous_ && (indexed0_ == 1));
     return isContinous_ && (nonIndexedDimSize_ * ge::GetSizeByDataType(xDataType_) > SPLIT_LIMIT);
 }

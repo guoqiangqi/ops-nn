@@ -76,6 +76,7 @@ protected:
     ge::graphStatus CheckInputsDtypeAndFormat();
     ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
     bool IsIndexedContinous(const int64_t* arr, int64_t size);
+    bool AdjustForPreZeros();
     void CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride);
     void CalcNonIndexedStride(int64_t* selfStride, int64_t* valueStride);
     void CalcThreadNum();
