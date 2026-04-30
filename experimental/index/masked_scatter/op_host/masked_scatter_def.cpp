@@ -32,4 +32,4 @@ public:
 
 static ops::MaskedScatter g_masked_scatter("MaskedScatter");
 
-OP_ADD(MaskedScatter);
+OP_ADD(ops::MaskedScatter);
