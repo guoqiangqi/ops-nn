@@ -199,12 +199,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, LpLossTil
          tilingInfo.blockSize);
     uint64_t ubDataNumber = GetUbDataNumber(dataType, tilingInfo.reductionMode);
     OP_CHECK_IF(ubDataNumber == 0, OP_LOGE(context, "ubDataNumber is 0"), return ge::GRAPH_FAILED);
+    const uint64_t checkedUbDataNumber = ubDataNumber;
 
     // UB is per-core. Compare single-buffer need against per-core UB size only.
-    uint64_t singleBufferNeedSize = tilingInfo.inputLengthAlign32 * ubDataNumber;
+    uint64_t singleBufferNeedSize = tilingInfo.inputLengthAlign32 * checkedUbDataNumber;
     tilingInfo.bufferNum = (singleBufferNeedSize <= tilingInfo.ubSize) ? SINGLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
 
-    tilingInfo.tileBlockNum = (tilingInfo.ubSize / tilingInfo.bufferNum / tilingInfo.blockSize) / ubDataNumber;
+    tilingInfo.tileBlockNum = (tilingInfo.ubSize / tilingInfo.bufferNum / tilingInfo.blockSize) / checkedUbDataNumber;
     OP_CHECK_IF(tilingInfo.tileBlockNum == 0, OP_LOGE(context, "tileBlockNum is 0"), return ge::GRAPH_FAILED);
 
     tilingInfo.tileDataNum = (tilingInfo.tileBlockNum * tilingInfo.blockSize) / tilingInfo.inputBytes;
