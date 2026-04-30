@@ -81,18 +81,19 @@ TEST_F(l2_mv_test, l2_mv_test_01)
 // self + other + out: fp32 910不支持FP32, cubeMathType为0/3/其余值时报错，1/2正常运行
 TEST_F(l2_mv_test, l2_mv_test_02)
 {
-    // test_run_invalid(
-    //     {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
-    //     ACL_FORMAT_ND, 0);
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910);
+    test_run_invalid(
+        {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
+        ACL_FORMAT_ND, 0);
     test_run(
         {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
         ACL_FORMAT_ND, 1);
     test_run(
         {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
         ACL_FORMAT_ND, 2);
-    // test_run_invalid(
-    //     {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
-    //     ACL_FORMAT_ND, 3);
+    test_run_invalid(
+        {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
+        ACL_FORMAT_ND, 3);
     // test_run_invalid(
     //     {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
     //     ACL_FORMAT_ND, 4);
@@ -149,9 +150,6 @@ TEST_F(l2_mv_test, l2_mv_test_03)
     test_run_invalid(
         {2, 3}, ACL_INT64, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT64, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_COMPLEX128,
         ACL_FORMAT_ND, 1);
-    // test_run_invalid(
-    //     {2, 3}, ACL_BF16, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_BF16, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_BF16,
-    //     ACL_FORMAT_ND, 1);
 }
 
 // self、vec、out dtype应该一致
