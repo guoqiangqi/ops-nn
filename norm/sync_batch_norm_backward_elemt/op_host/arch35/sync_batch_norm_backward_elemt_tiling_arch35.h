@@ -21,12 +21,15 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
+
+using SyncBatchNormBackwardElemtNs::SyncBatchNormBackwardElemtTilingData;
+
 namespace optiling {
 class SyncBatchNormBackwardElemtTiling {
 public:
     explicit SyncBatchNormBackwardElemtTiling(gert::TilingContext *context) : tilingContext(context){};
     ge::graphStatus RunTiling();
-    SyncBatchNormBackwardElemtTilingData *tiling;
+    SyncBatchNormBackwardElemtTilingData *tilingData;
 
 protected:
     ge::graphStatus CalcOutputDtype();
