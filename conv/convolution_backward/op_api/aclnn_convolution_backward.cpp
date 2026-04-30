@@ -2910,6 +2910,15 @@ static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor &inputTensor
     params.padding = executor->AllocIntArray(newPad.data(), newPad.size()); // conv3D Pad dim = 6;
     OP_CHECK(params.padding!= nullptr, OP_LOGD("newPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
 
+    // expand outputPadding for Conv3D: Conv2D format to Conv3D format {0, 0, 0, pad_h, pad_w}
+    if (params.outputPadding != nullptr && params.outputPadding->GetSize() > 0) {
+      int64_t outputPadH = params.outputPadding->GetSize() >= 1 ? (*params.outputPadding)[0] : 0;
+      int64_t outputPadW = params.outputPadding->GetSize() >= 2 ? (*params.outputPadding)[1] : 0;
+      FVector<int64_t> newOutputPadding = {0, 0, 0, outputPadH, outputPadW};
+      params.outputPadding = executor->AllocIntArray(newOutputPadding.data(), newOutputPadding.size());
+      OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPadding alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+    }
+
     auto ret = CalculateConv3DBp(inputTensor, outputTensor, params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
