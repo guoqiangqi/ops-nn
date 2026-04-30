@@ -52,8 +52,8 @@ constexpr uint32_t LIMIT_DIM = 5;
 constexpr uint32_t MAX_THREAD = 128;
 constexpr uint32_t LIMIT_THREAD = 64;
 #else
-constexpr uint32_t MAX_THREAD = 512;
-constexpr uint32_t LIMIT_THREAD = 256;
+constexpr uint32_t MAX_THREAD = 1024;
+constexpr uint32_t LIMIT_THREAD = 512;
 #endif
 constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int32_t DIM_2 = 2;
@@ -336,6 +336,7 @@ ge::graphStatus IndexSimtTiling::PostTiling()
     tilingData_.set_inputDimNum(inputDimNum_);
     tilingData_.set_inputLength(inputLength_);
     tilingData_.set_outputLength(outputLength_);
+    tilingData_.set_isSmallIndexedLen(isSmallIndexedLen_);
     uint64_t usedThread = indexedDimNum_ >= LIMIT_DIM ? LIMIT_THREAD : MAX_THREAD;
     if (isPerfTemplate_) {
         usedThread = MAX_THREAD;
@@ -346,7 +347,14 @@ ge::graphStatus IndexSimtTiling::PostTiling()
         tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     }
-    context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
+    uint64_t threadPerCore = Ops::Base::CeilDiv(outputLength_, coreNum_);
+    if (threadPerCore < 256) {
+        isSmallIndexedLen_ = true;
+        uint64_t minimumThread = 256;
+        context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, minimumThread), coreNum_));
+    } else {
+        context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
+    }
     context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
