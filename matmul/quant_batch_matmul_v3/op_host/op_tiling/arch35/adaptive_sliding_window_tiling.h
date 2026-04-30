@@ -104,6 +104,10 @@ protected:
     uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize);
     void CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
     void CalStepKs();
+    bool CheckMxStepKL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb, uint64_t baseASize,
+                            uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize) const;
+    void AdjustMxStepKForMte2(uint64_t leftL1Size, uint64_t baseASize, uint64_t baseBSize,
+                              uint64_t baseScaleASize, uint64_t baseScaleBSize);
     bool isA8W8GB() const;
     bool IsMxKOdd() const;
     bool IsMxBackwardTrans() const;

@@ -75,10 +75,16 @@ __aicore__ inline void QbmmMxBasicApiKernel(
                           matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
                           static_cast<uint32_t>(matmulTiling.isBias),
                           static_cast<uint32_t>(matmulTiling.dbL0C)};
+    uint64_t kAL1 = matmulTiling.stepKa * matmulTiling.baseK;
+    uint64_t kBL1 = matmulTiling.stepKb * matmulTiling.baseK;
+    uint64_t scaleFactorA = matmulTiling.scaleFactorA == 0 ? 1UL : static_cast<uint64_t>(matmulTiling.scaleFactorA);
+    uint64_t scaleFactorB = matmulTiling.scaleFactorB == 0 ? 1UL : static_cast<uint64_t>(matmulTiling.scaleFactorB);
+    uint64_t scaleKAL1 = scaleFactorA * kAL1;
+    uint64_t scaleKBL1 = scaleFactorB * kBL1;
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
-        {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
+        {kAL1, kBL1, scaleKAL1, scaleKBL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
@@ -86,4 +92,3 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     MatmulKernel qbmm;
     qbmm(params);
 }
-

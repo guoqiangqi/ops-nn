@@ -772,6 +772,7 @@ void AdaptiveSlidingWindowTiling::CalL1TilingDepthNotfullload(uint64_t leftL1Siz
             basicTiling_.depthB1 = depthASec < depthBSec ? depthBSec : depthInit;
         }
         CalStepKs();
+        AdjustMxStepKForMte2(leftL1Size, baseASize, baseBSize, baseScaleASize, baseScaleBSize);
         CalScaleFactors(baseASize, baseBSize, baseScaleASize, baseScaleBSize);
     } else {
         // depthA1/B1恒>=2, 证明如下：
@@ -810,7 +811,7 @@ void AdaptiveSlidingWindowTiling::CalStepKs()
     if (basicTiling_.stepKb > basicTiling_.stepKa) {
         basicTiling_.stepKb = basicTiling_.stepKb / basicTiling_.stepKa * basicTiling_.stepKa;
     }
-    if (inputParams_.isPerBlock || inputParams_.isMxPerGroup) {
+    if (inputParams_.isPerBlock) {
         basicTiling_.stepKa =
             std::min(basicTiling_.stepKa, static_cast<uint32_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
         basicTiling_.stepKb =
@@ -818,6 +819,65 @@ void AdaptiveSlidingWindowTiling::CalStepKs()
     }
     basicTiling_.depthA1 = basicTiling_.stepKa * DB_SIZE;
     basicTiling_.depthB1 = basicTiling_.stepKb * DB_SIZE;
+}
+
+bool AdaptiveSlidingWindowTiling::CheckMxStepKL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb,
+                                                     uint64_t baseASize, uint64_t baseBSize,
+                                                     uint64_t baseScaleASize, uint64_t baseScaleBSize) const
+{
+    uint64_t aL1Size = tempStepKa * DB_SIZE * (baseASize + baseScaleASize);
+    uint64_t bL1Size = tempStepKb * DB_SIZE * (baseBSize + baseScaleBSize);
+    return aL1Size + bL1Size <= leftL1Size;
+}
+
+void AdaptiveSlidingWindowTiling::AdjustMxStepKForMte2(uint64_t leftL1Size, uint64_t baseASize, uint64_t baseBSize,
+                                                       uint64_t baseScaleASize, uint64_t baseScaleBSize)
+{
+    if (!inputParams_.isMxPerGroup || inputParams_.transA || !inputParams_.transB ||
+        inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || isAFullLoad_ || isBFullLoad_) {
+        return;
+    }
+    if (baseASize == 0UL || baseBSize == 0UL) {
+        return;
+    }
+
+    uint64_t curStepKa = static_cast<uint64_t>(basicTiling_.stepKa);
+    uint64_t curStepKb = static_cast<uint64_t>(basicTiling_.stepKb);
+    uint64_t maxStepK = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK));
+    uint64_t targetStepKa = ops::CeilDiv(FULL_LOAD_DATA_SIZE_64K, baseASize);
+    targetStepKa = std::min(std::max(targetStepKa, curStepKa), maxStepK);
+    if (targetStepKa <= curStepKa) {
+        return;
+    }
+
+    uint64_t targetStepKb = ops::CeilDiv(FULL_LOAD_DATA_SIZE_64K, baseBSize);
+    targetStepKb = std::max(std::min(targetStepKb, curStepKb), static_cast<uint64_t>(1));
+    for (uint64_t tempStepKa = targetStepKa; tempStepKa >= curStepKa; --tempStepKa) {
+        for (uint64_t tempStepKb = targetStepKb; tempStepKb >= 1UL; --tempStepKb) {
+            if (tempStepKa % tempStepKb != 0UL) {
+                if (tempStepKb == 1UL) {
+                    break;
+                }
+                continue;
+            }
+            if (CheckMxStepKL1Size(leftL1Size, tempStepKa, tempStepKb, baseASize, baseBSize, baseScaleASize,
+                                   baseScaleBSize)) {
+                basicTiling_.stepKa = static_cast<uint32_t>(tempStepKa);
+                basicTiling_.stepKb = static_cast<uint32_t>(tempStepKb);
+                basicTiling_.depthA1 = basicTiling_.stepKa * DB_SIZE;
+                basicTiling_.depthB1 = basicTiling_.stepKb * DB_SIZE;
+                OP_LOGD(inputParams_.opName, "AdjustMxStepKForMte2: stepKa stepKb %u %u", basicTiling_.stepKa,
+                        basicTiling_.stepKb);
+                return;
+            }
+            if (tempStepKb == 1UL) {
+                break;
+            }
+        }
+        if (tempStepKa == curStepKa) {
+            break;
+        }
+    }
 }
 
 void AdaptiveSlidingWindowTiling::CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize,
