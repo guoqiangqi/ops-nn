@@ -38,36 +38,50 @@ config:
     curve: linear
 ---
 flowchart TD
-	bg((开始))
-  bf{bfloat16/float16?}
-  bg --> bf
-  cb[cast到float32]
-  bf --是--> cb
-  bd[广播]
-  cb --> bd
-  bf --否--> bd
-  lt{log_target?}
-  bd --> lt
-  ex["target = exp(target)"]
-  lt --是--> ex
-  c["res = -(target * grad)"]
-  ex --> c
-  lt --否--> c
-  rd{reduction?}
-  c --> rd
-  m["res = res / input.numel()"]
-  bm["res = res / input.shape[0]"]
-  bf2{bfloat16/float16?}
-  rd --mean--> m
-  rd --"sum/none"--> bf2
-  rd --batchmean--> bm
-  m --> bf2
-  bm --> bf2
-  bc[cast回原类型]
-  bf2 --是--> bc
-  ed((结束))
-  bc --> ed
-  bf2 --否--> ed
+ 	bg(("开始"))
+    bg --> cpgs["检查grad形状"]
+    cpgs --> cpgd["检查grad数据类型"]
+    cpgd --> csf["使用OpPatternMode.ELEWISE_WITH_BROADCAST对输入形状进行分类"]
+    csf --> cr["检查reduciton"]
+    cr --> f{"遍历分类后的shape对"}
+    f --是--> ph["创建tvm placeholder"]
+    ph --> cfp16{"数据类型为float16"}
+
+    subgraph kl_div_loss_grad_compute
+      cfp16 --是--> cast2fp32["转换为float32"]
+      cfp16 --否--> ubs["生成grad、input、target广播后的形状"]
+      cast2fp32 --> ubs
+      ubs --> bd["tbe.broadcast"]
+
+      bd --> lt{"log_target"}
+      lt --是--> exp["vexp(target)"]
+      lt --否--> com["res_tmp1 = tbe.vmul(target, grad)<br/>res_tmp2 = tbe.vmuls(res_tmp1, -1)"]
+      exp --> com
+
+      com --> etc["获取cof_batch_size: input的元素个数的倒数"]
+      etc --> cbs["获取element_total_cof: input的batchsize（即shape[0]）的倒数"]
+      
+      cbs --> sth["<div style=text-align:left>if input_dtype == &quot;float16&quot;:<br/>&nbsp;&nbsp;&nbsp;&nbsp;tbe.var(&quot;cof_empty&quot;, dtype=input_dtype)<br/>tbe_context.get_context().add_compile_info(&quot;reduce_mean_cof_dtype&quot;, input_dtype)"]
+
+      sth --> cred{{"reduction"}}
+      cred --mean--> cm["tbe.vmuls(res_tmp2, element_total_cof)"]
+      cred --batchmean--> cb["tbe.vmuls(res_tmp2, cof_batch_size)"]
+
+      cm --> cfp16_1{数据类型为float16}
+      cb --> cfp16_1
+      cred --sum/none--> cfp16_1
+      cfp16_1 --是--> cast2fp16["cast回float16"]
+    end
+
+    cfp16_1 --否--> tat["将输入输出张量追加到tensors列表"]
+    cast2fp16 --> tat
+    tat --> as["自动调度"]
+    as --> sas["将调度追加到schedules列表"]
+    sas --> f
+
+    f --遍历结束--> cfg["config = {&quot;name&quot;: kernel_name, &quot;tensor_list&quot;: tensors}"]
+    cfg --> b["tbe.build(schedules, config)"]
+    b --> e(("结束"))
 ```
 
 # 二、需求分析
@@ -155,13 +169,13 @@ $$
 
 #### 3.2.1.4 tiling结构体其他成员
 
-设置`float`类型成员`coff`，将`input`形状相关参数传递给kernel。
+设置`float`类型成员`coeff`，将`input`形状相关参数传递给kernel。
 
 $$
-  \text{coff} = \begin{cases} 
-  \text{input.numel()} & \text{if } \text{reduction} = \text{mean} \\
-  \text{input.shape[0]} & \text{if } \text{reduction} = \text{batchmean} \\
-  \text{1.0} & \text{otherwise}
+  \text{coeff} = \begin{cases} 
+  1.0 / \text{input.numel()} & \text{if } \text{reduction} = \text{mean} \\
+  1.0 / \text{input.shape[0]} & \text{if } \text{reduction} = \text{batchmean} \\
+  1.0 & \text{otherwise}
   \end{cases}
 $$
 
@@ -173,7 +187,7 @@ $$
 
 - ComputeImpl：当`log_target`为`false`，`reduction`为`"none"`时使用，使用`Mul`将`grad`和`target`相乘，使用`Muls`取负值。
 - ComputeImplLog：当`log_target`为`true`，`reduction`为`"none"`时使用，先用`Exp`对`target`取指数，后同ComputeImpl。
-- ComputeImplBroadCast：当`log_target`为`false`，`reduction`不为`"none"`时使用，使用`Muls`将`target`和`grad`相乘，使用`Muls`将结果乘以`-coff`。
+- ComputeImplBroadCast：当`log_target`为`false`，`reduction`不为`"none"`时使用，使用`Muls`将`target`和`grad`相乘，使用`Muls`将结果乘以`-coeff`。
 - ComputeImplBroadCastLog：当`log_target`为`true`，`reduction`不为`"none"`时使用，先用`Exp`对`target`取指数，后同ComputeImplBroadCast。
 
 ### 3.2.2.2 Ascend C实现流程图
@@ -185,36 +199,130 @@ config:
     curve: linear
 ---
 flowchart TD
-  Start((开始)) --> InitGM["设置偏移量"]
-  InitGM --> InitAlloca["分配Que/Buf"]
-  InitAlloca --> InitBrdCheck{"broadcast?"}
-  InitBrdCheck -- 是 --> InitPolicy["读取Grad中的唯一元素"]
-  InitPolicy --> InitCoff["设置coff"]
-  InitBrdCheck -- 否 --> Loop{"还有待处理数据？"}
-  InitCoff --> Loop
-  Loop -- 否 --> End((结束))
-  Loop -- 是 --> CopyGradCheck{"broadcast?"}
-  CopyGradCheck -- 否 --> CopyGrad["CopyIn grad"]
-  CopyGradCheck -- 是 --> CopyTarget["CopyIn target"]
-  CopyGrad --> CopyTarget
-  CopyTarget --> Bf16Check{"bfloat16/float16?"}
-  
-  Bf16Check -- 是 --> CastTarget["Cast target到fp32"]
-  CastTarget --> BrdBfCheck{"broadcast?"}
-  BrdBfCheck -- 否 --> CastGradBf["Cast grad到fp32"]
-  CastGradBf --> CompNoBrdBf["ComputeImpl[Log]"]
-  BrdBfCheck -- 是 --> CompBrdBf["ComputeImplBroadCast[Log]"]
-  CompNoBrdBf --> CastY["Cast y回原类型"]
-  CompBrdBf --> CastY
-  
-  Bf16Check -- 否 --> BrdCheck{"broadcast?"}
-  BrdCheck -- 否 --> CompNoBrd["ComputeImpl[Log]"]
-  CompNoBrd --> CopyOutY["CopyOut y"]
-  BrdCheck -- 是 --> CompBrd["ComputeImplBroadCast[Log]"]
-  CompBrd --> CopyOutY
-  CastY --> CopyOutY
-  
-  CopyOutY --> Loop
+  Start((开始)) --> InitGM["设置GM偏移量"]
+  subgraph Init
+    InitGM --> InitAlloc["分配Que/Buf"]
+    InitAlloc --> InitBrdCheck{"reduction为none"}
+    InitBrdCheck --否--> InitPolicy["使用GlobalTensor::GetValue()读取Grad中的唯一元素"]
+    InitPolicy --> InitCoeff["从tiling结构体中读取reduction用的coeff"]
+  end
+  subgraph Process
+    InitBrdCheck --是--> Loop{"还有待处理数据？"}
+    InitCoeff --> Loop
+    Loop --是--> CopyGradCheck{"reduction为none"}
+    subgraph copyin
+      CopyGradCheck --是--> AllocGrad["AllocTensor Grad"]
+      AllocGrad --> CopyGrad["CopyIn grad"]
+      CopyGrad --> EnqueGrad["EnQue grad"]
+      EnqueGrad --> AllocTarget["AllocTensor target"]
+      CopyGradCheck --否--> AllocTarget
+      AllocTarget --> CopyTarget["CopyIn target"]
+      CopyTarget --> EnqueTarget["EnQue target"]
+    end
+    EnqueTarget --> AllocY["AllocTensor y"]
+    subgraph compute
+      AllocY --> DequeTarget["DeQue target"]
+      DequeTarget --> Bf16Check{"bfloat16/float16?"}
+
+      Bf16Check --是--> CastTarget["Cast target到fp32"]
+      CastTarget --> BrdBfCheck{"reduction为none"}
+      BrdBfCheck --是--> DequeGrad["DeQue grad"]
+      DequeGrad --> CastGradBf["Cast grad到fp32"]
+      CastGradBf --> FreeGrad["FreeTensor grad"]
+      FreeGrad --> LogTarget{"log_target"}
+      LogTarget --否--> CompNoBrdBf[["ComputeImpl"]]
+      LogTarget --是--> CompNoBrdLogBf[["ComputeImplLog"]]
+      CompNoBrdBf --> CastY["Cast y回原类型"]
+      CompNoBrdLogBf --> CastY
+      BrdBfCheck --否--> LogTarget2{"log_target"}
+      LogTarget2 --否--> CompBrdBf[["ComputeImplBroadcast"]]
+      LogTarget2 --是--> CompBrdLogBf[["ComputeImplBroadcastLog"]]
+      CompBrdBf --> CastY
+      CompBrdLogBf --> CastY
+
+      Bf16Check --否--> BrdCheck{"reduction为none"}
+      BrdCheck --是--> DequeGrad2["DeQue grad"]
+      DequeGrad2 --> LogTarget3{"log_target"}
+      LogTarget3 --否--> CompNoBrd[["ComputeImpl"]]
+      LogTarget3 --是--> CompNoBrdLog[["ComputeImplLog"]]
+      CompNoBrd --> FreeGrad2["FreeTensor grad"]
+      CompNoBrdLog --> FreeGrad2
+      BrdCheck --否--> LogTarget4{"log_target"}
+      LogTarget4 --否--> CompBrd[["ComputeImplBroadcast"]]
+      LogTarget4 --是--> CompBrdLog[["ComputeImplBroadcastLog"]]
+
+      CastY --> EnqueY
+      FreeGrad2 --> EnqueY["EnQue y"]
+      CompBrd --> EnqueY
+      CompBrdLog --> EnqueY
+      EnqueY --> FreeTarget["FreeTensor target"]
+    end
+    FreeTarget --> DequeY["DeQue y"]
+    subgraph copyout
+      DequeY --> CopyOutY["CopyOut y"]
+      CopyOutY --> FreeY["FreeTensor y"]
+    end
+    FreeY --> Loop
+  end
+  Loop --否--> End((结束))
+```
+
+ComputeImpl流程图图如下：
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+flowchart TD
+  Start(("开始"))
+  Start --> Mul["Mul(t, grad, target)"]
+  Mul --> Muls["Muls(y, t, -1.0)"]
+  Muls --> End(("结束"))
+```
+
+ComputeImplLog流程图图如下：
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+flowchart TD
+  Start(("开始"))
+  Start --> Exp["Exp(expTarget, target)"]
+  Exp --> Mul["Mul(t, grad, expTarget)"]
+  Mul --> Muls["Muls(y, t, -1.0)"]
+  Muls --> End(("结束"))
+```
+
+ComputeImplBroadcast流程图图如下：
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+flowchart TD
+  Start(("开始"))
+  Start --> Muls["Muls(t, target, gradScalar)"]
+  Muls --> Muls2["Muls(y, t, -coeff)"]
+  Muls2 --> End(("结束"))
+```
+
+ComputeImplBroadcastLog流程图图如下：
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+flowchart TD
+  Start(("开始"))
+  Start --> Exp["Exp(expTarget, target)"]
+  Exp --> Muls["Muls(t, expTarget, gradScalar)"]
+  Muls --> Muls2["Muls(y, t, -coeff)"]
+  Muls2 --> End(("结束"))
 ```
 
 ### 3.2.2.3 Ascend C实现流程图与TBE流程图存在差异点和原因
