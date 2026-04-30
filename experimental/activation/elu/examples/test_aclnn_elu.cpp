@@ -82,14 +82,27 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> selfShape = {4};
-    std::vector<int64_t> outShape = {4};
+    // std::vector<int64_t> selfShape = {4};
+    // std::vector<int64_t> outShape = {4};
+    // void* selfDeviceAddr = nullptr;
+    // void* outDeviceAddr = nullptr;
+    // aclTensor* self = nullptr;
+    // aclTensor* out = nullptr;
+    // std::vector<float> selfHostData = {-2, -1, 0, 1};
+    // std::vector<float> outHostData = {0, 0, 0, 0};
+    std::vector<int64_t> selfShape = {256};
+    std::vector<int64_t> outShape = {256};
     void* selfDeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
     aclTensor* self = nullptr;
     aclTensor* out = nullptr;
-    std::vector<float> selfHostData = {-2, -1, 0, 1};
-    std::vector<float> outHostData = {0, 0, 0, 0};
+    std::vector<float> selfHostData(256);
+    for (int i = 0; i < 256; ++i) {
+        selfHostData[i] = (i % 4 == 0) ? -2.0f : (i % 4 == 1) ? -1.0f : (i % 4 == 2) ? 0.0f : 1.0f;
+    }
+    std::vector<float> outHostData(256, 0.0f);
+
+
     float alpha = 0.5f;
     float scale = 1.5f;
     float inputScale = 2.0f;
@@ -105,7 +118,11 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnElu第一段接口
-    ret = aclnnEluGetWorkspaceSize(self, alpha, scale, inputScale, out, &workspaceSize, &executor);
+    aclScalar* alphaScalar = aclCreateScalar(&alpha, ACL_FLOAT);
+    aclScalar* scaleScalar = aclCreateScalar(&scale, ACL_FLOAT);
+    aclScalar* inputScaleScalar = aclCreateScalar(&inputScale, ACL_FLOAT);
+    ret = aclnnEluGetWorkspaceSize(self, alphaScalar, scaleScalar, inputScaleScalar, out, &workspaceSize, &executor);
+    // ret = aclnnEluGetWorkspaceSize(self, alpha, scale, inputScale, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnEluGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;

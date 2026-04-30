@@ -191,10 +191,9 @@ namespace NsElu
         AscendC::LocalTensor<float> tmp = tmpBuf.Get<float>();
         AscendC::LocalTensor<uint8_t> selMask = selMaskBuf.Get<uint8_t>();
         
-        AscendC::printf("opsnn elu.h\n\n");
-        AscendC::printf("processDataNum: %d\n\n", this->processDataNum);
-        AscendC::printf("alpha: %f  scale: %f   inputScale: %f\n\n", this->alpha, this->scale, this->inputScale);
-        AscendC::printf("x: %f  %f %f %f\n\n", x.GetValue(0), x.GetValue(1), x.GetValue(2), x.GetValue(3));
+        // AscendC::printf("kernel/elu.h\n");
+        // AscendC::printf("alpha: %f  scale: %f   inputScale: %f\n", this->alpha, this->scale, this->inputScale);
+        // AscendC::printf("x: %f  %f %f %f\n", x.GetValue(0), x.GetValue(1), x.GetValue(2), x.GetValue(3));
 
         AscendC::CompareScalar(selMask, x, 0.0f, AscendC::CMPMODE::GE, length);
         AscendC::Muls(tmp, x, inputScale, length);

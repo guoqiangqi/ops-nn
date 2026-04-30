@@ -196,15 +196,13 @@ static ge::graphStatus EluTilingFunc(gert::TilingContext* context)
     tiling->scale = scale;
     tiling->inputScale = inputScale;
 
-    printf("[elu.tiling EluTiling] alpha=%f, scale=%f, inputScale=%f\n", alpha, scale, inputScale);
+    // printf("[host/elu.tiling] alpha=%f, scale=%f, inputScale=%f\n", alpha, scale, inputScale);
 
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus TilingParseForElu([[maybe_unused]] gert::TilingParseContext* context)
 {   
-    auto compileInfoPtr = context->GetCompiledInfo<EluCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     return ge::GRAPH_SUCCESS;
 }
 
