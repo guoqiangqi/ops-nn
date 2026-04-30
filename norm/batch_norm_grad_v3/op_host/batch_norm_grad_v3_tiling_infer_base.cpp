@@ -261,8 +261,8 @@ ge::graphStatus BatchNormGradV3InferBase::CheckInputValid()
             context_->GetNodeName(), "dy, weight, running_var and dx",
             (std::to_string(dyDimNum_) + ", " + std::to_string(weightDimNum_) + ", " +
              std::to_string(runningVarDimNum_) + ", " + std::to_string(dxDimNum_)).c_str(),
-            "weight and running_var should be 1D, and dy and dx should have the same dim num; the first dim of weight "
-            "and running_var should be equal, and they also should be equal to the second dim of dy"),
+            "weight and running_var should be 1D, and the shape dims of dy and dx should be the same; the first dim of "
+            "weight and running_var should be equal, and they also should be equal to the second dim of dy"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
