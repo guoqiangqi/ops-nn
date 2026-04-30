@@ -128,6 +128,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_3);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_BUFFER_FLAG_0);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_BUFFER_FLAG_1);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_0);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(true); // true means column first when fixpipe_l0c2out
@@ -141,6 +143,8 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_3);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_1);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_BUFFER_FLAG_0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_BUFFER_FLAG_1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(false); // false means row first when fixpipe_l0c2out
@@ -382,7 +386,6 @@ public:
     __aicore__ inline void CopyInBias(const AscendC::GlobalTensor<BiasType> &biasGlobal,
                                       const AscendC::LocalTensor<BiasType> &cl1Local, uint64_t curNL1)
     {
-        // No need to add sync flag for bias L1 loading because bias loading operation can be covered by A/B/ScaleA/ScaleB load.
         AscendC::DataCopyPadParams padParams;
         // 单位为Byte
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(curNL1 * sizeof(BiasType)), 0, 0};
@@ -482,12 +485,14 @@ public:
         if (!needBias) {
             return;
         }
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(BIAS_BUFFER_FLAG_0 + biasBufId_);
         // s32场景要对齐到2 因此是align(nl1Align / 8, 2)
         uint64_t btAlign = AscendC::BLOCK_CUBE / BIAS_C0;
         uint16_t bustLenth = Cmct::Gemm::Align(nl1Align / BIAS_C0, btAlign);
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(bustLenth), 0, 0};
         // 当dstlocal位于C2时，C2中至少为fp32*16
         AscendC::DataCopy(biasBt, biasL1Local, biasParam);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_BUFFER_FLAG_0 + biasBufId_);
     }
 
     __aicore__ inline void CopyInL0A(
@@ -776,12 +781,14 @@ public:
             uint64_t offsetAl1 = l1BufferAOffset_[l1BufId];
             CopyScalesInL1(scaleAGlobal, scaleBGlobal, tileL1L0Param, iter0, scaleL1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
-            biasBufId_ = abL1LoopCnt_ & 1;
             UpdateKL1(tileL1L0Param, iter0);
             CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
             if (isBias_ && iter0 == 0) {
+                biasBufId_ = abL1LoopCnt_ & 1;
+                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_BUFFER_FLAG_0 + biasBufId_);
                 CopyInBias(biasGlobal, biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)],
                            tileL1L0Param.curN);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(BIAS_BUFFER_FLAG_0 + biasBufId_);
             }
             CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
@@ -826,6 +833,8 @@ private:
 private:
     constexpr static uint16_t SCALE_BUFFER_FLAG_0 = 4;
     constexpr static uint16_t SCALE_BUFFER_FLAG_1 = 5;
+    constexpr static uint16_t BIAS_BUFFER_FLAG_0 = 6;
+    constexpr static uint16_t BIAS_BUFFER_FLAG_1 = 7;
     uint16_t biasBufId_ = 0;
     uint64_t biasL1OneBuffer_ = 0UL;
     uint64_t aL1OneBuffer_ = 0UL;
