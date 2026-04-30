@@ -20,6 +20,7 @@
 #include "kernel_type.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "lib/matmul_intf.h"
+#include "conv3d_backprop_input_v2_tiling_data.h"
 #if (__NPU_ARCH__ == 5102)
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS int32_t
