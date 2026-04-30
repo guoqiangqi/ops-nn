@@ -128,7 +128,9 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
         {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16},
         {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16},
         {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT16},
-        {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_BF16}};
+        {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_BF16},
+        {ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16},
+        {ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16}};
     for (auto& supported : dtypeSuportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
@@ -151,6 +153,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::GetArgs()
         return ge::GRAPH_FAILED;
     }
     return IsValidDtype(*context_, args_);
+    isTCQuant_ = args_.aType == ge::DT_HIFLOAT8 && args_.bType == ge::DT_HIFLOAT8;
+    return ge::GRAPH_SUCCESS;
 }
 
 
@@ -158,12 +162,12 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
                                                             const int64_t k, const int64_t* bPerm) const
 {
     // scale
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(SCALE_X1_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(SCALE_X1_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(SCALE_X2_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(SCALE_X2_IDX));
     auto scaleX1ShapePtr = context_->GetOptionalInputShape(SCALE_X1_IDX);
     auto scaleX2ShapePtr = context_->GetOptionalInputShape(SCALE_X2_IDX);
-    if (scaleX1ShapePtr == nullptr || scaleX2ShapePtr == nullptr) {
-        OP_LOGE(args_.opName, "scale cannot be nullptr");
-        return ge::GRAPH_FAILED;
-    }
     auto scaleX1DimNum = scaleX1ShapePtr->GetStorageShape().GetDimNum();
     auto scaleX2DimNum = scaleX2ShapePtr->GetStorageShape().GetDimNum();
     if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
@@ -184,14 +188,18 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
             return ge::GRAPH_FAILED;
         }
     } else {
-        if (scaleX1DimNum != EXPECTED_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m) {
-            OP_LOGE(args_.opName, "Dim of x1Scale != 1 or x1Scale dim 0 != M");
-            return ge::GRAPH_FAILED;
-        }
-        if (scaleX2DimNum != EXPECTED_SCALE_DIM || scaleX2ShapePtr->GetStorageShape().GetDim(0) != n) {
-            OP_LOGE(args_.opName, "Dim of x2Scale != 1 or x2Scale dim 0 != N");
-            return ge::GRAPH_FAILED;
-        }
+        if (isTCQuant_) {
+            OP_TILING_CHECK(scaleX1DimNum != EXPECTED_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != 1,
+                    CUBE_INNER_ERR_REPORT(args_.opName, "In TCQuant mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1"),
+                    return ge::GRAPH_FAILED);
+        } else {
+            OP_TILING_CHECK(scaleX1DimNum != EXPECTED_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m,
+                    CUBE_INNER_ERR_REPORT(args_.opName, "In FP8 quant mode, Dim of x1Scale != 1 or x1Scale dim 0 != m"),
+                    return ge::GRAPH_FAILED);
+        }  
+        OP_TILING_CHECK(scaleX2DimNum != EXPECTED_SCALE_DIM || scaleX2ShapePtr->GetStorageShape().GetDim(0) != n,
+                    CUBE_INNER_ERR_REPORT(args_.opName, "Dim of x2Scale != 1 or x2Scale dim 0 != N"),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -232,7 +240,8 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     int64_t n = bShape[bPerm[N_IDX]];
     int64_t k = aShape[aPerm[KA_IDX]];
     //scale
-    OP_TILING_CHECK((CheckScale(b, m, n, k, bPerm) != ge::GRAPH_SUCCESS), CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"),
+    OP_TILING_CHECK((CheckScale(b, m, n, k, bPerm) != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"),
                     return ge::GRAPH_FAILED);
     // bias
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {

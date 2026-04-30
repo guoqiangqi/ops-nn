@@ -26,6 +26,8 @@ public:
 
     ge::graphStatus DoTiling() override;
 
+    bool isTCQuant_;
+
 protected:
     ge::graphStatus GetBatchInfo(const gert::TilingContext& context, MatMulV3Args& args,
                                  MatMulV3BatchInfo& batchInfo) const;

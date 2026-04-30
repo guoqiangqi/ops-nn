@@ -35,14 +35,16 @@ using namespace std;
 using namespace op;
 using namespace Ops::NN;
 
-static const std::initializer_list<op::DataType> x1_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
+static const std::initializer_list<op::DataType> X1_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
                                                                         DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x2_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
+static const std::initializer_list<op::DataType> X2_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
                                                                         DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x1_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x2_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT8_E8M0};
-static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT8_E8M0};
+static const std::initializer_list<op::DataType> X_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> X_SUPPORT_LIST_HIFLOAT8 = {DataType::DT_HIFLOAT8};
+static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
+static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
@@ -66,11 +68,12 @@ inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const 
 }
 
 static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
-    if (x1Scale == nullptr || x2Scale == nullptr) {
-        return false;
-    }
-    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 ||
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+}
+
+static inline bool IsTCQuant(const aclTensor *x1, const aclTensor *x2) {
+    return x1->GetDataType() == op::DataType::DT_HIFLOAT8 || x2->GetDataType() == op::DataType::DT_HIFLOAT8;
 }
 
 inline static bool CheckDtypeValid(
@@ -78,14 +81,21 @@ inline static bool CheckDtypeValid(
     int32_t dtype)
 {
     if (!IsMicroScaling(x1Scale, x2Scale)) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SUPPORT_LIST_FP8, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SUPPORT_LIST_FP8, return false);
+        if (IsTCQuant(x1, x2)) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(x1, X_SUPPORT_LIST_HIFLOAT8, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT(x2, X_SUPPORT_LIST_HIFLOAT8, return false);
+        } else {
+            OP_CHECK_DTYPE_NOT_SUPPORT(x1, X1_SUPPORT_LIST_FP8, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT(x2, X2_SUPPORT_LIST_FP8, return false);
+        }
+        OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
     } else {
-        OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SUPPORT_LIST_MXFP8, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SUPPORT_LIST_MXFP8, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x1, X_SUPPORT_LIST_MXFP8, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2, X_SUPPORT_LIST_MXFP8, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST_MXFP8, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST_MXFP8, return false);
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, x1_SCALE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, x2_SCALE_SUPPORT_LIST, return false);
     // Only support FP16 and BF16
     OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST, return false);
     // Dtype shoulde be same with out tensor data type
@@ -96,9 +106,8 @@ inline static bool CheckDtypeValid(
     return true;
 }
 
-
 inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, int64_t m,
-                                    int64_t numGroup, bool isMxFp)
+                                    int64_t numGroup, bool isMxFp, bool isTCQuant)
 {
     OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
     auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
@@ -116,9 +125,14 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
                     x1Scale->GetViewShape().GetDim(NUM_TWO), x1Scale->GetViewShape().GetDim(NUM_THREE));
             return false;
         }
+    } else if (isTCQuant) {
+        if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != 1) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In TCQuant mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1");
+            return false;
+        }
     } else {
         if (dimTensorScale != EXPECTED_SCALE_DIM || x1Scale->GetViewShape().GetDim(0) != m) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of x1Scale != 1 or x1Scale dim 0 != M");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In FP8 mode, Dim of x1Scale != 1 or x1Scale dim 0 != M");
             return false;
         }
     }
@@ -158,16 +172,16 @@ inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, in
 }
 
 inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t m,
-                                   int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp)
+                                   int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp, bool isTCQuant)
 {
     int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
     // 对x1Scale的维度和shape信息进行校验
-    if (x1Scale != nullptr && !CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp)) {
+    if (!CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp, isTCQuant)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1Scale is invalid");
         return false;
     }
     // 对x2Scale的维度和shape信息进行校验
-    if (x2Scale != nullptr && !CheckScalex2Valid(x2Scale, batch, n, numGroup, permX2, isMxFp)) {
+    if (!CheckScalex2Valid(x2Scale, batch, n, numGroup, permX2, isMxFp)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2Scale is invalid");
         return false;
     }
@@ -238,8 +252,8 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
             return false;
         }
     }
-
-    return CheckScaleValid(x1Scale, x2Scale, batch, m, n, x1KDim, permX2, isMxFp);
+    bool isTCQuant = IsTCQuant(x1, x2);
+    return CheckScaleValid(x1Scale, x2Scale, batch, m, n, x1KDim, permX2, isMxFp, isTCQuant);
 }
 
 static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN, uint64_t groupSizeK)
