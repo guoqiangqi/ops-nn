@@ -25,7 +25,9 @@ using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonD
 using ::PEnd;
 using ::PStart;
 using MaxPoolGradNCHWNameSpace::DoMulNCNchw;
+using MaxPoolGradNCHWNameSpace::DoMulNCNchwFastDiv;
 using MaxPoolGradNCHWNameSpace::DoSingleNCNchw;
+using MaxPoolGradNCHWNameSpace::DoSingleNCNchwFastDiv;
 using MaxPoolGradNCHWNameSpace::Gen2DIndexOne;
 using MaxPoolGradNCHWNameSpace::Gen3DIndexOne;
 using MaxPoolGradNCHWNameSpace::GenInitial1DIndices;
@@ -287,6 +289,12 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t one = 1;
     uint32_t all = computeSizeT2;
 
+    uint32_t magic = 0;
+    uint32_t shift = 0;
+    // if constexpr (std::is_same<T3, int32_t>::value) {
+    GetUintDivMagicAndShift(magic, shift, static_cast<uint32_t>(wOutput));
+    // }
+
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
@@ -300,6 +308,11 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 
         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
         AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
+
+        AscendC::MicroAPI::RegTensor<uint32_t> magicReg;
+        // if constexpr (std::is_same<T3, int32_t>::value) {
+        AscendC::MicroAPI::Duplicate(magicReg, magic);
+        // }
 
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegGrad;
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
@@ -327,9 +340,16 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                              highIndexOffset);
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
-                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, all, wOutputConstReg,
-                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                        if constexpr (std::is_same<T3, int32_t>::value) {
+                            DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, all, magicReg,
+                                static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned,
+                                highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                        } else {
+                            DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, all, wOutputConstReg,
+                                curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                        }
                     }
                 }
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
@@ -341,10 +361,17 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                          highIndexOffset);
                     AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, wRemainBatchCount,
-                        wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
-                        hMaxReg);
+                    if constexpr (std::is_same<T3, int32_t>::value) {
+                        DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, wRemainBatchCount, magicReg,
+                            static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned, highOutputOffset,
+                            zeroConstReg, wMaxReg, hMaxReg);
+                    } else {
+                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, wRemainBatchCount,
+                            wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
+                            wMaxReg, hMaxReg);
+                    }
                 }
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     uint32_t offset =
@@ -355,9 +382,16 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                          hIdx * wArgmaxActual + highIndexOffset);
                     AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, one, wOutputConstReg, curHIndex,
-                        curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                    if constexpr (std::is_same<T3, int32_t>::value) {
+                        DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, one, magicReg,
+                            static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned, highOutputOffset,
+                            zeroConstReg, wMaxReg, hMaxReg);
+                    } else {
+                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, one, wOutputConstReg,
+                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                    }
                 }
             }
         }
@@ -402,6 +436,12 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
     uint32_t maskRemainBatch = wFullBatchCount * hRemainBatchCount;
     uint32_t maskRemainTail = wFullBatchCount;
 
+    uint32_t magic = 0;
+    uint32_t shift = 0;
+    if constexpr (std::is_same<T3, int32_t>::value) {
+        GetUintDivMagicAndShift(magic, shift, static_cast<uint32_t>(wOutput));
+    }
+
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
@@ -415,6 +455,11 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
 
         AscendC::MicroAPI::RegTensor<T3> wOutputConstReg;
         AscendC::MicroAPI::Duplicate(wOutputConstReg, T3(wOutput));
+
+        AscendC::MicroAPI::RegTensor<uint32_t> magicReg;
+        if constexpr (std::is_same<T3, int32_t>::value) {
+            AscendC::MicroAPI::Duplicate(magicReg, magic);
+        }
 
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegGrad;
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegGradOne;
@@ -449,9 +494,17 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                              hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount + highIndexOffset);
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
-                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskBlock, wOutputConstReg,
-                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                        if constexpr (std::is_same<T3, int32_t>::value) {
+                            DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskBlock, magicReg,
+                                static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned, highOutputOffset,
+                                zeroConstReg, wMaxReg, hMaxReg);
+                        } else {
+                            DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskBlock,
+                                wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
+                                wMaxReg, hMaxReg);
+                        }
                     }
 
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
@@ -463,9 +516,17 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                              hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount + highIndexOffset);
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGradOne, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, indexOffset, allMaskU32);
-                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, blockOne, wOutputConstReg,
-                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                        if constexpr (std::is_same<T3, int32_t>::value) {
+                            DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, blockOne, magicReg,
+                                static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned, highOutputOffset,
+                                zeroConstReg, wMaxReg, hMaxReg);
+                        } else {
+                            DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, blockOne,
+                                wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
+                                wMaxReg, hMaxReg);
+                        }
                     }
                 }
             }
@@ -480,10 +541,17 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                          blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual + highIndexOffset);
                     AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskRemainBatch,
-                        wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
-                        hMaxReg);
+                    if constexpr (std::is_same<T3, int32_t>::value) {
+                        DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskRemainBatch, magicReg,
+                            static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned, highOutputOffset,
+                            zeroConstReg, wMaxReg, hMaxReg);
+                    } else {
+                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskRemainBatch,
+                            wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
+                            wMaxReg, hMaxReg);
+                    }
                 }
 
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
@@ -495,9 +563,17 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                          blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual + highIndexOffset);
                     AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGradOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, indexOffset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, remainBatchOne, wOutputConstReg,
-                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                    if constexpr (std::is_same<T3, int32_t>::value) {
+                        DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, remainBatchOne, magicReg,
+                            static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned, highOutputOffset,
+                            zeroConstReg, wMaxReg, hMaxReg);
+                    } else {
+                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, remainBatchOne,
+                            wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
+                            wMaxReg, hMaxReg);
+                    }
                 }
             }
 
@@ -512,9 +588,17 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                          blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual + highIndexOffset);
                     AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskRemainTail, wOutputConstReg,
-                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                    if constexpr (std::is_same<T3, int32_t>::value) {
+                        DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskRemainTail, magicReg,
+                            static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned, highOutputOffset,
+                            zeroConstReg, wMaxReg, hMaxReg);
+                    } else {
+                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, maskRemainTail,
+                            wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
+                            wMaxReg, hMaxReg);
+                    }
                 }
 
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
@@ -528,9 +612,17 @@ __aicore__ inline void MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>::
                          blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual + highIndexOffset);
                     AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGradOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, indexOffset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, remainTailOne, wOutputConstReg,
-                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                    if constexpr (std::is_same<T3, int32_t>::value) {
+                        DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, remainTailOne, magicReg,
+                            static_cast<int16_t>(shift), curHIndex, curWIndex, wOutput, wOutputAligned, highOutputOffset,
+                            zeroConstReg, wMaxReg, hMaxReg);
+                    } else {
+                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE>(
+                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, remainTailOne,
+                            wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg,
+                            wMaxReg, hMaxReg);
+                    }
                 }
             }
         }
