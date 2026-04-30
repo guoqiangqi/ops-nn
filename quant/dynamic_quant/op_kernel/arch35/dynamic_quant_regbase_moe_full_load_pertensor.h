@@ -252,7 +252,7 @@ private:
         pPipe->InitBuffer(scaleOutQueue, useBufferNum, TWO_FIVE_SIX);
 
         uint32_t smoothBufSize = sizeHalfLen * sizeof(xDtype);
-        pPipe->InitBuffer(smoothQueue, 1, smoothBufSize);
+        pPipe->InitBuffer(smoothQueue, useBufferNum, smoothBufSize);
 
         uint32_t groupIndexAlignSize = ((tilingData_.groupNum * sizeof(int32_t) + ALIGN_32B - 1) / ALIGN_32B) * ALIGN_32B;
         pPipe->InitBuffer(groupIndexBuf, groupIndexAlignSize);
@@ -840,7 +840,7 @@ private:
 
     TBuf<TPosition::VECCALC> groupIndexBuf;
 
-    TQue<QuePosition::VECIN, 1> smoothQueue;
+    TQue<QuePosition::VECIN, useBufferNum> smoothQueue;
 
     GlobalTensor<xDtype> inGm;
     GlobalTensor<xDtype> smoothGm;
