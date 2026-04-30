@@ -170,3 +170,138 @@ TEST_F(logit_test, test_logit_bfloat16_2)
     AscendC::GmFree((void*)tiling);
     system("cd ./logit_data/ && python3 compare_data.py 'bfloat16_t'");
 }
+
+TEST_F(logit_test, test_logit_int16_3)
+{
+    system(
+        "cp -rf "
+        "../../../../loss/logit/tests/ut/op_kernel/logit_data ./");
+    system("chmod -R 755 ./logit_data/");
+    system("cd ./logit_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'int16'");
+    size_t M = 2;
+    size_t N = 4;
+
+    size_t xFileSize = M * N * sizeof(int16_t);
+
+    size_t yFileSize = M * N * sizeof(int16_t);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+
+    uint64_t tilingKey = 4;
+    uint32_t blockDim = 1;
+    size_t workspaceFileSize = 16781184;
+    size_t tilingDataSize = sizeof(LogitTilingDataTest) + 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+
+    std::string fileName = "./logit_data/int16_input_logit.bin";
+
+    ReadFile(fileName, xFileSize, x, xFileSize);
+
+    LogitTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitTilingDataTest*>(tiling);
+    tilingDatafromBin->elementNum = M * N;
+    tilingDatafromBin->eps = -1.0;
+
+    ICPU_SET_TILING_KEY(tilingKey);
+    ICPU_RUN_KF(logit, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    fileName = "./logit_data/int16_output_logit.bin";
+    WriteFile(fileName, y, yFileSize);
+
+    AscendC::GmFree((void*)x);
+    AscendC::GmFree((void*)y);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    system("cd ./logit_data/ && python3 compare_data.py 'int16'");
+}
+
+TEST_F(logit_test, test_logit_int8_4)
+{
+    system(
+        "cp -rf "
+        "../../../../loss/logit/tests/ut/op_kernel/logit_data ./");
+    system("chmod -R 755 ./logit_data/");
+    system("cd ./logit_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'int8'");
+    size_t M = 2;
+    size_t N = 4;
+
+    size_t xFileSize = M * N * sizeof(int8_t);
+
+    size_t yFileSize = M * N * sizeof(int8_t);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+
+    uint64_t tilingKey = 5;
+    uint32_t blockDim = 1;
+    size_t workspaceFileSize = 16781184;
+    size_t tilingDataSize = sizeof(LogitTilingDataTest) + 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+
+    std::string fileName = "./logit_data/int8_input_logit.bin";
+
+    ReadFile(fileName, xFileSize, x, xFileSize);
+
+    LogitTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitTilingDataTest*>(tiling);
+    tilingDatafromBin->elementNum = M * N;
+    tilingDatafromBin->eps = -1.0;
+
+    ICPU_SET_TILING_KEY(tilingKey);
+    ICPU_RUN_KF(logit, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    fileName = "./logit_data/int8_output_logit.bin";
+    WriteFile(fileName, y, yFileSize);
+
+    AscendC::GmFree((void*)x);
+    AscendC::GmFree((void*)y);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    system("cd ./logit_data/ && python3 compare_data.py 'int8'");
+}
+
+TEST_F(logit_test, test_logit_uint8_5)
+{
+    system(
+        "cp -rf "
+        "../../../../loss/logit/tests/ut/op_kernel/logit_data ./");
+    system("chmod -R 755 ./logit_data/");
+    system("cd ./logit_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'uint8'");
+    size_t M = 2;
+    size_t N = 4;
+
+    size_t xFileSize = M * N * sizeof(uint8_t);
+
+    size_t yFileSize = M * N * sizeof(uint8_t);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xFileSize);
+
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yFileSize);
+
+    uint64_t tilingKey = 6;
+    uint32_t blockDim = 1;
+    size_t workspaceFileSize = 16781184;
+    size_t tilingDataSize = sizeof(LogitTilingDataTest) + 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
+
+    std::string fileName = "./logit_data/uint8_input_logit.bin";
+
+    ReadFile(fileName, xFileSize, x, xFileSize);
+
+    LogitTilingDataTest* tilingDatafromBin = reinterpret_cast<LogitTilingDataTest*>(tiling);
+    tilingDatafromBin->elementNum = M * N;
+    tilingDatafromBin->eps = -1.0;
+
+    ICPU_SET_TILING_KEY(tilingKey);
+    ICPU_RUN_KF(logit, blockDim, x, y, workspace, (uint8_t*)tilingDatafromBin);
+    fileName = "./logit_data/uint8_output_logit.bin";
+    WriteFile(fileName, y, yFileSize);
+
+    AscendC::GmFree((void*)x);
+    AscendC::GmFree((void*)y);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    system("cd ./logit_data/ && python3 compare_data.py 'uint8'");
+}

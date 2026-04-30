@@ -39,6 +39,18 @@ extern "C" __global__ __aicore__ void logit(GM_ADDR input, GM_ADDR output, GM_AD
         op.Init(input, output, userWs, &tilingData);
         op.Process();
 #endif
+    } else if (TILING_KEY_IS(4)) {
+        LogitND<int16_t> op;
+        op.Init(input, output, userWs, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(5)) {
+        LogitND<int8_t> op;
+        op.Init(input, output, userWs, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(6)) {
+        LogitND<uint8_t> op;
+        op.Init(input, output, userWs, &tilingData);
+        op.Process();
     }
 #else
 #endif

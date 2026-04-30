@@ -149,7 +149,25 @@ __aicore__ inline void LogitND<T>::CopyInAndCast(int64_t inputOffset, int64_t da
 
     DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-    if (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
+    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
+        int64_t elementByte = PP_ELEMENT_NUM * sizeof(T);
+        x1Tmp = pingPongFlag ? tmpTensor[elementByte + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
+                               tmpTensor[elementByte].ReinterpretCast<T>();
+        x2Tmp = pingPongFlag ?
+                    tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float) + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
+                    tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float)].ReinterpretCast<T>();
+        DataCopyPad(x1Tmp, inputGm[inputOffset], dataCopyParams, padParams);
+
+    } else if constexpr (std::is_same_v<T, int16_t>) {
+        int64_t elementByte = PP_ELEMENT_NUM * sizeof(T);
+        x1Tmp = pingPongFlag ? tmpTensor[elementByte + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
+                               tmpTensor[elementByte].ReinterpretCast<T>();
+        x2Tmp = pingPongFlag ?
+                    tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float) + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
+                    tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float)].ReinterpretCast<T>();
+        DataCopyPad(x1Tmp, inputGm[inputOffset], dataCopyParams, padParams);
+
+    } else if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
         int64_t elementByte = PP_ELEMENT_NUM * sizeof(T);
         x1Tmp = pingPongFlag ? tmpTensor[elementByte + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
                                tmpTensor[elementByte].ReinterpretCast<T>();
@@ -167,8 +185,17 @@ __aicore__ inline void LogitND<T>::CopyInAndCast(int64_t inputOffset, int64_t da
 
     x1TensorFp32 = x1Tensor.template ReinterpretCast<float>();
     x2TensorFp32 = x2Tensor.template ReinterpretCast<float>();
-    if (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
+    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
         Cast(x1TensorFp32, x1Tmp, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+    } else if constexpr (std::is_same_v<T, int16_t>) {
+        Cast(x1TensorFp32, x1Tmp, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+    } else if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
+        LocalTensor<half> x1HalfTmp = x2Tmp.template ReinterpretCast<half>();
+        Cast(x1HalfTmp, x1Tmp, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        Cast(x1TensorFp32, x1HalfTmp, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
     }
 }
@@ -221,11 +248,20 @@ __aicore__ inline void LogitND<T>::ComputeStepTwo(int64_t dataCount)
 template <typename T>
 __aicore__ inline void LogitND<T>::CastAndCopyOut(int64_t outputOffset, int64_t dataCount)
 {
-    if (std::is_same_v<T, half>) {
+    if constexpr (std::is_same_v<T, half>) {
         Cast(x1Tensor, x1TensorFp32, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
-    } else if (std::is_same_v<T, bfloat16_t>) {
+    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
         Cast(x1Tensor, x1TensorFp32, RoundMode::CAST_RINT, dataCount);
+        PipeBarrier<PIPE_V>();
+    } else if constexpr (std::is_same_v<T, int16_t>) {
+        Cast(x1Tensor, x1TensorFp32, RoundMode::CAST_RINT, dataCount);
+        PipeBarrier<PIPE_V>();
+    } else if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
+        LocalTensor<int16_t> x1Int16Tmp = x2Tensor.template ReinterpretCast<int16_t>();
+        Cast(x1Int16Tmp, x1TensorFp32, RoundMode::CAST_RINT, dataCount);
+        PipeBarrier<PIPE_V>();
+        Cast(x1Tensor, x1Int16Tmp, RoundMode::CAST_RINT, dataCount);
         PipeBarrier<PIPE_V>();
     }
     SetFlag<HardEvent::V_MTE3>(eventId);
