@@ -2827,7 +2827,13 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     context_->SetBlockDim(tilingData_.matmulTiling.usedCoreNum);
-    context_->SetScheduleMode(1);
+    // 仅核间同步算子需要设置ScheduleMode为1
+    // 不需要核间同步的场景：BASE_SPLIT_K + 无nd2nz + 无fixOpti优化
+    // 这些场景使用MatmulBaseKernel/MatmulBaseKernelAL1FullLoad/MatmulBaseKernelBL1FullLoad，不含SyncAll/CrossCoreSetFlag
+    bool needInterCoreSync = !(tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
+                               GetMixNd2nzType() == MixNd2NzType::NO_ND2NZ &&
+                               tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE);
+    context_->SetScheduleMode(needInterCoreSync ? 1 : 0);
     size_t *workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OP_TILING_CHECK(workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
         return ge::GRAPH_FAILED);

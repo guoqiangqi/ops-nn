@@ -455,6 +455,53 @@ static const bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
            mmOpInfo.support_info.output_format == ge::FORMAT_ND;
 }
 
+struct Shape2D {
+    int64_t m;
+    int64_t k;
+    int64_t n;
+};
+
+constexpr Shape2D kValid2D[] = {
+    {4, 2560, 1024},
+    {4, 2560, 576},
+    {4, 2560, 24},
+    {4, 1024, 576},
+    {4, 1024, 3072},
+    {4, 2560, 128},
+    {4, 384, 2560},
+
+    {4, 1024, 384},
+    {4, 1024, 192},
+    {4, 2560, 256},
+    {4, 1024, 768},
+    {4, 1024, 1152},
+    {4, 768, 2560},
+    // 往后加就行
+};
+
+bool IsShapeValid(const aclTensor *t1, const aclTensor *t2, const bool transposeX1,
+    const bool transposeX2)
+{
+    auto s1 = t1->GetViewShape();
+    auto s2 = t2->GetViewShape();
+    if (s1.GetDimNum() != 2 || s2.GetDimNum() != 2) return false;
+    auto m = s1.GetDim(0), k1 = s1.GetDim(1);
+    auto k2 = s2.GetDim(0), n = s2.GetDim(1);
+    if (transposeX1) {
+        m = s1.GetDim(1);
+        k1 = s1.GetDim(0);
+    }
+    if (transposeX2) {
+        k2 = s2.GetDim(1);
+        n = s2.GetDim(0);
+    }
+    if (k1 != k2) return false;
+    for (const auto &s : kValid2D) {
+        if (m == s.m && k1 == s.k && n == s.n) return true;
+    }
+    return false;
+}
+
 static const aclTensor* GetMatMulOp(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo,
     const bool transposeX1, const bool transposeX2, const bool offsetX,
@@ -463,7 +510,7 @@ static const aclTensor* GetMatMulOp(
     bool enableFp32Output = NeedEnable3510Fp32Output(
         mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype,
         KEEP_DTYPE, bias);
-    if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
+    if (IsShapeValid(x1, x2, transposeX1, transposeX2) || CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
