@@ -2684,6 +2684,146 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
   return false;
 }
 
+// Swap D and H dimensions for a tensor (N, C, D, H, W) -> (N, C, H, D, W)
+static const aclTensor *SwapDHDimensions(const aclTensor *input, aclOpExecutor *executor)
+{
+  auto inputShape = input->GetViewShape();
+  int64_t nDim = inputShape.GetDim(NCDHW_N_DIM);
+  int64_t cDim = inputShape.GetDim(NCDHW_C_DIM);
+  int64_t dDim = inputShape.GetDim(NCDHW_D_DIM);
+  int64_t hDim = inputShape.GetDim(NCDHW_H_DIM);
+  int64_t wDim = inputShape.GetDim(NCDHW_W_DIM);
+  
+  // Create new shape with D and H swapped
+  op::Shape newShape = op::Shape({nDim, cDim, hDim, dDim, wDim});
+  
+  auto contiguousInput = l0op::Contiguous(input, executor);
+  CHECK_RET(contiguousInput != nullptr, nullptr);
+
+  std::vector<int64_t> shapeVec;
+  for (size_t i = 0; i < newShape.GetDimNum(); i++) {
+    shapeVec.push_back(newShape.GetDim(i));
+  }
+  
+  auto *shapeArray = executor->AllocIntArray(shapeVec.data(), newShape.GetDimNum());
+  CHECK_RET(shapeArray != nullptr, nullptr);
+  
+  auto reshapedTensor = l0op::Reshape(contiguousInput, shapeArray, executor);
+  CHECK_RET(reshapedTensor != nullptr, nullptr);
+  
+  return reshapedTensor;
+}
+
+// Apply D-H swap on input tensors and parameters before calculation
+// Returns ACLNN_SUCCESS on success, error code on failure
+static aclnnStatus ApplySwapDHBeforeCalculation(ConvolutionBackwardInputTensor &inputTensor,
+                                                 ConvolutionBackwardParams &params,
+                                                 aclOpExecutor *executor)
+{
+  OP_LOGD("Conv3DBackward: Swapping D and H dimensions before calculation");
+  
+  // Swap D and H for input tensors
+  inputTensor.input = SwapDHDimensions(inputTensor.input, executor);
+  OP_CHECK(inputTensor.input != nullptr, 
+           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Swap D and H for input failed."), 
+           return ACLNN_ERR_INNER_NULLPTR);
+  
+  inputTensor.gradOutput = SwapDHDimensions(inputTensor.gradOutput, executor);
+  OP_CHECK(inputTensor.gradOutput != nullptr, 
+           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Swap D and H for gradOutput failed."), 
+           return ACLNN_ERR_INNER_NULLPTR);
+  
+  inputTensor.weight = SwapDHDimensions(inputTensor.weight, executor);
+  OP_CHECK(inputTensor.weight != nullptr, 
+           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Swap D and H for weight failed."), 
+           return ACLNN_ERR_INNER_NULLPTR);
+  
+  // Adjust stride, padding, dilation parameters by swapping D and H indices
+  if (params.stride->Size() == 3) {
+    int64_t strideD = (*params.stride)[0]; // depth stride
+    int64_t strideH = (*params.stride)[1]; // height stride
+    int64_t strideW = (*params.stride)[2]; // width stride
+    int64_t newStrideArray[] = {strideH, strideD, strideW}; // swap D and H
+    params.stride = executor->AllocIntArray(newStrideArray, 3);
+    OP_CHECK(params.stride != nullptr, 
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for stride failed."), 
+             return ACLNN_ERR_INNER_NULLPTR);
+  }
+  
+  if (params.dilation->Size() == 3) {
+    int64_t dilationD = (*params.dilation)[0]; // depth dilation
+    int64_t dilationH = (*params.dilation)[1]; // height dilation
+    int64_t dilationW = (*params.dilation)[2]; // width dilation
+    int64_t newDilationArray[] = {dilationH, dilationD, dilationW}; // swap D and H
+    params.dilation = executor->AllocIntArray(newDilationArray, 3);
+    OP_CHECK(params.dilation != nullptr, 
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for dilation failed."), 
+             return ACLNN_ERR_INNER_NULLPTR);
+  }
+  
+  if (params.padding->Size() == 6) {
+    int64_t padDHead = (*params.padding)[0]; // depth padding head
+    int64_t padDTail = (*params.padding)[1]; // depth padding tail
+    int64_t padHTop = (*params.padding)[2]; // height padding top
+    int64_t padHBottom = (*params.padding)[3]; // height padding bottom
+    int64_t padWLeft = (*params.padding)[4]; // width padding left
+    int64_t padWRight = (*params.padding)[5]; // width padding right
+    int64_t newPaddingArray[] = {padHTop, padHBottom, padDHead, padDTail, padWLeft, padWRight}; // swap D and H
+    params.padding = executor->AllocIntArray(newPaddingArray, 6);
+    OP_CHECK(params.padding != nullptr, 
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for padding failed."), 
+             return ACLNN_ERR_INNER_NULLPTR);
+  } else if (params.padding->Size() == 3) {
+    // 3-element format: [padD, padH, padW]
+    int64_t padD = (*params.padding)[0]; // depth padding
+    int64_t padH = (*params.padding)[1]; // height padding
+    int64_t padW = (*params.padding)[2]; // width padding
+    int64_t newPaddingArray[] = {padH, padD, padW}; // swap D and H
+    params.padding = executor->AllocIntArray(newPaddingArray, 3);
+    OP_CHECK(params.padding != nullptr, 
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for padding failed."), 
+             return ACLNN_ERR_INNER_NULLPTR);
+  }
+  
+  if (params.outputPadding->Size() == 3) {
+    int64_t outPadD = (*params.outputPadding)[0]; // depth output padding
+    int64_t outPadH = (*params.outputPadding)[1]; // height output padding
+    int64_t outPadW = (*params.outputPadding)[2]; // width output padding
+    int64_t newOutPadArray[] = {outPadH, outPadD, outPadW}; // swap D and H
+    params.outputPadding = executor->AllocIntArray(newOutPadArray, 3);
+    OP_CHECK(params.outputPadding != nullptr, 
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for outputPadding failed."), 
+             return ACLNN_ERR_INNER_NULLPTR);
+  }
+  
+  return ACLNN_SUCCESS;
+}
+
+// Restore D and H dimensions on output tensors after calculation
+// Returns ACLNN_SUCCESS on success, error code on failure
+static aclnnStatus RestoreDHAfterCalculation(ConvolutionBackwardResult &outputTensor,
+                                              const ConvolutionBackwardParams &params,
+                                              aclOpExecutor *executor)
+{
+  OP_LOGD("Conv3DBackward: Restoring D and H dimensions after calculation");
+  
+  if ((*params.outputMask)[0] && outputTensor.gradInput != nullptr) {
+    outputTensor.gradInput = SwapDHDimensions(outputTensor.gradInput, executor);
+    OP_CHECK(outputTensor.gradInput != nullptr, 
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Restore D and H for gradInput failed."), 
+             return ACLNN_ERR_INNER_NULLPTR);
+  }
+  
+  if ((*params.outputMask)[1] && outputTensor.gradWeight != nullptr) {
+    outputTensor.gradWeight = SwapDHDimensions(outputTensor.gradWeight, executor);
+    OP_CHECK(outputTensor.gradWeight != nullptr, 
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Restore D and H for gradWeight failed."), 
+             return ACLNN_ERR_INNER_NULLPTR);
+  }
+  
+  return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor,
                                      ConvolutionBackwardResult &outputTensor,
                                      ConvolutionBackwardParams &params,
@@ -2698,12 +2838,28 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor
   if (!(Ops::NN::AclnnUtil::IsRegbase(curArch))) {
     CHECK_RET(CheckSupportedForConv3dBackpropFilter(inputTensor, outputTensor, params), ACLNN_ERR_PARAM_INVALID);
   }
+  
+  // Check if need to swap D and H dimensions for Conv3D backward
+  bool needSwapDH = l0op::NeedSwapDHForConv3DBackward(inputTensor, params);
+  
+  // Apply D-H swap before calculation if needed
+  if (needSwapDH) {
+    ret = ApplySwapDHBeforeCalculation(inputTensor, params, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+  }
+  
   if (!params.transposed) {
     OP_LOGD("Entering CalculateConv3DBackward");
     ret = CalculateConv3DBackward(inputTensor, outputTensor, params, executor);
   } else {
     OP_LOGD("Entering CalculateConv3DTransposeBackward");
     ret = CalculateConv3DTransposeBackward(inputTensor, outputTensor, params, executor);
+  }
+  
+  // Restore original D and H dimensions after calculation if we swapped them
+  if (needSwapDH) {
+    aclnnStatus restoreRet = RestoreDHAfterCalculation(outputTensor, params, executor);
+    CHECK_RET(restoreRet == ACLNN_SUCCESS, restoreRet);
   }
 
   return ret;
