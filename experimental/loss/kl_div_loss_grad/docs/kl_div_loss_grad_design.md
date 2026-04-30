@@ -187,8 +187,8 @@ $$
 
 - ComputeImpl：当`log_target`为`false`，`reduction`为`"none"`时使用，使用`Mul`将`grad`和`target`相乘，使用`Muls`取负值。
 - ComputeImplLog：当`log_target`为`true`，`reduction`为`"none"`时使用，先用`Exp`对`target`取指数，后同ComputeImpl。
-- ComputeImplBroadCast：当`log_target`为`false`，`reduction`不为`"none"`时使用，使用`Muls`将`target`和`grad`相乘，使用`Muls`将结果乘以`-coeff`。
-- ComputeImplBroadCastLog：当`log_target`为`true`，`reduction`不为`"none"`时使用，先用`Exp`对`target`取指数，后同ComputeImplBroadCast。
+- ComputeImplBroadcast：当`log_target`为`false`，`reduction`不为`"none"`时使用，使用`Muls`将`target`和`grad`相乘，使用`Muls`将结果乘以`-coeff`。
+- ComputeImplBroadcastLog：当`log_target`为`true`，`reduction`不为`"none"`时使用，先用`Exp`对`target`取指数，后同ComputeImplBroadcast。
 
 ### 3.2.2.2 Ascend C实现流程图
 
