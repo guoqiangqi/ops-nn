@@ -15,13 +15,12 @@
  */
 
 #include "register/op_def_registry.h"
-#include "register/op_def_factory.h"
 
 namespace ops {
 
-class MaskedScatter : public ge::OpDef {
+class MaskedScatter : public OpDef {
 public:
-    explicit MaskedScatter(const char* name) : ge::OpDef(name) {
+    explicit MaskedScatter(const char* name) : OpDef(name) {
         this->Input("x");
         this->Input("mask");
         this->Input("updates");
