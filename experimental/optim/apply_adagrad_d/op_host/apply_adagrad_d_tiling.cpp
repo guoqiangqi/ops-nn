@@ -195,6 +195,7 @@ static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
     tiling->finalBigTileNum   = static_cast<int64_t>(finalBigTileNum);
     tiling->tailBlockNum      = static_cast<int64_t>(tailBlockNum);
     tiling->updateSlots       = updateSlots ? 1 : 0;
+    tiling->totalElems        = totalElems;
 
     context->SetBlockDim(finalCoreNum);
     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
