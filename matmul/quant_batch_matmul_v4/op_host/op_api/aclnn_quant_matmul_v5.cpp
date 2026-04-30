@@ -882,6 +882,30 @@ static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN) {
     return (groupSizeM == 0 && groupSizeN == 0) || (groupSizeM == 1 && groupSizeN == 1);
 }
 
+// In V5, x2 in FRACTAL_NZ only supports mx quantization.
+// Check it before the shared checker to avoid misleading groupSize errors.
+static inline bool CheckV5WeightNzRequiresMxQuant(const aclTensor *x1, const aclTensor *x2,
+                                                  const aclTensor *x1Scale, const aclTensor *x2Scale,
+                                                  bool isA8W4)
+{
+    if (isA8W4 || !IsFormatNZ(x2)) {
+        return true;
+    }
+    if (!IsMicroScaling(x1Scale, x2Scale)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "In aclnnQuantMatmulV5, x2 in FRACTAL_NZ format only supports mx quantization, "
+            "that is x1Scale and x2Scale must be FLOAT8_E8M0. Actual data types are x1: %s, x2: %s, x1Scale: %s, "
+            "x2Scale: %s.",
+            op::ToString(x1->GetDataType()).GetString(),
+            op::ToString(x2->GetDataType()).GetString(),
+            x1Scale == nullptr ? "nullptr" : op::ToString(x1Scale->GetDataType()).GetString(),
+            x2Scale == nullptr ? "nullptr" : op::ToString(x2Scale->GetDataType()).GetString());
+        return false;
+    }
+    return true;
+}
+
 static inline bool A8W4InferGroupSize(int64_t& groupSize) {
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
@@ -942,8 +966,13 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
             }
         }
     }
+    bool isA8W4BeforePreprocess = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
+    CHECK_RET(CheckV5WeightNzRequiresMxQuant(x1, x2, x1Scale, x2Scale, isA8W4BeforePreprocess),
+              ACLNN_ERR_PARAM_INVALID);
+
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CHECK_RET(CheckV5WeightNzRequiresMxQuant(x1, x2, x1Scale, x2Scale, isA8W4), ACLNN_ERR_PARAM_INVALID);
 
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor *reformatedX2 = x2;
