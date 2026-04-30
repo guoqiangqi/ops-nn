@@ -2965,9 +2965,9 @@ static aclnnStatus CalculateConv2DBp(
         OP_CHECK(params.padding != nullptr, OP_LOGD("newPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
 
         // expand outputPadding for Conv3D: Conv2D format to Conv3D format {0, 0, 0, pad_h, pad_w}
-        if (params.outputPadding != nullptr && params.outputPadding->GetSize() > 0) {
-            int64_t outputPadH = params.outputPadding->GetSize() >= 1 ? (*params.outputPadding)[0] : 0;
-            int64_t outputPadW = params.outputPadding->GetSize() >= 2 ? (*params.outputPadding)[1] : 0;
+        if (params.outputPadding != nullptr && params.outputPadding->Size() > 0) {
+            int64_t outputPadH = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[0] : 0;
+            int64_t outputPadW = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[1] : 0;
             FVector<int64_t> newOutputPadding = {0, 0, 0, outputPadH, outputPadW};
             params.outputPadding = executor->AllocIntArray(newOutputPadding.data(), newOutputPadding.size());
             OP_CHECK(
