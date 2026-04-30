@@ -59,7 +59,7 @@ flowchart TD
       exp --> com
 
       com --> etc["获取cof_batch_size: input的元素个数的倒数"]
-      etc --> cbs["获取element_total_cof: input的batchsize（即shape[0]）的倒数"]
+      etc --> cbs["获取element_total_cof: input的batchsize（即shape[0]的倒数）"]
       
       cbs --> sth["<div style=text-align:left>if input_dtype == &quot;float16&quot;:<br/>&nbsp;&nbsp;&nbsp;&nbsp;tbe.var(&quot;cof_empty&quot;, dtype=input_dtype)<br/>tbe_context.get_context().add_compile_info(&quot;reduce_mean_cof_dtype&quot;, input_dtype)"]
 
