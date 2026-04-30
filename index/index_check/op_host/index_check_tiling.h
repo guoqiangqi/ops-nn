@@ -21,11 +21,8 @@ namespace optiling {
 BEGIN_TILING_DATA_DEF(IndexCheckTilingParam)
 TILING_DATA_FIELD_DEF(uint64_t, usedCoreNum)
 TILING_DATA_FIELD_DEF(uint64_t, tensorId)
-TILING_DATA_FIELD_DEF(uint64_t, formerCoreNum)
-TILING_DATA_FIELD_DEF(uint64_t, formerCoreDataNum)
-TILING_DATA_FIELD_DEF(uint64_t, tailCoreNum)
-TILING_DATA_FIELD_DEF(uint64_t, tailCoreDataNum)
 TILING_DATA_FIELD_DEF(uint64_t, maxBatchSize)
+TILING_DATA_FIELD_DEF_ARR(uint64_t, tensorLens)
 END_TILING_DATA_DEF
 
 REGISTER_TILING_DATA_CLASS(IndexCheckTilingParamOp, IndexCheckTilingParam)
