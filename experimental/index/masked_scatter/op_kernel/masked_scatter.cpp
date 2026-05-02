@@ -8,10 +8,7 @@
  * \brief MaskedScatter AscendC kernel entry points
  */
 
-#include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
 #include "masked_scatter.h"
-#include "masked_scatter_tiling_data.h"
 
 using namespace NsMaskedScatter;
 

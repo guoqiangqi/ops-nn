@@ -5,7 +5,9 @@
 #define __MASKED_SCATTER_H__
 
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "masked_scatter_tiling_data.h"
+#include "masked_scatter_tiling_key.h"
 
 using namespace AscendC;
 
