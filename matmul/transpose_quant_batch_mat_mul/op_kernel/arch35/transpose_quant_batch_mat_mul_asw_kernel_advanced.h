@@ -222,7 +222,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         pertokenScaleGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)ptScaleGM);
         scaleGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)scaleGM);
         cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
-    } else if constexpr (precisionMode == TQBMMPrecisionMode::PRECISION_MODE_HIFP8) {
+    } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
         float x1ScaleValue = *((__gm__ float*)scaleGM);
         x1ScaleScalar_ = static_cast<uint32_t>(x1ScaleValue) & 0xFFFFE000;
         pertokenScaleGlobal_.SetGlobalBuffer((__gm__ float*)ptScaleGM);
