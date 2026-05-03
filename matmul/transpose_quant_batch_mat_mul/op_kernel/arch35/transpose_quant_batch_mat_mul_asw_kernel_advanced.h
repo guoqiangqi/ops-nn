@@ -140,6 +140,7 @@ protected:
     GlobalTensor<bType> bGlobal_;
     GlobalTensor<cType> cGlobal_;
     GlobalTensor<scaleType> scaleGlobal_;
+    GlobalTensor<uint64_t> scaleVectorGlobal_;
     GlobalTensor<ptScaleType> pertokenScaleGlobal_;
     LocalTensor<l0cDtype> l0cOutUb_;
     LocalTensor<scaleType> scaleUb_;
@@ -151,7 +152,7 @@ protected:
     TQue<QuePosition::VECIN, 1> vecQuePertokenScale_;
     TQue<QuePosition::VECOUT, 1> vecQueOut_;
 
-    uint32_t x1ScaleScalar_;
+    uint32_t ptScaleScalar_;
 
     const BatchMatMulV3TilingData* tilingData_;
 };
@@ -223,9 +224,9 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         scaleGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)scaleGM);
         cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
     } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
-        float x1ScaleValue = *((__gm__ float*)scaleGM);
-        x1ScaleScalar_ = static_cast<uint32_t>(x1ScaleValue) & 0xFFFFE000;
-        pertokenScaleGlobal_.SetGlobalBuffer((__gm__ float*)ptScaleGM);
+        float x1ScaleValue = *((__gm__ float*)ptScaleGM);
+        ptScaleScalar_ = static_cast<uint32_t>(x1ScaleValue) & 0xFFFFE000;
+        scaleVectorGlobal_.SetGlobalBuffer((__gm__ uint64_t*)scaleGM);
         cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
     } else {
         if ASCEND_IS_AIV {
@@ -263,8 +264,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
                     }
                     mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
                                       tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
-                    mm.SetQuantScalar(x1ScaleScalar_);
-                    mm.SetQuantVector(scaleGlobal_[block_.offset_.offsetScale]);
+                    mm.SetQuantScalar(ptScaleScalar_);
+                    mm.SetQuantVector(reinterpret_cast<uint64_t*>(scaleVectorGlobal_[block_.offset_.offsetScale]));
                     MMCompute();
                 } else {
                     if ASCEND_IS_AIC {
