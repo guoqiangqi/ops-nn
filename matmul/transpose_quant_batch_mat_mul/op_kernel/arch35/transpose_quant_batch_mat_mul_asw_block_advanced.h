@@ -58,7 +58,7 @@ public:
     __aicore__ inline void Init(const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams();
-    template  <bool bTrans>
+    template  <bool bTrans, PRECISION_MODE precisionMode>
     __aicore__ inline void CalcGMOffset(bool isMxType);
 
 public:
@@ -134,7 +134,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMx
         bTrans ? offsetBBatch + nOffset * tilingData_->matMulTilingData.tCubeTiling.Kb : offsetBBatch + nOffset;
     offset_.offsetC = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N +
                       offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N + nOffset;
-    if constexpr (isMxType) {
+    if (isMxType) {
         int32_t pertokenScaleK = MXFP_MULTI_BASE_SIZE;
         int32_t scaleK = MXFP_MULTI_BASE_SIZE;
         pertokenScaleK *=

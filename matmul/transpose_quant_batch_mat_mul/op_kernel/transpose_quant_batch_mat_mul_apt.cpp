@@ -60,7 +60,8 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     GM_ADDR user = GetUserWorkspace(workspaceGM);
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
     GET_TILING_DATA(tilingData, tilingGM);
-    TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
+    TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, PRECISION_MODE,
+                                  TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
                                   TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswBlock,
-                                  PRECISION_MODE, MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
+                                  MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
 }
