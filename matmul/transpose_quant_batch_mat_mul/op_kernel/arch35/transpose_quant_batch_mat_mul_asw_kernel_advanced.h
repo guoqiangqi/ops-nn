@@ -168,7 +168,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         SetOrgShape();
     }
     if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
-        precisionMode == TQBMMPrecisionMode::PRECISION_MODE_HIFP8) {
+        precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
         if ASCEND_IS_AIV {
             return;
         }
@@ -257,7 +257,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
                     mm.SetTensorScaleA(pertokenScaleGlobal_[block_.offset_.offsetPerTokenScale], aTrans);
                     mm.SetTensorScaleB(scaleGlobal_[block_.offset_.offsetScale], bTrans);
                     MMCompute();
-                } else if constexpr (precisionMode == TQBMMPrecisionMode::PRECISION_MODE_HIFP8) {
+                } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
                     if ASCEND_IS_AIV {
                         return;
                     }
