@@ -265,7 +265,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
                     mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
                                       tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
                     mm.SetQuantScalar(ptScaleScalar_);
-                    mm.SetQuantVector(reinterpret_cast<uint64_t*>(scaleVectorGlobal_[block_.offset_.offsetScale]));
+                    mm.SetQuantVector(scaleVectorGlobal_[block_.offset_.offsetScale]);
                     MMCompute();
                 } else {
                     if ASCEND_IS_AIC {
