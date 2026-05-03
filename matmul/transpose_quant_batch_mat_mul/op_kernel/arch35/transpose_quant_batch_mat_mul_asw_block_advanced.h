@@ -58,7 +58,7 @@ public:
     __aicore__ inline void Init(const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams();
-    template  <bool bTrans, TQBMMPrecisionMode precisionMode>
+    template  <bool bTrans, int8_t precisionMode>
     __aicore__ inline void CalcGMOffset(bool isMxType);
 
 public:
