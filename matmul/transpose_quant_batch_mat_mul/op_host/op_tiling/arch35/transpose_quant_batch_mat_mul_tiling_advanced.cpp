@@ -153,7 +153,6 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::GetArgs()
         return ge::GRAPH_FAILED;
     }
     return IsValidDtype(*context_, args_);
-    isTCQuant_ = args_.aType == ge::DT_HIFLOAT8 && args_.bType == ge::DT_HIFLOAT8;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -188,7 +187,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(const int64_t b, con
             return ge::GRAPH_FAILED;
         }
     } else {
-        if (isTCQuant_) {
+        if (IsTCQuant(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
             OP_TILING_CHECK(scaleX1DimNum != EXPECTED_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != 1,
                     CUBE_INNER_ERR_REPORT(args_.opName, "In TCQuant mode, Dim of x1Scale != 1 or x1Scale dim 0 != 1"),
                     return ge::GRAPH_FAILED);

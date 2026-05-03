@@ -62,5 +62,6 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     GET_TILING_DATA(tilingData, tilingGM);
     TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswKernel,
                                   TransposeQuantBatchMatMulAdvanced::TransposeQuantBatchMatMulAswBlock,
+                                  PRECISION_MODE,
                                   MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
 }
