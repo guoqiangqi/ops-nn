@@ -70,7 +70,7 @@ namespace optiling {
         size_t usrSize = WS_SYS_SIZE;
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
         uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-        size_t* currentWorkspace = context->GetWorkspaceSizes(1); // 通过框架获取workspace的指针，GetWorkspaceSizes入参为所需workspace的块数。当前限制使用一块。
+        size_t* currentWorkspace = context->GetWorkspaceSizes(1);
         currentWorkspace[0] = usrSize + sysWorkspaceSize;
         return ge::GRAPH_SUCCESS;
     }
@@ -153,8 +153,21 @@ namespace optiling {
         OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
         if (shapeInfo.tileDataNum >= shapeInfo.inputNum) {
             coreNum = 1;
-        }else {
-            coreNum = (static_cast<uint64_t>(coreNum) < shapeInfo.inputLengthAlign32 / shapeInfo.blockSize) ? coreNum : shapeInfo.inputLengthAlign32 / shapeInfo.blockSize;
+        } else {
+            int64_t maxCoresByBlocks = static_cast<int64_t>(shapeInfo.inputLengthAlign32 / shapeInfo.blockSize);
+            // 按数据规模分级限制核数：小数据 sync 开销占比高，减少核数可降低 SyncAll/AtomicAdd 代价
+            const uint64_t totalInputBytes = shapeInfo.inputNum * shapeInfo.inputBytes;
+            int64_t minTilesPerCore;
+            if (totalInputBytes < 8ULL * 1024 * 1024) {         // < 8MB
+                minTilesPerCore = 16;
+            } else if (totalInputBytes < 24ULL * 1024 * 1024) { // 8–24MB
+                minTilesPerCore = 8;
+            } else {                                             // >= 24MB
+                minTilesPerCore = 2;
+            }
+            int64_t maxCoresByTiles = static_cast<int64_t>(shapeInfo.inputLengthAlign32 / shapeInfo.blockSize / shapeInfo.tileBlockNum / minTilesPerCore);
+            int64_t effectiveCoreNum = std::min(maxCoresByBlocks, maxCoresByTiles);
+            coreNum = std::min(coreNum, std::max(static_cast<int64_t>(1), effectiveCoreNum));
         }
         ret = CalculateCoreBlockNums(coreNum, shapeInfo);
         if (ret != ge::GRAPH_SUCCESS) {
@@ -170,6 +183,7 @@ namespace optiling {
         tiling->finalBigTileNum = static_cast<uint32_t>(shapeInfo.finalBigTileNum);
         tiling->tailBlockNum = static_cast<uint32_t>(shapeInfo.tailBlockNum);
         tiling->inputNum = static_cast<uint32_t>(shapeInfo.inputNum);
+        tiling->blockNum = static_cast<uint32_t>(coreNum);
         OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
         context->SetTilingKey(1);
         context->SetBlockDim(coreNum);

@@ -26,5 +26,6 @@ struct L2LossTilingData {
     uint32_t tailBlockNum;
     
     uint32_t inputNum;
+    uint32_t blockNum;   // 实际使用的核数，供 core 0 归约循环使用
 };
 #endif

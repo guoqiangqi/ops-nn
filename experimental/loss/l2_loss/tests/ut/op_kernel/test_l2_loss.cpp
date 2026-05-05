@@ -87,6 +87,7 @@ TEST_F(L2LossTest, test_case_float16_1)
     tilingData->bigTailDataNum = dataCount;
     tilingData->tailBlockNum = 0;
     tilingData->inputNum = dataCount;
+    tilingData->blockNum = blockDim;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto func = l2_loss<ELEMENTWISE_TPL_SCH_MODE_0>;
@@ -131,6 +132,7 @@ TEST_F(L2LossTest, test_case_float32_1)
     tilingData->bigTailDataNum = dataCount;
     tilingData->tailBlockNum = 0;
     tilingData->inputNum = dataCount;
+    tilingData->blockNum = blockDim;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto func = l2_loss<ELEMENTWISE_TPL_SCH_MODE_0>;
@@ -175,6 +177,7 @@ TEST_F(L2LossTest, test_case_bfloat16_1)
     tilingData->bigTailDataNum = dataCount;
     tilingData->tailBlockNum = 0;
     tilingData->inputNum = dataCount;
+    tilingData->blockNum = blockDim;
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto func = l2_loss<ELEMENTWISE_TPL_SCH_MODE_0>;
