@@ -339,6 +339,11 @@ public:
         } else if (AscendC::IsSameType<C_T, half>::value) {	
             intriParams.quantPre = QuantMode_t::F322F16;	
         }	
+        if constexpr (DispatchPolicy::enableRelu) {
+            intriParams.reluPre = 1;
+        } else {
+            intriParams.reluPre = 0;
+        }
         intriParams.nz2ndEn = true;	
         intriParams.unitFlag = 0;	
 
