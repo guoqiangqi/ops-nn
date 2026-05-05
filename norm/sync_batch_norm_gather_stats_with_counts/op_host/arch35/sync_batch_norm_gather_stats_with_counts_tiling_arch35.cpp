@@ -17,8 +17,9 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_data.h"
-#include "op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_key.h"
+#include "sync_batch_norm_gather_stats_with_counts_tiling_arch35.h"
+#include "../op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_data.h"
+#include "../op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_key.h"
 
 namespace optiling {
 
@@ -526,7 +527,7 @@ static ge::graphStatus SyncBatchNormGatherStatsWithCountsTilingFunc(gert::Tiling
 // TilingParseForSyncBatchNormGatherStatsWithCounts
 // ============================================================================
 static ge::graphStatus TilingParseForSyncBatchNormGatherStatsWithCounts(
-    [[maybe_unused]] gert::TilingParseContext* context)
+    gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
@@ -536,7 +537,6 @@ static ge::graphStatus TilingParseForSyncBatchNormGatherStatsWithCounts(
 // ============================================================================
 IMPL_OP_OPTILING(SyncBatchNormGatherStatsWithCounts)
     .Tiling(SyncBatchNormGatherStatsWithCountsTilingFunc)
-    .TilingParse<SyncBatchNormGatherStatsWithCountsCompileInfo>(
-        TilingParseForSyncBatchNormGatherStatsWithCounts);
+    .TilingParse<SyncBatchNormGatherStatsWithCountsCompileInfo>(TilingParseForSyncBatchNormGatherStatsWithCounts);
 
 }  // namespace optiling
