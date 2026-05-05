@@ -14,8 +14,13 @@
  */
 #pragma once
 
+#include <map>
+#include <vector>
+
+#include "tiling/platform/platform_ascendc.h"
+
 #include "../quant_batch_matmul_v3_tiling_base.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 namespace optiling {
 
@@ -60,15 +65,27 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8
 };
 
+static const std::map<NpuArch, uint32_t> CoreRatios = {
+    {NpuArch::DAV_3510, 2U},
+    {NpuArch::DAV_RESV, 2U},
+};
+
 class QuantBatchMatMulV3TilingUtil {
 public:
     static void SetBasicTilingData(const QuantBatchMatmulInfo &inputParams, const BasicRunInfoTiling &basicTiling,
                                    DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData);
     static void SetBasicLibApiTiling(const QuantBatchMatmulInfo &inputParams, const BasicRunInfoTiling &basicTiling,
                                      DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData);
+    static bool CheckDtype(
+        gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams,
+        const QuantBatchMatmulV3CompileInfo &compileInfo);
+    static bool CheckShape(
+        gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams,
+        const QuantBatchMatmulV3CompileInfo &compileInfo, const std::vector<gert::Shape *> &mandatoryShape,
+        const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
+        const std::vector<int64_t> &dimValueOfMKN);
     static uint64_t GetKernelType(const QuantBatchMatmulInfo &inputParams, const BasicRunInfoTiling &basicTiling,
                                   bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
     static uint64_t GetBiasMode(const QuantBatchMatmulInfo &inputParams);
 };
 } // namespace optiling
-

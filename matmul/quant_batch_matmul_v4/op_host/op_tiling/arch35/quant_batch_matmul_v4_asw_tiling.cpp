@@ -288,7 +288,7 @@ void AdaptiveSlidingWindowTilingV4::CalcTailBasicBlock()
 
 bool AdaptiveSlidingWindowTilingV4::IsCalL1TilingDepth4MmadS8S4() const
 {
-    // LUT场景 L1 depth计算逻辑由CalL1TilingDepth4MmadS8S4函数确定
+    // LUT scenario uses the specialized L1 depth calculation.
     return true;
 }
 
