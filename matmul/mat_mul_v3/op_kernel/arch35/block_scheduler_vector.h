@@ -36,6 +36,8 @@ public:
     int64_t baseM_{0};
     int64_t baseN_{0};
     int64_t baseK_{0};
+    int64_t mTileNum_{0};
+    int64_t nTileNum_{0};
 
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
@@ -43,6 +45,7 @@ public:
     struct Params {
         const MatMulToVectorBasicTilingData* tilingData;
     };
+
 public:
     __aicore__ inline BlockSchedulerVectorBuiltIn(const ProblemShape& shape, const Params& params)
     {
@@ -53,11 +56,21 @@ public:
         m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
+        mTileNum_ = CeilDiv(m_, baseM_);
+        nTileNum_ = CeilDiv(n_, baseN_);
+    }
+
+    __aicore__ inline int64_t GetRealBlockNum() {
+        return usedCoreNum_;
+    }
+
+    __aicore__ inline int64_t GetTileNum() {
+        return mTileNum_ * nTileNum_;
     }
 
     __aicore__ inline TupleShape GetBlockInfo()
     {
-        return {baseM_, baseN_, baseK_, 1};
+        return {baseM_, baseN_, mTileNum_, nTileNum_};
     }
 };
 

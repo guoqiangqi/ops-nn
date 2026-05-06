@@ -49,6 +49,10 @@ ge::graphStatus MatMulV3ToVectorTiling::DoOpTiling()
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
+    runInfo_.baseM = 128;
+    runInfo_.baseN = 128;
+    runInfo_.baseK = 64;
+    runInfo_.usedCoreNum = 1;
     return ge::GRAPH_SUCCESS;
 }
 

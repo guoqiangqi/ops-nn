@@ -142,52 +142,37 @@ public:
         if ASCEND_IS_AIC {
             return;
         }
-//         // Instantiate mmadOp
-//         BlockMmadOp blockMmadOp;
-//         // Get blockIdx 这里是硬件获得的blockidx
-//         int64_t curBlockIdx = AscendC::GetBlockIdx();
-//         // Get BlockNum 这里是rts获得的核数
-//         int64_t blockNum = AscendC::GetBlockNum();
-//         // Init
-//         Init(params);
+        // Instantiate mmadOp
+        BlockMmadOp blockMmadOp;
+        // Get blockIdx 这里是硬件获得的blockidx
+        int64_t curBlockIdx = AscendC::GetBlockIdx();
+        // Get BlockNum 这里是rts获得的核数
+        int64_t blockNum = AscendC::GetBlockNum();
+        // Init
+        Init(params);
 
-//         BlockSchedulerOp bs(params.problemShape, params.schParams);
-//         int64_t realBlockNum = bs.GetRealBlockNum();
-//         if (curBlockIdx >= realBlockNum) {
-//             return;
-//         }
-//         TupleShape blockInfo = bs.GetBlockInfo();
-//         int64_t baseMN = Get<MNK_M>(blockInfo);
-//         int64_t tailMN = Get<MNK_N>(blockInfo) == 0 ? baseMN : Get<MNK_N>(blockInfo);
-//         int64_t baseK = Get<MNK_K>(blockInfo);
-//         int64_t tailK = Get<MNK_B>(blockInfo);
-//         int64_t tileNum = bs.GetTileNum();
-//         int64_t loopK = bs.GetLoopK();
-//         int64_t loopM = bs.GetLoopM();
-//         bool dataCopyMode = bs.GetDataCopyMode();
-//         blockMmadOp.Init(problemShape_, blockInfo, loopK, hasBias_, dataCopyMode);
-//         int64_t loopOffsetA = baseMN;
-//         int64_t loopOffsetB = baseMN;
-//         if (m_ == 1 && transB) {
-//             loopOffsetB = baseMN * k_;
-//         }
-//         if (n_ == 1 && !transA) {
-//             loopOffsetA = baseMN * k_;
-//         }
-//         for (int64_t tileIdxM = 0; tileIdxM < loopM; ++tileIdxM) {
-//             for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-//                 if (tileIdx == tileNum - 1) {
-//                     blockMmadOp.SetTailMN(tailMN);
-//                 } else {
-//                     blockMmadOp.SetTailMN(baseMN);
-//                 }
-//                 int64_t offsetA = m_ == 1 ? tileIdxM * k_ : tileIdx * loopOffsetA;
-//                 int64_t offsetB = n_ == 1 ? 0 : tileIdx * loopOffsetB;
-//                 int64_t offsetC = tileIdxM * m_ * n_ + tileIdx * baseMN;
-//                 int64_t offsetBias = n_ == 1 ? 0 : tileIdx * baseMN;
-//                 blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias]);
-//             }
-//         }
+        BlockSchedulerOp bs(params.problemShape, params.schParams);
+        int64_t realBlockNum = bs.GetRealBlockNum();
+        TupleShape blockInfo = bs.GetBlockInfo();
+        uint64_t baseM = Get<0>(blockInfo);
+        uint64_t baseN = Get<1>(blockInfo);
+        uint64_t mTileNum = Get<2>(blockInfo);
+        uint64_t nTileNum = Get<3>(blockInfo);
+        if (curBlockIdx >= realBlockNum) {
+            return;
+        }
+        blockMmadOp.Init(problemShape_, blockInfo, hasBias_);
+        int64_t tileNum = bs.GetTileNum();
+        // todo: 尾块逻辑 bias
+        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
+            int64_t tileIdxN = tileIdx % mTileNum;
+            int64_t tileIdxM = tileIdx / nTileNum;
+            int64_t offsetA = tileIdx * baseM * k_;
+            int64_t offsetB = tileIdxN * baseN * k_;
+            int64_t offsetC = tileIdxM * baseM * n_ + tileIdxN * baseN;
+            // int64_t offsetBias = n_ == 1 ? 0 : tileIdx * baseMN;
+            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias]);
+        }
     }
 
     __host_aicore__ static Status CheckShape(const ProblemShape& shape)
