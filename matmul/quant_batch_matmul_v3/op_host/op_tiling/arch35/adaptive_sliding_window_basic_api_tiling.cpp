@@ -31,13 +31,70 @@ constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
 
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
+constexpr uint64_t MTE1_ISSUE_QUEUE_MAX = 32UL;
 
-constexpr uint32_t MX_GROUP_SIZE = 32;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
 
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
+
+uint64_t GetMxScaleKSize(uint64_t kSize)
+{
+    return ops::CeilDiv(kSize, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
+}
+
+uint64_t GetLargestDivisorNotGreaterThan(uint64_t value, uint64_t limit)
+{
+    limit = std::min(value, std::max(limit, 1UL));
+    for (uint64_t divisor = limit; divisor > 1UL; --divisor) {
+        if (value % divisor == 0UL) {
+            return divisor;
+        }
+    }
+    return 1UL;
+}
+
+void LimitMxStepKByMte1IssueQueue(uint16_t &stepKa, uint16_t &stepKb, uint8_t l1BufferNum, const char *opName)
+{
+    if (l1BufferNum == 0U) {
+        return;
+    }
+    uint64_t stepA = std::max(static_cast<uint64_t>(stepKa), 1UL);
+    uint64_t stepB = std::max(static_cast<uint64_t>(stepKb), 1UL);
+
+    uint64_t originStepA = stepA;
+    uint64_t originStepB = stepB;
+    uint64_t queueDepthLimit = std::max(MTE1_ISSUE_QUEUE_MAX / static_cast<uint64_t>(l1BufferNum), 1UL);
+    if (stepA * stepB > queueDepthLimit || stepA + stepB > queueDepthLimit) {
+        bool aIsOuter = stepA >= stepB;
+        uint64_t outerStepK = aIsOuter ? stepA : stepB;
+        uint64_t innerStepK = aIsOuter ? stepB : stepA;
+        if (innerStepK + 1UL > queueDepthLimit) {
+            innerStepK = queueDepthLimit > 1UL ? queueDepthLimit - 1UL : 1UL;
+            outerStepK = 1UL;
+        } else {
+            uint64_t maxOuterStepK = std::min(queueDepthLimit / innerStepK, queueDepthLimit - innerStepK);
+            maxOuterStepK = std::max(maxOuterStepK, 1UL);
+            if (maxOuterStepK >= innerStepK) {
+                outerStepK = std::min(outerStepK, (maxOuterStepK / innerStepK) * innerStepK);
+            } else {
+                outerStepK = GetLargestDivisorNotGreaterThan(innerStepK, maxOuterStepK);
+            }
+        }
+        stepA = aIsOuter ? outerStepK : innerStepK;
+        stepB = aIsOuter ? innerStepK : outerStepK;
+    }
+    if (stepA == originStepA && stepB == originStepB) {
+        return;
+    }
+
+    stepKa = static_cast<uint16_t>(stepA);
+    stepKb = static_cast<uint16_t>(stepB);
+    OP_LOGD(opName, "Limit MX stepK by MTE1 issue queue: stepKa %lu -> %u, stepKb %lu -> %u, l1BufferNum %u",
+            originStepA, static_cast<uint32_t>(stepKa), originStepB, static_cast<uint32_t>(stepKb),
+            static_cast<uint32_t>(l1BufferNum));
+}
 }
 
 namespace optiling {
@@ -140,9 +197,6 @@ ge::graphStatus AdaptiveSlidingWindowBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 
     if (inputParams_.isMxPerGroup) {
-        tilingData_.matmulTiling.scaleKL1 =
-            std::min(basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
-                     basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
         CalculateNBufferNum4MX();
         if (basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX &&
             basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX) {
@@ -210,30 +264,65 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Cube()
 
 void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4MX()
 {
-    tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-    tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
-    uint64_t kL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
-    uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
-    usedL1Size += GetSizeWithDataType(
-                    basicTiling_.baseN * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
-                    inputParams_.scaleDtype) *
-                L1_TWO_BUFFER;
-    if (inputParams_.hasBias) {
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    tilingData_.matmulTiling.nBufferNum = L1_TWO_BUFFER;
+    LimitMxStepKByMte1IssueQueue(tilingData_.matmulTiling.stepKa, tilingData_.matmulTiling.stepKb,
+                                 tilingData_.matmulTiling.nBufferNum, inputParams_.opName);
+    uint64_t scaleFactorA =
+        basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX ?
+            static_cast<uint64_t>(basicTiling_.scaleFactorA) :
+            static_cast<uint64_t>(SCALER_FACTOR_DEFAULT);
+    uint64_t scaleFactorB =
+        basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX ?
+            static_cast<uint64_t>(basicTiling_.scaleFactorB) :
+            static_cast<uint64_t>(SCALER_FACTOR_DEFAULT);
+    uint64_t scaleKAL1 =
+        scaleFactorA * tilingData_.matmulTiling.stepKa * basicTiling_.baseK;
+    uint64_t scaleKBL1 =
+        scaleFactorB * tilingData_.matmulTiling.stepKb * basicTiling_.baseK;
+    uint64_t maxStepK = std::max(static_cast<uint64_t>(tilingData_.matmulTiling.stepKa),
+                                 static_cast<uint64_t>(tilingData_.matmulTiling.stepKb));
+    uint64_t maxKL1 = maxStepK * basicTiling_.baseK;
+    uint64_t scaleKL1 = ops::CeilDiv(std::max(scaleKAL1, scaleKBL1), maxKL1) * maxKL1;
+    tilingData_.matmulTiling.scaleKL1 = std::min(scaleKL1, inputParams_.kSize);
+    uint64_t kAL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
+    uint64_t kBL1 = tilingData_.matmulTiling.stepKb * tilingData_.matmulTiling.baseK;
+    auto calcUsedL1Size = [&](uint64_t scaleKL1) {
+        uint64_t scaleKSize = GetMxScaleKSize(scaleKL1);
+        uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kBL1, inputParams_.bDtype) * L1_TWO_BUFFER;
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseN * scaleKSize, inputParams_.scaleDtype) * L1_TWO_BUFFER;
+        if (inputParams_.hasBias) {
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
+        }
+        if (isAFullLoad_) {
+            uint64_t aFullMAlign = !inputParams_.transA ?
+                                       ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), CUBE_BLOCK) :
+                                       ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM),
+                                                      GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype));
+            uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE);
+            usedL1Size += GetSizeWithDataType(aFullMAlign * kAligned, inputParams_.aDtype) +
+                        GetSizeWithDataType(basicTiling_.baseM * GetMxScaleKSize(inputParams_.kSize),
+                                            inputParams_.perTokenScaleDtype);
+        } else {
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAL1, inputParams_.aDtype) * L1_TWO_BUFFER;
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * scaleKSize, inputParams_.perTokenScaleDtype) *
+                        L1_TWO_BUFFER;
+        }
+        return usedL1Size;
+    };
+    uint64_t usedL1Size = calcUsedL1Size(tilingData_.matmulTiling.scaleKL1);
+    if (usedL1Size > aicoreParams_.l1Size && tilingData_.matmulTiling.scaleKL1 > maxKL1) {
+        uint64_t originScaleKL1 = tilingData_.matmulTiling.scaleKL1;
+        tilingData_.matmulTiling.scaleKL1 = std::min(maxKL1, inputParams_.kSize);
+        usedL1Size = calcUsedL1Size(tilingData_.matmulTiling.scaleKL1);
+        OP_LOGD(inputParams_.opName, "Limit MX scaleKL1 by L1 size: scaleKL1 %lu -> %lu",
+                originScaleKL1, tilingData_.matmulTiling.scaleKL1);
     }
-    if (isAFullLoad_) {
-        uint64_t scaleK = ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
-        uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE);
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype) +
-                    GetSizeWithDataType(basicTiling_.baseM * scaleK, inputParams_.perTokenScaleDtype);
-    } else {
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
-        usedL1Size += GetSizeWithDataType(
-                        basicTiling_.baseM * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
-                        inputParams_.perTokenScaleDtype) *
-                    L1_TWO_BUFFER;
+    if (usedL1Size > aicoreParams_.l1Size) {
+        OP_LOGD(inputParams_.opName, "MX basic api estimated L1 size %lu exceeds platform L1 size %lu", usedL1Size,
+                aicoreParams_.l1Size);
     }
-    tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
 }
 
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetTilingKey() const
