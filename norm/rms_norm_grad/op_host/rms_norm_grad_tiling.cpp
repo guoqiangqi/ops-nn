@@ -187,7 +187,7 @@ static bool CheckInputDim(const gert::TilingContext* context, size_t dyDimNum, s
     if (dyDimNum != xDimNum) {
         std::string dimsMsg = std::to_string(dyDimNum) + " and " + std::to_string(xDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "dy and x", dimsMsg.c_str(),
-            "The dim nums of input dy and input x should be the same");
+            "The shape dims of input dy and input x should be the same");
         return false;
     }
     return true;
@@ -199,13 +199,13 @@ static bool CheckOutputDim(
     if (dxDimNum != dyDimNum) {
         std::string dimsMsg = std::to_string(dxDimNum) + " and " + std::to_string(dyDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "dx and dy", dimsMsg.c_str(),
-            "The dim nums of output dx and input dy should be the same");
+            "The shape dims of output dx and input dy should be the same");
         return false;
     }
     if (gammaDimNum != dgammaDimNum) {
         std::string dimsMsg = std::to_string(dgammaDimNum) + " and " + std::to_string(gammaDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "dgamma and gamma", dimsMsg.c_str(),
-            "The dim nums of output dgamma and input gamma should be the same");
+            "The shape dims of output dgamma and input gamma should be the same");
         return false;
     }
     return true;

@@ -141,7 +141,7 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
     if (xDimNum != yDimNum) {
         std::string dimsMsg = std::to_string(yDimNum) + " and " + std::to_string(xDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "y and x", dimsMsg.c_str(),
-            "The dim nums of input x and output y should be the same");
+            "The shape dims of input x and output y should be the same");
         return false;
     }
     for (uint32_t i = 0; i < gammaDimNum; i++) {

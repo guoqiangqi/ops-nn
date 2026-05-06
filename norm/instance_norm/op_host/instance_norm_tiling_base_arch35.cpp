@@ -95,7 +95,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xDimNum != NCHW_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", 
-                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 4 in NCHW format"),
+                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 4 when the format of x is NCHW"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
@@ -104,7 +104,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xDimNum != NCDHW_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 5 in NCDHW format"),
+                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 5 when the format of x is NCDHW"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
@@ -113,7 +113,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xDimNum != NHWC_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 4 in NHWC format"),
+                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 4 when the format of x is NHWC"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
@@ -122,7 +122,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         OP_CHECK_IF(
             xDimNum != NDHWC_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
-                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 5 in NDHWC format"),
+                std::to_string(xDimNum).c_str(), "The shape dim of input x should be 5 when the format of x is NDHWC"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
@@ -132,7 +132,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
             xDimNum < ND_MIN_DIM_NUM || xDimNum > ND_MAX_DIM_NUM,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x",
                 std::to_string(xDimNum).c_str(),
-                "The shape dim of input x should be in the range of [2, 8] in ND format"),
+                "The shape dim of input x should be in the range of [2, 8] when the format of x is ND"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
@@ -259,7 +259,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckXYShapeValid()
     if (xDimNum != yDimNum) {
         std::string dimsMsg = std::to_string(xDimNum) + " and " + std::to_string(yDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x and y", dimsMsg.c_str(),
-            "The dim nums of input x and output y  should be the same");
+            "The shape dims of input x and output y should be the same");
         return ge::GRAPH_FAILED;
     }
     if (format != yFormat) {
@@ -332,7 +332,7 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
         if (meanVarianceDimNum != xDimNum) {
             std::string paramMsg = outputName + " and x";
             std::string dimNumMsg = std::to_string(meanVarianceDimNum) + " and " + std::to_string(xDimNum);
-            std::string reasonMsg = "The dim nums of output " + outputName + " and input x should be the same";
+            std::string reasonMsg = "The shape dims of output " + outputName + " and input x should be the same";
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                 dimNumMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;

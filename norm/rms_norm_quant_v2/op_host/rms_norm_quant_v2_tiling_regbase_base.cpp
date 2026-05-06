@@ -150,7 +150,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputShapeDim()
     }
     for(auto &[inputName, inputDimNum] : inputNames){
         if (inputDimNum > MAX_DIM_CNT) {
-            std::string reasonMsg = "The shape dimension of input " + inputName + 
+            std::string reasonMsg = "The shape dim of input " + inputName + 
                 " cannot be greater than " + std::to_string(MAX_DIM_CNT);
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), inputName.c_str(),
                 std::to_string(inputDimNum).c_str(), reasonMsg.c_str());

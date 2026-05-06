@@ -264,16 +264,23 @@ ge::graphStatus GroupNormGradEmptyTiling::CheckShapeAndType()
             "when dy, x, dx are float32, mean, rstd, gamma, dgamma, dbeta must also be float32");
         return ge::GRAPH_FAILED;
     }
-    OP_TILING_CHECK(
-        meanSize != rstdSize || meanSize != this->N_ * this->G_,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context_->GetNodeName(), "mean and rstd",
-            (std::to_string(meanSize) + " and " + std::to_string(rstdSize)).c_str(),
-            ("mean and rstd must have the same shapesize, which equals the sum of num_groups times the size of N axis "
-             "(N is the first axis of dy, N is " +
-             std::to_string(this->N_) + ", num_groups is " + std::to_string(this->G_) + ")")
-                .c_str()),
-        return ge::GRAPH_FAILED);
+
+    if (meanSize != rstdSize) {
+        std::string shapeSizeMsg = std::to_string(meanSize) + " and " + std::to_string(rstdSize);
+        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+            context_->GetNodeName(), "mean and rstd", shapeSizeMsg.c_str(),
+            "The shape sizes of input mean and rstd must be the same");
+        return ge::GRAPH_FAILED;
+    }
+    if (meanSize != this->N_ * this->G_) {
+        std::string reasonMsg = "The shape size of input mean should be equal to "
+            "the result of attribute num_groups times the N axis of input dy, "
+            "where attribute num_groups is " + std::to_string(this->G_) +
+            ", and N refers to the 0th dim of input dy, which is " + std::to_string(this->N_);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context_->GetNodeName(), "mean", std::to_string(meanSize).c_str(), reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

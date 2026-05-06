@@ -152,12 +152,14 @@ ge::graphStatus GroupNormGradRegBaseTiling::InputCheck(gert::Shape& dyShape)
     auto dxShape = context_->GetOutputShape(OUTPUT_IDX_DX)->GetStorageShape();
     ge::DataType xDtypeStr = xDesc->GetDataType();
     ge::DataType dxDtypeStr = dxDesc->GetDataType();
-    OP_TILING_CHECK(
-        (tTypeStr_ != dxDtypeStr || dxDtypeStr != xDtypeStr),
+    if (tTypeStr_ != dxDtypeStr || dxDtypeStr != xDtypeStr) {
+        std::string dtypeMsg = ge::TypeUtils::DataTypeToSerialString(tTypeStr_) + ", " +
+            ge::TypeUtils::DataTypeToSerialString(dxDtypeStr) + " and " +
+            ge::TypeUtils::DataTypeToSerialString(xDtypeStr);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dy, dx and x",
-            (ge::TypeUtils::DataTypeToSerialString(tTypeStr_) + ", " + ge::TypeUtils::DataTypeToSerialString(dxDtypeStr) +
-             " and " + ge::TypeUtils::DataTypeToSerialString(xDtypeStr)).c_str(),
-            "The datatypes of dy, dx and x must be same"), return ge::GRAPH_FAILED);
+            dtypeMsg.c_str(), "The dtypes of dy, dx and x must be same");
+        return ge::GRAPH_FAILED;
+    }
     auto iter = DATA_TYPE_TO_INT.find(tTypeStr_);
     if (iter == DATA_TYPE_TO_INT.end()) {
         OP_LOGE_FOR_INVALID_DTYPE(
@@ -232,7 +234,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::ParamsCheck()
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "gamma",
             Ops::Base::ToString(gammaShape).c_str(),
-            ("The shapesize of gamma must be the same as C(dim[1] of dy), got gamma shapesize = " +
+            ("The shape size of gamma must be the same as C(dim[1] of dy), got gamma shapesize = " +
              std::to_string(gammaSize) + ", C = " + std::to_string(this->C_)).c_str()),
         return ge::GRAPH_FAILED);
     int64_t meanSize = 1;
@@ -260,7 +262,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::ParamsCheck()
                                 ge::TypeUtils::DataTypeToSerialString(dGammaDtypeStr);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context_->GetNodeName(), "rstd, mean, gamma, dbeta and dgamma", dtypesMsg.c_str(),
-            "The data types of rstd, mean, gamma, dbeta and dgamma must be the same");
+            "The dtypes of rstd, mean, gamma, dbeta and dgamma must be the same");
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK(
@@ -274,7 +276,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::ParamsCheck()
         meanSize != rstdSize || meanSize != this->N_ * this->G_,
         OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context_->GetNodeName(), "mean and rstd",
             (std::to_string(meanSize) + " and " + std::to_string(rstdSize)).c_str(),
-            ("The shapesizes of mean and rstd must equal N * G, where N is dim[0] of dy, G is num_groups, "
+            ("The shape sizes of mean and rstd must equal N * G, where N is dim[0] of dy, G is num_groups, "
              "got N = " + std::to_string(this->N_) + ", G = " + std::to_string(this->G_)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
