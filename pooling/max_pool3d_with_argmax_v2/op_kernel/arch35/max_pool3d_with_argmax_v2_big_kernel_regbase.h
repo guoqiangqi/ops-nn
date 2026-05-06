@@ -275,7 +275,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Init(G
 template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Process()
 {
-    if (tilingData_->kD * tilingData_->kH * tilingData_->kwAlign <= tilingData_->maxCount) {
+    if (tilingData_->kD * tilingData_->kH * tilingData_->kW <= tilingData_->maxCount) {
         BaseCompute<false>(beginIdx_, endIdx_, tilingData_->maxCount);
         
     } else {
