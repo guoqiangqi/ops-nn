@@ -24,7 +24,8 @@ using namespace conv_tiling;
 namespace optiling {
 namespace conv_ops_tiling {
 
-ge::graphStatus ShapeAttrSynthesisCheck(ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo, gert::TilingContext* context)
+ge::graphStatus ShapeAttrSynthesisCheck(const ConvAscendcOriginShapeAttrInfo& oriShapeAttrInfo,
+                                        gert::TilingContext* context)
 {
     int64_t cmpHo = ConvComputeHo(oriShapeAttrInfo.oriFmapH, oriShapeAttrInfo.oriWeightH, oriShapeAttrInfo.oriPadTop,
         oriShapeAttrInfo.oriPadBottom, oriShapeAttrInfo.oriDilationH, oriShapeAttrInfo.oriStrideH);
@@ -49,7 +50,7 @@ ge::graphStatus ShapeAttrSynthesisCheck(ConvAscendcOriginShapeAttrInfo oriShapeA
     return ShapeAttrSynthesisCheckAux(oriShapeAttrInfo, context);
 }
 
-ge::graphStatus ShapeAttrSynthesisCheckAux(const ConvAscendcOriginShapeAttrInfo oriShapeAttrInfo,
+ge::graphStatus ShapeAttrSynthesisCheckAux(const ConvAscendcOriginShapeAttrInfo& oriShapeAttrInfo,
                                            const gert::TilingContext* context)
 {
     // 0 means INPUT_FMAP_INDEX
@@ -276,7 +277,7 @@ void ConvBase::GetSupportedFormats(bool quantFlag, bool is2dFlag,
 {
     const std::string& nodeType = context_->GetNodeType();
     bool extendConvFlag = nodeType == "ExtendConv2D";
-    ss <<"The support params format list [fmap, weight, output] for scene ";
+    ss << "The support params format list [fmap, weight, output] for scene ";
     auto platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
@@ -311,9 +312,9 @@ void ConvBase::GetSupportedFormats(bool quantFlag, bool is2dFlag,
         ss << "[";
         for (size_t elem = 0; elem < supportFormats[row].size(); ++elem) {
             ss << formatToStrTab.at(supportFormats[row][elem]).c_str();
-             if (elem != supportFormats[row].size() - 1) {
+            if (elem != supportFormats[row].size() - 1) {
                 ss << ", ";
-             }
+            }
         }
         ss << "]";
         if (row != supportFormats.size() - 1) {
