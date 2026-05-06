@@ -18,7 +18,9 @@
 #include "fused_matmul_builtin_tiling.h"
 #include "fused_matmul_common.h"
 #include "fused_matmul_simplifiedkey.h"
+#include "fused_matmul_tiling_key.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
+#include "matmul/mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/matmul_v3_platform_common.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -39,12 +41,14 @@ constexpr uint64_t WORKSPACE_SIZE = 1024;
 const std::unordered_map<NpuArch, std::array<std::vector<std::string>, 2>> NpuArchFusedOpSupport = {
     {NpuArch::DAV_3510,
      std::array<std::vector<std::string>, 2>{
-         std::vector<std::string>{"", "relu", "add", "mul", "16cast32"},
-         std::vector<std::string>{"gelu_erf", "gelu_tanh"}}},
+         std::vector<std::string>{"", "relu", "add", "mul", "16cast32", "gelu_erf", "gelu_tanh"},
+         std::vector<std::string>{}}},
     {NpuArch::DAV_RESV,
      std::array<std::vector<std::string>, 2>{std::vector<std::string>{"relu"}, std::vector<std::string>{}}}};
 
 const std::initializer_list<std::string> FusedOpTypeSupportF32 = {"", "relu", "add", "mul"};
+const std::initializer_list<std::string> KEqualZeroClearOutputSupport = {
+    "", "relu", "mul", "16cast32", "gelu_erf", "gelu_tanh"};
 
 const std::vector<std::vector<ge::DataType>> DavidDtypeSupportListB16 = {
     // x1,              x2,             bias,              x3,           y
@@ -284,6 +288,13 @@ ge::graphStatus BuiltInTilingCheck(gert::TilingContext* context, bool& useBuiltI
     return ge::GRAPH_SUCCESS;
 }
 
+bool HasBiasInput(const gert::TilingContext& context)
+{
+    return context.GetOptionalInputDesc(INPUT_BIAS_IDX) != nullptr &&
+           context.GetOptionalInputShape(INPUT_BIAS_IDX) != nullptr &&
+           context.GetOptionalInputShape(INPUT_BIAS_IDX)->GetOriginShape().GetDimNum() > 0;
+}
+
 ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(
@@ -291,6 +302,66 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
     if (!IsAdvancedSocVersion(context)) {
         OP_LOGE("FusedMatMul", "not support npu arch");
         return ge::GRAPH_FAILED;
+    }
+    int64_t m = 0L;
+    int64_t n = 0L;
+    int64_t k = 0L;
+    OP_TILING_CHECK(
+        !GetShape(*context, m, n, k), CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get shape"),
+        return ge::GRAPH_FAILED);
+    if (k == 0L) {
+        NpuArch npuArch;
+        OP_TILING_CHECK(
+            GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
+            CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fail to get npu arch"), return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            npuArch != NpuArch::DAV_3510, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "K=0 only supports DAV_3510"),
+            return ge::GRAPH_FAILED);
+        auto attrs = context->GetAttrs();
+        OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+        OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX));
+        std::string fusedOpType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+        OP_TILING_CHECK(
+            std::find(KEqualZeroClearOutputSupport.begin(), KEqualZeroClearOutputSupport.end(), fusedOpType) ==
+                KEqualZeroClearOutputSupport.end(),
+            CUBE_INNER_ERR_REPORT(context->GetNodeName(), "K=0 does not support opType %s", fusedOpType.c_str()),
+            return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            HasBiasInput(*context), CUBE_INNER_ERR_REPORT(context->GetNodeName(), "K=0 with bias is not supported"),
+            return ge::GRAPH_FAILED);
+        auto compileInfoPtr = reinterpret_cast<const MatmulV3CompileInfo*>(context->GetCompileInfo());
+        OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
+
+        MatMulV3KEqZeroBasicTilingData tilingData;
+        tilingData.totalDataAmount = static_cast<uint64_t>(m) * static_cast<uint64_t>(n);
+        tilingData.aivNum = compileInfoPtr->aivNum;
+        OP_TILING_CHECK(
+            context->GetRawTilingData() == nullptr,
+            CUBE_INNER_ERR_REPORT(context->GetNodeName(), "context rawtilingData is nullptr"),
+            return ge::GRAPH_FAILED);
+        errno_t ret = memcpy_s(
+            context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity(), &tilingData,
+            sizeof(tilingData));
+        if (ret != EOK) {
+            OP_LOGE(context->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+            return ge::GRAPH_FAILED;
+        }
+        context->GetRawTilingData()->SetDataSize(sizeof(tilingData));
+
+        fused_matmul::FusedMatmulTilingKey tilingKey;
+        tilingKey.SetApiLevel(matmul_v3_advanced::MatMulV3ApiLevel::HIGH_LEVEL)
+            .SetBatchModel(matmul_v3_advanced::MatMulV3BatchModel::BATCH_MODEL)
+            .SetModel(matmul_v3_advanced::MatMulV3Model::K_EQUAL_ZERO)
+            .SetFullLoad(matmul_v3_advanced::MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetL0C2Out(matmul_v3_advanced::MatMulV3L0C2Out::ON_THE_FLY);
+        context->SetBlockDim(compileInfoPtr->aivNum);
+        context->SetTilingKey(tilingKey.GetTilingKey());
+        size_t* workspaces = context->GetWorkspaceSizes(1);
+        OP_TILING_CHECK(
+            workspaces == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "workspace is nullptr"),
+            return ge::GRAPH_FAILED);
+        workspaces[0] = 0;
+        return ge::GRAPH_SUCCESS;
     }
     bool useBuiltInTiling = false;
     OP_TILING_CHECK(
