@@ -15,10 +15,10 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class GLU : public OpDef
+class Glu : public OpDef
 {
 public:
-    explicit GLU(const char* name) : OpDef(name)
+    explicit Glu(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -30,47 +30,10 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("dim").AttrType(OPTIONAL).Int(-1);
 
-        OpAICoreConfig aicore_config_910;
-        aicore_config_910.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "glu");
-
-        this->AICore().AddConfig("ascend910_93",aicore_config_910);
-        this->AICore().AddConfig("ascend910b",aicore_config_910);
-
-        OpAICoreConfig config950;
-        config950.Input("x")
-            .ParamType(REQUIRED)
-            .DataType(
-                {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
-            .Format(
-                {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat(
-                {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
-        config950.Output("y")
-            .ParamType(REQUIRED)
-            .DataType(
-                {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
-            .Format(
-                {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat(
-                {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-
-        config950.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "glu_apt");
-        this->AICore().AddConfig("ascend950", config950);
+        this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend910b");
     }
 };
 
-OP_ADD(GLU);
+OP_ADD(Glu);
 } // namespace ops

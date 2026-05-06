@@ -25,7 +25,7 @@
         
         其中：$\mathbf{x} \in \mathbb{R}^{m \times n}$，$\mathbf{Y} \in \mathbb{R}^{m \times n}$，$\mathbf{rotation} \in \mathbb{R}^{k \times k}$。
 
-    2. 对称动态量化（pertoken 逐行量化）
+    2.  对称动态量化（pertoken 逐行量化）
         - 缩放因子计算（逐行计算）
 
             $$

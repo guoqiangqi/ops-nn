@@ -15,8 +15,8 @@
 #include "ascendc/host_api/tiling/template_argument.h"
 
 
-#ifndef OPS_NN_ACTIVATION_LEAKY_RELU_OP_KERNEL_ARCH35_LEAKY_RELU_STRUCT_H
-#define OPS_NN_ACTIVATION_LEAKY_RELU_OP_KERNEL_ARCH35_LEAKY_RELU_STRUCT_H
+#ifndef CANN_CUSTOM_OPS_LEAKY_RELU_STRUCT_H_
+#define CANN_CUSTOM_OPS_LEAKY_RELU_STRUCT_H_
 
 namespace LeakyReluOp
 {
@@ -40,4 +40,4 @@ namespace LeakyReluOp
     );
 }      // namespace LeakyReluOp
 
-#endif // OPS_NN_ACTIVATION_LEAKY_RELU_OP_KERNEL_ARCH35_LEAKY_RELU_STRUCT_H
+#endif // CANN_CUSTOM_OPS_LEAKY_RELU_STRUCT_H_

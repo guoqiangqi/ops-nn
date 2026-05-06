@@ -74,7 +74,8 @@ public:
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(false)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(true);
+            .NeedCheckSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "sparse_tensor_dense_mat_mul_apt");
         this->AICore().AddConfig("ascend950", config);
     }
 };

@@ -22,8 +22,7 @@ BraceWrapping:
     AfterCaseLabel: false
     AfterClass: false
     AfterControlStatement: false
-    # AfterEnum: false (紧凑模式，左大括号和enum同行, enum Color {...), AfterEnum: true (左大括号和enum换行).
-    AfterEnum: false
+    AfterEnum: true
     AfterFunction: true
     AfterNamespace: false
     AfterStruct: false
@@ -43,7 +42,7 @@ AlignOperands: true
 AlignTrailingComments: true
 AllowAllArgumentsOnNextLine: true
 AllowAllParametersOfDeclarationOnNextLine: true
-AlwaysBreakBeforeMultilineStrings: false
+AlwaysBreakBeforeMultilineStrings: true
 AlwaysBreakTemplateDeclarations: true
 
 BinPackArguments: true
@@ -57,7 +56,7 @@ PointerAlignment: Left
 # single line layout
 AllowShortBlocksOnASingleLine: false
 AllowShortCaseLabelsOnASingleLine: false
-AllowShortFunctionsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: false
 AllowShortIfStatementsOnASingleLine: false
 AllowShortLoopsOnASingleLine: false
 

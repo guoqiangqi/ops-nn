@@ -223,23 +223,21 @@ static ge::graphStatus TilingParseForWeightQuantBatchMatmulExperiment(
 static ge::graphStatus WeightQuantBatchMatmulExperimentTilingFunc(gert::TilingContext *context)
 {
     // 2.1 平台信息
-    WeightQuantBatchMatmulExperimentCompileInfo compileInfo;
-    WeightQuantBatchMatmulExperimentCompileInfo* compileInfoPtr = &compileInfo;
+    WeightQuantBatchMatmulExperimentCompileInfo *compileInfoPtr = new WeightQuantBatchMatmulExperimentCompileInfo;
     auto ret = GetPlatformInfo(context, compileInfoPtr);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
 
     // 2.2 输入信息
-    WeightQuantBatchMatmulExperimentArgs args;
-    WeightQuantBatchMatmulExperimentArgs* argsPtr = &args;
+    WeightQuantBatchMatmulExperimentArgs *argsPtr = new WeightQuantBatchMatmulExperimentArgs;
     ret = GetShapeAttrsInfo(context, argsPtr);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
 
     // 2.3 计算Tiling参数
-    WeightQuantBatchMatmulExperimentTilingData* tilingDataPtr =
+    WeightQuantBatchMatmulExperimentTilingData *tilingDataPtr =
         context->GetTilingData<WeightQuantBatchMatmulExperimentTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingDataPtr);
     ret = DoOpTiling(tilingDataPtr, compileInfoPtr, argsPtr);

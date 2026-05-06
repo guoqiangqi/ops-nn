@@ -6,7 +6,7 @@ BnInferGrad 是基于 Ascend C 开发的 BatchNorm 推理阶段反向梯度计�
 
 核心公式：
 
-```text
+```
 x_backprop = grads * scale / sqrt(batch_variance + epsilon)
 ```
 
@@ -83,7 +83,7 @@ aclnnStatus aclnnBnInferGrad(
 
 ## 目录结构
 
-```text
+```
 bn_infer_grad/
 ├── CMakeLists.txt              # 顶层构建配置
 ├── build.sh                    # 编译和测试入口脚本

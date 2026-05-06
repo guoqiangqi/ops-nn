@@ -8,13 +8,13 @@ Relu6 算子按元素对输入张量执行 Relu6 激活函数计算，将输入�
 
 ### 数学公式
 
-```text
+```
 y = min(max(x, 0), 6)
 ```
 
 等价于分段函数：
 
-```text
+```
 y = { 0,   if x < 0
     { x,   if 0 <= x <= 6
     { 6,   if x > 6
@@ -46,7 +46,7 @@ y = { 0,   if x < 0
 
 ## 工程结构
 
-```text
+```
 relu6/
 ├── examples/                       # 调用示例
 │   └── test_aclnn_relu6.cpp          # C++ 调用示例
@@ -99,7 +99,6 @@ Relu6 算子在 AI Core 上通过两次矢量计算实现：
 2. **Mins 计算**：`y = min(tmp, 6)` -- 将大于 6 的值截断为 6
 
 内部采用多核并行 + UB 缓冲优化策略：
-
 - 根据数据量和 AI Core 数量自动切分数据，实现多核并行处理
 - UB 中使用 3 个 LocalTensor（input、tmp、output），根据 UB 大小动态计算单次循环处理量
 - LocalTensor 起始地址 32 字节对齐，尾部数据通过 DataCopyPad 自动处理
