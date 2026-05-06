@@ -152,8 +152,6 @@ protected:
     TQue<QuePosition::VECIN, 1> vecQuePertokenScale_;
     TQue<QuePosition::VECOUT, 1> vecQueOut_;
 
-    uint32_t ptScaleScalar_;
-
     const BatchMatMulV3TilingData* tilingData_;
 };
 
@@ -224,8 +222,6 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         scaleGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)scaleGM);
         cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
     } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
-        float x1ScaleValue = *((__gm__ float*)ptScaleGM);
-        ptScaleScalar_ = static_cast<uint32_t>(x1ScaleValue) & 0xFFFFE000;
         scaleVectorGlobal_.SetGlobalBuffer((__gm__ uint64_t*)scaleGM);
         cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
     } else {
@@ -264,7 +260,6 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
                     }
                     mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
                                       tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
-                    mm.SetQuantScalar(ptScaleScalar_);
                     mm.SetQuantVector(scaleVectorGlobal_[block_.offset_.offsetScale]);
                     MMCompute();
                 } else {

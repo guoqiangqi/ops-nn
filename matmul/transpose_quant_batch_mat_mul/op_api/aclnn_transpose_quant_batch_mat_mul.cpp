@@ -41,8 +41,10 @@ static const std::initializer_list<op::DataType> X2_SUPPORT_LIST_FP8 = {DataType
                                                                         DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> X_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> X_SUPPORT_LIST_HIFLOAT8 = {DataType::DT_HIFLOAT8};
-static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
+static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
@@ -84,12 +86,14 @@ inline static bool CheckDtypeValid(
         if (IsTCQuant(x1, x2)) {
             OP_CHECK_DTYPE_NOT_SUPPORT(x1, X_SUPPORT_LIST_HIFLOAT8, return false);
             OP_CHECK_DTYPE_NOT_SUPPORT(x2, X_SUPPORT_LIST_HIFLOAT8, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST_HIFP8, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST_HIFP8, return false);
         } else {
             OP_CHECK_DTYPE_NOT_SUPPORT(x1, X1_SUPPORT_LIST_FP8, return false);
             OP_CHECK_DTYPE_NOT_SUPPORT(x2, X2_SUPPORT_LIST_FP8, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST_FP8, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST_FP8, return false);
         }
-        OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(x1, X_SUPPORT_LIST_MXFP8, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(x2, X_SUPPORT_LIST_MXFP8, return false);

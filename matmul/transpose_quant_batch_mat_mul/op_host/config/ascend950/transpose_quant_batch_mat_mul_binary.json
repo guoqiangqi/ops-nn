@@ -1803,7 +1803,7 @@
       ]
     },
     {
-      "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP16_FP32_FP32_FP16",
+      "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP16_UINT64_UINT64_FP16",
       "simplified_key": "diy,2/2/2/2/2/2/34/34/1/0/0/1",
       "inputs": [
         {
@@ -1839,7 +1839,7 @@
         {
           "name": "x1_scale",
           "index": 3,
-          "dtype": "float32",
+          "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -1849,7 +1849,7 @@
         {
           "name": "x2_scale",
           "index": 4,
-          "dtype": "float32",
+          "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -1903,7 +1903,7 @@
       ]
     },
     {
-      "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_BF16_FP32_FP32_BF16",
+      "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_BF16_UINT64_UINT64_BF16",
       "simplified_key": "diy,2/2/2/2/2/2/34/34/27/0/0/27",
       "inputs": [
         {
@@ -1939,7 +1939,7 @@
         {
           "name": "x1_scale",
           "index": 3,
-          "dtype": "float32",
+          "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -1949,7 +1949,7 @@
         {
           "name": "x2_scale",
           "index": 4,
-          "dtype": "float32",
+          "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -2003,7 +2003,7 @@
       ]
     },
     {
-      "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP32_FP32_FP32_FP16",
+      "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP32_UINT64_UINT64_FP16",
       "simplified_key": "diy,2/2/2/2/2/2/34/34/0/0/0/1",
       "inputs": [
         {
@@ -2039,7 +2039,7 @@
         {
           "name": "x1_scale",
           "index": 3,
-          "dtype": "float32",
+          "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -2049,7 +2049,7 @@
         {
           "name": "x2_scale",
           "index": 4,
-          "dtype": "float32",
+          "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -2103,7 +2103,7 @@
       ]
     },
     {
-      "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP32_FP32_FP32_BF16",
+      "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP32_UINT64_UINT64_BF16",
       "simplified_key": "diy,2/2/2/2/2/2/34/34/0/0/0/27",
       "inputs": [
         {
@@ -2139,7 +2139,7 @@
         {
           "name": "x1_scale",
           "index": 3,
-          "dtype": "float32",
+          "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -2149,7 +2149,7 @@
         {
           "name": "x2_scale",
           "index": 4,
-          "dtype": "float32",
+          "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
           "shape": [
