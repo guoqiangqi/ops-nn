@@ -2833,7 +2833,7 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
     bool needInterCoreSync = !(tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
                                GetMixNd2nzType() == MixNd2NzType::NO_ND2NZ &&
                                tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE);
-    printf(context_->GetNodeName(), "ScheduleMode set to %d, splitCore=%d, mixNd2nzType=%d, fixOpti=%d",
+    OP_LOGE(context_->GetNodeName(), "ScheduleMode set to %d, splitCore=%d, mixNd2nzType=%d, fixOpti=%d",
             needInterCoreSync ? 1 : 0,
             static_cast<int32_t>(tilingEnable_.tilingEnableSplitCore),
             static_cast<int32_t>(GetMixNd2nzType()),
