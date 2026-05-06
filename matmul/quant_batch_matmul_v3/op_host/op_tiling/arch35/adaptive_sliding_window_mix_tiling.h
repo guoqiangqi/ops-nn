@@ -32,7 +32,7 @@ protected:
     bool CalL1Tiling() override;
 
 private:
-    void IsAFullLoad();
+    void UpdateAFullLoadStatus();
 };
 
 } // namespace optiling
