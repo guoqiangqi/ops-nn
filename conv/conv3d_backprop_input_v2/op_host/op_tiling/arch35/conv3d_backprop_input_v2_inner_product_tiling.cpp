@@ -59,6 +59,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
         runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP &&
         runInfo_.dilation_h <= PAD_DIM_UP && runInfo_.dilation_w <= PAD_DIM_UP) {
         tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
+        if (runInfo_.stride_d > runInfo_.kernel_d) {
+            runInfo_.initOutputFlag = 1;
+            OP_LOGD(opName_, "Enable initOutput for strideD > kernelD scenario: strideD=%d, kernelD=%d",
+                    runInfo_.stride_d, runInfo_.kernel_d);
+        }
         return ge::GRAPH_SUCCESS;
     }
 
@@ -484,9 +489,9 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     dxt.iterateOrder = l1Params.iterateOrder;
     dxt.enableVecTrans = tilingRunInfo_.enableVecTransFlag;
     dxt.enableFullLoad = tilingRunInfo_.enableFullLoadTiling;
-    if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
-        dxt.initOutputFlag = runInfo_.initOutputFlag;
-    }
+    // if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
+    dxt.initOutputFlag = runInfo_.initOutputFlag;
+    // }
     dxt.isBiasFullLoad = l1Params.isBiasFullLoad;
 }
 
