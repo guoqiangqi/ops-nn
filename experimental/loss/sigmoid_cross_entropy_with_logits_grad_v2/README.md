@@ -133,4 +133,4 @@ $$
 
 | 调用方式 | 调用样例 | 说明 |
 |:---|:---|:---|
-| aclnn调用 | [test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2](./examples/test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp) | 通过 [aclnnSigmoidCrossEntropyWithLogitsGradV2](./docs/aclnnSigmoidCrossEntropyWithLogitsGradV2.md) 文档说明的两段式接口调用该算子。 |
+| aclnn调用 | [test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2](./examples/test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp) | 通过 [aclnnBinaryCrossEntropyWithLogitsBackward](./docs/aclnnBinaryCrossEntropyWithLogitsBackward.md) 文档说明的两段式接口调用该算子。 |

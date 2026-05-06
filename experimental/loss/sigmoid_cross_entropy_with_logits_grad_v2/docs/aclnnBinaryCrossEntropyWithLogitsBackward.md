@@ -1,4 +1,4 @@
-# aclnnSigmoidCrossEntropyWithLogitsGradV2
+# aclnnBinaryCrossEntropyWithLogitsBackward
 
 [📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/experimental/loss/sigmoid_cross_entropy_with_logits_grad_v2)
 
