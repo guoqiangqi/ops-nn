@@ -1521,8 +1521,11 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-    if (PlatformUtil::IsAdvancedArch(compileInfoPtr->npuArch)) {
-        std::vector<int32_t> priorities = strategy::GetQuantBatchMatmulV3Priorities(compileInfoPtr->npuArch);
+    OP_LOGE_IF(
+        compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
+    auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
+    if (PlatformUtil::IsAdvancedArch(npuArch)) {
+        std::vector<int32_t> priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities);
     } else if (IsSocVersionArch20Pertoken(context)) {
         return QuantBatchMatmulPertokenArch20(context).DoTiling();
@@ -1547,7 +1550,6 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
-    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
 
     std::string platformRes;
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", platformRes);
@@ -1556,6 +1558,7 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     compileInfoPtr->supportL12BtBf16 = (platformRes.find("bf16") != std::string::npos);
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);
     compileInfoPtr->supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
+    compileInfoPtr->npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
     if(!TilingPrepareForOpCache(context)){
         return ge::GRAPH_FAILED;

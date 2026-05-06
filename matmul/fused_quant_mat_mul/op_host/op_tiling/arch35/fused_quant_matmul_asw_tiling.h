@@ -54,6 +54,7 @@ protected:
     bool AnalyzeInputs() override;
     bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
     bool AnalyzeAttrs() override;
+    bool IsCapable() override;
     uint64_t fusedOpType_ = 0UL;
 };
 } // namespace optiling
