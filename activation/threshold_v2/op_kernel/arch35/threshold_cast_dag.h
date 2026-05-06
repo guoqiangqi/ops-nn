@@ -22,6 +22,7 @@
 namespace ThresholdOp {
 using namespace Ops::Base;
 
+constexpr int CMPMODE_NE = 5;
 constexpr int CAST_NONE = 0;
 constexpr int CAST_RINT = 1;
 
@@ -48,8 +49,10 @@ struct ThresholdCastDag {
     using OpThresholdScalarCast = Bind<CastScalarDuplicate<U, T, CAST_NONE>, ThresholdScalarHolder, OpCopyInXCast>;
     using OpValueScalarCast = Bind<CastScalarDuplicate<U, T, CAST_NONE>, ValueScalarHolder, OpCopyInXCast>;
 
+    using OpCompareNaN = Bind<Vec::Compare<uint8_t, U, CMPMODE_NE>, OpCopyInXCast, OpCopyInXCast>;
     using OpCompare = Bind<Vec::Compare<uint8_t, U, CMPMODE_GT>, OpCopyInXCast, OpThresholdScalarCast>;
-    using OpSelect = Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInXCast, OpValueScalarCast>;
+    using OpSelectThreshold = Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInXCast, OpValueScalarCast>;
+    using OpSelect = Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpCompareNaN, OpCopyInXCast, OpSelectThreshold>;
 
     using OpSelectResult = Bind<Vec::Cast<T, U, CAST_RINT>, OpSelect>;
 

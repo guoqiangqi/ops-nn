@@ -22,6 +22,7 @@
 namespace ThresholdOp {
 using namespace Ops::Base;
 
+constexpr int CMPMODE_NE = 5;
 constexpr int CMPMODE_GT = 1;
 constexpr int VSEL_TENSOR_TENSOR_MODE = 2;
 
@@ -31,8 +32,10 @@ struct ThresholdDag {
     using ThresholdScalarHolder = Placeholder::In1<T, Placeholder::ScalarAttr<1>>;
     using ValueScalarHolder = Placeholder::In2<T, Placeholder::ScalarAttr<1>>;
 
+    using OpCompareNaN = Bind<Vec::Compare<uint8_t, T, CMPMODE_NE>, OpCopyInX, OpCopyInX>;
     using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE_GT>, OpCopyInX, ThresholdScalarHolder>;
-    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInX, ValueScalarHolder>;
+    using OpSelectThreshold = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInX, ValueScalarHolder>;
+    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompareNaN, OpCopyInX, OpSelectThreshold>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
 
