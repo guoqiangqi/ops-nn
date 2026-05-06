@@ -1,10 +1,11 @@
 /**
- * This file is a part of the CANN Open Software.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include "aclnn_hard_swish_v2.h"
@@ -26,33 +27,37 @@
 
 using namespace op;
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-namespace {
-const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_910_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_910B_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-const std::initializer_list<op::DataType> CAST_TO_FP16_LIST = {op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> DTYPE_CAST_LIST = {op::DataType::DT_BF16};
 
-bool IsSocVersionGe910B()
+static inline bool CheckSocVersionGe910B(void)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    return socVersion >= SocVersion::ASCEND910B && socVersion <= SocVersion::ASCEND910E;
+    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
 }
 
-bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
+static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 {
-    auto supportList = GetDtypeSupportListV2(ASCEND910B_DTYPE_SUPPORT_LIST, ASCEND910_DTYPE_SUPPORT_LIST);
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, supportList, return false);
+    OP_CHECK_NULL(self, return false);
+    OP_CHECK_NULL(out, return false);
+    return true;
+}
+
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
+{
+    bool is910BSocVersion = CheckSocVersionGe910B();
+    const std::initializer_list<DataType> DTYPE_SUPPORT_LIST =
+        is910BSocVersion ? DTYPE_SUPPORT_910B_LIST : DTYPE_SUPPORT_910_LIST;
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), out->GetDataType(), return false);
     return true;
 }
 
-bool CheckShapeValid(const aclTensor* self, const aclTensor* out)
+static bool CheckShape(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(out, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -60,17 +65,20 @@ bool CheckShapeValid(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
-aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out)
+static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out)
 {
-    CHECK_RET(CheckNotNull2Tensor(self, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(self, out), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckShapeValid(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
-} // namespace
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 aclnnStatus aclnnHardSwishV2GetWorkspaceSize(
-    const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+    const aclTensor* self, const aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -92,8 +100,7 @@ aclnnStatus aclnnHardSwishV2GetWorkspaceSize(
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto selfCast = selfContiguous;
-    bool needCastToFp16 = CheckType(selfContiguous->GetDataType(), CAST_TO_FP16_LIST) && !IsSocVersionGe910B();
-    if (needCastToFp16) {
+    if (!CheckSocVersionGe910B() && CheckType(selfContiguous->GetDataType(), DTYPE_CAST_LIST)) {
         selfCast = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
         CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
