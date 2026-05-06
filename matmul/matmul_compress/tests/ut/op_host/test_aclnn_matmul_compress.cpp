@@ -35,34 +35,24 @@ protected:
         cout << "matmul_compress_test TearDown" << endl;
     }
 
-    void test_run(
+    static void MatMulCompressTest(
         TensorDesc x_desc, TensorDesc weight_desc, TensorDesc bias_desc, TensorDesc compressIndex_desc, 
-        TensorDesc out_desc)
+        TensorDesc out_desc, aclnnStatus expect_status)
     {
         auto ut = OP_API_UT(aclnnMatmulCompress, INPUT(x_desc, weight_desc, bias_desc, compressIndex_desc), OUTPUT(out_desc));
         uint64_t workspaceSize = 0;
         aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-        EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
-    }
-
-    void test_run_inval(
-        TensorDesc x_desc, TensorDesc weight_desc, TensorDesc bias_desc, TensorDesc compressIndex_desc, 
-        TensorDesc out_desc)
-    {
-        auto ut = OP_API_UT(aclnnMatmulCompress, INPUT(x_desc, weight_desc, bias_desc, compressIndex_desc), OUTPUT(out_desc));
-        uint64_t workspaceSize = 0;
-        aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-        EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(getWorkspaceResult, expect_status);
     }
 };
 
-TEST_F(l2_matmul_test, test_fp16)
+TEST_F(l2_matmul_compress_test, test_fp16)
 {
     // 使用**Desc描述host api输入输出
     TensorDesc x_desc = TensorDesc({1024, 1024}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc weight_desc = TensorDesc({1024, 1024}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({1024}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc compressIndex_desc = TensorDesc({1024}, ACL_INT8, ACL_FORMAT_ND);
-    TensorDesc out_desc = TensorDesc({1024,1024}, ACL_FLOAT16, ACL_FORMAT_ND);
-    MatMulCommonTest(x_desc, weight_desc, bias_desc, compressIndex_desc, out_desc, ACL_SUCCESS);
+    TensorDesc out_desc = TensorDesc({1024, 1024}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCompressTest(x_desc, weight_desc, bias_desc, compressIndex_desc, out_desc, ACL_SUCCESS);
 }
