@@ -53,6 +53,34 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtOut
     }
 }
 
+template <typename T>
+__aicore__ inline void  ExecConvertAlign(LocalTensor<T> updatesLocal, LocalTensor<float> updateSumLocal, int64_t rowLen, int64_t colLen)
+{
+    __local_mem__ T* updatesAddr = (__local_mem__ T*)updatesLocal.GetPhyAddr();
+    __local_mem__ float* updateSumAddr = (__local_mem__ float*)updateSumLocal.GetPhyAddr();
+
+    uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
+    uint16_t loopSize = ops::CeilDiv(static_cast<uint32_t>(colLen), vfLen);
+    int64_t colLenAlignSize = ops::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
+    int64_t colLenAlignFp32 = ops::CeilAlign(colLen * sizeof(float), UB_AGLIN_VALUE) / sizeof(float);
+
+    __VEC_SCOPE__
+    {
+        for (uint16_t i = 0; i < static_cast<uint16_t>(rowLen); i++) {
+            AscendC::MicroAPI::RegTensor<float> castReg;
+            AscendC::MicroAPI::MaskReg maskReg;
+            uint32_t maskLen = static_cast<uint32_t>(colLen);
+            for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
+                maskReg = AscendC::MicroAPI::UpdateMask<float>(maskLen);
+                auto updateSumAddrOfst = i * colLenAlignFp32 + j * vfLen;
+                auto updateAddrOfet = i * colLenAlignSize + j * vfLen;
+                ops::LoadOneTensorForDtypeT<float>(updateSumAddr, castReg, maskReg, updateSumAddrOfst);
+                ops::StoreOneTensorForDtypeT<T>(updatesAddr, castReg, maskReg, updateAddrOfet);
+            }
+        }
+    }
+}
+
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename CAST_T, uint32_t castType, uint8_t Mode>
 class ScatterNdCommonSimtSort : public ScatterNdCommonBase<PARAMS_T, INDICES_T, CAST_T, INDICES_T, castType, Mode>
 {
@@ -106,7 +134,7 @@ __aicore__ inline void ScatterNdCommonSimtSort<PARAMS_T, INDICES_T, TYPE_T, CAST
 
     if constexpr (IsSameType<PARAMS_T, half>::value || IsSameType<PARAMS_T, bfloat16_t>::value) {
         LocalTensor<float> updateSumLocal = this->updateSumQue_.template DeQue<float>();
-        this->ExecConvertAlign(updatesLocal, updateSumLocal, rowLen, colLen);
+        ExecConvertAlign(updatesLocal, updateSumLocal, rowLen, colLen);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
