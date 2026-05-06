@@ -163,3 +163,23 @@ TEST_F(l2_mv_test, l2_mv_test_06)
         {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_BOOL,
         ACL_FORMAT_ND, 1);
 }
+
+// self + other + out: fp32 910B支持FP32, cubeMathType为0/1/2/3正常运行, 其余值报错
+TEST_F(l2_mv_test, ascend910B2_l2_mv_test_02)
+{
+    test_run(
+        {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
+        ACL_FORMAT_ND, 0);
+    test_run(
+        {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
+        ACL_FORMAT_ND, 1);
+    test_run(
+        {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
+        ACL_FORMAT_ND, 2);
+    test_run(
+        {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
+        ACL_FORMAT_ND, 3);
+    test_run(
+        {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
+        ACL_FORMAT_ND, 4);
+}
