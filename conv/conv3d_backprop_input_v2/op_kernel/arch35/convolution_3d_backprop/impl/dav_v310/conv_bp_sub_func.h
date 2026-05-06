@@ -783,9 +783,7 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2OutForNz2Nd(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
-    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        LoadL0c2OutForKernelSplitHW<Intf>(self, useC1Buf);
-    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         LoadL0c2GmNdForKernelSplitH<Intf>(self, output, useC1Buf);
     } else {
         LoadL0c2GmForNz2Nd<Intf>(self, output, useC1Buf);
