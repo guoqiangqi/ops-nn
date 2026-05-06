@@ -68,8 +68,8 @@ protected:
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;
     bool CalcBasicBlock() override;
-    void IsABFullLoad() override;
-    void IsBFullLoad() override;
+    void UpdateABFullLoadStatus() override;
+    void UpdateBFullLoadStatus() override;
     void CalcTailBasicBlockAfullLoad() override;
     void CalcTailBasicBlock() override;
     bool IsCalL1TilingDepth4MmadS8S4() const override;
