@@ -250,14 +250,14 @@ bool AdaptiveSlidingWindowTilingV4::SetPlatformInfoForTiling()
     return true;
 }
 
-void AdaptiveSlidingWindowTilingV4::IsABFullLoad()
+void AdaptiveSlidingWindowTilingV4::UpdateABFullLoadStatus()
 {
     // supportMmadS8S4平台 LUT 场景不支持AB全载
     isABFullLoad_ = false;
     return;
 }
 
-void AdaptiveSlidingWindowTilingV4::IsBFullLoad()
+void AdaptiveSlidingWindowTilingV4::UpdateBFullLoadStatus()
 {
     // supportMmadS8S4平台 LUT 场景不支持B全载
     isBFullLoad_ = false;

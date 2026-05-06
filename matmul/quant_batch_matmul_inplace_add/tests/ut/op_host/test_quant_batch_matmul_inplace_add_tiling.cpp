@@ -29,25 +29,13 @@
 #include "ut_op_util.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_inplace_add_tiling.h"
 #include "../../../../common/op_host/math_util.h"
+#include "../../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
 
 using namespace std;
 
 namespace {
 
-struct QuantBatchMatmulInplaceAddCompileInfo {
-    uint64_t ubSize;
-    uint64_t l1Size;
-    uint64_t l0cSize;
-    uint64_t l0aSize;
-    uint64_t l0bSize;
-    uint32_t workspaceNum;
-    uint32_t aivNum;
-    uint32_t aicNum;
-    bool supportL0c2Out;
-    bool supportL12BtBf16;
-    bool supportMmadS8S4;
-    platform_ascendc::SocVersion socVersion;
-};
+using QuantBatchMatmulInplaceAddCompileInfo = optiling::QuantBatchMatmulV3CompileInfo;
 
 struct QuantBatchMatmulInplaceAddTilingTestParam {
     string caseName;
@@ -108,6 +96,7 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
         {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
         {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
         {"FP8-E5M2", ge::DT_FLOAT8_E5M2},
+        {"HIFLOAT8", ge::DT_HIFLOAT8},
         {"FP4-E2M1", ge::DT_FLOAT4_E2M1},
         {"FP4-E1M2", ge::DT_FLOAT4_E1M2}
     };
@@ -214,10 +203,18 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
     }
     yInputShape.MutableOriginShape() = gert::Shape({m, n});
     yInputShape.MutableStorageShape() = gert::Shape({m, n});
-    x1ScaleShape.MutableOriginShape() = gert::Shape({k1, m, 2});
-    x1ScaleShape.MutableStorageShape() = gert::Shape({k1, m, 2});
-    x2ScaleShape.MutableOriginShape() = gert::Shape({k1, n, 2});
-    x2ScaleShape.MutableStorageShape() = gert::Shape({k1, n, 2});
+    if (x1Dtype == ge::DT_HIFLOAT8 && x2Dtype == ge::DT_HIFLOAT8 && x1ScaleDtype == ge::DT_FLOAT &&
+        x2ScaleDtype == ge::DT_FLOAT) {
+        x1ScaleShape.MutableOriginShape() = gert::Shape({1});
+        x1ScaleShape.MutableStorageShape() = gert::Shape({1});
+        x2ScaleShape.MutableOriginShape() = gert::Shape({1});
+        x2ScaleShape.MutableStorageShape() = gert::Shape({1});
+    } else {
+        x1ScaleShape.MutableOriginShape() = gert::Shape({k1, m, 2});
+        x1ScaleShape.MutableStorageShape() = gert::Shape({k1, m, 2});
+        x2ScaleShape.MutableOriginShape() = gert::Shape({k1, n, 2});
+        x2ScaleShape.MutableStorageShape() = gert::Shape({k1, n, 2});
+    }
 
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -309,6 +306,7 @@ static QuantBatchMatmulInplaceAddTilingTestParam casesParams[] = {
     {"mx-2_Ascend950_1024_512_1024_1_0_32_ND_ND_FP8-E5M2_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 32, ge::GRAPH_SUCCESS, 1UL},
     {"mx-3_Ascend950_128_512_128_1_0_32_ND_ND_FP8-E5M2_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 16, ge::GRAPH_SUCCESS, 1UL},
     {"mx-4_Ascend950_1024_512_1024_1_0_32_ND_ND_FP8-E4M3_FP8-E4M3_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 32, ge::GRAPH_SUCCESS, 1UL},
+    {"hif8-tt_Ascend950_128_512_128_1_0_0_ND_ND_HIFLOAT8_HIFLOAT8_FP32_FP32_UINT64_NULL_FP32_32_64", 16, ge::GRAPH_SUCCESS, 33UL},
 
  };
 

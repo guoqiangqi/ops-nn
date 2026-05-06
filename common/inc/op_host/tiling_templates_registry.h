@@ -21,6 +21,7 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "op_host/tiling_base.h"
 #include "op_host/static_register_symbol.h"
+#include "platform/platform_infos_def.h"
 #include "log/log.h"
 
 namespace Ops {
@@ -141,8 +142,15 @@ public:
             return ge::GRAPH_FAILED;
         } else {
             auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-            arch = static_cast<int32_t>(ascendcPlatform.GetCurNpuArch());
+            std::string platformRes;
+            platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);
+            bool supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
+            arch = static_cast<int32_t>(supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch());
             OP_LOGD(context, "NpuArch is %d", arch);
+            if (!supportMmadS8S4 && arch == (int32_t)NpuArch::DAV_RESV) {
+                OP_LOGE(opType, "Do op tiling failed, cannot find npu arch.");
+                return ge::GRAPH_FAILED;
+            }
         }
         auto tilingTemplateRegistryMap = GetTilingTemplates(opType, arch);
         for (auto priorityId : priorities) {
