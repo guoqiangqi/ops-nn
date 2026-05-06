@@ -155,8 +155,8 @@ ge::graphStatus IsValidFormat(const gert::TilingContext& context, const MatMulV3
 {
     bool isMxfp8 = 
         IsMicroScaling(context.GetOptionalInputDesc(SCALE_X1_IDX), context.GetOptionalInputDesc(SCALE_X2_IDX));
-    if (args.aFormat != ge::FORMAT_ND) {
-        OP_LOGE(args.opName, "x1 only supports ND.");
+    if (args.aFormat == ge::FORMAT_FRACTAL_NZ || args.outFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(args.opName, "invalid input/output format.");
         return ge::GRAPH_FAILED;
     }
     if (args.bFormat == ge::FORMAT_FRACTAL_NZ && !isMxfp8) {
