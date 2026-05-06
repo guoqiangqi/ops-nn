@@ -25,16 +25,16 @@
 #include "../op_kernel/arch35/scatter_nd_max_tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
 
-#include <cstdint>
-#include "register/tilingdata_base.h"
-#include "error_util.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "log/log.h"
-#include "register/op_impl_registry.h"
-#include "op_host/tiling_base.h"
-#include "util/math_util.h"
-#include "atvoss/broadcast/broadcast_tiling.h"
-#include "util/const_util.h"
+// #include <cstdint>
+// #include "register/tilingdata_base.h"
+// #include "error_util.h"
+// #include "kernel_tiling/kernel_tiling.h"
+// #include "log/log.h"
+// #include "register/op_impl_registry.h"
+// #include "op_host/tiling_base.h"
+// #include "util/math_util.h"
+// #include "atvoss/broadcast/broadcast_tiling.h"
+// #include "util/const_util.h"
 
 
 namespace optiling {
