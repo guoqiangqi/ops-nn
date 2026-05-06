@@ -57,7 +57,7 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
         usedCoreNumQ_ += 1;
     }
 
-    blockFactorQ_ = Ops::Base::CeilDiv(inputData.Q, usedCoreNumQ_);
+    blockFactorQ_ = Ops::Base::FloorDiv(inputData.Q, usedCoreNumQ_);
     blockTailQ_ = inputData.Q - blockFactorQ_ * (usedCoreNumQ_ - 1);
 
     usedCoreNum_ = usedCoreNumPN_ * usedCoreNumQ_;
