@@ -515,12 +515,9 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     int64_t filter_w_dilation =
         runInfoV2.dilation_w * (runInfoV2.kw - 1) + 1 + runInfoV2.output_padding.output_padding_w;
 
-    int64_t do_expect =
-        (runInfoV2.di + runInfoV2.pad_f + runInfoV2.pad_b - filter_d_dilation + 1) / runInfoV2.stride_d + 1;
-    int64_t ho_expect =
-        (runInfoV2.hi + runInfoV2.pad_u + runInfoV2.pad_d - filter_h_dilation + 1) / runInfoV2.stride_h + 1;
-    int64_t wo_expect =
-        (runInfoV2.wi + runInfoV2.pad_l + runInfoV2.pad_r - filter_w_dilation + 1) / runInfoV2.stride_w + 1;
+    int64_t do_expect = (runInfoV2.di + runInfoV2.pad_f + runInfoV2.pad_b - filter_d_dilation) / runInfoV2.stride_d + 1;
+    int64_t ho_expect = (runInfoV2.hi + runInfoV2.pad_u + runInfoV2.pad_d - filter_h_dilation) / runInfoV2.stride_h + 1;
+    int64_t wo_expect = (runInfoV2.wi + runInfoV2.pad_l + runInfoV2.pad_r - filter_w_dilation) / runInfoV2.stride_w + 1;
     OP_CHECK_IF(
         do_expect != runInfoV2.dout,
         OP_LOGE(op_name, "out_backprop's D = %ld is not equal with inferred D = %ld", runInfoV2.dout, do_expect),
