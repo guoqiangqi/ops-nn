@@ -79,11 +79,13 @@ public:
         AscendC::MatmulType<TPosition::GM, CubeFormat::ND, bType, bTrans>>::type;
     using biasT = AscendC::MatmulType<TPosition::GM, CubeFormat::ND, biasType>;
     using cT = typename AscendC::Conditional<
-        TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
+        TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
+            precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8),
         AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, cType>,
         AscendC::MatmulType<TPosition::VECIN, CubeFormat::ND_ALIGN, l0cDtype>>::type;
     using MmType = typename AscendC::Conditional<
-        TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
+        TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
+            precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8),
         AscendC::MatmulImpl<aT, bT, cT, biasT, mmCfg,
                            MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
         AscendC::MatmulImpl<aT, bT, cT, biasT, mmCfg, AscendC::MatmulCallBackFunc<nullptr, nullptr, nullptr>,
@@ -296,7 +298,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
     mm.SetTensorA(aGlobal_[block_.offset_.offsetA], aTrans);
     mm.SetTensorB(bGlobal_[block_.offset_.offsetB], bTrans);
     mm.Iterate();
-    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
+    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
+                  precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
         mm.GetTensorC(cGlobal_[block_.offset_.offsetC]);
     } else {
         mm.GetTensorC(l0cOutUb_, 0, true);
