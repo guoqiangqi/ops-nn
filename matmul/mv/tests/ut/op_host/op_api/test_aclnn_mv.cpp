@@ -70,7 +70,7 @@ protected:
 /////          检查dtype          /////
 ///////////////////////////////////////
 
-// self + other + out: fp16
+// self + other + out: fp16 bf16
 TEST_F(l2_mv_test, l2_mv_test_01)
 {
     test_run(
@@ -97,6 +97,7 @@ TEST_F(l2_mv_test, l2_mv_test_02)
     test_run_invalid(
         {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
         ACL_FORMAT_ND, 3);
+    // 后续cubemathtype整改后取消注释
     // test_run_invalid(
     //     {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
     //     ACL_FORMAT_ND, 4);
@@ -226,9 +227,9 @@ TEST_F(l2_mv_test, l2_mv_test_06)
         {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_FLOAT,
         ACL_FORMAT_ND, 1);
     // 2. 该场景下，out dtype为不支持的数据类型也行
-    // test_run(
-    //     {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_BOOL, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_BOOL,
-    //     ACL_FORMAT_ND, 1);
+    test_run_invalid(
+        {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_BOOL, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_BOOL,
+        ACL_FORMAT_ND, 1);
     test_run_invalid(
         {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_BOOL,
         ACL_FORMAT_ND, 1);
