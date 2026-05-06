@@ -144,7 +144,7 @@ static ge::graphStatus CheckBlockSizeAndDstTypeMax(const gert::TilingContext* co
         OP_LOGE(context, "The dst_type_max is %f but should be 0.0 or 15.0 or 56.0 or 224.0 or 32768.0, please check.", tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0 && tilingParam.dstType != 34),
+    OP_CHECK_IF((!IsFloatEqual(tilingParam.dstTypeMax, 0.0)&& tilingParam.dstType != 34),
         OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported when dst_type is DT_HIFLOAT8", tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
