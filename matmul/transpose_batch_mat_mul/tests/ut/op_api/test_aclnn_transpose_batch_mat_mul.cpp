@@ -648,7 +648,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_weight_nz_case_cubeMath
     int64_t N = 528;
     int64_t Batch = 16;
     TensorDesc x1_desc = TensorDesc({M, Batch, K}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
-    TensorDesc x2_desc = TensorDesc({Batch, K, N}, ACL_FLOAT16, ACL_FORMAT_NZ).ValueRange(-1, 1);
+    TensorDesc x2_desc = TensorDesc({Batch, K, N}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ).ValueRange(-1, 1);
     vector<int64_t> perm_x1 = {1, 0, 2};
     vector<int64_t> perm_x2 = {0, 1, 2};
     vector<int64_t> perm_y = {1, 0, 2};
