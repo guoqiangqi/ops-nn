@@ -1,0 +1,8 @@
+## 1.0
+按照现在的代码框架，帮我完善AntiMxQuant的Kernel代码，写出尾轴的Kernel模板：
+要求：将调用torch_npu.dynamic_mx_quant量化得到的FP4/FP8的Tensor反量化为FP16/BF16/FP32格式。
+整体代码框架可以参考/home/AntiMxQuant/ops-nn/quant/dynamic_mx_quant/op_kernel/arch35/dynamic_mx_quant_tail_axis_fp8.h，主要就是init，搬入，计算，搬出
+kernel的cpp文件可以参考/home/AntiMxQuant/ops-nn/activation/leaky_relu/op_kernel/leaky_relu_apt.cpp的实现，实现tiling模板编程
+1.当前的尾轴方向反量化数据切分块是1*512：
+整体反量化计算分为两部分：先是开一个函数将fp8_e8m0的mxscale转为bf16再转为fp32（这里涉及到寄存器内的数据排布，你需要先理解到一个寄存器里面256字节的数据如何类型转换的，可以参考DynamicMxQuant里面的数据转换，理论上这里），方便第二步获取该结果进行反量化；第二步就是将输入数据和mxscale搬到寄存器，都转为fp32的数据类型，然后再进行相乘，做反量化计算，再cast到需要的目的数据类型。
+对于输入数据类型是FP8，mxscale需要使用一个函数单开一个VF，将mxscale的fp8_e8m0的数据类型转为bf16，再转为fp32的数据类型
