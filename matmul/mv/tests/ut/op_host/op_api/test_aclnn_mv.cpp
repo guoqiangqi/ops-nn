@@ -97,7 +97,7 @@ TEST_F(l2_mv_test, l2_mv_test_02)
     test_run_invalid(
         {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
         ACL_FORMAT_ND, 3);
-    test_run(
+    test_run_invalid(
         {2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_FLOAT,
         ACL_FORMAT_ND, 4);
 }
