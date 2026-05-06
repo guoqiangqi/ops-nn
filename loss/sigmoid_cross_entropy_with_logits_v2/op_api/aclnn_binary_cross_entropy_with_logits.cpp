@@ -237,6 +237,7 @@ static aclnnStatus BinaryCrossEntropyWithLogitsStub(const aclTensor* self, const
     CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
+  //TODO: posWeight如果没有定义，是否需要传一个全1的tensor？目前先在算子里做兼容处理，传空；后续如果算子层面需要全1的tensor，可以在这里生成一个全1的tensor传给算子
   // 可选参数posWeight，如果没有定义，则用默认值；同时进行类型转换
   auto posWeightContiguous =
       ((posWeight == nullptr) ? l0op::OnesLike(selfCast, executor) : l0op::Contiguous(posWeight, executor));
