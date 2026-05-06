@@ -39,7 +39,7 @@ constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t RA_BINARY_ADD_THRESHOLD = 4;
 constexpr int64_t WSP_RESERVED_SIZE = 16L * 1024L * 1024L;
 constexpr int64_t CACHE_LINE_SIZE = 256;
-constexpr int64_t SPLIT_R_TEMPLATE_A_THRESHOLD = 256;
+constexpr int64_t SPLIT_R_TEMPLATE_A_THRESHOLD = 512;
 
 } // namespace
 static int64_t FindBinaryQuotient(int64_t len)
