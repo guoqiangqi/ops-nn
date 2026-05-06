@@ -159,7 +159,6 @@ public:
 
     __aicore__ inline void FullLoadBL0(const LocalTensor<typename Intf::WeightT> &bl0)
     {
-        static uint32_t isLoaded = false;
         if (isLoaded) {
             return;
         }
@@ -176,6 +175,7 @@ public:
     }
 private:
     Intf *self_ = nullptr;
+    uint32_t isLoaded = false;
     uint64_t ratioOfNToN0 = 0;
     uint64_t nStep_ = 0;
     Load2DBitModeParam param_;

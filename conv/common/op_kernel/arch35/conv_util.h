@@ -186,11 +186,17 @@ constexpr uint8_t UNIT_FLAG_ENABLE_WITH_FLIP = 3;
 
 static __aicore__ inline uint64_t AlignB(uint64_t a, uint64_t b)
 {
+    if (b == 0) {
+        return a;
+    }
     return ((a + b - 1) / b) * b;
 }
 
 static __aicore__ inline uint64_t CeilDiv(uint64_t a, uint64_t b)
 {
+    if (b == 0) {
+        return a;
+    }
     return (a + b - 1) / b;
 }
 

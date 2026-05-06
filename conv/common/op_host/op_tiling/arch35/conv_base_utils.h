@@ -56,7 +56,7 @@ struct ConvTilingParseInfo: CubeTilingCommonParseInfo {
     uint32_t aivNum = 0;
     uint64_t fbSize = 0;
     ConvTilingParseInfo& operator=(const ConvTilingParseInfo* other) {
-        if (this != other) {  // 防止自赋值
+        if (this != other && other != nullptr) {  // 防止自赋值
             // 复制所有的成员变量
             aicoreNum = other->aicoreNum;
             aivNum = other->aivNum;

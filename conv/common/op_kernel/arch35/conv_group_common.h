@@ -262,6 +262,9 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 {
     convOps->singleCoreN = convOps->singleCoOpt;
 
+    if (unlikely(convTilingData->convRunInfo.enlarge == 0)) {
+        return;
+    }
     // update singleGroups : real groups nums in singlecore
     enlargeTail = convTilingData->convRunInfo.groups % convTilingData->convRunInfo.enlarge;
 
