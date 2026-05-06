@@ -202,7 +202,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
 }
 
-void AdaptiveSlidingWindowMXBasicAPITiling::IsAFullLoad()
+void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
     uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
@@ -220,7 +220,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
 {
     isABFullLoad_ = false;
     isBFullLoad_ = false;
-    IsAFullLoad();
+    UpdateAFullLoadStatus();
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()

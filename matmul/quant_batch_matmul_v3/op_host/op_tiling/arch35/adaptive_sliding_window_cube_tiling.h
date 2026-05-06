@@ -32,9 +32,9 @@ protected:
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
     virtual void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size);
-    virtual void IsAFullLoad();
-    virtual void IsBFullLoad();
-    virtual void IsABFullLoad();
+    virtual void UpdateAFullLoadStatus();
+    virtual void UpdateBFullLoadStatus();
+    virtual void UpdateABFullLoadStatus();
 
     uint64_t singleCoreASizeWithFullLoad_ = 0;
     uint64_t singleCoreBSizeWithFullLoad_ = 0;
