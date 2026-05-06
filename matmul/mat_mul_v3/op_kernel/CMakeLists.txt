@@ -35,6 +35,7 @@ add_kernel_sources(
 add_kernel_sources(
     KERNEL_SRC arch35/mat_mul_v3.cpp
     COMPUTE_UNITS mc62cm12a
+    OPTIONS "--cce-no-dcache-flush"
 )
 
 add_kernel_sources(
