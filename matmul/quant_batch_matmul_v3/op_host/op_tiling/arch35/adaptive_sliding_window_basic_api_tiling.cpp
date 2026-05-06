@@ -210,10 +210,11 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Cube()
 
 void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4MX()
 {
-    tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-    tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
-    uint64_t kL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
-    uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    uint64_t kAL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
+    uint64_t kBL1 = tilingData_.matmulTiling.stepKb * tilingData_.matmulTiling.baseK;
+    uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kBL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
     usedL1Size += GetSizeWithDataType(
                     basicTiling_.baseN * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
                     inputParams_.scaleDtype) *
@@ -227,7 +228,7 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4MX()
         usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype) +
                     GetSizeWithDataType(basicTiling_.baseM * scaleK, inputParams_.perTokenScaleDtype);
     } else {
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
         usedL1Size += GetSizeWithDataType(
                         basicTiling_.baseM * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
                         inputParams_.perTokenScaleDtype) *
