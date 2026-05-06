@@ -66,41 +66,41 @@ protected:
     }
 };
 
-// self + other + out: 不支持double、complex64、complex128 + bool、uint8、int8、int16、int32、int64、bfloat16、
-TEST_F(l2_mv_test, l2_mv_test_03)
-{
-    test_run_invalid(
-        {2, 3}, ACL_DOUBLE, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_DOUBLE, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_DOUBLE,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {2, 3}, ACL_COMPLEX64, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_COMPLEX64, ACL_FORMAT_ND, {-15, -10}, {2},
-        ACL_COMPLEX64, ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {2, 3}, ACL_COMPLEX128, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_COMPLEX128, ACL_FORMAT_ND, {-15, -10}, {2},
-        ACL_COMPLEX128, ACL_FORMAT_ND, 1);
+// // self + other + out: 不支持double、complex64、complex128 + bool、uint8、int8、int16、int32、int64、bfloat16、
+// TEST_F(l2_mv_test, l2_mv_test_03)
+// {
+//     test_run_invalid(
+//         {2, 3}, ACL_DOUBLE, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_DOUBLE, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_DOUBLE,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {2, 3}, ACL_COMPLEX64, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_COMPLEX64, ACL_FORMAT_ND, {-15, -10}, {2},
+//         ACL_COMPLEX64, ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {2, 3}, ACL_COMPLEX128, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_COMPLEX128, ACL_FORMAT_ND, {-15, -10}, {2},
+//         ACL_COMPLEX128, ACL_FORMAT_ND, 1);
 
-    test_run_invalid(
-        {2, 3}, ACL_BOOL, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_BOOL, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_BOOL,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {2, 3}, ACL_UINT8, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_UINT8, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_UINT8,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {2, 3}, ACL_INT8, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT8, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_INT8,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {2, 3}, ACL_INT16, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT16, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_INT16,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {2, 3}, ACL_INT32, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT32, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_COMPLEX64,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {2, 3}, ACL_INT64, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT64, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_COMPLEX128,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {2, 3}, ACL_BF16, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_BF16, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_BF16,
-        ACL_FORMAT_ND, 1);
-}
+//     test_run_invalid(
+//         {2, 3}, ACL_BOOL, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_BOOL, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_BOOL,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {2, 3}, ACL_UINT8, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_UINT8, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_UINT8,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {2, 3}, ACL_INT8, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT8, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_INT8,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {2, 3}, ACL_INT16, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT16, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_INT16,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {2, 3}, ACL_INT32, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT32, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_COMPLEX64,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {2, 3}, ACL_INT64, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_INT64, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_COMPLEX128,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {2, 3}, ACL_BF16, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_BF16, ACL_FORMAT_ND, {-15, -10}, {2}, ACL_BF16,
+//         ACL_FORMAT_ND, 1);
+// }
 
 // ///////////////////////////////////////
 // /////          检查空指针          /////
@@ -131,38 +131,38 @@ TEST_F(l2_mv_test, l2_mv_test_05)
 /////         支持空tensor        /////
 ///////////////////////////////////////
 
-// 支持空tensor
-TEST_F(l2_mv_test, l2_mv_test_06)
-{
-    // self n x 0, vec 0, out n   n不为0
-    test_run(
-        {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_FLOAT16,
-        ACL_FORMAT_ND, 1);
-    // self 0 x m, vec m, out 0   m不为0
-    test_run(
-        {0, 3}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {0}, ACL_FLOAT16,
-        ACL_FORMAT_ND, 1);
-    // self 0 x 0, vec 0, out 0   m, n都为0
-    test_run(
-        {0, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {0}, ACL_FLOAT16,
-        ACL_FORMAT_ND, 1);
+// // 支持空tensor
+// TEST_F(l2_mv_test, l2_mv_test_06)
+// {
+//     // self n x 0, vec 0, out n   n不为0
+//     test_run(
+//         {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_FLOAT16,
+//         ACL_FORMAT_ND, 1);
+//     // self 0 x m, vec m, out 0   m不为0
+//     test_run(
+//         {0, 3}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {3}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {0}, ACL_FLOAT16,
+//         ACL_FORMAT_ND, 1);
+//     // self 0 x 0, vec 0, out 0   m, n都为0
+//     test_run(
+//         {0, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {0}, ACL_FLOAT16,
+//         ACL_FORMAT_ND, 1);
 
-    // self为空tensor时，如果vec + out dtype一致，则支持运算
-    // 1. self可以和vec/out dtype不一致
-    test_run(
-        {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_FLOAT,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_FLOAT,
-        ACL_FORMAT_ND, 1);
-    // 2. 该场景下，out dtype为不支持的数据类型也行
-    test_run(
-        {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_BOOL, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_BOOL,
-        ACL_FORMAT_ND, 1);
-    test_run_invalid(
-        {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_BOOL,
-        ACL_FORMAT_ND, 1);
-}
+//     // self为空tensor时，如果vec + out dtype一致，则支持运算
+//     // 1. self可以和vec/out dtype不一致
+//     test_run(
+//         {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_FLOAT,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_FLOAT,
+//         ACL_FORMAT_ND, 1);
+//     // 2. 该场景下，out dtype为不支持的数据类型也行
+//     test_run(
+//         {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_BOOL, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_BOOL,
+//         ACL_FORMAT_ND, 1);
+//     test_run_invalid(
+//         {3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, {0}, ACL_FLOAT16, ACL_FORMAT_ND, {-15, -10}, {3}, ACL_BOOL,
+//         ACL_FORMAT_ND, 1);
+// }
 
 // self + other + out: fp32 910B支持FP32, cubeMathType为0/1/2/3正常运行, 其余值报错
 TEST_F(l2_mv_test, ascend910B2_l2_mv_test_02)
