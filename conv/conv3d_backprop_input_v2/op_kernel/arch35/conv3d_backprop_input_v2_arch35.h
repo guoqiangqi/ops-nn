@@ -48,12 +48,12 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
 #endif
 
-    if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
-        Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
-        opInitOutput.Init(y, &tilingData);
-        opInitOutput.Process();
-        opInitOutput.Destroy();
-    }
+    // if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
+    Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
+    opInitOutput.Init(y, &tilingData);
+    opInitOutput.Process();
+    opInitOutput.Destroy();
+    // }
 
     if ASCEND_IS_AIV {
         if (tilingData.conv3DDxTiling.enableVecTrans) {
