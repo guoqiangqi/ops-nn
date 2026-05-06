@@ -468,18 +468,27 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
                 selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
         }
     } else {
-        FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
-        const aclTensor* boundsSelf = selfContiguous;
-        if (chooseInfo.isNonContiguous) {
-            boundsSelf = executor->CreateView(
-                self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
+        bool hasBoolIndices = false;
+        for (size_t i = 0; i < indicesInfo.indicesNum; i++) {
+            if (indicesInfo.allDefinedIndices[i]->GetDataType() == op::DataType::DT_BOOL) {
+                hasBoolIndices = true;
+                break;
+            }
         }
-        for (size_t i = 0; i < boundsSelf->GetViewShape().GetDimNum(); i++) {
-            boundsVec.emplace_back(boundsSelf->GetViewShape().GetDim(i));
+        if (!hasBoolIndices) {
+            FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
+            const aclTensor* boundsSelf = selfContiguous;
+            if (chooseInfo.isNonContiguous) {
+                boundsSelf = executor->CreateView(
+                    self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
+            }
+            for (size_t i = 0; i < boundsSelf->GetViewShape().GetDimNum(); i++) {
+                boundsVec.emplace_back(boundsSelf->GetViewShape().GetDim(i));
+            }
+            auto boundsArray = executor->AllocIntArray(boundsVec.data(), boundsVec.size());
+            auto boundsTensor = executor->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+            l0op::IndexCheck(boundsTensor, IndicesTensorList, executor);
         }
-        auto boundsArray = executor->AllocIntArray(boundsVec.data(), boundsVec.size());
-        auto boundsTensor = executor->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
-        l0op::IndexCheck(boundsTensor, IndicesTensorList, executor);
         if (selfContiguous->GetViewShape().GetDimNum() == 0) {
             opOut = selfContiguous;
         } else {
