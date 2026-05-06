@@ -60,7 +60,7 @@
       <tr>
         <td>x</td>
         <td>输入</td>
-        <td>功能示例中的x，即待被在指定位置的值用value原地替换的张量。</td>
+        <td>功能示例中的x，即待被在指定位置的值用value非原地替换的张量。</td>
         <td>FLOAT16、FLOAT、DOUBLE、INT8、UINT8、INT16、INT32、INT64、BOOL、BFLOAT16</td>
         <td>ND</td>
       </tr>
@@ -88,7 +88,7 @@
       <tr>
         <td>y</td>
         <td>输出</td>
-        <td>原地填充后的输出张量，shape与输入x一致。</td>
+        <td>填充后的输出张量，shape与输入x一致。</td>
         <td>与输入x一致</td>
         <td>ND</td>
       </tr>
