@@ -169,7 +169,7 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
     nd2nzParams.srcDValue = static_cast<uint64_t>(A_TYPE::isTrans ?
         block_.matmulTilingData_->matmulTiling.M :
         block_.matmulTilingData_->matmulTiling.Ka);
-    nd2nzParams.dstNzC0Stride = MMV3DivCeil(nDim, static_cast<uint64_t>(BLOCK_SIZE));
+    nd2nzParams.dstNzC0Stride = MMV3CeilAlign(nDim, static_cast<uint64_t>(BLOCK_SIZE));
     nd2nzParams.dstNzNStride = 1;
     nd2nzParams.dstNzMatrixStride = 0;
 
@@ -215,7 +215,9 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
 
         mm_.IterateAll(cTmpGlobal_[block_.offset_.offsetC], block_.params_.atomicAddFlag);
         mm_.ClearBias();
-
+        AscendC::DumpTensor(al1Local, 0, 16);
+        AscendC::DumpTensor(bGlobal_[block_.offset_.offsetB], 0, 16);
+        AscendC::DumpTensor(cTmpGlobal_[block_.offset_.offsetC], 0, 16);
         inQueueAL1_.FreeTensor(al1Local);
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220

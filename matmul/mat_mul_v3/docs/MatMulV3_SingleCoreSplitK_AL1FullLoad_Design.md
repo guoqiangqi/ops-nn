@@ -2,6 +2,8 @@
 
 This document describes the **Single-Core Split-K + AL1-style** MatMulV3 template: goals, dispatch rules, host tiling, device kernel layout, and dataflow. It is derived from repository history (`init` / `modify tiling` on this feature), `AGENTS.md`, and the current sources under `op_kernel/` and `op_host/op_tiling/`.
 
+**Session resume:** read `matmul/mat_mul_v3/AGENTS.md` (v1.3+ cheat sheet) first, then this doc. Chinese: `MatMulV3_SingleCoreSplitK_AL1FullLoad_Design_zh.md`.
+
 ---
 
 ## 1. Purpose and scope
@@ -43,7 +45,7 @@ Two commits define the feature line in this tree:
 
 **Planned kernel-side themes** (from `AGENTS.md` and earlier bring-up notes, still relevant while the kernel is “on the move”):
 
-1. **Nd2Nz** for **A**: `nValue` / `dValue` must describe the **actual** ND slab moved in one copy — for **A non-transposed**, `nValue = baseM × stepM`, `dValue = baseK × stepKa` (not the full **K**).
+1. **Nd2Nz** for **A**: `nValue` / `dValue` must describe the **actual** ND slab moved in one copy — for **A non-transposed**, `nValue = baseM × stepM`, **`dValue = currentKBlockSize`** (the K extent loaded this iteration; equals `stepKa × baseK` except on the last **K** tail slab). Not the full tensor **K**.
 2. **Tail K slab**: when the last **K** slab is shorter than `baseK × stepKa`, **effective `depthA1` for that slab** can differ from the value baked into the main `TCubeTiling`. If the high-level API iterates using the nominal `depthA1`, **MTE2 / cube can overrun**; mitigation is to **branch tail slabs** and optionally **`mm_.Init` with a patched tiling** for that iteration only, then restore.
 3. **Workspace semantics**: partial sums for split-**K** should land in **FP32 workspace** (`cTmpGlobal_`); **`IterateAll`** targets workspace; **AIV** casts down to **C**’s dtype (same pattern as classic single-core split-K).
 4. **Atomic add**: first **K** slab for a given output region uses **non-atomic** write; later slabs use **atomic** accumulation into the same workspace addresses.
@@ -90,24 +92,27 @@ The key is assembled from **ordered** bit fields in `mat_mul_v3_tiling_key.h`. F
 ### 4.1 Partitioning
 
 - **Global problem**: `C[M,N] += A[M,K] @ B[K,N]` (bias optional).
-- **Core grid**: `usedCoreNum = min(ceil(N / baseN), aicNum)` — **N**-only multicore.
-- **Per core**: owns `singleCoreN` columns (last core may hold a **tail** width), full **M** rows, full **K** depth accumulated via split-**K**.
+- **Core grid (host tiling)**: `nCnt = ceil(N / baseN)`, `usedCoreNum = min(nCnt, aicNum)`. Host still writes **`singleCoreN = baseN × ceil(nCnt / usedCoreNum)`** for `TCubeTiling` / org shape metadata.
+- **Device (this kernel)**: multicore work is scheduled in **`nCnt` baseN strips** along **N**, using the same **head / tail** rule as `mat_mul_sc_splitk_block`: the first **`preCoreNum`** cores run **`nBaseTileCeilPerCore = ceil(nCnt / usedCoreNum)`** strips each; the others run one fewer. Each strip has width **`curCoreN = baseN`** except the **global last strip**, which may be narrower (`N − (nCnt−1)×baseN`).
+- **Per strip, per core**: full **M** rows; **K** is accumulated by an outer loop of **`kAL1LoopNum`** slabs with sizes **`currentKBlockSize`** (`kAL1FullLoadSize` or **`kAL1LoopTail`**).
 
 ### 4.2 Intra-core loop (conceptual)
 
 ```text
-for each N-round assigned to this blockIdx (realRound / index scheme in Block)
+InitBlockIndex()  // sets nBaseTileGlobalIdx, nBaseTileItersThisCore, coreOffsetN for first strip
+for j in [0 .. nBaseTileItersThisCore)
+  UpdateBlockCnt()   // curCoreN, coreOffsetN from nBaseTileGlobalIdx
   for kIndex in [0 .. kAL1LoopNum)
-    Load A slab:  M × (K slab size)  → AL1  (ND2NZ)
-    Set cube shape for this slab:  (M, curCoreN, currentKBlockSize)
-    Bind A from L1, B from GM at K offset
-    Bias only on first K slab of the fusion
-    IterateAll → FP32 workspace (atomic after first contributing slab)
+    UpdateBlockParamsK(kIndex)   // currentKBlockStart, currentKBlockSize
+    CopyInAL1()      // ND2NZ: dValue == currentKBlockSize (A not transposed)
+    SetSingleShape(M, curCoreN, currentKBlockSize)
+    IterateAll → FP32 workspace (atomic when kIndex > 0)
+  AdvanceNBaseTileGlobalIdx()
 end
-AIV: wait AIC, cast workspace → C GM
+AIV: cast workspace → C GM
 ```
 
-The **Block** computes `kAL1FullLoadSize = stepKa * baseK`, `kAL1LoopNum = ceil(Ka, kAL1FullLoadSize)`, and the last-slab size `kAL1LoopTail`.
+The **Block** computes `kAL1FullLoadSize = stepKa * baseK`, `kAL1LoopNum = ceil(Ka, kAL1FullLoadSize)`, and **`kAL1LoopTail`** for the last **K** slab.
 
 ---
 
@@ -142,7 +147,7 @@ Current logic (post-`modify tiling`) is summarized below; see `matmul_v3_base_ti
 
 - `nCnt = ceil(N / baseN)`.
 - `usedCoreNum = min(nCnt, aicNum)`.
-- `singleCoreN = baseN * ceil(nCnt / usedCoreNum)` so each core covers an **integral number of baseN columns**.
+- `singleCoreN = baseN * ceil(nCnt / usedCoreNum)` — host metadata (ceil per core if one slab per core); **kernel** still walks **one baseN strip per outer iteration** using **`nBaseTileGlobalIdx`** / **`curCoreN`** (see §4.1).
 
 ### 5.5 Semantic of `singleCoreK`
 
@@ -164,7 +169,7 @@ A **dedicated** check replaces `CheckSingleTilingOk` for this path so generic si
 
 | File | Role |
 |------|------|
-| `mat_mul_sc_splitk_al1_fullload_block.h` | Per-block state: core **N** offset, **K** slab bounds, GM offsets for **B** / **C** / bias, alignment helpers for `SetOrgShape`. |
+| `mat_mul_sc_splitk_al1_fullload_block.h` | **N** strip scheduler: `nBaseTileGlobalIdx`, `nBaseTileCeilPerCore`, `nBaseTileItersThisCore`, `coreOffsetN`, `curCoreN`; **K** slab fields; `CalcGMOffset` / `AdvanceNBaseTileGlobalIdx`; alignment helpers for `SetOrgShape`. |
 | `mat_mul_sc_splitk_al1_fullload_kernel.h` | **MatMulBaseKernelSCSplitKAL1FullLoad**: AIC path — pipe, **AL1** queue, `MatmulImpl`, copy-in, `ProcessKBlock`. **MatMulSingleCoreSplitKAL1FullLoadKernel**: AIC orchestration + **AIV** cast from workspace to **C**. |
 | `mat_mul_v3.cpp` | Template selection / `MMV3_IMPL_CLASS` binding. |
 
@@ -176,15 +181,15 @@ A **dedicated** check replaces `CheckSingleTilingOk` for this path so generic si
 
 2. **`MatMulBaseKernelSCSplitKAL1FullLoad`**  
    - `Init`: `MatmulImpl::Init` with host-produced `TCubeTiling`, `SetOrgShape`, **`InitBuffer(inQueueAL1_, 1, mAligned * kAL1Aligned * sizeof(A_T))`** where `kAL1Aligned` is derived from **`baseK * stepKa`** (size of one **A** resident window in **K**, not full tensor **K**).  
-   - `Process`: loops `realRound` × `kAL1LoopNum` (via block), each step `ProcessKBlock`.  
-   - `ProcessKBlock`: `UpdateBlockParamsK`, `CopyInAL1`, `DeQue` **AL1**, `SetSingleShape(M, curCoreN, currentKBlockSize)`, `SetTensorA` / `SetTensorB`, bias on first **K** index, **`IterateAll(cTmpGlobal_, atomicAddFlag)`**, `ClearBias`, sync to **AIV** on 220.
+   - `Process`: outer **`nBaseTileItersThisCore`** (N strips for this block), inner **`kAL1LoopNum`**; after each strip, **`AdvanceNBaseTileGlobalIdx()`**.  
+   - `ProcessKBlock`: `UpdateBlockParamsK`, `CopyInAL1`, `DeQue` **AL1**, **`SetSingleShape(M, curCoreN, currentKBlockSize)`** (third dim is **actual** K in L1 this slab, not host `singleCoreK`), `SetTensorA` / `SetTensorB`, bias on first **K** index, **`IterateAll(cTmpGlobal_, atomicAddFlag)`**, `ClearBias`, sync to **AIV** on 220.
 
 ### 6.3 `CopyInAL1` and Nd2Nz
 
 For **A** in **ND**, non-transposed:
 
 - GM offset follows `currentKBlockStart` along **K**.
-- `Nd2NzParams`: `nValue = baseM * stepM`, `dValue = baseK * stepKa`, `dstNzC0Stride` derived from `nValue` (ceil to **fractal**/**C0** rules per `MMV3DivCeil` and `BLOCK_SIZE`).
+- `Nd2NzParams`: `nValue = baseM * stepM`, **`dValue = currentKBlockSize`** (matches **`SetSingleShape`** K and the physical copy), `dstNzC0Stride` from `nValue` (per `MMV3DivCeil` and `BLOCK_SIZE`).
 
 Transposed **A** uses swapped `nValue`/`dValue` roles and different stride; product focus has been **non-transpose** first.
 
@@ -239,7 +244,7 @@ flowchart LR
 
 ## 9. Testing and verification pointers
 
-- Functional: shapes in `AGENTS.md` table (e.g. **128×4096×4096**, **256×8192×4096** with bias, **64×16384×4096** for multi-**K** slabs).
+- Functional: shapes in `AGENTS.md` table (e.g. **128×4096×4096**, **256×8192×4096** with bias, **64×16384×4096** for multi-**K** slabs); add cases where **N is not a multiple of baseN** and **multi-core strip scheduling** (`nBaseTileGlobalIdx`, tail **`curCoreN`**).
 - Confirm **tiling key** `65569` / `0x10021` in profiling or op logs when this path wins.
 - Performance: compare against the template that would run if `DoSingleCoreSplitKAL1FullLoadTiling` returns false; original target band was **~20%+** in the intended regime.
 
@@ -253,6 +258,6 @@ flowchart LR
 | Host implementation | `op_host/op_tiling/matmul_v3_base_tiling.cpp` (`DoSingleCoreSplitKAL1FullLoadTiling`, `IsSupport…`, `Check…`) |
 | Device implementation | `op_kernel/mat_mul_sc_splitk_al1_fullload_{kernel,block}.h` |
 
-**Version:** 1.0  
+**Version:** 1.1  
 **Last updated:** 2026-04-30  
-**Basis:** `git log` on `matmul/mat_mul_v3/`, commits `96a8909ef`, `4fa998794`, and current sources in the same tree.
+**Basis:** `git log` on `matmul/mat_mul_v3/`, commits `96a8909ef`, `4fa998794`, and current sources; Block/kernel loop and naming aligned with `AGENTS.md` v1.3.

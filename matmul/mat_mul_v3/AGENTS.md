@@ -1,122 +1,88 @@
-# MatMulV3 单核切K+AL1全载模板 开发Agent指南
+# MatMulV3：单核切 K + AL1 风格模板 — Agent 速查
 
-## 角色定位
-
-你是MatMulV3单核切K+AL1全载模板的开发Agent，负责该特性的代码开发、调试和维护。
-
-## 项目背景
-
-### 模板概述
-- **模板名称**：单核切K+AL1全载模板 (Single Core Split K + AL1 Full Load)
-- **Tiling Key**：`65569` (0x10021) = LOADMODE(1) + SPLITCOREMODE(2)
-- **触发条件**：M<=256, K>=4096, N>=4096, A非转置
-- **核心特点**：A矩阵单次载入L1，核内按K方向切分，多核按N方向分块
-
-### 技术参数
-
-| 参数 | 约束 |
-|------|------|
-| L1空间 | 512KB，A/B均分，扣除bias后可用 |
-| base块 | baseM动态调整，baseK=64，baseN=128/256 |
-| depth公式 | `depthA1 = stepM × stepKa`，`depthB1 = stepN × stepKb` |
-| L1占用公式 | `AL1Size = baseM × baseK × depthA1 × dtypeSize` |
-| baseM策略 | M<128时向上16对齐，M>=128时固定128 |
-
-## 文件索引
-
-### 新增文件
-```
-op_kernel/mat_mul_sc_splitk_al1_fullload_block.h   # Block参数管理
-op_kernel/mat_mul_sc_splitk_al1_fullload_kernel.h  # Kernel实现
-```
-
-### 修改文件
-```
-op_kernel/mat_mul_v3.cpp              # 第29行include, 第288行分支
-op_kernel/mat_mul_v3_tiling_key.h     # 第155行TPL_SEL
-op_host/op_tiling/matmul_v3_base_tiling.h   # 第109行函数声明
-op_host/op_tiling/matmul_v3_base_tiling.cpp # 第1379行调用, 第2874行实现
-```
-
-### 临时文档（开发完成后可删除）
-```
-matmul/temp/Session_Resumption_Guide.md
-matmul/temp/Communication_Log.md
-matmul/temp/Change_Log.md
-matmul/temp/Pending_Questions.md
-```
-
-## 开发状态
-
-| 模块 | 状态 |
-|------|------|
-| 代码开发 | ✅ 完成 |
-| ophost编译 | ✅ 成功 |
-| opkernel编译 | 🔄 调试中 |
-| 单元测试 | 🔄 调试中 |
-
-**当前问题：** Nd2NzParams参数修正，待编译验证
-
-## 关键技术约束
-
-### 高阶API使用
-- `mm_.Init(&tiling, pipe)` - 初始化，设置depthA1/B1
-- `mm_.SetSingleShape(M, N, K)` - 设置单次计算shape
-- `mm_.SetTensorA(al1Local, isTrans)` - 从L1设置A矩阵
-- `mm_.IterateAll(cGlobal, atomicFlag)` - 执行计算
-
-### tail块处理
-- 检测：`isTailK = (kIndex == loopK - 1)`
-- tail时重新计算depthA1：`depthA1_tail = kCoreUse / baseK`
-- tail且depth不同时需重新Init高阶API
-
-### workspace使用
-- FP32累加结果存储到workspace
-- Vector核Cast：FP32 → FP16/BF16
-
-## 工作流程
-
-### 代码修改流程
-1. 先阅读本文件恢复上下文
-2. 修改代码后更新Change_Log.md
-3. 沟通确认后更新Communication_Log.md
-4. 技术问题记录到Pending_Questions.md
-
-### 编译流程
-```bash
-# ophost编译
-bash build.sh --ophost -j8
-
-# opkernel编译（推荐加速参数）
-bash build.sh --opkernel --soc=ascend910b --ops=mat_mul_v3 --no_force -j8
-```
-
-### 测试用例
-| ID | M | K | N | Bias | 说明 |
-|----|---|---|---|------|------|
-| #1 | 128 | 4096 | 4096 | 无 | 基本场景 |
-| #2 | 256 | 8192 | 4096 | 有 | Bias场景 |
-| #3 | 256 | 4096 | 4096 | 无 | 边界M最大 |
-| #5 | 64 | 16384 | 4096 | 无 | 大K多切分 |
-
-## 已确认设计决策
-
-1. **Tiling Key**：复用 AL1_FULLLOAD(1) + SINGLE_CORE_SPLIT_K(2)
-2. **A矩阵转置**：先仅支持非转置，预留扩展空间
-3. **原子操作**：kIdx>0时启用，使用IterateAll的atomicAddFlag
-4. **分核策略**：按N方向，usedCoreNum = min(nCnt, aicNum)
-5. **循环结构**：K外层→N内层，A矩阵每K块载入后N循环复用
-6. **校验函数**：不使用CheckSingleTilingOk，用专用CheckSingleCoreSplitKAL1FullLoadTilingOk
-7. **singleCoreK**：固定为K（完整值），不是depthA1×baseK
-8. **stepN**：固定为1
-9. **depth对齐**：depthA1/B1尽量为偶数，stepKa对齐到偶数
-10. **Nd2NzParams**：nValue=baseM×stepM, dValue=baseK×stepKa, dstNzC0Stride单位32B
-11. **AL1 buffer大小**：baseM × (baseK × depthA1)，不是M × singleCoreK
-12. **IterateAll选择**：内置原子操作、简化Fixpipe流程、适配workspace场景
-13. **GlobalTensor语义**：aGlobal_/bGlobal_/cGlobal_表示算子输入/输出，cTmpGlobal_表示workspace临时FP32累加结果
-14. **数据流**：A+B → IterateAll → cTmpGlobal_(workspace) → Cast → cGlobal_(最终输出)
+新会话恢复：读 **本文件** + `docs/MatMulV3_SingleCoreSplitK_AL1FullLoad_Design.md`（或 `_zh.md`）。源码入口：`op_kernel/mat_mul_sc_splitk_al1_fullload_{block,kernel}.h`，Host：`DoSingleCoreSplitKAL1FullLoadTiling` 于 `op_host/op_tiling/matmul_v3_base_tiling.cpp`。
 
 ---
 
-**文档版本：** v1.2  
-**更新时间：** 2026-04-23
+## 一句话
+
+**910B、小 M、大 K/N、A 非转置**：多核只切 **N**（按 **baseN** 条带分配）；每核内 **K** 外层循环，**A** 按条带 **ND→NZ→AL1**，`SetSingleShape(M, curCoreN, currentKBlockSize)` 与 **`IterateAll→workspace(FP32)`**，AIV **cast** 到 **C**。
+
+---
+
+## Tiling Key 与入口
+
+| 项 | 值 |
+|----|-----|
+| Decimal | `65569` |
+| Hex | `0x10021` |
+| 含义 | `LOADMODE=AL1_FULLLOAD(1)` + `SPLITCOREMODE=SINGLE_CORE_SPLIT_K(2)` + 同条 `TPL_SEL` 上默认 FIXOPTI/MIXND2NZ 等 |
+| Kernel 绑定 | `mat_mul_v3.cpp`：`MatMulSingleCoreSplitKAL1FullLoadKernel` + `MatmulSingleCoreSplitKAL1FullLoadBlock` + `MM_CFG_NO_PRELOAD` |
+| TPL 选择 | `mat_mul_v3_tiling_key.h` 中 `MAT_MUL_V3_AL1_FULLLOAD` + `MAT_MUL_V3_SINGLE_CORE_SPLIT_K` 的 `ASCENDC_TPL_ARGS_SEL` |
+
+---
+
+## Host（`DoSingleCoreSplitKAL1FullLoadTiling`）
+
+- **进入条件**：`supportL0c2out`、A 非转置、`M≤256`、`K≥4096`、`N≥4096`（`IsSupportSingleCoreSplitKAL1FullLoad`）。
+- **base**：`baseM=CeilAlign(M,16)`，`baseK=64`，`baseN=128`(bias)/`256`(无 bias)。
+- **L1**：`available = l1+256 - biasL1`；`maxDepthA1/B1` 各取半预算；**偶数**、`stepKa≥2`、`stepKb=2`、`stepN=floor_align(maxDepthB1/stepKb,2)≥2`。
+- **`singleCoreK = K`**：表示算子数学 K；**单次 L1/Cube 的 K** 由 device 的 `currentKBlockSize`（≈`stepKa*baseK`，尾块为 `kAL1LoopTail`）。
+- **`singleCoreN = baseN * ceil(nCnt/usedCoreNum)`**：tiling 字段；**device 侧**按 **baseN 条带**循环，**不必**把整块 `singleCoreN` 当作一次 `curCoreN`。
+- **校验**：`CheckSingleCoreSplitKAL1FullLoadTilingOk`（**不要**用 `CheckSingleTilingOk`）。
+
+---
+
+## Device — Block（`mat_mul_sc_splitk_al1_fullload_block.h`）
+
+**N 向**：`nCnt = ceil(N/baseN)`；与 `mat_mul_sc_splitk_block` 相同的前 `preCoreNum` 个核多处理 **1 条** baseN 条带。
+
+| 字段 | 含义 |
+|------|------|
+| `nBaseTileGlobalIdx` | 当前全局 baseN 条带下标 `[0,nCnt)` |
+| `nBaseTileCeilPerCore` | `ceil(nCnt/usedCoreNum)` |
+| `nBaseTileItersThisCore` | 本核要跑的 N 条带轮数（头核 = ceil，尾核可少 1） |
+| `coreOffsetN` | `nBaseTileGlobalIdx * baseN`（列起点） |
+| `curCoreN` | 本条带宽：`baseN` 或最后一条 `N-(nCnt-1)*baseN` |
+| `kAL1FullLoadSize` | `stepKa*baseK`；`kAL1LoopNum` / `kAL1LoopTail` | K 外层条带 |
+| `currentKBlockStart` / `currentKBlockSize` | 当前 K 条带；**与 `SetSingleShape` 第三维、`CopyInAL1` 的 dValue（非转 A）一致** |
+
+**`CalcGMOffset`**：ND 非转 B：`currentKBlockStart * N + coreOffsetN`；转 B：`currentKBlockStart + coreOffsetN*Kb`（与 sc_splitk 同一套思路）。
+
+**`AdvanceNBaseTileGlobalIdx`**：每条 N 带做完所有 K 后 `nBaseTileGlobalIdx++`。
+
+---
+
+## Device — Kernel（`mat_mul_sc_splitk_al1_fullload_kernel.h`）
+
+- **Process**：`for j in [0, nBaseTileItersThisCore)` → `UpdateBlockCnt` → `for kIndex in [0, kAL1LoopNum)` → `ProcessKBlock` → **`AdvanceNBaseTileGlobalIdx`**。
+- **ProcessKBlock**：`UpdateBlockParamsK` → **`CopyInAL1`** → `SetSingleShape(M, curCoreN, currentKBlockSize)` → `IterateAll(cTmpGlobal_, atomic)`；`kIndex==0` 时 **Bias**。
+- **Nd2Nz（A 非转）**：`nValue=baseM*stepM`，**`dValue=currentKBlockSize`**（满载条带时等于 `kAL1FullLoadSize`）。
+- **AL1 buffer**：按 **`baseK*stepKa`**（与 Init 中 `depthA1` 名义窗口）申请，不是整条 K。
+- **Workspace**：`IterateAll` 写 **FP32 workspace**；外层 `MatMulSingleCoreSplitKAL1FullLoadKernel` 里 AIV **cast** 到 C。
+
+**待办 / 风险**：K **尾块**若 `currentKBlockSize < stepKa*baseK`，`mm_.Init` 仍用 Host 的 `depthA1` 时可能需 **尾块单独 `Init` 补丁 tiling**（见设计文档 §2 / 历史讨论）。
+
+---
+
+## 编译与测试
+
+```bash
+bash build.sh --ophost -j8
+bash build.sh --opkernel --soc=ascend910b --ops=mat_mul_v3 --no_force -j8
+```
+
+推荐用例：128×4096×4096；256×8192×4096+bias；64×16384×4096；大 N 多核 + **N 非整除 baseN** 的尾条带。确认日志中 **65569 / 0x10021**。
+
+---
+
+## 过时项（勿照抄）
+
+- ~~`stepN` 固定为 1~~：当前 tiling 为 **`stepKb=2`** 与 **`stepN` 由 maxDepthB1 推导**。
+- ~~Nd2Nz `dValue` 恒为 `baseK*stepKa`~~：非转 A 的 **尾 K** 用 **`currentKBlockSize`**。
+- ~~`params_.index` / `realRound`~~：已改为 **`nBaseTileGlobalIdx`**、**`nBaseTileItersThisCore`** 等（见上表）。
+
+---
+
+**版本**：v1.3  
+**更新**：2026-04-30

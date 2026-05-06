@@ -2,7 +2,8 @@
 
 本文档说明 MatMulV3 **单核切 K + AL1 风格装载**模板的设计目标、调度规则、Host 侧 tiling、Device 侧 kernel 结构与数据流。内容依据仓库历史（本特性的 `init` / `modify tiling` 提交）、`AGENTS.md`，以及 `op_kernel/`、`op_host/op_tiling/` 下当前源码整理。
 
-对应英文版：`MatMulV3_SingleCoreSplitK_AL1FullLoad_Design.md`。
+对应英文版：`MatMulV3_SingleCoreSplitK_AL1FullLoad_Design.md`。  
+**会话恢复**：优先读 `matmul/mat_mul_v3/AGENTS.md`（v1.3+ 速查），再读本设计文档。
 
 ---
 
@@ -45,7 +46,7 @@
 
 **Kernel 侧规划要点**（来自 `AGENTS.md` 与前期联调记录，在 kernel 仍在演进时仍适用）：
 
-1. **A 的 Nd2Nz**：`nValue` / `dValue` 必须描述**单次搬运的真实 ND 子块**；**A 非转置**时，`nValue = baseM × stepM`，`dValue = baseK × stepKa`（**不能**写成整条 **K**）。
+1. **A 的 Nd2Nz**：`nValue` / `dValue` 必须描述**单次搬运的真实 ND 子块**；**A 非转置**时，`nValue = baseM × stepM`，**`dValue = currentKBlockSize`**（本圈实际载入的 K 长度，满载时为 `stepKa×baseK`，尾 K 为 `kAL1LoopTail`），**不能**写成整条 **K**。
 2. **K 尾块**：最后一个 **K** 条带短于 `baseK × stepKa` 时，该条带对应的**有效 `depthA1`** 可能与主 `TCubeTiling` 中写死的值不一致；若高阶 API 仍按名义 `depthA1` 迭代，**MTE2 / Cube 可能越界**；缓解方式为**尾块分支**，必要时仅在该次迭代 **`mm_.Init` 打补丁后的 tiling**，结束后恢复。
 3. **Workspace 语义**：切 **K** 的部分和应落在 **FP32 workspace**（`cTmpGlobal_`）；**`IterateAll`** 写 workspace；**AIV** 再 cast 到 **C** 的元素类型（与经典单核切 K 一致）。
 4. **原子加**：对同一输出区域，第一个 **K** 条带用**非原子**写；后续条带对同一 workspace 地址做**原子**累加。
@@ -94,24 +95,27 @@ Key 由 `mat_mul_v3_tiling_key.h` 中**按声明顺序**的位域拼接。本模
 ### 4.1 划分
 
 - **全局问题**：`C[M,N] += A[M,K] @ B[K,N]`（可选 bias）。
-- **核网格**：`usedCoreNum = min(ceil(N / baseN), aicNum)` — **仅沿 N** 多核。
-- **单核**：持有 `singleCoreN` 列（最后一核可能有 **N 尾块**宽度），**M** 行全量，**K** 全量通过切 **K** 累加完成。
+- **Host tiling**：`nCnt = ceil(N/baseN)`，`usedCoreNum = min(nCnt, aicNum)`；仍写入 **`singleCoreN = baseN × ceil(nCnt/usedCoreNum)`** 供 `TCubeTiling` / org shape。
+- **Device（本 kernel）**：多核工作按 **`nCnt` 条 baseN 条带**沿 **N** 分配，头/尾核规则与 `mat_mul_sc_splitk_block` 一致：前 **`preCoreNum`** 个核各处理 **`nBaseTileCeilPerCore = ceil(nCnt/usedCoreNum)`** 条；其余核少 1 条。每条带宽 **`curCoreN = baseN`**，**全局最后一条**可能更窄：`N − (nCnt−1)×baseN`。
+- **每条 N 带、每核**：**M** 行全量；**K** 由外层 **`kAL1LoopNum`** 次、`**currentKBlockSize**` 条带累加完成。
 
 ### 4.2 核内循环（概念）
 
 ```text
-对本 blockIdx 分配的每个 N 轮次（Block 中 realRound / index 方案）
+InitBlockIndex()   // 设置首条带的 nBaseTileGlobalIdx、nBaseTileItersThisCore、coreOffsetN
+for j in [0 .. nBaseTileItersThisCore)
+  UpdateBlockCnt()   // 由 nBaseTileGlobalIdx 得到 curCoreN、coreOffsetN
   for kIndex in [0 .. kAL1LoopNum)
-    装载 A 条带：M × (K 条带大小) → AL1（ND2NZ）
-    设置本条带 Cube 形状：(M, curCoreN, currentKBlockSize)
-    A 来自 L1，B 来自 GM（按 K、本核 N 偏移）
-    融合中仅在第一个 K 条带上 Bias
-    IterateAll → FP32 workspace（自第一个贡献条带之后 atomic）
+    UpdateBlockParamsK(kIndex)
+    CopyInAL1()      // 非转 A：dValue == currentKBlockSize
+    SetSingleShape(M, curCoreN, currentKBlockSize)
+    IterateAll → workspace（kIndex>0 时 atomic）
+  AdvanceNBaseTileGlobalIdx()
 end
-AIV：等待 AIC，将 workspace cast 到 C 的 GM
+AIV：cast workspace → C 的 GM
 ```
 
-**Block** 负责计算 `kAL1FullLoadSize = stepKa * baseK`、`kAL1LoopNum = ceil(Ka, kAL1FullLoadSize)`，以及最后一圈条带大小 `kAL1LoopTail`。
+**Block** 计算 `kAL1FullLoadSize = stepKa×baseK`、`kAL1LoopNum`、`kAL1LoopTail`。
 
 ---
 
@@ -146,7 +150,7 @@ AIV：等待 AIC，将 workspace cast 到 C 的 GM
 
 - `nCnt = ceil(N / baseN)`。
 - `usedCoreNum = min(nCnt, aicNum)`。
-- `singleCoreN = baseN * ceil(nCnt / usedCoreNum)`，使每核覆盖 **整数个 baseN 列**。
+- `singleCoreN = baseN * ceil(nCnt / usedCoreNum)` — Host 元数据；**kernel** 仍按 **单条 baseN 条带**推进（**`nBaseTileGlobalIdx`** / **`curCoreN`**），见 §4.1。
 
 ### 5.5 `singleCoreK` 的语义
 
@@ -168,7 +172,7 @@ AIV：等待 AIC，将 workspace cast 到 C 的 GM
 
 | 文件 | 职责 |
 |------|------|
-| `mat_mul_sc_splitk_al1_fullload_block.h` | 分块状态：核 **N** 偏移、**K** 条带边界、**B** / **C** / bias 的 GM 偏移、`SetOrgShape` 用对齐量等。 |
+| `mat_mul_sc_splitk_al1_fullload_block.h` | **N** 向条带调度：`nBaseTileGlobalIdx`、`nBaseTileCeilPerCore`、`nBaseTileItersThisCore`、`coreOffsetN`、`curCoreN`；**K** 条带；`CalcGMOffset`、`AdvanceNBaseTileGlobalIdx`；`SetOrgShape` 对齐量。 |
 | `mat_mul_sc_splitk_al1_fullload_kernel.h` | **MatMulBaseKernelSCSplitKAL1FullLoad**：AIC 路径 — pipe、**AL1** 队列、`MatmulImpl`、搬入、`ProcessKBlock`。**MatMulSingleCoreSplitKAL1FullLoadKernel**：AIC 编排 + **AIV** 自 workspace cast 到 **C**。 |
 | `mat_mul_v3.cpp` | 模板选择与 `MMV3_IMPL_CLASS` 绑定。 |
 
@@ -180,15 +184,15 @@ AIV：等待 AIC，将 workspace cast 到 C 的 GM
 
 2. **`MatMulBaseKernelSCSplitKAL1FullLoad`**  
    - `Init`：以 Host 下发的 `TCubeTiling` 调用 `MatmulImpl::Init`、`SetOrgShape`，**`InitBuffer(inQueueAL1_, 1, mAligned * kAL1Aligned * sizeof(A_T))`**，其中 `kAL1Aligned` 来自 **`baseK * stepKa`**（单窗口在 **K** 向驻留长度，**不是** 张量全长 **K**）。  
-   - `Process`：按 Block 在 `realRound` × `kAL1LoopNum` 上循环，每步 `ProcessKBlock`。  
-   - `ProcessKBlock`：`UpdateBlockParamsK`、`CopyInAL1`、`DeQue` **AL1**、`SetSingleShape(M, curCoreN, currentKBlockSize)`、`SetTensorA` / `SetTensorB`、首个 **K** 索引上 bias、**`IterateAll(cTmpGlobal_, atomicAddFlag)`**、`ClearBias`、在 220 上同步 **AIV**。
+   - `Process`：外层 **`nBaseTileItersThisCore`**（本核的 N 条带轮数），内层 **`kAL1LoopNum`**；每条 N 带结束后 **`AdvanceNBaseTileGlobalIdx()`**。  
+   - `ProcessKBlock`：`UpdateBlockParamsK`、`CopyInAL1`、`DeQue` **AL1**、**`SetSingleShape(M, curCoreN, currentKBlockSize)`**（第三维为**本圈实际 K**，非 Host `singleCoreK`）、`SetTensorA` / `SetTensorB`、首个 **K** 上 bias、**`IterateAll(cTmpGlobal_, atomicAddFlag)`**、`ClearBias`、220 上同步 **AIV**。
 
 ### 6.3 `CopyInAL1` 与 Nd2Nz
 
 **A** 为 **ND** 且不转置时：
 
 - GM 偏移沿 **K** 随 `currentKBlockStart` 推进。
-- `Nd2NzParams`：`nValue = baseM * stepM`，`dValue = baseK * stepKa`，`dstNzC0Stride` 由 `nValue` 按 `MMV3DivCeil` 与 `BLOCK_SIZE` 等规则得到。
+- `Nd2NzParams`：`nValue = baseM * stepM`，**`dValue = currentKBlockSize`**（与 **`SetSingleShape`** 的 K 及本次搬运一致），`dstNzC0Stride` 由 `nValue` 按 `MMV3DivCeil` 与 `BLOCK_SIZE` 等规则得到。
 
 **A** 转置时交换 `nValue`/`dValue` 角色并调整步幅；当前产品阶段优先 **非转置**。
 
@@ -243,7 +247,7 @@ flowchart LR
 
 ## 9. 测试与验证要点
 
-- 功能：参考 `AGENTS.md` 中表格形状（如 **128×4096×4096**、**256×8192×4096**（含 bias）、**64×16384×4096**（多 **K** 条带））。
+- 功能：参考 `AGENTS.md` 中表格形状（如 **128×4096×4096**、**256×8192×4096**（含 bias）、**64×16384×4096**（多 **K** 条带）；并覆盖 **N 非整除 baseN**、**多核条带分配**（`nBaseTileGlobalIdx` / 尾条 `curCoreN`）。
 - 本路径获胜时，在 profiling 或算子日志中确认 **tiling key** 为 **65569** / **0x10021**。
 - 性能：与 `DoSingleCoreSplitKAL1FullLoadTiling` 返回 false 时落到的模板对比；原目标在适用形态下约 **20%+** 量级的提升带。
 
@@ -257,6 +261,6 @@ flowchart LR
 | Host 实现 | `op_host/op_tiling/matmul_v3_base_tiling.cpp`（`DoSingleCoreSplitKAL1FullLoadTiling`、`IsSupport…`、`Check…`） |
 | Device 实现 | `op_kernel/mat_mul_sc_splitk_al1_fullload_{kernel,block}.h` |
 
-**版本：** 1.0（中文版）  
+**版本：** 1.1（中文版）  
 **最后更新：** 2026-04-30  
-**依据：** `matmul/mat_mul_v3/` 的 `git log`，提交 `96a8909ef`、`4fa998794`，以及同树当前源码。
+**依据：** `git log`（`96a8909ef`、`4fa998794`）、当前源码，及与 `AGENTS.md` v1.3 一致的 Block/kernel 命名与循环描述。
