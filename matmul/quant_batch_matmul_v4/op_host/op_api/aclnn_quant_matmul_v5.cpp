@@ -899,11 +899,11 @@ static inline bool CheckV5WeightNzRequiresMxQuant(const aclTensor *x1, const acl
         "zzzlog CheckV5WeightNzRequiresMxQuant enter, isA8W4=%d, x2Format=%s, x1Type=%s, x2Type=%s, "
         "x1ScaleType=%s, x2ScaleType=%s.",
         isA8W4,
-        op::ToString(ge::GetPrimaryFormat(x2->GetStorageFormat())).GetString(),
-        op::ToString(x1->GetDataType()).GetString(),
-        op::ToString(x2->GetDataType()).GetString(),
-        x1Scale == nullptr ? "nullptr" : op::ToString(x1Scale->GetDataType()).GetString(),
-        x2Scale == nullptr ? "nullptr" : op::ToString(x2Scale->GetDataType()).GetString());
+        ge::TypeUtils::FormatToSerialString(ge::GetPrimaryFormat(x2->GetStorageFormat())).c_str(),
+        ge::TypeUtils::DataTypeToSerialString(x1->GetDataType()).c_str(),
+        ge::TypeUtils::DataTypeToSerialString(x2->GetDataType()).c_str(),
+        x1Scale == nullptr ? "nullptr" : ge::TypeUtils::DataTypeToSerialString(x1Scale->GetDataType()).c_str(),
+        x2Scale == nullptr ? "nullptr" : ge::TypeUtils::DataTypeToSerialString(x2Scale->GetDataType()).c_str());
     if (isA8W4 || !IsFormatNZ(x2)) {
         OP_LOGI("zzzlog CheckV5WeightNzRequiresMxQuant bypass, isA8W4=%d, isFormatNZ=%d.", isA8W4,
                 IsFormatNZ(x2));
@@ -916,10 +916,10 @@ static inline bool CheckV5WeightNzRequiresMxQuant(const aclTensor *x1, const acl
             "In aclnnQuantMatmulV5, x2 in FRACTAL_NZ format only supports mx quantization, "
             "that is x1Scale and x2Scale must be FLOAT8_E8M0. Actual data types are x1: %s, x2: %s, x1Scale: %s, "
             "x2Scale: %s.",
-            op::ToString(x1->GetDataType()).GetString(),
-            op::ToString(x2->GetDataType()).GetString(),
-            x1Scale == nullptr ? "nullptr" : op::ToString(x1Scale->GetDataType()).GetString(),
-            x2Scale == nullptr ? "nullptr" : op::ToString(x2Scale->GetDataType()).GetString());
+            ge::TypeUtils::DataTypeToSerialString(x1->GetDataType()).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(x2->GetDataType()).c_str(),
+            x1Scale == nullptr ? "nullptr" : ge::TypeUtils::DataTypeToSerialString(x1Scale->GetDataType()).c_str(),
+            x2Scale == nullptr ? "nullptr" : ge::TypeUtils::DataTypeToSerialString(x2Scale->GetDataType()).c_str());
         return false;
     }
     OP_LOGI("zzzlog CheckV5WeightNzRequiresMxQuant pass mx weightNZ path.");
@@ -988,7 +988,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     }
     bool isA8W4BeforePreprocess = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
     OP_LOGI("zzzlog aclnnQuantMatmulV5 precheck before preprocess, isA8W4=%d, x2Format=%s, groupSize=%ld.",
-            isA8W4BeforePreprocess, op::ToString(ge::GetPrimaryFormat(x2->GetStorageFormat())).GetString(),
+            isA8W4BeforePreprocess, ge::TypeUtils::FormatToSerialString(ge::GetPrimaryFormat(x2->GetStorageFormat())).c_str(),
             groupSize);
     CHECK_RET(CheckV5WeightNzRequiresMxQuant(x1, x2, x1Scale, x2Scale, isA8W4BeforePreprocess),
               ACLNN_ERR_PARAM_INVALID);
@@ -996,7 +996,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     OP_LOGI("zzzlog aclnnQuantMatmulV5 after preprocess, isA8W4=%d, x2Format=%s, transposeX2=%d.", isA8W4,
-            op::ToString(ge::GetPrimaryFormat(x2->GetStorageFormat())).GetString(), transposeX2);
+            ge::TypeUtils::FormatToSerialString(ge::GetPrimaryFormat(x2->GetStorageFormat())).c_str(), transposeX2);
     CHECK_RET(CheckV5WeightNzRequiresMxQuant(x1, x2, x1Scale, x2Scale, isA8W4), ACLNN_ERR_PARAM_INVALID);
 
     auto reformatedX1 = SetTensorToNDFormat(x1);
