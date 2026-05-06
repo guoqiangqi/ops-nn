@@ -22,7 +22,6 @@
 namespace ThresholdOp {
 using namespace Ops::Base;
 
-constexpr int CMPMODE_NE = 5;
 constexpr int CAST_NONE = 0;
 constexpr int CAST_RINT = 1;
 
