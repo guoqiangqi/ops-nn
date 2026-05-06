@@ -2833,11 +2833,11 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
     bool needInterCoreSync = !(tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
                                GetMixNd2nzType() == MixNd2NzType::NO_ND2NZ &&
                                tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE);
-    OP_LOGE(context_->GetNodeName(), "ScheduleMode set to %d, splitCore=%d, mixNd2nzType=%d, fixOpti=%d",
-            needInterCoreSync ? 1 : 0,
-            static_cast<int32_t>(tilingEnable_.tilingEnableSplitCore),
-            static_cast<int32_t>(GetMixNd2nzType()),
-            static_cast<int32_t>(tilingEnable_.tilingEnableFixOpti));
+    // OP_LOGE(context_->GetNodeName(), "ScheduleMode set to %d, splitCore=%d, mixNd2nzType=%d, fixOpti=%d",
+    //         needInterCoreSync ? 1 : 0,
+    //         static_cast<int32_t>(tilingEnable_.tilingEnableSplitCore),
+    //         static_cast<int32_t>(GetMixNd2nzType()),
+    //         static_cast<int32_t>(tilingEnable_.tilingEnableFixOpti));
     context_->SetScheduleMode(needInterCoreSync ? 1 : 0);
     size_t *workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OP_TILING_CHECK(workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
