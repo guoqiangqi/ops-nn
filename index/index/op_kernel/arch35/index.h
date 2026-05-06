@@ -40,7 +40,7 @@ constexpr uint32_t THREAD_DIM_LAUNCH_BOUND = 512;
 constexpr uint32_t SMALL_THREAD_DIM_LAUNCH_BOUND = 256;
 #else
 constexpr uint32_t THREAD_DIM = 1024;
-constexpr uint32_t SMALL_THREAD_DIM = 256;
+constexpr uint32_t SMALL_THREAD_DIM = 512;
 constexpr uint32_t THREAD_DIM_LAUNCH_BOUND = 512;
 constexpr uint32_t SMALL_THREAD_DIM_LAUNCH_BOUND = 512;
 #endif

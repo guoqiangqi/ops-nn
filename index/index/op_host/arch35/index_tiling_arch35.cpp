@@ -348,9 +348,9 @@ ge::graphStatus IndexSimtTiling::PostTiling()
         context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     }
     uint64_t threadPerCore = Ops::Base::CeilDiv(outputLength_, coreNum_);
-    if (threadPerCore < 256) {
+    if (threadPerCore < 512) {
         isSmallIndexedLen_ = true;
-        uint64_t minimumThread = 256;
+        uint64_t minimumThread = 512;
         context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, minimumThread), coreNum_));
     } else {
         context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
