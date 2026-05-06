@@ -148,12 +148,12 @@ ge::graphStatus DynamicBlockQuantI8::GetAttr(DynamicBlockQuantTilingParam& tilin
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        (tilingParam.dstType != 2),
+        (tilingParam.dstType != ge::DT_INT8),
         OP_LOGE(context, "invalid dst_type: %ld. only support DT_INT8", tilingParam.dstType), return ge::GRAPH_FAILED);
 
     auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_DTYPE_MAX);
     tilingParam.dstTypeMax = (attrDstTypeMax != nullptr) ? static_cast<float>(*attrDstTypeMax) : 0;
-    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0),
+    OP_CHECK_IF(!Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f),
             OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported 0.0", tilingParam.dstTypeMax),
             return ge::GRAPH_FAILED);
 

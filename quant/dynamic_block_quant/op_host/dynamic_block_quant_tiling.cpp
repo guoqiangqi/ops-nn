@@ -144,7 +144,7 @@ static ge::graphStatus CheckBlockSizeAndDstTypeMax(const gert::TilingContext* co
         OP_LOGE(context, "The dst_type_max is %f but should be 0.0 or 15.0 or 56.0 or 224.0 or 32768.0, please check.", tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0 && tilingParam.dstType != 34),
+    OP_CHECK_IF((!Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f)&& tilingParam.dstType != ge::DT_HIFLOAT8),
         OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported when dst_type is DT_HIFLOAT8", tilingParam.dstTypeMax),
         return ge::GRAPH_FAILED);
 
@@ -177,7 +177,7 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
     RoundModeList roundMode = GetRoundMode(roundModeStr);
     tilingParam.roundMode = static_cast<int64_t>(roundMode);
 
-    OP_CHECK_IF((tilingParam.dstType != 34 && tilingParam.dstType != 35 && tilingParam.dstType != 36),
+    OP_CHECK_IF((tilingParam.dstType != ge::DT_HIFLOAT8 && tilingParam.dstType != ge::DT_FLOAT8_E4M3FN && tilingParam.dstType != ge::DT_FLOAT8_E5M2),
         OP_LOGE(context, "invalid dst_type: %ld. only support DT_HIFLOAT8, DT_FLOAT8_E4M3FN or DT_FLOAT8_E5M2",
             tilingParam.dstType),
         return ge::GRAPH_FAILED);
@@ -187,11 +187,11 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicBlockQ
             tilingParam.dstType, Ops::Base::ToString(yDtype).c_str(), static_cast<int64_t>(yDtype)),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((tilingParam.dstType == 34 && roundMode != RoundModeList::MODE_ROUND),
+    OP_CHECK_IF((tilingParam.dstType == ge::DT_HIFLOAT8 && roundMode != RoundModeList::MODE_ROUND),
         OP_LOGE(context, "invalid round_mode: %s. dst_type DT_HIFLOAT8 supported round", attrRoundMode),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(((tilingParam.dstType == 35 || tilingParam.dstType == 36) && roundMode != RoundModeList::MODE_RINT),
+    OP_CHECK_IF(((tilingParam.dstType == ge::DT_FLOAT8_E4M3FN || tilingParam.dstType == ge::DT_FLOAT8_E5M2) && roundMode != RoundModeList::MODE_RINT),
         OP_LOGE(context, "invalid round_mode: %s. dst_type DT_FLOAT8_E4M3FN or DT_FLOAT8_E5M2 only supported rint",
             attrRoundMode),
         return ge::GRAPH_FAILED);
