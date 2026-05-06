@@ -1804,7 +1804,7 @@
     },
     {
       "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP16_UINT64_UINT64_FP16",
-      "simplified_key": "diy,2/2/2/2/2/2/34/34/1/0/0/1",
+      "simplified_key": "diy,2/2/2/2/2/2/34/34/1/10/10/1",
       "inputs": [
         {
           "name": "x1",
@@ -1904,7 +1904,7 @@
     },
     {
       "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_BF16_UINT64_UINT64_BF16",
-      "simplified_key": "diy,2/2/2/2/2/2/34/34/27/0/0/27",
+      "simplified_key": "diy,2/2/2/2/2/2/34/34/27/10/10/27",
       "inputs": [
         {
           "name": "x1",
@@ -2004,7 +2004,7 @@
     },
     {
       "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP32_UINT64_UINT64_FP16",
-      "simplified_key": "diy,2/2/2/2/2/2/34/34/0/0/0/1",
+      "simplified_key": "diy,2/2/2/2/2/2/34/34/0/10/10/1",
       "inputs": [
         {
           "name": "x1",
@@ -2104,7 +2104,7 @@
     },
     {
       "bin_filename": "TransposeQuantBatchMatMul_ND_ND_ND_ND_ND_ND_HIFP8_HIFP8_FP32_UINT64_UINT64_BF16",
-      "simplified_key": "diy,2/2/2/2/2/2/34/34/0/0/0/27",
+      "simplified_key": "diy,2/2/2/2/2/2/34/34/0/10/10/27",
       "inputs": [
         {
           "name": "x1",
