@@ -44,7 +44,7 @@ bool LayerNormGradV3GroupedReduceBigNTiling::IsCapable()
 ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::GammaBetaKernelTiling()
 {
     // 沿M轴做reduce（输入形状为(M, N)）
-    constexpr int64_t mFactor = GAMMA_BETA_DEFAULT_BIN_ADD_R_FACTOR;
+    int64_t mFactor = std::min(GAMMA_BETA_DEFAULT_BIN_ADD_R_FACTOR, rowSize);
     int64_t rowSize = static_cast<int64_t>(commonParams.rowSize);
     int64_t colSize = static_cast<int64_t>(commonParams.colSize);
 
@@ -72,8 +72,9 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::GammaBetaKernelTiling()
     OP_TILING_CHECK(nFactorMax < nFactorBase,
                     OP_LOGI(context_->GetNodeName(),
                             "Big N template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-                            "nFactorMax: %ld.",
-                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, nFactorMax),
+                            "mFactor: %ld, cacheBufferCount: %ld, nFactorMax: %ld.",
+                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm,
+                            mFactor, cacheBufferCount, nFactorMax),
                     return ge::GRAPH_PARAM_INVALID);
 
     int64_t nFactor = ops::FloorAlign(nFactorMax, nFactorBase);
