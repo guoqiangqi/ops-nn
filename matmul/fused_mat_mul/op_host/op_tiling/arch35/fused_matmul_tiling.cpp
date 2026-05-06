@@ -29,6 +29,7 @@
 
 namespace {
 using namespace optiling;
+using namespace optiling::matmul_v3_advanced;
 using Ops::NN::Optiling::GET_TILINGKEY;
 constexpr uint64_t ONE_BATCH_DIM = 1;
 constexpr uint64_t TWO_BATCH_DIM = 2;
@@ -349,11 +350,11 @@ ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
         context->GetRawTilingData()->SetDataSize(sizeof(tilingData));
 
         fused_matmul::FusedMatmulTilingKey tilingKey;
-        tilingKey.SetApiLevel(matmul_v3_advanced::MatMulV3ApiLevel::HIGH_LEVEL)
-            .SetBatchModel(matmul_v3_advanced::MatMulV3BatchModel::BATCH_MODEL)
-            .SetModel(matmul_v3_advanced::MatMulV3Model::K_EQUAL_ZERO)
-            .SetFullLoad(matmul_v3_advanced::MatMulV3FullLoad::NONE_FULL_LOAD)
-            .SetL0C2Out(matmul_v3_advanced::MatMulV3L0C2Out::ON_THE_FLY);
+        tilingKey.SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
+            .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+            .SetModel(MatMulV3Model::K_EQUAL_ZERO)
+            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY);
         context->SetBlockDim(compileInfoPtr->aivNum);
         context->SetTilingKey(tilingKey.GetTilingKey());
         size_t* workspaces = context->GetWorkspaceSizes(1);
