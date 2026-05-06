@@ -32,6 +32,8 @@ constexpr uint64_t INDICES_DENSE_THRESHOLD = 5;
 constexpr int64_t UB_AGLIN_VALUE = 32;
 constexpr int64_t N_LIMIT = 2048;
 constexpr int64_t INDICES_UB_LENGTH = 2048;
+constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
+constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
 
 bool IndexFillSimtDenseIndicesTiling::IsCapable()
 {
@@ -43,6 +45,22 @@ bool IndexFillSimtDenseIndicesTiling::IsCapable()
         return true;
     }
     return false;
+}
+
+int64_t IndexFillSimtDenseIndicesTiling::GetOptimalIndiceUBFactor(int64_t indicesUbFactor, int64_t indicesNum, int64_t n)
+{
+    // indicesUbFactor进一步细化设置，indicesUbFactor要尽量大，如此才能更有效的达到去重和防同地址写冲突的效果；同时，尽量多的核并行处理。
+    int64_t indicesFactor = std::min(indicesUbFactor, indicesNum);
+    while (indicesFactor > INDICES_UB_FACTOR_MIN_THRESHOLD && indicesFactor > n + DUP_ELEMENTS_MIN_THRESHOLD) {
+        int64_t totalBlocks = ops::Ceil(indicesNum, indicesFactor);
+        if (totalBlocks * TWO > coreNum_) {
+            break;
+        }
+
+        // 说明每次ub处理，最少有256个重复元素.
+        indicesFactor = std::max(n + DUP_ELEMENTS_MIN_THRESHOLD, INDICES_UB_FACTOR_MIN_THRESHOLD);
+    }
+    return indicesFactor;
 }
 
 void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
@@ -66,6 +84,8 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
             indicesUbFactor = indicesUbFactor - 1024;
             calcBufSize = indicesUbFactor * nBuffer * indicesDtypeSize + indicesDtypeSize + UB_AGLIN_VALUE + indicesUbFactor * sizeof(int32_t);
         }
+
+        indicesUbFactor = GetOptimalIndiceUBFactor(indicesUbFactor, static_cast<int64_t>(inputData.indicesNum), static_cast<int64_t>(inputData.N));
 
         OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 06, indicesUbFactor:%ld, maskUbFactor:%ld", indicesUbFactor, maskUbFactor);
 

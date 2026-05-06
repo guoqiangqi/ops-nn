@@ -24,9 +24,6 @@
 namespace IndexFill {
 using namespace AscendC;
 
-constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
-constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
-
 template <typename T, typename INDEX_TYPE, typename COM_T>
  __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SetMaskSimt(__local_mem__ INDEX_TYPE* indicesLocalAddr, __local_mem__ int32_t* uniqueIndicesAddr, __gm__ int8_t* mask, COM_T indicesNum, COM_T n, int64_t length);
 
@@ -190,18 +187,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
 {
     // n全载场景: 此时mask整个大小能存放到ub中.
     int64_t maskUbFactor = tilingData_->maskUbFactor;
-    int64_t indicesUbFactor = AscendC::Std::min(tilingData_->indicesUbFactor, tilingData_->indicesNum);
-
-    /**
-     * indiceNum根据indicesUbFactor大小进行切块。indicesUbFactor尽量大，如此才能更有效的达到去重和防同地址写冲突的效果；
-     * 同时，尽量多的核并行处理。
-     * 然后将切分的块分核；每个核对分到的块中索引进行去重，去重后的结果写入mask
-     */
-    while (indicesUbFactor > INDICES_UB_FACTOR_MIN_THRESHOLD && indicesUbFactor > tilingData_->n + DUP_ELEMENTS_MIN_THRESHOLD) {
-        // 说明每次ub处理，最少有256个重复元素.
-        indicesUbFactor = AscendC::Std::max(tilingData_->n + DUP_ELEMENTS_MIN_THRESHOLD, INDICES_UB_FACTOR_MIN_THRESHOLD);
-    }
-
+    int64_t indicesUbFactor = tilingData_->indicesUbFactor;
     int64_t totalBlocks = ops::Ceil(tilingData_->indicesNum, indicesUbFactor);
     int64_t usedCoreNum = AscendC::Std::min(totalBlocks, static_cast<int64_t>(blockNum_));
     int64_t tailIndicesUbFactor = tilingData_->indicesNum - (totalBlocks - 1) * indicesUbFactor; // 得到尾块大小
