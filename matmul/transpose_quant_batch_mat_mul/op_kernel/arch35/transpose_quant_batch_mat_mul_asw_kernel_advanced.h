@@ -22,10 +22,11 @@
 using namespace Cmct::Gemm;
 
 #define LOCAL_TEMPLATE_CLASS_MIX_PARAMS                                                                                \
-    template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType, bool aTrans,  \
-              bool bTrans, class l0cDtype, class blockType, const MatmulConfig& mmCfg>
+    template <class aType, class bType, class scaleType, class biasType, class ptScaleType, class cType,               \
+              int8_t precisionMode, bool aTrans, bool bTrans, class l0cDtype, class blockType,             \
+              const MatmulConfig& mmCfg>
 #define LOCAL_TEMPLATE_FUNC_MIX_PARAMS                                                                                 \
-    aType, bType, scaleType, biasType, ptScaleType, cType, aTrans, bTrans, l0cDtype, blockType, mmCfg
+    aType, bType, scaleType, biasType, ptScaleType, cType, precisionMode, aTrans, bTrans, l0cDtype, blockType, mmCfg
 
 namespace TransposeQuantBatchMatMulAdvanced {
 using AscendC::AIC;
@@ -139,6 +140,7 @@ protected:
     GlobalTensor<bType> bGlobal_;
     GlobalTensor<cType> cGlobal_;
     GlobalTensor<scaleType> scaleGlobal_;
+    GlobalTensor<uint64_t> scaleVectorGlobal_;
     GlobalTensor<ptScaleType> pertokenScaleGlobal_;
     LocalTensor<l0cDtype> l0cOutUb_;
     LocalTensor<scaleType> scaleUb_;
@@ -164,7 +166,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         mm.Init(&tilingData_->matMulTilingData.tCubeTiling, pipe);
         SetOrgShape();
     }
-    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
+    if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>() ||
+        precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
         if ASCEND_IS_AIV {
             return;
         }
@@ -218,6 +221,9 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         pertokenScaleGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)ptScaleGM);
         scaleGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)scaleGM);
         cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
+    } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
+        scaleVectorGlobal_.SetGlobalBuffer((__gm__ uint64_t*)scaleGM);
+        cGlobal_.SetGlobalBuffer((__gm__ cType*)cGM);
     } else {
         if ASCEND_IS_AIV {
             scaleGlobal_.SetGlobalBuffer((__gm__ scaleType*)scaleGM);
@@ -237,7 +243,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         if (block_.params_.index < block_.params_.totalCnt) {
             block_.UpdateBlockParams();
             if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
-                block_.template CalcGMOffset<bTrans>(TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
+                block_.template CalcGMOffset<bTrans, precisionMode>(
+                    TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
                 if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
                     if ASCEND_IS_AIV {
                         return;
@@ -246,6 +253,14 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
                                       tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
                     mm.SetTensorScaleA(pertokenScaleGlobal_[block_.offset_.offsetPerTokenScale], aTrans);
                     mm.SetTensorScaleB(scaleGlobal_[block_.offset_.offsetScale], bTrans);
+                    MMCompute();
+                } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
+                    if ASCEND_IS_AIV {
+                        return;
+                    }
+                    mm.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
+                                      tilingData_->matMulTilingData.tCubeTiling.singleCoreK);
+                    mm.SetQuantVector(scaleVectorGlobal_[block_.offset_.offsetScale]);
                     MMCompute();
                 } else {
                     if ASCEND_IS_AIC {

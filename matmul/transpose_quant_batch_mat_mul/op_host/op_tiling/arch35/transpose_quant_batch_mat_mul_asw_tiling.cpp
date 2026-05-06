@@ -32,6 +32,9 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
         CalL1Tiling();
+    } else if (IsTCQuant(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
+        precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
+        CalL1Tiling();
     } else {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
@@ -76,7 +79,8 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
-        batchSplitMode_ = batchSplitFactor_ > 1 ? TQBMMBatchSplit::BATCH_SPLIT_TRUE : TQBMMBatchSplit::BATCH_SPLIT_FALSE;
+        batchSplitMode_ = batchSplitFactor_ > 1 ? TQBMMBatchSplit::BATCH_SPLIT_TRUE :
+                                                  TQBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
 }
 

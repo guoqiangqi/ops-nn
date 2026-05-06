@@ -58,7 +58,7 @@ public:
     __aicore__ inline void Init(const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams();
-    template  <bool bTrans>
+    template  <bool bTrans, int8_t precisionMode>
     __aicore__ inline void CalcGMOffset(bool isMxType);
 
 public:
@@ -121,7 +121,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBlockParams()
     params_.singleCoreN =
         params_.nIndex != (params_.nCnt - 1UL) ? tilingData_->matMulTilingData.tCubeTiling.baseN : params_.nBaseTail;
 }
-template  <bool bTrans>
+
+template  <bool bTrans, int8_t precisionMode>
 __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMxType)
 {
     uint64_t mOffset = params_.mIndex * tilingData_->matMulTilingData.tCubeTiling.baseM;
@@ -148,6 +149,8 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMx
             offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N * MXFP_MULTI_BASE_SIZE *
                 CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.Ka), MXFP_DIVISOR_SIZE) +
             nOffset * scaleK;
+    } else if constexpr (precisionMode == static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8)) {
+        offset_.offsetScale = nOffset;
     } else {
         offset_.offsetPerTokenScale = mOffset;
         offset_.offsetScale = nOffset;
