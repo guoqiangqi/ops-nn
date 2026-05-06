@@ -663,6 +663,9 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadPar
             LoadBL1Module<Intf>(self, kIter);
             self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
             self->ctx.loadBL0Flag = true;
+            if constexpr (Intf::isL0BFullLoadable) {
+                self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
+            }
         }
     }
 
@@ -706,6 +709,9 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadPar
             }
             loadBkIter += multiKBL1;
             self->ctx.loadBL0Flag = true;
+            if constexpr (Intf::isL0BFullLoadable) {
+                self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
+            }
             KStartPosition = 0;
         }
 
@@ -752,6 +758,9 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadPar
             self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
         }
         self->ctx.loadBL0Flag = true;
+        if constexpr (Intf::isL0BFullLoadable) {
+            self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
+        }
         KStartPosition = 0;
     }
 
