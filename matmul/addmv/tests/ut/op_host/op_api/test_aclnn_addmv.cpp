@@ -278,7 +278,7 @@ TEST_F(l2_addmv_test, mat_empty)
     ut.TestPrecision();
 }
 
-TEST_F(l2_addmv_test_keep_dtype, mat_empty)
+TEST_F(l2_addmv_test, mat_empty_keep_dtype)
 {
     auto input_tensor_desc = TensorDesc({10}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat_tensor_desc = TensorDesc({10, 0}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -302,7 +302,7 @@ TEST_F(l2_addmv_test_keep_dtype, mat_empty)
     ut.TestPrecision();
 }
 
-TEST_F(l2_addmv_test_use_fp32_add, mat_empty)
+TEST_F(l2_addmv_test, mat_empty_use_fp32_add)
 {
     auto input_tensor_desc = TensorDesc({10}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat_tensor_desc = TensorDesc({10, 0}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
