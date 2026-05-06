@@ -148,7 +148,7 @@ bool AdaptiveSlidingWindowCubeTiling::IsCalL1TilingDepth4MmadS8S4() const
     return compileInfo_.supportMmadS8S4 && (a8w8Flag || a8w4Flag || a4w4Flag) && quantModeSupport;
 }
 
-void AdaptiveSlidingWindowCubeTiling::IsAFullLoad()
+void AdaptiveSlidingWindowCubeTiling::UpdateAFullLoadStatus()
 {
     if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans() || isTilingOut_ || inputParams_.isPerBlock ||
         inputParams_.cDtype == ge::DT_INT32) {
@@ -180,7 +180,7 @@ void AdaptiveSlidingWindowCubeTiling::IsAFullLoad()
     }
 }
 
-void AdaptiveSlidingWindowCubeTiling::IsBFullLoad()
+void AdaptiveSlidingWindowCubeTiling::UpdateBFullLoadStatus()
 {
     if (!compileInfo_.supportMmadS8S4 || inputParams_.batchA != 1 || inputParams_.batchB != 1 ||
         inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8 ||
@@ -204,7 +204,7 @@ void AdaptiveSlidingWindowCubeTiling::IsBFullLoad()
          adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt <= aicoreParams_.aicNum);
 }
 
-void AdaptiveSlidingWindowCubeTiling::IsABFullLoad()
+void AdaptiveSlidingWindowCubeTiling::UpdateABFullLoadStatus()
 {
     if (inputParams_.batchA != 1 || inputParams_.batchB != 1 || isTilingOut_ || inputParams_.isPerBlock ||
         !compileInfo_.supportMmadS8S4 || inputParams_.isPertoken || inputParams_.aDtype != ge::DT_INT8 ||
@@ -246,13 +246,13 @@ void AdaptiveSlidingWindowCubeTiling::IsABFullLoad()
 
 void AdaptiveSlidingWindowCubeTiling::AnalyseFullLoadInfo()
 {
-    IsABFullLoad();
+    UpdateABFullLoadStatus();
     if (isABFullLoad_) {
         adaptiveWin_.useTailWinLogic = false;
         return;
     }
-    IsAFullLoad();
-    IsBFullLoad();
+    UpdateAFullLoadStatus();
+    UpdateBFullLoadStatus();
 }
 
 void AdaptiveSlidingWindowCubeTiling::CalcTailRoundBasicBlockSplit()
