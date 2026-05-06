@@ -42,6 +42,7 @@ REGISTER_TILING_TEMPLATE("FusedQuantMatMul", FusedQuantMatMulUnaryTiling, 2);
 ge::graphStatus FusedQuantMatMulTilingFunc(gert::TilingContext *context) {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "FusedQuantMatMul", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
+    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
     if (compileInfoPtr->supportMmadS8S4) {
         std::vector<int32_t> registerList = {1, 0};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
@@ -49,6 +50,8 @@ ge::graphStatus FusedQuantMatMulTilingFunc(gert::TilingContext *context) {
         std::vector<int32_t> registerList = {2};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     }
+    OP_LOGE(context->GetNodeName(), "FusedQuantMatMul does not support the current platform.");
+    return ge::GRAPH_FAILED;
 }
 
 ge::graphStatus TilingParseForFusedQuantMatMul(gert::TilingParseContext *context) {
@@ -65,6 +68,7 @@ ge::graphStatus TilingParseForFusedQuantMatMul(gert::TilingParseContext *context
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
+    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
 
     std::string platformRes;
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", platformRes);

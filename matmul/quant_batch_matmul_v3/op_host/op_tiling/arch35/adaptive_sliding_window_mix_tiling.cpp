@@ -66,7 +66,7 @@ bool AdaptiveSlidingWindowMixTiling::CalcBasicBlock()
     return true;
 }
 
-void AdaptiveSlidingWindowMixTiling::IsAFullLoad()
+void AdaptiveSlidingWindowMixTiling::UpdateAFullLoadStatus()
 {
     if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans() || isTilingOut_ || inputParams_.isPerBlock ||
         inputParams_.cDtype == ge::DT_INT32) {
@@ -97,7 +97,7 @@ void AdaptiveSlidingWindowMixTiling::AnalyseFullLoadInfo()
 {
     isABFullLoad_ = false;
     isBFullLoad_ = false;
-    IsAFullLoad();
+    UpdateAFullLoadStatus();
 }
 
 void AdaptiveSlidingWindowMixTiling::CalcTailRoundBasicBlockSplit()
