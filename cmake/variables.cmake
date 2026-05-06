@@ -45,6 +45,12 @@ set(OP_GRAPH_MODULE_NAME ${PKG_NAME}_op_graph_ut)
 set(COMPILED_OPS CACHE STRING "Compiled Ops" FORCE)
 set(COMPILED_OP_DIRS CACHE STRING "Compiled Ops Dirs" FORCE)
 
+# kernel compile options
+set(simplified_key_list CACHE STRING "kernel compile simplified key list" FORCE)
+set(impl_mode_list CACHE STRING "kernel compile impl mode list" FORCE)
+set(auto_sync_list CACHE STRING "kernel compile auto sync list" FORCE)
+set(option_list CACHE STRING "kernel compile options list" FORCE)
+
 # src path
 get_filename_component(OPS_NN_CMAKE_DIR           "${OPS_NN_DIR}/cmake"                               REALPATH)
 get_filename_component(OPS_NN_COMMON_INC          "${OPS_NN_DIR}/common/inc"                      REALPATH)
@@ -85,6 +91,7 @@ if(ENABLE_CUSTOM)
 else()
   # built-in package install path
   set(OPP_PREFIX "opp")
+  set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME ops-nn)
 
   set(ACLNN_INC_INSTALL_DIR           ${CMAKE_SYSTEM_PROCESSOR}-linux/include/aclnnop)
   set(ACLNN_OP_INC_INSTALL_DIR        ${CMAKE_SYSTEM_PROCESSOR}-linux/include/aclnnop/level2)

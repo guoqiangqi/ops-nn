@@ -35,10 +35,21 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
         return false;
     }
 
-    // 暂不支持fp16/bfp16以外类型
+    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+        isGetTilingFromRepo = true;
+    }
+
+    // 不支持超大kernel
     if (tilingRunInfo_.tilingHkWkMode != 0) {
         return false;
     }
+
+    // 不支持超大累加轴
+    uint64_t kValue = static_cast<uint64_t>(runInfo_.dedy_cout1_g) * runInfo_.kernel_h * runInfo_.kernel_w * blockSize_;
+    if (kValue > MAX_K_VALUE_SPLIT_K) {
+        return false;
+    }
+
     // 8bit时只在filter_format=NDHWC放开基本块tiling，否则理论建模对8bit容易失效。
     auto filter_index = FILTER_INDEX;
     if (IsSocVersionFuse(context_)) {
@@ -65,9 +76,9 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
 ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable small shape tiling");
-    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+    if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
-        PrintTilingData();
+        PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
 
@@ -98,7 +109,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     }
     Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
-    Conv3DDXV2InnerProductTiling::PrintTilingData();
+    Conv3DDXV2InnerProductTiling::PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
 

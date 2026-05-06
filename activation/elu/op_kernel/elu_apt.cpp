@@ -10,7 +10,7 @@
 
 /* !
  * \file elu_apt.cpp
- * \brief ELU kernel entry
+ * \brief
  */
 
 #include "arch35/elu_dag.h"
