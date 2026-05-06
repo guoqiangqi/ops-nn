@@ -66,13 +66,7 @@ public:
         
         blockNum = GetBlockNum();
         blockIdx = GetBlockIdx();
-
-#if (__NPU_ARCH__ == 3510)
-        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                      IsSameType<T_Y, hifloat8_t>::value) {
-            oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-        }
-#endif
+        oriOverflowMode = GetOverflowMode<T_Y>();
 
         CalBlockTail();
         InitBuffer(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x);
@@ -176,19 +170,9 @@ public:
             }
 
             // 3. Quant
-#if (__NPU_ARCH__ == 3510)
-            if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                          IsSameType<T_Y, hifloat8_t>::value) {
-                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-            }
-#endif
+SetOverflowMode<T_Y>(0);
             CalculateQuant(xOutTmpLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,y1Local,y2Local,realM,baseN,xGammaAlign,scalesAlign,zeroPointsAlign,yAlign);
-#if (__NPU_ARCH__ == 3510)
-            if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                          IsSameType<T_Y, hifloat8_t>::value) {
-                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-            }
-#endif
+            SetOverflowMode<T_Y>(oriOverflowMode);
 
             outQueueY1.EnQue<T_Y>(y1Local);
             if constexpr (HAS_Y2) {

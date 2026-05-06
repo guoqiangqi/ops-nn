@@ -59,13 +59,7 @@ public:
         avgFactor_ = tilingData->avgFactor;
 
         mCurCore_ = GetBlockIdx() == (GetBlockNum() - 1) ? mLastCore_ : mPerCore_;
-
-#if (__NPU_ARCH__ == 3510)
-        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                      IsSameType<T_Y, hifloat8_t>::value) {
-            oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-        }
-#endif
+        oriOverflowMode_ = GetOverflowMode<T_Y>();
 
         isHasScale2_ = option_mask_ & (1 << NUM_ZERO);
         isHasZeroPoint1_ = option_mask_ & (1 << NUM_ONE);
@@ -443,12 +437,7 @@ public:
         LocalTensor<T_SCALES>& scales2Local, LocalTensor<T_ZEROPOINTS>& zeroPoints1Local,
         LocalTensor<T_ZEROPOINTS>& zeroPoints2Local, LocalTensor<T_X>& betaLocal, uint32_t rstdOffset, uint32_t count)
     {
-#if (__NPU_ARCH__ == 3510)
-        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                      IsSameType<T_Y, hifloat8_t>::value) {
-            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-        }
-#endif
+SetOverflowMode<T_Y>(0);
         uint32_t sreg = (uint32_t)count;
         uint16_t repeatTimes = CeilDivision(count, VL_FP32);
         __local_mem__ T_X* xAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
@@ -592,12 +581,7 @@ public:
                 }
             }
         }
-#if (__NPU_ARCH__ == 3510)
-        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                      IsSameType<T_Y, hifloat8_t>::value) {
-            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
-        }
-#endif
+        SetOverflowMode<T_Y>(oriOverflowMode_);
     }
 
 private:
