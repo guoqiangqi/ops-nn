@@ -12,7 +12,7 @@
 set -euo pipefail
 
 declare -A SOC_TO_ARCH
-SOC_TO_ARCH=(["ascend910b"]="arch32" ["ascend950"]="arch35")
+SOC_TO_ARCH=(["ascend910b"]="arch22" ["ascend950"]="arch35")
 
 dotted_line="----------------------------------------------------------------"
 print_msg() {
@@ -50,23 +50,38 @@ print_warning() {
 }
 
 usage() {
-    echo "Usage: bash run_ci_rdv.sh --soc_version=ascend950 [--ops=op1,op2,op3] [--test_type=kernel,aclnn,pta]"
+    echo "Usage: bash run_ci_rdv.sh [--soc_version=ascend950] [--ops=op1,op2,op3] [--test_type=kernel,aclnn,pta] [--pr_filelist=pr_filelist.txt]"
+    echo "       bash run_ci_rdv.sh pr_filelist.txt"
     echo "Options:"
-    echo "    --soc_version   (Required) Specify soc version. Supported: ascend910b, ascend950."
+    echo "    --soc_version   (Optional) Specify soc version. Supported: ascend910b, ascend950. If not specified, auto-detect via 'asys info -r=status'."
     echo "    --ops           (Optional) Specify operators to test (comma-separated). If not specified, extract from git diff."
     echo "    --test_type     (Optional) Specify test types to run (comma-separated). Supported: kernel, aclnn, pta. Default: all types."
+    echo "    --pr_filelist   (Optional) Path to file containing list of changed files (one per line). If not specified, extract from git diff."
     echo "Examples:"
+    echo "    bash run_ci_rdv.sh"
+    echo "    bash run_ci_rdv.sh pr_filelist.txt"
     echo "    bash run_ci_rdv.sh --soc_version=ascend950"
+    echo "    bash run_ci_rdv.sh --pr_filelist=pr_filelist.txt"
     echo "    bash run_ci_rdv.sh --soc_version=ascend910b --ops=mat_mul_v3,conv2d_v2"
     echo "    bash run_ci_rdv.sh --soc_version=ascend950 --test_type=kernel"
     echo "    bash run_ci_rdv.sh --soc_version=ascend950 --test_type=kernel,aclnn"
 }
 
 get_changed_ops() {
+    local pr_filelist="$1"
     local base_branch="master"
     local changed_files
     
-    changed_files=$(git diff --name-only "${base_branch}...HEAD" 2>/dev/null || git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
+    if [[ -n "${pr_filelist}" ]]; then
+        if [[ ! -f "${pr_filelist}" ]]; then
+            print_error "pr_filelist not found: ${pr_filelist}"
+            return 1
+        fi
+        print_msg "Reading changed files from: ${pr_filelist}"
+        changed_files=$(cat "${pr_filelist}" | grep -v '^$' | grep -v '^#' || echo "")
+    else
+        changed_files=$(git diff --name-only "${base_branch}...HEAD" 2>/dev/null || git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
+    fi
     
     if [[ -z "${changed_files}" ]]; then
         print_msg "No changed files detected"
@@ -205,7 +220,11 @@ find_test_cases() {
     fi
     
     for test_type in "${search_types[@]}"; do
-        local type_path="${arch_path}/${test_type}"
+        local dir_name="${test_type}"
+        if [[ "${arch}" == "arch35" ]]; then
+            dir_name="ttk_${test_type}"
+        fi
+        local type_path="${arch_path}/${dir_name}"
         if [[ -d "${type_path}" ]]; then
             local csv_files=$(find "${type_path}" -maxdepth 1 -name "*.csv" -type f 2>/dev/null)
             for csv_file in ${csv_files}; do
@@ -319,7 +338,7 @@ run_kernel_test() {
     
     cd "${ttk_path}"
     
-    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} --warmup=false"
+    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} -d=off -c --warmup=false"
     print_msg "Executing: ${cmd}"
     
     local start_time=$(date +%s)
@@ -535,6 +554,7 @@ parse_args() {
     ops_list=""
     soc_version=""
     test_type_list=""
+    pr_filelist=""
     
     for arg in "$@"; do
         case "${arg}" in
@@ -547,26 +567,32 @@ parse_args() {
             --test_type=*)
                 test_type_list="${arg#*=}"
                 ;;
+            --pr_filelist=*)
+                pr_filelist="${arg#*=}"
+                ;;
             -h|--help)
                 usage
                 exit 0
                 ;;
-            *)
+            -*)
                 print_error "Unknown argument: ${arg}"
                 usage
                 exit 1
                 ;;
+            *)
+                if [[ -z "${pr_filelist}" ]]; then
+                    pr_filelist="${arg}"
+                else
+                    print_error "Multiple pr_filelist arguments: ${pr_filelist} and ${arg}"
+                    usage
+                    exit 1
+                fi
+                ;;
         esac
     done
     
-    if [[ -z "${soc_version}" ]]; then
-        print_error "--soc_version is required. Please specify --soc_version=ascend910b or --soc_version=ascend950"
-        usage
-        exit 1
-    fi
-    
-    if [[ "${soc_version}" != "ascend910b" && "${soc_version}" != "ascend950" ]]; then
-        print_error "Unsupported soc_version: ${soc_version}. Supported: ascend910b, ascend950"
+    if [[ -n "${pr_filelist}" && ! -f "${pr_filelist}" ]]; then
+        print_error "pr_filelist not found: ${pr_filelist}"
         exit 1
     fi
     
@@ -596,14 +622,31 @@ parse_args() {
         detected_soc="ascend910b"
     fi
     
-    if [[ -n "${detected_soc}" && "${detected_soc}" != "${soc_version}" ]]; then
-        print_error "SOC version mismatch: specified '${soc_version}' but detected '${detected_soc}' from 'asys info -r=status'"
-        exit 1
+    if [[ -z "${soc_version}" ]]; then
+        if [[ -z "${detected_soc}" ]]; then
+            print_error "Failed to detect SOC version via 'asys info -r=status'. Current environment does not support auto-detection. Please specify --soc_version manually."
+            exit 1
+        fi
+        soc_version="${detected_soc}"
+        print_msg "Auto-detected soc_version: ${soc_version}"
+    else
+        if [[ "${soc_version}" != "ascend910b" && "${soc_version}" != "ascend950" ]]; then
+            print_error "Unsupported soc_version: ${soc_version}. Supported: ascend910b, ascend950"
+            exit 1
+        fi
+        
+        if [[ -n "${detected_soc}" && "${detected_soc}" != "${soc_version}" ]]; then
+            print_error "SOC version mismatch: specified '${soc_version}' but detected '${detected_soc}' from 'asys info -r=status'"
+            exit 1
+        fi
     fi
     
     print_msg "soc_version: ${soc_version}"
-    print_msg "ops_list: ${ops_list:-'auto detect from git diff'}"
+    print_msg "ops_list: ${ops_list:-'auto detect from git diff or pr_filelist'}"
     print_msg "test_type_list: ${test_type_list:-'all types'}"
+    if [[ -n "${pr_filelist}" ]]; then
+        print_msg "pr_filelist: ${pr_filelist}"
+    fi
 }
 
 framework_path="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -619,8 +662,8 @@ mkdir -p "${log_path}"
 download_ops_test_kit
 
 if [[ -z "${ops_list}" ]]; then
-    print_msg "Extracting ops from git diff..."
-    ops_list=$(get_changed_ops)
+    print_msg "Extracting ops from git diff or pr_filelist..."
+    ops_list=$(get_changed_ops "${pr_filelist}")
     ops_list=$(echo "${ops_list}" | tr ';' ',')
 fi
 
