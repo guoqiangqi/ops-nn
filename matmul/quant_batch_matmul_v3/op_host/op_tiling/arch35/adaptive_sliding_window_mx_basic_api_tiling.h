@@ -31,7 +31,7 @@ public:
 private:
     void Reset();
     void CalculateNBufferNum4MX();
-    void IsAFullLoad();
+    void UpdateAFullLoadStatus();
 
 protected:
     bool IsCapable() override;
