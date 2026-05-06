@@ -425,7 +425,7 @@ void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
     tiling.set_padBottom(static_cast<uint32_t>(attrInfo.padBottom));
     tiling.set_padLeft(static_cast<uint32_t>(attrInfo.padLeft));
     tiling.set_padRight(static_cast<uint32_t>(attrInfo.padRight));
-
+    tiling.set_unionDataXt(static_cast<uint64_t>(attrInfo.unionDataXt.n));
     tiling.set_groups(static_cast<uint32_t>(attrInfo.groups));
 
     if (this->optGroupFlag) {
@@ -453,7 +453,8 @@ uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
         if (isC04Flag && tiling.get_innerBatch() > 1) {
             aL1SpaceSize = C04_CIN_SIZE * tiling.get_orgHi() * tiling.get_orgWi();
         } else {
-            uint64_t mL1Max = tiling.get_hoL1() < tiling.get_singleCoreHo() ? tiling.get_hoL1() : tiling.get_singleCoreHo();
+            uint64_t mL1Max =
+                tiling.get_hoL1() < tiling.get_singleCoreHo() ? tiling.get_hoL1() : tiling.get_singleCoreHo();
             uint64_t hoL1Max = std::min(mL1Max / tiling.get_orgWo() + CONST_VALUE_2, tiling.get_orgHo());
             uint64_t hiAL1Max = (hoL1Max - 1) * tiling.get_strideH() + dilatedKernelH;
             hiAL1Max = hiAL1Max > tiling.get_orgHi() ? tiling.get_orgHi() : hiAL1Max;
@@ -477,8 +478,8 @@ uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
             aL1SpaceSize = tiling.get_cinAInCore() * hiAL1Max * wiAL1Max;
         }
     }
-    aL1SpaceSize = AlignB(aL1SpaceSize * fmapSize , C0_SIZE) * tiling.get_innerBatch();
-    
+    aL1SpaceSize = AlignB(aL1SpaceSize * fmapSize, C0_SIZE) * tiling.get_innerBatch();
+
     return static_cast<uint32_t>(aL1SpaceSize);
 }
 
@@ -492,6 +493,10 @@ void Conv2dTiling::SetOrgWeightShape(int64_t orgCo, int64_t orgkH, int64_t orgkW
     shapeInfo.orgkH = orgkH;
     shapeInfo.orgkW = orgkW;
     shapeInfo.orgCo = orgCo;
+    attrInfo.unionDataXt.bf.kernelW = static_cast<uint64_t>(orgkW);
+    attrInfo.unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(orgkW) & 0x100) >> 8; // 8 kernelW lower 8 bit
+    attrInfo.unionDataXt.bf.kernelH = static_cast<uint64_t>(orgkH);
+    attrInfo.unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(orgkH) & 0x100) >> 8; // 8 kernelH lower 8 bit
 }
 
 void Conv2dTiling::SetSingleWeightShape(int64_t singleCi, int64_t singlekH, int64_t singlekW)
@@ -549,12 +554,16 @@ void Conv2dTiling::SetDilation(int32_t dilationH, int32_t dilationW)
 {
     attrInfo.dilationH = dilationH;
     attrInfo.dilationW = dilationW;
+    attrInfo.unionDataXt.bf.dilationH = static_cast<uint64_t>(dilationH);
+    attrInfo.unionDataXt.bf.dilationW = static_cast<uint64_t>(dilationW);
 }
 
 void Conv2dTiling::SetStride(int32_t strideH, int32_t strideW)
 {
     attrInfo.strideH = strideH;
     attrInfo.strideW = strideW;
+    attrInfo.unionDataXt.bf.strideH = static_cast<uint64_t>(strideH) & 0x3f;
+    attrInfo.unionDataXt.bf.strideW = static_cast<uint64_t>(strideW) & 0x3f;
 }
 
 void Conv2dTiling::SetBiasType(TPosition pos, ConvFormat format, ConvDtype dtype)
@@ -705,7 +714,7 @@ bool Conv2dTiling::CheckAttrBeforeCoreBind()
 {
     if (attrInfo.padLeft < 0 || attrInfo.padRight < 0 ||
         attrInfo.padTop < 0 || attrInfo.padBottom < 0) {
-        OP_LOGE(nodeType, 
+        OP_LOGE(nodeType,
             "Illlegal attrs have set: padTop=%d, padBottom=%d, padLeft=%d, padRight=%d, which must >= 0.",
             attrInfo.padTop, attrInfo.padBottom, attrInfo.padLeft, attrInfo.padRight);
         return false;
@@ -713,13 +722,13 @@ bool Conv2dTiling::CheckAttrBeforeCoreBind()
 
     if (attrInfo.strideH <= 0 || attrInfo.strideW <= 0) {
         OP_LOGE(nodeType, "Illegal attrs have set: strideH=%d, strideW=%d, which must > 0.",
-                         attrInfo.strideH, attrInfo.strideW);
+            attrInfo.strideH, attrInfo.strideW);
         return false;
     }
 
     if (attrInfo.dilationH <= 0 || attrInfo.dilationW <= 0) {
         OP_LOGE(nodeType, "Illegal attrs have set: dilationH=%d, dilationW=%d, which must > 0.",
-                         attrInfo.dilationH, attrInfo.dilationW);
+            attrInfo.dilationH, attrInfo.dilationW);
         return false;
     }
     return true;
@@ -913,8 +922,8 @@ bool Conv2dTiling::CheckFormat()
     if (conv2dSupportFormatSet.find({descInfo.fMapType.format, descInfo.weightType.format}) ==
         conv2dSupportFormatSet.end()) {
         OP_LOGE(nodeType, "unSupported format combo: fmap format: %s, weight format: %s.",
-                         FORMAT_TO_STR.at(descInfo.fMapType.format).c_str(),
-                         FORMAT_TO_STR.at(descInfo.weightType.format).c_str());
+                FORMAT_TO_STR.at(descInfo.fMapType.format).c_str(),
+                FORMAT_TO_STR.at(descInfo.weightType.format).c_str());
         return false;
     }
 
@@ -992,7 +1001,7 @@ bool Conv2dTiling::CheckFixpipeLimits()
     uint64_t fixpipeLoop3DstStride = shapeInfo.orgWo * shapeInfo.orgCo;
     if (descInfo.fMapType.format == ConvFormat::NHWC && outputOrder == static_cast<int8_t>(OutputOrder::HW) &&
         fixpipeLoop3DstStride > fixpipeLoop3DstStrideLimit) {
-        OP_LOGE(nodeType, 
+        OP_LOGE(nodeType,
             "Output shape not satisfy Fixpipe's limits: wout(%lu)*cout(%lu)=%lu, which must <= %lu",
             shapeInfo.orgWo, shapeInfo.orgCo, fixpipeLoop3DstStride, fixpipeLoop3DstStrideLimit);
         return false;
@@ -1050,9 +1059,6 @@ bool Conv2dTiling::CheckL1SizeLimitsKernelFullLoad(bool isC04)
 bool Conv2dTiling::CheckInstructionLimits()
 {
     if (!CheckLoad3DLimits() || !CheckL1SizeLimitsKernelFullLoad(isC04Flag)) {
-        if (!CheckDmaLimits()) {
-            return false;
-        }
         this->isDmaFlag = true;
     }
 

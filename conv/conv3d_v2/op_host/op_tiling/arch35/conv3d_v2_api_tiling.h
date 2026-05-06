@@ -30,8 +30,8 @@ public:
     ~Conv3dTiling() override {};
     int64_t GetTiling(Ops::NN::Conv3dV2::TConv3DTiling &tiling);
     int64_t Compute() override;
-    int64_t GetTilingData(optiling::conv_ops_tiling::ConvAscendcAttrInfo convAttrInfo, 
-                          optiling::conv_ops_tiling::ConvAscendcDescInfo convDescInfo, 
+    int64_t GetTilingData(optiling::conv_ops_tiling::ConvAscendcAttrInfo convAttrInfo,
+                          optiling::conv_ops_tiling::ConvAscendcDescInfo convDescInfo,
                           optiling::conv_ops_tiling::ConvAscendcTilingFlag flagInfo,
                           optiling::conv_ops_tiling::ConvAscendcShapesInfo convShapeInfo,
                           optiling::conv_ops_tiling::ConvOpsConstParams convOpsConstParams,
@@ -72,6 +72,7 @@ private:
     shared_ptr<ConvTilingAlgorithmBase> algoPtr;
     void SetTilingData(Ops::NN::Conv3dV2::TConv3DTiling& tiling);
     void SetAttrsTilingData(Ops::NN::Conv3dV2::TConv3DTiling& tiling);
+    void SetUnionDataXt(Ops::NN::Conv3dV2::TConv3DTiling& tiling);
     uint32_t CalcAL1SpaceSize(Ops::NN::Conv3dV2::TConv3DTiling& tiling);
     void Infer5hdShape();
     bool CheckInputParam();
