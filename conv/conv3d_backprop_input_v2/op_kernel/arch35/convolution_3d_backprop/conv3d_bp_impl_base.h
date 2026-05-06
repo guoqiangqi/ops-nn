@@ -36,6 +36,47 @@ namespace Convolution3DBackprop {
 constexpr uint8_t GROUP_NDDMA_DIM_NUM = 4;
 constexpr uint8_t SUB_KERNEL_NUM = 4;
 
+// 子kernel完全参数缓存（64字节对齐）
+struct alignas(64) SubKernelFullCache {
+    uint32_t stepKa;
+    uint32_t stepKb;
+    uint32_t kIter;
+    uint32_t tailK;
+    uint32_t kIterStepKaTail;
+    uint32_t kIterStepKbTail;
+    uint32_t stepKaTail;
+    uint32_t stepKbTail;
+    uint32_t splitHkWk;
+    uint32_t splitHkWkC0;
+    uint32_t filterW;
+    uint32_t filterH;
+    uint32_t curHoSize;
+    uint32_t hoIdxDelta;
+    uint32_t filterSizeW;
+    uint32_t filterSizeH;
+};
+
+// 全局参数缓存（避免tiling间接访问）
+struct alignas(64) GlobalParamsCache {
+    uint32_t strideW;
+    uint32_t strideH;
+    uint32_t baseK;
+    uint32_t baseM;
+    uint32_t cout1;
+    uint32_t cout1G;
+    uint32_t c0;
+    uint32_t group;
+    uint32_t backpropPadUp;
+    uint32_t hk;
+    uint32_t wk;
+    uint32_t dilationH;
+    uint64_t subKernelM;
+    uint32_t splitWi;
+    uint32_t channelSize;
+    uint32_t coutChannelSize;
+    uint32_t stepKb;
+};
+
 template <typename Intf, class Config_>
 struct ConvBpImpl {
 public:
@@ -65,8 +106,17 @@ public:
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, VecPreProcess, Intf);
     DECLARE_SYNC_IMPL(Config_, Convolution3DBackpropFunc, VecPostProcess, Intf);
     DECLARE_IMPL(Config_, Convolution3DBackpropFunc, End, Intf);
+
     struct ContextData : public Config::ContextData {
-        __aicore__ inline ContextData(){};
+        __aicore__ inline ContextData()
+        {}
+
+        // ========== 新增：极致优化缓存结构 ==========
+        DEFINE_STUCT_ARRAY_FIELD(SubKernelFullCache, subKernelCache_, 4);
+        DEFINE_STUCT_FIELD(GlobalParamsCache, globalCache_);
+        DEFINE_STUCT_FIELD(SubKernelFullCache*, curCachePtr_);
+
+        // ========== 原有字段保持不变 ==========
         DEFINE_STUCT_FIELD(TPipe, pipe_);
         DEFINE_STUCT_FIELD(const conv_bp_v2_kernel::TConv3DInputV2Tiling *, tiling_);
         DEFINE_STUCT_FIELD(uint64_t, mIter_);

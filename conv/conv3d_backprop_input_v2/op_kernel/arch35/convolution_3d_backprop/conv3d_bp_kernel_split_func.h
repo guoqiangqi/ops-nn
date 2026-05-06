@@ -22,26 +22,46 @@ DECLARE_CHECK_IMPL(SetKernelSplitParams);
 DECLARE_CHECK_IMPL(SetSingleShapeParams);
 DECLARE_CHECK_IMPL(FreeB1Tensor);
 DECLARE_CHECK_SYNC_IMPL(IterateAllForKernelSplit);
+
 namespace Convolution3DBackpropFunc {
 
+// ========== 预计算缓存函数 ==========
+
 template <class Intf>
-static __aicore__ inline void RecalcStepForKernelSplit(Intf *self)
+static __aicore__ inline void PrecomputeSubKernelParams(Intf* self)
 {
-    self->ctx.curStepKa_ = DivCeil(static_cast<uint64_t>(self->ctx.channelSize_ *
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_]),
+    for (uint32_t i = 0; i < SUB_KERNEL_NUM; i++) {
+        uint32_t splitHkWkC0 = self->ctx.splitHkWkC0List_[i];
+        uint64_t tmpSingleCoreK = self->ctx.tiling_->group == 1 ?
+                                      static_cast<uint64_t>(self->ctx.tiling_->cout1) * splitHkWkC0 :
+                                      static_cast<uint64_t>(self->ctx.tiling_->cout1G) * splitHkWkC0;
+        self->ctx.subKernelCache_[i].kIter = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
+        self->ctx.subKernelCache_[i].tailK =
+            tmpSingleCoreK - (self->ctx.subKernelCache_[i].kIter - 1) * self->ctx.tiling_->baseK;
+    }
+}
+
+// ========== 完整保留原有函数 ==========
+
+template <class Intf>
+static __aicore__ inline void RecalcStepForKernelSplit(Intf* self)
+{
+    self->ctx.curStepKa_ = DivCeil(
+        static_cast<uint64_t>(self->ctx.channelSize_ * self->ctx.splitHkWkList_[self->ctx.splitIndex_]),
         static_cast<uint64_t>(self->ctx.tiling_->baseK));
-    self->ctx.curStepKb_ = DivCeil(static_cast<uint64_t>(self->ctx.coutChannelSize_ *
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_]), static_cast<uint64_t>(self->ctx.tiling_->baseK));
+    self->ctx.curStepKb_ = DivCeil(
+        static_cast<uint64_t>(self->ctx.coutChannelSize_ * self->ctx.splitHkWkList_[self->ctx.splitIndex_]),
+        static_cast<uint64_t>(self->ctx.tiling_->baseK));
     if (self->ctx.tiling_->stepKb % self->ctx.curStepKb_ == 0) {
-        self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;   // 此时，子hk之间可以整除，因此可以增加stepkb
+        self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     }
 }
 
 template <class Intf>
-__aicore__ inline uint32_t CalFmapHForKernelSplitInner(Intf *self, uint32_t mL1Size, uint32_t hk)
+__aicore__ inline uint32_t CalFmapHForKernelSplitInner(Intf* self, uint32_t mL1Size, uint32_t hk)
 {
     uint32_t hiCal;
-    constexpr uint32_t fMapHNum = 2; // 保证不整除时加载足够的ho
+    constexpr uint32_t fMapHNum = 2;
     if (mL1Size % self->ctx.splitWi_ == 0) {
         hiCal = mL1Size / self->ctx.splitWi_;
     } else if (mL1Size > self->ctx.splitWi_) {
@@ -54,19 +74,19 @@ __aicore__ inline uint32_t CalFmapHForKernelSplitInner(Intf *self, uint32_t mL1S
 }
 
 template <class Intf>
-__aicore__ inline uint32_t CalFmapHForKernelSplit(Intf *self, uint32_t mL1Size)
+__aicore__ inline uint32_t CalFmapHForKernelSplit(Intf* self, uint32_t mL1Size)
 {
     return CalFmapHForKernelSplitInner(self, mL1Size, self->ctx.splitHkList_[self->ctx.splitIndex_]);
 }
 
 template <class Intf>
-__aicore__ inline uint32_t CalFmapHMaxForKernelSplit(Intf *self, uint32_t mL1Size)
+__aicore__ inline uint32_t CalFmapHMaxForKernelSplit(Intf* self, uint32_t mL1Size)
 {
-    return CalFmapHForKernelSplitInner(self, mL1Size, self->ctx.splitHkList_[0]); // 0: max sub kernel
+    return CalFmapHForKernelSplitInner(self, mL1Size, self->ctx.splitHkList_[0]);
 }
 
-static __aicore__ inline int32_t CalcSubKernelBackpadBegin(int32_t kernelSize,
-    int32_t stride, int32_t backPad, int32_t idx)
+static __aicore__ inline int32_t CalcSubKernelBackpadBegin(
+    int32_t kernelSize, int32_t stride, int32_t backPad, int32_t idx)
 {
     int32_t subKernelSize = (kernelSize + stride - idx - 1) >> 1;
     int32_t subKernelBackPadMax = subKernelSize - 1;
@@ -75,8 +95,8 @@ static __aicore__ inline int32_t CalcSubKernelBackpadBegin(int32_t kernelSize,
     return subKernelBackPad;
 }
 
-static __aicore__ inline int32_t CalcSubKernelBackpadEnd(int32_t kernelSize,
-    int32_t stride, int32_t backPad, int32_t idx)
+static __aicore__ inline int32_t CalcSubKernelBackpadEnd(
+    int32_t kernelSize, int32_t stride, int32_t backPad, int32_t idx)
 {
     int32_t subKernelSize = (kernelSize + stride - idx - 1) >> 1;
     int32_t subKernelBackPadMax = subKernelSize - 1;
@@ -87,13 +107,12 @@ static __aicore__ inline int32_t CalcSubKernelBackpadEnd(int32_t kernelSize,
 }
 
 template <class Intf>
-static __aicore__ inline void CalcSubKernelPadListForKernelSplit(Intf *self)
+static __aicore__ inline void CalcSubKernelPadListForKernelSplit(Intf* self)
 {
     uint32_t subKernel02PadRight = 0;
     uint32_t subKernel13PadRight = 0;
-    // wi奇数且需要交换子kernel顺序的场景下，右侧pad要+1
     if (((self->ctx.tiling_->backpropPadLeft == 0 || self->ctx.tiling_->backpropPadLeft == 2) &&
-        (self->ctx.tiling_->wk == 4 || self->ctx.tiling_->wk == 2)) ||
+         (self->ctx.tiling_->wk == 4 || self->ctx.tiling_->wk == 2)) ||
         (self->ctx.tiling_->backpropPadLeft == 1 && self->ctx.tiling_->wk == 3)) {
         if ((self->ctx.tiling_->wi & 0x1) == 1) {
             subKernel02PadRight = 1;
@@ -106,47 +125,47 @@ static __aicore__ inline void CalcSubKernelPadListForKernelSplit(Intf *self)
         }
     }
 
-    // 当前仅支持stride=2，简化计算公式
-    self->ctx.subPadLeftList_[0] = CalcSubKernelBackpadBegin(self->ctx.tiling_->wk,
-        self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadLeft, 0);
-    self->ctx.subPadLeftList_[1] = CalcSubKernelBackpadBegin(self->ctx.tiling_->wk,
-        self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadLeft, 1);
+    self->ctx.subPadLeftList_[0] = CalcSubKernelBackpadBegin(
+        self->ctx.tiling_->wk, self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadLeft, 0);
+    self->ctx.subPadLeftList_[1] = CalcSubKernelBackpadBegin(
+        self->ctx.tiling_->wk, self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadLeft, 1);
     self->ctx.subPadLeftList_[2] = self->ctx.subPadLeftList_[0];
     self->ctx.subPadLeftList_[3] = self->ctx.subPadLeftList_[1];
-    self->ctx.subPadRightList_[0] = CalcSubKernelBackpadEnd(self->ctx.tiling_->wk,
-        self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadRight, 0) + subKernel02PadRight;
-    self->ctx.subPadRightList_[1] = CalcSubKernelBackpadEnd(self->ctx.tiling_->wk,
-        self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadRight, 1) + subKernel13PadRight;
+    self->ctx.subPadRightList_[0] =
+        CalcSubKernelBackpadEnd(
+            self->ctx.tiling_->wk, self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadRight, 0) +
+        subKernel02PadRight;
+    self->ctx.subPadRightList_[1] =
+        CalcSubKernelBackpadEnd(
+            self->ctx.tiling_->wk, self->ctx.tiling_->strideW, self->ctx.tiling_->backpropPadRight, 1) +
+        subKernel13PadRight;
     self->ctx.subPadRightList_[2] = self->ctx.subPadRightList_[0];
     self->ctx.subPadRightList_[3] = self->ctx.subPadRightList_[1];
-    self->ctx.subPadUpList_[0] = CalcSubKernelBackpadBegin(self->ctx.tiling_->hk,
-        self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadUp, 0);
+    self->ctx.subPadUpList_[0] = CalcSubKernelBackpadBegin(
+        self->ctx.tiling_->hk, self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadUp, 0);
     self->ctx.subPadUpList_[1] = self->ctx.subPadUpList_[0];
-    self->ctx.subPadUpList_[2] = CalcSubKernelBackpadBegin(self->ctx.tiling_->hk,
-        self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadUp, 1);
+    self->ctx.subPadUpList_[2] = CalcSubKernelBackpadBegin(
+        self->ctx.tiling_->hk, self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadUp, 1);
     self->ctx.subPadUpList_[3] = self->ctx.subPadUpList_[2];
-    self->ctx.subPadDownList_[0] = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
-        self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 0);
+    self->ctx.subPadDownList_[0] = CalcSubKernelBackpadEnd(
+        self->ctx.tiling_->hk, self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 0);
     self->ctx.subPadDownList_[1] = self->ctx.subPadDownList_[0];
-    self->ctx.subPadDownList_[2] = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
-        self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 1);
+    self->ctx.subPadDownList_[2] = CalcSubKernelBackpadEnd(
+        self->ctx.tiling_->hk, self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 1);
     self->ctx.subPadDownList_[3] = self->ctx.subPadDownList_[2];
 }
 
 template <class Intf>
-static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
+static __aicore__ inline void InitParamsForKernelSplitHW(Intf* self)
 {
 #ifdef __CCE_KT_TEST__
-    ascendc_assert((self->ctx.tiling_->hk == self->ctx.tiling_->strideH),
-                    "kernelH should be EQ strideH");
-    ascendc_assert((self->ctx.tiling_->wk == self->ctx.tiling_->strideW),
-                    "kernelW should be EQ strideW");
+    ascendc_assert((self->ctx.tiling_->hk == self->ctx.tiling_->strideH), "kernelH should be EQ strideH");
+    ascendc_assert((self->ctx.tiling_->wk == self->ctx.tiling_->strideW), "kernelW should be EQ strideW");
 #endif
     self->ctx.splitWStartIndex_ = self->ctx.tiling_->padLeft % self->ctx.tiling_->strideW;
     self->ctx.splitHStartIndex_ = self->ctx.tiling_->padUp % self->ctx.tiling_->strideH;
     self->ctx.splitIndex_ = self->ctx.splitHStartIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWStartIndex_;
 
-    // 0,1,2,3 sub kernel index, kernel4*4：4个子kernel均为2*2；kernel3*3：2*2,2*1,1*2,1*1；kernel2*2：4个子kernel均为1*1
     self->ctx.splitWkList_[0] = DivCeil(self->ctx.tiling_->wk, self->ctx.tiling_->strideW);
     self->ctx.splitWkList_[1] = self->ctx.tiling_->wk - self->ctx.splitWkList_[0];
     self->ctx.splitWkList_[2] = self->ctx.splitWkList_[0];
@@ -162,24 +181,27 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
     }
 
     self->ctx.splitWi_ = DivCeil(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
-    // hi不对齐strideh时，subkernel Msize 比 first msize hi少1
-    self->ctx.subKernelM_ = static_cast<uint64_t>(self->ctx.tiling_->hi) / self->ctx.tiling_->strideH *
-        self->ctx.splitWi_;
+    self->ctx.subKernelM_ =
+        static_cast<uint64_t>(self->ctx.tiling_->hi) / self->ctx.tiling_->strideH * self->ctx.splitWi_;
 
     uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
     if (self->ctx.kSCoutFullLoad_) {
         self->ctx.channelSize_ = alignedCout;
     } else {
-        uint32_t curChannelSize = (self->ctx.curStepKa_ * self->ctx.tiling_->baseK) / self->ctx.splitHkWkList_[0]; // 3: min sub_kernel size
+        uint32_t curChannelSize = (self->ctx.curStepKa_ * self->ctx.tiling_->baseK) / self->ctx.splitHkWkList_[0];
         self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
     }
     self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
     self->ctx.curHoSize_ = CalFmapHForKernelSplit(self, self->ctx.tiling_->baseM);
+
+    // 预计算缓存
+    PrecomputeSubKernelParams<Intf>(self);
+
     CalcSubKernelPadListForKernelSplit<Intf>(self);
 }
 
 template <class Intf>
-static __aicore__ inline void InitParamsForKernelSplitH(Intf *self)
+static __aicore__ inline void InitParamsForKernelSplitH(Intf* self)
 {
     self->ctx.splitIndex_ = 0;
     self->ctx.splitWi_ = self->ctx.tiling_->wi;
@@ -196,26 +218,25 @@ static __aicore__ inline void InitParamsForKernelSplitH(Intf *self)
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateHoSizeForKernelSplit(Intf *self)
+static __aicore__ inline void UpdateHoSizeForKernelSplit(Intf* self)
 {
-    // hoidx和 baseUseM或子kernel发生变化，需要重新计算 curHoSize
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + self->ctx.load3d_.mStartPt, self->ctx.splitWi_);
-    uint32_t endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
-        self->ctx.tiling_->dilationH);
+    uint32_t endHoIdx = self->ctx.curHoIdx_ +
+                        (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->dilationH);
     UpdateCurHoSizeCore<Intf>(self, endHoIdx);
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateHoIdxForKernelSplit(Intf *self)
+static __aicore__ inline void UpdateHoIdxForKernelSplit(Intf* self)
 {
-    if (self->ctx.tiling_->backpropPadUp == 2) {    // 2 : 反向pad=2，需要更新hoidx
+    if (self->ctx.tiling_->backpropPadUp == 2) {
         if (self->ctx.rearrangeHIndex_ > 0 && self->ctx.rearrangeWIndex_ == 0) {
             ++self->ctx.curHoIdx_;
             UpdateHoSizeForKernelSplit<Intf>(self);
         }
     }
 
-    if (self->ctx.tiling_->hk == 2 || self->ctx.tiling_->hk == 4) {   // 2 4 : hk等于2或者4时子kernel大小一致
+    if (self->ctx.tiling_->hk == 2 || self->ctx.tiling_->hk == 4) {
         return;
     }
 
@@ -223,13 +244,12 @@ static __aicore__ inline void UpdateHoIdxForKernelSplit(Intf *self)
 }
 
 template <class Intf>
-static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf *self)
+static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf* self)
 {
     if (self->ctx.rearrangeHIndex_ == 0 || self->ctx.rearrangeWIndex_ > 0) {
-        return; // 仅需在rearrangeHIndex_=1, rearrangeWIndex_=0时进入
+        return;
     }
 
-    // hi不对齐strideH时，会出现两个子kenrel计算得Msize不一样大得场景，需要重新计算baseUseN, 避免多搬
     uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
     if (curMIdx > self->ctx.subKernelM_) {
         self->ctx.needComputeFlag_ = false;
@@ -240,8 +260,10 @@ static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf *self)
     }
 }
 
+// ========== 热路径：只替换kIter/tailK计算为缓存读取 ==========
+
 template <class Intf>
-static __aicore__ inline bool IterateForKernelSplit(Intf *self)
+static __aicore__ inline bool IterateForKernelSplit(Intf* self)
 {
     bool res = true;
     if (++self->ctx.splitWIndex_ >= self->ctx.tiling_->strideW) {
@@ -258,18 +280,18 @@ static __aicore__ inline bool IterateForKernelSplit(Intf *self)
         }
     }
 
-    // 切换子kernel的时候刷新不同子kernel的参数
     self->ctx.splitIndex_ = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     RecalcBaseUseMForKernelSplit<Intf>(self);
-    // 不同的sub kernel当反向pad up不同时，HoIdx也不同
     UpdateHoIdxForKernelSplit<Intf>(self);
     RecalcStepForKernelSplit<Intf>(self);
 
-    uint32_t tmpSingleCoreK = self->ctx.tiling_->group == 1
-        ? self->ctx.tiling_->cout1 * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]
-        : self->ctx.tiling_->cout1G * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
-    self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
-    self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
+    // ========== 唯一的优化：从缓存读取 ==========
+
+    self->ctx.kIter_ = self->ctx.subKernelCache_[self->ctx.splitIndex_].kIter;
+    self->ctx.tailK_ = self->ctx.subKernelCache_[self->ctx.splitIndex_].tailK;
+
+    // ========== 保持原逻辑 ==========
+
     self->ctx.kIterStepKaTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
     self->ctx.kIterStepKbTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
     self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
@@ -285,7 +307,7 @@ static __aicore__ inline bool IterateForKernelSplit(Intf *self)
 template <class Intf>
 struct SetKernelSplitParams {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, uint32_t kSCoutFullLoad, uint32_t kSUseWorkSpace)
+    static __aicore__ inline void call(Intf* self, uint32_t kSCoutFullLoad, uint32_t kSUseWorkSpace)
     {
         self->ctx.kSCoutFullLoad_ = kSCoutFullLoad;
         self->ctx.kSUseWorkSpace_ = kSUseWorkSpace;
@@ -295,29 +317,37 @@ struct SetKernelSplitParams {
 template <class Intf>
 struct SetSingleShapeParams {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, uint32_t curSplitHk, int32_t curBackpropPadUp)
+    static __aicore__ inline void call(Intf* self, uint32_t curSplitHk, int32_t curBackpropPadUp)
     {
         self->ctx.curBackPropPadUp_ = curBackpropPadUp;
         self->ctx.splitHkList_[self->ctx.splitIndex_] = curSplitHk;
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_] = self->ctx.splitHkList_[self->ctx.splitIndex_] *
-            self->ctx.splitWkList_[self->ctx.splitIndex_];
-        self->ctx.splitHkWkC0List_[self->ctx.splitIndex_] = self->ctx.splitHkWkList_[self->ctx.splitIndex_] *
-            self->ctx.tiling_->c0;
+        self->ctx.splitHkWkList_[self->ctx.splitIndex_] =
+            self->ctx.splitHkList_[self->ctx.splitIndex_] * self->ctx.splitWkList_[self->ctx.splitIndex_];
+        self->ctx.splitHkWkC0List_[self->ctx.splitIndex_] =
+            self->ctx.splitHkWkList_[self->ctx.splitIndex_] * self->ctx.tiling_->c0;
         RecalcStepForKernelSplit<Intf>(self);
 
         self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
         self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
         self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
         self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
+
+        // 更新缓存
+        uint32_t splitHkWkC0 = self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
+        uint64_t tmpSingleCoreK = self->ctx.tiling_->group == 1 ?
+                                      static_cast<uint64_t>(self->ctx.tiling_->cout1) * splitHkWkC0 :
+                                      static_cast<uint64_t>(self->ctx.tiling_->cout1G) * splitHkWkC0;
+        self->ctx.subKernelCache_[self->ctx.splitIndex_].kIter = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
+        self->ctx.subKernelCache_[self->ctx.splitIndex_].tailK =
+            tmpSingleCoreK - (self->ctx.subKernelCache_[self->ctx.splitIndex_].kIter - 1) * self->ctx.tiling_->baseK;
     }
 };
 
 template <class Intf>
 struct FreeB1Tensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self)
+    static __aicore__ inline void call(Intf* self)
     {
-        // 整轮计算都未加载B1Tensor就不需要重复释放
         if (self->ctx.isLoadB1_ && !self->ctx.isFreeB1_) {
             return;
         }
@@ -328,9 +358,8 @@ struct FreeB1Tensor {
                 self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
             }
         } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-            // c04场景和group>1（包括enlarge>1）场景不支持calRound间不释放B矩阵
-            if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
-            !Intf::conv3dConfig.enableC04Flag && self->ctx.enableFullLoad_ && self->ctx.tiling_->group == 1) {
+            if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 && !Intf::conv3dConfig.enableC04Flag &&
+                self->ctx.enableFullLoad_ && self->ctx.tiling_->group == 1) {
                 self->ctx.isLoadB1_ = true;
                 self->ctx.isFreeB1_ = false;
                 self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
@@ -339,9 +368,8 @@ struct FreeB1Tensor {
     }
 };
 
-
 template <class Intf>
-__aicore__ inline void CrossCoreCSeitVForKS(Intf *self)
+__aicore__ inline void CrossCoreCSeitVForKS(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
@@ -355,7 +383,7 @@ __aicore__ inline void CrossCoreCSeitVForKS(Intf *self)
 }
 
 template <class Intf>
-__aicore__ inline void CrossCoreCWaitVForKS(Intf *self)
+__aicore__ inline void CrossCoreCWaitVForKS(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
@@ -365,7 +393,7 @@ __aicore__ inline void CrossCoreCWaitVForKS(Intf *self)
 }
 
 template <class Intf>
-__aicore__ inline void CrossCoreVSeitCForKS(Intf *self)
+__aicore__ inline void CrossCoreVSeitCForKS(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
@@ -375,12 +403,11 @@ __aicore__ inline void CrossCoreVSeitCForKS(Intf *self)
 }
 
 template <class Intf>
-__aicore__ inline void CrossCoreVWaitCForKS(Intf *self)
+__aicore__ inline void CrossCoreVWaitCForKS(Intf* self)
 {
 #ifndef __CCE_KT_TEST__
     if (self->ctx.needComputeFlag_) {
         if (self->ctx.kSUseWorkSpace_) {
-            // workspace方案会存在从gm往ub写的过程，因此vec首指令为MTE2
             CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
         } else {
             CvCrossCoreWait<Intf, PIPE_FIX, PIPE_V>(self, FLAG_MTE2_VEC_ID);
@@ -389,22 +416,20 @@ __aicore__ inline void CrossCoreVWaitCForKS(Intf *self)
 #endif
 }
 
-
 template <class Intf, bool sync>
 struct IterateAllForKernelSplit {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic)
+    static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::DstT>& output, uint8_t enAtomic)
     {
         while (self->template Iterate<sync>()) {
             if (unlikely(self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1 && self->ctx.rearrangeHIndex_ != 0)) {
                 continue;
             }
-            if ASCEND_IS_AIC_SCALAR {    
+            if ASCEND_IS_AIC_SCALAR {
                 if (self->ctx.rearrangeWIndex_ == 0) {
                     CrossCoreCWaitVForKS<Intf>(self);
                 }
                 if (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1 || self->ctx.rearrangeWIndex_ == 0) {
-                // kernel = 1*1 跳过判断，只处理第一个子kernel的计算
                     self->template GetTensorC<sync>(output, enAtomic);
                 }
                 if (self->ctx.rearrangeWIndex_ == self->ctx.tiling_->strideW - 1) {
@@ -426,5 +451,6 @@ struct IterateAllForKernelSplit {
         }
     }
 };
-}  // namespace Convolution3DBackpropFunc
+
+} // namespace Convolution3DBackpropFunc
 #endif
