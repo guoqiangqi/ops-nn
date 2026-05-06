@@ -99,7 +99,6 @@ cannsim record [options] user_app
 |-o 或 --output | 可选 | 生成文件所在路径，可配置为绝对路径或者相对路径，并且执行工具的用户需要具有读写权限。如果未指定路径，则默认在当前目录下保存数据。|
 |-g 或 --gen-report | 可选 | 启用仿真完成后是否进行自动解析，并生成分析报告。默认不自动解析。|
 |-u 或 --user-option | 可选 | 用户自定义算子参数，以命令行选项形式传递给算子程序。|
-|-f 或 --object-file | 可选 | 用于生成报告的设备对象文件路径。|
 |-n 或 --core-id | 可选 | 仿真期间启用日志的AI Core，格式同 report -n：'all'、'0-2,12-14'、'5'。默认全开；配合 -g 且未指定时回退到 core 0。|
 |user_app|必选|待运行的算子程序或命令（如 ./app, python train.py, bash run.sh）。|
 
