@@ -52,13 +52,7 @@ public:
 
         blockNum_ = GetBlockNum();
         blockIdx_ = GetBlockIdx();
-
-#if (__NPU_ARCH__ == 3510)
-        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                      IsSameType<T_Y, hifloat8_t>::value) {
-            oriOverflowMode_ = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-        }
-#endif
+        oriOverflowMode_ = GetOverflowMode<T_Y>();
 
         CalBlockTail();
         InitBuffer(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x);
@@ -213,12 +207,7 @@ private:
             y2Local = outQueueY2_.AllocTensor<T_Y>();
         }
 
-#if (__NPU_ARCH__ == 3510)
-        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                      IsSameType<T_Y, hifloat8_t>::value) {
-            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-        }
-#endif
+        SetOverflowMode<T_Y>(0);
         if (divMode_) {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true>(
                 y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_);
@@ -234,12 +223,7 @@ private:
                     y2Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_);
             }
         }
-#if (__NPU_ARCH__ == 3510)
-        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                      IsSameType<T_Y, hifloat8_t>::value) {
-            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode_);
-        }
-#endif
+        SetOverflowMode<T_Y>(oriOverflowMode_);
         CopyOutX(xGm_, outQueueX_, gmOffset, numN_);
 
         outQueueY1_.EnQue<T_Y>(y1Local);

@@ -143,13 +143,7 @@ public:
 
         blockNum = GetBlockNum();
         blockIdx = GetBlockIdx();
-
-#if (__NPU_ARCH__ == 3510)
-        if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                      IsSameType<T_Y, hifloat8_t>::value) {
-            oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-        }
-#endif
+        oriOverflowMode = GetOverflowMode<T_Y>();
 
         // init option
         if ((optionMask&ZEROS_POINTS1_MASK) == ZEROS_POINTS1_MASK) {
@@ -274,19 +268,9 @@ public:
             }
 
             // compute quant
-#if (__NPU_ARCH__ == 3510)
-            if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                          IsSameType<T_Y, hifloat8_t>::value) {
-                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-            }
-#endif
+            SetOverflowMode<T_Y>(0);
             QuantRoute(optionMask,xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-#if (__NPU_ARCH__ == 3510)
-            if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                          IsSameType<T_Y, hifloat8_t>::value) {
-                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-            }
-#endif
+            SetOverflowMode<T_Y>(oriOverflowMode);
             inQueueX.FreeTensor(xLocal);
 
             outQueueY1.EnQue(y1Local);
