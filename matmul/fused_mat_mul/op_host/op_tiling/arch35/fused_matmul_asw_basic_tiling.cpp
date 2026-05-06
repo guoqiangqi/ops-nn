@@ -73,8 +73,9 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
-    if (opType == "add" || opType == "mul") {
-        // when optype is "add" or "mul", aivNum must == aicNum * 2
+    const bool isAivEpilogueOp = (opType == "add" || opType == "mul" || opType == "gelu_erf" || opType == "gelu_tanh");
+    if (isAivEpilogueOp) {
+        // AIV epilogue ops require one AIC paired with two AIVs.
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
             OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
             return false;
@@ -88,7 +89,8 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "add" || opType == "mul") {
+    if (opType == "add" || opType == "mul" || opType == "gelu_erf" || opType == "gelu_tanh") {
+        // AIV epilogue ops share ASWT tiling, but use different kernel epilogues.
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
@@ -120,6 +122,14 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
             .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
             .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+            .GetTilingKey();
+    }
+    if (opType == "gelu_erf" || opType == "gelu_tanh") {
+        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetModel(MatMulV3Model::BASIC)
+            .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
             .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
             .GetTilingKey();
     }
