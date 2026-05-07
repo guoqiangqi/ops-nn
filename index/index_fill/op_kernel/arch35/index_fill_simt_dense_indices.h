@@ -53,7 +53,7 @@ private:
     __aicore__ inline void DeduplicateIndicesOnSplitN();
     __aicore__ inline void ProcessMaskFragment(int64_t maskOffset, int64_t maskSize);
     __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
-    __aicore__ inline void FillMaskUb(int64_t indicesNum, LocalTensor<int8_t>& maskUb);
+    __aicore__ inline void FillMaskUb(int64_t indicesNum);
     __aicore__ inline void FillMaskRaw(int64_t indicesNum, LocalTensor<int8_t>& maskUb);
     __aicore__ inline void CopyOutMask(LocalTensor<int8_t>& maskUb, int64_t offset, int64_t size);
 
@@ -61,7 +61,6 @@ private:
     TPipe *pipe_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> dataQueue_;
     TQue<QuePosition::VECIN, DB_BUFFER> indicesQueue_;
-    TBuf<TPosition::VECCALC> maskBuff_;
     TBuf<QuePosition::VECCALC> indicesBuff_;
     TBuf<QuePosition::VECCALC> uniqueIdBuff_;
 
@@ -137,7 +136,7 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskUb(int64_t length, LocalTensor<int8_t>& maskUb)
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskUb(int64_t length)
 {
     // sortedOut输出结果的ub布局: 32字节前哨兵区 + length * sizeof(INDEX_TYPE) + 1个sizeof(INDEX_TYPE)后哨兵区
     int64_t shiftOffset = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
@@ -186,7 +185,6 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnFullLoadN()
 {
     // n全载场景: 此时mask整个大小能存放到ub中.
-    int64_t maskUbFactor = tilingData_->maskUbFactor;
     int64_t indicesUbFactor = tilingData_->indicesUbFactor;
     int64_t totalBlocks = ops::Ceil(tilingData_->indicesNum, indicesUbFactor);
     int64_t usedCoreNum = AscendC::Std::min(totalBlocks, static_cast<int64_t>(blockNum_));
@@ -216,13 +214,8 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
 
     pipe_->Reset();
     pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
-    pipe_->InitBuffer(maskBuff_, maskUbFactor * sizeof(int8_t));
     pipe_->InitBuffer(indicesBuff_, (indicesUbFactor + 1) * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE);
     pipe_->InitBuffer(uniqueIdBuff_, indicesUbFactor * sizeof(int32_t));
-
-    LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>();
-    Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(maskUbFactor));
-    PIPE_V_S();
 
     int64_t offset = 0;
     for (int64_t i = start; i < end; i++) {
@@ -230,81 +223,19 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
         // 尾块场景
         if (i == totalBlocks - 1) {
             CopyInIndices(offset, tailIndicesUbFactor);
-            FillMaskUb(tailIndicesUbFactor, maskUb);
+            FillMaskUb(tailIndicesUbFactor);
             break;
         }
 
         CopyInIndices(offset, indicesUbFactor);
-        FillMaskUb(indicesUbFactor, maskUb);
+        FillMaskUb(indicesUbFactor);
     }
-}
-
-template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::ProcessMaskFragment(int64_t maskOffset, int64_t maskSize)
-{
-    LocalTensor<int8_t> maskUb = maskBuff_.Get<int8_t>(maskSize);
-    Duplicate(maskUb, static_cast<int8_t>(0), static_cast<int32_t>(maskSize));
-    PIPE_V_S();
-
-    // 迭代所有索引
-    uint64_t indicesBlocks = tilingData_->indicesNum / tilingData_->indicesUbFactor;
-    uint64_t indicesLeft = tilingData_->indicesNum - indicesBlocks * tilingData_->indicesUbFactor;
-    for (uint64_t i = 0; i <= indicesBlocks; i++) {
-        if (i == indicesBlocks && indicesLeft == 0) {
-            break;
-        }
-        uint64_t indicesNums = (i == indicesBlocks ? indicesLeft : tilingData_->indicesUbFactor);
-        uint64_t indicesOffset = tilingData_->indicesUbFactor * i;
-        CopyInIndices(indicesOffset, indicesNums);
-        FillMaskUb(indicesNums, maskUb);
-    }
-}
-
-template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnSplitN()
-{
-    // n切分场景: 此时将maskGm[n]分给各个核处理各处理一个片段.
-    uint64_t nBlockSize = 0; // 表示当前核要处理的mask[n]中的片段范围为:[nStart, nEnd]
-    uint64_t nStart = 0;
-    uint64_t nEnd = 0;
-    if (GetBlockIdx() < tilingData_->frontCoreNumN) {
-        nBlockSize = tilingData_->frontN;
-        nStart = tilingData_->frontN * GetBlockIdx();
-        nEnd = nStart + nBlockSize;
-    } else {
-        nBlockSize = tilingData_->tailN;
-        nStart = tilingData_->frontN * tilingData_->frontCoreNumN + (GetBlockIdx() - tilingData_->frontCoreNumN) * tilingData_->tailN;
-        nEnd = nStart + nBlockSize;
-    }
-
-    pipe_->Reset();
-    pipe_->InitBuffer(indicesQueue_, DB_BUFFER, tilingData_->indicesUbFactor * sizeof(INDEX_TYPE));
-    pipe_->InitBuffer(maskBuff_, tilingData_->maskUbFactor * sizeof(int8_t));
-    pipe_->InitBuffer(indicesBuff_, (tilingData_->indicesUbFactor + 1) * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE);
-    pipe_->InitBuffer(uniqueIdBuff_, tilingData_->indicesUbFactor * sizeof(int32_t));
-
-    int64_t offset = nStart;
-    // 对当前核要处理的mask[n]中的片段:[nStart, nEnd]，进行ub切分
-    int64_t loop = (nBlockSize + tilingData_->maskUbFactor - 1) / tilingData_->maskUbFactor;
-    for (int64_t i = 0; i < loop - 1; i++) {
-        offset = nStart + i * tilingData_->maskUbFactor;
-        ProcessMaskFragment(offset, tilingData_->maskUbFactor);
-    }
-
-    // 尾块处理
-    offset = nStart + (loop - 1) * tilingData_->maskUbFactor;
-    int64_t tailMaskUbFactor = nBlockSize - (loop - 1) * tilingData_->maskUbFactor;
-    ProcessMaskFragment(offset, tailMaskUbFactor);
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndices()
 {
-    if (tilingData_->indicesProcessMode == 0) {
-        DeduplicateIndicesOnFullLoadN();
-    } else {
-        DeduplicateIndicesOnSplitN();
-    }
+    DeduplicateIndicesOnFullLoadN();
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
