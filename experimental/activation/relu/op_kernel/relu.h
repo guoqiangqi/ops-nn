@@ -68,63 +68,75 @@ __aicore__ inline void CopyOutToGm(
 }
 
 template <typename T>
+__aicore__ inline void InitBlockGm(GlobalTensor<T> &xGm, GlobalTensor<T> &yGm, int64_t &blockLength,
+                                   int64_t &tileLength, GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
+{
+    int64_t blockIdx = GetBlockIdx();
+    if (blockIdx < tilingData->formerNum) {
+        blockLength = tilingData->formerLength;
+        int64_t offset = tilingData->formerLength * blockIdx;
+        xGm.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->formerLength);
+        yGm.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->formerLength);
+    } else {
+        blockLength = tilingData->tailLength;
+        int64_t offset = tilingData->formerLength * tilingData->formerNum;
+        xGm.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->tailLength);
+        yGm.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
+    }
+
+    tileLength = tilingData->tileLength;
+}
+
+template <typename CopyInFunc, typename ComputeFunc, typename CopyOutFunc>
+__aicore__ inline void ProcessTiles(int64_t blockLength, int64_t tileLength, CopyInFunc &&copyIn,
+                                    ComputeFunc &&compute, CopyOutFunc &&copyOut)
+{
+    int64_t tileNum = (blockLength + tileLength - 1) / tileLength;
+    if (tileNum == 0) {
+        return;
+    }
+
+    int64_t tailTileLength = blockLength - (tileNum - 1) * tileLength;
+    for (int64_t i = 0; i < tileNum - 1; ++i) {
+        copyIn(i, tileLength);
+        compute(tileLength);
+        copyOut(i, tileLength);
+    }
+    copyIn(tileNum - 1, tailTileLength);
+    compute(tailTileLength);
+    copyOut(tileNum - 1, tailTileLength);
+}
+
+template <typename T>
 class KernelRelu {
 public:
     __aicore__ inline KernelRelu() {}
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
     {
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            xGm_.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->formerLength);
-            yGm_.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            xGm_.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->tailLength);
-            yGm_.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
+        InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
         pipe_.InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(T));
     }
 
     __aicore__ inline void Process()
     {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
-        for (int64_t i = 0; i < tileNum - 1; ++i) {
-            CopyIn(i, tileLength_);
-            Compute(tileLength_);
-            CopyOut(i, tileLength_);
-        }
-        CopyIn(tileNum - 1, tailTileLength);
-        Compute(tailTileLength);
-        CopyOut(tileNum - 1, tailTileLength);
+        ProcessTiles(
+            blockLength_, tileLength_,
+            [this](int64_t progress, int64_t curTileLength) {
+                CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
+            },
+            [this](int64_t curTileLength) { Compute(curTileLength); },
+            [this](int64_t progress, int64_t curTileLength) {
+                CopyOutToGm(inOutQueue_, yGm_, progress, tileLength_, curTileLength);
+            });
     }
 
 private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
-    {
-        CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
-    }
-
     __aicore__ inline void Compute(int64_t curTileLength)
     {
         LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
         Relu(xLocal, xLocal, curTileLength);
         inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
-    {
-        CopyOutToGm(inOutQueue_, yGm_, progress, tileLength_, curTileLength);
     }
 
 private:
@@ -143,48 +155,25 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
     {
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            xGm_.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->formerLength);
-            yGm_.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            xGm_.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->tailLength);
-            yGm_.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
+        InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
         pipe_.InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_.InitBuffer(tmpBufX_, tileLength_ * sizeof(MidT));
     }
 
     __aicore__ inline void Process()
     {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
-        for (int64_t i = 0; i < tileNum - 1; ++i) {
-            CopyIn(i, tileLength_);
-            Compute(tileLength_);
-            CopyOut(i, tileLength_);
-        }
-        CopyIn(tileNum - 1, tailTileLength);
-        Compute(tailTileLength);
-        CopyOut(tileNum - 1, tailTileLength);
+        ProcessTiles(
+            blockLength_, tileLength_,
+            [this](int64_t progress, int64_t curTileLength) {
+                CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
+            },
+            [this](int64_t curTileLength) { Compute(curTileLength); },
+            [this](int64_t progress, int64_t curTileLength) {
+                CopyOutToGm(inOutQueue_, yGm_, progress, tileLength_, curTileLength);
+            });
     }
 
 private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
-    {
-        CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
-    }
-
     __aicore__ inline void Compute(int64_t curTileLength)
     {
         LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
@@ -195,11 +184,6 @@ private:
         Cast(xLocal, xMid, RoundMode::CAST_RINT, curTileLength);
 
         inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
-    {
-        CopyOutToGm(inOutQueue_, yGm_, progress, tileLength_, curTileLength);
     }
 
 private:
@@ -219,48 +203,25 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
     {
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            xGm_.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->formerLength);
-            yGm_.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            xGm_.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->tailLength);
-            yGm_.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
+        InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
         pipe_.InitBuffer(inQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueY_, BUFFER_NUM, tileLength_ * sizeof(T));
     }
 
     __aicore__ inline void Process()
     {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
-        for (int64_t i = 0; i < tileNum - 1; ++i) {
-            CopyIn(i, tileLength_);
-            Compute(tileLength_);
-            CopyOut(i, tileLength_);
-        }
-        CopyIn(tileNum - 1, tailTileLength);
-        Compute(tailTileLength);
-        CopyOut(tileNum - 1, tailTileLength);
+        ProcessTiles(
+            blockLength_, tileLength_,
+            [this](int64_t progress, int64_t curTileLength) {
+                CopyInFromGm(inQueueX_, xGm_, progress, tileLength_, curTileLength);
+            },
+            [this](int64_t curTileLength) { Compute(curTileLength); },
+            [this](int64_t progress, int64_t curTileLength) {
+                CopyOutToGm(outQueueY_, yGm_, progress, tileLength_, curTileLength);
+            });
     }
 
 private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
-    {
-        CopyInFromGm(inQueueX_, xGm_, progress, tileLength_, curTileLength);
-    }
-
     __aicore__ inline void Compute(int64_t curTileLength)
     {
         LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
@@ -271,11 +232,6 @@ private:
         }
         outQueueY_.EnQue<T>(yLocal);
         inQueueX_.FreeTensor(xLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
-    {
-        CopyOutToGm(outQueueY_, yGm_, progress, tileLength_, curTileLength);
     }
 
 private:

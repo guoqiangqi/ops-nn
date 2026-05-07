@@ -75,40 +75,22 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ReluTilingFunc(gert::TilingContext *context)
+static void FillDefaultTiling(ReluTilingData *tiling, uint32_t dTypeX, gert::TilingContext *context)
 {
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    tiling->formerNum = 0;
+    tiling->formerLength = 0;
+    tiling->tailLength = 0;
+    tiling->tileLength = 1;
+    context->SetBlockDim(1);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+}
 
-    int64_t totalLength = 0;
-    ge::DataType dataType;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-
-    auto *tiling = context->GetTilingData<ReluTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ReluTilingData), 0, sizeof(ReluTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    if (totalLength <= 0) {
-        tiling->formerNum = 0;
-        tiling->formerLength = 0;
-        tiling->tailLength = 0;
-        tiling->tileLength = 1;
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX);
-        return ge::GRAPH_SUCCESS;
-    }
-
+static void FillNormalTiling(ReluTilingData *tiling, int64_t totalLength, uint64_t ubSize, int64_t coreNum,
+                             ge::DataType dataType, uint32_t dTypeX, gert::TilingContext *context)
+{
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
-    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return);
 
     int64_t dtypeSize = static_cast<int64_t>(typeLength);
     int64_t totalBytes = totalLength * dtypeSize;
@@ -157,6 +139,35 @@ static ge::graphStatus ReluTilingFunc(gert::TilingContext *context)
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+}
+
+static ge::graphStatus ReluTilingFunc(gert::TilingContext *context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    int64_t totalLength = 0;
+    ge::DataType dataType;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    auto *tiling = context->GetTilingData<ReluTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(ReluTilingData), 0, sizeof(ReluTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    if (totalLength <= 0) {
+        FillDefaultTiling(tiling, dTypeX, context);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    FillNormalTiling(tiling, totalLength, ubSize, coreNum, dataType, dTypeX, context);
     return ge::GRAPH_SUCCESS;
 }
 
