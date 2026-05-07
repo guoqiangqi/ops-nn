@@ -750,29 +750,36 @@ __aicore__ inline void Rearrange2Gm(Intf *self, const GlobalTensor<typename Intf
 }
 
 template <class Intf>
-__aicore__ inline void DataCopyCastVecToOutput(Intf *self, const GlobalTensor<typename Intf::DstT> &output)
+__aicore__ inline void DataCopyCastVecToOutput(Intf *self,
+                                               const GlobalTensor<typename Intf::DstT> &output,
+                                               uint32_t dinIdx = 0,
+                                               uint32_t mOffsetInOutput = 0,
+                                               uint32_t curSegM = 0)
 {
     uint64_t dstOffset = 0;
     DataCopyExtParams mte3Param;
     // for Split K
     if (self->ctx.useUbAccumForSplitK_) {
+        // 段大小默认值：兼容旧调用（一次写完整 realMSize）
+        uint32_t segM = (curSegM > 0) ? curSegM : static_cast<uint32_t>(self->ctx.realMSize_);
         if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
             // UB->GM: NCDHW
             dstOffset =
                 static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * self->ctx.diHiWi_ + // cin offset
-                static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ + // di offset
-                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM; // hi&wi offset
+                (static_cast<uint64_t>(self->ctx.curDinStartIdx_) + dinIdx) * self->ctx.hiWi_ + // di offset (含段内 din)
+                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM +
+                mOffsetInOutput;                                                                    // hi&wi offset (含段内 m)
             mte3Param.blockCount = self->ctx.baseUseN_;
-            mte3Param.blockLen = self->ctx.realMSize_ * sizeof(typename Intf::DstT);
+            mte3Param.blockLen = segM * sizeof(typename Intf::DstT);
             mte3Param.srcStride = 0;
             mte3Param.dstStride = self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - mte3Param.blockLen;
         } else if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NDHWC) {
             // UB->GM: NDHWC
             dstOffset =
                 static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +                         // cin offset
-                static_cast<uint64_t>(self->ctx.curDinStartIdx_) * self->ctx.hiWi_ * self->ctx.tiling_->cin +  // di offset
-                static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * self->ctx.tiling_->cin; // hi&wi offset
-            mte3Param.blockCount = self->ctx.realMSize_;
+                (static_cast<uint64_t>(self->ctx.curDinStartIdx_) + dinIdx) * self->ctx.hiWi_ * self->ctx.tiling_->cin +  // di offset
+                (static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM + mOffsetInOutput) * self->ctx.tiling_->cin; // hi&wi offset
+            mte3Param.blockCount = segM;
             mte3Param.blockLen = self->ctx.baseUseN_ * sizeof(typename Intf::DstT);
             mte3Param.srcStride = 0;
             mte3Param.dstStride = self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - mte3Param.blockLen;
@@ -849,41 +856,67 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
 }
 
 template <class Intf>
-__aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self)
+__aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self,
+                                                const GlobalTensor<typename Intf::DstT> &output)
 {
-    // 计算workspace中当前(din, n, m)位置的fp32数据起始偏移
-    // workspace格式: D singleCoreCinAlignBaseN singleCoreMAlignBaseM
+    // 计算workspace中当前核切片的偏移
+    // workspace格式: [Din][singleCoreCinAlignBaseN][singleCoreMAlignBaseM]
     uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
     uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
     uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
                                        self->ctx.tiling_->singleCoreDin;
-    uint64_t srcOffset = GetAicBlockIdx() * singleCoreWorkspaceSize;
+    uint64_t coreOffset = GetAicBlockIdx() * singleCoreWorkspaceSize;
+    uint64_t dinStride  = singleCoreCinAlignBaseN * singleCoreMAlignBaseM;
 
     // 获取UB cast缓冲区
     self->ctx.castVecTensor_ = self->ctx.vecBuf_.template Get<float>();
 
-    // 从workspace读取fp32数据到UB
-    DataCopyExtParams mte2Param;
-    mte2Param.blockCount = 1;
-    mte2Param.blockLen = self->ctx.singleShapeDin_ * self->ctx.realMSize_ * self->ctx.baseUseN_ * sizeof(float);
-    mte2Param.srcStride = 0;
-    mte2Param.dstStride = 0;
-    DataCopyPadExtParams<float> padParams {false, 0, 0, 0};
-    DataCopyPad<float, PaddingMode::Compact>(self->ctx.castVecTensor_,
-                                             self->ctx.l0cOutGm_[srcOffset], mte2Param, padParams);
+    uint32_t totalM = static_cast<uint32_t>(self->ctx.realMSize_);
+    uint32_t baseM  = self->ctx.tiling_->baseM;
 
-    event_t eventIdMte2ToVec = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
-    WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+    // 单段最大 M：UB 容量 / (baseUseN * sizeof(float))，按 baseM 向下对齐保证与 workspace m-block 边界对齐
+    // 极端情况下（baseUseN 极大导致 maxMByUb < baseM）退化按 baseM 走，由 host 侧 tiling 规避
+    uint32_t denom = self->ctx.baseUseN_ * static_cast<uint32_t>(sizeof(float));
+    uint32_t maxMByUb = (denom > 0) ? (UB_SIZE / denom) : totalM;
+    uint32_t segMaxM  = AlignDown(maxMByUb, baseM);
+    if (segMaxM == 0) {
+        segMaxM = baseM;
+    }
 
-    // fp32 cast to DstT
-    Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(),
-         self->ctx.castVecTensor_, RoundMode::CAST_RINT,
-         self->ctx.realMSize_ * self->ctx.baseUseN_);
+    // 外层 Din，内层 M 段：保证每段 ≤ UB 容量
+    for (uint32_t dinIdx = 0; dinIdx < self->ctx.singleShapeDin_; dinIdx++) {
+        uint64_t dinSrcOffset = coreOffset + static_cast<uint64_t>(dinIdx) * dinStride;
+        for (uint32_t mProcessed = 0; mProcessed < totalM; mProcessed += segMaxM) {
+            uint32_t curSegM = (totalM - mProcessed < segMaxM) ? (totalM - mProcessed) : segMaxM;
+            uint64_t srcOffset = dinSrcOffset + static_cast<uint64_t>(mProcessed) * self->ctx.tiling_->baseN;
 
-    event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
-    WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+            // workspace → UB
+            DataCopyExtParams mte2Param;
+            mte2Param.blockCount = 1;
+            mte2Param.blockLen = curSegM * self->ctx.baseUseN_ * sizeof(float);
+            mte2Param.srcStride = 0;
+            mte2Param.dstStride = 0;
+            DataCopyPadExtParams<float> padParams {false, 0, 0, 0};
+            DataCopyPad<float, PaddingMode::Compact>(self->ctx.castVecTensor_,
+                                                     self->ctx.l0cOutGm_[srcOffset], mte2Param, padParams);
+
+            event_t eventIdMte2ToVec = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            SetFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+            WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
+
+            // fp32 cast to DstT (in-place reinterpret to half/bf16)
+            Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(),
+                 self->ctx.castVecTensor_, RoundMode::CAST_RINT,
+                 curSegM * self->ctx.baseUseN_);
+
+            event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+            WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+
+            // UB → output (按 dinIdx + mProcessed 写出)
+            DataCopyCastVecToOutput<Intf>(self, output, dinIdx, mProcessed, curSegM);
+        }
+    }
 }
 
 template <class Intf>
@@ -903,8 +936,8 @@ __aicore__ inline void AccumulateSegmentOnWorkspace(Intf *self,
         return;
     }
 
-    MoveFromUsrSpaceToUbCast<Intf>(self);
-    DataCopyCastVecToOutput<Intf>(self, output);
+    // 内含 (Din × M 段) 双层循环，每段 ≤ UB 容量；load → cast → output 一体化处理
+    MoveFromUsrSpaceToUbCast<Intf>(self, output);
 }
 
 template <class Intf>
