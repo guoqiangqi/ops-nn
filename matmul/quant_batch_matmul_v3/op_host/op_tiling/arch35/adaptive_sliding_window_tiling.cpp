@@ -312,13 +312,7 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
         OP_LOGE(inputParams_.opName, "inappropriate basicBlock");
         return false;
     }
-    adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
-    adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
-    adaptiveWin_.totalBlockCnt = GetBatchCoreCnt() * adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
-    adaptiveWin_.mTail = inputParams_.mSize - (adaptiveWin_.mBlockCnt - 1UL) * adaptiveWin_.baseM;
-    adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
-    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
-    adaptiveWin_.tailWinBlockCnt = adaptiveWin_.totalBlockCnt % aicoreParams_.aicNum;
+    UpdateAdaptiveWindowInfo();
 
     LoadBalanceDataReset();
     if (!OptimizeEdgeBasicBlock()) {
@@ -344,6 +338,17 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
         }
     }
     return true;
+}
+
+void AdaptiveSlidingWindowTiling::UpdateAdaptiveWindowInfo()
+{
+    adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
+    adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
+    adaptiveWin_.totalBlockCnt = GetBatchCoreCnt() * adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
+    adaptiveWin_.mTail = inputParams_.mSize - (adaptiveWin_.mBlockCnt - 1UL) * adaptiveWin_.baseM;
+    adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
+    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
+    adaptiveWin_.tailWinBlockCnt = adaptiveWin_.totalBlockCnt % aicoreParams_.aicNum;
 }
 
 uint64_t AdaptiveSlidingWindowTiling::GetBatchCoreCnt() const
@@ -535,7 +540,7 @@ void AdaptiveSlidingWindowTiling::AdjustBasicBlock()
             tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
         }
 
-        while (tempBaseN >= tempBaseM * BASEM_BASEN_RATIO && nCore < coreNumMN / NUM_HALF &&
+        while (tempBaseN > tempBaseM * BASEM_BASEN_RATIO && nCore < coreNumMN / NUM_HALF &&
                tempBaseN != baseNAlignNum) {
             nCore = nCore * DOUBLE_CORE_NUM;
             mCore = coreNumMN / nCore;

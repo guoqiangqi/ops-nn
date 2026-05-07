@@ -54,10 +54,9 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     using MatmulKernel =
         Cmct::Gemm::Kernel::QuantMmBatchMX<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, false>;
     using Params = typename MatmulKernel::Params;
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
-    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-    DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
-    DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
+    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_ =
+        static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
+    
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
     QBMMTiling qbmmParams{quantBmmTilingData_->params.batchA1,
                           quantBmmTilingData_->params.batchA2,
@@ -72,16 +71,16 @@ __aicore__ inline void QbmmMxBasicApiKernel(
                           quantBmmTilingData_->params.batchC3,
                           quantBmmTilingData_->params.batchC4,
                           quantBmmTilingData_->params.biasThreeDim,
-                          matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-                          static_cast<uint32_t>(matmulTiling.isBias),
-                          static_cast<uint32_t>(matmulTiling.dbL0C)};
+quantBmmTilingData_->matmulTiling.baseM, quantBmmTilingData_->matmulTiling.baseN, quantBmmTilingData_->matmulTiling.baseK,
+                           static_cast<uint32_t>(quantBmmTilingData_->matmulTiling.isBias),
+                           static_cast<uint32_t>(quantBmmTilingData_->matmulTiling.dbL0C)};
     Params params = {
-        {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
+        {quantBmmTilingData_->matmulTiling.m, quantBmmTilingData_->matmulTiling.n, quantBmmTilingData_->matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
-        {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
-        {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
-         slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
-         slidingWindowParams.nTailMain},
+        {quantBmmTilingData_->matmulTiling.stepKb * quantBmmTilingData_->matmulTiling.baseK, quantBmmTilingData_->matmulTiling.scaleKL1, quantBmmTilingData_->matmulTiling.nBufferNum},
+        {quantBmmTilingData_->matmulTiling.baseM, quantBmmTilingData_->matmulTiling.baseN, quantBmmTilingData_->adaptiveSlidingWin.mTailTile, quantBmmTilingData_->adaptiveSlidingWin.nTailTile,
+         quantBmmTilingData_->adaptiveSlidingWin.mBaseTailSplitCnt, quantBmmTilingData_->adaptiveSlidingWin.nBaseTailSplitCnt, quantBmmTilingData_->adaptiveSlidingWin.mTailMain,
+         quantBmmTilingData_->adaptiveSlidingWin.nTailMain},
         qbmmParams};
     MatmulKernel qbmm;
     qbmm(params);
