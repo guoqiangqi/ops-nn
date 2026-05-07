@@ -36,7 +36,7 @@ static inline void TQBMMGetDtype(const gert::TilingContext& context, MatMulV3Arg
 
 ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& bShape,
                                  const gert::ContinuousVector* aPermList, const gert::ContinuousVector* bPermList,
-                                 MatMulV3Args& args, bool isMxfp8)
+                                 MatMulV3Args& args, bool isMxfp8, bool isTCQuant)
 {
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
@@ -56,7 +56,7 @@ ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& b
         OP_LOGE(args.opName, "K must be a multiple of 64, now K are %ld", kA);
         return ge::GRAPH_FAILED;
     }
-    if (!isMxfp8 && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
+    if (!isMxfp8 && !isTCQuant && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
         OP_LOGE(args.opName, "The shape of the x2 is not supported, now K are %ld and N are %ld", kA, n);
         return ge::GRAPH_FAILED;
     }
@@ -94,7 +94,8 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
     const int64_t* yPerm = static_cast<const int64_t*>(yPermList->GetData());
     bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
     OP_TILING_CHECK(!yPermCheck, CUBE_INNER_ERR_REPORT(args.opName, "unsupport yPerm value"), return ge::GRAPH_FAILED);
-    OP_TILING_CHECK((TQBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args, isMxfp8) != ge::GRAPH_SUCCESS),
+    OP_TILING_CHECK((TQBMMGetShapeMKN(
+                        aShape, bShape, aPermList, bPermList, args, isMxfp8, isTCQuant) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
 
     if (attrs->GetAttrNum() >= ATTR_NUM) {
