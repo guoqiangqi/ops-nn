@@ -181,7 +181,7 @@ static bool CheckInputDim(const gert::TilingContext* context, size_t dyDimNum, s
     if (gammaDimNum > xDimNum) {
         std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(xDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and x", dimsMsg.c_str(),
-            "The shape dim of input gamma can not be greater than that of input x");
+            "The shape dim of input gamma must be less than or equal to that of input x");
         return false;
     }
     if (dyDimNum != xDimNum) {
@@ -252,7 +252,7 @@ static bool CheckRstdShape(
                 std::string shapeMsg = ToString(rstdShape->GetStorageShape()) + " and " +
                     ToString(xShape->GetStorageShape());
                 std::string reasonMsg = "The shape of input rstd must be the same as the shape consisting of the first " +
-                    std::to_string(rstdDimNum) + " axes of input x"
+                    std::to_string(rstdDimNum) + " axes of input x";
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x", shapeMsg.c_str(),
                     reasonMsg.c_str());
                 return false;
@@ -272,7 +272,7 @@ static bool CheckRstdShape(
                 std::string shapeMsg = ToString(rstdShape->GetStorageShape()) + " and " +
                     ToString(xShape->GetStorageShape());
                 std::string reasonMsg = "The shape of input rstd must be the same as the shape consisting of the first " +
-                    std::to_string(xDimNum - gammaDimNum) + " axes of input x"
+                    std::to_string(xDimNum - gammaDimNum) + " axes of input x";
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "rstd and x", shapeMsg.c_str(), 
                     reasonMsg.c_str());
                 return false;
@@ -291,7 +291,7 @@ static bool CheckGammaAndDgammaShape(
     if (dyDimNum < gammaDimNum) {
         std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(dyDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and dy", dimsMsg.c_str(),
-            "The shape dim of input gamma can not be greater than that of input dy");
+            "The shape dim of input gamma must be less than or equal to that of input dy");
         return false;
     }
     for (uint32_t i = 0; i < gammaDimNum; i++) {
@@ -299,7 +299,7 @@ static bool CheckGammaAndDgammaShape(
             std::string shapeMsg = ToString(gammaShape->GetStorageShape()) + " and " +
                 ToString(dyShape->GetStorageShape());
             std::string reasonMsg = "The shape of input gamma must be the same as the shape consisting of the last " +
-                std::string(gammaDimNum) + " axes of input dy";
+                std::to_string(gammaDimNum) + " axes of input dy";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "gamma and dy", shapeMsg.c_str(), 
                 reasonMsg.c_str());
             return false;
@@ -308,7 +308,7 @@ static bool CheckGammaAndDgammaShape(
             std::string shapeMsg = ToString(dgammaShape->GetStorageShape()) + " and " +
                 ToString(dyShape->GetStorageShape());
             std::string reasonMsg = "The shape of output dgamma must be the same as the shape consisting of the last " +
-                std::string(gammaDimNum) + " axes of input dy";
+                std::to_string(gammaDimNum) + " axes of input dy";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "dgamma and dy", shapeMsg.c_str(),
                 reasonMsg.c_str());
             return false;

@@ -120,7 +120,7 @@ ge::graphStatus MseLossGradTilingClass::CalcReduceMeanCof()
             } else {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "predict",
                     ToString(inputShape).c_str(),
-                    "Input predict cannot be an empty tensor when the attr reduction is mean");
+                    "Input predict cannot be an empty tensor when the attribute reduction is mean");
                 return ge::GRAPH_FAILED;
             }
         }

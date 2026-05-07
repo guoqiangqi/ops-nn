@@ -601,7 +601,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
 
     if ((m_ > 0 && static_cast<double>(nnz_) / m_ > n_) || (n_ > 0 && static_cast<double>(nnz_) / n_ > m_)) {
         std::string shapeMsg = ToString(x1IndicesShape_);
-        std::string reasonMsg = "nnz can not be greater than m * n, where m and n is derived from x1 matrix [m, n]: "
+        std::string reasonMsg = "nnz cannot be greater than m * n, where m and n is derived from x1 matrix [m, n]: "
             + x1Matrix +
             ", and nnz (i.e., the number of non-zero elements of x1) is the 1st dim of input x1_indices";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -637,7 +637,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckOutputShapes()
     if (yDim1 != p_) {
         std::string shapeMsg = ToString(yShape_) + " and [" + std::to_string(n_) + ", " + std::to_string(p_) + "]";
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y and x2", shapeMsg.c_str(),
-            "The 2nd axis of output y should be equal to p (derived from x2 matrix [n, p])");
+            "The 2nd axis of output y must be equal to p (derived from x2 matrix [n, p])");
         return ge::GRAPH_FAILED;
     }
 

@@ -203,8 +203,10 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto gammaDtype = gammaDesc->GetDataType();
     if (gammaDtype != ge::DataType::DT_FLOAT && gammaDtype != dyDtype_) {
         std::string dtypeMsg = ToString(gammaDtype);
+        std::string reasonMsg = "The dtype of input gamma must be FLOAT or the same as the dtype {" +
+            ToString(dyDtype_) + "} of input dy";
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(),
-            "The dtype of input gamma must be FLOAT or the same as the dtype of input dy");
+            reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 

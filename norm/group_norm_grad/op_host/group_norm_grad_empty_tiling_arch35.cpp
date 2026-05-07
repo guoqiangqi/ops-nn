@@ -274,9 +274,9 @@ ge::graphStatus GroupNormGradEmptyTiling::CheckShapeAndType()
     }
     if (meanSize != this->N_ * this->G_) {
         std::string reasonMsg = "The shape size of input mean should be equal to "
-            "the result of attribute num_groups times the N axis of input dy, "
+            "the result of attribute num_groups times the N-dimension of input dy, "
             "where attribute num_groups is " + std::to_string(this->G_) +
-            ", and N refers to the 0th dim of input dy, which is " + std::to_string(this->N_);
+            ", and N is the 0th dim of input dy, which is " + std::to_string(this->N_);
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
             context_->GetNodeName(), "mean", std::to_string(meanSize).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;

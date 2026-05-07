@@ -171,11 +171,14 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::CheckDtype()
                         ToString(this->outputDtype).c_str(), "FLOAT16, FLOAT or BF16"),
                     return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(this->outputDtype != this->predictDtype && this->outputDtype != ge::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "loss",
-                        ToString(this->outputDtype).c_str(),
-                        "The dtype of output loss should be FLOAT or the same as the dtype of input predict"),
-                    return ge::GRAPH_FAILED);
+    if (this->outputDtype != this->predictDtype && this->outputDtype != ge::DT_FLOAT) {
+        std::string reasonMsg =
+            "The dtype of output loss must be FLOAT or the same as the dtype {" +
+            ToString(this->predictDtype) + "} of input predict"; 
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "loss",
+            ToString(this->outputDtype).c_str(), reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -193,7 +196,7 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::CheckShape()
     if (predictShape != targetShape) {
         std::string shapeMsg = ToString(predictShape) + " and " + ToString(targetShape);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "predict and target",
-            shapeMsg.c_str(), "The shapes of input predict and input target should be the same");
+            shapeMsg.c_str(), "The shapes of input predict and input target must be the same");
         return ge::GRAPH_FAILED;
     }
 

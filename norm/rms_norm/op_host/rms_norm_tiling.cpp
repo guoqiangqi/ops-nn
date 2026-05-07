@@ -135,7 +135,7 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
     if (gammaDimNum > xDimNum) {
         std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(xDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and x", dimsMsg.c_str(),
-            "The shape dim of input gamma can not be greater than that of input x");
+            "The shape dim of input gamma must be less than or equal to that of input x");
         return false;
     }
     if (xDimNum != yDimNum) {
@@ -165,13 +165,13 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
             xShape->GetStorageShape().GetDim(i) == 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
                 ToString(xShape->GetStorageShape()).c_str(),
-                "Input x can not be an empty tensor"),
+                "Input x cannot be an empty tensor"),
             return false);
         OP_TILING_CHECK(
             yShape->GetStorageShape().GetDim(i) == 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y",
                 ToString(yShape->GetStorageShape()).c_str(),
-                "Output y can not be an empty tensor"),
+                "Output y cannot be an empty tensor"),
             return false);
         if (xShape->GetStorageShape().GetDim(i) != yShape->GetStorageShape().GetDim(i)) {
             std::string shapeMsg = ToString(yShape->GetStorageShape()) + " and " + ToString(xShape->GetStorageShape());
@@ -185,13 +185,13 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
             rstdShape->GetStorageShape().GetDim(i) == 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd",
                 ToString(rstdShape->GetStorageShape()).c_str(),
-                "Output rstd can not be an empty tensor"),
+                "Output rstd cannot be an empty tensor"),
             return false);
         if (rstdShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i) &&
                 rstdShape->GetStorageShape().GetDim(i) != 1) {
             std::string shapeMsg = ToString(rstdShape->GetStorageShape());
             std::string reasonMsg = "The " + std::to_string(i) + "th axis of output rstd must be 1 or equal to the "
-                + std::to_string(i) + "th axis of input x" 
+                + std::to_string(i) + "th axis of input x";
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstd", shapeMsg.c_str(),
                 reasonMsg.c_str());
             return false;

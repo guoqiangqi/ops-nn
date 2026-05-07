@@ -190,8 +190,7 @@ ge::graphStatus SoftmaxV2TilingBase::GetAndCheckAxes()
                         return ge::GRAPH_FAILED);
         reduceAxes_ = axisListPtr->GetData()[0];
         if (reduceAxes_ < -xShapeSize_ || reduceAxes_ > xShapeSize_ - 1) {
-            std::string reasonMsg = "The value of attr axes must be in the range of [-" +
-                std::to_string(xShapeSize_) + ", " + std::to_string(xShapeSize_) + ")";
+            std::string reasonMsg = "The value of attribute axes depends on the number of shape axes of input x";
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 context_->GetNodeName(), "axes", std::to_string(reduceAxes_).c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;

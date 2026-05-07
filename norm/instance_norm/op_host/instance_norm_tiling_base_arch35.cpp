@@ -143,15 +143,15 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
     if (a1 <= 0) {
-        std::string reasonMsg = "The N axis of input x must be a positive number, "
-            "where N refers to the 0th dim";
+        std::string reasonMsg = "The N-dimension of input x must be a positive number, "
+            "where N is the 0th dim";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
             reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
     if (a0 <= 0) {
-        std::string reasonMsg = "The C axis of input x must be a positive number, "
-            "where C refers to the 1st dim when the format of x is NCHW, NCDHW or ND, "
+        std::string reasonMsg = "The C-dimension of input x must be a positive number, "
+            "where C is the 1st dim when the format of x is NCHW, NCDHW or ND, "
             "or the last dim when the format of x is NHWC or NDHWC";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
             reasonMsg.c_str());
@@ -180,8 +180,10 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckDtypeValid()
     // Step2.校验gamma/betta数据类型
     if ((gammaDataType != dataType) && (gammaDataType != ge::DT_FLOAT)) {
         std::string dtypeMsg = ToString(gammaDataType);
+        std::string reasonMsg = "The dtype of input gamma must be FLOAT or the same as the dtype {" +
+            ToString(dataType) + "} of input x"; 
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(),
-            "The dtype of input gamma must be FLOAT or the same as the dtype of input x");
+            reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -209,8 +211,10 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckDtypeValid()
     // Step4.校验输出mean/varience数据类型
     if ((meanDataType != dataType) && (meanDataType != ge::DT_FLOAT)) {
         std::string dtypeMsg = ToString(meanDataType);
+        std::string reasonMsg = "The dtype of output mean must be FLOAT or the same as the dtype {" +
+            ToString(dataType) + "} of input x"; 
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "mean", dtypeMsg.c_str(),
-            "The dtype of output mean must be FLOAT or the same as the dtype of input x");
+            reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -311,8 +315,8 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckGammaBettaShapeValid()
             std::string paramMsg = inputName + " and x";
             std::string shapeMsg = ToString(gammaBettaStorageShape) + " and " + ToString(xStorageShape);
             std::string reasonMsg = "The 0th axis of input " + inputName +
-                " must be equal to the C axis of input x, "
-                "where C refers to the 1st dim when the format of x is NCHW, NCDHW or ND, "
+                " must be equal to the C-dimension of input x, "
+                "where C is the 1st dim when the format of x is NCHW, NCDHW or ND, "
                 "or the last dim when the format of x is NHWC or NDHWC";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                 shapeMsg.c_str(), reasonMsg.c_str());
@@ -353,8 +357,8 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             if (j == 0) {
                 // 第一个维度，需要与X的第一维相等（N轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg = "The N axis of output " + outputName +
-                        " must be equal to the N axis of input x, where N refers to the 0th dim";
+                    std::string reasonMsg = "The N-dimension of output " + outputName +
+                        " must be equal to the N-dimension of input x, where N is the 0th dim";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                         shapeMsg.c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
@@ -362,9 +366,9 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else if (j == 1 && (format == ge::FORMAT_NCHW || format == ge::FORMAT_NCDHW || format == ge::FORMAT_ND)) {
                 // 第二个维度，对于X的NCHW/NCDHW/ND格式下，需要与X的第二维相等（C轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg = "The C axis of output " + outputName +
-                        " must be equal to the C axis of input x, "
-                        "where C refers to the 1st dim when the format of x is NCHW, NCDHW or ND";
+                    std::string reasonMsg = "The C-dimension of output " + outputName +
+                        " must be equal to the C-dimension of input x, "
+                        "where C is the 1st dim when the format of x is NCHW, NCDHW or ND";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                         shapeMsg.c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
@@ -372,9 +376,9 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
             } else if (j == (meanVarianceDimNum - 1) && (format == ge::FORMAT_NHWC || format == ge::FORMAT_NDHWC)) {
                 // 最后一个维度，对于X的NHWC/NDHWC格式下，需要与X的最后一维相等（C轴）
                 if (meanVarianceStorageShape.GetDim(j) != xStorageShape.GetDim(j)) {
-                    std::string reasonMsg = "The C axis of output " + outputName +
-                        " must be equal to the C axis of input x, "
-                        "where C refers to the last dim when the format of x is NHWC or NDHWC";
+                    std::string reasonMsg = "The C-dimension of output " + outputName +
+                        " must be equal to the C-dimension of input x, "
+                        "where C is the last dim when the format of x is NHWC or NDHWC";
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), paramMsg.c_str(),
                         shapeMsg.c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
@@ -383,9 +387,9 @@ ge::graphStatus InstanceNormRegbaseTilingBase::CheckMeanVarianceShapeValid()
                 // 其他维度需要是1
                 if (meanVarianceStorageShape.GetDim(j) != 1) {
                     std::string reasonMsg = "All axes of output " + outputName +
-                        " except the N axis and C axis must be 1, "
-                        "where N refers to the 0th dim, "
-                        "C refers to the 1st dim when the format of x is NCHW, NCDHW or ND, "
+                        " except the N-dimension and C-dimension must be 1, "
+                        "where N is the 0th dim, "
+                        "C is the 1st dim when the format of x is NCHW, NCDHW or ND, "
                         "or the last dim when the format of x is NHWC or NDHWC";
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), outputName.c_str(),
                         ToString(meanVarianceStorageShape).c_str(), reasonMsg.c_str());
