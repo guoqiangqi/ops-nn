@@ -43,7 +43,7 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::DoOpTiling()
 
 ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::PostTiling()
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dGrad * inputData.hGrad * inputData.wGrad;
     int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
     int64_t blockNum = Ops::Base::CeilDiv(outDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum_));

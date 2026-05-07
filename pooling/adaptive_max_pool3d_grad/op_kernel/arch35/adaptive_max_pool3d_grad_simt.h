@@ -74,14 +74,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
     const INDEX_T outCount =
         static_cast<INDEX_T>(nDims) *
         static_cast<INDEX_T>(cDims) *
-        static_cast<INDEX_T>(outD) *
-        static_cast<INDEX_T>(outH) *
-        static_cast<INDEX_T>(outW);
-
-    const INDEX_T inPlaneSize =
         static_cast<INDEX_T>(inD) *
         static_cast<INDEX_T>(inH) *
         static_cast<INDEX_T>(inW);
+
+    const INDEX_T inPlaneSize =
+        static_cast<INDEX_T>(outD) *
+        static_cast<INDEX_T>(outH) *
+        static_cast<INDEX_T>(outW);
 
     const INDEX_T threadStart =
         static_cast<INDEX_T>(Simt::GetBlockIdx()) * static_cast<INDEX_T>(Simt::GetThreadNum()) +
@@ -90,8 +90,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
         static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
 
     for (INDEX_T index = threadStart; index < outCount; index += threadStride) {
-        const INDEX_T dhOutPlaneSize = static_cast<INDEX_T>(outD) * static_cast<INDEX_T>(outH) *
-            static_cast<INDEX_T>(outW);
+        const INDEX_T dhOutPlaneSize = static_cast<INDEX_T>(inD) * static_cast<INDEX_T>(inH) *
+            static_cast<INDEX_T>(inW);
         const INDEX_T ncOffset = index / dhOutPlaneSize;
         const DIV_T n = static_cast<DIV_T>(ncOffset / static_cast<INDEX_T>(cDims));
         const DIV_T c = static_cast<DIV_T>(ncOffset - static_cast<INDEX_T>(n) * static_cast<INDEX_T>(cDims));
