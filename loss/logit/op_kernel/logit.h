@@ -149,7 +149,7 @@ __aicore__ inline void LogitND<T>::CopyInAndCast(int64_t inputOffset, int64_t da
 
     DataCopyExtParams dataCopyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
+    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half> || std::is_same_v<T, int16_t>) {
         int64_t elementByte = PP_ELEMENT_NUM * sizeof(T);
         x1Tmp = pingPongFlag ? tmpTensor[elementByte + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
                                tmpTensor[elementByte].ReinterpretCast<T>();
@@ -157,16 +157,6 @@ __aicore__ inline void LogitND<T>::CopyInAndCast(int64_t inputOffset, int64_t da
                     tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float) + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
                     tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float)].ReinterpretCast<T>();
         DataCopyPad(x1Tmp, inputGm[inputOffset], dataCopyParams, padParams);
-
-    } else if constexpr (std::is_same_v<T, int16_t>) {
-        int64_t elementByte = PP_ELEMENT_NUM * sizeof(T);
-        x1Tmp = pingPongFlag ? tmpTensor[elementByte + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
-                               tmpTensor[elementByte].ReinterpretCast<T>();
-        x2Tmp = pingPongFlag ?
-                    tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float) + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
-                    tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float)].ReinterpretCast<T>();
-        DataCopyPad(x1Tmp, inputGm[inputOffset], dataCopyParams, padParams);
-
     } else if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
         int64_t elementByte = PP_ELEMENT_NUM * sizeof(T);
         x1Tmp = pingPongFlag ? tmpTensor[elementByte + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
@@ -175,20 +165,16 @@ __aicore__ inline void LogitND<T>::CopyInAndCast(int64_t inputOffset, int64_t da
                     tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float) + MAX_UB_SIZE / 2].ReinterpretCast<T>() :
                     tmpTensor[elementByte + PP_ELEMENT_NUM * sizeof(float)].ReinterpretCast<T>();
         DataCopyPad(x1Tmp, inputGm[inputOffset], dataCopyParams, padParams);
-
     } else {
         DataCopyPad(x1Tensor, inputGm[inputOffset], dataCopyParams, padParams);
     }
 
     SetFlag<HardEvent::MTE2_V>(eventId);
     WaitFlag<HardEvent::MTE2_V>(eventId);
-
     x1TensorFp32 = x1Tensor.template ReinterpretCast<float>();
     x2TensorFp32 = x2Tensor.template ReinterpretCast<float>();
-    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half>) {
-        Cast(x1TensorFp32, x1Tmp, RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-    } else if constexpr (std::is_same_v<T, int16_t>) {
+
+    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, half> || std::is_same_v<T, int16_t>) {
         Cast(x1TensorFp32, x1Tmp, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
     } else if constexpr (std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>) {
