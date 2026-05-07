@@ -50,12 +50,12 @@ print_warning() {
 }
 
 usage() {
-    echo "Usage: bash run_ci_rdv.sh [--soc_version=ascend950] [--ops=op1,op2,op3] [--test_type=kernel,aclnn,pta] [--pr_filelist=pr_filelist.txt]"
+    echo "Usage: bash run_ci_rdv.sh [--soc_version=ascend950] [--ops=op1,op2,op3] [--test_type=kernel,aclnn,e2e] [--pr_filelist=pr_filelist.txt]"
     echo "       bash run_ci_rdv.sh pr_filelist.txt"
     echo "Options:"
     echo "    --soc_version   (Optional) Specify soc version. Supported: ascend910b, ascend950. If not specified, auto-detect via 'asys info -r=status'."
     echo "    --ops           (Optional) Specify operators to test (comma-separated). If not specified, extract from git diff."
-    echo "    --test_type     (Optional) Specify test types to run (comma-separated). Supported: kernel, aclnn, pta. Default: all types."
+    echo "    --test_type     (Optional) Specify test types to run (comma-separated). Supported: kernel, aclnn, e2e. Default: all types."
     echo "    --pr_filelist   (Optional) Path to file containing list of changed files (one per line). If not specified, extract from git diff."
     echo "Examples:"
     echo "    bash run_ci_rdv.sh"
@@ -64,7 +64,7 @@ usage() {
     echo "    bash run_ci_rdv.sh --pr_filelist=pr_filelist.txt"
     echo "    bash run_ci_rdv.sh --soc_version=ascend910b --ops=mat_mul_v3,conv2d_v2"
     echo "    bash run_ci_rdv.sh --soc_version=ascend950 --test_type=kernel"
-    echo "    bash run_ci_rdv.sh --soc_version=ascend950 --test_type=kernel,aclnn"
+    echo "    bash run_ci_rdv.sh --soc_version=ascend950 --test_type=kernel,e2e"
 }
 
 get_changed_ops() {
@@ -199,39 +199,45 @@ find_test_cases() {
         return 0
     fi
     
-    if [[ -z "${arch}" ]]; then
-        [[ "${DEBUG_DEPENDENCIES:-}" == "TRUE" ]] && print_msg "No arch specified for ${op_name}, skipping"
-        return 0
-    fi
-    
-    local arch_path="${st_path}/${arch}"
-    if [[ ! -d "${arch_path}" ]]; then
-        [[ "${DEBUG_DEPENDENCIES:-}" == "TRUE" ]] && print_msg "No arch directory found for ${op_name} at ${arch_path}"
-        return 0
-    fi
-    
-    local all_types=("kernel" "aclnn" "pta")
-    local search_types=()
+    local all_prefixes=("ttk_kernel" "ttk_aclnn" "ttk_e2e")
+    local search_prefixes=()
     
     if [[ -n "${test_type_list}" ]]; then
-        IFS=',' read -r -a search_types <<< "${test_type_list}"
+        IFS=',' read -r -a input_types <<< "${test_type_list}"
+        for input_type in "${input_types[@]}"; do
+            # 兼容旧参数 pta，转换为 e2e
+            if [[ "${input_type}" == "pta" ]]; then
+                search_prefixes+=("ttk_e2e")
+            else
+                search_prefixes+=("ttk_${input_type}")
+            fi
+        done
     else
-        search_types=("${all_types[@]}")
+        search_prefixes=("${all_prefixes[@]}")
     fi
     
-    for test_type in "${search_types[@]}"; do
-        local dir_name="${test_type}"
-        if [[ "${arch}" == "arch35" ]]; then
-            dir_name="ttk_${test_type}"
-        fi
-        local type_path="${arch_path}/${dir_name}"
-        if [[ -d "${type_path}" ]]; then
-            local csv_files=$(find "${type_path}" -maxdepth 1 -name "*.csv" -type f 2>/dev/null)
-            for csv_file in ${csv_files}; do
-                test_case_files+=("${test_type}:${csv_file}")
+    # 第一步：查找通用用例（st/ttk_kernel_*.csv 等）
+    for prefix in "${search_prefixes[@]}"; do
+        local csv_files=$(find "${st_path}" -maxdepth 1 -name "${prefix}_*.csv" -type f 2>/dev/null)
+        for csv_file in ${csv_files}; do
+            local test_type="${prefix#ttk_}"
+            test_case_files+=("${test_type}:${csv_file}")
+        done
+    done
+    
+    # 第二步：查找架构专用用例（st/arch35/ 或 st/arch22/）
+    if [[ -n "${arch}" ]]; then
+        local arch_path="${st_path}/${arch}"
+        if [[ -d "${arch_path}" ]]; then
+            for prefix in "${search_prefixes[@]}"; do
+                local csv_files=$(find "${arch_path}" -maxdepth 1 -name "${prefix}_*.csv" -type f 2>/dev/null)
+                for csv_file in ${csv_files}; do
+                    local test_type="${prefix#ttk_}"
+                    test_case_files+=("${test_type}:${csv_file}")
+                done
             done
         fi
-    done
+    fi
     
     echo "${test_case_files[*]}"
 }
@@ -279,33 +285,20 @@ try:
         
         total_cases = 0
         passed_cases = 0
-        failed_info = []
         
         for row in reader:
             if len(row) <= precision_idx:
                 continue
-            tc_name = row[0]
             status = row[precision_idx]
             total_cases += 1
             
-            print(f"[INFO] testcase: {tc_name}, precision_status: {status}")
-            
             if status == "PASS":
                 passed_cases += 1
-            else:
-                failed_info.append(f"[FAILED] testcase: {tc_name}, precision_status: {status}")
         
-        print(f"[INFO] Precision check summary for {testcase_name}: passed {passed_cases}/{total_cases}")
-        
-        if failed_info:
-            print("\n" + "-" * 64)
-            print(f"[ERROR] Precision check failed for {op_name}, testcase: {testcase_name}")
-            print("-" * 64)
-            for info in failed_info:
-                print(info)
+        failed_cases = total_cases - passed_cases
+        if failed_cases > 0:
             sys.exit(1)
         
-        print(f"[INFO] All precision checks passed for {testcase_name}")
         sys.exit(0)
 except Exception as e:
     print(f"[ERROR] Failed to parse result csv: {e}")
@@ -338,7 +331,7 @@ run_kernel_test() {
     
     cd "${ttk_path}"
     
-    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} -d=off -c --warmup=false"
+    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} --warmup=false"
     print_msg "Executing: ${cmd}"
     
     local start_time=$(date +%s)
@@ -375,17 +368,17 @@ run_aclnn_test() {
     return 0
 }
 
-run_pta_test() {
+run_e2e_test() {
     local op_name="$1"
     local test_csv="$2"
     local ops_test_path="$3"
     
     local start_time=$(date +%s)
-    print_warning "pta test not implemented yet for ${op_name}"
-    # TODO: 待确定pta测试命令后实现
+    print_warning "e2e test not implemented yet for ${op_name}"
+    # TODO: 待确定e2e测试命令后实现
     local end_time=$(date +%s)
     local elapsed=$((end_time - start_time))
-    print_msg "pta test elapsed: ${elapsed}s"
+    print_msg "e2e test elapsed: ${elapsed}s"
     return 0
 }
 
@@ -395,7 +388,7 @@ summarize_op_results() {
     local result_csvs="$3"
     
     local summary_file="${log_path}/${test_type}_summary.csv"
-    local summary_header="op_name,testcase_name,result_csv,status"
+    local summary_header="op_name,testcase_name,test_type,result_csv,status,precision"
     
     if [[ ! -f "${summary_file}" ]]; then
         echo "${summary_header}" > "${summary_file}"
@@ -412,21 +405,34 @@ summarize_op_results() {
         
         python3 << EOF
 import csv
+import re
 
 result_csv = "${result_csv}"
 op_name = "${op_name}"
+test_type = "${test_type}"
 summary_file = "${summary_file}"
+
+def parse_precision(value):
+    if not value:
+        return 'N/A'
+    match = re.search(r'([\d.]+)%', str(value))
+    if match:
+        return f"{float(match.group(1)):.2f}%"
+    return str(value)[:30]
 
 try:
     with open(result_csv, 'r') as f:
         reader = csv.reader(f)
         headers = next(reader)
         
-        precision_idx = -1
-        try:
-            precision_idx = headers.index('precision_status')
-        except ValueError:
-            pass
+        precision_status_idx = -1
+        dyn_precision_idx = -1
+        
+        for i, h in enumerate(headers):
+            if h == 'precision_status':
+                precision_status_idx = i
+            elif h == 'dyn_precision':
+                dyn_precision_idx = i
         
         with open(summary_file, 'a') as out_f:
             for row in reader:
@@ -434,18 +440,107 @@ try:
                     continue
                 tc_name = row[0]
                 status = "FAIL"
+                precision = "N/A"
                 
-                if precision_idx >= 0 and len(row) > precision_idx:
-                    if row[precision_idx] == "PASS":
-                        status = "PASS"
-                elif precision_idx == -1:
+                if precision_status_idx >= 0 and len(row) > precision_status_idx:
+                    status = row[precision_status_idx]
+                elif precision_status_idx == -1:
                     status = "PASS"
                 
-                out_f.write(f"{op_name},{tc_name},{result_csv},{status}\n")
+                if dyn_precision_idx >= 0 and len(row) > dyn_precision_idx:
+                    precision = parse_precision(row[dyn_precision_idx])
+                
+                out_f.write(f"{op_name},{tc_name},{test_type},{result_csv},{status},{precision}\n")
 except Exception as e:
     print(f"[ERROR] Failed to process {result_csv}: {e}")
 EOF
     done
+}
+
+print_summary_table() {
+    python3 << EOF
+import csv
+import os
+import sys
+
+log_path = "${log_path}"
+summary_files = ["kernel_summary.csv", "aclnn_summary.csv", "e2e_summary.csv"]
+
+COL_WIDTHS = {
+    'op': 20,
+    'testcase': 70,
+    'type': 8,
+    'status': 8,
+    'precision': 25
+}
+
+def print_separator():
+    line = '+' + '-' * COL_WIDTHS['op'] + '+' + '-' * COL_WIDTHS['testcase'] + \
+           '+' + '-' * COL_WIDTHS['type'] + '+' + '-' * COL_WIDTHS['status'] + \
+           '+' + '-' * COL_WIDTHS['precision'] + '+'
+    print(line)
+
+def print_header():
+    print_separator()
+    header = '| {:^18} | {:^68} | {:^6} | {:^6} | {:^23} |'.format(
+        'Op Name', 'Testcase Name', 'Type', 'Status', 'Precision')
+    print(header)
+    print_separator()
+
+def print_row(op, tc, typ, status, precision):
+    status_display = '\033[31mFAIL\033[0m'
+    
+    tc_display = tc if len(tc) <= COL_WIDTHS['testcase'] else tc[:35] + '...' + tc[-32:]
+    
+    row = '| {:<18} | {:<68} | {:^6} | {:^6} | {:^23} |'.format(
+        op, tc_display, typ, status_display, precision or 'N/A')
+    print(row)
+
+def print_summary(total, passed, failed):
+    print_separator()
+    pass_rate = (passed / total * 100) if total > 0 else 0.0
+    summary_line = '| TOTAL: {:^5} | PASSED: {:^4} | FAILED: {:^4} | PASS RATE: {:.2f}%{} |'.format(
+        total, passed, failed, pass_rate, ' ' * 33)
+    print(summary_line)
+    print_separator()
+
+all_rows = []
+for sf in summary_files:
+    filepath = os.path.join(log_path, sf)
+    if os.path.exists(filepath):
+        with open(filepath, 'r') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                all_rows.append(row)
+
+if not all_rows:
+    print("[WARNING] No summary data found")
+    sys.exit(0)
+
+total = len(all_rows)
+passed = sum(1 for r in all_rows if r.get('status', '').upper() == 'PASS')
+failed = total - passed
+
+print()
+print('=' * 131)
+print('{:^129}'.format('PRECISION TEST RESULTS SUMMARY'))
+print('=' * 131)
+
+if failed > 0:
+    print_header()
+    
+    failed_rows = [r for r in all_rows if r.get('status', '').upper() != 'PASS']
+    for row in failed_rows:
+        print_row(
+            row.get('op_name', ''),
+            row.get('testcase_name', ''),
+            row.get('test_type', ''),
+            row.get('status', ''),
+            row.get('precision', '')
+        )
+
+print_summary(total, passed, failed)
+EOF
 }
 
 run_single_op_test() {
@@ -483,7 +578,7 @@ run_single_op_test() {
     local result_csvs=()
     local kernel_csvs=()
     local aclnn_csvs=()
-    local pta_csvs=()
+    local e2e_csvs=()
     local test_case_array=(${test_cases})
     local result_csv
     local testcase_name
@@ -515,14 +610,14 @@ run_single_op_test() {
                     aclnn_csvs+=("${result_csv}")
                 fi
                 ;;
-            pta)
-                result_csv=$(run_pta_test "${op_name}" "${test_csv}" "${ops_test_path}")
+            e2e)
+                result_csv=$(run_e2e_test "${op_name}" "${test_csv}" "${ops_test_path}")
                 test_ret=$?
                 if [[ ${test_ret} -ne 0 ]]; then
                     op_error_flag=1
                 fi
                 if [[ -n "${result_csv}" ]]; then
-                    pta_csvs+=("${result_csv}")
+                    e2e_csvs+=("${result_csv}")
                 fi
                 ;;
             *)
@@ -538,7 +633,7 @@ run_single_op_test() {
     
     summarize_op_results "${op_name}" "kernel" "${kernel_csvs[*]}"
     summarize_op_results "${op_name}" "aclnn" "${aclnn_csvs[*]}"
-    summarize_op_results "${op_name}" "pta" "${pta_csvs[*]}"
+    summarize_op_results "${op_name}" "e2e" "${e2e_csvs[*]}"
     
     for csv in "${result_csvs[@]}"; do
         testcase_name=$(basename "${csv}" _result.csv)
@@ -597,7 +692,7 @@ parse_args() {
     fi
     
     if [[ -n "${test_type_list}" ]]; then
-        IFS=',' read -r -a valid_types <<< "kernel,aclnn,pta"
+        IFS=',' read -r -a valid_types <<< "kernel,aclnn,e2e"
         IFS=',' read -r -a input_types <<< "${test_type_list}"
         for input_type in "${input_types[@]}"; do
             local found=0
@@ -608,7 +703,7 @@ parse_args() {
                 fi
             done
             if [[ ${found} -eq 0 ]]; then
-                print_error "Unsupported test_type: ${input_type}. Supported: kernel, aclnn, pta"
+                print_error "Unsupported test_type: ${input_type}. Supported: kernel, aclnn, e2e"
                 exit 1
             fi
         done
@@ -697,6 +792,8 @@ for result_info in "${all_result_csvs[@]}"; do
     result_csv=$(echo "${result_info}" | cut -d':' -f3)
     check_precision_status "${result_csv}" "${op_name}" "${testcase_name}" || precision_flag=1
 done
+
+print_summary_table
 
 if [[ ${result_flag} -ne 0 ]]; then
     print_error "Some tests failed, please check the log for details."
