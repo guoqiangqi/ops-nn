@@ -38,26 +38,18 @@ struct FusionOpSelector<OP_TYPE_ADD, OutType> {
 };
 
 template<class OutType>
+struct FusionOpSelector<OP_TYPE_GELU_ERF, OutType> {
+    using type = Block::FusionGelu<OutType, OutType, Block::GeluApproxiMate::ERF>;
+};
+
+template<class OutType>
+struct FusionOpSelector<OP_TYPE_GELU_TANH, OutType> {
+    using type = Block::FusionGelu<OutType, OutType, Block::GeluApproxiMate::TANH>;
+};
+
+template<class OutType>
 struct FusionOpSelector<0, OutType> {
     using type = Block::DefaultFusion<OutType, OutType>;
-};
-
-template<uint64_t OpType, class L0TileShape, class OutType, class MmadOutType>
-struct BlockEpilogueSelector {
-    using FusionOp = typename FusionOpSelector<OpType, MmadOutType>::type;
-    using type = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmadOutType, FusionOp>;
-};
-
-template<class L0TileShape, class OutType, class MmadOutType>
-struct BlockEpilogueSelector<OP_TYPE_GELU_ERF, L0TileShape, OutType, MmadOutType> {
-    using FusionOp = Block::FusionGelu<MmadOutType, MmadOutType, Block::GeluApproxiMate::ERF>;
-    using type = Block::BlockEpilogueGelu<L0TileShape, OutType, MmadOutType, FusionOp>;
-};
-
-template<class L0TileShape, class OutType, class MmadOutType>
-struct BlockEpilogueSelector<OP_TYPE_GELU_TANH, L0TileShape, OutType, MmadOutType> {
-    using FusionOp = Block::FusionGelu<MmadOutType, MmadOutType, Block::GeluApproxiMate::TANH>;
-    using type = Block::BlockEpilogueGelu<L0TileShape, OutType, MmadOutType, FusionOp>;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
@@ -85,17 +77,30 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using BlockMmad = Block::BlockMmadBuilder<
         AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutBias, L1TileShape, L0TileShape,
         BlockScheduler, DispatchPolicy>;
-    using BlockEpilogue = typename BlockEpilogueSelector<FUSED_OP_TYPE, L0TileShape, OutType, MmadOutType>::type;
     using ProblemShape = MatmulShape;
-    using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-    using Params = typename MatmulKernel::Params;
-    Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, batch},
-        {aGM, bGM, yGM, biasGM},
-        {yGM, {x3GM}},
-        {&tilingData}};
-
-    MatmulKernel mm;
-    mm(params);
+    using FusionOp = typename FusionOpSelector<FUSED_OP_TYPE, MmadOutType>::type;
+    if constexpr (FUSED_OP_TYPE == OP_TYPE_GELU_ERF || FUSED_OP_TYPE == OP_TYPE_GELU_TANH) { // gelu 
+        using BlockEpilogue = Block::BlockEpilogueGelu<L0TileShape, OutType, MmadOutType, FusionOp>;
+        using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+        using Params = typename MatmulKernel::Params;
+        Params params = {
+            {tilingData.m, tilingData.n, tilingData.k, batch},
+            {aGM, bGM, yGM, biasGM},
+            {yGM, {nullptr}},
+            {&tilingData}};
+        MatmulKernel mm;
+        mm(params);
+    } else {                                                                                 // add / mul / empty
+        using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmadOutType, FusionOp>;
+        using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+        using Params = typename MatmulKernel::Params;
+        Params params = {
+            {tilingData.m, tilingData.n, tilingData.k, batch},
+            {aGM, bGM, yGM, biasGM},
+            {yGM, {x3GM}},
+            {&tilingData}};
+        MatmulKernel mm;
+        mm(params);
+    }
 }
 }
