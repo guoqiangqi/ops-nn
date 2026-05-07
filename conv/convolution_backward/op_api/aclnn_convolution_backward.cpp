@@ -314,21 +314,23 @@ static int64_t GetDeterministicValue()
 
 static const aclTensor* CallConv2DBackpropFilter(
     const aclTensor* input, const aclTensor* weight, const aclTensor* gradOutput, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int64_t groups, bool useHf32, DataType inputDtype,
-    aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int64_t groups, const aclIntArray* outputPadding,
+    bool useHf32, DataType inputDtype, aclOpExecutor* executor)
 {
     if (useHf32) {
-        return l0op::Conv2DBackpropFilterHf32(input, weight, gradOutput, stride, padding, dilation, groups, executor);
+        return l0op::Conv2DBackpropFilterHf32(
+            input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     } else if (inputDtype == DataType::DT_FLOAT) {
         return l0op::Conv2DBackpropFilterFp322Fp32(
-            input, weight, gradOutput, stride, padding, dilation, groups, executor);
+            input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     } else if (inputDtype == DataType::DT_BF16) {
         return l0op::Conv2DBackpropFilterBf162Fp32(
-            input, weight, gradOutput, stride, padding, dilation, groups, executor);
+            input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     } else {
         return l0op::Conv2DBackpropFilterFp162Fp32(
-            input, weight, gradOutput, stride, padding, dilation, groups, executor);
+            input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     }
+}
 }
 
 static const aclTensor* CallConv3DBackpropFilter(
@@ -1304,7 +1306,7 @@ static const aclTensor* Conv2DBackpropFilterBy1x1Dw(
     OP_LOGD("inputTensorForDw1x1.gradOutput is: %s", inputTensorForDw1x1.gradOutput->ToString().GetString());
     const aclTensor* gradWeight1x1 = l0op::Conv2DBackpropFilterFp162Fp32(
         inputTensorForDw1x1.input, inputTensorForDw1x1.weight, inputTensorForDw1x1.gradOutput, paramsForDw1x1.stride,
-        paramsForDw1x1.padding, paramsForDw1x1.dilation, paramsForDw1x1.groups, executor);
+        paramsForDw1x1.padding, paramsForDw1x1.dilation, paramsForDw1x1.groups, nullptr, executor);
     CHECK_RET(gradWeight1x1 != nullptr, nullptr);
     conv3DBp2MatmulMask[1] = true;
     return gradWeight1x1;
@@ -1477,7 +1479,7 @@ static aclnnStatus CalculateConv2DBackward(
         } else {
             gradWeightFZ = CallConv2DBackpropFilter(
                 inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride, params.padding,
-                params.dilation, params.groups, useHf32, inputDtype, executor);
+                params.dilation, params.groups, nullptr, useHf32, inputDtype, executor);
         }
         OP_CHECK(
             gradWeightFZ != nullptr,
@@ -1613,9 +1615,13 @@ static aclnnStatus CalculateConv2DTransposeBackward(
         }
 
         if (gradWeightFZ == nullptr) {
+            // ConvTranspose backward weight grad 需要 stride=1
+            int64_t strideBackwardData[] = {1, 1};
+            aclIntArray* strideBackward = executor->AllocIntArray(strideBackwardData, 2);
             gradWeightFZ = CallConv2DBackpropFilter(
-                inputTensor.gradOutput, inputTensor.weight, inputTensor.input, params.stride, params.padding,
-                params.dilation, params.groups, useHf32, inputTensor.input->GetDataType(), executor);
+                inputTensor.gradOutput, inputTensor.weight, inputTensor.input, strideBackward, params.padding,
+                params.dilation, params.groups, params.outputPadding, useHf32, inputTensor.input->GetDataType(),
+                executor);
         }
 
         OP_CHECK(

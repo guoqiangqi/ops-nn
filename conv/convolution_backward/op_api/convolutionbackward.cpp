@@ -477,10 +477,12 @@ const aclTensor* Conv2DBackpropInput(
 OP_TYPE_REGISTER(Conv2DBackpropFilter);
 static aclnnStatus Conv2DBackpropFilterWithFlag(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, int64_t useHf32Flag, aclTensor*& output,
-    aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    int64_t useHf32Flag, aclTensor*& output, aclOpExecutor* executor)
 {
-    L0_DFX(Conv2DBackpropFilterWithFlag, input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag);
+    L0_DFX(
+        Conv2DBackpropFilterWithFlag, input, weight, outBackprop, stride, padding, dilation, groups, outputPadding,
+        useHf32Flag);
     FVector<int64_t> newStrides{1, 1, (*stride)[0], (*stride)[1]};
     FVector<int64_t> newDalition{1, 1, (*dilation)[0], (*dilation)[1]};
     FVector<int64_t> newPad{(*padding)[0], (*padding)[0], (*padding)[1], (*padding)[1]};
@@ -500,7 +502,8 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(
     OP_LOGD("weightSize is: %s", weightSize->ToString().GetString());
     auto ret = INFER_SHAPE(
         Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag));
+        OP_ATTR(
+            stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag, outputPadding));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv2DBackpropFilter InferShape failed.");
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
@@ -509,7 +512,7 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(
     uint32_t execMode = useHf32Flag == 0x40 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
         Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag),
+        OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag, outputPadding),
         OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(
         ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
@@ -520,13 +523,14 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(
 // fp16输入fp32输出
 const aclTensor* Conv2DBackpropFilterFp162Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor)
 {
-    L0_DFX(Conv2DBackpropFilterFp162Fp32, input, weight, outBackprop, stride, padding, dilation, groups);
+    L0_DFX(Conv2DBackpropFilterFp162Fp32, input, weight, outBackprop, stride, padding, dilation, groups, outputPadding);
     int64_t useHf32Flag = 0x0;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
     aclnnStatus ret = Conv2DBackpropFilterWithFlag(
-        input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output, executor);
+        input, weight, outBackprop, stride, padding, dilation, groups, outputPadding, useHf32Flag, output, executor);
     OP_CHECK(
         ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropFilterFp162Fp32 get aclTensor* output failed."),
         return nullptr);
@@ -536,13 +540,14 @@ const aclTensor* Conv2DBackpropFilterFp162Fp32(
 // fp16输入fp32输出
 const aclTensor* Conv2DBackpropFilterFp322Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor)
 {
-    L0_DFX(Conv2DBackpropFilterFp322Fp32, input, weight, outBackprop, stride, padding, dilation, groups);
+    L0_DFX(Conv2DBackpropFilterFp322Fp32, input, weight, outBackprop, stride, padding, dilation, groups, outputPadding);
     int64_t useHf32Flag = 0x0;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
     aclnnStatus ret = Conv2DBackpropFilterWithFlag(
-        input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output, executor);
+        input, weight, outBackprop, stride, padding, dilation, groups, outputPadding, useHf32Flag, output, executor);
     OP_CHECK(
         ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropFilterFp322Fp32 get aclTensor* output failed."),
         return nullptr);
@@ -552,13 +557,14 @@ const aclTensor* Conv2DBackpropFilterFp322Fp32(
 // fp32输入fp32输出, 使用HF32计算
 const aclTensor* Conv2DBackpropFilterHf32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor)
 {
-    L0_DFX(Conv2DBackpropFilterHf32, input, weight, outBackprop, stride, padding, dilation, groups);
+    L0_DFX(Conv2DBackpropFilterHf32, input, weight, outBackprop, stride, padding, dilation, groups, outputPadding);
     int64_t useHf32Flag = 0x40;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
     aclnnStatus ret = Conv2DBackpropFilterWithFlag(
-        input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output, executor);
+        input, weight, outBackprop, stride, padding, dilation, groups, outputPadding, useHf32Flag, output, executor);
     OP_CHECK(
         ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropFilterHf32 get aclTensor* output failed."), return nullptr);
     return output;
@@ -567,13 +573,14 @@ const aclTensor* Conv2DBackpropFilterHf32(
 // Bf16输入fp32输出
 const aclTensor* Conv2DBackpropFilterBf162Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor)
 {
-    L0_DFX(Conv2DBackpropFilterBf162Fp32, input, weight, outBackprop, stride, padding, dilation, groups);
+    L0_DFX(Conv2DBackpropFilterBf162Fp32, input, weight, outBackprop, stride, padding, dilation, groups, outputPadding);
     int64_t useHf32Flag = 0x0;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCHW);
     aclnnStatus ret = Conv2DBackpropFilterWithFlag(
-        input, weight, outBackprop, stride, padding, dilation, groups, useHf32Flag, output, executor);
+        input, weight, outBackprop, stride, padding, dilation, groups, outputPadding, useHf32Flag, output, executor);
     OP_CHECK(
         ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropFilterBf162Fp32 get aclTensor* output failed."),
         return nullptr);
