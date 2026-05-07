@@ -924,7 +924,9 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        self->ctx.computeBiasOnce_ = false;
+        if (!self->ctx.enableSplitK_) {
+            self->ctx.computeBiasOnce_ = false;
+        }
         if (unlikely(self->ctx.isFirstIter_)) {
             if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
                 self->ctx.groupIterIdx_ = 0;
@@ -1005,6 +1007,8 @@ struct IterateAll {
             if (self->ctx.enableSplitK_) {
                 // calRound多轮场景重置标志位
                 self->ctx.isLastKSegment_ = false;
+                //bias 仅计算一次
+                self->ctx.computeBiasOnce_ = false;
                 for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
                     self->ctx.curCoutStartIdx_ = kIdx;
                     UpdateSplitKTail<Intf>(self, kIdx);
