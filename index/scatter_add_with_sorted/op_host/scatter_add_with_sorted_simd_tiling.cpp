@@ -27,6 +27,9 @@ static constexpr int64_t COL_TILING_THRES = 8 * 1024;
 constexpr uint64_t BUFFER_NUM = 2;
 constexpr int64_t ASCENDC_TOOLS_WORKSPACE = static_cast<int64_t>(16) * 1024 * 1024;
 
+
+//test 0507
+
 bool ScatterAddWithSortedSimdTiling::IsCapable()
 {
     bool isSimd = varShape_[1] * updatesDtypeSize_ >= SIMD_INNER_THRES;
