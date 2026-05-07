@@ -1,0 +1,83 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+
+/* !
+ * \file matmul_v3_to_vector_tiling.cc
+ * \brief
+ */
+
+#include "matmul_v3_to_vector_tiling.h"
+#include "matmul_tiling_registry.h"
+#include "matmul_v3_tiling_strategy.h"
+#include "matmul/common/op_host/math_util.h"
+
+namespace optiling {
+namespace matmul_v3_advanced {
+using namespace strategy;
+
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToVectorTiling, DAV_3510, TO_VECTOR);
+
+bool MatMulV3ToVectorTiling::IsCapable()
+{
+    // 未使能高精度模式
+    if (!args_.isForceGrpAccForFp32) {
+        return false;
+    }
+    // !ATrans && BTrans
+    if (args_.isATrans || !args_.isBTrans) {
+        return false;
+    }
+    // 暂时不支持bias
+    if (args_.hasBias) {
+        return false;
+    }
+    if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
+        return false;
+    }
+    if (args_.kValue < LIMIT_K) {
+        return false;
+    }
+    return true;
+}
+
+ge::graphStatus MatMulV3ToVectorTiling::DoOpTiling()
+{
+    uint64_t m = args_.mValue;
+    uint64_t n = args_.nValue;
+    uint64_t k = args_.kValue;
+    runInfo_.baseM = 64;
+    runInfo_.baseN = 64;
+    runInfo_.baseK = 64;
+    uint64_t mCore = ops::CeilDiv(m, runInfo_.baseM);
+    uint64_t nCore = ops::CeilDiv(n, runInfo_.baseN);
+    runInfo_.usedCoreNum = std::min(mCore * nCore, compileInfo_.aivNum);
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t MatMulV3ToVectorTiling::GetTilingKey() const
+{
+    MatMulV3TilingKey tmp = MatMulV3TilingKey();
+    MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
+        .SetModel(MatMulV3Model::TO_VECTOR)
+        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+        .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
+        .GetTilingKey();
+}
+
+ge::graphStatus MatMulV3ToVectorTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulToVectorBasicTilingData>(tiling);
+}
+}
+}

@@ -471,6 +471,18 @@ protected:
         return ge::GRAPH_SUCCESS;
     }
 
+    virtual ge::graphStatus GetTilingDataProcess(MatMulToVectorBasicTilingData &matmulToVectorBasicData) const
+    {
+        matmulToVectorBasicData.usedCoreNum = runInfo_.usedCoreNum;
+        matmulToVectorBasicData.m = args_.mValue;
+        matmulToVectorBasicData.n = args_.nValue;
+        matmulToVectorBasicData.k = args_.kValue;
+        matmulToVectorBasicData.baseM = runInfo_.baseM;
+        matmulToVectorBasicData.baseN = runInfo_.baseN;
+        matmulToVectorBasicData.baseK = runInfo_.baseK;
+        return ge::GRAPH_SUCCESS;
+    }
+
 protected:
     const MatmulV3CompileInfo &compileInfo_;
     const MatMulV3Args &args_;
