@@ -265,46 +265,12 @@ check_precision_status() {
         return 1
     fi
     
-    python3 << EOF
-import csv
-import sys
-
-result_csv = "${result_csv}"
-op_name = "${op_name}"
-testcase_name = "${testcase_name}"
-
-try:
-    with open(result_csv, 'r') as f:
-        reader = csv.reader(f)
-        headers = next(reader)
-        try:
-            precision_idx = headers.index('precision_status')
-        except ValueError:
-            print("[WARNING] precision_status column not found in result csv")
-            sys.exit(1)
-        
-        total_cases = 0
-        passed_cases = 0
-        
-        for row in reader:
-            if len(row) <= precision_idx:
-                continue
-            status = row[precision_idx]
-            total_cases += 1
-            
-            if status == "PASS":
-                passed_cases += 1
-        
-        failed_cases = total_cases - passed_cases
-        if failed_cases > 0:
-            sys.exit(1)
-        
-        sys.exit(0)
-except Exception as e:
-    print(f"[ERROR] Failed to parse result csv: {e}")
-    sys.exit(1)
-EOF
-
+    python3 "${framework_path}/scripts/ci/ops_test_util.py" \
+        --action=check_precision \
+        --result_csv="${result_csv}" \
+        --op_name="${op_name}" \
+        --testcase_name="${testcase_name}"
+    
     return $?
 }
 
@@ -403,144 +369,19 @@ summarize_op_results() {
             continue
         fi
         
-        python3 << EOF
-import csv
-import re
-
-result_csv = "${result_csv}"
-op_name = "${op_name}"
-test_type = "${test_type}"
-summary_file = "${summary_file}"
-
-def parse_precision(value):
-    if not value:
-        return 'N/A'
-    match = re.search(r'([\d.]+)%', str(value))
-    if match:
-        return f"{float(match.group(1)):.2f}%"
-    return str(value)[:30]
-
-try:
-    with open(result_csv, 'r') as f:
-        reader = csv.reader(f)
-        headers = next(reader)
-        
-        precision_status_idx = -1
-        dyn_precision_idx = -1
-        
-        for i, h in enumerate(headers):
-            if h == 'precision_status':
-                precision_status_idx = i
-            elif h == 'dyn_precision':
-                dyn_precision_idx = i
-        
-        with open(summary_file, 'a') as out_f:
-            for row in reader:
-                if len(row) == 0:
-                    continue
-                tc_name = row[0]
-                status = "FAIL"
-                precision = "N/A"
-                
-                if precision_status_idx >= 0 and len(row) > precision_status_idx:
-                    status = row[precision_status_idx]
-                elif precision_status_idx == -1:
-                    status = "PASS"
-                
-                if dyn_precision_idx >= 0 and len(row) > dyn_precision_idx:
-                    precision = parse_precision(row[dyn_precision_idx])
-                
-                out_f.write(f"{op_name},{tc_name},{test_type},{result_csv},{status},{precision}\n")
-except Exception as e:
-    print(f"[ERROR] Failed to process {result_csv}: {e}")
-EOF
+        python3 "${framework_path}/scripts/ci/ops_test_util.py" \
+            --action=summarize \
+            --result_csv="${result_csv}" \
+            --op_name="${op_name}" \
+            --test_type="${test_type}" \
+            --summary_file="${summary_file}"
     done
 }
 
 print_summary_table() {
-    python3 << EOF
-import csv
-import os
-import sys
-
-log_path = "${log_path}"
-summary_files = ["kernel_summary.csv", "aclnn_summary.csv", "e2e_summary.csv"]
-
-COL_WIDTHS = {
-    'op': 20,
-    'testcase': 70,
-    'type': 8,
-    'status': 8,
-    'precision': 25
-}
-
-def print_separator():
-    line = '+' + '-' * COL_WIDTHS['op'] + '+' + '-' * COL_WIDTHS['testcase'] + \
-           '+' + '-' * COL_WIDTHS['type'] + '+' + '-' * COL_WIDTHS['status'] + \
-           '+' + '-' * COL_WIDTHS['precision'] + '+'
-    print(line)
-
-def print_header():
-    print_separator()
-    header = '| {:^18} | {:^68} | {:^6} | {:^6} | {:^23} |'.format(
-        'Op Name', 'Testcase Name', 'Type', 'Status', 'Precision')
-    print(header)
-    print_separator()
-
-def print_row(op, tc, typ, status, precision):
-    status_display = '\033[31mFAIL\033[0m'
-    
-    tc_display = tc if len(tc) <= COL_WIDTHS['testcase'] else tc[:35] + '...' + tc[-32:]
-    
-    row = '| {:<18} | {:<68} | {:^6} | {:^6} | {:^23} |'.format(
-        op, tc_display, typ, status_display, precision or 'N/A')
-    print(row)
-
-def print_summary(total, passed, failed):
-    print_separator()
-    pass_rate = (passed / total * 100) if total > 0 else 0.0
-    summary_line = '| TOTAL: {:^5} | PASSED: {:^4} | FAILED: {:^4} | PASS RATE: {:.2f}%{} |'.format(
-        total, passed, failed, pass_rate, ' ' * 33)
-    print(summary_line)
-    print_separator()
-
-all_rows = []
-for sf in summary_files:
-    filepath = os.path.join(log_path, sf)
-    if os.path.exists(filepath):
-        with open(filepath, 'r') as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                all_rows.append(row)
-
-if not all_rows:
-    print("[WARNING] No summary data found")
-    sys.exit(0)
-
-total = len(all_rows)
-passed = sum(1 for r in all_rows if r.get('status', '').upper() == 'PASS')
-failed = total - passed
-
-print()
-print('=' * 131)
-print('{:^129}'.format('PRECISION TEST RESULTS SUMMARY'))
-print('=' * 131)
-
-if failed > 0:
-    print_header()
-    
-    failed_rows = [r for r in all_rows if r.get('status', '').upper() != 'PASS']
-    for row in failed_rows:
-        print_row(
-            row.get('op_name', ''),
-            row.get('testcase_name', ''),
-            row.get('test_type', ''),
-            row.get('status', ''),
-            row.get('precision', '')
-        )
-
-print_summary(total, passed, failed)
-EOF
+    python3 "${framework_path}/scripts/ci/ops_test_util.py" \
+        --action=print_table \
+        --log_path="${log_path}"
 }
 
 run_single_op_test() {
