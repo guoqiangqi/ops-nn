@@ -2827,17 +2827,21 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     context_->SetBlockDim(tilingData_.matmulTiling.usedCoreNum);
-    // 仅核间同步算子需要设置ScheduleMode为1
-    // 不需要核间同步的场景：BASE_SPLIT_K + 无nd2nz + 无fixOpti优化
-    // 这些场景使用MatmulBaseKernel/MatmulBaseKernelAL1FullLoad/MatmulBaseKernelBL1FullLoad，不含SyncAll/CrossCoreSetFlag
-    bool needInterCoreSync = !(tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
-                               GetMixNd2nzType() == MixNd2NzType::NO_ND2NZ &&
-                               tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE);
-    // OP_LOGE(context_->GetNodeName(), "ScheduleMode set to %d, splitCore=%d, mixNd2nzType=%d, fixOpti=%d",
-    //         needInterCoreSync ? 1 : 0,
-    //         static_cast<int32_t>(tilingEnable_.tilingEnableSplitCore),
-    //         static_cast<int32_t>(GetMixNd2nzType()),
-    //         static_cast<int32_t>(tilingEnable_.tilingEnableFixOpti));
+    // 仅SyncAll属于核间同步，需要设置ScheduleMode为1
+    // 含SyncAll的场景：
+    //   1. MIXND2NZ == V_HEAD_ND2NZ (nd2nz场景，MatmulBaseUnAlignedKernel等)
+    //   2. SPLITCOREMODE为SC_SPLIT_K/NKM/GM_TO_L1/DETERMINISTIC (切K模板含SyncAll)
+    // 不含SyncAll的场景（仅CrossCoreSetFlag或无同步）：
+    //   BASE/MULTI_CORE_SPLIT_K + MIXND2NZ != V_HEAD_ND2NZ (任意FIXOPTI)
+    //   包括MatmulBaseKernel、AL1/BL1FullLoad、UnalignedNKernel、CvpBaseKernel、MultiCoreSplitK
+    bool needInterCoreSync = (GetMixNd2nzType() == MixNd2NzType::V_HEAD_ND2NZ) ||
+        (tilingEnable_.tilingEnableSplitCore != TilingEnableSplitCore::BASE &&
+         tilingEnable_.tilingEnableSplitCore != TilingEnableSplitCore::MULTI_CORE_SPLIT_K);
+    OP_LOGI(context_->GetNodeName(), "ScheduleMode set to %d, splitCore=%d, mixNd2nzType=%d, fixOpti=%d",
+            needInterCoreSync ? 1 : 0,
+            static_cast<int32_t>(tilingEnable_.tilingEnableSplitCore),
+            static_cast<int32_t>(GetMixNd2nzType()),
+            static_cast<int32_t>(tilingEnable_.tilingEnableFixOpti));
     context_->SetScheduleMode(needInterCoreSync ? 1 : 0);
     size_t *workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OP_TILING_CHECK(workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
