@@ -385,8 +385,8 @@ static __aicore__ inline uint64_t ComputeDstOffset(Intf *self, FixpipeParamsC310
             singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->singleCoreDin;
         dstOffset =
             (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM +
-            self->ctx.curNIdx_ * self->ctx.tiling_->baseN * singleCoreMAlignBaseM +
-            self->ctx.curMIdx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM +
+            self->ctx.curNIdx_ * self->ctx.baseUseN_ * singleCoreMAlignBaseM +
+            self->ctx.curMIdx_ * self->ctx.baseUseN_ * self->ctx.tiling_->baseM +
             GetBlockIdx() * singleCoreWorkspaceSize;
     } else if (self->ctx.useUbAccumForSplitK_) {
         // workspace格式: D singleCoreCin/baseN singleCoreM/baseM baseN baseM
@@ -478,8 +478,8 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<
         uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
         uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->singleCoreDin;
         uint64_t realOffset = (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM +
-                              self->ctx.curNIdx_ * self->ctx.tiling_->baseN * singleCoreMAlignBaseM +
-                              self->ctx.curMIdx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM;
+                              self->ctx.curNIdx_ * self->ctx.baseUseN_ * singleCoreMAlignBaseM +
+                              self->ctx.curMIdx_ * self->ctx.baseUseN_ * self->ctx.tiling_->baseM;
         dstOffset = GetBlockIdx() * singleCoreWorkspaceSize + realOffset;
     } else {
         dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
