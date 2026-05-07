@@ -123,17 +123,27 @@ bool DeformableConv2dBackwardChecker::CheckAttrs()
     //正向一致
     OP_CHECK(kH * kW <= MAX_KERNEL_SIZE, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kH * kW should not exceed 2048."),
              return false);
-    
+
+    // stride >= 1
     OP_CHECK((*params_.stride)[INDEX_ZERO] == 1 && (*params_.stride)[INDEX_ONE] == 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride[0]、stride[1] should be 1."), return false);
-    OP_CHECK((*params_.stride)[INDEX_TWO] > 0 && (*params_.stride)[INDEX_THREE] > 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride[2]、stride[3] should greater than 0."), return false);
-    
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride[0]、stride[1] should be 1.", AclarrayToString(params_.stride).c_str()),
+            return false);
+    OP_CHECK(CheckParamsValue(params_.stride, false),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of stride[%s] must be greater than or equal to 1.",
+             AclarrayToString(params_.stride).c_str()),
+             return false);
+    // padding >= 0
+    OP_CHECK(CheckParamsValue(params_.padding, true),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of padding[%s] must be greater than or equal to 0.",
+             AclarrayToString(params_.padding).c_str()),
+             return false);
+    // dilation >= 1
     OP_CHECK((*params_.dilation)[INDEX_ZERO] == 1 && (*params_.dilation)[INDEX_ONE] == 1,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation[0]、dilation[1] should be 1."), return false);
-    OP_CHECK((*params_.dilation)[INDEX_TWO] > 0 && (*params_.dilation)[INDEX_THREE] > 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation[2]、dilation[3] should greater than 0."), return false);
-    
+    OP_CHECK(CheckParamsValue(params_.dilation, false),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of dilation[%s] must be greater than or equal to 1.",
+             AclarrayToString(params_.dilation).c_str()),
+             return false);
     OP_CHECK(params_.groups > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groups should greater than 0."), return false);
     OP_CHECK(params_.deformableGroups > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "deformableGroups should greater than 0."),
              return false);

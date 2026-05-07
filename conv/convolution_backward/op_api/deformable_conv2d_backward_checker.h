@@ -11,7 +11,7 @@
 #define OP_API_INC_DEFORMABLE_CONV2D_BACKWARD_CHECKER_H_
 
 #include "aclnn_convolution_backward.h"
-
+#include "convolution_backward_checker.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/cast.h"
