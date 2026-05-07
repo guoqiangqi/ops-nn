@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "deformable_conv2d_backward_checker.h"
+#include "convolution_backward_checker.h"
 
 namespace Ops {
 namespace NN {
