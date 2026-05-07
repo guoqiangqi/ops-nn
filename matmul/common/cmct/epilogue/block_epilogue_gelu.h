@@ -99,6 +99,8 @@ public:
             int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * n;
             offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * n;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
             fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, n, stageSize);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
                 cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();

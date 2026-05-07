@@ -28,7 +28,6 @@ namespace Gemm {
 namespace Block {
 enum class GeluApproxiMate : uint8_t { ERF = 0, TANH = 1 };
 
-constexpr uint16_t ZERO_FLAG = 0;
 constexpr float SCALAR_ONE = 1.0;
 constexpr float BETA = 0.044715;
 constexpr float ALPHA = -1.5957691;
@@ -76,8 +75,6 @@ public:
                                       AscendC::LocalTensor<DataTypeIn>& outputLocal, int64_t offset, int64_t curAivM,
                                       int64_t curAivN, int64_t strideN, int64_t stageSize)
     {
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         if constexpr (approxiMate == GeluApproxiMate::ERF) {
             AscendC::Muls(inputLocal_, srcLocal, REQ_SQRT2, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
