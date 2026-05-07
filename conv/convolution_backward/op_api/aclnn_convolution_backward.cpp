@@ -1579,8 +1579,13 @@ static aclnnStatus CalculateConv2DTransposeBackward(
             OP_LOGD(
                 "Use Conv3D path for dw calculation (deterministic=%ld, forceConv3D=%d)", deterministicValue,
                 forceConv3D);
+            OP_LOGD(
+                "params.dilation size=%zu, values=[%ld, %ld]", params.dilation->Size(),
+                params.dilation->Size() >= 1 ? (*params.dilation)[0] : -1,
+                params.dilation->Size() >= 2 ? (*params.dilation)[1] : -1);
             FVector<int64_t> newStride = {1, 1, 1}; // ConvTranspose backward dw stride=1
             FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]}; // {d_d, d_h, d_w}
+            OP_LOGD("newDilation = {%ld, %ld, %ld}", newDilation[0], newDilation[1], newDilation[2]);
             FVector<int64_t> newPadding = {
                 0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
             if (params.padding->Size() == 4) {
