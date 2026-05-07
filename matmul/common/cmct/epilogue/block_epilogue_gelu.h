@@ -56,7 +56,6 @@ public:
 
     AscendC::LocalTensor<DataTypeIn> cLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::LocalTensor<DataTypeIn> cLocalTmp_;
-    AscendC::LocalTensor<DataTypeOut> outputLocal_;
     AscendC::GlobalTensor<DataTypeOut> outputGlobal_;
     int64_t stageSize_ = 0;
     FusionOp fusionOp_;
@@ -68,7 +67,6 @@ public:
         int64_t ubOffset = l1M * l1NAlign;
         fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
         cLocalTmp_ = cLocal_[ubOffset];
-        outputLocal_ = cLocalTmp_.template ReinterpretCast<DataTypeOut>();
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
         problemShape_ = problemShape;
     }
@@ -101,7 +99,9 @@ public:
             offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * n;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
             fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, n, stageSize);
-            Cast(outputLocal_, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+            AscendC::LocalTensor<DataTypeOut> outputLocal =
+                cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
+            Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
@@ -109,7 +109,7 @@ public:
                 static_cast<uint16_t>(stageSize / blockShapeNAlign),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
                 static_cast<uint32_t>((n - blockShapeN) * sizeof(DataTypeOut)), 0};
-            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal_, copyParams);
+            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
             stageOffset += stageSize;
             loop++;
         }

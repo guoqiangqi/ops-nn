@@ -201,7 +201,7 @@ __aicore__ void inline FusedGeluMatMulBasicAct(
     using DispatchPolicy =
         MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, MAT_MUL_NO_FULL_LOAD, OP_TYPE_EMPTY>;
     using BlockMmad = Block::BlockMmadBuilder<
-        DTYPE_X1, LayoutX1, DTYPE_X2, LayoutX2, float, layout::RowMajor, DTYPE_BIAS, layout::RowMajor,
+        DTYPE_X1, LayoutX1, DTYPE_X2, LayoutX2, float, layout::RowMajorAlign, DTYPE_BIAS, layout::RowMajor,
         BasicL1TileShape, BasicL0TileShape, BlockScheduler, DispatchPolicy>;
     using FusionOp = Block::FusionGelu<float, float, mate>;
     using BlockEpilogue = Block::BlockEpilogueGelu<BasicL0TileShape, DTYPE_Y, float, FusionOp>;
