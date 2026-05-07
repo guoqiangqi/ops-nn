@@ -1,0 +1,2 @@
+caseName,enable,expectSuccess,expectOutputShape,x1Shape,x2Shape,x2ScaleShape,yShape,x1ScaleShape,x1Dtype,x2Dtype,x2ScaleDtype,yDtype,x1ScaleDtype,transposeX1,transposeX2,groupSize
+basic_output_shape,true,true,64:256,64:128,64:256,1:256:2,64:256,1:128:2,FLOAT8_E5M2,FLOAT8_E5M2,FLOAT8_E8M0,FLOAT,FLOAT8_E8M0,true,false,4295032864

@@ -41,6 +41,7 @@ protected:
     void Reset();
 
 private:
+    ge::graphStatus CheckContext() override;
     bool AnalyzeAttrs() override;
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;
