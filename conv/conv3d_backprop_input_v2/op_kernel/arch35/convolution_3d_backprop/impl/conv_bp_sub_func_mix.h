@@ -860,8 +860,6 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf *self,
 {
     // 计算workspace中当前核切片的偏移
     // workspace格式: [Din][singleCoreCinAlignBaseN][singleCoreMAlignBaseM]
-    // 每个 (curMIdx) 槽位由 fixpipe 写入 baseN × baseUseM 紧排数据（dstStride=baseUseM），
-    // 槽位大小固定为 baseN × baseM；非尾块 baseUseM=baseM，尾块 baseUseM=tailM。
     uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
     uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
     uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM *
