@@ -51,7 +51,7 @@ private:
     TQue<QuePosition::VECIN,  NORMAL_BUFFER_NUM> preReduceInQue_;
     TQue<QuePosition::VECIN,  NORMAL_BUFFER_NUM> postReduceInQue_;
     TQue<QuePosition::VECOUT, NORMAL_BUFFER_NUM> reduceOutQue_;
-    TBuf<QuePosition::VECCALC> buf_;
+    TBuf<QuePosition::VECCALC> tmpBuf_;
     TBuf<QuePosition::VECCALC> binaryCacheBuf_;
 
     GlobalTensor<T> preReduceGM_[4];   // meanAll, invStdAll, countAll, meanBc
@@ -105,8 +105,8 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::Init(
     pipe.InitBuffer(reduceOutQue_,    NORMAL_BUFFER_NUM,
         tilingData_->posReduceUbSize * 2);
 
-    pipe.InitBuffer(buf_, tilingData_->cacheReduceUbSize);
-    pipe.InitBuffer(binaryCacheBuf_, SYNC_BN_GATHER_CACHE_BUF_SIZE);
+    pipe.InitBuffer(tmpBuf_, tilingData_->tmpBufUbSize);
+    pipe.InitBuffer(binaryCacheBuf_, tilingData_->cacheBufUbSize);
 }
 
 // =====================================================================
@@ -182,10 +182,10 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::CopyInPreRed
 // =====================================================================
 // ComputePreReduce — DeQue inputs → VF compute → FreeTensor inputs
 //   Step 1: var = (1/inv_std)² - ε
-//   Step 2: weighted = (var + (mean - meanBc)²) × countAll → buf_
+//   Step 2: weighted = (var + (mean - meanBc)²) × countAll → tmpBuf_
 //
 //   UB usage during compute:
-//     buf_           : float32, holds var result (step 1) then final result
+//     tmpBuf_           : float32, holds var result (step 1) then final result
 //     binaryCacheBuf_: float32, temporary for mean/meanBc cast (step 2)
 //                      (binaryCacheBuf_ idle until ReduceSumR)
 // =====================================================================
@@ -202,8 +202,8 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ComputePreRe
     LocalTensor<T> cnt   = preIn[2 * ubPerInput];  // count_all
     LocalTensor<T> meanB = preIn[3 * ubPerInput];  // mean_broadcast
 
-    // buf_: float32 for var result (step 1) and final weighted sum
-    LocalTensor<ComputeT> buf = buf_.Get<ComputeT>(
+    // tmpBuf_: float32 for var result (step 1) and final weighted sum
+    LocalTensor<ComputeT> buf = tmpBuf_.Get<ComputeT>(
         static_cast<int32_t>(rCntCur * tilingData_->aUbFactorAlign));
 
     // binaryCacheBuf_: float32 temp for mean/meanBc/cnt cast (step 2)
@@ -228,7 +228,7 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ComputePreRe
     AscendC::Sub(meanF32, meanF32, meanBF32, elemCnt);   // diff in meanF32
     AscendC::Mul(meanF32, meanF32, meanF32, elemCnt);     // diff² in meanF32
 
-    // var + diff² → buf_
+    // var + diff² → tmpBuf_
     AscendC::Add(buf, buf, meanF32, elemCnt);
 
     // Cast cnt → meanBF32 (reuse), then weighted = var_contrib × cnt
@@ -245,10 +245,11 @@ template <typename T>
 __aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ReduceSumR(
     int64_t rCntCur, int64_t iterIdx)
 {
-    LocalTensor<ComputeT> buf = buf_.Get<ComputeT>(
+    LocalTensor<ComputeT> buf = tmpBuf_.Get<ComputeT>(
         static_cast<int32_t>(rCntCur * tilingData_->aUbFactorAlign));
-    LocalTensor<ComputeT> cache = binaryCacheBuf_.Get<ComputeT>(
-        static_cast<int32_t>(SYNC_BN_GATHER_CACHE_BUF_SIZE / sizeof(ComputeT)));
+    int32_t cacheElems = static_cast<int32_t>(
+        tilingData_->cacheBufUbSize / sizeof(ComputeT));
+    LocalTensor<ComputeT> cache = binaryCacheBuf_.Get<ComputeT>(cacheElems);
 
     ReduceSum<ComputeT, ReducePattern::Reduce::RA, true>(
         cache, buf, tilingData_->aUbFactorAlign, rCntCur,
@@ -285,7 +286,7 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::CopyInPostRe
 //   Step 4: unbiased_var = var_sum / (count_sum - 1)
 //   Step 5: running_var_new = running_var×(1-m) + unbiased_var×m
 //
-//   UB usage: uses buf_ as float32 temp for cntSum/runVar cast + intermediates
+//   UB usage: uses tmpBuf_ as float32 temp for cntSum/runVar cast + intermediates
 // =====================================================================
 template <typename T>
 __aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ComputePostReduce(
@@ -303,13 +304,14 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ComputePostR
     LocalTensor<T> runVarT  = postIn[1 * singleSz];
 
     // Read reduce result from binary cache tree root
-    LocalTensor<ComputeT> cacheFull = binaryCacheBuf_.Get<ComputeT>(
-        static_cast<int32_t>(SYNC_BN_GATHER_CACHE_BUF_SIZE / sizeof(ComputeT)));
+    int32_t cacheElems = static_cast<int32_t>(
+        tilingData_->cacheBufUbSize / sizeof(ComputeT));
+    LocalTensor<ComputeT> cacheFull = binaryCacheBuf_.Get<ComputeT>(cacheElems);
     LocalTensor<ComputeT> varSum = cacheFull[cacheOffset];
 
-    // Buffers from buf_ for float32 intermediates
-    LocalTensor<ComputeT> bufFull = buf_.Get<ComputeT>(
-        static_cast<int32_t>(tilingData_->cacheReduceUbSize / sizeof(ComputeT)));
+    // Buffers from tmpBuf_ for float32 intermediates
+    LocalTensor<ComputeT> bufFull = tmpBuf_.Get<ComputeT>(
+        static_cast<int32_t>(tilingData_->tmpBufUbSize / sizeof(ComputeT)));
     LocalTensor<ComputeT> cntSumF32 = bufFull[0 * cnt];      // count_sum (f32)
     LocalTensor<ComputeT> runVarF32 = bufFull[1 * cnt];      // running_var (f32)
     LocalTensor<ComputeT> work      = bufFull[2 * cnt];      // scratch area

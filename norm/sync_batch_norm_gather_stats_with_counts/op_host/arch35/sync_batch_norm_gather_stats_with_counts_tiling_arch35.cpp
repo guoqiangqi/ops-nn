@@ -23,38 +23,31 @@
 
 namespace optiling {
 
-// 固定16KB，二分累加缓存
-constexpr uint64_t CACHE_BUF_SIZE = 16384;
 // 单次UB搬运最少数据量 (2KB)
 constexpr int64_t MIN_DATA_PER_UB = 2048;
 
-// ============================================================================
-// 内部参数结构体
+// preReduceIn double buffer (设计文档 3.3.1)
+constexpr int64_t PRE_REDUCE_DB = 2;
+
 // ============================================================================
 struct TilingParams {
     bool isGroup = false;
     bool isRA = true;
-    int64_t r = 0;
-    int64_t a = 0;
-    int64_t rUbFactor = 0;
-    int64_t aUbFactor = 0;
+    int64_t r = 0, a = 0;
+    int64_t rUbFactor = 0, aUbFactor = 0;
     int64_t aBlkFactor = 0;
-    int64_t rBlkCnt = 0;
-    int64_t rBlkFactor = 0;
+    int64_t rBlkCnt = 0, rBlkFactor = 0;
     int64_t usedCoreNum = 0;
-    int64_t preReduceUbSize = 0;
-    int64_t posReduceUbSize = 0;
-    int64_t cacheReduceUbSize = 0;
+    int64_t preReduceUbSize = 0, postReduceUbSize = 0;
+    int64_t tmpBufUbSize = 0;
 };
 
 // ============================================================================
-// GetPlatformInfo: 获取平台硬件信息
+// GetPlatformInfo
 // ============================================================================
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context,
-                                       uint64_t& ubSize,
-                                       int64_t& coreNum,
-                                       uint64_t& cacheLineSize,
-                                       uint64_t& blockSize)
+                                       uint64_t& ubSize, int64_t& coreNum,
+                                       uint64_t& cacheLineSize, uint64_t& blockSize)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -79,8 +72,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context,
 // ValidateAndFusedShapes: 校验shape一致性并合轴
 // ============================================================================
 static ge::graphStatus ValidateAndFusedShapes(gert::TilingContext* context,
-                                              int64_t& r,
-                                              int64_t& a)
+                                              int64_t& r, int64_t& a)
 {
     // 合轴: [0]轴为R轴(reduce轴)，其他轴合并为A轴
     auto inputMeanAll = context->GetInputShape(0);
@@ -96,7 +88,7 @@ static ge::graphStatus ValidateAndFusedShapes(gert::TilingContext* context,
     // 校验4路preReduceIn的shape一致: mean_all(0), inv_std_all(1), count_all(2), mean_broadcast(3)
     for (int i = 1; i <= 3; i++) {
         auto inputShapeI = context->GetInputShape(i);
-        auto shapeI = Ops::NN::OpTiling::EnsureNotScalar(inputShapeI->GetStorageShape());
+        gert::Shape shapeI = Ops::NN::OpTiling::EnsureNotScalar(inputShapeI->GetStorageShape());
         int64_t rI = shapeI.GetDim(0);
         int64_t aI = static_cast<int64_t>(shapeI.GetShapeSize()) / rI;
         OP_CHECK_IF(rI != r || aI != aPre,
@@ -166,45 +158,60 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
 }
 
 // ============================================================================
-// CalcSceneOne: 场景一 A != 1 的tiling计算
+// GroupDynamicAdjust — 核利用率不足时动态调整rBlkCnt
 // ============================================================================
-static ge::graphStatus CalcSceneOne(int64_t r,
-                                    int64_t a,
-                                    int64_t coreNum,
-                                    int64_t ubAvailable,
-                                    int64_t dtypeSize,
-                                    int64_t blockSizeElems,
-                                    int64_t cacheLineElems,
+static void GroupDynamicAdjust(int64_t r, int64_t coreNum, int64_t ao,
+                               int64_t ai, int64_t dtypeSize, TilingParams& params)
+{
+    if (params.usedCoreNum > coreNum / 2) return;
+
+    int64_t riMin = std::max(static_cast<int64_t>(1),
+                             MIN_DATA_PER_UB / (ai * dtypeSize));
+    int64_t maxBC = coreNum / ao;
+    for (int64_t cand = params.rBlkCnt + 1; cand <= maxBC; cand++) {
+        int64_t candRi = Ops::Base::CeilDiv(r, cand);
+        if (candRi < riMin) break;
+        if (cand * ao > coreNum) break;
+        params.rBlkCnt = cand;
+        params.rUbFactor = candRi;
+        params.rBlkFactor = candRi;
+        params.usedCoreNum = ao * cand;
+    }
+}
+
+
+// ============================================================================
+// CalcSceneOne — 场景一 A != 1
+//   UB约束: preReduceIn开启DB=2
+//   ai*ri*4*dsz*2 + ai*2*dsz + ai*ri*sizeof(float) + ai*2*dsz <= ubAvail
+// ============================================================================
+static ge::graphStatus CalcSceneOne(int64_t r, int64_t a, int64_t coreNum,
+                                    int64_t ubAvail, int64_t dtypeSize,
+                                    int64_t blockSizeElems, int64_t cacheLineElems,
                                     TilingParams& params)
 {
     params.isRA = true;
 
-    // Step 1: 计算 a.i (A轴最小UB切分因子)
     int64_t ai = std::min(a, cacheLineElems);
     ai = static_cast<int64_t>(Ops::Base::CeilAlign(
         static_cast<uint64_t>(ai), static_cast<uint64_t>(blockSizeElems)));
 
-    // Step 2: 计算 r.i (R轴UB切分因子)，满足UB约束:
-    //   ai * ri * 4 * sizeof(D_T)     -- preReduceIn: 4路输入 (mean_all, inv_std_all, count_all, mean_broadcast)
-    // + ai * 2 * sizeof(D_T)          -- postReduceIn: 2路输入 (count_sum, running_var)
-    // + ai * ri * sizeof(float)       -- 中间计算buffer (float32)
-    // + ai * 2 * sizeof(D_T)          -- reduceOut: 2路输出 (invert_std, running_var_update)
-    // <= ubAvailable
-    int64_t fixedCost = ai * 4 * dtypeSize;                                       // postReduceIn + reduceOut
-    int64_t varCostPerRi = ai * (4 * dtypeSize + static_cast<int64_t>(sizeof(float)));  // preReduceIn + buffer
+    // preReduceIn(4路 × DB=2) + postReduceIn + tmpBuf + reduceOut
+    int64_t fixedCost = ai * 4 * dtypeSize;                          // postReduceIn(2) + reduceOut(2)
+    int64_t varCostPerRi = ai * (4 * PRE_REDUCE_DB * dtypeSize
+                                 + static_cast<int64_t>(sizeof(float)));  // preReduceIn(4*2) + tmpBuf
     int64_t ri = std::max(static_cast<int64_t>(1),
-                          (ubAvailable - fixedCost) / varCostPerRi);
+                          (ubAvail - fixedCost) / varCostPerRi);
 
     if (ri >= r) {
-        // ===== 情况1: r.i >= R, R轴可一次UB全载，走normal模板 =====
-        params.isGroup = false;
+        // ===== Case 2: ri >= R, R轴可一次UB全载 =====
         params.rUbFactor = r;
 
-        // 用 r.i = R 代入约束公式，计算 a.i.new (UB内A轴最大的切分因子)
-        // aiNew * (R * 4 * sizeof(D_T) + 4 * sizeof(D_T) + R * sizeof(float)) <= ubAvailable
-        int64_t aiNewVarCost = r * (4 * dtypeSize + static_cast<int64_t>(sizeof(float)));
+        // 计算 a.i.new (UB内A轴最大切分因子)
+        int64_t aiNewVarCost = r * (4 * PRE_REDUCE_DB * dtypeSize
+                                    + static_cast<int64_t>(sizeof(float)));
         int64_t aiNewFixedCost = 4 * dtypeSize;
-        int64_t aiNew = ubAvailable / (aiNewVarCost + aiNewFixedCost);
+        int64_t aiNew = ubAvail / (aiNewVarCost + aiNewFixedCost);
         aiNew = std::max(ai, aiNew);
         // FloorAlign保证不越界 (不能CeilAlign)
         aiNew = static_cast<int64_t>(Ops::Base::FloorAlign(
@@ -219,15 +226,31 @@ static ge::graphStatus CalcSceneOne(int64_t r,
         params.aBlkFactor = aBlkFactor;
         params.usedCoreNum = Ops::Base::CeilDiv(a, aBlkFactor);
 
-        // A轴UB切分 (使用 a.i.new)
-        params.aUbFactor = std::min(aBlkFactor, aiNew);
+        int64_t minDataPerCore = MIN_DATA_PER_UB / dtypeSize;
 
-        // UB大小 (blockSize对齐)
-        params.preReduceUbSize = params.rUbFactor * params.aUbFactor * dtypeSize;
-        params.posReduceUbSize = params.aUbFactor * dtypeSize;
-        params.cacheReduceUbSize = params.rUbFactor * params.aUbFactor * static_cast<int64_t>(sizeof(float));
+        if (params.usedCoreNum > coreNum / 2) {
+            // (2.1) 核利用率足够 → normal
+            params.isGroup = false;
+            params.aUbFactor = std::min(aBlkFactor, aiNew);
+        } else if (params.rUbFactor * aBlkFactor <= minDataPerCore) {
+            // (2.2.1) 每核数据量太小, 借R开多核无意义 → normal
+            params.isGroup = false;
+            params.aUbFactor = std::min(aBlkFactor, aiNew);
+        } else {
+            // (2.2.2) rUbFactor*aBlkFactor > 2KB → 借用R轴开多核 → group
+            params.isGroup = true;
+            int64_t ao = params.usedCoreNum;
+            int64_t rBlkCnt = coreNum / ao;
+            rBlkCnt = std::min(Ops::Base::CeilDiv(r, aiNew), rBlkCnt);
+            params.rBlkCnt = rBlkCnt;
+            params.rBlkFactor = Ops::Base::CeilDiv(r, rBlkCnt);
+            params.usedCoreNum = ao * rBlkCnt;
+            GroupDynamicAdjust(r, coreNum, ao, ai, dtypeSize, params);
+            // A轴UB切分
+            params.aUbFactor = std::min(params.rBlkFactor, aiNew);
+        }
     } else {
-        // ===== 情况2: r.i < R, R轴较大，不能一次UB全载 =====
+        // ===== Case 1: ri < R, R轴较大不能一次UB全载 =====
         params.rUbFactor = ri;
         params.aUbFactor = ai;
 
@@ -235,32 +258,16 @@ static ge::graphStatus CalcSceneOne(int64_t r,
         int64_t ao = Ops::Base::CeilDiv(a, ai);
 
         if (ao <= coreNum / 2) {
-            // ===== 情况2.1: a.o <= coreNum/2, A轴核数不够，走group模板 =====
+            // (2.1) A轴核数不够 → group
             params.isGroup = true;
             int64_t rBlkCnt = coreNum / ao;
             rBlkCnt = std::min(ro, rBlkCnt);
             params.rBlkCnt = rBlkCnt;
             params.rBlkFactor = Ops::Base::CeilDiv(r, rBlkCnt);
             params.usedCoreNum = ao * rBlkCnt;
-
-            // 动态调整: 若核利用率不足，减小rUbFactor以增加核数
-            if (params.usedCoreNum <= coreNum / 2) {
-                int64_t riMin = std::max(
-                    static_cast<int64_t>(1),
-                    MIN_DATA_PER_UB / (ai * dtypeSize));
-                int64_t maxRBlkCnt = coreNum / ao;
-                for (int64_t cand = rBlkCnt + 1; cand <= maxRBlkCnt; cand++) {
-                    int64_t candRi = Ops::Base::CeilDiv(r, cand);
-                    if (candRi < riMin) break;            // UB搬运量不足2KB
-                    if (cand * ao > coreNum) break;        // 超总核数
-                    params.rBlkCnt = cand;
-                    params.rUbFactor = candRi;
-                    params.rBlkFactor = candRi;
-                    params.usedCoreNum = ao * cand;
-                }
-            }
+            GroupDynamicAdjust(r, coreNum, ao, ai, dtypeSize, params);
         } else {
-            // ===== 情况2.2: a.o > coreNum/2, A轴足够开多核，走normal模板 =====
+            // (2.2) A轴够开多核 → normal
             params.isGroup = false;
             int64_t aBlkFactor = Ops::Base::CeilDiv(a, coreNum);
             aBlkFactor = static_cast<int64_t>(Ops::Base::CeilAlign(
@@ -269,40 +276,28 @@ static ge::graphStatus CalcSceneOne(int64_t r,
             params.aBlkFactor = aBlkFactor;
             params.usedCoreNum = Ops::Base::CeilDiv(a, aBlkFactor);
         }
-
-        // UB大小 (blockSize对齐)
-        params.preReduceUbSize = params.rUbFactor * params.aUbFactor * dtypeSize;
-        params.posReduceUbSize = params.aUbFactor * dtypeSize;
-        params.cacheReduceUbSize = params.rUbFactor * params.aUbFactor * static_cast<int64_t>(sizeof(float));
     }
+
+    params.preReduceUbSize = params.rUbFactor * params.aUbFactor * dtypeSize;
+    params.postReduceUbSize = params.aUbFactor * dtypeSize;
+    params.tmpBufUbSize = params.rUbFactor * params.aUbFactor * static_cast<int64_t>(sizeof(float));
 
     return ge::GRAPH_SUCCESS;
 }
 
 // ============================================================================
-// CalcSceneTwo: 场景二 A == 1 的tiling计算
+// CalcSceneTwo — 场景二 A == 1
 // ============================================================================
-static ge::graphStatus CalcSceneTwo(int64_t r,
-                                    int64_t a,
-                                    int64_t coreNum,
-                                    int64_t ubAvailable,
-                                    int64_t dtypeSize,
-                                    int64_t cacheLineElems,
-                                    uint64_t blockSize,
+static ge::graphStatus CalcSceneTwo(int64_t r, int64_t coreNum,
+                                    int64_t ubAvail, int64_t dtypeSize,
+                                    int64_t cacheLineElems, uint64_t blockSize,
                                     TilingParams& params)
 {
     params.isRA = false;
 
-    // UB约束:
-    //   ri * 4 * sizeof(D_T)    -- preReduceIn: 4路输入
-    // + 2 * blockSize            -- postReduceIn: 2路输入 (blockSize对齐)
-    // + ri * sizeof(float)      -- 中间计算buffer
-    // + 2 * blockSize            -- reduceOut: 2路输出 (blockSize对齐)
-    // <= ubAvailable
-    // 其中 blockSize = GetUbBlockSize()
     int64_t alignedChunk = static_cast<int64_t>(blockSize);
     int64_t riVarCost = 4 * dtypeSize + static_cast<int64_t>(sizeof(float));
-    int64_t riMax = (ubAvailable - 4 * alignedChunk) / riVarCost;
+    int64_t riMax = (ubAvail - 4 * alignedChunk) / riVarCost;
     int64_t ri = std::max(static_cast<int64_t>(1), riMax);
     ri = static_cast<int64_t>(Ops::Base::FloorAlign(
         static_cast<uint64_t>(ri), static_cast<uint64_t>(cacheLineElems)));
@@ -329,12 +324,10 @@ static ge::graphStatus CalcSceneTwo(int64_t r,
 
     // UB大小 (blockSize对齐)
     params.preReduceUbSize = static_cast<int64_t>(Ops::Base::CeilAlign(
-        static_cast<uint64_t>(params.rUbFactor * params.aUbFactor * dtypeSize),
-        blockSize));
-    params.posReduceUbSize = static_cast<int64_t>(Ops::Base::CeilAlign(
-        static_cast<uint64_t>(params.aUbFactor * dtypeSize),
-        blockSize));
-    params.cacheReduceUbSize = static_cast<int64_t>(Ops::Base::CeilAlign(
+        static_cast<uint64_t>(params.rUbFactor * params.aUbFactor * dtypeSize), blockSize));
+    params.postReduceUbSize = static_cast<int64_t>(Ops::Base::CeilAlign(
+        static_cast<uint64_t>(params.aUbFactor * dtypeSize), blockSize));
+    params.tmpBufUbSize = static_cast<int64_t>(Ops::Base::CeilAlign(
         static_cast<uint64_t>(params.rUbFactor * params.aUbFactor * static_cast<int64_t>(sizeof(float))),
         blockSize));
 
@@ -366,73 +359,55 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context,
 }
 
 // ============================================================================
-// SetAndPrintTilingData: 填充tiling data并打印日志
+// SetAndPrintTilingData
 // ============================================================================
+template <typename TData>
+static void FillCommon(TData* t, const TilingParams& p, float momentum, float epsilon,
+                       int64_t aUbFactorAlign)
+{
+    t->r = p.r; t->a = p.a;
+    t->rUbFactor = p.rUbFactor; t->aUbFactor = p.aUbFactor;
+    t->aUbFactorAlign = aUbFactorAlign;
+    t->preReduceUbSize = p.preReduceUbSize;
+    t->postReduceUbSize = p.postReduceUbSize;
+    t->tmpBufUbSize = p.tmpBufUbSize;
+    t->cacheBufUbSize = SYNC_BN_GATHER_CACHE_BUF_SIZE;
+    t->momentum = momentum; t->epsilon = epsilon;
+}
+
 static ge::graphStatus SetAndPrintTilingData(gert::TilingContext* context,
                                              const TilingParams& params,
-                                             float momentum,
-                                             float epsilon,
+                                             float momentum, float epsilon,
                                              int64_t aUbFactorAlign)
 {
     if (params.isGroup) {
-        auto* tiling = context->GetTilingData<SyncBatchNormGatherStatsWithCountsTilingDataGroup>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-        OP_CHECK_IF(memset_s(tiling, sizeof(SyncBatchNormGatherStatsWithCountsTilingDataGroup), 0,
-                             sizeof(SyncBatchNormGatherStatsWithCountsTilingDataGroup)) != EOK,
-                    OP_LOGE(context, "memset_s tiling data error"), return ge::GRAPH_FAILED);
-
-        tiling->r = params.r;
-        tiling->a = params.a;
-        tiling->rUbFactor = params.rUbFactor;
-        tiling->aUbFactor = params.aUbFactor;
-        tiling->aUbFactorAlign = aUbFactorAlign;
-        tiling->rBlkCnt = params.rBlkCnt;
-        tiling->rBlkFactor = params.rBlkFactor;
-        tiling->preReduceUbSize = params.preReduceUbSize;
-        tiling->posReduceUbSize = params.posReduceUbSize;
-        tiling->cacheReduceUbSize = params.cacheReduceUbSize;
-        tiling->momentum = momentum;
-        tiling->epsilon = epsilon;
-
-        OP_LOGI(context,
-                "TilingData[Group]: r=%ld a=%ld rUbFactor=%ld aUbFactor=%ld "
-                "aUbFactorAlign=%ld rBlkCnt=%ld rBlkFactor=%ld "
-                "preReduceUbSize=%ld posReduceUbSize=%ld cacheReduceUbSize=%ld "
-                "momentum=%f epsilon=%f usedCoreNum=%ld",
-                tiling->r, tiling->a, tiling->rUbFactor, tiling->aUbFactor,
-                tiling->aUbFactorAlign, tiling->rBlkCnt, tiling->rBlkFactor,
-                tiling->preReduceUbSize, tiling->posReduceUbSize, tiling->cacheReduceUbSize,
-                tiling->momentum, tiling->epsilon, params.usedCoreNum);
+        auto* t = context->GetTilingData<SyncBatchNormGatherStatsWithCountsTilingDataGroup>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, t);
+        OP_CHECK_IF(memset_s(t, sizeof(*t), 0, sizeof(*t)) != EOK,
+                    OP_LOGE(context, "memset_s error"), return ge::GRAPH_FAILED);
+        FillCommon(t, params, momentum, epsilon, aUbFactorAlign);
+        t->rBlkCnt = params.rBlkCnt;
+        t->rBlkFactor = params.rBlkFactor;
+        OP_LOGI(context, "TilingData[Group]: r=%ld a=%ld rUF=%ld aUF=%ld align=%ld "
+                "rBC=%ld rBF=%ld pre=%ld pos=%ld tmp=%ld cache=%ld m=%f eps=%f cores=%ld",
+                t->r, t->a, t->rUbFactor, t->aUbFactor, aUbFactorAlign,
+                t->rBlkCnt, t->rBlkFactor, t->preReduceUbSize, t->postReduceUbSize,
+                t->tmpBufUbSize, t->cacheBufUbSize,
+                t->momentum, t->epsilon, params.usedCoreNum);
     } else {
-        auto* tiling = context->GetTilingData<SyncBatchNormGatherStatsWithCountsTilingDataNormal>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-        OP_CHECK_IF(memset_s(tiling, sizeof(SyncBatchNormGatherStatsWithCountsTilingDataNormal), 0,
-                             sizeof(SyncBatchNormGatherStatsWithCountsTilingDataNormal)) != EOK,
-                    OP_LOGE(context, "memset_s tiling data error"), return ge::GRAPH_FAILED);
-
-        tiling->r = params.r;
-        tiling->a = params.a;
-        tiling->rUbFactor = params.rUbFactor;
-        tiling->aUbFactor = params.aUbFactor;
-        tiling->aUbFactorAlign = aUbFactorAlign;
-        tiling->aBlkFactor = params.aBlkFactor;
-        tiling->preReduceUbSize = params.preReduceUbSize;
-        tiling->posReduceUbSize = params.posReduceUbSize;
-        tiling->cacheReduceUbSize = params.cacheReduceUbSize;
-        tiling->momentum = momentum;
-        tiling->epsilon = epsilon;
-
-        OP_LOGI(context,
-                "TilingData[Normal]: r=%ld a=%ld rUbFactor=%ld aUbFactor=%ld "
-                "aUbFactorAlign=%ld aBlkFactor=%ld "
-                "preReduceUbSize=%ld posReduceUbSize=%ld cacheReduceUbSize=%ld "
-                "momentum=%f epsilon=%f usedCoreNum=%ld",
-                tiling->r, tiling->a, tiling->rUbFactor, tiling->aUbFactor,
-                tiling->aUbFactorAlign, tiling->aBlkFactor,
-                tiling->preReduceUbSize, tiling->posReduceUbSize, tiling->cacheReduceUbSize,
-                tiling->momentum, tiling->epsilon, params.usedCoreNum);
+        auto* t = context->GetTilingData<SyncBatchNormGatherStatsWithCountsTilingDataNormal>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, t);
+        OP_CHECK_IF(memset_s(t, sizeof(*t), 0, sizeof(*t)) != EOK,
+                    OP_LOGE(context, "memset_s error"), return ge::GRAPH_FAILED);
+        FillCommon(t, params, momentum, epsilon, aUbFactorAlign);
+        t->aBlkFactor = params.aBlkFactor;
+        OP_LOGI(context, "TilingData[Normal]: r=%ld a=%ld rUF=%ld aUF=%ld align=%ld "
+                "aBF=%ld pre=%ld pos=%ld tmp=%ld cache=%ld m=%f eps=%f cores=%ld",
+                t->r, t->a, t->rUbFactor, t->aUbFactor, aUbFactorAlign,
+                t->aBlkFactor, t->preReduceUbSize, t->postReduceUbSize,
+                t->tmpBufUbSize, t->cacheBufUbSize,
+                t->momentum, t->epsilon, params.usedCoreNum);
     }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -440,30 +415,17 @@ static ge::graphStatus SetAndPrintTilingData(gert::TilingContext* context,
 // CalcTilingInfo: 计算tiling切分策略
 // ============================================================================
 static ge::graphStatus CalcTilingInfo(gert::TilingContext* context,
-                                      int64_t r,
-                                      int64_t a,
-                                      int64_t dtypeSize,
-                                      int64_t coreNum,
-                                      int64_t ubAvailable,
-                                      int64_t cacheLineElems,
-                                      int64_t blockSizeElems,
-                                      uint64_t blockSize,
-                                      TilingParams& params)
+                                      int64_t r, int64_t a, int64_t dtypeSize,
+                                      int64_t coreNum, int64_t ubAvail,
+                                      int64_t cacheLineElems, int64_t blockSizeElems,
+                                      uint64_t blockSize, TilingParams& params)
 {
-    params.r = r;
-    params.a = a;
-
+    params.r = r; params.a = a;
     if (a != 1) {
-        OP_CHECK_IF(CalcSceneOne(r, a, coreNum, ubAvailable, dtypeSize,
-                                  blockSizeElems, cacheLineElems, params) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "CalcSceneOne error"), return ge::GRAPH_FAILED);
+        return CalcSceneOne(r, a, coreNum, ubAvail, dtypeSize, blockSizeElems, cacheLineElems, params);
     } else {
-        OP_CHECK_IF(CalcSceneTwo(r, a, coreNum, ubAvailable, dtypeSize,
-                                  cacheLineElems, blockSize, params) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "CalcSceneTwo error"), return ge::GRAPH_FAILED);
+        return CalcSceneTwo(r, coreNum, ubAvail, dtypeSize, cacheLineElems, blockSize, params);
     }
-
-    return ge::GRAPH_SUCCESS;
 }
 
 // ============================================================================
@@ -491,11 +453,11 @@ static ge::graphStatus SyncBatchNormGatherStatsWithCountsTilingFunc(gert::Tiling
     int64_t dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(dataType));
     int64_t cacheLineElems = static_cast<int64_t>(cacheLineSize) / dtypeSize;
     int64_t blockSizeElems = static_cast<int64_t>(blockSize) / dtypeSize;
-    int64_t ubAvailable = static_cast<int64_t>(ubSize) - static_cast<int64_t>(CACHE_BUF_SIZE);
+    int64_t ubAvail = static_cast<int64_t>(ubSize) - static_cast<int64_t>(SYNC_BN_GATHER_CACHE_BUF_SIZE);
 
     // ========== 3. 计算tiling切分策略 ==========
     TilingParams params;
-    OP_CHECK_IF(CalcTilingInfo(context, r, a, dtypeSize, coreNum, ubAvailable,
+    OP_CHECK_IF(CalcTilingInfo(context, r, a, dtypeSize, coreNum, ubAvail,
                                 cacheLineElems, blockSizeElems, blockSize, params) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "CalcTilingInfo error"), return ge::GRAPH_FAILED);
 
@@ -527,7 +489,7 @@ static ge::graphStatus SyncBatchNormGatherStatsWithCountsTilingFunc(gert::Tiling
 // TilingParseForSyncBatchNormGatherStatsWithCounts
 // ============================================================================
 static ge::graphStatus TilingParseForSyncBatchNormGatherStatsWithCounts(
-    gert::TilingParseContext* context)
+    [[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
