@@ -106,11 +106,9 @@ __aicore__ inline void ProcessTiles(Kernel &kernel, int64_t blockLength, int64_t
     kernel.CopyOut(tileNum - 1, tailTileLength);
 }
 
-template <typename T>
-class KernelRelu {
+template <typename Derived, typename T>
+class KernelReluBase {
 public:
-    __aicore__ inline KernelRelu() {}
-
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
     {
         InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
@@ -119,7 +117,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        ProcessTiles(*this, blockLength_, tileLength_);
+        ProcessTiles(static_cast<Derived &>(*this), blockLength_, tileLength_);
     }
 
     __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
@@ -127,19 +125,12 @@ public:
         CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
     }
 
-    __aicore__ inline void Compute(int64_t curTileLength)
-    {
-        LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
-        Relu(xLocal, xLocal, curTileLength);
-        inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
-    }
-
     __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
     {
         CopyOutToGm(inOutQueue_, yGm_, progress, tileLength_, curTileLength);
     }
 
-private:
+protected:
     TPipe pipe_;
     TQueBind<TPosition::VECIN, TPosition::VECOUT, QUEUE_DEPTH> inOutQueue_;
     GlobalTensor<T> xGm_;
@@ -148,51 +139,42 @@ private:
     int64_t tileLength_ = 0;
 };
 
+template <typename T>
+class KernelRelu : public KernelReluBase<KernelRelu<T>, T> {
+public:
+    __aicore__ inline KernelRelu() {}
+
+    __aicore__ inline void Compute(int64_t curTileLength)
+    {
+        LocalTensor<T> xLocal = this->inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
+        Relu(xLocal, xLocal, curTileLength);
+        this->inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
+    }
+};
+
 template <typename T, typename MidT>
-class KernelReluUpcast {
+class KernelReluUpcast : public KernelReluBase<KernelReluUpcast<T, MidT>, T> {
 public:
     __aicore__ inline KernelReluUpcast() {}
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
     {
-        InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
-        pipe_.InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_.InitBuffer(tmpBufX_, tileLength_ * sizeof(MidT));
-    }
-
-    __aicore__ inline void Process()
-    {
-        ProcessTiles(*this, blockLength_, tileLength_);
-    }
-
-    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
-    {
-        CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
+        KernelReluBase<KernelReluUpcast<T, MidT>, T>::Init(x, y, tilingData);
+        this->pipe_.InitBuffer(tmpBufX_, this->tileLength_ * sizeof(MidT));
     }
 
     __aicore__ inline void Compute(int64_t curTileLength)
     {
-        LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
+        LocalTensor<T> xLocal = this->inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
         LocalTensor<MidT> xMid = tmpBufX_.Get<MidT>();
         Cast(xMid, xLocal, RoundMode::CAST_NONE, curTileLength);
         Relu(xMid, xMid, curTileLength);
         Cast(xLocal, xMid, RoundMode::CAST_RINT, curTileLength);
-        inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
-    {
-        CopyOutToGm(inOutQueue_, yGm_, progress, tileLength_, curTileLength);
+        this->inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
     }
 
 private:
-    TPipe pipe_;
-    TQueBind<TPosition::VECIN, TPosition::VECOUT, QUEUE_DEPTH> inOutQueue_;
     TBuf<TPosition::VECCALC> tmpBufX_;
-    GlobalTensor<T> xGm_;
-    GlobalTensor<T> yGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
 };
 
 template <typename T>
