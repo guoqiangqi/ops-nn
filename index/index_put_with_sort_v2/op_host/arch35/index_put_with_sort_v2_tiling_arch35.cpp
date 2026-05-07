@@ -12,6 +12,8 @@
  * \brief IndexPutWithSortV2 regbase tiling file
  */
 
+#include <algorithm>
+#include <cmath>
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
@@ -347,7 +349,7 @@ void IndexPutWithSortV2Tiling::CalcNonIndexedStride(int64_t* selfStride, int64_t
 
 void IndexPutWithSortV2Tiling::CalcThreadNum() {
     bool allIndexed = nonIndexedDimSize_ == 1;
-    int32_t threadNumPerBlock = allIndexed ? THREAD_NUM_FULL : THREAD_NUM_HALF;
+    int64_t threadNumPerBlock = static_cast<int64_t>(allIndexed ? THREAD_NUM_FULL : THREAD_NUM_HALF);
 
     // ===== 优化后的新代码 =====
     // 优化原因：
@@ -388,19 +390,19 @@ void IndexPutWithSortV2Tiling::CalcThreadNum() {
         int64_t indexedThreads = static_cast<int64_t>(std::sqrt(threadNumPerBlock * ratio));
         
         // 边界保护：至少1个线程，最多不超过数据量
-        indexedThreadNum_ = std::max(1L, std::min(threadNumPerBlock, indexedThreads));
+        indexedThreadNum_ = std::max(static_cast<int64_t>(1), std::min(threadNumPerBlock, indexedThreads));
         indexedThreadNum_ = std::min(indexedThreadNum_, indexedDimSize_);
         
         // 计算非索引轴线程数（保证乘积不超512）
-        nonIndexedThreadNum_ = std::max(1L, threadNumPerBlock / indexedThreadNum_);
+        nonIndexedThreadNum_ = std::max(static_cast<int64_t>(1), threadNumPerBlock / indexedThreadNum_);
         nonIndexedThreadNum_ = std::min(nonIndexedThreadNum_, nonIndexedDimSize_);
         
         // 如果乘积超过512，需要调整
         if (indexedThreadNum_ * nonIndexedThreadNum_ > threadNumPerBlock) {
             // 优先保证不超限，按比例缩小
-            int64_t scale = static_cast<int64_t>(std::sqrt(indexedThreadNum_ * nonIndexedThreadNum_ / threadNumPerBlock));
-            indexedThreadNum_ = std::max(1L, indexedThreadNum_ / scale);
-            nonIndexedThreadNum_ = std::max(1L, nonIndexedThreadNum_ / scale);
+            int64_t scale = static_cast<int64_t>(std::sqrt(static_cast<float>(indexedThreadNum_ * nonIndexedThreadNum_) / threadNumPerBlock));
+            indexedThreadNum_ = std::max(static_cast<int64_t>(1), indexedThreadNum_ / scale);
+            nonIndexedThreadNum_ = std::max(static_cast<int64_t>(1), nonIndexedThreadNum_ / scale);
         }
         
         // 根据最终分配的线程数判断block模式（用于tiling key）
