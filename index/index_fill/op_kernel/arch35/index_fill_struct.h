@@ -109,8 +109,6 @@ public:
     std::string ToString() const {
         std::string result;
         result += IndexFillSimtTilingData::ToString();
-        result += ", indicesProcessMode: " + std::to_string(indicesProcessMode);
-        result += ", maskUbFactor: " + std::to_string(maskUbFactor);
         result += ", indicesUbFactor: " + std::to_string(indicesUbFactor);
         result += ", frontN: " + std::to_string(frontN);
         result += ", tailN: " + std::to_string(tailN);
