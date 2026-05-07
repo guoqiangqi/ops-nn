@@ -209,13 +209,6 @@ static bool CheckDim(
         OP_CHECK(
             p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 dim0 and dim1 should be same with x dim2."), return false);
-    } else {
-        bool isZeroShape = (p2Shape.GetDim(INDEX_0) == 0 && p2Shape.GetDim(INDEX_1) == 0);
-        bool isNormalShape = (p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N);
-        OP_CHECK(
-            isZeroShape || isNormalShape,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when outType is DT_FLOAT4_E2M1, kroneckerP2 shape should be (0,0) or (N,N)."),
-            return false);
     }
     OP_CHECK(
         quantScaleShape.GetDim(INDEX_0) == K, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim0 should be same with x dim0."),
