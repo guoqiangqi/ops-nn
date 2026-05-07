@@ -74,7 +74,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
 
     // 定义BlockEpilogue类型
     using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, OutType, FusionOp>;
-
+    
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
 
@@ -86,8 +86,9 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
         {aGM, bGM, yGM, biasGM},                           // gm addr
         {yGM, {x3GM}},                                     // epilogue and fusion args
         {&tilingData}};
-
+   
     MatmulKernel mm;
     mm(params);
 }
 }
+
