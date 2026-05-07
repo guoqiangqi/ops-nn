@@ -100,18 +100,19 @@ public:
     }
 
     static __simd_vf__ inline void MulsVf(
-        __ubuf__ float* dstPtr, __ubuf__ float* bubPtr, __ubuf__ float* aubPtr, uint32_t count, uint16_t nBub)
+        __ubuf__ float* dstPtr, __ubuf__ float* bubPtr, __ubuf__ float* aubPtr, uint32_t count, uint64_t nBub, uint64_t baseK)
     {
         AscendC::MicroAPI::RegTensor<float> vSrcAReg0;
         AscendC::MicroAPI::RegTensor<float> vSrcBReg0;
         AscendC::MicroAPI::RegTensor<float> vDstReg0;
         AscendC::MicroAPI::MaskReg maskReg0;
-        maskReg = AscendC::MicroAPI::UpdateMask<float>(count);
+        uint32_t tmpCount = count;
+        maskReg0 = AscendC::MicroAPI::UpdateMask<float>(tmpCount);
         // 搬入A矩阵一行
         AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vSrcAReg0, aubPtr);
         // B矩阵baseN行去乘A矩阵同一行
-        for (uint16_t nIdx = 0; nIdx < nBub; ++nIdx) {
-            auto addrReg0 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx, static_cast<uint16_t>(count));
+        for (uint16_t nIdx = 0; nIdx < static_cast<uint16_t>(nBub); ++nIdx) {
+            auto addrReg0 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx, baseK);
             AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vSrcBReg0, bubPtr, addrReg0);
             AscendC::MicroAPI::Mul(vDstReg0, vSrcAReg0, vSrcBReg0, maskReg0);
             AscendC::MicroAPI::StoreAlign(dstPtr, vDstReg0, addrReg0, maskReg0);
@@ -127,13 +128,13 @@ public:
         __ubuf__ float* dstPtr = (__ubuf__ float*)cubLocal.GetPhyAddr();
         __ubuf__ float* bubPtr = (__ubuf__ float*)bubLocal.GetPhyAddr();
         __ubuf__ float* aubPtr = (__ubuf__ float*)aubLocal.GetPhyAddr();
-        AscendC::VF_CALL<MulsVf>(dstPtr, bubPtr, aubPtr, count, static_cast<uint16_t>(tailN_));
+        AscendC::VF_CALL<MulsVf>(dstPtr, bubPtr, aubPtr, count, tailN_, baseK_);
     }
 
     __aicore__ inline void CopyOut(
         const AscendC::GlobalTensor<float>& cGlobal, const AscendC::LocalTensor<float>& outubLocal)
     {
-        uint16_t blockCount = static_cast<uint16_t>(tailM_)
+        uint16_t blockCount = static_cast<uint16_t>(tailM_);
         uint32_t blockLen = static_cast<uint32_t>(tailN_ * sizeof(float));
         uint32_t srcStride = static_cast<uint32_t>((baseN_ - tailN_) * sizeof(float));
         AscendC::DataCopyExtParams copyParams{1, blockLen, srcStride, 0, 0};

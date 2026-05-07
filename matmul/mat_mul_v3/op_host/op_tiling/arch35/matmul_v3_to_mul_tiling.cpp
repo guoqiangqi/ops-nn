@@ -31,8 +31,8 @@ bool MatMulV3ToMulTiling::IsCapable()
     if (!args_.isForceGrpAccForFp32) {
         return false;
     }
-    // m=1 || n=1 || m!=1 n!=1 but BTrans
-    if (args_.mValue != 1UL && args_.nValue != 1UL && (args_.isATrans || !args_.isBTrans)) {
+    // m=1 || n=1
+    if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
