@@ -1858,9 +1858,14 @@ VC6@ops-nn:
   src:
     release:
       style:
+        ## non_zero
         - ops/ops-nn/index/non_zero/
+        ## index
         - ops/ops-nn/index/index/op_kernel/
         - ops/ops-nn/index/index/op_host/
+        ## where
+        - ops/ops-nn/index/where/op_graph/fusion_pass/
+        ## index_put_v2
         - ops/ops-nn/index/index_put_v2/op_kernel/
         - ops/ops-nn/index/index_put_v2/op_host/
       opensource_style: null
@@ -1870,6 +1875,8 @@ VC6@ops-nn:
         ## non_zero
         - ops/ops-nn/index/non_zero/examples/
         - ops/ops-nn/index/non_zero/tests/
+        ## where
+        - ops/ops-nn/index/where/tests/ut/op_graph
         ## index
         - ops/ops-nn/index/index/examples/
         - ops/ops-nn/index/index/tests/
