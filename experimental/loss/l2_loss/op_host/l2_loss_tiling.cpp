@@ -21,6 +21,9 @@
 #include "../op_kernel/l2_loss_tiling_data.h"
 #include "../op_kernel/l2_loss_tiling_key.h"
 
+#include <array>
+#include <cstdlib>
+
 namespace optiling {
 
     using namespace Ops::NN::OpTiling;
@@ -135,6 +138,53 @@ namespace optiling {
 
         return ge::GRAPH_SUCCESS;
     }
+
+    // 根据元素数量直接查表得到最优启动核数。
+    // fp32 和 fp16/bf16 分别扫描得到不同拐点：fp16 大数据需要更多核。
+    // 详见 experimental/loss/l2_loss/output/CORE_SCAN.md。
+    static int64_t PickCoresFromElems(uint64_t numElems, int64_t maxAvailableCores, bool isFloat32) {
+        struct Bucket { uint64_t upperElems; int64_t cores; };
+        // fp32 扫描结果：32K→2, 1M→12, 2M→16, 4M→24, 8M→28, 32M→32
+        static constexpr std::array<Bucket, 7> kTableFp32 = {{
+            {    32768ULL,        2 },
+            {  1048576ULL,       12 },
+            {  2097152ULL,       16 },
+            {  4194304ULL,       24 },
+            {  8388608ULL,       28 },
+            { 33554432ULL,       32 },
+            { UINT64_MAX,        32 },
+        }};
+        // fp16 扫描结果：32K→4, 1M→12, 4M→20, 8M→24, 16M→32, 32M→40
+        static constexpr std::array<Bucket, 7> kTableFp16 = {{
+            {    32768ULL,        4 },
+            {  1048576ULL,       12 },
+            {  4194304ULL,       20 },
+            {  8388608ULL,       24 },
+            { 16777216ULL,       32 },
+            { 33554432ULL,       40 },
+            { UINT64_MAX,        40 },
+        }};
+        const auto& table = isFloat32 ? kTableFp32 : kTableFp16;
+        for (const auto& b : table) {
+            if (numElems <= b.upperElems) {
+                return std::min<int64_t>(b.cores, maxAvailableCores);
+            }
+        }
+        return maxAvailableCores;
+    }
+
+    // 读取 L2LOSS_MAX_CORE_NUM 作为 debug 覆盖，未设置/非法时走 PickCoresFromElems。
+    static int64_t ResolveLaunchCoreNum(uint64_t numElems, int64_t maxAvailableCores, bool isFloat32) {
+        const char* env = std::getenv("L2LOSS_MAX_CORE_NUM");
+        if (env != nullptr && env[0] != '\0') {
+            char* end = nullptr;
+            long v = std::strtol(env, &end, 10);
+            if (end != env && *end == '\0' && v >= 1) {
+                return std::min<int64_t>(static_cast<int64_t>(v), maxAvailableCores);
+            }
+        }
+        return PickCoresFromElems(numElems, maxAvailableCores, isFloat32);
+    }
     // tiling 分发入口
     static ge::graphStatus L2LossTilingFunc(gert::TilingContext* context)
     {
@@ -155,19 +205,10 @@ namespace optiling {
             coreNum = 1;
         } else {
             int64_t maxCoresByBlocks = static_cast<int64_t>(shapeInfo.inputLengthAlign32 / shapeInfo.blockSize);
-            // 按数据规模分级限制核数：小数据 sync 开销占比高，减少核数可降低 SyncAll/AtomicAdd 代价
-            const uint64_t totalInputBytes = shapeInfo.inputNum * shapeInfo.inputBytes;
-            int64_t minTilesPerCore;
-            if (totalInputBytes < 8ULL * 1024 * 1024) {         // < 8MB
-                minTilesPerCore = 16;
-            } else if (totalInputBytes < 24ULL * 1024 * 1024) { // 8–24MB
-                minTilesPerCore = 8;
-            } else {                                             // >= 24MB
-                minTilesPerCore = 2;
-            }
-            int64_t maxCoresByTiles = static_cast<int64_t>(shapeInfo.inputLengthAlign32 / shapeInfo.blockSize / shapeInfo.tileBlockNum / minTilesPerCore);
-            int64_t effectiveCoreNum = std::min(maxCoresByBlocks, maxCoresByTiles);
-            coreNum = std::min(coreNum, std::max(static_cast<int64_t>(1), effectiveCoreNum));
+            // 按元素数查表限核，fp32 和 fp16/bf16 各有独立拐点。
+            bool isFloat32 = (shapeInfo.inputBytes == sizeof(float));
+            int64_t requested = ResolveLaunchCoreNum(shapeInfo.inputNum, coreNum, isFloat32);
+            coreNum = std::max<int64_t>(1, std::min({coreNum, maxCoresByBlocks, requested}));
         }
         ret = CalculateCoreBlockNums(coreNum, shapeInfo);
         if (ret != ge::GRAPH_SUCCESS) {

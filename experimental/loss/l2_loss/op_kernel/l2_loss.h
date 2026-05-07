@@ -118,6 +118,7 @@ __aicore__ inline void L2Loss<T>::Init(GM_ADDR x, GM_ADDR z,GM_ADDR workspace, c
         if (AscendC::GetBlockIdx() == 0) {
             AscendC::InitGlobalMemory(workGm, workGmSize, (float)0.0f);
         }
+        AscendC::SyncAll();
         pipe.InitBuffer(inQueueInput, BUFFER_NUM, this->tileDataNum * sizeof(T));
         // float 输入直接原地操作（ReinterpretCast），无需 Cast 中转 buffer
         // half/bf16 需要将输入 Cast 升精度到 float，才需要 tmpFloat
