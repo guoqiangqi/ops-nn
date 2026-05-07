@@ -18,12 +18,11 @@ __golden__ = {
         }
 }
 
-import torch
 import copy
 import os
+import torch
 import numpy as np
 import tensorflow as tf
-import math
 
 # kernel直调golden
 def weight_quant_batch_matmul_v2_golden(x1, weight, antiquant_scale, antiquant_offset = None, quant_scale =None,

@@ -18,12 +18,11 @@ __input__ = {
         }
 }
 
-import numpy as np
 import math
 import struct
 import torch
 import torch_npu
-import os
+import numpy as np
 from ml_dtypes import bfloat16
 
 

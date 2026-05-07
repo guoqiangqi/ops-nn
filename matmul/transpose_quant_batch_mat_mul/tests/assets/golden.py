@@ -15,9 +15,9 @@ __golden__ = {
         }
 }
 
-import numpy as np
 import ml_dtypes
 import torch
+import numpy as np
 
 
 def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, bias=None, x1_scale=None,
