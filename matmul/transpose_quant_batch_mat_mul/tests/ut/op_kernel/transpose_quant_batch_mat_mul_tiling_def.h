@@ -14,12 +14,32 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
-inline void InitTqbmmTilingData(void* tiling, void* const_data, size_t size)
+inline void InitTqbmmTilingData(void* tiling, void* const_data)
 {
-    memcpy(const_data, tiling, size);
+    memcpy(const_data, tiling, sizeof(BatchMatMulV3TilingData));
 }
 
-#define GET_TILING_DATA_WITH_STRUCT(tiling_struct_type, tiling_var_name, tiling_arg) \
-    tiling_struct_type tiling_var_name;                                           \
-    InitTqbmmTilingData((tiling_arg), &tiling_var_name, sizeof(tiling_struct_type))
+#define GET_TILING_DATA(tiling_data, tiling_arg) \
+    BatchMatMulV3TilingData tiling_data; \
+    InitTqbmmTilingData(tiling_arg, &tiling_data);
+#endif
+
+#ifndef DTYPE_X1 
+#define DTYPE_X1 DT_FLOAT8_E4M3FN 
+#endif
+
+#ifndef DTYPE_X2 
+#define DTYPE_X1 DT_FLOAT8_E4M3FN 
+#endif
+
+#ifndef DTYPE_X1_SCALE 
+#define DTYPE_X1_SCALE DT_FLOAT8_E8M0
+#endif
+
+#ifndef DTYPE_X2_SCALE 
+#define DTYPE_X2_SCALE DT_FLOAT8_E8M0
+#endif
+
+#ifndef DTYPE_Y 
+#define DTYPE_Y DT_FLOAT16
 #endif
