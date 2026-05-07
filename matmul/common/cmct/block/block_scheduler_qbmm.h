@@ -54,6 +54,8 @@ public:
     int64_t mSplitAddrOffset_{0};
     int64_t nSplitAddrOffset_{0};
     int64_t mainRow_{0};
+    int64_t mainRowTileCnt_{0};
+    int64_t expandedTotalCnt_{0};
 
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
@@ -90,6 +92,8 @@ public:
         mCoreNum_ = Cmct::Gemm::Min(WINDOW_LEN, mCnt_);
         mainRow_ = mCnt_ / mCoreNum_ - 1;
         mTailCoreNum_ = mCnt_ - mCoreNum_ * mainRow_;
+        mainRowTileCnt_ = mainRow_ * mCoreNum_ * nCnt_;
+        expandedTotalCnt_ = totalCnt_;
         endBlockIdx_ = (totalCnt_ - 1) % blockNum_;
         round_ = Cmct::Gemm::CeilDiv(totalCnt_, blockNum_);
         if (blockIdx_ > endBlockIdx_) {
@@ -129,6 +133,7 @@ public:
             totalTailTile_ = 1;
         }
         endBlockIdx_ = newEndBlockIdx;
+        expandedTotalCnt_ = totalTailTile_ * totalCnt_;
     }
 
     __aicore__ inline int64_t GetTotalCnt()
@@ -230,12 +235,13 @@ public:
             }
         }
 
-        int64_t mSplitIdx = (blockIdx_ % totalTailTile_) % mTailTile_;
+        int64_t blockTailTileIdx = blockIdx_ % totalTailTile_;
+        int64_t mSplitIdx = blockTailTileIdx % mTailTile_;
         int64_t nSplitIdx = 0;
         if constexpr (FullLoadMode_ == A_FULL_LOAD_MODE) {
             nSplitIdx = blockIdx_ / mCnt_ % nTailTile_;
         } else {
-            nSplitIdx = (blockIdx_ % totalTailTile_) / mTailTile_;
+            nSplitIdx = blockTailTileIdx / mTailTile_;
         }
         mSplitAddrOffset_ = mSplitIdx * singleCoreMSplit;
         nSplitAddrOffset_ = nSplitIdx * singleCoreNSplit;
@@ -284,20 +290,22 @@ public:
         }
         if (blockIdx_ < startBlockIdx_) {
             tileIdx += blockNum_ - startBlockIdx_;
-        } else if (endBlockIdx_ + 1 >= totalTailTile_ * totalCnt_) {
+        } else if (endBlockIdx_ + 1 >= expandedTotalCnt_) {
             tileIdx -= startBlockIdx_ / totalTailTile_;
         } else {
             tileIdx -= startBlockIdx_;
         }
-        int64_t rowIdx = tileIdx / nCnt_ / mCoreNum_;
+        int64_t tileIdxDivMCore = tileIdx / mCoreNum_;
+        int64_t rowIdx = tileIdxDivMCore / nCnt_;
         if (rowIdx < mainRow_) {
-            Get<MNK_M>(blockCoord) = rowIdx * mCoreNum_ + tileIdx % mCoreNum_;
-            Get<MNK_N>(blockCoord) = (tileIdx / mCoreNum_) % nCnt_;
+            Get<MNK_M>(blockCoord) = rowIdx * mCoreNum_ + tileIdx - tileIdxDivMCore * mCoreNum_;
+            Get<MNK_N>(blockCoord) = tileIdxDivMCore - rowIdx * nCnt_;
         } else {
             rowIdx = mainRow_;
-            int64_t tailIdx = tileIdx - mainRow_ * mCoreNum_ * nCnt_;
-            Get<MNK_M>(blockCoord) = mainRow_ * mCoreNum_ + tailIdx % mTailCoreNum_;
-            Get<MNK_N>(blockCoord) = (tailIdx / mTailCoreNum_) % nCnt_;
+            int64_t tailIdx = tileIdx - mainRowTileCnt_;
+            int64_t tailIdxDivMCore = tailIdx / mTailCoreNum_;
+            Get<MNK_M>(blockCoord) = mainRow_ * mCoreNum_ + tailIdx - tailIdxDivMCore * mTailCoreNum_;
+            Get<MNK_N>(blockCoord) = tailIdxDivMCore % nCnt_;
         }
         if (rowIdx & 1) {
             Get<MNK_N>(blockCoord) = nCnt_ - 1 - Get<MNK_N>(blockCoord);
@@ -321,4 +329,3 @@ struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::G
 }  // namespace Block
 }  // namespace Gemm
 }  // namespace Cmct
-
