@@ -12,6 +12,8 @@
  * \brief IndexPutWithSortV2 regbase tiling file
  */
 
+#include <algorithm>
+#include <cmath>
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
@@ -346,38 +348,70 @@ void IndexPutWithSortV2Tiling::CalcNonIndexedStride(int64_t* selfStride, int64_t
 }
 
 void IndexPutWithSortV2Tiling::CalcThreadNum() {
-    if (indexedDimSize_ < aivCoreNum_ && nonIndexedDimSize_ > aivCoreNum_) {
-        indexedBlockMode_ = false;
-    } else {
-        indexedBlockMode_ = true;
-    }
     bool allIndexed = nonIndexedDimSize_ == 1;
-    int32_t threadNumPerBlock = allIndexed ? THREAD_NUM_FULL : THREAD_NUM_HALF;
+    int64_t threadNumPerBlock = static_cast<int64_t>(allIndexed ? THREAD_NUM_FULL : THREAD_NUM_HALF);
 
-    if (indexedBlockMode_) {
-        if (indexedDimSize_ >= aivCoreNum_ * threadNumPerBlock || allIndexed) {
-            // 场景一：索引轴大于总线程数或者全索引，线程全分配索引轴，非索引轴内循环
-            indexedThreadNum_ = threadNumPerBlock;
-            nonIndexedThreadNum_ = 1;
-        } else if (indexedDimSize_ >= aivCoreNum_) {
-            // 场景二：索引轴小于总线程数但大于核数，分配部分线程给非索引轴
-            indexedThreadNum_ = indexedDimSize_ / aivCoreNum_;
-            nonIndexedThreadNum_ = threadNumPerBlock / indexedThreadNum_;
-        } else {
-            // 场景三：索引轴小于核数，非索引轴小于核数，分配线程给非索引轴
-            indexedThreadNum_ = 1;
-            nonIndexedThreadNum_ = nonIndexedDimSize_;
-        }
+    // ===== 优化后的新代码 =====
+    // 优化原因：
+    // 1. 原代码场景三存在线程数超限风险（nonIndexedDimSize_ 可能超过512）
+    // 2. 原代码场景五存在除零风险（nonIndexedDimSize_ / aivCoreNum_ 可能为0）
+    // 3. 原代码indexedBlockMode_判断条件过严，不考虑数据相对比例
+    // 4. 原代码场景二和场景五线程分配不合理，存在不整除浪费
+    // 5. 原代码场景边界重叠，极端反差（如nonIndexedDimSize_相差21，线程分配差512）
+    // 
+    // 重要说明：线程是二维分配（见 kernel index_put_with_sort_v2.h:171）
+    // Simt::Dim3{indexedThreadNum, nonIndexedThreadNum, 1}
+    // 总线程数 = indexedThreadNum_ * nonIndexedThreadNum_ <= 512
+    // 
+    // 优化方案：按数据比例分配二维线程，保证乘积不超过512
+    if (allIndexed) {
+        // 全索引场景：线程全给索引轴，但不超过indexedDimSize_避免浪费
+        indexedThreadNum_ = std::min(threadNumPerBlock, indexedDimSize_);
+        nonIndexedThreadNum_ = 1;
+        indexedBlockMode_ = true;
+        OP_LOGI(context_->GetNodeName(), "All indexed mode: indexedThread=%ld, nonIndexedThread=%ld, totalThreads=%ld",
+                indexedThreadNum_, nonIndexedThreadNum_, indexedThreadNum_ * nonIndexedThreadNum_);
     } else {
-        if (nonIndexedDimSize_ >= aivCoreNum_ * threadNumPerBlock) {
-            // 场景四：非索引轴大于总线程数，线程全分配非索引轴，索引轴内循环
-            indexedThreadNum_ = 1;
-            nonIndexedThreadNum_ = threadNumPerBlock;
-        } else {
-            // 场景五：非索引轴小于于总线程数但大于核数，分配部分线程给索引轴
-            nonIndexedThreadNum_ = nonIndexedDimSize_ / aivCoreNum_;
-            indexedThreadNum_ = threadNumPerBlock / nonIndexedThreadNum_;
+        // 普通场景：按索引轴和非索引轴的数据量比例分配二维线程
+        // 目标：indexedThreadNum * nonIndexedThreadNum ≈ threadNumPerBlock (512)
+        //      indexedThreadNum / nonIndexedThreadNum ≈ indexedDimSize / nonIndexedDimSize
+        int64_t totalDataSize = indexedDimSize_ + nonIndexedDimSize_;
+        
+        // 计算期望的线程分配比例
+        float indexedRatio = static_cast<float>(indexedDimSize_) / totalDataSize;
+        float nonIndexedRatio = static_cast<float>(nonIndexedDimSize_) / totalDataSize;
+        
+        // 按比例分解512：找到使得 indexedThreads * nonIndexedThreads ≈ 512 的整数解
+        // 且 indexedThreads : nonIndexedThreads ≈ indexedDimSize : nonIndexedDimSize
+        // 公式推导：设 indexedThreads = x, nonIndexedThreads = y
+        //          x * y = 512, x / y = indexedDimSize / nonIndexedDimSize
+        //          解：x = sqrt(512 * indexedDimSize / nonIndexedDimSize)
+        float ratio = static_cast<float>(indexedDimSize_) / nonIndexedDimSize_;
+        int64_t indexedThreads = static_cast<int64_t>(std::sqrt(threadNumPerBlock * ratio));
+        
+        // 边界保护：至少1个线程，最多不超过数据量
+        indexedThreadNum_ = std::max(static_cast<int64_t>(1), std::min(threadNumPerBlock, indexedThreads));
+        indexedThreadNum_ = std::min(indexedThreadNum_, indexedDimSize_);
+        
+        // 计算非索引轴线程数（保证乘积不超512）
+        nonIndexedThreadNum_ = std::max(static_cast<int64_t>(1), threadNumPerBlock / indexedThreadNum_);
+        nonIndexedThreadNum_ = std::min(nonIndexedThreadNum_, nonIndexedDimSize_);
+        
+        // 如果乘积超过512，需要调整
+        if (indexedThreadNum_ * nonIndexedThreadNum_ > threadNumPerBlock) {
+            // 优先保证不超限，按比例缩小
+            int64_t scale = static_cast<int64_t>(std::sqrt(static_cast<float>(indexedThreadNum_ * nonIndexedThreadNum_) / threadNumPerBlock));
+            indexedThreadNum_ = std::max(static_cast<int64_t>(1), indexedThreadNum_ / scale);
+            nonIndexedThreadNum_ = std::max(static_cast<int64_t>(1), nonIndexedThreadNum_ / scale);
         }
+        
+        // 根据最终分配的线程数判断block模式（用于tiling key）
+        indexedBlockMode_ = (indexedThreadNum_ >= nonIndexedThreadNum_);
+        
+        OP_LOGI(context_->GetNodeName(), "Proportional mode: indexedDimSize=%ld, nonIndexedDimSize=%ld, "
+                "indexedThread=%ld, nonIndexedThread=%ld, totalThreads=%ld, indexedBlockMode=%d",
+                indexedDimSize_, nonIndexedDimSize_, indexedThreadNum_, nonIndexedThreadNum_,
+                indexedThreadNum_ * nonIndexedThreadNum_, indexedBlockMode_);
     }
 }
 
