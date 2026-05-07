@@ -21,11 +21,12 @@ struct SyncBatchNormGatherStatsWithCountsTilingDataNormal {
     int64_t a;                   // A轴总大小 (非reduce轴)
     int64_t rUbFactor;           // R轴UB切分因子
     int64_t aUbFactor;           // A轴UB切分因子
-    int64_t aUbFactorAlign;      // aUbFactor 对齐到blocksize(32B)，以元素个数计(float)
+    int64_t aUbFactorAlign;      // aUbFactor 对齐到blocksize, 以float元素个数计
     int64_t aBlkFactor;          // A轴多核切分因子
     int64_t preReduceUbSize;     // reduce前单路输入占用的UB大小(byte), blockSize对齐
-    int64_t posReduceUbSize;     // reduce后单路输入占用的UB大小(byte), blockSize对齐
-    int64_t cacheReduceUbSize;   // 中间计算reduce缓存占用的UB大小(byte), blockSize对齐
+    int64_t postReduceUbSize;    // reduce后单路输入/单路输出占用的UB大小(byte), blockSize对齐
+    int64_t tmpBufUbSize;        // 中间计算buffer占用的UB大小(byte), blockSize对齐
+    int64_t cacheBufUbSize;      // UB间二分累加缓存树大小(byte), 固定16KB
     float momentum;              // EMA动量系数
     float epsilon;               // 防零微小量
 };
@@ -35,12 +36,13 @@ struct SyncBatchNormGatherStatsWithCountsTilingDataGroup {
     int64_t a;                   // A轴总大小 (非reduce轴)
     int64_t rUbFactor;           // R轴UB切分因子
     int64_t aUbFactor;           // A轴UB切分因子 (group模板下也是A轴的多核切分因子)
-    int64_t aUbFactorAlign;      // aUbFactor 对齐到blocksize(32B)，以元素个数计(float)
+    int64_t aUbFactorAlign;      // aUbFactor 对齐到blocksize, 以float元素个数计
     int64_t rBlkCnt;             // R轴用来开多核的个数
     int64_t rBlkFactor;          // R轴多核切分因子 (每个核处理的R轴元素数)
     int64_t preReduceUbSize;     // reduce前单路输入占用的UB大小(byte), blockSize对齐
-    int64_t posReduceUbSize;     // reduce后单路输入占用的UB大小(byte), blockSize对齐
-    int64_t cacheReduceUbSize;   // 中间计算reduce缓存占用的UB大小(byte), blockSize对齐
+    int64_t postReduceUbSize;    // reduce后单路输入/单路输出占用的UB大小(byte), blockSize对齐
+    int64_t tmpBufUbSize;        // 中间计算buffer占用的UB大小(byte), blockSize对齐
+    int64_t cacheBufUbSize;      // UB间二分累加缓存树大小(byte), 固定16KB
     float momentum;              // EMA动量系数
     float epsilon;               // 防零微小量
 };
