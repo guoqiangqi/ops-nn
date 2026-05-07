@@ -39,17 +39,6 @@ static void GetInputsInfo(
     }
 }
 
-static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
-{
-    std::vector<Shape> input_shapes;
-    for (const auto& subgraph_input : subgraph_inputs) {
-        auto match_node = subgraph_input.GetAllInputs().at(0);
-        TensorDesc tensor_desc;
-        match_node.node.GetInputDesc(match_node.index, tensor_desc);
-        input_shapes.emplace_back(tensor_desc.GetShape());
-    }
-    return GeUtils::InferShape(*replace_graph, input_shapes);
-}
 
 static bool IsAdd2InputValid(
     const GNode& add1_node, const GNode& add2_node,

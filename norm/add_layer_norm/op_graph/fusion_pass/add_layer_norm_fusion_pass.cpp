@@ -15,6 +15,7 @@
 #include "add_layer_norm_utils.h"
 #include "ge_api_types.h"
 #include "ge_api.h"
+#include "../../../../../../../../../../../usr/include/math.h"
 
 using namespace ge;
 using namespace fe;
@@ -394,7 +395,7 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
     //infershape
-    if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
+    if (GeUtils::InferShape(*replaceGraph, *match_result->ToSubgraphBoundary()) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }
