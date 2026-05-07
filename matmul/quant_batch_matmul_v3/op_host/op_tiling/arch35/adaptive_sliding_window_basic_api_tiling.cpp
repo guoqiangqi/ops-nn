@@ -31,6 +31,8 @@ constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
 
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
+constexpr uint32_t MX_FALLBACK_STEP_K = 2;
+constexpr uint32_t MX_MAX_STEP_K = 4;
 
 constexpr uint32_t MX_GROUP_SIZE = 32;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
@@ -38,6 +40,15 @@ constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
 
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
+
+uint32_t AdjustScaleKL1NearHalfK(uint32_t scaleKL1, uint64_t kSize)
+{
+    uint64_t halfK = ops::CeilDiv(kSize, static_cast<uint64_t>(L1_TWO_BUFFER));
+    if (scaleKL1 <= halfK || scaleKL1 >= kSize) {
+        return scaleKL1;
+    }
+    return static_cast<uint32_t>(ops::CeilAlign(halfK, MXFP_DIVISOR_SIZE));
+}
 }
 
 namespace optiling {
@@ -210,30 +221,44 @@ void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4Cube()
 
 void AdaptiveSlidingWindowBasicAPITiling::CalculateNBufferNum4MX()
 {
-    tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-    tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
-    uint64_t kL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
-    uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
-    usedL1Size += GetSizeWithDataType(
-                    basicTiling_.baseN * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
-                    inputParams_.scaleDtype) *
-                L1_TWO_BUFFER;
-    if (inputParams_.hasBias) {
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
-    }
-    if (isAFullLoad_) {
-        uint64_t scaleK = ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
-        uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE);
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype) +
-                    GetSizeWithDataType(basicTiling_.baseM * scaleK, inputParams_.perTokenScaleDtype);
-    } else {
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
-        usedL1Size += GetSizeWithDataType(
-                        basicTiling_.baseM * ops::CeilDiv(tilingData_.matmulTiling.scaleKL1, MX_GROUP_SIZE),
-                        inputParams_.perTokenScaleDtype) *
+    auto calcFourBufferL1Size = [this](uint32_t stepK, uint32_t scaleKL1) -> uint64_t {
+        uint64_t kL1 = stepK * tilingData_.matmulTiling.baseK;
+        uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseN * ops::CeilDiv(scaleKL1, MX_GROUP_SIZE),
+                                          inputParams_.scaleDtype) *
                     L1_TWO_BUFFER;
-    }
+        if (inputParams_.hasBias) {
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
+        }
+        if (isAFullLoad_) {
+            uint64_t scaleK = ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
+            uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE);
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype) +
+                        GetSizeWithDataType(basicTiling_.baseM * scaleK, inputParams_.perTokenScaleDtype);
+        } else {
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
+            usedL1Size += GetSizeWithDataType(basicTiling_.baseM * ops::CeilDiv(scaleKL1, MX_GROUP_SIZE),
+                                              inputParams_.perTokenScaleDtype) *
+                        L1_TWO_BUFFER;
+        }
+        return usedL1Size;
+    };
+    uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+    tilingData_.matmulTiling.stepKa = stepK;
+    tilingData_.matmulTiling.stepKb = stepK;
+    tilingData_.matmulTiling.scaleKL1 =
+        AdjustScaleKL1NearHalfK(tilingData_.matmulTiling.scaleKL1, inputParams_.kSize);
+    uint64_t usedL1Size = calcFourBufferL1Size(stepK, tilingData_.matmulTiling.scaleKL1);
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
+    // Prefer 4 L1 buffers for MX when the original stepK=4 plan would fall back to 2 buffers.
+    if (tilingData_.matmulTiling.nBufferNum == L1_TWO_BUFFER &&
+        basicTiling_.stepKa == MX_MAX_STEP_K && basicTiling_.stepKb == MX_MAX_STEP_K) {
+        if (calcFourBufferL1Size(MX_FALLBACK_STEP_K, tilingData_.matmulTiling.scaleKL1) < aicoreParams_.l1Size) {
+            tilingData_.matmulTiling.stepKa = MX_FALLBACK_STEP_K;
+            tilingData_.matmulTiling.stepKb = MX_FALLBACK_STEP_K;
+            tilingData_.matmulTiling.nBufferNum = L1_FOUR_BUFFER;
+        }
+    }
 }
 
 uint64_t AdaptiveSlidingWindowBasicAPITiling::GetTilingKey() const
