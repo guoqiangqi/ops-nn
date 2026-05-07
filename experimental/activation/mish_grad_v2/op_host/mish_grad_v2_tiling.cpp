@@ -104,6 +104,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
 static ge::graphStatus FillTilingData(MishGradV2TilingData *tiling, int64_t totalLength, ge::DataType dataType,
                                       uint64_t ubSize, int64_t coreNum, int64_t haveTanhx, uint32_t &blockDim)
 {
+    int64_t safeCoreNum = (coreNum <= 0) ? 1 : coreNum;
     if (totalLength <= 0) {
         tiling->formerNum = 0;
         tiling->formerLength = 0;
@@ -122,7 +123,7 @@ static ge::graphStatus FillTilingData(MishGradV2TilingData *tiling, int64_t tota
 
     int64_t dtypeSize = static_cast<int64_t>(typeLength);
     int64_t cacheLineElements = std::max<int64_t>(1, CACHE_LINE_BYTE_LENGTH / dtypeSize);
-    int64_t totalLengthCore = (totalLength + coreNum - 1) / coreNum;
+    int64_t totalLengthCore = (totalLength + safeCoreNum - 1) / safeCoreNum;
     int64_t totalLengthCoreAlign =
         ((totalLengthCore + cacheLineElements - 1) / cacheLineElements) * cacheLineElements;
     int64_t usedCoreNum = (totalLength + totalLengthCoreAlign - 1) / totalLengthCoreAlign;

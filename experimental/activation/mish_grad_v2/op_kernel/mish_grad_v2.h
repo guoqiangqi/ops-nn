@@ -25,10 +25,8 @@ constexpr int64_t DATA_COPY_ALIGN_BYTES = 32;
 
 __aicore__ inline int64_t AlignUp(int64_t value, int64_t align)
 {
-    if (align <= 0) {
-        return value;
-    }
-    return ((value + align - 1) / align) * align;
+    int64_t safeAlign = (align <= 0) ? 1 : align;
+    return ((value + safeAlign - 1) / safeAlign) * safeAlign;
 }
 
 template <typename T>
@@ -131,7 +129,7 @@ public:
             int64_t alignedLength = AlignUp(validLength, alignNum);
             CopyIn(i, validLength, alignedLength);
             Compute(validLength, alignedLength);
-            CopyOut(i, validLength);
+            CopyOutTile(yGm_, outQueueY_, i, tileLength_, validLength);
         }
     }
 
@@ -169,10 +167,10 @@ private:
         } else {
             LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
             tanhxLocal = tmp1;
-            ComputeTanhx(xLocal, tanhxLocal, yLocal, tmp0, alignedLength);
+            ComputeTanhxCommon(xLocal, tanhxLocal, yLocal, tmp0, alignedLength);
         }
 
-        ComputeCore(gradLocal, xLocal, tanhxLocal, yLocal, tmp0, alignedLength);
+        ComputeCoreCommon(gradLocal, xLocal, tanhxLocal, yLocal, tmp0, alignedLength);
 
         outQueueY_.EnQue<float>(yLocal);
         inQueueGrad_.FreeTensor(gradLocal);
@@ -180,25 +178,6 @@ private:
         if (hasTanhx_) {
             inQueueTanhx_.FreeTensor(tanhxLocal);
         }
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
-    {
-        CopyOutTile(yGm_, outQueueY_, progress, tileLength_, validLength);
-    }
-
-    __aicore__ inline void ComputeCore(LocalTensor<float> gradLocal, LocalTensor<float> xLocal,
-                                       LocalTensor<float> tanhxLocal, LocalTensor<float> yLocal,
-                                       LocalTensor<float> tmp0, int64_t alignedLength)
-    {
-        ComputeCoreCommon(gradLocal, xLocal, tanhxLocal, yLocal, tmp0, alignedLength);
-    }
-
-    __aicore__ inline void ComputeTanhx(LocalTensor<float> xLocal, LocalTensor<float> tanhxLocal,
-                                        LocalTensor<float> tmp0, LocalTensor<float> tmp1,
-                                        int64_t alignedLength)
-    {
-        ComputeTanhxCommon(xLocal, tanhxLocal, tmp0, tmp1, alignedLength);
     }
 
 private:
@@ -281,7 +260,7 @@ public:
             int64_t alignedLength = AlignUp(validLength, alignNum);
             CopyIn(i, validLength, alignedLength);
             Compute(alignedLength);
-            CopyOut(i, validLength);
+            CopyOutTile(yGm_, outQueueY_, i, tileLength_, validLength);
         }
     }
 
@@ -326,34 +305,15 @@ private:
             inQueueTanhx_.FreeTensor(tanhxLocal);
         } else {
             LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
-            ComputeTanhx(xFp32, tanhxFp32, tmp1, tmp0, alignedLength);
+            ComputeTanhxCommon(xFp32, tanhxFp32, tmp1, tmp0, alignedLength);
         }
 
-        ComputeCore(gradFp32, xFp32, tanhxFp32, yFp32, tmp0, alignedLength);
+        ComputeCoreCommon(gradFp32, xFp32, tanhxFp32, yFp32, tmp0, alignedLength);
         Cast(yLocal, yFp32, RoundMode::CAST_ROUND, alignedLength);
 
         outQueueY_.EnQue<T>(yLocal);
         inQueueGrad_.FreeTensor(gradLocal);
         inQueueX_.FreeTensor(xLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
-    {
-        CopyOutTile(yGm_, outQueueY_, progress, tileLength_, validLength);
-    }
-
-    __aicore__ inline void ComputeCore(LocalTensor<float> gradLocal, LocalTensor<float> xLocal,
-                                       LocalTensor<float> tanhxLocal, LocalTensor<float> yLocal,
-                                       LocalTensor<float> tmp0, int64_t alignedLength)
-    {
-        ComputeCoreCommon(gradLocal, xLocal, tanhxLocal, yLocal, tmp0, alignedLength);
-    }
-
-    __aicore__ inline void ComputeTanhx(LocalTensor<float> xLocal, LocalTensor<float> tanhxLocal,
-                                        LocalTensor<float> tmp0, LocalTensor<float> tmp1,
-                                        int64_t alignedLength)
-    {
-        ComputeTanhxCommon(xLocal, tanhxLocal, tmp0, tmp1, alignedLength);
     }
 
 private:
