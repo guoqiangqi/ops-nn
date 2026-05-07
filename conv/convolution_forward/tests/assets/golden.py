@@ -81,22 +81,19 @@ def simulate_hf32_precision(data):
     Simulate HF32 (Half Float 32) precision.
     HF32 truncates lower 12 bits of float32 mantissa, keeping 11 bits with rounding.
     """
-    if data.dtype == np.float32:
-        input_hf32 = data.view(np.int32)
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 12)
-        return input_hf32.view(np.float32)
-    return data
+    input_hf32 = data.view(np.int32)
+    input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+    input_hf32 = np.left_shift(input_hf32, 12)
+    return input_hf32.view(np.float32)
 
 
-def convert_output_dtype(out, output_dtype, enable_hf32=False):
+def convert_output_dtype(out, output_dtype):
     """
     Convert output array to target dtype with overflow handling.
     
     Args:
         out: Output numpy array
         output_dtype: Target dtype - can be str, torch.dtype, int (torch_npu dtype code)
-        enable_hf32: Apply HF32 precision simulation for float32
     
     Returns:
         numpy array with target dtype
@@ -145,9 +142,6 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     else:
         out = out.astype(dtype_ref)
 
-    if dtype_name == "float32" and enable_hf32:
-        out = simulate_hf32_precision(out)
-
     if is_npu_dtype:
         out = out.view(np.uint8)
 
@@ -179,8 +173,8 @@ def decode_scale_tensor(scale_tensor):
 
 
 def _compute_conv_forward(input, weight, bias, stride, padding, 
-                          dilation, groups, conv_dim, transposed=False, outputPadding=0,
-                          enable_hf32=False):
+                          dilation, groups, conv_dim, transposed=False, 
+                          outputPadding=0, cubeMathType=0):
     """
     Compute forward convolution using PyTorch.
     """
@@ -191,8 +185,8 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
     dilation = ensure_list(dilation, conv_dim)
     outputPadding = ensure_list(outputPadding, conv_dim)
     
-    input_dtype_str = str(input.dtype) if isinstance(input, torch.Tensor) else input.dtype.name
-    weight_dtype_str = str(weight.dtype) if isinstance(weight, torch.Tensor) else weight.dtype.name
+    input_dtype_str = str(input.dtype).split('.')[-1] if isinstance(input, torch.Tensor) else input.dtype.name
+    weight_dtype_str = str(weight.dtype).split('.')[-1] if isinstance(weight, torch.Tensor) else weight.dtype.name
     
     need_upcast = False
     if 'hifloat8' in input_dtype_str or 'hifloat8' in weight_dtype_str:
@@ -213,13 +207,16 @@ def _compute_conv_forward(input, weight, bias, stride, padding,
     if bias is not None and isinstance(bias, np.ndarray):
         bias = torch.from_numpy(bias)
     
-    if enable_hf32 and input_dtype_str == 'torch.float32':
+    if cubeMathType in [1, 3] and input_dtype_str == 'float32':
         input_np = input.numpy()
         weight_np = weight.numpy()
+        bias_np = bias.numpy()
         input_np = simulate_hf32_precision(input_np.astype(np.float32))
         weight_np = simulate_hf32_precision(weight_np.astype(np.float32))
+        bias_np = simulate_hf32_precision(bias_np.astype(np.float32))
         input = torch.from_numpy(input_np)
         weight = torch.from_numpy(weight_np)
+        bias = torch.from_numpy(bias_np)
     
     conv_funcs = {
         1: (F.conv1d, F.conv_transpose1d),
@@ -266,7 +263,6 @@ def aclnn_convolution_golden(
     groups: int = 1,
     output=None,
     cubeMathType: int = 0,
-    enable_hf32: bool = False,
     **kwargs
 ):
     """
@@ -278,9 +274,6 @@ def aclnn_convolution_golden(
     Supports 1D, 2D, 3D convolutions based on input tensor dimensions.
     Data types: FLOAT, FLOAT16, BFLOAT16, HIFLOAT8, FLOAT8_E4M3FN
     Formats: NCL, NCHW, NCDHW
-    
-    Args:
-        enable_hf32: Enable HF32 precision simulation for float32 inputs/outputs
     """
     input_shape = input.shape if isinstance(input, torch.Tensor) else input.shape
     weight_shape = weight.shape if isinstance(weight, torch.Tensor) else weight.shape
@@ -288,17 +281,14 @@ def aclnn_convolution_golden(
     
     out = _compute_conv_forward(input, weight, bias, stride, padding,
                                 dilation, groups, conv_dim, transposed, outputPadding,
-                                enable_hf32)
+                                cubeMathType)
     
-    output_dtype = kwargs.get('tensor_dtypes', ['float32'])[-1]
+    output_tensor_indexes = kwargs.get("output_tensor_indexes", [-1])[0]
+    output_dtype = kwargs.get('tensor_dtypes')[output_tensor_index]
     
     if output_dtype == 'hifloat8':
         from ttk.utilities import numpy_hifloat8
         out = out.numpy().astype(numpy_hifloat8(), copy=False)
-    elif output_dtype == 'float32' and enable_hf32:
-        out_np = out.numpy()
-        out_np = simulate_hf32_precision(out_np.astype(np.float32))
-        out = torch.from_numpy(out_np).to(torch.float32)
     else:
         dtype_map = {
             "bfloat16": torch.bfloat16,
@@ -441,22 +431,20 @@ def aclnn_quant_conv2d_golden(
     """
     import torch.nn.functional as F
     
-    x_np = x if isinstance(x, np.ndarray) else x.cpu().numpy()
-    w_np = weight if isinstance(weight, np.ndarray) else weight.cpu().numpy()
+    x_np = to_float32(x)
+    w_np = to_float32(weight)
     
+
     scale_np = decode_scale_tensor(scale)
     
     bias_np = None
     if bias is not None:
-        if isinstance(bias, np.ndarray):
-            bias_np = bias.astype(np.float32)
-        elif isinstance(bias, torch.Tensor):
-            bias_np = bias.cpu().numpy().astype(np.float32)
-        else:
-            bias_np = np.array(bias).astype(np.float32)
+        bias_np = to_float32(bias)
+    if bias_np is not None and isinstance(bias_np, torch.Tensor):
+        bias_np = bias_np.numpy()
 
-    x_calc = x_np.astype(np.float32)
-    w_calc = w_np.astype(np.float32)
+    x_calc = x_np.numpy() if isinstance(x_np, torch.Tensor) else x_np
+    w_calc = w_np.numpy() if isinstance(w_np, torch.Tensor) else w_np
     
     if isinstance(strides, (list, tuple)):
         stride_h, stride_w = strides[0], strides[1]
@@ -506,6 +494,15 @@ def aclnn_quant_conv2d_golden(
     
     if bias_np is not None:
         out_np = out_np + bias_np.reshape(1, bias_np.shape[0], 1, 1)
+
+    if round_mode in ["rint", "round"]:
+        out_np = np.rint(out_np)
+    elif round_mode == "floor":
+        out_np = np.floor(out_np)
+    elif round_mode == "ceil":
+        out_np = np.ceil(out_np)
+    elif round_mode == "case":
+        pass
     
     return convert_output_dtype(out_np, output_dtype)
 

@@ -146,6 +146,7 @@ def aclnn_quant_conv2d_input(
     scale_input = None
     if scale is not None:
         scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
+        scale_float = scale_np.astype(np.float32)
         scale_input = np.bitwise_and(scale_np.astype(np.float32).view(np.uint32), 0xffffe000).view(np.float32)
         scale_input = scale_input.view(np.uint32).astype(np.uint64)
         
