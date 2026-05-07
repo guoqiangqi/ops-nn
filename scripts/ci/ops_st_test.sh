@@ -50,21 +50,21 @@ print_warning() {
 }
 
 usage() {
-    echo "Usage: bash run_ci_rdv.sh [--soc_version=ascend950] [--ops=op1,op2,op3] [--test_type=kernel,aclnn,e2e] [--pr_filelist=pr_filelist.txt]"
-    echo "       bash run_ci_rdv.sh pr_filelist.txt"
+    echo "Usage: bash ops_st_test.sh [--soc_version=ascend950] [--ops=op1,op2,op3] [--test_type=kernel,aclnn,e2e] [--pr_filelist=pr_filelist.txt]"
+    echo "       bash ops_st_test.sh pr_filelist.txt"
     echo "Options:"
     echo "    --soc_version   (Optional) Specify soc version. Supported: ascend910b, ascend950. If not specified, auto-detect via 'asys info -r=status'."
     echo "    --ops           (Optional) Specify operators to test (comma-separated). If not specified, extract from git diff."
     echo "    --test_type     (Optional) Specify test types to run (comma-separated). Supported: kernel, aclnn, e2e. Default: all types."
     echo "    --pr_filelist   (Optional) Path to file containing list of changed files (one per line). If not specified, extract from git diff."
     echo "Examples:"
-    echo "    bash run_ci_rdv.sh"
-    echo "    bash run_ci_rdv.sh pr_filelist.txt"
-    echo "    bash run_ci_rdv.sh --soc_version=ascend950"
-    echo "    bash run_ci_rdv.sh --pr_filelist=pr_filelist.txt"
-    echo "    bash run_ci_rdv.sh --soc_version=ascend910b --ops=mat_mul_v3,conv2d_v2"
-    echo "    bash run_ci_rdv.sh --soc_version=ascend950 --test_type=kernel"
-    echo "    bash run_ci_rdv.sh --soc_version=ascend950 --test_type=kernel,e2e"
+    echo "    bash ops_st_test.sh"
+    echo "    bash ops_st_test.sh pr_filelist.txt"
+    echo "    bash ops_st_test.sh --soc_version=ascend950"
+    echo "    bash ops_st_test.sh --pr_filelist=pr_filelist.txt"
+    echo "    bash ops_st_test.sh --soc_version=ascend910b --ops=mat_mul_v3,conv2d_v2"
+    echo "    bash ops_st_test.sh --soc_version=ascend950 --test_type=kernel"
+    echo "    bash ops_st_test.sh --soc_version=ascend950 --test_type=kernel,e2e"
 }
 
 get_changed_ops() {
