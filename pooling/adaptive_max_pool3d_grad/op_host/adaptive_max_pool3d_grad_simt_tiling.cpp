@@ -20,7 +20,6 @@ namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 static constexpr int64_t MAX_THREAD_NUM = 1024;
-const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveMaxPool3dGradTilingSimt::IsCapable()
 {
@@ -55,13 +54,8 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::PostTiling()
 
 uint64_t AdaptiveMaxPool3dGradTilingSimt::GetTilingKey() const
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    int64_t inputPlaneSize = inputData.dGrad * inputData.hGrad * inputData.wGrad;
-    bool needInt64 = (outDataCount > static_cast<int64_t>(MAX_INT32) ||
-                      inputPlaneSize > static_cast<int64_t>(MAX_INT32));
-    uint32_t idxDtype = needInt64 ? TPL_INT64 : TPL_INT32;
-    uint32_t isCheckRange = 0;
-    return GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, idxDtype, isCheckRange);
+    uint32_t idxDtype = (inputData.argmaxDtype == ge::DT_INT64) ? TPL_INT64 : TPL_INT32;
+    return GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, idxDtype, 0);
 }
 
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveMaxPool3DGrad, AdaptiveMaxPool3dGradTilingSimt, 1);

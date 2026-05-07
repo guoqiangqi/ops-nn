@@ -40,6 +40,7 @@ struct AdaptiveMaxPool3dGradInputInfoV35 {
     int64_t wGrad{1};
     int64_t gradShapeSize{0};
     ge::DataType inputDtype{ge::DataType::DT_FLOAT};
+    ge::DataType argmaxDtype{ge::DataType::DT_INT32};
     ge::Format inputFormat{ge::Format::FORMAT_NCDHW};
     int64_t isInt32Meet{1};
 };

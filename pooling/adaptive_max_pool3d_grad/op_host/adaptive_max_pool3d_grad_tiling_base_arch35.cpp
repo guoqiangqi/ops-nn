@@ -66,8 +66,10 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingBaseV35::CheckInputDtype()
 {
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X_INDEX_V35));
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(GRAD_INDEX_V35));
+    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(ARGMAX_INDEX_V35));
     auto xDataType = context_->GetInputDesc(X_INDEX_V35)->GetDataType();
     auto gradDataType = context_->GetInputDesc(GRAD_INDEX_V35)->GetDataType();
+    auto argmaxDataType = context_->GetInputDesc(ARGMAX_INDEX_V35)->GetDataType();
 
     OP_CHECK_IF(
         xDataType != gradDataType,
@@ -76,6 +78,10 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingBaseV35::CheckInputDtype()
     OP_CHECK_IF(
         (xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
         OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not fp32/fp16/bf16."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (argmaxDataType != ge::DT_INT32) && (argmaxDataType != ge::DT_INT64),
+        OP_LOGE(context_->GetNodeName(), "Data type invalid, argmax data type not int32/int64."),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -109,6 +115,7 @@ static inline bool IsGreaterThanInt32Max(const AdaptiveMaxPool3dGradInputInfoV35
 void AdaptiveMaxPool3dGradTilingBaseV35::SetOtherInputParams()
 {
     inputData.inputDtype = context_->GetInputDesc(X_INDEX_V35)->GetDataType();
+    inputData.argmaxDtype = context_->GetInputDesc(ARGMAX_INDEX_V35)->GetDataType();
     inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : 1;
 }
 
