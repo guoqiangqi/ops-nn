@@ -240,7 +240,10 @@ __aicore__ inline void L2Loss<T>::L2LossAxesAll(){
             srcBuf.SetValue(0, globalSum);
             AscendC::LocalTensor<T> dstBuf = tileSumBuf.Get<T>();
             AscendC::Cast(dstBuf, srcBuf, AscendC::RoundMode::CAST_ROUND, 16);
-            AscendC::DataCopy(zGm, dstBuf, 1);
+            // DataCopy 要求 32B 对齐，单个 half/bf16 元素仅 2B，必须用 DataCopyPad 做
+            // byte 级非对齐写回，否则硬件会丢弃写入或写零。
+            AscendC::DataCopyExtParams outParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+            AscendC::DataCopyPad(zGm, dstBuf, outParams);
         }
     }
 }
