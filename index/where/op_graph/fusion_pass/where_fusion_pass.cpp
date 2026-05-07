@@ -42,10 +42,10 @@ static constexpr size_t INPUT_NUM_COUNT = 2;
 /**
  * 检查当前芯片架构是否为RegBase
  */
-inline static bool IsRegbase()
+inline static bool IsRegBase()
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510};
+    const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510, NpuArch::DAV_5102};
     return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
