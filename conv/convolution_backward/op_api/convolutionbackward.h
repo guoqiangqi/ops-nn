@@ -74,20 +74,24 @@ const aclTensor* Conv2DBackpropInput(
 // 5HD->FZ with Fp16
 const aclTensor* Conv2DBackpropFilterFp162Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor);
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor);
 
 // 1971 5HD->FZ with Fp32
 const aclTensor* Conv2DBackpropFilterFp322Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor);
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor);
 // 1971 5HD->FZ with Hf32
 const aclTensor* Conv2DBackpropFilterHf32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor);
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor);
 // 1971 5HD->FZ with Bf16
 const aclTensor* Conv2DBackpropFilterBf162Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor);
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor);
 
 // Conv3dBackpropFilter
 // 6HD->FZ_3D with Fp16
