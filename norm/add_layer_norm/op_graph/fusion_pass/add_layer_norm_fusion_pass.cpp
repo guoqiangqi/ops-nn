@@ -13,6 +13,8 @@
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "add_layer_norm_utils.h"
+#include "ge_api_types.h"
+#include "ge_api.h"
 
 using namespace ge;
 using namespace fe;
@@ -42,6 +44,15 @@ const int64_t kLayerNormCaptureIdx = 0l;
 const int64_t kAdd1CaptureIdx = 1l;
 const int64_t kAdd2CaptureIdx = 2l;
 const int64_t kCast1CaptureIdx = 3l;
+
+bool CheckIsLayerNormV3(const AscendString& pattern_graph_name) {
+    std::string pattern_name_str = pattern_graph_name.GetString();
+    if (pattern_name_str.find("V3") == std::string::npos) {
+        OPS_LOG_D(kPassName.c_str(), "pattern is layer norm v3");
+        return true;
+        }
+    return false;
+}
 
 PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output, bool make_add2_as_output, bool add_first)
 {
@@ -279,7 +290,7 @@ std::vector<PatternUniqPtr> AddLayerNormFusionPass::Patterns()
     return pattern_graphs;
 }
 
-bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
+bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result, CustomPassContext &pass_context)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
 
@@ -288,7 +299,7 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
         return false;
     }
     if (!IsBeginNormAxisRight(match_result)) {
-        OPS_LOG_D(kPassName.c_str(), "Chaeck all attr fail");
+        OPS_LOG_D(kPassName.c_str(), "Check all attr fail");
         return false;
     }
     if (!IsAllInputShapeAndDtypeValid(match_result)) {
@@ -304,6 +315,24 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
         "Failed to get layernorm in meetrequirements");
     auto y_output_nodes = layer_norm_output.node.GetOutDataNodesAndPortIndexs(0);
     if (y_output_nodes.size() != 1) {
+        return false;
+    }
+    AscendString graphRunMode;
+    pass_context.GetOptionValue("ge.graphRunMode", graphRunMode);
+    const int32_t base = 10;
+    bool isTrainMode = static_cast<ge::GraphRunMode>(std::strtol(graphRunMode.GetString(), nullptr, base));
+    if (isTrainMode) {
+        OPS_LOG_D(kPassName.c_str(), "AddLayerNormFusionPass in train mode");
+    } else {
+        OPS_LOG_D(kPassName.c_str(), "AddLayerNormFusionPass not in train mode");
+    }
+    AscendString match_pattern_name;
+    auto pattern_graph = match_result->GetPatternGraph();
+    OP_LOGE_IF(
+        pattern_graph.GetName(match_pattern_name) != GRAPH_SUCCESS, false, kPassName,
+        "Failed to get name of pattern");
+    if (isTrainMode && !CheckIsLayerNormV3(match_pattern_name)) {
+        OPS_LOG_D(kPassName.c_str(), "Only Fusion AddLayerNorm when graphRunMode is true");
         return false;
     }
     return true;
@@ -365,7 +394,7 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
     //infershape
-    if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
+    if (GeUtils::InferShape(*replaceGraph, *match_result->ToSubgraphBoundary()) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }
