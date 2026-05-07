@@ -17,6 +17,8 @@
 
 - 目录说明：`experimental/activation/mish_grad_v2` 复用 `ascend-kernel/csrc/ops/mish_grad` 中已经验证的 AscendC 实现，目录名保留 `v2` 仅用于区分新实现，对外导出的 ACLNN 接口仍为 `aclnnMishBackward`。
 
+- 实现说明：`op_host/op_api/aclnn_mish_backward_v2.cpp` 是对外 ACLNN 两段式接口入口；`op_host/op_api/mish_grad_v2.h` 和 `op_host/op_api/mish_grad_v2.cpp` 提供内部 `l0op::MishGradV2` 封装。
+
 - 计算公式：
 
 $$
@@ -50,21 +52,21 @@ $$
 </thead>
 <tbody>
   <tr>
-    <td>grad</td>
+    <td>gradOutput</td>
     <td>输入</td>
     <td>上游反向传播输入梯度。</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
-    <td>x</td>
+    <td>self</td>
     <td>输入</td>
     <td>Mish 正向输入。</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
-    <td>xGrad</td>
+    <td>gradInput</td>
     <td>输出</td>
     <td>Mish 反向梯度计算结果。</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
@@ -75,8 +77,8 @@ $$
 
 ## 约束说明
 
-- `grad`、`x` 和 `xGrad` 的 shape 必须完全一致，不支持 broadcast。
-- `grad`、`x` 和 `xGrad` 的数据类型必须完全一致，不支持隐式类型提升。
+- `gradOutput`、`self` 和 `gradInput` 的 shape 必须完全一致，不支持 broadcast。
+- `gradOutput`、`self` 和 `gradInput` 的数据类型必须完全一致，不支持隐式类型提升。
 - 支持非连续 Tensor，内部会执行连续化和 `ViewCopy`。
 - 支持空 Tensor。
 - BFLOAT16 在 `Ascend910B` 及后续兼容平台上支持。
