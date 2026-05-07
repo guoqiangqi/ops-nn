@@ -512,8 +512,7 @@ int64_t ScatterNdUpdateTiling::GetRestAvailableSize(
 
 void ScatterNdUpdateTiling::ComputeCoreSplitAfterAxis()
 {
-    int64_t thresholdCount = AFTER_HANDLE_THRESHOLD / varTypeSize_;
-    eachCoreAfterAxisCount_ = std::min(thresholdCount, afterAxis_);
+    eachCoreAfterAxisCount_ = Ops::Base::CeilDiv(afterAxis_, totalCoreNum_);
     usedCoreNumBefore_ = Ops::Base::CeilDiv(afterAxis_, eachCoreAfterAxisCount_);
     tailCoreAfterAxisCount_ = afterAxis_ - eachCoreAfterAxisCount_ * (usedCoreNumBefore_ - 1);
 }
