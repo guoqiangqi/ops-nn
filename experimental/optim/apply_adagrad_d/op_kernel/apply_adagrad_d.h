@@ -54,10 +54,10 @@ private:
     // Scratch VECCALC buffers
     // For float16/bfloat16: 4 float32 scratch tensors (varF, accumF, gradF, tmpF)
     // For float32: 1 scratch tensor (tmpF, same dtype T) — reused for both grad_square and sqrtAccum
-    TBuf<QuePosition::VECCALC> tmpBuf0;   // varF   (float16/bf16) OR tmpF (float32)
-    TBuf<QuePosition::VECCALC> tmpBuf1;   // accumF (float16/bf16 only)
-    TBuf<QuePosition::VECCALC> tmpBuf2;   // gradF  (float16/bf16 only)
-    TBuf<QuePosition::VECCALC> tmpBuf3;   // tmpF   (float16/bf16 only)
+    TBuf<QuePosition::VECCALC> tmpBuf0;   // varF       (float16/bf16) OR tmpF (float32)
+    TBuf<QuePosition::VECCALC> tmpBuf1;   // accumF     (float16/bf16 only)
+    TBuf<QuePosition::VECCALC> tmpBuf2;   // gradF      (float16/bf16 only)
+    TBuf<QuePosition::VECCALC> tmpBuf3;   // tmpF       (float16/bf16 only)
     TBuf<QuePosition::VECCALC> lrBuf;     // single 32B block for lr scalar
 
     // Global memory tensors
@@ -75,8 +75,6 @@ private:
     uint32_t processDataNum;
     float    lrScalar;
     int32_t  updateSlots;  // runtime: 1=true, 0=false
-    uint64_t globalOffset_;
-    uint64_t totalElems_;
 };
 
 // ---------------------------------------------------------------------------
@@ -93,7 +91,6 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
 
     this->tileDataNum  = static_cast<uint32_t>(tilingData->tileDataNum);
     this->updateSlots  = tilingData->updateSlots;
-    this->totalElems_  = static_cast<uint64_t>(tilingData->totalElems);
 
     uint64_t globalOffset = static_cast<uint64_t>(tilingData->bigCoreDataNum) * blockIdx;
     if (blockIdx < static_cast<uint32_t>(tilingData->tailBlockNum)) {
@@ -107,22 +104,6 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
         globalOffset -= static_cast<uint64_t>(
             (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
             (blockIdx - tilingData->tailBlockNum));
-    }
-    this->globalOffset_ = globalOffset;
-
-    // Clamp coreDataNum so this core does not exceed tensor boundary.
-    // The original tiling rounds totalElems up to 32B blocks, so the last core
-    // may be assigned elements that do not exist. We clamp here to avoid GM OOB.
-    if (globalOffset + static_cast<uint64_t>(this->coreDataNum) > this->totalElems_) {
-        this->coreDataNum = static_cast<uint32_t>(this->totalElems_ - globalOffset);
-        // Recompute tileNum and tailDataNum based on clamped coreDataNum
-        this->tileNum = this->coreDataNum / this->tileDataNum;
-        this->tailDataNum = this->coreDataNum % this->tileDataNum;
-        if (this->tailDataNum == 0) {
-            this->tailDataNum = this->tileDataNum;
-        } else {
-            this->tileNum += 1;
-        }
     }
 
     gmLrRaw.SetGlobalBuffer((__gm__ T*)lr, 1);
@@ -152,10 +133,11 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
         pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(T));
     }
 
-    // lr scalar: read exactly 1 element from GM (host only allocates 1 element)
+    // lr scalar: read 32B block from GM (satisfies DMA alignment requirement)
+    // CANN allocates GM memory with 32B alignment, so this does not OOB.
     pipe.InitBuffer(lrBuf, 32U);
     LocalTensor<T> lrLocal = lrBuf.Get<T>();
-    DataCopy(lrLocal, gmLrRaw, 1);
+    DataCopy(lrLocal, gmLrRaw, static_cast<uint32_t>(32 / sizeof(T)));
     PipeBarrier<PIPE_ALL>();
 
     if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value ||
@@ -211,8 +193,7 @@ __aicore__ inline void ApplyAdagradD<T>::CopyOut(int32_t progress)
 //
 // float16 / bfloat16:
 //   Cast inputs to float32 → compute → cast results back
-//   bfloat16 back-cast uses CAST_RINT (banker's rounding, matches hard_swish_v2)
-//   float16  back-cast uses CAST_NONE
+//   Cast back uses CAST_RINT (round-to-nearest-even, matches TBE default)
 //
 // float32:
 //   Compute in-place using T buffers directly, no cast needed
@@ -258,6 +239,7 @@ __aicore__ inline void ApplyAdagradD<T>::Compute(int32_t progress)
         // sqrtAccum → tmpF
         Sqrt(tmpF, accumF, cnt);
         PipeBarrier<PIPE_V>();
+
         // lr_grad = lrScalar * gradF → gradF
         Muls(gradF, gradF, this->lrScalar, cnt);
         PipeBarrier<PIPE_V>();
@@ -268,17 +250,16 @@ __aicore__ inline void ApplyAdagradD<T>::Compute(int32_t progress)
         Sub(varF, varF, gradF, cnt);
         PipeBarrier<PIPE_V>();
 
-        // Cast results back to T
-        if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
-            Cast(varOutLocal,   varF,   RoundMode::CAST_RINT, cnt);
-            PipeBarrier<PIPE_V>();
-            Cast(accumOutLocal, accumF, RoundMode::CAST_RINT, cnt);
-        } else {
-            // float16
-            Cast(varOutLocal,   varF,   RoundMode::CAST_NONE, cnt);
-            PipeBarrier<PIPE_V>();
-            Cast(accumOutLocal, accumF, RoundMode::CAST_NONE, cnt);
-        }
+        // TBE adds vadds(var, 0) and vadds(accum, 0) before cast back
+        Adds(varF,   varF,   static_cast<float>(0), cnt);
+        PipeBarrier<PIPE_V>();
+        Adds(accumF, accumF, static_cast<float>(0), cnt);
+        PipeBarrier<PIPE_V>();
+
+        // Cast results back to T (round-to-nearest-even, matches TBE default)
+        Cast(varOutLocal,   varF,   RoundMode::CAST_RINT, cnt);
+        PipeBarrier<PIPE_V>();
+        Cast(accumOutLocal, accumF, RoundMode::CAST_RINT, cnt);
         PipeBarrier<PIPE_V>();
 
     } else {
@@ -292,6 +273,9 @@ __aicore__ inline void ApplyAdagradD<T>::Compute(int32_t progress)
             PipeBarrier<PIPE_V>();
             // accumLocal += grad_square
             Add(accumLocal, accumLocal, tmpF, cnt);
+            PipeBarrier<PIPE_V>();
+        } else {
+            Adds(accumLocal, accumLocal, static_cast<T>(0), cnt);
             PipeBarrier<PIPE_V>();
         }
 
