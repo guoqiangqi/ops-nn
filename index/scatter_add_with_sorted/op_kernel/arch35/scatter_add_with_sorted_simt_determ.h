@@ -283,6 +283,7 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::Pr
     if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;
     }
+    AscendC::printf("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  enter scatter add with sorted simt determ");
 
     ProcessSimtStep1();
     SyncAll();

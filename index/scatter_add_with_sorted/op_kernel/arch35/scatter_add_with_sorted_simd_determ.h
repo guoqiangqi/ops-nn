@@ -267,6 +267,7 @@ __aicore__ inline void ScatterAddWithSortedSimdDterm<T, U, withPos>::Process()
     if (blockIdx_ >= tilingData_->needCoreNum) {
         return;
     }
+    AscendC::printf("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  enter scatter add simd determ");
 
     if (!isStartRowCore_) {
         LocalTensor<U> tmp = lastCoreLastIndexQueue_.AllocTensor<U>();

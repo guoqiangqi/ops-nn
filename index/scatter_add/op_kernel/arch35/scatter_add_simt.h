@@ -298,6 +298,7 @@ __aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScal
         }
         SyncAll();
     }
+    AscendC::printf("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  enter scatter add simt");
 
     ADDR_T totalCol = static_cast<ADDR_T>(td_.varShape[1]);
     ADDR_T indicesSize = static_cast<ADDR_T>(td_.indicesSize);
