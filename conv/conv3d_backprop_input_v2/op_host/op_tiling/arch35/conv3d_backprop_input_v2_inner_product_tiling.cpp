@@ -38,6 +38,7 @@ constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
 constexpr uint32_t USE_UB_SIZE = 32 * 1024;
+constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 }
 
 namespace Ops {
@@ -775,7 +776,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
     // workspace: singleCoreDin * singleCoreCin * singleCoreM * sizeof(float)
     // 每个AICore block独立slice, 故需要乘以AICore数量
     if (tilingRunInfo_.enableSplitK && tilingRunInfo_.useUbAccumForSplitK) {
-        uint64_t singleCoreDin = static_cast<uint64_t>(runInfo_.dedx_d);
+        uint64_t singleCoreDin = static_cast<uint64_t>(SINGLE_CORE_DIN_SIZE);
         uint64_t singleCoreCin = Ops::Base::CeilAlign(
             static_cast<uint64_t>(runInfo_.dedx_cin), static_cast<uint64_t>(tilingRunInfo_.n0));
         uint64_t singleCoreM = Ops::Base::CeilAlign(
@@ -850,21 +851,19 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
     uint64_t aL1Size = a1PixelNum * dtypeByteL0a_ * l1Params.al1Pbuffer;
 
-    if (IsSocVersionFuse(context_)) {
-        uint64_t biasSize = 0;
-        uint64_t scaleSize = 0;
-        if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-            scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin;
-        }
-        if (hasBiasFlag_) {
-            uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
-    ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-            // biasL1 size需要对齐32Bytes
-            biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin, static_cast<uint64_t>(BYTE_BLOCK));
-        }
-        return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
+    uint64_t biasSize = 0;
+    uint64_t scaleSize = 0;
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * runInfo_.dedx_cin;
     }
-    return aL1Size + bL1Size <= platformInfo_.l1_size;
+    if (hasBiasFlag_) {
+        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+        // biasL1 size需要对齐32Bytes
+        biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin, static_cast<uint64_t>(BYTE_BLOCK));
+    }
+    // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
+    return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
 }
 
 void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
@@ -1079,10 +1078,6 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
 
 void Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params)
 {
-    if (!IsSocVersionFuse(context_)) {
-        l1Params.isBiasFullLoad = 0U;
-        return;
-    }
     uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
         ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
     if (runInfo_.dedx_cin * dtypeByteBtBuffer > BT_BUFFER_SIZE) {
