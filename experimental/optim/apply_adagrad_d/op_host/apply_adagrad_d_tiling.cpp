@@ -39,7 +39,7 @@ constexpr uint32_t WS_SYS_SIZE     = 512U;
 // UB layout per tile element (worst case: float16/bfloat16, sizeof(T)=2):
 //   3×VECIN double-buf × 2B  = 12B
 //   2×VECOUT double-buf × 2B =  8B
-//   4×VECCALC float32   × 4B = 16B
+//   4×VECCALC float32   × 4B = 16B  (varF/accumF/gradF/tmpF)
 //   lrBuf (32B fixed, amortized ~0)
 //   Total: 36B per element → factor = 36/sizeof(T=2) = 18
 // For float32 (sizeof(T)=4): (3+2+1)×4 = 24B → factor = 6. Worst case = 18.
@@ -195,7 +195,6 @@ static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
     tiling->finalBigTileNum   = static_cast<int64_t>(finalBigTileNum);
     tiling->tailBlockNum      = static_cast<int64_t>(tailBlockNum);
     tiling->updateSlots       = updateSlots ? 1 : 0;
-    tiling->totalElems        = totalElems;
 
     context->SetBlockDim(finalCoreNum);
     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));

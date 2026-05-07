@@ -28,7 +28,6 @@ struct ApplyAdagradDTilingData {
     int64_t finalBigTileNum;
     int64_t tailBlockNum;
     int32_t updateSlots;   // 1 = true, 0 = false
-    int64_t totalElems;    // total elements of the tensor (for kernel boundary clamp)
 };
 
 #endif // APPLY_ADAGRAD_D_TILING_DATA_H
