@@ -117,7 +117,7 @@ ge::graphStatus IndexFillSimtDenseIndicesTiling::GetWorkspaceSize()
 
     // 涉及到核间同步，需要设置该模式.
     context_->SetScheduleMode(1);
-    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetWorkspaceSize enter 02");
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::GetWorkspaceSize enter 02, sysWorkspaceSize_:%lu, currentWorkspace:%lu", sysWorkspaceSize_, currentWorkspace[0]);
     return ge::GRAPH_SUCCESS;
 }
 

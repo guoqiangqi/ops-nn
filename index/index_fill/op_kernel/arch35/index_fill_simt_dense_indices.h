@@ -44,7 +44,7 @@ public:
     __aicore__ inline void Process(__gm__ T* y);
 
 private:
-    __aicore__ inline void InitMask(uint64_t length);
+    __aicore__ inline void InitMask(GM_ADDR workspace);
     __aicore__ inline void CopyTensor();
     __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
@@ -75,9 +75,16 @@ private:
 };
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::InitMask(uint64_t length)
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::InitMask(GM_ADDR workspace)
 {
-    InitOutput<int8_t>(maskGm_, length, int8_t(0));
+    maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
+    InitOutput<int8_t>(maskGm_, tilingData_->n, int8_t(0));
+    SyncAll();
+
+    // 构建maskGm位图
+    BuildIndicesMask();
+
+    SyncAll();
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
@@ -233,8 +240,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Init
 {
     valueGm_.SetGlobalBuffer((__gm__ T*)(value));
     indices_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
-    maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
-    InitMask(tilingData_->n);
+    InitMask(workspace);
     fillValue = valueGm_.GetValue(0);
 
     // 只有当前核的id位于[0, simdUsedCoreNum)内时，才需下面搬运相关的初始化逻辑.
@@ -314,12 +320,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
 {
     // 将x复制搬运到y上
     CopyTensor();
-
-    // 同步等待
-    SyncAll();
-
-    // 构建maskGm位图
-    BuildIndicesMask();
 
     // 同步等待
     SyncAll();
