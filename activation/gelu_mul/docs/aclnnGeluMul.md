@@ -28,7 +28,6 @@
      $$
      x_1 = \text{input}[..., :d], \quad x_2 = \text{input}[..., d:]
      $$
-
   2. 对x1应用GELU激活函数，"tanh"模式公式如下：
 
      $$
@@ -46,7 +45,6 @@
      $$
      x_1 = \text{GELU}(x_1)
      $$
-
   3. 最终输出是x1和x2的逐元素乘积：
   
      $$
@@ -366,7 +364,7 @@ int main() {
   PrintOutResult(outShape, &outDeviceAddr);
 
 
-  // 6. 释放aclTensor和aclTensor，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(input);
   aclDestroyTensor(out);
 

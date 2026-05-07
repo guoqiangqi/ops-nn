@@ -105,8 +105,8 @@ do
     if [ -z "$file_path" ]; then
         continue
     fi
-    # 跳过 .md 后缀的文件 和 测试文件
-    if [[ "$file_path" == *.md || "$file_path" == */tests/* ]]; then
+    # 跳过 .md 后缀的文件 和 测试文件 以及experimental算子
+    if [[ "$file_path" == *.md || "$file_path" == */tests/* || "$file_path" == *"experimental"* ]]; then
         continue
     fi
     # 检查该路径是否包含 valid_dirs 中的任意一个目录名
@@ -130,7 +130,7 @@ do
         vfusion_ops_910b=("scaled_masked_softmax_v2")
         rnn_ops_910b=("dynamic_rnn")
         pooling_ops_910b=("avg_pool3_d" "adaptive_max_pool3d")
-        activation_ops_910b=("ge_glu_v2" "ge_glu_grad_v2")
+        activation_ops_910b=("ge_glu_v2" "ge_glu_grad_v2" "fast_gelu")
         loss_ops_910b=("logit" "logit_grad")
         optim_ops_910b=("apply_adam_w_v2" "apply_fused_ema_adam")
         norm_ops_910b=("rms_norm" "add_layer_norm" "add_layer_norm_grad")
