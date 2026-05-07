@@ -54,6 +54,7 @@ protected:
     void LogTilingResult();
     void DoBlockTiling();
     void DoUbTiling();
+    size_t FindFirstOneIdx();
     int64_t inputShapes_[MAX_DIM_NUM] = {0};
 };
 }  // namespace optiling

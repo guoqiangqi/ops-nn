@@ -12,6 +12,7 @@
 * \brief IndexPutWithSortV2 regbase tiling file
 */
 
+#include <limits>
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_simd_tiling_arch35.h"
@@ -37,21 +38,35 @@ constexpr int64_t COL_ALING = 512;
 constexpr int32_t SPLIT_LIMIT = 256;
 constexpr int64_t MIN_UB_FOR_INDICES = 8*1024; // 8K;
 
+size_t IndexPutWithSortV2SIMDTiling::FindFirstOneIdx()
+{
+    for (size_t i = 0; i < selfDimNum_; ++i) {
+        if (indexedSizes_[i] == 1) {
+            return i;
+        }
+    }
+    return selfDimNum_;
+}
+
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
-    bool requiresNonIndexed = nonIndexedDimSize_ * ge::GetSizeByDataType(xDataType_) > SPLIT_LIMIT;
+    constexpr int64_t MAX_SAFE_MULTIPLY = std::numeric_limits<int64_t>::max();
+    int64_t dtypeSize = ge::GetSizeByDataType(xDataType_);
+    bool requiresNonIndexed = false;
+    if (nonIndexedDimSize_ > 0 && dtypeSize > 0 && 
+        nonIndexedDimSize_ <= MAX_SAFE_MULTIPLY / dtypeSize) {
+        requiresNonIndexed = nonIndexedDimSize_ * dtypeSize > SPLIT_LIMIT;
+    }
     
     if (CheckIndexedSizesPattern() && requiresNonIndexed) {
-        size_t firstOneIdx = 0;
-        for (size_t i = 0; i < selfDimNum_; ++i) {
-            if (indexedSizes_[i] == 1) {
-                firstOneIdx = i;
-                break;
-            }
-        }
+        size_t firstOneIdx = FindFirstOneIdx();
 
         size_t newDimNum = selfDimNum_ - firstOneIdx;
         for (size_t i = 0; i < newDimNum; ++i) {
+            if (firstOneIdx + i >= MAX_DIM_NUM || i >= MAX_DIM_NUM) {
+                OP_LOGI(context_->GetNodeName(), "IsCapable: array index out of bounds");
+                return false;
+            }
             indexedSizes_[i] = indexedSizes_[firstOneIdx + i];
             selfDims_[i] = selfDims_[firstOneIdx + i];
         }
@@ -65,7 +80,13 @@ bool IndexPutWithSortV2SIMDTiling::IsCapable()
             if (indexedSizes_[i] == 0) {
                 nonIdxedDims_[nonIndexedDimNum_] = selfDims_[i];
                 nonIndexedDimNum_++;
-                nonIndexedDimSize_ *= selfDims_[i];
+                if (nonIndexedDimSize_ > 0 && selfDims_[i] > 0 &&
+                    nonIndexedDimSize_ <= MAX_SAFE_MULTIPLY / selfDims_[i]) {
+                    nonIndexedDimSize_ *= selfDims_[i];
+                } else {
+                    OP_LOGI(context_->GetNodeName(), "IsCapable: nonIndexedDimSize_ multiplication overflow detected");
+                    return false;
+                }
             } else {
                 indexedDimNum_++;
             }
@@ -106,13 +127,7 @@ bool IndexPutWithSortV2SIMDTiling::CheckIndexedSizesPattern()
         return false;
     }
 
-    size_t firstOneIdx = selfDimNum_;
-    for (size_t i = 0; i < selfDimNum_; ++i) {
-        if (indexedSizes_[i] == 1) {
-            firstOneIdx = i;
-            break;
-        }
-    }
+    size_t firstOneIdx = FindFirstOneIdx();
 
     if (firstOneIdx == selfDimNum_) {
         return false;
@@ -135,7 +150,7 @@ bool IndexPutWithSortV2SIMDTiling::CheckIndexedSizesPattern()
         }
     }
 
-    if (indexedSizes_[selfDimNum_ - 1] == 1) {
+    if (indexedSizes_[selfDimNum_ - 1] != 0) {
         return false;
     }
 
