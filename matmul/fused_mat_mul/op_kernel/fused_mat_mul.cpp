@@ -405,12 +405,12 @@ __global__ __aicore__ void fused_mat_mul(
                 if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
                     MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
-                        MAT_MUL_NO_FULL_LOAD, F_OPTYPE_GELU_ERF, float>(
+                        MAT_MUL_NO_FULL_LOAD, OP_TYPE_GELU_ERF, float>(
                         x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
                 } else {
                     MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
-                        MAT_MUL_NO_FULL_LOAD, F_OPTYPE_GELU_TANH, float>(
+                        MAT_MUL_NO_FULL_LOAD, OP_TYPE_GELU_TANH, float>(
                         x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
                 }
             } else {
@@ -458,15 +458,8 @@ __global__ __aicore__ void fused_mat_mul(
                 static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
             }
         }
-    } else { // 高阶API
-        GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
-        if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
-            FusedGeluMatMul<aLayout, bLayout, Block::GeluApproxiMate::ERF>(
-                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-        } else if constexpr (OPTYPE == F_OPTYPE_GELU_TANH) {
-            FusedGeluMatMul<aLayout, bLayout, Block::GeluApproxiMate::TANH>(
-                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
-        }
+    } else {
+        static_assert(AscendC::Std::always_false_v<decltype(API_LEVEL)>, "not support yet");
     }
 #endif
 
