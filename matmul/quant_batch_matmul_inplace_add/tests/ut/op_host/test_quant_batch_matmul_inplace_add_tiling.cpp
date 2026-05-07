@@ -8,310 +8,386 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file test_quant_batch_matmul_inplace_add_tiling.cpp
+ * \brief CSV-driven unit tests for quant_batch_matmul_inplace_add tiling.
+ */
+
 #include <gtest/gtest.h>
-#include <stdlib.h>
 
-#include <iostream>
-#include <vector>
-#include <string>
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <fstream>
+#include <map>
+#include <string>
+#include <type_traits>
+#include <vector>
 
-#include "log/log.h"
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
-#include "exe_graph/runtime/tiling_parse_context.h"
-#include "kernel_run_context_facker.h"
-#include "platform/platform_infos_def.h"
-#include "register/op_impl_registry.h"
-#include "op_host/tiling_templates_registry.h"
-#include "test_cube_util.h"
-#include "ut_op_util.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_inplace_add_tiling.h"
-#include "../../../../common/op_host/math_util.h"
+#include "../../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
+#include "../../../../../tests/ut/common/ut_string_utils.h"
+#include "tiling_case_executor.h"
+#include "tiling_context_faker.h"
 
 using namespace std;
 
 namespace {
+constexpr size_t kPathBufferSize = 4096;
+constexpr size_t kCsvColumnCount = 36;
 
-struct QuantBatchMatmulInplaceAddCompileInfo {
-    uint64_t ubSize;
-    uint64_t l1Size;
-    uint64_t l0cSize;
-    uint64_t l0aSize;
-    uint64_t l0bSize;
-    uint32_t workspaceNum;
-    uint32_t aivNum;
-    uint32_t aicNum;
-    bool supportL0c2Out;
-    bool supportL12BtBf16;
-    bool supportMmadS8S4;
-    platform_ascendc::SocVersion socVersion;
-};
-
-struct QuantBatchMatmulInplaceAddTilingTestParam {
-    string caseName;
-    // output
-    uint32_t blockDim;
-    ge::graphStatus tilingResult;
-    uint64_t tilingKey;
-};
-
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
+string GetCurrentFileDir()
 {
-    auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-
-    if (currPos < input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
+    string filePath = __FILE__;
+    auto pos = filePath.find_last_of("\\/");
+    return pos == string::npos ? string(".") : filePath.substr(0, pos);
 }
 
-class QuantBatchMatmulInplaceAddTiling : public testing::TestWithParam<QuantBatchMatmulInplaceAddTilingTestParam> {
-    virtual void SetUp()
-    {}
-
-protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "QuantBatchMatmulInplaceAddTiling SetUp" << std::endl;
-    }
-
-    static void TearDownTestCase()
-    {
-        std::cout << "QuantBatchMatmulInplaceAddTiling TearDown" << std::endl;
-    }
-};
-
-class QuantBatchMatmulInplaceAddTilingRegbase
-    : public testing::TestWithParam<QuantBatchMatmulInplaceAddTilingTestParam> {};
-
-
-static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &param)
+string GetCwd()
 {
-    std::cout << "run case " << param.caseName << std::endl;
-    std::vector<string> testParam;
-    SplitStr2Vec(param.caseName.substr(param.caseName.find_first_of('_') + 1), "_", testParam);
-    map<string, ge::DataType> dtypeMap = {
-        {"FP16", ge::DT_FLOAT16},
-        {"FP32", ge::DT_FLOAT},
+#if defined(_WIN32)
+    char path[MAX_PATH] = {0};
+    DWORD len = GetCurrentDirectoryA(MAX_PATH, path);
+    return len == 0 ? string(".") : string(path, len);
+#else
+    char path[kPathBufferSize] = {0};
+    if (getcwd(path, sizeof(path)) == nullptr) {
+        return ".";
+    }
+    return string(path);
+#endif
+}
+
+string JoinPath(const string &dir, const string &file)
+{
+    if (dir.empty()) {
+        return file;
+    }
+    char last = dir.back();
+    if (last == '/' || last == '\\') {
+        return dir + file;
+    }
+    return dir + "/" + file;
+}
+
+bool FileExists(const string &path)
+{
+    ifstream in(path);
+    return in.is_open();
+}
+
+string ResolveCsvPath(const string &csvName)
+{
+    const string cwd = GetCwd();
+    const string codePath = []() {
+        const char *env = std::getenv("CODE_PATH");
+        return env == nullptr ? string() : string(env);
+    }();
+
+    vector<string> candidates;
+    candidates.emplace_back(JoinPath(ut_str::GetExeDirPath(), csvName));
+    candidates.emplace_back(JoinPath(GetCurrentFileDir(), csvName));
+    candidates.emplace_back(JoinPath(cwd, csvName));
+    candidates.emplace_back(
+        JoinPath(cwd, "../../../../../matmul/quant_batch_matmul_inplace_add/tests/ut/op_host/" + csvName));
+    if (!codePath.empty()) {
+        candidates.emplace_back(
+            JoinPath(codePath, "matmul/quant_batch_matmul_inplace_add/tests/ut/op_host/" + csvName));
+    }
+
+    for (const auto &path : candidates) {
+        if (FileExists(path)) {
+            return path;
+        }
+    }
+    return candidates.front();
+}
+
+uint64_t ParseU64(const string &value)
+{
+    const string trimmed = ut_str::Trim(value);
+    return trimmed.empty() ? 0UL : static_cast<uint64_t>(stoull(trimmed));
+}
+
+vector<int64_t> ParseDims(const string &value)
+{
+    const string trimmed = ut_str::Trim(value);
+    if (trimmed.empty() || trimmed == "NONE") {
+        return {};
+    }
+    vector<string> tokens;
+    ut_str::SplitStr2Vec(trimmed, ":", tokens);
+    vector<int64_t> dims;
+    for (const auto &token : tokens) {
+        dims.emplace_back(stoll(ut_str::Trim(token)));
+    }
+    return dims;
+}
+
+ge::DataType ParseGeDataTypeForQbmmia(const string &dtype)
+{
+    static const map<string, ge::DataType> dtypeMap = {
+        {"FLOAT", ge::DT_FLOAT},
         {"BF16", ge::DT_BF16},
         {"INT8", ge::DT_INT8},
         {"INT4", ge::DT_INT4},
-        {"UINT64", ge::DT_UINT64},
-        {"FP8-E8M0", ge::DT_FLOAT8_E8M0},
-        {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
-        {"FP8-E5M2", ge::DT_FLOAT8_E5M2},
-        {"FP4-E2M1", ge::DT_FLOAT4_E2M1},
-        {"FP4-E1M2", ge::DT_FLOAT4_E1M2}
+        {"FLOAT8_E4M3FN", ge::DT_FLOAT8_E4M3FN},
+        {"FLOAT8_E5M2", ge::DT_FLOAT8_E5M2},
+        {"FLOAT8_E8M0", ge::DT_FLOAT8_E8M0},
+        {"HIFLOAT8", ge::DT_HIFLOAT8},
+        {"UNDEFINED", ge::DT_UNDEFINED},
     };
-
-    map<string, ge::Format> formatMap = {
-        {"ND", ge::FORMAT_ND},
-        {"NZ", ge::FORMAT_FRACTAL_NZ}
-    };
-
-    size_t idx = 0;
-    string socVersion = testParam[idx++];
-    std::replace(socVersion.begin(), socVersion.end(), '-', '_');
-    int64_t m = stol(testParam[idx++]);
-    int64_t k = stol(testParam[idx++]);
-    int64_t k0 = 64;
-    int64_t k1 = ops::CeilDiv(k, k0);
-    int64_t n = stol(testParam[idx++]);
-    int64_t n0 = 64;
-    int64_t n1 = ops::CeilDiv(n, n0);
-    int64_t transA = stol(testParam[idx++]);
-    int64_t transB = stol(testParam[idx++]);
-    int64_t group = stol(testParam[idx++]);
-    ge::Format x1Format = formatMap[testParam[idx++]];
-    ge::Format x2Format = formatMap[testParam[idx++]];
-    ge::DataType x1Dtype = dtypeMap[testParam[idx++]];
-    ge::DataType x2Dtype = dtypeMap[testParam[idx++]];
-
-    bool hasX1Scale = true;
-    ge::DataType x1ScaleDtype = ge::DT_FLOAT;
-    string x1ScaleDtypeStr = testParam[idx++];
-    if (x1ScaleDtypeStr == "NULL") {
-        hasX1Scale = false;
-    } else {
-        x1ScaleDtype = dtypeMap[x1ScaleDtypeStr];
-    }
-
-    bool hasX2Scale = true;
-    ge::DataType x2ScaleDtype = ge::DT_FLOAT;
-    string x2ScaleDtypeStr = testParam[idx++];
-    if (x2ScaleDtypeStr == "NULL") {
-        hasX2Scale = false;
-    } else {
-        x2ScaleDtype = dtypeMap[x2ScaleDtypeStr];
-    }
-
-    // Keep the legacy fields in caseName to avoid rewriting all existing cases.
-    string unusedYScaleDtypeStr = testParam[idx++];
-    string unusedX2TableDtypeStr = testParam[idx++];
-    (void)unusedYScaleDtypeStr;
-    (void)unusedX2TableDtypeStr;
-
-    ge::DataType yDtype = dtypeMap[testParam[idx++]];
-    uint32_t aicNum = stoul(testParam[idx++]);
-    uint32_t aivNum = stoul(testParam[idx++]);
-    string compileInfoStr = R"({
-         "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0",
-                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
-                           "Intrinsic_data_move_l12bt": true,
-                           "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-                           "UB_SIZE": 196352, "L2_SIZE": 33554432, "L1_SIZE": 524032,
-                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": aicNum,
-                           "cube_core_cnt": aicNum, "vector_core_cnt": aivNum, "core_type_list": "CubeCore,VectorCore"}
-                            })";
-
-    gert::StorageShape x1Shape;
-    gert::StorageShape x2Shape;
-    gert::StorageShape x1ScaleShape;
-    gert::StorageShape x2ScaleShape;
-    gert::StorageShape yInputShape;
-    gert::StorageShape outputShape({m, n}, {m, n});
-
-    if (transA) {
-        x1Shape.MutableStorageShape() = gert::Shape({k, m});
-    } else {
-        x1Shape.MutableStorageShape() = gert::Shape({m, k});
-    }
-    x1Shape.MutableOriginShape() = x1Shape.MutableStorageShape();
-    if (x2Format == ge::FORMAT_ND) {
-        if (transB) {
-            x2Shape.MutableStorageShape() = gert::Shape({n, k});
-        } else {
-            x2Shape.MutableStorageShape() = gert::Shape({k, n});
-        }
-        x2Shape.MutableOriginShape() = x2Shape.MutableStorageShape();
-    } else if (x2Format == ge::FORMAT_FRACTAL_NZ) {
-        if (transB) {
-            x2Shape.MutableOriginShape() = gert::Shape({n, k});
-            x2Shape.MutableStorageShape() = gert::Shape({k1, n1, n0, k0});
-        } else {
-            x2Shape.MutableOriginShape() = gert::Shape({k, n});
-            x2Shape.MutableStorageShape() = gert::Shape({n1, k1, k0, n0});
-        }
-    }
-    int64_t groupSize = 0;
-    if (group > 0) {
-        groupSize = group;
-        int64_t groupNum = (k + group - 1) / group;
-        x1ScaleShape.MutableStorageShape() = gert::Shape({m, groupNum, 2});
-        if (transB) {
-            x2ScaleShape.MutableStorageShape() = gert::Shape({n, groupNum, 2});
-        } else {
-            x2ScaleShape.MutableStorageShape() = gert::Shape({groupNum, n, 2});
-        }
-    }
-    yInputShape.MutableOriginShape() = gert::Shape({m, n});
-    yInputShape.MutableStorageShape() = gert::Shape({m, n});
-    x1ScaleShape.MutableOriginShape() = gert::Shape({k1, m, 2});
-    x1ScaleShape.MutableStorageShape() = gert::Shape({k1, m, 2});
-    x2ScaleShape.MutableOriginShape() = gert::Shape({k1, n, 2});
-    x2ScaleShape.MutableStorageShape() = gert::Shape({k1, n, 2});
-
-    map<string, string> socInfos;
-    map<string, string> aicoreSpec;
-    map<string, string> intrinsics;
-    // 6为替换原aicNum字符串的长度，配置CORE_NUM
-    compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aicNum"), 6, to_string(aicNum));
-    // 6为替换原aicNum字符串的长度，配置cube_core_cnt
-    compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aicNum"), 6, to_string(aicNum));
-    // 6为替换原aivNum字符串的长度，配置vector_core_cnt
-    compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aivNum"), 6, to_string(aivNum));
-    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
-    aicoreSpec["cube_freq"] = "1800";
-
-    // platform info
-    fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
-    QuantBatchMatmulInplaceAddCompileInfo compileInfo;
-
-    auto kernelHold = gert::KernelRunContextFaker()
-                            .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
-                            .Outputs({&compileInfo})
-                            .Build();
-
-    std::string opType("QuantBatchMatmulInplaceAdd");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
-    auto rawTilingData = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(rawTilingData, nullptr);
-    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
-
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(5, 1)
-                      .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&x1Shape, &x2Shape, hasX2Scale ? &x2ScaleShape : nullptr,
-                                    &yInputShape, hasX1Scale ? &x1ScaleShape : nullptr})
-                      .OutputShapes({&outputShape})
-                      .CompileInfo(&compileInfo)
-                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, x1Dtype, x1Format, x1Format)
-                      .NodeInputTd(1, x2Dtype, x2Format, x2Format)
-                      .NodeInputTd(2, x2ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
-                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
-                      .TilingData(rawTilingData.get())
-                      .Workspace(workspace)
-                      .SetOpType(opType)
-                      .Build();
-
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("Short_SoC_version", socVersion));
-    tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
-    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
-    ASSERT_NE(tilingParseFunc, nullptr);
-    ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
-    ASSERT_NE(tilingFunc, nullptr);
-    ge::graphStatus ret = tilingFunc(tilingContext);
-    ASSERT_EQ(ret, param.tilingResult);
-    if (ret == ge::GRAPH_SUCCESS) {
-        ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
-        ASSERT_EQ(tilingContext->GetBlockDim(), param.blockDim);
-    }
+    auto it = dtypeMap.find(ut_str::Trim(dtype));
+    return it == dtypeMap.end() ? ge::DT_UNDEFINED : it->second;
 }
 
-TEST_P(QuantBatchMatmulInplaceAddTiling, generalTest)
+ge::Format ParseGeFormatForQbmmia(const string &format)
 {
-    QuantBatchMatmulInplaceAddTilingTestParam param = GetParam();
-    TestOneParamCase(param);
+    static const map<string, ge::Format> formatMap = {
+        {"ND", ge::FORMAT_ND},
+        {"FRACTAL_NZ", ge::FORMAT_FRACTAL_NZ},
+        {"NONE", ge::FORMAT_ND},
+    };
+    auto it = formatMap.find(ut_str::Trim(format));
+    return it == formatMap.end() ? ge::FORMAT_ND : it->second;
 }
 
-// format: caseName m k n transA transB groupSize x1Format x2Format x1Dtype x2Dtype x1ScaleDtype
-//         x2ScaleDtype legacyYScale legacyX2Table yDtype aicNum aivNum platform
-static QuantBatchMatmulInplaceAddTilingTestParam casesParams[] = {
+ge::graphStatus ParseGraphStatus(const string &status)
+{
+    return ut_str::Trim(status) == "SUCCESS" ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+}
 
-    // MX ND
-    {"mx-test1_Ascend950_128_512_128_1_0_32_ND_ND_FP8-E4M3_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 16, ge::GRAPH_SUCCESS, 1UL},
-    {"mx-2_Ascend950_1024_512_1024_1_0_32_ND_ND_FP8-E5M2_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 32, ge::GRAPH_SUCCESS, 1UL},
-    {"mx-3_Ascend950_128_512_128_1_0_32_ND_ND_FP8-E5M2_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 16, ge::GRAPH_SUCCESS, 1UL},
-    {"mx-4_Ascend950_1024_512_1024_1_0_32_ND_ND_FP8-E4M3_FP8-E4M3_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 32, ge::GRAPH_SUCCESS, 1UL},
+template<typename...>
+using VoidT = void;
 
- };
+template<typename T, typename = VoidT<>>
+struct HasAscend950 : std::false_type {};
 
-INSTANTIATE_TEST_CASE_P(QuantBatchMatmulInplaceAdd950, QuantBatchMatmulInplaceAddTiling, testing::ValuesIn(casesParams));
+template<typename T>
+struct HasAscend950<T, VoidT<decltype(T::ASCEND950)>> : std::true_type {};
 
-} // using namespace
+template<typename T, bool Has950 = HasAscend950<T>::value>
+struct Soc950Resolver {
+    static T Resolve()
+    {
+        return T::RESERVED_VERSION;
+    }
+};
+
+template<typename T>
+struct Soc950Resolver<T, true> {
+    static T Resolve()
+    {
+        return T::ASCEND950;
+    }
+};
+
+platform_ascendc::SocVersion ParseSocVersion(const string &socVersion)
+{
+    const platform_ascendc::SocVersion soc950 = Soc950Resolver<platform_ascendc::SocVersion>::Resolve();
+    static const map<string, platform_ascendc::SocVersion> socMap = {
+        {"Ascend910B", platform_ascendc::SocVersion::ASCEND910B},
+        {"Ascend950", soc950},
+    };
+    auto it = socMap.find(ut_str::Trim(socVersion));
+    return it == socMap.end() ? soc950 : it->second;
+}
+
+struct QuantBatchMatmulInplaceAddTilingCase {
+    void Run() const
+    {
+        optiling::QuantBatchMatmulV3CompileInfo compileInfo;
+        compileInfo.ubSize = ParseU64(ubSize);
+        compileInfo.l1Size = ParseU64(l1Size);
+        compileInfo.l2Size = ParseU64(l2Size);
+        compileInfo.l0cSize = ParseU64(l0CSize);
+        compileInfo.l0aSize = ParseU64(l0ASize);
+        compileInfo.l0bSize = ParseU64(l0BSize);
+        compileInfo.workspaceNum = static_cast<uint32_t>(ParseU64(workspaceNum));
+        compileInfo.aivNum = static_cast<uint32_t>(ParseU64(aivNum));
+        compileInfo.aicNum = static_cast<uint32_t>(ParseU64(aicNum));
+        compileInfo.supportL0c2Out = ut_str::ParseBool(supportL0c2Out);
+        compileInfo.supportL12BtBf16 = ut_str::ParseBool(supportL12BtBf16);
+        compileInfo.supportMmadS8S4 = ut_str::ParseBool(supportMmadS8S4);
+        compileInfo.socVersion = ParseSocVersion(socVersion);
+        compileInfo.socVersionStr = ut_str::Trim(socVersion);
+
+        gert::TilingContextPara tilingContextPara(
+            "QuantBatchMatmulInplaceAdd",
+            {
+                {ut_str::MakeStorageShape(ParseDims(x1Shape)), ParseGeDataTypeForQbmmia(x1Dtype),
+                 ParseGeFormatForQbmmia(x1Format)},
+                {ut_str::MakeStorageShape(ParseDims(x2Shape)), ParseGeDataTypeForQbmmia(x2Dtype),
+                 ParseGeFormatForQbmmia(x2Format)},
+                {ut_str::MakeStorageShape(ParseDims(x2ScaleShape)), ParseGeDataTypeForQbmmia(x2ScaleDtype),
+                 ParseGeFormatForQbmmia(x2ScaleFormat)},
+                {ut_str::MakeStorageShape(ParseDims(yShape)), ParseGeDataTypeForQbmmia(yDtype),
+                 ParseGeFormatForQbmmia(yFormat)},
+                {ut_str::MakeStorageShape(ParseDims(x1ScaleShape)), ParseGeDataTypeForQbmmia(x1ScaleDtype),
+                 ParseGeFormatForQbmmia(x1ScaleFormat)},
+            },
+            {
+                {ut_str::MakeStorageShape(ParseDims(yShape)), ParseGeDataTypeForQbmmia(yDtype),
+                 ParseGeFormatForQbmmia(yFormat)},
+            },
+            {
+                {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transposeX1)},
+                {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transposeX2)},
+                {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
+            },
+            &compileInfo,
+            ut_str::Trim(socVersion),
+            ParseU64(aicNum),
+            ParseU64(ubSize));
+
+        const ge::graphStatus expectStatus = ParseGraphStatus(expectResult);
+        if (expectStatus == ge::GRAPH_SUCCESS) {
+            TilingInfo tilingInfo;
+            bool tilingResult = ExecuteTiling(tilingContextPara, tilingInfo);
+            ASSERT_TRUE(tilingResult) << "case=" << caseName;
+            EXPECT_EQ(tilingInfo.tilingKey, static_cast<int64_t>(ParseU64(expectTilingKey))) << "case=" << caseName;
+            EXPECT_EQ(tilingInfo.blockNum, ParseU64(expectBlockDim)) << "case=" << caseName;
+            return;
+        }
+
+        ExecuteTestCase(tilingContextPara, expectStatus);
+    }
+
+    string caseName;
+    bool enable = true;
+    string socVersion;
+    string aicNum;
+    string aivNum;
+    string ubSize;
+    string l1Size;
+    string l2Size;
+    string l0CSize;
+    string l0ASize;
+    string l0BSize;
+    string workspaceNum;
+    string supportL0c2Out;
+    string supportL12BtBf16;
+    string supportMmadS8S4;
+    string x1Shape;
+    string x2Shape;
+    string x2ScaleShape;
+    string yShape;
+    string x1ScaleShape;
+    string x1Dtype;
+    string x2Dtype;
+    string x2ScaleDtype;
+    string yDtype;
+    string x1ScaleDtype;
+    string x1Format;
+    string x2Format;
+    string x2ScaleFormat;
+    string yFormat;
+    string x1ScaleFormat;
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    int64_t groupSize = 0;
+    string expectResult;
+    string expectBlockDim;
+    string expectTilingKey;
+};
+
+vector<QuantBatchMatmulInplaceAddTilingCase> LoadCases(const string &csvPath)
+{
+    vector<QuantBatchMatmulInplaceAddTilingCase> cases;
+    ifstream csvData(csvPath, ios::in);
+    EXPECT_TRUE(csvData.is_open()) << "cannot open case file " << csvPath;
+    if (!csvData.is_open()) {
+        return cases;
+    }
+
+    string line;
+    while (getline(csvData, line)) {
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+
+        vector<string> items;
+        ut_str::SplitStr2Vec(line, ",", items);
+        if (items.empty() || items[0] == "caseName") {
+            continue;
+        }
+        if (items.size() != kCsvColumnCount) {
+            ADD_FAILURE() << "Bad csv row column count in " << csvPath << ": " << line;
+            continue;
+        }
+
+        QuantBatchMatmulInplaceAddTilingCase testCase;
+        size_t idx = 0;
+        testCase.caseName = ut_str::Trim(items[idx++]);
+        testCase.enable = ut_str::ParseBool(items[idx++]);
+        if (!testCase.enable) {
+            continue;
+        }
+        testCase.socVersion = ut_str::Trim(items[idx++]);
+        testCase.aicNum = ut_str::Trim(items[idx++]);
+        testCase.aivNum = ut_str::Trim(items[idx++]);
+        testCase.ubSize = ut_str::Trim(items[idx++]);
+        testCase.l1Size = ut_str::Trim(items[idx++]);
+        testCase.l2Size = ut_str::Trim(items[idx++]);
+        testCase.l0CSize = ut_str::Trim(items[idx++]);
+        testCase.l0ASize = ut_str::Trim(items[idx++]);
+        testCase.l0BSize = ut_str::Trim(items[idx++]);
+        testCase.workspaceNum = ut_str::Trim(items[idx++]);
+        testCase.supportL0c2Out = ut_str::Trim(items[idx++]);
+        testCase.supportL12BtBf16 = ut_str::Trim(items[idx++]);
+        testCase.supportMmadS8S4 = ut_str::Trim(items[idx++]);
+        testCase.x1Shape = ut_str::Trim(items[idx++]);
+        testCase.x2Shape = ut_str::Trim(items[idx++]);
+        testCase.x2ScaleShape = ut_str::Trim(items[idx++]);
+        testCase.yShape = ut_str::Trim(items[idx++]);
+        testCase.x1ScaleShape = ut_str::Trim(items[idx++]);
+        testCase.x1Dtype = ut_str::Trim(items[idx++]);
+        testCase.x2Dtype = ut_str::Trim(items[idx++]);
+        testCase.x2ScaleDtype = ut_str::Trim(items[idx++]);
+        testCase.yDtype = ut_str::Trim(items[idx++]);
+        testCase.x1ScaleDtype = ut_str::Trim(items[idx++]);
+        testCase.x1Format = ut_str::Trim(items[idx++]);
+        testCase.x2Format = ut_str::Trim(items[idx++]);
+        testCase.x2ScaleFormat = ut_str::Trim(items[idx++]);
+        testCase.yFormat = ut_str::Trim(items[idx++]);
+        testCase.x1ScaleFormat = ut_str::Trim(items[idx++]);
+        testCase.transposeX1 = ut_str::ParseBool(items[idx++]);
+        testCase.transposeX2 = ut_str::ParseBool(items[idx++]);
+        testCase.groupSize = stoll(ut_str::Trim(items[idx++]));
+        testCase.expectResult = ut_str::Trim(items[idx++]);
+        testCase.expectBlockDim = ut_str::Trim(items[idx++]);
+        testCase.expectTilingKey = ut_str::Trim(items[idx++]);
+        cases.emplace_back(testCase);
+    }
+
+    EXPECT_FALSE(cases.empty()) << "No valid cases parsed from CSV: " << csvPath;
+    return cases;
+}
+
+string MakeParamName(const testing::TestParamInfo<QuantBatchMatmulInplaceAddTilingCase> &info)
+{
+    string name = info.param.caseName;
+    transform(name.begin(), name.end(), name.begin(),
+              [](unsigned char c) { return std::isalnum(c) ? static_cast<char>(c) : '_'; });
+    return name;
+}
+} // namespace
+
+namespace QuantBatchMatmulInplaceAddTilingUT {
+class TestQuantBatchMatmulInplaceAddTiling : public testing::TestWithParam<QuantBatchMatmulInplaceAddTilingCase> {};
+
+TEST_P(TestQuantBatchMatmulInplaceAddTiling, csvDrivenCase)
+{
+    GetParam().Run();
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    QBMMIA_TILING_CSV, TestQuantBatchMatmulInplaceAddTiling,
+    testing::ValuesIn(LoadCases(ResolveCsvPath("test_quant_batch_matmul_inplace_add_tiling.csv"))), MakeParamName);
+} // namespace QuantBatchMatmulInplaceAddTilingUT
