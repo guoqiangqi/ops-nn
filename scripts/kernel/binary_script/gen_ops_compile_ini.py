@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import os
 import sys
 import re
 from pathlib import Path
@@ -46,6 +47,8 @@ def add_to_config(entries, key_name):
 
 def main():
     if len(sys.argv) < 6:
+        file_path = os.path.abspath(__file__)
+        print(f"[ERROR] ${file_path} generate compile options fail, params: ${sys.argv}")
         raise SystemExit(0)
 
     output_dir = Path(sys.argv[1])
