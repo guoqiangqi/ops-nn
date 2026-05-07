@@ -62,6 +62,8 @@ public:
 
     constexpr static uint64_t A_FULL_LOAD_MODE = 1;
     constexpr static int64_t C0_SIZE = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ? C0_SIZE_B4 : C0_SIZE_B8;
+    constexpr static int64_t C0_MASK = C0_SIZE - 1;
+    constexpr static int64_t BLOCK_CUBE_MASK = AscendC::BLOCK_CUBE - 1;
 
     struct Params {
         int64_t baseM;
@@ -74,7 +76,7 @@ public:
         int64_t nTailMain;
     };
 
-    const int64_t WINDOW_LEN = 4;
+    static constexpr int64_t WINDOW_LEN = 4;
 
 public:
     __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape &shape, const Params &params)
@@ -224,9 +226,9 @@ public:
 
         if constexpr (formatB == CubeFormat::NZ) {
             if constexpr (!TransB_) {
-                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, C0_SIZE);
+                singleCoreNSplit = (singleCoreNSplit + C0_MASK) & (~C0_MASK);
             } else {
-                singleCoreNSplit = Cmct::Gemm::CeilAlign(singleCoreNSplit, AscendC::BLOCK_CUBE);
+                singleCoreNSplit = (singleCoreNSplit + BLOCK_CUBE_MASK) & (~BLOCK_CUBE_MASK);
             }
         }
 
@@ -321,4 +323,3 @@ struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::G
 }  // namespace Block
 }  // namespace Gemm
 }  // namespace Cmct
-
