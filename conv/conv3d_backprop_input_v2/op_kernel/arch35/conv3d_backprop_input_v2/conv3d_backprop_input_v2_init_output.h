@@ -18,7 +18,7 @@
 #include "conv3d_backprop_input_v2_tiling_data.h"
 
 namespace AscendC {
-constexpr uint8_t VEC_FALG_ID = 9;
+constexpr uint8_t VEC_FALG_ID = 5;
 #if __CCE_AICORE__ == 310 || (__NPU_ARCH__ == 5102)
     #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         constexpr int32_t TOTALL0CSIZE = 262144;
@@ -80,16 +80,25 @@ public:
             ProcessWithL0(y);
         }
         if ASCEND_IS_AIC {
+        #if (__NPU_ARCH__ == 5102)
+            AscendC::TQueSync<PIPE_MTE1, PIPE_MTE3> sync;
+            sync.WaitFlag(VEC_FALG_ID);
+        #else
             CrossCoreWaitFlag(VEC_FALG_ID);
+        #endif
         }
-        return;
     }
 
     __aicore__ inline void SyncAllCores()
     {
+    #if (__NPU_ARCH__ == 5102)
+        AscendC::TQueSync<PIPE_MTE1, PIPE_MTE3> sync;
+        sync.SetFlag(VEC_FALG_ID);
+    #else
         CrossCoreSetFlag<0, PIPE_MTE3>(SYNC_AIV_FLAG);
         CrossCoreWaitFlag(SYNC_AIV_FLAG);
         CrossCoreSetFlag<2, PIPE_MTE3>(VEC_FALG_ID);
+    #endif
     }
 
     __aicore__ inline void Destroy()
