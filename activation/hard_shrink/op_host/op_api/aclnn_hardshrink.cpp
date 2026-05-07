@@ -130,19 +130,19 @@ static aclnnStatus ExecHardshrinkGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnHardshrinkGetWorkspaceSize(
+aclnnStatus aclnnHardShrinkGetWorkspaceSize(
     const aclTensor* self, const aclScalar* lambd, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(aclnnHardshrink, DFX_IN(self, lambd), DFX_OUT(out));
+    L2_DFX_PHASE_1(aclnnHardShrink, DFX_IN(self, lambd), DFX_OUT(out));
     return ExecHardshrinkGetWorkspaceSize(self, lambd, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnHardshrink(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnHardShrink(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     // 固定写法，调用框架能力，完成计算
-    L2_DFX_PHASE_2(aclnnHardshrink);
+    L2_DFX_PHASE_2(aclnnHardShrink);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 

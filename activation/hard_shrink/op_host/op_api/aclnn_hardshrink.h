@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /**
- * @brief aclnnHardshrink的第一段接口，根据具体的计算流程，计算workspace大小。
+ * @brief aclnnHardShrink的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  * 功能描述：以元素为单位，强制收缩λ范围内的元素。
  * 计算公式：如下
@@ -41,10 +41,10 @@ extern "C" {
  * @param [out]  executor         返回op执行器，包含了算子计算流程。
  * @return       aclnnStatus      返回状态码
  */
-ACLNN_API aclnnStatus aclnnHardshrinkGetWorkspaceSize(
+ACLNN_API aclnnStatus aclnnHardShrinkGetWorkspaceSize(
     const aclTensor* self, const aclScalar* lambd, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
 /**
- * @brief aclnnHardshrink的第二段接口，用于执行计算。
+ * @brief aclnnHardShrink的第二段接口，用于执行计算。
  * 功能描述：以元素为单位，强制收缩λ范围内的元素。
  * 计算公式：如下
  * $$
@@ -68,13 +68,13 @@ graph LR
     G((lambd)) -->C
 ```
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnHardshrinkGetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnHardShrinkGetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus
-aclnnHardshrink(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+aclnnHardShrink(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
