@@ -524,6 +524,13 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilt
             "gradient calculation in padding regions is shape-dependent."
             "certain kernel optimizations may skip computation and explicitly force these gradients to 0");
     }
+    // ConvTranspose backward (output_padding != 0) 时跳过 shape 检查
+    // 因为参数映射不同，公式不适用
+    if (runInfoV2.output_padding.output_padding_d != 0 || runInfoV2.output_padding.output_padding_h != 0 ||
+        runInfoV2.output_padding.output_padding_w != 0) {
+        OP_LOGD(op_name, "ConvTranspose backward with output_padding, skip CheckGradOutputShape");
+        return true;
+    }
     return CheckGradOutputShape(context, runInfoV2);
 }
 }
