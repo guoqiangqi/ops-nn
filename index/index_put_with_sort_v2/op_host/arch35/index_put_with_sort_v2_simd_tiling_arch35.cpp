@@ -117,12 +117,11 @@ bool IndexPutWithSortV2SIMDTiling::CheckIndexedSizesPattern()
     auto const inputShape = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto const inShapeVal = inputShape->GetStorageShape();
-    const size_t inputRank = inShapeVal.GetDimNum();
-    for (size_t i = 0; i < inputRank; ++i) {
+    for (size_t i = 0; i < selfDimNum_; ++i) {
         inputShapes_[i] = inShapeVal.GetDim(i);
     }
 
-    if (inputRank == 0 || inputRank > MAX_DIM_NUM) {
+    if (selfDimNum_ == 0 || selfDimNum_ > MAX_DIM_NUM) {
         OP_LOGI(context_->GetNodeName(), "CheckIndexedSizesPattern: invalid selfDimNum_=%u", selfDimNum_);
         return false;
     }
