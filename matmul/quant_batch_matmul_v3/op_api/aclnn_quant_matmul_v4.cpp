@@ -129,6 +129,18 @@ static inline bool isMx(const aclTensor* scale)
     return scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
+static inline bool IsWeightNzFormat(const aclTensor* x2)
+{
+    // Non-A8W4 weight-NZ handling in V4 is wired to the standard FRACTAL_NZ path.
+    return ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+}
+
+static inline bool IsUnsupportedWeightNzForV4(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale)
+{
+    return x1 != nullptr && x2 != nullptr && scale != nullptr &&
+           !isA8W4Float(x1, x2) && IsWeightNzFormat(x2) && !isMx(scale);
+}
+
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
     const aclTensor* pertokenScale)
 {
@@ -1930,6 +1942,16 @@ bool checkNotSupportParam(
     if (yOffset != nullptr && yOffset->GetViewShape().GetShapeSize() != 0
         && !isA8W4Msd(x1, x2, scale, pertokenScale)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yOffset.");
+        return false;
+    }
+
+    if (IsUnsupportedWeightNzForV4(x1, x2, scale)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Current version only supports x2 in FRACTAL_NZ format for mx quantization in aclnnQuantMatmulV4. "
+                "Non-mx quantization does not support weightNZ. Actual x2 format is %s, scale dtype "
+                "is %s.",
+                op::ToString(x2->GetStorageFormat()).GetString(),
+                op::ToString(scale->GetDataType()).GetString());
         return false;
     }
 
