@@ -27,6 +27,7 @@
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"            // 没有用到,确认后可删除
 #include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h"      // 3510独有,低阶API实现,MM,streamK模板
 #include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"          // 3510独有,低阶API实现,MM,MixWithoutQue模板
+#include "../mat_mul_v3/arch35/mat_mul_gelu_basic_cmct.h"         // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h" // 3510独有,低阶API实现,FixpipeOpti模板
 #endif
 
@@ -169,24 +170,6 @@ __aicore__ void inline FusedOneEleMatMul(
         using MatmulKernel = Kernel::KernelMatmulMix<MatmulShape, BlockMmad, Epilogue, IterateKScheduler>;
         KernelFunc<MatmulKernel, MmadArgs, EpilogueArgs>(tilingData, mmadArgs, epilogueArgs, workspaceGM);
     }
-}
-
-template <typename LayoutX1, typename LayoutX2, Block::GeluApproxiMate mate>
-__aicore__ void inline FusedGeluMatMul(
-    GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM, GM_ADDR workspaceGM,
-    const FusedMatMulTilingData& tilingData)
-{
-    using BlockMmad = Block::BlockMmadBuilder<
-        DTYPE_X1, LayoutX1, DTYPE_X2, LayoutX2, float, layout::RowMajorAlign, DTYPE_BIAS, layout::RowMajor, L1TileShape,
-        L0TileShape, IterateKScheduler, MatmulMultiBlockWithLayout<>,
-        Tile::TileCopy<Arch::DAV3510, Tile::CopyOutSplitMWithParams>>;
-    using MmadArgs = typename BlockMmad::Arguments;
-    MmadArgs mmadArgs{x1GM, x2GM, yGM, biasGM};
-    using Epilogue = Block::BlockEpilogue<L0TileShape, DTYPE_Y, float, Block::FusionGelu<float, float, mate>>;
-    using EpilogueArgs = typename Epilogue::Arguments;
-    EpilogueArgs epilogueArgs{yGM, {nullptr}};
-    using MatmulKernel = Kernel::KernelMatmulMix<MatmulShape, BlockMmad, Epilogue, IterateKScheduler>;
-    KernelFunc<MatmulKernel, MmadArgs, EpilogueArgs>(tilingData, mmadArgs, epilogueArgs, workspaceGM);
 }
 
 #endif
@@ -403,15 +386,13 @@ __global__ __aicore__ void fused_mat_mul(
                           L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                 GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                 if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
-                    MatmulV3Advanced::MatMulMixWithoutQueActKernel<
+                    MatmulV3Advanced::MatMulGeluMixWithoutQueActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
-                        MAT_MUL_NO_FULL_LOAD, OP_TYPE_GELU_ERF, float>(
-                        x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+                        OP_TYPE_GELU_ERF>(x1GM, x2GM, biasGM, yGM, tilingData);
                 } else {
-                    MatmulV3Advanced::MatMulMixWithoutQueActKernel<
+                    MatmulV3Advanced::MatMulGeluMixWithoutQueActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
-                        MAT_MUL_NO_FULL_LOAD, OP_TYPE_GELU_TANH, float>(
-                        x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
+                        OP_TYPE_GELU_TANH>(x1GM, x2GM, biasGM, yGM, tilingData);
                 }
             } else {
                 static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
