@@ -49,12 +49,9 @@ private:
     __aicore__ inline void CopyIn(int64_t offset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t dataLen);
     __aicore__ inline void DeduplicateIndices();
-    __aicore__ inline void DeduplicateIndicesOnFullLoadN();
-    __aicore__ inline void DeduplicateIndicesOnSplitN();
-    __aicore__ inline void ProcessMaskFragment(int64_t maskOffset, int64_t maskSize);
     __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
-    __aicore__ inline void FillMaskUb(int64_t indicesNum);
-    __aicore__ inline void FillMaskRaw(int64_t indicesNum, LocalTensor<int8_t>& maskUb);
+    __aicore__ inline void FillMask(int64_t indicesNum);
+    __aicore__ inline void FillMaskRaw(int64_t indicesNum);
     __aicore__ inline void CopyOutMask(LocalTensor<int8_t>& maskUb, int64_t offset, int64_t size);
 
 private:
@@ -136,7 +133,7 @@ template <typename T, typename INDEX_TYPE, typename COM_T>
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskUb(int64_t length)
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMask(int64_t length)
 {
     // sortedOut输出结果的ub布局: 32字节前哨兵区 + length * sizeof(INDEX_TYPE) + 1个sizeof(INDEX_TYPE)后哨兵区
     int64_t shiftOffset = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
@@ -154,7 +151,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Fill
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskRaw(int64_t length, LocalTensor<int8_t>& maskUb)
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::FillMaskRaw(int64_t length)
 {
     LocalTensor<INDEX_TYPE> indicesLocal = indicesQueue_.DeQue<INDEX_TYPE>();
 
@@ -182,7 +179,7 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndicesOnFullLoadN()
+__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndices()
 {
     // n全载场景: 此时mask整个大小能存放到ub中.
     int64_t indicesUbFactor = tilingData_->indicesUbFactor;
@@ -223,19 +220,13 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Dedu
         // 尾块场景
         if (i == totalBlocks - 1) {
             CopyInIndices(offset, tailIndicesUbFactor);
-            FillMaskUb(tailIndicesUbFactor);
+            FillMask(tailIndicesUbFactor);
             break;
         }
 
         CopyInIndices(offset, indicesUbFactor);
-        FillMaskUb(indicesUbFactor);
+        FillMask(indicesUbFactor);
     }
-}
-
-template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::DeduplicateIndices()
-{
-    DeduplicateIndicesOnFullLoadN();
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
