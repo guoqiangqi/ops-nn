@@ -75,7 +75,6 @@ public:
                                       AscendC::LocalTensor<DataTypeIn>& outputLocal, int64_t offset, int64_t curAivM,
                                       int64_t curAivN, int64_t strideN, int64_t stageSize)
     {
-        // TPipeSetWaitFlag<AscendC::HardEvent::MTE3_V>();
         if constexpr (approxiMate == GeluApproxiMate::ERF) {
             AscendC::Muls(inputLocal_, srcLocal, REQ_SQRT2, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
