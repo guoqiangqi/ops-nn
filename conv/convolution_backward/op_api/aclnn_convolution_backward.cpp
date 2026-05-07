@@ -1575,17 +1575,24 @@ static aclnnStatus CalculateConv2DTransposeBackward(
         int64_t deterministicValue = GetDeterministicValue();
         // ConvTranspose backward with output_padding: 强制走 Conv3D 路径
         bool forceConv3D = params.outputPadding != nullptr && params.outputPadding->Size() > 0;
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "DEBUG: Enter dw Calculate, outputMask[1]=%d, outputPadding=%p, outputPadding->Size=%zu, forceConv3D=%d",
+            (*params.outputMask)[1], params.outputPadding, params.outputPadding ? params.outputPadding->Size() : 0,
+            forceConv3D);
         if ((deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) || forceConv3D) {
-            OP_LOGD(
-                "Use Conv3D path for dw calculation (deterministic=%ld, forceConv3D=%d)", deterministicValue,
-                forceConv3D);
-            OP_LOGD(
-                "params.dilation size=%zu, values=[%ld, %ld]", params.dilation->Size(),
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "DEBUG: Use Conv3D path, deterministic=%ld, forceConv3D=%d, params.dilation size=%zu, values=[%ld, "
+                "%ld]",
+                deterministicValue, forceConv3D, params.dilation->Size(),
                 params.dilation->Size() >= 1 ? (*params.dilation)[0] : -1,
                 params.dilation->Size() >= 2 ? (*params.dilation)[1] : -1);
             FVector<int64_t> newStride = {1, 1, 1}; // ConvTranspose backward dw stride=1
             FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]}; // {d_d, d_h, d_w}
-            OP_LOGD("newDilation = {%ld, %ld, %ld}", newDilation[0], newDilation[1], newDilation[2]);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "DEBUG: newDilation = {%ld, %ld, %ld}", newDilation[0], newDilation[1],
+                newDilation[2]);
             FVector<int64_t> newPadding = {
                 0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
             if (params.padding->Size() == 4) {
