@@ -2827,16 +2827,15 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     context_->SetBlockDim(tilingData_.matmulTiling.usedCoreNum);
-    // 仅SyncAll属于核间同步，需要设置ScheduleMode为1
-    // 含SyncAll的场景：
-    //   1. MIXND2NZ == V_HEAD_ND2NZ (nd2nz场景，MatmulBaseUnAlignedKernel等)
-    //   2. SPLITCOREMODE为SC_SPLIT_K/NKM/GM_TO_L1/DETERMINISTIC (切K模板含SyncAll)
-    // 不含SyncAll的场景（仅CrossCoreSetFlag或无同步）：
-    //   BASE/MULTI_CORE_SPLIT_K + MIXND2NZ != V_HEAD_ND2NZ (任意FIXOPTI)
-    //   包括MatmulBaseKernel、AL1/BL1FullLoad、UnalignedNKernel、CvpBaseKernel、MultiCoreSplitK
+    // SyncAll和CrossCoreSetFlag<0>属于核间同步，需要设置ScheduleMode为1
+    // 含核间同步的场景：
+    //   1. MIXND2NZ == V_HEAD_ND2NZ (nd2nz场景，MatmulBaseUnAlignedKernel等含SyncAll)
+    //   2. SPLITCOREMODE != BASE (所有非BASE切K模式：SC_SPLIT_K/NKM/GM_TO_L1/DETERMINISTIC含SyncAll，MULTI_CORE含CrossCoreSetFlag<0>)
+    // 不含核间同步的场景（仅CrossCoreSetFlag<0x2>或无同步）：
+    //   BASE + MIXND2NZ != V_HEAD_ND2NZ (任意FIXOPTI)
+    //   包括MatmulBaseKernel、AL1/BL1FullLoad、UnalignedNKernel(0x2)、CvpBaseKernel(0x2)
     bool needInterCoreSync = (GetMixNd2nzType() == MixNd2NzType::V_HEAD_ND2NZ) ||
-        (tilingEnable_.tilingEnableSplitCore != TilingEnableSplitCore::BASE &&
-         tilingEnable_.tilingEnableSplitCore != TilingEnableSplitCore::MULTI_CORE_SPLIT_K);
+        (tilingEnable_.tilingEnableSplitCore != TilingEnableSplitCore::BASE);
     OP_LOGI(context_->GetNodeName(), "ScheduleMode set to %d, splitCore=%d, mixNd2nzType=%d, fixOpti=%d",
             needInterCoreSync ? 1 : 0,
             static_cast<int32_t>(tilingEnable_.tilingEnableSplitCore),
