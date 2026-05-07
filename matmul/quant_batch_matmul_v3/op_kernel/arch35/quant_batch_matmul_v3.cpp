@@ -29,7 +29,7 @@
 #endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "include/tensor_api/tensor.h"
-#include "arch35/qbmm_mx_tensor_api_blaze.h"
+#include "qbmm_mx_tensor_api_blaze.h"
 #else
 #include "qbmm_cube_basic_api_cmct.h"
 #endif
