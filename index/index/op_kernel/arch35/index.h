@@ -383,7 +383,7 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(
     indexSize_ = tilingData.indexSize;
     nonIndexedDimNum_ = tilingData.inputDimNum - tilingData.indexedDimNum;
     indexedSizesNum_ = tilingData.indexedSizesNum;
-    isSmallIndexedLen_ = tilingData.isSmallIndexedLen;
+    // isSmallIndexedLen_ = tilingData.isSmallIndexedLen;
     this->blockId_ = GetBlockIdx();
     this->blockNums_ = GetBlockNum();
 
@@ -515,7 +515,7 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
                     secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             } else {
-                AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_EIGHT, T2, SMALL_THSMALL_THREAD_DIM_LAUNCH_BOUNDREAD_DIM>>(
+                AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_EIGHT, T2, SMALL_THREAD_DIM_LAUNCH_BOUND>>(
                     AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
                     secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
