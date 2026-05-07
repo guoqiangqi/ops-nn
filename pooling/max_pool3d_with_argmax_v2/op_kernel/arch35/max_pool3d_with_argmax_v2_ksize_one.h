@@ -238,7 +238,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
         T2 baseIndex = static_cast<T2>(inputD * inputHW + inputH * tilingData_.wInput + inputW);
         uint32_t repeatElm = platform::GetVRegSize() / sizeof(T2);
         uint16_t loopNum = static_cast<uint16_t>((validLen + repeatElm - 1) / repeatElm);
-        uint32_t sreg = validLen;
+        uint32_t sreg = static_cast<uint32_t>(validLen);
 
         __VEC_SCOPE__
         {
@@ -252,6 +252,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
                 MicroAPI::Arange(indexReg, static_cast<T2>(i * repeatElm));
                 MicroAPI::Add(indexReg, indexReg, baseReg, pMask);
                 MicroAPI::DataCopy(argmaxAddr, indexReg, dstAddrOffset, pMask);
+                sreg = (sreg > repeatElm) ? (sreg - repeatElm) : sreg;
             }
         }
 
@@ -351,7 +352,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Copy
     extParams.srcStride = 0;
     extParams.dstStride = 0;
     DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
-    DataCopyPad<T1>(xLocal, xGm_[srcOffset], extParams, padExtParams);
+    DataCopyPad(xLocal, xGm_[srcOffset], extParams, padExtParams);
     inputQue_.EnQue(xLocal);
 }
 
@@ -386,7 +387,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Comp
 
     uint32_t repeatElm = platform::GetVRegSize() / sizeof(T2);
     uint16_t loopNum = static_cast<uint16_t>((dataLen + repeatElm - 1) / repeatElm);
-    uint32_t sreg = dataLen;
+    uint32_t sreg = static_cast<uint32_t>(dataLen);
 
     __VEC_SCOPE__
     {
@@ -402,6 +403,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Comp
             MicroAPI::Arange(indexReg, static_cast<T2>(i * repeatElm));
             MicroAPI::Add(indexReg, indexReg, baseReg, pMask);
             MicroAPI::DataCopy(argmaxAddr, indexReg, dstAddrOffset, pMask);
+            sreg = (sreg > repeatElm) ? (sreg - repeatElm) : sreg;
         }
     }
 

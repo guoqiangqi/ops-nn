@@ -282,7 +282,7 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoUBTiling()
         ncInner_ = 1;
         dInner_ = 1;
         hInner_ = 1;
-        wInner_ = std::max(1LL, availableUb_);
+        wInner_ = std::max(static_cast<int64_t>(1), availableUb_);
     }
 
     ncOuter_ = (ncTotal_ + ncInner_ - 1) / ncInner_;
