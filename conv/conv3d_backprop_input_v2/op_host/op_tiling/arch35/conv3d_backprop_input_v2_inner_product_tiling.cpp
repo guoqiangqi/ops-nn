@@ -106,6 +106,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         }
     }
 
+    const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+ 	runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
+
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
     dtypeByteL0b_ = runInfo_.b_dtype_bytes;
@@ -861,6 +864,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         // biasL1 size需要对齐32Bytes
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin, static_cast<uint64_t>(BYTE_BLOCK));
     }
+
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
     return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
 }
