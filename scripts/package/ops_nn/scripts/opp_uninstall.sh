@@ -47,7 +47,6 @@ VERSION_INFO_FILE="${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}/version.info"
 KEY_INSTALLED_UNAME="USERNAME"
 KEY_INSTALLED_UGROUP="USERGROUP"
 KEY_INSTALLED_TYPE="${OPP_PLATFORM_UPPER}_INSTALL_TYPE"
-KEY_INSTALLED_FEATURE="${OPP_PLATFORM_UPPER}_INSTALL_FEATURE"
 KEY_INSTALLED_PATH="${OPP_PLATFORM_UPPER}_INSTALL_PATH_VAL"
 KEY_INSTALLED_VERSION="${OPP_PLATFORM_UPPER}_VERSION"
 
@@ -55,10 +54,9 @@ get_opts() {
   INSTALLED_PATH="$1"
   UNINSTALL_MODE="$2"
   IS_QUIET="$3"
-  IN_FEATURE="$4"
-  IS_DOCKER_INSTALL="$5"
-  DOCKER_ROOT="$6"
-  PKG_VERSION_DIR="$7"
+  IS_DOCKER_INSTALL="$4"
+  DOCKER_ROOT="$5"
+  PKG_VERSION_DIR="$6"
   local paramter_num="$#"
 
   if [ "${paramter_num}" != 0 ]; then
@@ -167,7 +165,7 @@ remove_module() {
   bash "${COMMON_PARSER_FILE}" --package="${OPP_PLATFORM_DIR}" --uninstall --remove-install-info \
     --username="${TARGET_USERNAME}" --usergroup="${TARGET_USERGROUP}" --version=$RUN_PKG_VERSION \
     --use-share-info --version-dir=$PKG_VERSION_DIR ${UNINSTALL_OPTION} "${INSTALLED_TYPE}" "${TARGET_INSTALL_PATH}" \
-    "${FILELIST_FILE}" "${IN_FEATURE}" --recreate-softlink
+    "${FILELIST_FILE}" --recreate-softlink
   log_with_errorlevel "$?" "error" "[ERROR]: ERR_NO:${OPERATE_FAILED};ERR_DES:Uninstall opp module failed."
 }
 

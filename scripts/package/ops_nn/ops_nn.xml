@@ -9,7 +9,6 @@
         <help>share/info/ops_nn/script/help.info</help>
         <version>package/ops_nn/version.xml</version>
         <cleanup>share/info/ops_nn/script/cleanup.sh</cleanup>
-        <check_features>true</check_features>
         <copy_all>true</copy_all>
     </package_info>
     <generate_info value="ops_nn_version.h" dst_path="$(TARGET_ENV)/include/version" install_path="$(TARGET_ENV)/include/version" install_mod="440" install_type="devel" generator="version_header">

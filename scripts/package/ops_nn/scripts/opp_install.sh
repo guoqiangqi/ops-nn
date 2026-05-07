@@ -54,7 +54,6 @@ OPP_COMMON_FILE="${CURR_PATH}/opp_common.sh"
 KEY_INSTALLED_UNAME="USERNAME"
 KEY_INSTALLED_UGROUP="USERGROUP"
 KEY_INSTALLED_TYPE="${OPP_PLATFORM_UPPER}_INSTALL_TYPE"
-KEY_INSTALLED_FEATURE="${OPP_PLATFORM_UPPER}_INSTALL_FEATURE"
 KEY_INSTALLED_CHIP="${OPP_PLATFORM_UPPER}_INSTALL_CHIP"
 KEY_INSTALLED_PATH="${OPP_PLATFORM_UPPER}_INSTALL_PATH_VAL"
 KEY_INSTALLED_VERSION="${OPP_PLATFORM_UPPER}_VERSION"
@@ -63,13 +62,12 @@ get_opts() {
   TARGET_INSTALL_PATH="$1"
   TARGET_USERNAME="$2"
   TARGET_USERGROUP="$3"
-  IN_FEATURE="$4"
-  INSTALL_TYPE="$5"
-  IS_FOR_ALL="$6"
-  IS_SETENV="$7"
-  IS_DOCKER_INSTALL="$8"
-  DOCKER_ROOT="$9"
-  PKG_VERSION_DIR="${10}"
+  INSTALL_TYPE="$4"
+  IS_FOR_ALL="$5"
+  IS_SETENV="$6"
+  IS_DOCKER_INSTALL="$7"
+  DOCKER_ROOT="$8"
+  PKG_VERSION_DIR="${9}"
 
   if [ "${TARGET_INSTALL_PATH}" = "" ] || [ "${TARGET_USERNAME}" = "" ] ||
     [ "${TARGET_USERGROUP}" = "" ] || [ "${INSTALL_TYPE}" = "" ]; then
@@ -385,7 +383,7 @@ install_opp() {
 
   bash "${COMMON_PARSER_FILE}" --copy_all --package="${OPP_PLATFORM_DIR}" --install --username="${TARGET_USERNAME}" \
     --usergroup="${TARGET_USERGROUP}" --set-cann-uninstall --version=$RUN_PKG_VERSION \
-    --use-share-info --version-dir=$PKG_VERSION_DIR $INSTALL_OPTION ${INSTALL_FOR_ALL} "--feature=all" "--chip=all" \
+    --use-share-info --version-dir=$PKG_VERSION_DIR $INSTALL_OPTION ${INSTALL_FOR_ALL} "--chip=all" \
     "${INSTALL_TYPE}" "${TARGET_INSTALL_PATH}" "${FILELIST_FILE}"
   log_with_errorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Install opp module files failed."
 
