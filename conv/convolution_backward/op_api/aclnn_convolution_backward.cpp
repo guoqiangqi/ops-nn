@@ -335,21 +335,21 @@ static const aclTensor* CallConv2DBackpropFilter(
 
 static const aclTensor* CallConv3DBackpropFilter(
     const aclTensor* input, const aclTensor* weight, const aclTensor* gradOutput, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int64_t groups, bool useHf32, DataType inputDtype,
-    aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int64_t groups, const aclIntArray* outputPadding,
+    bool useHf32, DataType inputDtype, aclOpExecutor* executor)
 {
     if (useHf32) {
         return l0op::Conv3DBackpropFilterHf32(
-            input, weight, gradOutput, stride, padding, dilation, groups, nullptr, executor);
+            input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     } else if (inputDtype == DataType::DT_FLOAT) {
         return l0op::Conv3DBackpropFilterFp322Fp32(
-            input, weight, gradOutput, stride, padding, dilation, groups, nullptr, executor);
+            input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     } else if (inputDtype == DataType::DT_BF16) {
         return l0op::Conv3DBackpropFilterBf162Fp32(
-            input, weight, gradOutput, stride, padding, dilation, groups, nullptr, executor);
+            input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     } else {
         return l0op::Conv3DBackpropFilterFp162Fp32(
-            input, weight, gradOutput, stride, padding, dilation, groups, nullptr, executor);
+            input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     }
 }
 
@@ -1473,8 +1473,8 @@ static aclnnStatus CalculateConv2DBackward(
 
             const aclTensor* gradWeightFZ3D = nullptr;
             gradWeightFZ3D = CallConv3DBackpropFilter(
-                newInput, newWeight, newGradOutput, stride3d, padding3d, dilation3d, params.groups, useHf32, inputDtype,
-                executor);
+                newInput, newWeight, newGradOutput, stride3d, padding3d, dilation3d, params.groups, nullptr, useHf32,
+                inputDtype, executor);
             gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
         } else {
             gradWeightFZ = CallConv2DBackpropFilter(
@@ -1574,8 +1574,13 @@ static aclnnStatus CalculateConv2DTransposeBackward(
         const aclTensor* gradWeightFZ = nullptr;
 
         int64_t deterministicValue = GetDeterministicValue();
-        if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) {
-            FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
+        // ConvTranspose backward with output_padding: 强制走 Conv3D 路径
+        bool forceConv3D = params.outputPadding != nullptr && params.outputPadding->Size() > 0;
+        if ((deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) || forceConv3D) {
+            OP_LOGD(
+                "Use Conv3D path for dw calculation (deterministic=%ld, forceConv3D=%d)", deterministicValue,
+                forceConv3D);
+            FVector<int64_t> newStride = {1, 1, 1}; // ConvTranspose backward dw stride=1
             FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
             FVector<int64_t> newPadding = {
                 0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
@@ -1607,10 +1612,22 @@ static aclnnStatus CalculateConv2DTransposeBackward(
             OP_CHECK(
                 newInput != nullptr, OP_LOGD("Failed to allocate memory for newInput"), return ACLNN_ERR_INNER_NULLPTR);
 
+            // Expand outputPadding for Conv3D
+            aclIntArray* outputPadding3d = nullptr;
+            if (params.outputPadding != nullptr && params.outputPadding->Size() > 0) {
+                int64_t outputPadH = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[0] : 0;
+                int64_t outputPadW = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[1] : 0;
+                FVector<int64_t> newOutputPadding = {0, 0, 0, outputPadH, outputPadW};
+                outputPadding3d = executor->AllocIntArray(newOutputPadding.data(), newOutputPadding.size());
+                OP_CHECK(
+                    outputPadding3d != nullptr, OP_LOGD("Failed to allocate memory for outputPadding3d"),
+                    return ACLNN_ERR_INNER_NULLPTR);
+            }
+
             const aclTensor* gradWeightFZ3D = nullptr;
             gradWeightFZ3D = CallConv3DBackpropFilter(
-                newGradOutput, newWeight, newInput, stride3d, padding3d, dilation3d, params.groups, useHf32,
-                inputTensor.input->GetDataType(), executor);
+                newGradOutput, newWeight, newInput, stride3d, padding3d, dilation3d, params.groups, outputPadding3d,
+                useHf32, inputTensor.input->GetDataType(), executor);
             gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
         }
 
@@ -2877,15 +2894,26 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor& inputTensor, cons
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto inputDim = inputTensor.input->GetViewShape().GetDimNum();
+    OP_LOGD(
+        "isConv2dTo3d: inputDim=%zu, transposed=%d, outputPadding=%p, outputPadding->Size=%zu", inputDim,
+        params.transposed, params.outputPadding, params.outputPadding ? params.outputPadding->Size() : 0);
     if (inputDim != CONV2DINPUTDIM) {
+        OP_LOGD("isConv2dTo3d: inputDim != 4, return false");
         return false;
     }
 
     // 950: 2D->3D
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        OP_LOGD("isConv2dTo3d: IsRegbase, return true");
         return true;
     }
     if (IsConv2DBp2MmMode(inputTensor, params)) {
+        OP_LOGD("isConv2dTo3d: IsConv2DBp2MmMode, return true");
+        return true;
+    }
+    // ConvTranspose backward with output_padding: 强制走 Conv3D 路径
+    if (params.transposed && params.outputPadding != nullptr && params.outputPadding->Size() > 0) {
+        OP_LOGD("ConvTranspose backward with output_padding, force 2D->3D conversion");
         return true;
     }
     if (curArch == NpuArch::DAV_2201) {
@@ -2905,6 +2933,7 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor& inputTensor, cons
         return gradInputWhiteListCase || gradWeightWhiteListCase;
     }
 
+    OP_LOGD("isConv2dTo3d: default return false");
     return false;
 }
 
