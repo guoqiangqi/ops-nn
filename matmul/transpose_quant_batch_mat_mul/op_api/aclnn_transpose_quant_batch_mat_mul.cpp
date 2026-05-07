@@ -249,20 +249,20 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
                 "The k-axis of the two inputs are different, now x1KDim are %ld, and x2KDim are %ld", x1KDim, x2KDim);
         return false;
     }
-    if (!isMxFp) {
+    bool isTCQuant = IsTCQuant(x1, x2);
+    if (!isMxFp && !isTCQuant) {
         // Check shape k n
         if (x1KDim != TQBMM_VALID_K || n != TQBMM_VALID_N) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of the x2 is not supported, now K are %ld, and N are %ld",
                     x1KDim, n);
             return false;
         }
-    } else {
+    } else if (isMxFp) {
         if (x1KDim % K_ALIGNMENT64 != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "K must be a multiple of 64, now K are %ld", x1KDim);
             return false;
         }
     }
-    bool isTCQuant = IsTCQuant(x1, x2);
     return CheckScaleValid(x1Scale, x2Scale, batch, m, n, x1KDim, permX2, isMxFp, isTCQuant);
 }
 
