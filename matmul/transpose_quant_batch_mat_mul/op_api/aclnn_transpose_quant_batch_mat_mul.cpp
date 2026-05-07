@@ -197,7 +197,8 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
     return true;
 }
 
-static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY, bool isMxFp)
+static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
+                           bool isMxFp, bool isTCQuant)
 {
     if (permX1->Size() != EXPECTED_DIM || permX2->Size() != EXPECTED_DIM || permY->Size() != EXPECTED_DIM) {
         OP_LOGE(
@@ -328,7 +329,8 @@ inline static aclnnStatus CheckParams(
     CHECK_RET(CheckDtypeValid(x1, x2, x1Scale, x2Scale, out, dtype), ACLNN_ERR_PARAM_INVALID);
 
     bool isMxFp = IsMicroScaling(x1Scale, x2Scale);
-    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp), ACLNN_ERR_PARAM_INVALID);
+    bool isTCQuant = IsTCQuant(x1, x2);
+    CHECK_RET(CheckPermValid(permX1, permX2, permY, isMxFp, isTCQuant), ACLNN_ERR_PARAM_INVALID);
 
     // check shape
     CHECK_RET(CheckShapeValid(x1, x2, x1Scale, x2Scale, permX1, permX2, isMxFp), ACLNN_ERR_PARAM_INVALID);
