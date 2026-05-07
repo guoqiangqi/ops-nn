@@ -170,8 +170,8 @@ float KlDivLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelShape)
             dimVal = dimVal * inputLabelShape.GetDim(0);
         } else {
             std::string reasonMsg = 
-                "The N axis of parameter input cannot be 0 when the attribute reduction is batchmean, "
-                "where N refers to the 0th dim";
+                "The N-dimension of parameter input cannot be 0 when the attribute reduction is batchmean, "
+                "where N is the 0th dim";
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "input",
                 ToString(inputLabelShape).c_str(), reasonMsg.c_str());
             return negReductionCof;

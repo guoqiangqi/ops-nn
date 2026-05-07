@@ -601,7 +601,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
 
     if ((m_ > 0 && static_cast<double>(nnz_) / m_ > n_) || (n_ > 0 && static_cast<double>(nnz_) / n_ > m_)) {
         std::string shapeMsg = ToString(x1IndicesShape_);
-        std::string reasonMsg = "nnz can not be greater than m * n, where m and n is derived from x1 matrix [m, n]: "
+        std::string reasonMsg = "nnz cannot be greater than m * n, where m and n is derived from x1 matrix [m, n]: "
             + x1Matrix +
             ", and nnz (i.e., the number of non-zero elements of x1) is the 1st dim of input x1_indices";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(

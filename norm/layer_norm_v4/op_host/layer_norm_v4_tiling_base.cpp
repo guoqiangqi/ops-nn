@@ -157,7 +157,9 @@ ge::graphStatus LayerNormV4TilingBase::GetShapeAttrsInfo()
     normalizedShapeLen = normalizedShape.IsScalar() ? 1 : normalizedShape.GetDim(0);
     if (static_cast<uint64_t>(xShape.GetDimNum()) < normalizedShapeLen) {
         std::string reasonMsg =
-            "The shape dim of input x must be greater than or equal to the number of elements of input normalized_shape";
+            "The shape dim of input x must be greater than or equal to the elements {" +
+            std::to_string(normalizedShapeLen) + "} of input normalized_shape, "
+            "where the elements of normalized_shape indicates the number of axes that require normalization computation";
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             context_->GetNodeName(), "x", std::to_string(xShape.GetDimNum()).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;

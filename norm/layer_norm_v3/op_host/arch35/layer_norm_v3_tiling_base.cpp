@@ -92,21 +92,20 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
 
     int64_t dimNum = static_cast<int64_t>(xShape.GetDimNum());
     if (!isIndexValid(xShape, beginNormAxis)) {
-        std::string correctMsg = 
-            "The value of attr begin_norm_axis must be in the range of [-" + std::to_string(dimNum) +
-            ", " + std::to_string(dimNum) + ")";
+        
+        std::string reasonMsg = 
+            "The value of attr begin_norm_axis depends on the number of shape axes of input x";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",
-            std::to_string(beginNormAxis).c_str(), correctMsg.c_str());
+            std::to_string(beginNormAxis).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
         
 
     if (!isIndexValid(xShape, beginParamsAxis)) {
-        std::string correctMsg = 
-            "The value of attr begin_params_axis must be in the range of [-" + std::to_string(dimNum) +
-            ", " + std::to_string(dimNum) + ")";
+        std::string reasonMsg = 
+            "The value of attr begin_params_axis depends on the number of shape axes of input x";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_params_axis",
-            std::to_string(beginParamsAxis).c_str(), correctMsg.c_str());
+            std::to_string(beginParamsAxis).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -160,8 +159,10 @@ ge::graphStatus LayerNormV3TilingBase::InputDtypeCheck(
 
     if((gammaDtype != xDtype) && (gammaDtype != ge::DataType::DT_FLOAT)){
         std::string dtypeMsg = ToString(gammaDtype);
+        std::string reasonMsg = "The dtype of input gamma must be FLOAT or the same as the dtype {" +
+            ToString(xDtype) + "} of input x";
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(),
-            "The dtype of input gamma must be FLOAT or the same as the dtype of input x");
+            reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

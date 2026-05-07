@@ -135,7 +135,7 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
     if (gammaDimNum > xDimNum) {
         std::string dimsMsg = std::to_string(gammaDimNum) + " and " + std::to_string(xDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and x", dimsMsg.c_str(),
-            "The shape dim of input gamma can not be greater than that of input x");
+            "The shape dim of input gamma must be less than or equal to that of input x");
         return false;
     }
     if (xDimNum != yDimNum) {

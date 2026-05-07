@@ -151,7 +151,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputShapeDim()
     for(auto &[inputName, inputDimNum] : inputNames){
         if (inputDimNum > MAX_DIM_CNT) {
             std::string reasonMsg = "The shape dim of input " + inputName + 
-                " cannot be greater than " + std::to_string(MAX_DIM_CNT);
+                " must be less than or equal to " + std::to_string(MAX_DIM_CNT);
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), inputName.c_str(),
                 std::to_string(inputDimNum).c_str(), reasonMsg.c_str());
             return false;
@@ -522,7 +522,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     if (0 == tilingParams.r) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "gamma",
             std::to_string(tilingParams.r).c_str(),
-            "The shape of input gamma cannot be an empty tensor");
+            "Input gamma does not support empty tensor");
         return ge::GRAPH_FAILED;
     }
 

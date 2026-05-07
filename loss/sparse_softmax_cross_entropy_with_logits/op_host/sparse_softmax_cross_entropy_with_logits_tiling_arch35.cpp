@@ -380,7 +380,7 @@ ge::graphStatus SparseSoftmaxCrossEntropyWithLogitsTiling::DoTiling()
     baseTiling_.r = outputShape.GetDim(outputDimNum - 1);
     if (baseTiling_.r <= 0) {
         std::string reasonMsg = "The reduce axis of output backprop must be a positive number, "
-            "where reduce axis refers to the last dim";
+            "where reduce axis is the last dim";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "backprop",
             ToString(outputShape).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;

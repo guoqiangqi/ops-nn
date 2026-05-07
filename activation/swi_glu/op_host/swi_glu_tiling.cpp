@@ -174,8 +174,8 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize) {
         int64_t shapeAfter = 1;
         int64_t dimNum = inShape.GetDimNum();
         if (inDim < -dimNum || inDim >= dimNum) {
-            std::string reasonMsg = "The value of attr dim should be in the range of [-" +
-                std::to_string(dimNum) + ", " + std::to_string(dimNum) + ")";
+            std::string reasonMsg =
+                "The value of attr dim depends on the number of shape axes of input x";
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_.c_str(), "dim",
                 std::to_string(inDim).c_str(), reasonMsg.c_str());
             return false;
@@ -190,9 +190,9 @@ inline bool GetLengthByType(int32_t dtype, uint32_t& dsize) {
         // 如果shape不是2的倍数,返回
         if (shapeAfter % 2 != 0) {
             std::string reasonMsg =
-                "The shape size of input x starting from the attribute dim axis should be divisible by 2, "
+                "The shape size of input x starting from the attribute dim axis must be exactly divisible by 2, "
                 "where dim refers to the " + std::to_string(splitDim) + "th dim";
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_.c_str(), "x", std::to_string(shapeAfter).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_.c_str(), "x", ToString(inShape).c_str(),
                 reasonMsg.c_str());
             return false;
         }

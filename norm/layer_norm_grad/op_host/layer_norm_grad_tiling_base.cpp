@@ -99,8 +99,10 @@ ge::graphStatus LayerNormGradTilingBase::InputDtypeCheck(
         return ge::GRAPH_FAILED);
     if ((gammaDtype != dyDtype) && (gammaDtype != ge::DataType::DT_FLOAT)) {
         std::string dtypeMsg = ToString(gammaDtype);
+        std::string reasonMsg = "The dtype of input gamma must be FLOAT or the same as the dtype {" +
+            ToString(dyDtype) + "} of input dy";
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(),
-            "The dtype of input gamma must be FLOAT or the same as the dtype of input dy");
+            reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -204,8 +206,10 @@ ge::graphStatus LayerNormGradTilingBase::GetShapeAttrsInfo()
         commonParams.dgammaDtype = dgammaDesc->GetDataType();
         if ((commonParams.dgammaDtype != commonParams.gammaDtype) && (commonParams.dgammaDtype != ge::DataType::DT_FLOAT)) {
             std::string dtypeMsg = ToString(commonParams.dgammaDtype);
+            std::string reasonMsg = "The dtype of output pd_gamma must be FLOAT or the same as the dtype {" +
+                ToString(commonParams.gammaDtype) + "} of input gamma";
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "pd_gamma", dtypeMsg.c_str(),
-                "The dtype of output pd_gamma must be FLOAT or the same as the dtype of input gamma");
+                reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -215,8 +219,10 @@ ge::graphStatus LayerNormGradTilingBase::GetShapeAttrsInfo()
         commonParams.dbetaDtype = dbetaDesc->GetDataType();
         if ((commonParams.dbetaDtype != commonParams.gammaDtype) && (commonParams.dbetaDtype != ge::DataType::DT_FLOAT)) {
             std::string dtypeMsg = ToString(commonParams.dbetaDtype);
+            std::string reasonMsg = "The dtype of output pd_beta must be FLOAT or the same as the dtype {" +
+                ToString(commonParams.gammaDtype) + "} of input gamma";
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "pd_beta", dtypeMsg.c_str(),
-                "The dtype of output pd_beta must be FLOAT or the same as the dtype of input gamma");
+                reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
     }
