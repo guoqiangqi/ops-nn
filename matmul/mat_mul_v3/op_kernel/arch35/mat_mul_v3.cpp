@@ -29,6 +29,7 @@
 
 #include "mat_mul_pingpong_basic_cmct.h"
 #include "mat_mul_to_mul_cmct.h"
+#include "mat_mul_to_vector_cmct.h"
 
 using namespace Cmct;
 using namespace Cmct::Gemm;
@@ -168,6 +169,13 @@ __global__ __aicore__ void mat_mul_v3(
         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
         GET_TILING_DATA_WITH_STRUCT(MatMulToMulBasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulToMulActKernel<
+            DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if constexpr (
+        API_LEVEL == MAT_MUL_BASIC_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD && MODEL == MAT_MUL_TO_VECTOR &&
+        L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        GET_TILING_DATA_WITH_STRUCT(MatMulToVectorBasicTilingData, tilingData, tilingGM);
+        MatmulV3Advanced::MatMulToVectorActKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
 #endif
