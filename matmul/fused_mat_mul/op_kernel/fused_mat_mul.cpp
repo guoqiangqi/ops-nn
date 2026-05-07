@@ -190,31 +190,6 @@ __aicore__ void inline FusedGeluMatMul(
     KernelFunc<MatmulKernel, MmadArgs, EpilogueArgs>(tilingData, mmadArgs, epilogueArgs, workspaceGM);
 }
 
-template <typename LayoutX1, typename LayoutX2, Block::GeluApproxiMate mate>
-__aicore__ void inline FusedGeluMatMulBasicAct(
-    GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
-    const MatMulV3BasicTilingData& tilingData)
-{
-    using BasicL1TileShape = AscendC::Shape<_0, _0, _0>;
-    using BasicL0TileShape = AscendC::Shape<_0, _0, _0>;
-    using BlockScheduler = BuiltInAswtScheduler<MAT_MUL_NO_FULL_LOAD>;
-    using DispatchPolicy =
-        MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, MAT_MUL_NO_FULL_LOAD, OP_TYPE_EMPTY>;
-    using BlockMmad = Block::BlockMmadBuilder<
-        DTYPE_X1, LayoutX1, DTYPE_X2, LayoutX2, float, layout::RowMajorAlign, DTYPE_BIAS, layout::RowMajor,
-        BasicL1TileShape, BasicL0TileShape, BlockScheduler, DispatchPolicy>;
-    using FusionOp = Block::FusionGelu<float, float, mate>;
-    using BlockEpilogue = Block::BlockEpilogueGelu<BasicL0TileShape, DTYPE_Y, float, FusionOp>;
-    using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<MatmulShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-    using Params = typename MatmulKernel::Params;
-    Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, 0},
-        {x1GM, x2GM, yGM, biasGM},
-        {yGM, {nullptr}},
-        {&tilingData}};
-    MatmulKernel mm;
-    mm(params);
-}
 #endif
 template <
     int8_t API_LEVEL, int8_t TRANS_MODEL, int8_t BATCH_ITER_MODEL, int8_t MODEL, int8_t FULL_LOAD, int8_t L0C2OUT_MODEL,
@@ -434,11 +409,15 @@ __global__ __aicore__ void fused_mat_mul(
                           L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                 GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                 if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
-                    FusedGeluMatMulBasicAct<aLayout, bLayout, Block::GeluApproxiMate::ERF>(
-                        x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData);
+                    MatmulV3Advanced::MatMulMixWithoutQueActKernel<
+                        DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
+                        MAT_MUL_NO_FULL_LOAD, F_OPTYPE_GELU_ERF, float>(
+                        x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
                 } else {
-                    FusedGeluMatMulBasicAct<aLayout, bLayout, Block::GeluApproxiMate::TANH>(
-                        x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData);
+                    MatmulV3Advanced::MatMulMixWithoutQueActKernel<
+                        DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajorAlign,
+                        MAT_MUL_NO_FULL_LOAD, F_OPTYPE_GELU_TANH, float>(
+                        x1GM, x2GM, biasGM, yGM, nullptr, tilingData);
                 }
             } else {
                 static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
