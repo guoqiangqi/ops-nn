@@ -120,6 +120,10 @@ static __aicore__ inline void InitLoadToA2Params(Intf *self)
     self->ctx.load3d_.fMatrixCtrl = 0;
     // l1 only cut cout in k
     self->ctx.load3d_.channelSize = self->ctx.channelSize_;
+
+    if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
+        self->ctx.load3d_.padValue = self->ctx.tiling_->offsetX;
+    }
 }
 
 template <class Intf>
