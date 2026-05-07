@@ -73,7 +73,12 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
-    const bool isAivEpilogueOp = (opType == "add" || opType == "mul" || opType == "gelu_erf" || opType == "gelu_tanh");
+    const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
+    if (isGeluOp && args_.hasBias) {
+        OP_LOGD(args_.opName, "bias is not supported for gelu basic api");
+        return false;
+    }
+    const bool isAivEpilogueOp = (opType == "add" || opType == "mul" || isGeluOp);
     if (isAivEpilogueOp) {
         // AIV epilogue ops require one AIC paired with two AIVs.
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
@@ -89,13 +94,14 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "add" || opType == "mul" || opType == "gelu_erf" || opType == "gelu_tanh") {
+    const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
+    if (opType == "add" || opType == "mul" || isGeluOp) {
         // AIV epilogue ops share ASWT tiling, but use different kernel epilogues.
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
-        uint64_t remainSizeForAL1BL1 =
-            args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
+        uint64_t remainSizeForAL1BL1 = isGeluOp ? compileInfo_.l1Size :
+            (args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size);
         runInfo_.stepKa =
             remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
         runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
@@ -126,6 +132,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
             .GetTilingKey();
     }
     if (opType == "gelu_erf" || opType == "gelu_tanh") {
+        // The fused op type is already encoded by the fused tiling key wrapper.
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
             .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
             .SetModel(MatMulV3Model::BASIC)

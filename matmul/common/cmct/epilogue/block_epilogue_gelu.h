@@ -64,6 +64,7 @@ public:
     __aicore__ inline void Init(Params const& params, int64_t l1M, int64_t l1N, ProblemShape& problemShape)
     {
         int64_t l1NAlign = AlignBlock<half>(l1N);
+        // UB layout: [mmad float input][gelu temp/output float], then cast the input area to final output dtype.
         int64_t ubOffset = l1M * l1NAlign;
         fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
         cLocalTmp_ = cLocal_[ubOffset];
