@@ -64,6 +64,7 @@ static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename I
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
             self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
             self->ctx.computeBiasOnce_ = true;
+            self->ctx.computeBiasOnce_ = true;
         } else {
             Mmad(l0c, l0a, l0b, self->ctx.mmad_);
         }

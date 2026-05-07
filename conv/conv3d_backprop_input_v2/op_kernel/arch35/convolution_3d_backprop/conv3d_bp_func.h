@@ -30,6 +30,7 @@ DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetFullLoadFlag);
 DECLARE_CHECK_IMPL(SetBatchCoreIdx);
 DECLARE_CHECK_IMPL(FreeBiasTensor);
+DECLARE_CHECK_IMPL(FreeBiasTensor);
 DECLARE_CHECK_SYNC_IMPL(Iterate);
 DECLARE_CHECK_SYNC_IMPL(IterateAll);
 DECLARE_CHECK_SYNC_IMPL(GetTensorC);
@@ -1001,6 +1002,7 @@ struct IterateAll {
             // 
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
             self->ctx.isLoadBias_ = false;
+            self->ctx.isLoadBias_ = false;
         }
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
@@ -1126,6 +1128,7 @@ struct End {
             self->ctx.biasL1Que_.FreeAllEvent();
             self->ctx.biasBTQue_.FreeAllEvent();
         }
+
 
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {

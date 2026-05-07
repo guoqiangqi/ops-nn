@@ -272,6 +272,7 @@ protected:
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
 
+
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
         }
