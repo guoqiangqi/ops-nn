@@ -135,9 +135,12 @@ static inline bool IsWeightNzFormat(const aclTensor* x2)
     return ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
 }
 
-static inline bool IsUnsupportedWeightNzForV4(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale)
+// Only DAV_3510 lacks support for non-mx weight-NZ in V4.
+// Other platforms still have valid FRACTAL_NZ scenarios, and A8W4-float/mx paths are handled separately.
+static inline bool IsUnsupportedWeightNzForV4On3510(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale)
 {
     return x1 != nullptr && x2 != nullptr && scale != nullptr &&
+           op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
            !isA8W4Float(x1, x2) && IsWeightNzFormat(x2) && !isMx(scale);
 }
 
@@ -1945,7 +1948,7 @@ bool checkNotSupportParam(
         return false;
     }
 
-    if (IsUnsupportedWeightNzForV4(x1, x2, scale)) {
+    if (IsUnsupportedWeightNzForV4On3510(x1, x2, scale)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "Current version only supports x2 in FRACTAL_NZ format for mx quantization in aclnnQuantMatmulV4. "
                 "Non-mx quantization does not support weightNZ. Actual x2 format is %s, scale dtype "
