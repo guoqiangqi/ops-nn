@@ -26,7 +26,7 @@ import torch_npu
 import os
 from ml_dtypes import bfloat16
 
-def weight_quant_batch_matmul_v2_inputs(x1, weight, antiquant_scale, antiquant_offset = None, quant_scale =None,
+def weight_quant_batch_matmul_v2_inputs(x1, weight, antiquant_scale, antiquant_offset = None, quant_scale = None,
                                         quant_offset = None, bias =None, transpose_x: bool = False,
                                         transpose_weight: bool = False, antiquant_group_size: int = 0,
                                         dtype: int = -1, inner_precise: int = 0,  **kwargs):
@@ -136,31 +136,32 @@ def torch_weight_quant_batch_matmul_v2_inputs(x, weight, antiquant_scale, antiqu
     weight_format = kwargs["tensor_formats"][1]
     w_dtype = weight.dtype
 
-    if antiquant_offset is not None and w_dtype in ["int8", "int4", "int32"]:
+    if antiquant_offset is not None and w_dtype in [torch.int8, torch.int4, torch.int32]:
         antiquant_offset[:] = torch_change_antiquant_dtype(antiquant_offset, w_dtype)
-        if x_dtype in ["fp16", "float16"]:
-            antiquant_offset.astype(np.float16)
+        if x_dtype in [torch.float16]:
+            antiquant_offset = antiquant_offset.to(torch.float16)
         else:
-            antiquant_offset.astype(bfloat16)
+            antiquant_offset = antiquant_offset.to(torch.bfloat16)
 
     customize_dtype = None
-    if x_dtype in ["fp16", "float16"]:
+    if x_dtype in [torch.float16]:
         customize_dtype = torch.float16
-    elif x_dtype in ["bf16", "bfloat16"]:
+    elif x_dtype in [torch.bfloat16]:
         customize_dtype = torch.bfloat16
-    if (w_dtype == "int32" or w_dtype == "fp4_e2m1_as_fp32") and (weight_format in ["FRACTAL_NZ", "NZ"]):
+    if (w_dtype == torch.int32 or w_dtype == "fp4_e2m1_as_fp32") and (weight_format in ["FRACTAL_NZ", "NZ"]):
         weight = torch.from_numpy(weight).contiguous()
         weight = torch_npu.npu_format_cast(weight.npu(), 29, customize_dtype)  # weightNZ格式
         weight = torch_npu.npu_convert_weight_to_int4pack(weight)
-    elif (w_dtype == "int32" or w_dtype == "fp4_e2m1_as_fp32") and (weight_format in ["ND",]):
+    elif (w_dtype == torch.int32 or w_dtype == "fp4_e2m1_as_fp32") and (weight_format in ["ND"]):
         weight = torch.from_numpy(weight)
         weight = torch_npu.npu_convert_weight_to_int4pack(weight.npu())
 
 # 伪量化算子量化参数 dtype为浮点， 但data_range 要求整型
 def torch_change_antiquant_dtype(antiquant_offset, w_dtype):
-    if w_dtype in ["int8",]:
+    antiquant_offset_dtype = antiquant_offset.dtype
+    if w_dtype in [torch.int8,]:
         input_range_left, input_range_right = -128, 127
     else:
         input_range_left, input_range_right = -8, 7
-    antiquant_offset = np.random.randint(input_range_left, input_range_right, size = antiquant_offset.shape)
+    antiquant_offset = torch.randint(input_range_left, input_range_right, size=antiquant_offset.shape, dtype=antiquant_offset_dtype)
     return antiquant_offset

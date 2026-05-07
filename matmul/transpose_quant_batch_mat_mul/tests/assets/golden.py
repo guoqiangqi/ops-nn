@@ -16,9 +16,10 @@ __golden__ = {
 }
 
 import numpy as np
+import ml_dtypes
 import torch
 
-def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, bias = None, x1_scale =None,
+def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, bias = None, x1_scale = None,
                                                     x2_scale = None, group_sizes = None, perm_x1 = None,
                                                     perm_x2 = None, perm_y = None, batch_split_factor = None, **kwargs):
     x1 = torch_to_numpy(x1)
@@ -26,7 +27,7 @@ def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, bias = None,
     bias = torch_to_numpy(bias)
     x1_scale = torch_to_numpy(x1_scale)
     x2_scale = torch_to_numpy(x2_scale)
-    x1_dtype =str(x1.dtype)
+    x1_dtype = str(x1.dtype)
     x2_dtype = str(x2.dtype)
     x1_scale_dtype = str(x1_scale.dtype)
     pertoken_flag = x1_scale is not None and x1_dtype in ("int8", "float8_e4m3fn", "float8_e5m2") and x1_scale_dtype in ("float32",)
@@ -75,7 +76,7 @@ def transpose_(x, array_trans_x):
     elif isinstance(x, np.ndarray):
         x = np.transpose(x, array_trans_x)
     else:
-        return "This is not a tensor or an array can be transposed"
+        raise TypeError("This is not a tensor or an array can be transposed")
     return x
 
 def out_dtype_cope(out, output_dtype):
@@ -94,11 +95,10 @@ def out_dtype_cope(out, output_dtype):
     elif output_dtype == torch.int32:
         out = out.astype(np.int32)
     else:
-        print("invalid output dtype")
+        raise TypeError("invalid output dtype")
     return out
 
 def torch_to_numpy(x):
-    import ml_dtypes
     if isinstance(x, torch.Tensor):
         if x.dtype == torch.float8_e5m2:
             x = x.to(torch.float32).numpy().astype(ml_dtypes.float8_e5m2)
