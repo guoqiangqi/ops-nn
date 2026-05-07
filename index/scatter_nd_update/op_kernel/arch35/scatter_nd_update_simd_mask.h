@@ -45,9 +45,15 @@ private:
     AscendC::GlobalTensor<T> yGm_;
     TBuf<QuePosition::VECCALC> maskBuf_;
     int64_t curCoreIndexCount_{0};
+    uint64_t invSliceSize_{0};
 
     TPipe& pipe_;
     const ScatterNdUpdateRegBaseTilingData& tilingData_;
+
+    __aicore__ inline int64_t FastDivSliceSize(int64_t dividend)
+    {
+        return static_cast<int64_t>((static_cast<uint64_t>(dividend) * invSliceSize_) >> 32);
+    }
 };
 
 template <typename T, typename U, typename OFFSET_T>
@@ -77,6 +83,8 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::Init(
     for (int32_t i = 0; i < MAX_SHAPE_RANK; i++) {
         strideLocal(i) = tilingData_.strideList[i];
     }
+
+    invSliceSize_ = static_cast<uint64_t>((static_cast<unsigned __int128>(1) << 32) / tilingData_.sliceSize);
 }
 
 template <typename T, typename U, typename OFFSET_T>
@@ -143,7 +151,8 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::ProcessMaskOneLi
  	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
  	        continue;
  	    }
-        if (maskLocal(outOfstVal / tilingData_.sliceSize) != 0) {
+        int64_t maskIdx = FastDivSliceSize(outOfstVal);
+        if (maskLocal(maskIdx) != 0) {
             continue;
         }
 
@@ -153,7 +162,7 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::ProcessMaskOneLi
             CopyUpdatesIn(rowIdx, colIdx, tilingData_.indicesFactor, colDataLen);
             CopyOutOneLine(colDataLen, colIdx);
         }
-        maskLocal(outOfstVal / tilingData_.sliceSize) = 1;
+        maskLocal(maskIdx) = 1;
     }
 }
 
@@ -176,9 +185,10 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::CopyOutMultiLine
  	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
  	        continue;
  	    }
-        if (maskLocal(outOfstVal / tilingData_.sliceSize) == 0) {
+        int64_t maskIdx = FastDivSliceSize(outOfstVal);
+        if (maskLocal(maskIdx) == 0) {
             this->template CopyOut<T>(yGm_[outOfstVal], dataLocal[srcOffset], tilingData_.afterAxis);
-            maskLocal(outOfstVal / tilingData_.sliceSize) = 1;
+            maskLocal(maskIdx) = 1;
         }
     }
     this->dataQueue_.FreeTensor(dataLocal);
