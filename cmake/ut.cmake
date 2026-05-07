@@ -154,6 +154,7 @@ endfunction()
 function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
     # set variables
     set(UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/../common CACHE STRING "ut common include path" FORCE)
+    set(UT_HELPER_INC ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel_helper CACHE STRING "ut helper include path" FORCE)
 
     ## add opkernel ut common object: nn_op_kernel_ut_common_obj
     add_library(${OP_KERNEL_MODULE_NAME}_common_obj OBJECT)
@@ -161,6 +162,8 @@ function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
     file(GLOB OP_KERNEL_UT_COMMON_SRC
         ${UT_COMMON_INC}/test_cube_util.cpp
         ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel/data_utils.cpp
+        ${UT_HELPER_INC}/kernel_ut_data_helper.cpp
+        ${UT_HELPER_INC}/kernel_ut_data_executor.cpp
     )
     target_sources(${OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         ${OP_KERNEL_UT_COMMON_SRC}
@@ -169,6 +172,9 @@ function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${ASCEND_DIR}/include/base/context_builder
+        ${UT_HELPER_INC}
+        ${ASCEND_DIR}/aarch64-linux/pkg_inc
+        ${ASCEND_DIR}/aarch64-linux/pkg_inc/base
     )
     target_link_libraries(${OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -660,10 +666,13 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                 ${ASCEND_DIR}/include/base/context_builder
                 ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
                 ${PROJECT_SOURCE_DIR}/tests/ut/common
+                ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel_helper
                 ${PROJECT_SOURCE_DIR}/conv/conv3d_backprop_input_v2/op_kernel
                 ${kernel_dependency_files}
                 ${CMAKE_BINARY_DIR}/tbe/ascendc/
                 ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+                ${ASCEND_DIR}/aarch64-linux/pkg_inc
+                ${ASCEND_DIR}/aarch64-linux/pkg_inc/base
                 ${OPBASE_INC_DIRS}
             )
             set_property(GLOBAL APPEND PROPERTY OPKERNEL_OBJECT_LIBS opkernel_${opName})
@@ -685,10 +694,13 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
                     ${ASCEND_DIR}/include/base/context_builder
                     ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
                     ${PROJECT_SOURCE_DIR}/tests/ut/common
+                    ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel_helper
                     ${PROJECT_SOURCE_DIR}/conv/conv3d_backprop_input_v2/op_kernel
                     ${kernel_dependency_files}
                     ${CMAKE_BINARY_DIR}/tbe/ascendc/
                     ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+                    ${ASCEND_DIR}/aarch64-linux/pkg_inc
+                    ${ASCEND_DIR}/aarch64-linux/pkg_inc/base
                     ${OPBASE_INC_DIRS}
                 )
                 set_property(GLOBAL APPEND PROPERTY OPKERNEL_OBJECT_LIBS opkernel_${src_name})
