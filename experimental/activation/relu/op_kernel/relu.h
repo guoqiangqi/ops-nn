@@ -120,23 +120,24 @@ public:
 
     __aicore__ inline void Process()
     {
-        ProcessTiles(
-            blockLength_, tileLength_,
-            [this](int64_t progress, int64_t curTileLength) {
-                CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
-            },
-            [this](int64_t curTileLength) { Compute(curTileLength); },
-            [this](int64_t progress, int64_t curTileLength) {
-                CopyOutToGm(inOutQueue_, yGm_, progress, tileLength_, curTileLength);
-            });
-    }
+        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
+        if (tileNum == 0) {
+            return;
+        }
 
-private:
-    __aicore__ inline void Compute(int64_t curTileLength)
-    {
+        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
+        for (int64_t i = 0; i < tileNum - 1; ++i) {
+            CopyInFromGm(inOutQueue_, xGm_, i, tileLength_, tileLength_);
+            LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
+            Relu(xLocal, xLocal, tileLength_);
+            inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
+            CopyOutToGm(inOutQueue_, yGm_, i, tileLength_, tileLength_);
+        }
+        CopyInFromGm(inOutQueue_, xGm_, tileNum - 1, tileLength_, tailTileLength);
         LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
-        Relu(xLocal, xLocal, curTileLength);
+        Relu(xLocal, xLocal, tailTileLength);
         inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
+        CopyOutToGm(inOutQueue_, yGm_, tileNum - 1, tileLength_, tailTileLength);
     }
 
 private:
@@ -162,28 +163,30 @@ public:
 
     __aicore__ inline void Process()
     {
-        ProcessTiles(
-            blockLength_, tileLength_,
-            [this](int64_t progress, int64_t curTileLength) {
-                CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
-            },
-            [this](int64_t curTileLength) { Compute(curTileLength); },
-            [this](int64_t progress, int64_t curTileLength) {
-                CopyOutToGm(inOutQueue_, yGm_, progress, tileLength_, curTileLength);
-            });
-    }
+        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
+        if (tileNum == 0) {
+            return;
+        }
 
-private:
-    __aicore__ inline void Compute(int64_t curTileLength)
-    {
+        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
+        for (int64_t i = 0; i < tileNum - 1; ++i) {
+            CopyInFromGm(inOutQueue_, xGm_, i, tileLength_, tileLength_);
+            LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
+            LocalTensor<MidT> xMid = tmpBufX_.Get<MidT>();
+            Cast(xMid, xLocal, RoundMode::CAST_NONE, tileLength_);
+            Relu(xMid, xMid, tileLength_);
+            Cast(xLocal, xMid, RoundMode::CAST_RINT, tileLength_);
+            inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
+            CopyOutToGm(inOutQueue_, yGm_, i, tileLength_, tileLength_);
+        }
+        CopyInFromGm(inOutQueue_, xGm_, tileNum - 1, tileLength_, tailTileLength);
         LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
         LocalTensor<MidT> xMid = tmpBufX_.Get<MidT>();
-
-        Cast(xMid, xLocal, RoundMode::CAST_NONE, curTileLength);
-        Relu(xMid, xMid, curTileLength);
-        Cast(xLocal, xMid, RoundMode::CAST_RINT, curTileLength);
-
+        Cast(xMid, xLocal, RoundMode::CAST_NONE, tailTileLength);
+        Relu(xMid, xMid, tailTileLength);
+        Cast(xLocal, xMid, RoundMode::CAST_RINT, tailTileLength);
         inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
+        CopyOutToGm(inOutQueue_, yGm_, tileNum - 1, tileLength_, tailTileLength);
     }
 
 private:
@@ -210,18 +213,28 @@ public:
 
     __aicore__ inline void Process()
     {
-        ProcessTiles(
-            blockLength_, tileLength_,
-            [this](int64_t progress, int64_t curTileLength) {
-                CopyInFromGm(inQueueX_, xGm_, progress, tileLength_, curTileLength);
-            },
-            [this](int64_t curTileLength) { Compute(curTileLength); },
-            [this](int64_t progress, int64_t curTileLength) {
-                CopyOutToGm(outQueueY_, yGm_, progress, tileLength_, curTileLength);
-            });
+        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
+        if (tileNum == 0) {
+            return;
+        }
+
+        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
+        for (int64_t i = 0; i < tileNum - 1; ++i) {
+            CopyIn(i, tileLength_);
+            Compute(tileLength_);
+            CopyOut(i, tileLength_);
+        }
+        CopyIn(tileNum - 1, tailTileLength);
+        Compute(tailTileLength);
+        CopyOut(tileNum - 1, tailTileLength);
     }
 
 private:
+    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
+    {
+        CopyInFromGm(inQueueX_, xGm_, progress, tileLength_, curTileLength);
+    }
+
     __aicore__ inline void Compute(int64_t curTileLength)
     {
         LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
@@ -232,6 +245,11 @@ private:
         }
         outQueueY_.EnQue<T>(yLocal);
         inQueueX_.FreeTensor(xLocal);
+    }
+
+    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
+    {
+        CopyOutToGm(outQueueY_, yGm_, progress, tileLength_, curTileLength);
     }
 
 private:
