@@ -193,7 +193,8 @@ __aicore__ inline void ApplyAdagradD<T>::CopyOut(int32_t progress)
 //
 // float16 / bfloat16:
 //   Cast inputs to float32 → compute → cast results back
-//   Cast back uses CAST_RINT (round-to-nearest-even, matches TBE default)
+//   bfloat16 back-cast uses CAST_RINT (banker's rounding, matches hard_swish_v2)
+//   float16  back-cast uses CAST_ROUND
 //
 // float32:
 //   Compute in-place using T buffers directly, no cast needed
@@ -256,10 +257,17 @@ __aicore__ inline void ApplyAdagradD<T>::Compute(int32_t progress)
         Adds(accumF, accumF, static_cast<float>(0), cnt);
         PipeBarrier<PIPE_V>();
 
-        // Cast results back to T (round-to-nearest-even, matches TBE default)
-        Cast(varOutLocal,   varF,   RoundMode::CAST_RINT, cnt);
-        PipeBarrier<PIPE_V>();
-        Cast(accumOutLocal, accumF, RoundMode::CAST_RINT, cnt);
+        // Cast results back to T
+        if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
+            Cast(varOutLocal,   varF,   RoundMode::CAST_RINT, cnt);
+            PipeBarrier<PIPE_V>();
+            Cast(accumOutLocal, accumF, RoundMode::CAST_RINT, cnt);
+        } else {
+            // float16
+            Cast(varOutLocal,   varF,   RoundMode::CAST_ROUND, cnt);
+            PipeBarrier<PIPE_V>();
+            Cast(accumOutLocal, accumF, RoundMode::CAST_ROUND, cnt);
+        }
         PipeBarrier<PIPE_V>();
 
     } else {
@@ -273,9 +281,6 @@ __aicore__ inline void ApplyAdagradD<T>::Compute(int32_t progress)
             PipeBarrier<PIPE_V>();
             // accumLocal += grad_square
             Add(accumLocal, accumLocal, tmpF, cnt);
-            PipeBarrier<PIPE_V>();
-        } else {
-            Adds(accumLocal, accumLocal, static_cast<T>(0), cnt);
             PipeBarrier<PIPE_V>();
         }
 
