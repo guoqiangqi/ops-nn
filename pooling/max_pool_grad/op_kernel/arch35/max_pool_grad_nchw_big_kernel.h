@@ -34,10 +34,10 @@ using PoolBigKernelUtils::StoreOneElement;
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
+template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 class MaxPoolGradNCHWBigKernel
-    : public MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE> {
-    using Base = MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>;
+    : public MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, int32_t, IS_CHECK_RANGE> {
+    using Base = MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, int32_t, IS_CHECK_RANGE>;
 
 public:
     __aicore__ inline MaxPoolGradNCHWBigKernel()

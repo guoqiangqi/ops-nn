@@ -1,12 +1,12 @@
- /**
-  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
-  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-  * CANN Open Software License Agreement Version 2.0 (the "License").
-  * Please refer to the License for details. You may not use this file except in compliance with the License.
-  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-  * See LICENSE in the root of the software repository for the full text of the License.
-  */
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 /*!
  * \file max_pool_grad_with_argmax_base_common.h
@@ -30,6 +30,19 @@ using computeType = float;
 constexpr uint32_t VER_NORMAL = 0;
 constexpr uint32_t VER_V3 = 1;
 
+__aicore__ inline void CalcFastDivMagicAndShift(uint32_t& magic, uint32_t& shift, uint32_t divisor)
+{
+    if (divisor == 0) {
+        magic = 0;
+        shift = 0;
+        return;
+    }
+    int64_t pos = 64 - __builtin_clzll(divisor);
+    int64_t cnt1 = __builtin_popcountll(divisor);
+    shift = cnt1 == 1 ? pos - 1 : pos;
+    magic = (1ULL << 32) * ((1ULL << shift) - divisor) / divisor + 1;
+}
+
 constexpr AscendC::MicroAPI::CastTrait castTraitT1ComputeType = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::UNKNOWN,
@@ -51,10 +64,7 @@ constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 __aicore__ inline constexpr uint32_t GetVRegSize()
 {
@@ -86,9 +96,10 @@ __aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
     return reg;
 }
 
-__aicore__ inline void FilterMask(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& hIndexReg,
-                                  MicroAPI::RegTensor<int32_t>& wIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
-                                  MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg)
+__aicore__ inline void FilterMask(
+    MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
+    MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& wMaxReg,
+    MicroAPI::RegTensor<int32_t>& hMaxReg)
 {
     AscendC::MicroAPI::MaskReg gtMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -101,15 +112,16 @@ __aicore__ inline void FilterMask(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<i
 }
 
 template <typename T>
-__aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
-                                   MicroAPI::RegTensor<T>& argmaxReg, MicroAPI::MaskReg& pregArgmax)
+__aicore__ inline void GradientAcc(
+    __local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg, MicroAPI::RegTensor<T>& argmaxReg,
+    MicroAPI::MaskReg& pregArgmax)
 {
     AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
-    AscendC::MicroAPI::DataCopyGather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg,
-                                      pregArgmax);
+    AscendC::MicroAPI::DataCopyGather(
+        scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
     AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, gradReg, pregArgmax);
-    AscendC::MicroAPI::DataCopyScatter(yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg,
-                                       pregArgmax);
+    AscendC::MicroAPI::DataCopyScatter(
+        yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
 }
 
 template <typename T1, typename T2, typename T3>
@@ -155,9 +167,10 @@ __aicore__ inline void GetConCurrentInput(
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void TransArgmaxHWC2HW(MicroAPI::RegTensor<T3>& argmaxReg, int64_t curCIndex, int32_t cOutputActual) {
+__aicore__ inline void TransArgmaxHWC2HW(MicroAPI::RegTensor<T3>& argmaxReg, int64_t curCIndex, int32_t cOutputActual)
+{
     AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::Sub(argmaxReg, argmaxReg, curCIndex, allMask);
     AscendC::MicroAPI::Div(argmaxReg, argmaxReg, cOutputActual, allMask);
 }
-#endif  // MAX_POOL_GRAD_WITH_ARGMAX_BASE_COMMON_H_
+#endif // MAX_POOL_GRAD_WITH_ARGMAX_BASE_COMMON_H_
