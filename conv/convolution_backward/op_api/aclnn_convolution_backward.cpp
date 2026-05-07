@@ -331,7 +331,6 @@ static const aclTensor* CallConv2DBackpropFilter(
             input, weight, gradOutput, stride, padding, dilation, groups, outputPadding, executor);
     }
 }
-}
 
 static const aclTensor* CallConv3DBackpropFilter(
     const aclTensor* input, const aclTensor* weight, const aclTensor* gradOutput, const aclIntArray* stride,
