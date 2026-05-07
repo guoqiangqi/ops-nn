@@ -213,6 +213,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/include/base/context_builder
         ${ASCEND_DIR}/include/ge/
+        ${ASCEND_DIR}/include/aclnn
         ${CMAKE_BINARY_DIR}/es_packages/include/es_math/
         ${CMAKE_BINARY_DIR}/es_packages/include/es_nn/
     )
