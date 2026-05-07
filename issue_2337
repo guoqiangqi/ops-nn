@@ -1,0 +1,70 @@
+Thanks for sending an requirement! Please fill in the following template to help quickly solve your problem.
+
+Backgroud（背景信息）
+目前 ops-nn 仓库已经把 UT 明确定位成“无需 NPU 环境的快速验证手段”。README.md 和 docs/QUICKSTART.md 推荐开发者通过 WebIDE / Docker 快速上手，docs/zh/develop/aicore_develop_guide.md 也强调 Kernel UT 是开发阶段最先补齐、最先运行的一类测试。
+但从仓库当前实现看，很多 Kernel UT 的“测试数据准备”并没有沉淀成统一基础设施，而是把环境操作直接写进单个 C++ 用例里。仓库检索结果显示，至少有 131 个 C++ 文件包含 system("...") 调用，其中大量位于 tests/ut/op_kernel 相关目录。典型例子包括：
+
+activation/glu/tests/ut/op_kernel/test_glu.cpp
+quant/flat_quant/tests/ut/op_kernel/test_flat_quant.cpp
+quant/dequant_swiglu_quant/tests/ut/op_kernel/test_dequant_swiglu_quant.cpp
+这些测试里反复出现同一类命令：
+
+cp -r / cp -rf 拷贝测试数据目录
+chmod -R 755 修改目录权限
+rm -rf ./*bin 清理旧产物
+python3 gen_data.py / python3 gen_tiling.py 生成输入和 tiling
+get_current_dir_name() 获取当前目录后再拼接路径
+这带来了几个比较实际的问题：
+
+重复样板代码很多：同一套“拷贝目录 → 清理 bin → 调 Python 生成数据 → 读取文件 → compare”逻辑散落在大量算子测试里。
+对 GNU/Linux 用户态依赖过重：cp、chmod、rm -rf、get_current_dir_name() 都不是通用的 C++/跨平台能力，导致测试对运行环境假设很强。
+失败定位信息差：system(...) 返回码粗糙，出错时往往只能看到某一步失败，无法明确是路径错误、权限问题、Python 缺失还是脚本参数不合法。
+已有公共 UT 基础设施没有覆盖这部分能力：仓库已经有 tests/ut/common 和 tests/ut/op_kernel/data_utils.*，但前者主要是 infershape/tiling 测试基建，后者主要提供 ReadFile/WriteFile，并没有统一承接“测试数据生命周期管理”。
+开发指南进一步固化了这种模式：docs/zh/develop/aicore_develop_guide.md 在 Kernel UT 章节里也把“拷贝数据目录、chmod、生成 bin”作为 SetUpTestCase 的常见工作来描述，说明这个问题已经不是个别文件，而是测试编写模式层面的共性问题。
+如果继续沿用这种模式，后续新增算子虽然能快速抄模板写出测试，但测试基础设施会越来越分散，后面再做统一治理的成本会更高。
+
+Benefit / Necessity （价值/作用）
+提升 UT 的可复用性和可维护性：把重复的数据准备逻辑收敛成公共 helper，避免每个算子各写一套 shell 命令。
+降低环境耦合：把文件复制、目录清理、路径拼接尽量改为 C++/公共工具实现，减少直接依赖 cp/chmod/rm。
+改善报错体验：统一 helper 后，可以把“路径不存在、脚本执行失败、输出文件缺失、compare 失败”等错误拆开报，便于开发者快速定位。
+降低社区贡献门槛：贡献者写一个新的 Kernel UT 时，只需声明数据目录、生成脚本和期望校验方式，不必再手抄整套 shell 流程。
+为后续 CI/规范化铺路：统一后可以进一步加简单检查，限制新测试继续引入散落的 system("cp ...") / system("python3 ...") 模式。
+Design（设计方案）
+建议新增一层统一的 Kernel UT 测试数据助手，把当前分散在各个 test_*.cpp 里的环境准备逻辑抽出来，优先解决“文件操作、路径定位、脚本调用、产物校验”这四类共性问题。
+
+总体思路如下：
+
+补齐公共 helper
+在 tests/ut/op_kernel_helper 下新增一组公共工具，统一提供以下能力：
+定位仓库根目录 / 当前测试工作目录
+准备测试数据目录
+清理旧的 .bin 等生成产物
+调用 gen_data.py / gen_tiling.py
+检查输入输出文件是否生成成功
+统一打印执行日志和错误信息
+文件操作尽量去 shell 化
+路径拼接、目录存在性检查、文件复制、目录清理优先使用 std::filesystem 或现有公共文件工具实现
+shell 调用尽量只保留在“执行 Python 脚本”这一处，并统一封装，而不是散落在每个测试用例里
+统一 Python 调用入口
+把当前各处手写的
+system("cd xxx && python3 gen_data.py ...")
+收敛成统一接口，例如按“脚本路径 + 参数列表 + 工作目录”的方式调用，并在失败时打印完整命令、退出码和 stderr/stdout 信息。
+
+先迁移代表性算子验证方案
+建议优先选 3 到 5 个代表性 Kernel UT 进行迁移，覆盖不同复杂度：
+
+activation/glu
+activation/swi_glu
+任意一个 activation//tests/ut/op_kernel/test_.cpp
+如果这批迁移后效果稳定，再逐步扩展到更多目录。同时保证未迁移算子的兼容，UT功能正常。
+同步更新开发文档
+修改 docs/zh/develop/aicore_develop_guide.md 的 Kernel UT 示例，不再鼓励在 SetUpTestCase 里直接写 cp/chmod/rm/python3，而是改成“调用统一测试助手”的推荐写法。
+
+增加简单约束，避免问题继续扩散
+后续可以增加轻量规则，对新提交的 tests/ut/op_kernel/*.cpp 做扫描：
+
+默认不再新增裸写的 system("cp ...")
+默认不再新增裸写的 system("chmod ...")
+默认不再新增裸写的 system("rm -rf ...")
+Python 脚本调用统一走公共 helper
+这个方案不改变现有算子逻辑，也不影响已有 gen_data.py / compare_data.py / gen_tiling.py 脚本的组织方式，重点是先把 测试基础设施层 统一起来，让后续新增和维护 Kernel UT 的成本明显下降。
