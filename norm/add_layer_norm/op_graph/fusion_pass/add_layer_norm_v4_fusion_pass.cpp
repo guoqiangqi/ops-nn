@@ -491,7 +491,7 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
         replaceGraph->AddControlEdge(*r_normalize_shape.GetProducer(),*addlayernorm.y.GetProducer()) != SUCCESS,
         kPassName.c_str(), "Add control edge failed.");
     OPS_LOG_I(kPassName.c_str(), "Add control edge from normalize_shape to addlayernorm.");
-    if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
+    if (GeUtils::InferShape(*replaceGraph, *match_result->ToSubgraphBoundary()) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }
