@@ -36,7 +36,6 @@ static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t UB_RESERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t COEXISTING_QUANTITY = 3; // input + output + argmax
 static constexpr int64_t NCDHW_DIMS = 5;
 static constexpr int64_t KERNEL_POS = 0;
 static constexpr int64_t STRIDE_POS = 1;
@@ -240,11 +239,10 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::InitializationVars()
     indexBytes_ = inputData.indexDtype == ge::DataType::DT_INT32 ? INT32_SIZE : INT64_SIZE;
     ncTotal_ = static_cast<int64_t>(inputData.nInput) * static_cast<int64_t>(inputData.cInput);
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / inputBytes_;
-    // Available UB per buffer = (total - reserved) / (doubleBuffer * coexistingBuffers)
-    availableUb_ = static_cast<int64_t>(ubSize - UB_RESERVED_SIZE) / (DOUBLE_BUFFER * COEXISTING_QUANTITY);
-    // Convert to element count based on the larger of input and index sizes
-    int64_t maxElemBytes = std::max(inputBytes_, indexBytes_);
-    availableUb_ = availableUb_ / maxElemBytes;
+    // UB layout per tile: double-buffered input(T1) + output(T1) + argmax(T2)
+    // wInner * (2*inputBytes + indexBytes) * DOUBLE_BUFFER <= ubSize - UB_RESERVED_SIZE
+    int64_t bytesPerElem = DOUBLE_BUFFER * inputBytes_ + indexBytes_;
+    availableUb_ = static_cast<int64_t>(ubSize - UB_RESERVED_SIZE) / (DOUBLE_BUFFER * bytesPerElem);
 }
 
 void MaxPool3DWithArgmaxV2KsizeOneTiling::DoUBTiling()
@@ -284,7 +282,7 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoUBTiling()
         ncInner_ = 1;
         dInner_ = 1;
         hInner_ = 1;
-        wInner_ = availableUb_;
+        wInner_ = std::max(1LL, availableUb_);
     }
 
     ncOuter_ = (ncTotal_ + ncInner_ - 1) / ncInner_;

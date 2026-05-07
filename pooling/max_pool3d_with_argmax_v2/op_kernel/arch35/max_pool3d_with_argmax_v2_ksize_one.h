@@ -262,7 +262,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
         extParams.blockLen = validLen * sizeof(T2);
         extParams.srcStride = 0;
         extParams.dstStride = 0;
-        DataCopyPad<T2>(argmaxGm_[validDstGmOffset], argmaxOut, extParams);
+        DataCopyPad(argmaxGm_[validDstGmOffset], argmaxOut, extParams);
         argmaxQue_.FreeTensor(argmaxOut);
     }
 }
@@ -300,7 +300,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Fill
     extParams.blockLen = dataLen * sizeof(T1);
     extParams.srcStride = 0;
     extParams.dstStride = 0;
-    DataCopyPad<T1>(yGm_[dstOffset], yOut, extParams);
+    DataCopyPad(yGm_[dstOffset], yOut, extParams);
     outputQue_.FreeTensor(yOut);
 }
 
@@ -337,7 +337,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Fill
     extParams.blockLen = dataLen * sizeof(T2);
     extParams.srcStride = 0;
     extParams.dstStride = 0;
-    DataCopyPad<T2>(argmaxGm_[dstOffset], argmaxOut, extParams);
+    DataCopyPad(argmaxGm_[dstOffset], argmaxOut, extParams);
     argmaxQue_.FreeTensor(argmaxOut);
 }
 
@@ -370,7 +370,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Copy
     extParams.blockLen = dataLen * sizeof(T1);
     extParams.srcStride = 0;
     extParams.dstStride = 0;
-    DataCopyPad<T1>(yGm_[dstOffset], yOut, extParams);
+    DataCopyPad(yGm_[dstOffset], yOut, extParams);
     outputQue_.FreeTensor(yOut);
 }
 
@@ -412,7 +412,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Comp
     extParams.blockLen = dataLen * sizeof(T2);
     extParams.srcStride = 0;
     extParams.dstStride = 0;
-    DataCopyPad<T2>(argmaxGm_[dstOffset], argmaxOut, extParams);
+    DataCopyPad(argmaxGm_[dstOffset], argmaxOut, extParams);
     argmaxQue_.FreeTensor(argmaxOut);
 }
 
