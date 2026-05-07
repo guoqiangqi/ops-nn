@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file kernel_matmul_mn_equal_one.h
+ * \file kernel_matmul_to_mul.h
  * \brief
  */
 
