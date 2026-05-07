@@ -65,6 +65,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
     const SimtDivT<OFFSET_T> outD,
     const SimtDivT<OFFSET_T> outH,
     const SimtDivT<OFFSET_T> outW,
+    const int64_t isOverLap,
     __gm__ VALUE_T* xGradData)
 {
     using DIV_T = SimtDivT<OFFSET_T>;
@@ -101,7 +102,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
                            static_cast<INDEX_T>(maxIdx);
 
         VALUE_T gradVal = gradData[index];
-        Simt::AtomicAdd<VALUE_T>(&xGradData[inputIdx], gradVal);
+        if (isOverLap) {
+            Simt::AtomicAdd<VALUE_T>(&xGradData[inputIdx], gradVal);
+        } else {
+            xGradData[inputIdx] += gradVal;
+        }
     }
 }
 
@@ -134,6 +139,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RAN
     const DIV_T outD = static_cast<DIV_T>(simtTilingData(5));
     const DIV_T outH = static_cast<DIV_T>(simtTilingData(6));
     const DIV_T outW = static_cast<DIV_T>(simtTilingData(7));
+    const int64_t isOverLap = simtTilingData(8);
 
     DataSyncBarrier<MemDsbT::UB>();
 
@@ -143,7 +149,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RAN
 
     Simt::VF_CALL<AdaptiveMaxPool3dGradNcdhwSimt<VALUE_T, OFFSET_T>>(
         Simt::Dim3(THREAD_DIM), gradData, argmaxData,
-        nDims, cDims, inD, inH, inW, outD, outH, outW, xGradData);
+        nDims, cDims, inD, inH, inW, outD, outH, outW, isOverLap, xGradData);
 }
 
 } // namespace AdaptiveMaxPool3dGradOp
