@@ -86,6 +86,36 @@ public:
     int64_t isSigOut = 0;
 };
 
+class MaxPool3DWithArgmaxV2KsizeOneTilingData {
+public:
+    int64_t dInput = 0;
+    int64_t hInput = 0;
+    int64_t wInput = 0;
+    int64_t dOutput = 0;
+    int64_t hOutput = 0;
+    int64_t wOutput = 0;
+    int64_t padD = 0;
+    int64_t padH = 0;
+    int64_t padW = 0;
+    int64_t ncInner = 0;
+    int64_t ncTail = 0;
+    int64_t ncOuter = 0;
+    int64_t dInner = 0;
+    int64_t dTail = 0;
+    int64_t dOuter = 0;
+    int64_t hInner = 0;
+    int64_t hTail = 0;
+    int64_t hOuter = 0;
+    int64_t wInner = 0;
+    int64_t wTail = 0;
+    int64_t wOuter = 0;
+    int64_t blockFactor = 0;
+    int64_t blockTail = 0;
+    int64_t usedCoreNum = 0;
+    int64_t inputBufferSize = 0;
+    int64_t argmaxBufferSize = 0;
+};
+
 class MaxPool3DWithArgmaxV2SimtTilingData {
 public:
     int64_t threadNums = 1;
