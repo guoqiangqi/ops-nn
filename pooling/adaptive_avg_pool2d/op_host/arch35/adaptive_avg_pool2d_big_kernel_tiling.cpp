@@ -27,6 +27,7 @@ static constexpr int64_t AVG_POOL2D_KERNEL_MININ_MAXOUT = 1024;
 static constexpr int64_t AVG_POOL2D_ALIGN_BYTES = 32;
 static constexpr int64_t AVG_POOL2D_SIMT_THREAD = 512;
 static constexpr int64_t AVG_POOL2D_SIMT_USE_CORE = 16;
+static constexpr int64_t AVG_POOL2D_BIGKERNEL_COPY_MODE_THERSHOLD = 8;
 
 ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::CheckOutputDtypeInfo()
 {
@@ -46,9 +47,9 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::CheckOutputDtypeInfo()
 bool AdaptiveAvgPool2dBigKernelTiling::IsCapable()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check.");
-    uint64_t kernelHMin = CalKernelSizeOneDimMin(input_.hIn, input_.hOut);
-    uint64_t kernelWMin = CalKernelSizeOneDimMin(input_.wIn, input_.wOut);
-    avgBigKernelInfo.kernelMinHW = kernelHMin * kernelWMin;
+    kernelHMin_ = CalKernelSizeOneDimMin(input_.hIn, input_.hOut);
+    kernelWMin_ = CalKernelSizeOneDimMin(input_.wIn, input_.wOut);
+    avgBigKernelInfo.kernelMinHW = kernelHMin_ * kernelWMin_;
     if (avgBigKernelInfo.kernelMinHW < ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD) {
         return false;
     }
@@ -56,13 +57,13 @@ bool AdaptiveAvgPool2dBigKernelTiling::IsCapable()
         return true;
     }
     if ((input_.hIn < input_.hOut || input_.wIn < input_.wOut)
-        && ((input_.nIn * input_.cIn * input_.hOut * input_.wOut / AVG_POOL2D_SIMT_THREAD) 
+        && ((input_.nIn * input_.cIn * input_.hOut * input_.wOut / AVG_POOL2D_SIMT_THREAD)
             > AVG_POOL2D_SIMT_USE_CORE)) {
         return false;
     }
-    auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES; 
+    auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
     if ((input_.hIn >= input_.hOut && input_.wIn >= input_.wOut)
-        && (kernelWMin < AVG_POOL2D_ALIGN_BYTES / static_cast<int64_t>(xDtypeSize))) {
+        && (kernelWMin_ < AVG_POOL2D_ALIGN_BYTES / static_cast<int64_t>(xDtypeSize))) {
         return false;
     }
     return true;
@@ -70,7 +71,13 @@ bool AdaptiveAvgPool2dBigKernelTiling::IsCapable()
 
 uint64_t AdaptiveAvgPool2dBigKernelTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32_UINT32, TPL_NC_FACTOR_64);
+    auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
+    uint64_t bigkernelCopyMode = TPL_BIG_KERNEL_COPYPAD;
+    auto xAlignCount = AVG_POOL2D_ALIGN_BYTES / static_cast<int64_t>(xDtypeSize);
+    if (kernelWMin_ <= xAlignCount / AVG_POOL2D_BIGKERNEL_COPY_MODE_THERSHOLD) {
+        bigkernelCopyMode = TPL_BIG_KERNEL_NDDMA;
+    }
+    return GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32_UINT32, TPL_NC_FACTOR_64, bigkernelCopyMode);
 }
 
 void AdaptiveAvgPool2dBigKernelTiling::DoBlockTiling()
@@ -87,7 +94,7 @@ void AdaptiveAvgPool2dBigKernelTiling::DoBlockTiling()
 
     int64_t vRegSize = Ops::Base::GetVRegSize(context_);
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
-    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTES * STORE_ADD_SIZE; 
+    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTES * STORE_ADD_SIZE;
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
     avgBigKernelInfo.maxCount = defaultMaxSize / FLOAT32_BYTES;
     avgBigKernelInfo.batchCount = avgBigKernelInfo.maxCount / avgBigKernelInfo.kernelMinHW;

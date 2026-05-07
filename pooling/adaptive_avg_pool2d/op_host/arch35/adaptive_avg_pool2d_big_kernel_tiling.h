@@ -56,6 +56,8 @@ private:
     uint64_t CalKernelSizeOneDimMin(uint64_t inSize, uint64_t outSize);
 
     AdaptiveAvgPool2dBigKernelInfo avgBigKernelInfo;
+    uint64_t kernelHMin_;
+    uint64_t kernelWMin_;
 };
 } // namespace optiling
 #endif

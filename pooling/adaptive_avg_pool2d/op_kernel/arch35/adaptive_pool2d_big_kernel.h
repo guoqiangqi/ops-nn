@@ -61,6 +61,7 @@ public:
     __aicore__ inline AdaptivePool2dBigKernel(const AdaptivePool2dBigKernelTilingData &tilingData, TPipe &pipe) :
         tilingData_(tilingData), pipe_(pipe) {};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
+    __aicore__ inline void UnAlignCopyIn(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CalcWindowSize(int64_t curIdx);
     __aicore__ inline void CopyOut(int64_t copyCount, int64_t offset);
@@ -136,6 +137,30 @@ __aicore__ inline void AdaptivePool2dBigKernel<T>::CopyIn(
     inputQue_.EnQue(xLocal);
 }
 
+template <typename T>
+__aicore__ inline void AdaptivePool2dBigKernel<T>::UnAlignCopyIn(
+    int64_t offset, int64_t blockLen, int64_t blockCount)
+{
+    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
+    // NDDMA loopInfo init
+    MultiCopyLoopInfo<DIM3> loopInfo;
+    loopInfo.loopSize[DIM0] = blockLen;
+    loopInfo.loopSize[DIM1] = blockCount;
+    loopInfo.loopSize[DIM2] = 1;
+
+    loopInfo.loopSrcStride[DIM0] = DIGHT1;
+    loopInfo.loopSrcStride[DIM1] = tilingData_.wInDim;
+    loopInfo.loopSrcStride[DIM2] = inHW_;
+
+    loopInfo.loopDstStride[DIM0] = DIGHT1;
+    loopInfo.loopDstStride[DIM1] = blockLen;
+    loopInfo.loopDstStride[DIM2] = blockLen * blockCount;
+
+    static constexpr MultiCopyConfig mulConfig = { false };
+    MultiCopyParams<T, DIM3> paramsMain = { loopInfo };
+    DataCopy<T, DIM3, mulConfig>(xLocal, xGm_[offset], paramsMain);
+    inputQue_.EnQue(xLocal);
+}
 
 template <typename T>
 __aicore__ inline void AdaptivePool2dBigKernel<T>::CopyOut(int64_t copyCount, int64_t offset)
