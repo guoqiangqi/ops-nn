@@ -84,6 +84,11 @@ inline static bool CheckDtypeValid(
 {
     if (!IsMicroScaling(x1Scale, x2Scale)) {
         if (IsTCQuant(x1, x2)) {
+            if (x1Scale->GetDataType() == op::DataType::DT_INT64 &&
+                x2Scale->GetDataType() == op::DataType::DT_INT64) {
+                (void)const_cast<aclTensor *>(x1Scale)->SetDataType(op::DataType::DT_UINT64);
+                (void)const_cast<aclTensor *>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
+            }
             OP_CHECK_DTYPE_NOT_SUPPORT(x1, X_SUPPORT_LIST_HIFLOAT8, return false);
             OP_CHECK_DTYPE_NOT_SUPPORT(x2, X_SUPPORT_LIST_HIFLOAT8, return false);
             OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST_HIFP8, return false);
