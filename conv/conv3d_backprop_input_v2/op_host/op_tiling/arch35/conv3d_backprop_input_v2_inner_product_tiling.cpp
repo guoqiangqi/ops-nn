@@ -864,6 +864,11 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
         // biasL1 size需要对齐32Bytes
         biasSize = Ops::Base::CeilAlign(dtypeByteBtBuffer * runInfo_.dedx_cin, static_cast<uint64_t>(BYTE_BLOCK));
     }
+
+    // todo: 调测
+    OP_LOGD(opName_, "IsL1ParamsValid: biasSize=%lu, scaleSize=%lu, hasScaleFlag_=%d, hasBiasFlag_=%d, runInfo_.quantMode=%d, aL1Size=%lu, bL1Size=%lu, l1_size =%lu",
+                biasSize, scaleSize, hasScaleFlag_, hasBiasFlag_, runInfo_.quantMode, aL1Size, bL1Size, platformInfo_.l1_size);
+
     // 移除 IsSocVersionFuse 条件，统一在所有场景下计算
     return aL1Size + bL1Size + biasSize + scaleSize <= platformInfo_.l1_size;
 }
