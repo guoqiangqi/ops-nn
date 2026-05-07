@@ -101,42 +101,24 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus MishGradV2TilingFunc(gert::TilingContext *context)
+static ge::graphStatus FillTilingData(MishGradV2TilingData *tiling, int64_t totalLength, ge::DataType dataType,
+                                      uint64_t ubSize, int64_t coreNum, int64_t haveTanhx, uint32_t &blockDim)
 {
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    int64_t totalLength = 0;
-    ge::DataType dataType;
-    int64_t haveTanhx = 0;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType, haveTanhx) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-
-    auto *tiling = context->GetTilingData<MishGradV2TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(MishGradV2TilingData), 0, sizeof(MishGradV2TilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
     if (totalLength <= 0) {
         tiling->formerNum = 0;
         tiling->formerLength = 0;
         tiling->tailLength = 0;
         tiling->tileLength = 1;
         tiling->haveTanhx = haveTanhx;
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+        blockDim = 1;
         return ge::GRAPH_SUCCESS;
     }
 
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
-    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return ge::GRAPH_FAILED);
+    if (typeLength == 0) {
+        return ge::GRAPH_FAILED;
+    }
 
     int64_t dtypeSize = static_cast<int64_t>(typeLength);
     int64_t cacheLineElements = std::max<int64_t>(1, CACHE_LINE_BYTE_LENGTH / dtypeSize);
@@ -161,8 +143,38 @@ static ge::graphStatus MishGradV2TilingFunc(gert::TilingContext *context)
     tiling->tailLength = tailLength;
     tiling->tileLength = tileLength;
     tiling->haveTanhx = haveTanhx;
+    blockDim = static_cast<uint32_t>(usedCoreNum);
+    return ge::GRAPH_SUCCESS;
+}
 
-    context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
+static ge::graphStatus MishGradV2TilingFunc(gert::TilingContext *context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    int64_t totalLength = 0;
+    ge::DataType dataType;
+    int64_t haveTanhx = 0;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType, haveTanhx) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    auto *tiling = context->GetTilingData<MishGradV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(MishGradV2TilingData), 0, sizeof(MishGradV2TilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    uint32_t blockDim = 1;
+    OP_CHECK_IF(FillTilingData(tiling, totalLength, dataType, ubSize, coreNum, haveTanhx, blockDim) !=
+                    ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "FillTilingData error"), return ge::GRAPH_FAILED);
+
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    context->SetBlockDim(blockDim);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
     return ge::GRAPH_SUCCESS;
 }

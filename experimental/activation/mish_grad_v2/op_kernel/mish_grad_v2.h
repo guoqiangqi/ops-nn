@@ -25,7 +25,52 @@ constexpr int64_t DATA_COPY_ALIGN_BYTES = 32;
 
 __aicore__ inline int64_t AlignUp(int64_t value, int64_t align)
 {
+    if (align <= 0) {
+        return value;
+    }
     return ((value + align - 1) / align) * align;
+}
+
+template <typename T>
+__aicore__ inline void CopyOutTile(GlobalTensor<T> &yGm, TQue<TPosition::VECOUT, BUFFER_NUM> &outQueueY,
+                                   int64_t progress, int64_t tileLength, int64_t validLength)
+{
+    LocalTensor<T> yLocal = outQueueY.DeQue<T>();
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
+    DataCopyPad(yGm[progress * tileLength], yLocal, copyParams);
+    outQueueY.FreeTensor(yLocal);
+}
+
+__aicore__ inline void ComputeCoreCommon(LocalTensor<float> gradLocal, LocalTensor<float> xLocal,
+                                         LocalTensor<float> tanhxLocal, LocalTensor<float> yLocal,
+                                         LocalTensor<float> tmp0, int64_t alignedLength)
+{
+    Mul(yLocal, tanhxLocal, tanhxLocal, alignedLength);
+    Muls(yLocal, yLocal, -1.0f, alignedLength);
+    Adds(yLocal, yLocal, 1.0f, alignedLength);
+
+    Muls(tmp0, xLocal, -1.0f, alignedLength);
+    Exp(tmp0, tmp0, alignedLength);
+    Adds(tmp0, tmp0, 1.0f, alignedLength);
+
+    Div(yLocal, yLocal, tmp0, alignedLength);
+    Mul(yLocal, yLocal, xLocal, alignedLength);
+    Add(yLocal, yLocal, tanhxLocal, alignedLength);
+    Mul(yLocal, yLocal, gradLocal, alignedLength);
+}
+
+__aicore__ inline void ComputeTanhxCommon(LocalTensor<float> xLocal, LocalTensor<float> tanhxLocal,
+                                          LocalTensor<float> tmp0, LocalTensor<float> tmp1,
+                                          int64_t alignedLength)
+{
+    Relu(tanhxLocal, xLocal, alignedLength);
+    Abs(tmp0, xLocal, alignedLength);
+    Muls(tmp0, tmp0, -1.0f, alignedLength);
+    Exp(tmp0, tmp0, alignedLength);
+    Adds(tmp0, tmp0, 1.0f, alignedLength);
+    Ln(tmp1, tmp0, alignedLength);
+    Add(tanhxLocal, tanhxLocal, tmp1, alignedLength);
+    Tanh(tanhxLocal, tanhxLocal, alignedLength);
 }
 
 class KernelMishGradFloat {
@@ -139,42 +184,21 @@ private:
 
     __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
     {
-        LocalTensor<float> yLocal = outQueueY_.DeQue<float>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(float)), 0, 0, 0};
-        DataCopyPad(yGm_[progress * tileLength_], yLocal, copyParams);
-        outQueueY_.FreeTensor(yLocal);
+        CopyOutTile(yGm_, outQueueY_, progress, tileLength_, validLength);
     }
 
     __aicore__ inline void ComputeCore(LocalTensor<float> gradLocal, LocalTensor<float> xLocal,
                                        LocalTensor<float> tanhxLocal, LocalTensor<float> yLocal,
                                        LocalTensor<float> tmp0, int64_t alignedLength)
     {
-        Mul(yLocal, tanhxLocal, tanhxLocal, alignedLength);
-        Muls(yLocal, yLocal, -1.0f, alignedLength);
-        Adds(yLocal, yLocal, 1.0f, alignedLength);
-
-        Muls(tmp0, xLocal, -1.0f, alignedLength);
-        Exp(tmp0, tmp0, alignedLength);
-        Adds(tmp0, tmp0, 1.0f, alignedLength);
-
-        Div(yLocal, yLocal, tmp0, alignedLength);
-        Mul(yLocal, yLocal, xLocal, alignedLength);
-        Add(yLocal, yLocal, tanhxLocal, alignedLength);
-        Mul(yLocal, yLocal, gradLocal, alignedLength);
+        ComputeCoreCommon(gradLocal, xLocal, tanhxLocal, yLocal, tmp0, alignedLength);
     }
 
     __aicore__ inline void ComputeTanhx(LocalTensor<float> xLocal, LocalTensor<float> tanhxLocal,
                                         LocalTensor<float> tmp0, LocalTensor<float> tmp1,
                                         int64_t alignedLength)
     {
-        Relu(tanhxLocal, xLocal, alignedLength);
-        Abs(tmp0, xLocal, alignedLength);
-        Muls(tmp0, tmp0, -1.0f, alignedLength);
-        Exp(tmp0, tmp0, alignedLength);
-        Adds(tmp0, tmp0, 1.0f, alignedLength);
-        Ln(tmp1, tmp0, alignedLength);
-        Add(tanhxLocal, tanhxLocal, tmp1, alignedLength);
-        Tanh(tanhxLocal, tanhxLocal, alignedLength);
+        ComputeTanhxCommon(xLocal, tanhxLocal, tmp0, tmp1, alignedLength);
     }
 
 private:
@@ -315,42 +339,21 @@ private:
 
     __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
     {
-        LocalTensor<T> yLocal = outQueueY_.DeQue<T>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPad(yGm_[progress * tileLength_], yLocal, copyParams);
-        outQueueY_.FreeTensor(yLocal);
+        CopyOutTile(yGm_, outQueueY_, progress, tileLength_, validLength);
     }
 
     __aicore__ inline void ComputeCore(LocalTensor<float> gradLocal, LocalTensor<float> xLocal,
                                        LocalTensor<float> tanhxLocal, LocalTensor<float> yLocal,
                                        LocalTensor<float> tmp0, int64_t alignedLength)
     {
-        Mul(yLocal, tanhxLocal, tanhxLocal, alignedLength);
-        Muls(yLocal, yLocal, -1.0f, alignedLength);
-        Adds(yLocal, yLocal, 1.0f, alignedLength);
-
-        Muls(tmp0, xLocal, -1.0f, alignedLength);
-        Exp(tmp0, tmp0, alignedLength);
-        Adds(tmp0, tmp0, 1.0f, alignedLength);
-
-        Div(yLocal, yLocal, tmp0, alignedLength);
-        Mul(yLocal, yLocal, xLocal, alignedLength);
-        Add(yLocal, yLocal, tanhxLocal, alignedLength);
-        Mul(yLocal, yLocal, gradLocal, alignedLength);
+        ComputeCoreCommon(gradLocal, xLocal, tanhxLocal, yLocal, tmp0, alignedLength);
     }
 
     __aicore__ inline void ComputeTanhx(LocalTensor<float> xLocal, LocalTensor<float> tanhxLocal,
                                         LocalTensor<float> tmp0, LocalTensor<float> tmp1,
                                         int64_t alignedLength)
     {
-        Relu(tanhxLocal, xLocal, alignedLength);
-        Abs(tmp0, xLocal, alignedLength);
-        Muls(tmp0, tmp0, -1.0f, alignedLength);
-        Exp(tmp0, tmp0, alignedLength);
-        Adds(tmp0, tmp0, 1.0f, alignedLength);
-        Ln(tmp1, tmp0, alignedLength);
-        Add(tanhxLocal, tanhxLocal, tmp1, alignedLength);
-        Tanh(tanhxLocal, tanhxLocal, alignedLength);
+        ComputeTanhxCommon(xLocal, tanhxLocal, tmp0, tmp1, alignedLength);
     }
 
 private:
