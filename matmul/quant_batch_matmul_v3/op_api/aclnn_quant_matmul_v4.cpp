@@ -129,6 +129,13 @@ static inline bool isMx(const aclTensor* scale)
     return scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
+static inline bool IsWeightNzFormat(const aclTensor* x2)
+{
+    return ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
+           ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_4 ||
+           ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32;
+}
+
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
     const aclTensor* pertokenScale)
 {
@@ -1930,6 +1937,12 @@ bool checkNotSupportParam(
     if (yOffset != nullptr && yOffset->GetViewShape().GetShapeSize() != 0
         && !isA8W4Msd(x1, x2, scale, pertokenScale)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yOffset.");
+        return false;
+    }
+
+    if (!isA8W4Float(x1, x2) && IsWeightNzFormat(x2) && !isMx(scale)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Current version only supports mx quantization when x2 is in FRACTAL_NZ format.");
         return false;
     }
 
