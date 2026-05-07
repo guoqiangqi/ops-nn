@@ -37,7 +37,7 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::DoOpTiling()
     tilingData_->dOutDim = inputData.dX;
     tilingData_->hOutDim = inputData.hX;
     tilingData_->wOutDim = inputData.wX;
-    tilingData_->isOverLap = (inputData.dGrad % inputData.dX != 0 || inputData.hGrad % inputData.hX != 0 || inputData.wGrad % inputData.wX != 0) ? 1 : 0;
+    tilingData_->isOverLap = (inputData.dX % inputData.dGrad != 0 || inputData.hX % inputData.hGrad != 0 || inputData.wX % inputData.wGrad != 0) ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
 
