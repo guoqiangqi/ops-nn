@@ -231,7 +231,7 @@ static int RunCase(const TestCase& tc, aclrtStream stream, int& passed, float& g
 
     uint64_t wsSize = 0;
     aclOpExecutor* exe = nullptr;
-    auto retAcl = aclnnInTrainingUpdateGradGetWorkspaceSize(
+    auto retAcl = aclnnINTrainingUpdateGradGetWorkspaceSize(
         dyT, xT, varT, meanT, rgT, rbT, &wsSize, &exe);
     CHECK_RET(retAcl == ACL_SUCCESS,
               LOG_PRINT("[%s] GetWS fail %d\n", tc.name, retAcl); return 1);
@@ -243,7 +243,7 @@ static int RunCase(const TestCase& tc, aclrtStream stream, int& passed, float& g
                   LOG_PRINT("[%s] alloc ws fail %d\n", tc.name, retAcl); return 1);
     }
 
-    retAcl = aclnnInTrainingUpdateGrad(wsAddr, wsSize, exe, stream);
+    retAcl = aclnnINTrainingUpdateGrad(wsAddr, wsSize, exe, stream);
     CHECK_RET(retAcl == ACL_SUCCESS,
               LOG_PRINT("[%s] Exec fail %d\n", tc.name, retAcl); return 1);
     aclrtSynchronizeStream(stream);
