@@ -60,7 +60,6 @@ static constexpr float PARTIAL_UB = 0.1;
 static constexpr int64_t MIN_THREAD_NUM = 128;
 static constexpr int64_t MIN_SIZE_SIMD_DETERMINSTIC = 128;
 static constexpr int64_t MIN_INDICES_PER_CORE_FOR_SIMD_SORT = 64;
-static constexpr int64_t AFTER_HANDLE_THRESHOLD = 16 * 1024;
 
 static const std::set<ge::DataType> DETERMIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16};
 
