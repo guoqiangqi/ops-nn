@@ -18,19 +18,16 @@
 #include "max_pool3d_with_argmax_v2_base.h"
 #include "max_pool3d_with_argmax_v2_tiling_struct.h"
 
-namespace MaxPool3DWithArgmaxV2KsizeOneNameSpace
-{
+namespace MaxPool3DWithArgmaxV2KsizeOneNameSpace {
 using namespace AscendC;
 
 constexpr uint32_t BUFFER_NUM = 2;
 
 template <typename T1, typename T2, const uint32_t IS_PAD = 0>
-class MaxPool3DWithArgmaxV2KsizeOneKernel
-{
+class MaxPool3DWithArgmaxV2KsizeOneKernel {
 public:
     __aicore__ inline MaxPool3DWithArgmaxV2KsizeOneKernel(
-        TPipe& pipeIn,
-        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData& tilingData)
+        TPipe& pipeIn, const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData& tilingData)
         : pipe_(pipeIn), tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax);
     __aicore__ inline void Process();
@@ -38,13 +35,11 @@ public:
 private:
     __aicore__ inline void CopyIn(int64_t srcOffset, int64_t dataLen);
     __aicore__ inline void CopyOut(int64_t dstOffset, int64_t dataLen);
-    __aicore__ inline void ComputeArgmax(int64_t dstOffset, int64_t dataLen,
-                                         int64_t dIdx, int64_t hIdx, int64_t wIdx);
+    __aicore__ inline void ComputeArgmax(int64_t dstOffset, int64_t dataLen, int64_t dIdx, int64_t hIdx, int64_t wIdx);
     __aicore__ inline void FillNegInf(int64_t dstOffset, int64_t dataLen);
     __aicore__ inline void FillZeroArgmax(int64_t dstOffset, int64_t dataLen);
-    __aicore__ inline void ProcessPadRow(int64_t outOffset, int64_t wActual,
-                                         int64_t dGlobal, int64_t hGlobal, int64_t wStart,
-                                         int64_t ncGlobal);
+    __aicore__ inline void ProcessPadRow(
+        int64_t outOffset, int64_t wActual, int64_t dGlobal, int64_t hGlobal, int64_t wStart, int64_t ncGlobal);
 
     TPipe& pipe_;
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData& tilingData_;
@@ -149,9 +144,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::ProcessPadRow(
-    int64_t outOffset, int64_t wActual,
-    int64_t dGlobal, int64_t hGlobal, int64_t wStart,
-    int64_t ncGlobal)
+    int64_t outOffset, int64_t wActual, int64_t dGlobal, int64_t hGlobal, int64_t wStart, int64_t ncGlobal)
 {
     int64_t inputD = dGlobal - tilingData_.padD;
     int64_t inputH = hGlobal - tilingData_.padH;
@@ -169,8 +162,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
 
     // D and H are valid, check W dimension for partial padding
     int64_t wEnd = wStart + wActual;
-    int64_t validWStart = tilingData_.padW;                          // first valid output W
-    int64_t validWEnd = tilingData_.padW + tilingData_.wInput;       // last valid output W (exclusive)
+    int64_t validWStart = tilingData_.padW;                    // first valid output W
+    int64_t validWEnd = tilingData_.padW + tilingData_.wInput; // last valid output W (exclusive)
 
     // Clip to current tile range
     int64_t effectiveValidStart = (validWStart > wStart) ? validWStart : wStart;
@@ -214,7 +207,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
         extParams.blockLen = validLen * sizeof(T1);
         extParams.srcStride = 0;
         extParams.dstStride = 0;
-        DataCopyPad<T1>(xLocal, xGm_[srcOffset], extParams);
+        DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
+        DataCopyPad(xLocal, xGm_[srcOffset], extParams, padExtParams);
         inputQue_.EnQue(xLocal);
 
         LocalTensor<T1> xIn = inputQue_.DeQue<T1>();
@@ -229,7 +223,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
         copyParams.blockLen = validLen * sizeof(T1);
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        DataCopyPad<T1>(yGm_[validDstGmOffset], yOut, copyParams);
+        DataCopyPad(yGm_[validDstGmOffset], yOut, copyParams);
         outputQue_.FreeTensor(yOut);
     }
 
@@ -356,7 +350,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Copy
     extParams.blockLen = dataLen * sizeof(T1);
     extParams.srcStride = 0;
     extParams.dstStride = 0;
-    DataCopyPad<T1>(xLocal, xGm_[srcOffset], extParams);
+    DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
+    DataCopyPad<T1>(xLocal, xGm_[srcOffset], extParams, padExtParams);
     inputQue_.EnQue(xLocal);
 }
 
@@ -421,5 +416,5 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Comp
     argmaxQue_.FreeTensor(argmaxOut);
 }
 
-}  // namespace MaxPool3DWithArgmaxV2KsizeOneNameSpace
-#endif  // MAX_POOL3D_WITH_ARGMAX_V2_KSIZE_ONE_H_
+} // namespace MaxPool3DWithArgmaxV2KsizeOneNameSpace
+#endif // MAX_POOL3D_WITH_ARGMAX_V2_KSIZE_ONE_H_

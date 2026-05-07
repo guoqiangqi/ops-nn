@@ -8,12 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
+/*!
  * \file max_pool3d_with_argmax_v2_ksize_one_tiling.cpp
  * \brief
  */
 
 #include <algorithm>
+#include <string>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "error_util.h"
@@ -26,17 +27,41 @@
 #include "platform/platform_info.h"
 #include "op_host/tiling_util.h"
 
-namespace optiling
-{
-static constexpr int64_t KSIZE_ONE_NO_PAD_TILING_KEY = 500001;
+namespace optiling {
+static constexpr int64_t KSIZE_ONE_NO_PADDING_TILING_KEY = 500001;
 static constexpr int64_t KSIZE_ONE_PAD_TILING_KEY = 500002;
 static constexpr int64_t FLOAT16_OR_BF16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
+static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t UB_RESERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t COEXISTING_QUANTITY = 3;  // input + output + argmax
+static constexpr int64_t COEXISTING_QUANTITY = 3; // input + output + argmax
 static constexpr int64_t NCDHW_DIMS = 5;
+static constexpr int64_t KERNEL_POS = 0;
+static constexpr int64_t STRIDE_POS = 1;
+static constexpr int64_t PADDING_POS = 2;
+static constexpr int64_t DILATION_POS = 3;
+static constexpr int64_t CEIL_POS = 4;
+static constexpr int64_t FORMAT_POS = 5;
+static constexpr int64_t DTYPE_POS = 6;
+static const int32_t MP_MAX_3D_DIM_ZERO = 0;
+static const int32_t MP_MAX_3D_DIM_ONE = 1;
+static const int32_t MP_MAX_3D_DIM_TWO = 2;
+static const int32_t MP_MAX_3D_DIM_THREE = 3;
+static const int32_t MP_MAX_3D_DIM_FOUR = 4;
+static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
+static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
+
+static const gert::Shape g_vec_1_shape = {1};
+
+static const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
+{
+    if (in_shape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return in_shape;
+}
 
 ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetPlatformInfo()
 {
@@ -55,9 +80,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = ubSizePlatform;
     }
-    OP_CHECK_IF(
-        coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -72,11 +95,18 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetShapeAttrsInfo()
     auto inputX = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputX);
     auto inputShape = EnsureNotScalar(inputX->GetStorageShape());
-    OP_CHECK_IF(inputShape.GetDimNum() != NCDHW_DIMS,
-                OP_LOGE(context_->GetNodeName(),
-                        "MaxPool3DWithArgmaxV2: input shape dim = %zu, should be equal 5",
-                        inputShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputShape.GetDimNum() != NCDHW_DIMS,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: input shape dim = %zu, should be equal 5",
+            inputShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputShape.GetShapeSize() <= 0,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: input shape size %ld less than zero failed",
+            inputShape.GetShapeSize()),
+        return ge::GRAPH_FAILED);
 
     auto inputDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
@@ -86,45 +116,98 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    inputData.nInput = inputShape.GetDim(0);
-    inputData.cInput = inputShape.GetDim(1);
-    inputData.inputShape[D_DIM] = inputShape.GetDim(2);
-    inputData.inputShape[H_DIM] = inputShape.GetDim(3);
-    inputData.inputShape[W_DIM] = inputShape.GetDim(4);
-
-    // Get attrs
-    const gert::RuntimeAttrs* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(0);
-    auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(1);
-    auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(2);
-    auto dilation = attrs->GetAttrPointer<gert::ContinuousVector>(3);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ksize);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, strides);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, pads);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dilation);
-
-    inputData.kernelSize[D_DIM] = *(ksize->GetData<int64_t>() + 0);
-    inputData.kernelSize[H_DIM] = *(ksize->GetData<int64_t>() + 1);
-    inputData.kernelSize[W_DIM] = *(ksize->GetData<int64_t>() + 2);
-    inputData.stride[D_DIM] = *(strides->GetData<int64_t>() + 0);
-    inputData.stride[H_DIM] = *(strides->GetData<int64_t>() + 1);
-    inputData.stride[W_DIM] = *(strides->GetData<int64_t>() + 2);
-    inputData.pad[D_DIM] = *(pads->GetData<int64_t>() + 0);
-    inputData.pad[H_DIM] = *(pads->GetData<int64_t>() + 2);
-    inputData.pad[W_DIM] = *(pads->GetData<int64_t>() + 4);
-    inputData.dilation[D_DIM] = *(dilation->GetData<int64_t>() + 0);
-    inputData.dilation[H_DIM] = *(dilation->GetData<int64_t>() + 1);
-    inputData.dilation[W_DIM] = *(dilation->GetData<int64_t>() + 2);
-
     auto outX = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outX);
     auto outShape = EnsureNotScalar(outX->GetStorageShape());
-    inputData.outShape[D_DIM] = outShape.GetDim(2);
-    inputData.outShape[H_DIM] = outShape.GetDim(3);
-    inputData.outShape[W_DIM] = outShape.GetDim(4);
+    auto indicesX = context_->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
+    auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
+    if (indicesShape != outShape) {
+        OP_LOGE(context_->GetNodeName(), "MaxPool3DWithArgmaxV2: indices shape and values shape is different");
+        return ge::GRAPH_FAILED;
+    }
 
-    inputData.inputFormat = inputDesc->GetFormat();
+    auto runtimeAttrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, runtimeAttrs);
+    std::string inputFormatStr("NCDHW");
+    const char* inputFormat = runtimeAttrs->GetAttrPointer<char>(FORMAT_POS);
+    if (inputFormat != nullptr) {
+        inputFormatStr = inputFormat;
+    }
+
+    int d_dim = MP_MAX_3D_DIM_TWO;
+    int h_dim = MP_MAX_3D_DIM_THREE;
+    int w_dim = MP_MAX_3D_DIM_FOUR;
+
+    if (inputFormatStr == "NCDHW") {
+        inputData.inputFormat = ge::Format::FORMAT_NCDHW;
+        inputData.nInput = inputShape.GetDim(MP_MAX_3D_DIM_ZERO);
+        inputData.cInput = inputShape.GetDim(MP_MAX_3D_DIM_ONE);
+        inputData.batches = inputData.nInput * inputData.cInput;
+    } else {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+
+    OP_CHECK_IF(
+        outShape.GetDim(d_dim) < 1 || outShape.GetDim(h_dim) < 1 || outShape.GetDim(w_dim) < 1,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: output shape [%ld, %ld, %ld] not support",
+            outShape.GetDim(d_dim), outShape.GetDim(h_dim), outShape.GetDim(w_dim)),
+        return ge::GRAPH_FAILED);
+
+    inputData.inputShape = array<uint64_t, DHW_DIMS>{
+        uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
+    inputData.outShape = array<uint64_t, DHW_DIMS>{
+        uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)), uint64_t(outShape.GetDim(w_dim))};
+
+    const gert::TypedContinuousVector<int64_t>* kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
+    inputData.kernelSize = array<uint64_t, DHW_DIMS>{
+        uint64_t(*(kernelSize->GetData() + 0)), uint64_t(*(kernelSize->GetData() + 1)),
+        uint64_t(*(kernelSize->GetData() + MP_MAX_3D_DIM_TWO))};
+
+    const gert::TypedContinuousVector<int64_t>* stride = runtimeAttrs->GetListInt(STRIDE_POS);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, stride);
+    inputData.stride = array<uint64_t, DHW_DIMS>{
+        uint64_t(*(stride->GetData() + 0)), uint64_t(*(stride->GetData() + 1)),
+        uint64_t(*(stride->GetData() + MP_MAX_3D_DIM_TWO))};
+
+    const gert::TypedContinuousVector<int64_t>* padding = runtimeAttrs->GetListInt(PADDING_POS);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, padding);
+    inputData.pad = array<uint64_t, DHW_DIMS>{
+        uint64_t(*(padding->GetData() + 0)), uint64_t(*(padding->GetData() + 1)),
+        uint64_t(*(padding->GetData() + MP_MAX_3D_DIM_TWO))};
+
+    inputData.dilation = array<uint64_t, DHW_DIMS>{1, 1, 1};
+    const gert::TypedContinuousVector<int64_t>* dilation = runtimeAttrs->GetListInt(DILATION_POS);
+    if (dilation != nullptr) {
+        inputData.dilation = array<uint64_t, DHW_DIMS>{
+            uint64_t(*(dilation->GetData() + 0)), uint64_t(*(dilation->GetData() + 1)),
+            uint64_t(*(dilation->GetData() + MP_MAX_3D_DIM_TWO))};
+    }
+
+    inputData.ceilMode = false;
+    const bool* ceilModePtr = runtimeAttrs->GetAttrPointer<bool>(CEIL_POS);
+    if (ceilModePtr != nullptr) {
+        inputData.ceilMode = *ceilModePtr;
+    }
+
+    int indexDtype = 3;
+    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
+    if (indexDtypePtr != nullptr) {
+        indexDtype = *indexDtypePtr;
+    }
+    switch (indexDtype) {
+        case MP_MAX_3D_TYPE_INT32:
+            inputData.indexDtype = ge::DataType::DT_INT32;
+            break;
+        case MP_MAX_3D_TYPE_INT64:
+            inputData.indexDtype = ge::DataType::DT_INT64;
+            break;
+        default:
+            inputData.indexDtype = ge::DataType::DT_INT32;
+            break;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -132,12 +215,10 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetShapeAttrsInfo()
 bool MaxPool3DWithArgmaxV2KsizeOneTiling::IsCapable()
 {
     // Only handle ksize=(1,1,1) and stride=(1,1,1), NCDHW format
-    if (inputData.kernelSize[D_DIM] != 1 || inputData.kernelSize[H_DIM] != 1 ||
-        inputData.kernelSize[W_DIM] != 1) {
+    if (inputData.kernelSize[D_DIM] != 1 || inputData.kernelSize[H_DIM] != 1 || inputData.kernelSize[W_DIM] != 1) {
         return false;
     }
-    if (inputData.stride[D_DIM] != 1 || inputData.stride[H_DIM] != 1 ||
-        inputData.stride[W_DIM] != 1) {
+    if (inputData.stride[D_DIM] != 1 || inputData.stride[H_DIM] != 1 || inputData.stride[W_DIM] != 1) {
         return false;
     }
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
@@ -150,13 +231,13 @@ bool MaxPool3DWithArgmaxV2KsizeOneTiling::IsCapable()
 
 uint64_t MaxPool3DWithArgmaxV2KsizeOneTiling::GetTilingKey() const
 {
-    return isPad_ ? KSIZE_ONE_PAD_TILING_KEY : KSIZE_ONE_NO_PAD_TILING_KEY;
+    return isPad_ ? KSIZE_ONE_PAD_TILING_KEY : KSIZE_ONE_NO_PADDING_TILING_KEY;
 }
 
 void MaxPool3DWithArgmaxV2KsizeOneTiling::InitializationVars()
 {
     inputBytes_ = (dtype == ge::DataType::DT_FLOAT) ? FLOAT32_SIZE : FLOAT16_OR_BF16_SIZE;
-    indexBytes_ = INT32_SIZE;  // argmax is INT32
+    indexBytes_ = inputData.indexDtype == ge::DataType::DT_INT32 ? INT32_SIZE : INT64_SIZE;
     ncTotal_ = static_cast<int64_t>(inputData.nInput) * static_cast<int64_t>(inputData.cInput);
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / inputBytes_;
     // Available UB per buffer = (total - reserved) / (doubleBuffer * coexistingBuffers)
@@ -221,8 +302,10 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoBlockTiling()
 
     // Calculate buffer sizes (aligned to block)
     int64_t maxW = wInner_;
-    int64_t inputAligned = Ops::Base::CeilAlign(maxW * inputBytes_, Ops::Base::GetUbBlockSize(context_));
-    int64_t argmaxAligned = Ops::Base::CeilAlign(maxW * indexBytes_, Ops::Base::GetUbBlockSize(context_));
+    int64_t inputAligned =
+        Ops::Base::CeilAlign(maxW * inputBytes_, static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_)));
+    int64_t argmaxAligned =
+        Ops::Base::CeilAlign(maxW * indexBytes_, static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_)));
     inputBufferSize_ = inputAligned;
     argmaxBufferSize_ = argmaxAligned;
 }
@@ -277,4 +360,4 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::PostTiling()
 
 REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2KsizeOneTiling, 3);
 
-}  // namespace optiling
+} // namespace optiling

@@ -86,7 +86,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
             pipe, tilingDataIn);
         op.Init(x, y, indices);
         op.Process();
-    } else if (TILING_KEY_IS(KSIZE_ONE_PAD_TILING_KEY)) {
+    } else if (TILING_KEY_IS(KSIZE_ONE_PADDING_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 500002", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData* __restrict tilingData = &tilingDataIn;
