@@ -289,4 +289,86 @@ __aicore__ inline void ConvertIndexWithoutPadAlignNcCommon(
         srcReg, wStrideOffset, left, wInputActualNoPad, hIndexBase, dstReg, ncInputOffset);
 }
 
+__aicore__ inline void FastDivImpl(
+    MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src, MicroAPI::RegTensor<uint32_t>& magic,
+    int16_t shift, MicroAPI::MaskReg& mask)
+{
+    MicroAPI::RegTensor<uint32_t> tmp;
+    MicroAPI::Mull(tmp, res, src, magic, mask);
+    MicroAPI::Add(tmp, src, res, mask);
+    MicroAPI::ShiftRights(res, tmp, shift, mask);
+}
+
+template <const uint32_t IS_PAD>
+__aicore__ inline void ConvertIndexWithoutPadAlignCommonFastDiv(
+    MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInputActualNoPad,
+    int32_t hIndexBase, MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift)
+{
+    MicroAPI::RegTensor<int32_t> hIndexReg;
+    MicroAPI::RegTensor<int32_t> wIndexReg;
+    MicroAPI::RegTensor<int32_t> zeroReg;
+    MicroAPI::RegTensor<uint32_t> srcU32;
+    MicroAPI::RegTensor<uint32_t> divResultU32;
+    MicroAPI::RegTensor<int32_t> divResultReg;
+    MicroAPI::RegTensor<uint32_t> magicReg;
+    MicroAPI::MaskReg negInfMask;
+    MicroAPI::MaskReg allMaskB32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
+
+    MicroAPI::Duplicate(zeroReg, static_cast<int32_t>(0));
+    MicroAPI::Duplicate(magicReg, magic);
+    MicroAPI::Adds(srcReg, srcReg, -ncInputOffset, allMaskB32);
+
+    MicroAPI::Copy(srcU32, (MicroAPI::RegTensor<uint32_t>&)srcReg, allMaskB32);
+    FastDivImpl(divResultU32, srcU32, magicReg, static_cast<int16_t>(shift), allMaskB32);
+    MicroAPI::Copy(divResultReg, (MicroAPI::RegTensor<int32_t>&)divResultU32, allMaskB32);
+
+    MicroAPI::Adds(hIndexReg, divResultReg, hIndexBase, allMaskB32);
+
+    if constexpr (IS_PAD) {
+        MicroAPI::Compare<int32_t, CMPMODE::LT>(negInfMask, hIndexReg, zeroReg, allMaskB32);
+        MicroAPI::Select(hIndexReg, zeroReg, hIndexReg, negInfMask);
+    }
+
+    MicroAPI::Muls(hIndexReg, hIndexReg, wInputActualNoPad, allMaskB32);
+
+    MicroAPI::RegTensor<uint32_t> mulResultU32;
+    MicroAPI::Muls(mulResultU32, divResultU32, wStrideOffset, allMaskB32);
+    MicroAPI::Sub(mulResultU32, srcU32, mulResultU32, allMaskB32);
+    MicroAPI::Copy(wIndexReg, (MicroAPI::RegTensor<int32_t>&)mulResultU32, allMaskB32);
+
+    MicroAPI::Adds(wIndexReg, wIndexReg, left, allMaskB32);
+
+    if constexpr (IS_PAD) {
+        MicroAPI::Compare<int32_t, CMPMODE::LT>(negInfMask, wIndexReg, zeroReg, allMaskB32);
+        MicroAPI::Select(wIndexReg, zeroReg, wIndexReg, negInfMask);
+    }
+
+    MicroAPI::Add(dstReg, hIndexReg, wIndexReg, allMaskB32);
+}
+
+template <const uint32_t IS_PAD>
+__aicore__ inline void ConvertIndexWithoutPadAlignNcCommonFastDiv(
+    MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInputActualNoPad,
+    int32_t hIndexBase, MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, int32_t ncOutputCount,
+    int32_t inputNcSize, uint32_t magicNc, uint32_t shiftNc, uint32_t magicWStride, uint32_t shiftWStride)
+{
+    MicroAPI::RegTensor<uint32_t> ncIndexU32;
+    MicroAPI::RegTensor<int32_t> ncIndexReg;
+    MicroAPI::RegTensor<uint32_t> divResultU32;
+    MicroAPI::RegTensor<int32_t> divResultReg;
+    MicroAPI::RegTensor<uint32_t> magicReg;
+    MicroAPI::MaskReg allMaskB32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
+
+    MicroAPI::Duplicate(magicReg, magicNc);
+    MicroAPI::Arange(ncIndexReg, static_cast<int32_t>(0));
+    MicroAPI::Copy(ncIndexU32, (MicroAPI::RegTensor<uint32_t>&)ncIndexReg, allMaskB32);
+    FastDivImpl(divResultU32, ncIndexU32, magicReg, static_cast<int16_t>(shiftNc), allMaskB32);
+    MicroAPI::Copy(divResultReg, (MicroAPI::RegTensor<int32_t>&)divResultU32, allMaskB32);
+    MicroAPI::Muls(divResultReg, divResultReg, inputNcSize, allMaskB32);
+    MicroAPI::Sub(srcReg, srcReg, divResultReg, allMaskB32);
+
+    ConvertIndexWithoutPadAlignCommonFastDiv<IS_PAD>(
+        srcReg, wStrideOffset, left, wInputActualNoPad, hIndexBase, dstReg, ncInputOffset, magicWStride, shiftWStride);
+}
+
 #endif // MAX_POOL_WITH_ARGMAX_V3_BASE_H_
