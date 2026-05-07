@@ -19,9 +19,10 @@ import numpy as np
 import ml_dtypes
 import torch
 
-def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, bias = None, x1_scale = None,
-                                                    x2_scale = None, group_sizes = None, perm_x1 = None,
-                                                    perm_x2 = None, perm_y = None, batch_split_factor = None, **kwargs):
+
+def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, bias=None, x1_scale=None,
+                                                    x2_scale=None, group_sizes=None, perm_x1=None,
+                                                    perm_x2=None, perm_y=None, batch_split_factor=None, **kwargs):
     x1 = torch_to_numpy(x1)
     x2 = torch_to_numpy(x2)
     bias = torch_to_numpy(bias)
@@ -30,7 +31,9 @@ def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, bias = None,
     x1_dtype = str(x1.dtype)
     x2_dtype = str(x2.dtype)
     x1_scale_dtype = str(x1_scale.dtype)
-    pertoken_flag = x1_scale is not None and x1_dtype in ("int8", "float8_e4m3fn", "float8_e5m2") and x1_scale_dtype in ("float32",)
+    pertoken_flag = (x1_scale is not None 
+                    and x1_dtype in ("int8", "float8_e4m3fn", "float8_e5m2")
+                    and x1_scale_dtype in ("float32",))
 
     x1 = transpose_(x1, perm_x1)
     x2 = transpose_(x2, perm_x2)
@@ -39,10 +42,11 @@ def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, bias = None,
     x2 = x_dtype_cope(x2, x2_dtype)
 
     if pertoken_flag:
-        out = pertoken_calculation(x1, x2, x1_scale, x2_scale, bias, is_bias_epilogue=False, output_dtype= dtype)
+        out = pertoken_calculation(x1, x2, x1_scale, x2_scale, bias, is_bias_epilogue=False, output_dtype=dtype)
     out = transpose_(out, perm_y)
     out = out_dtype_cope(out, dtype)
     return out
+
 
 def pertoken_calculation(x1, x2, x1_scale, x2_scale, bias, is_bias_epilogue=False, output_dtype=2):
     x1 = torch.from_numpy(x1)
@@ -55,13 +59,14 @@ def pertoken_calculation(x1, x2, x1_scale, x2_scale, bias, is_bias_epilogue=Fals
     out = (out * x2_scale.astype(np.float32))
 
     x1_scale = torch.from_numpy(x1_scale)
-    pertoken_scale_slice = torch.unsqueeze(x1_scale, dim = 1).to(torch.float32)
+    pertoken_scale_slice = torch.unsqueeze(x1_scale, dim=1).to(torch.float32)
     out = out * pertoken_scale_slice
     if bias is not None and is_bias_epilogue:
         out = torch.tensor(out, dtype=torch.float)
         bias = torch.tensor(bias, dtype=torch.float)
-        out=torch.add(out, bias)
+        out = torch.add(out, bias)
     return out.numpy()
+
 
 def x_dtype_cope(x, x_dtype):
     if x_dtype in ("float8_e4m3fn", "float8_e5m2", "float4_e2m1", "float4_e1m2", "hifloat8"):
@@ -69,6 +74,7 @@ def x_dtype_cope(x, x_dtype):
     else:
         x = x.astype(np.int32)
     return x
+
 
 def transpose_(x, array_trans_x):
     if isinstance(x, torch.Tensor):
@@ -78,6 +84,7 @@ def transpose_(x, array_trans_x):
     else:
         raise TypeError("This is not a tensor or an array can be transposed")
     return x
+
 
 def out_dtype_cope(out, output_dtype):
     from ml_dtypes import bfloat16, float8_e4m3fn
@@ -97,6 +104,7 @@ def out_dtype_cope(out, output_dtype):
     else:
         raise TypeError("invalid output dtype")
     return out
+
 
 def torch_to_numpy(x):
     if isinstance(x, torch.Tensor):

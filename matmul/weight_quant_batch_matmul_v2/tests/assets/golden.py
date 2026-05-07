@@ -628,8 +628,8 @@ def CeilDiv(a, b):
 
 
 #torch单算子golden
-def torch_weight_quant_batch_matmul_v2_golden(x, weight, antiquant_scale, antiquant_offset = None, quant_scale = None,
-                                              quant_offset = None, bias = None, antiquant_group_size:int = 0,
+def torch_weight_quant_batch_matmul_v2_golden(x, weight, antiquant_scale, antiquant_offset=None, quant_scale=None,
+                                              quant_offset=None, bias=None, antiquant_group_size:int = 0,
                                               inner_precise: int = 0, weight_dtype:int = 0, **kwargs):
     x = torch_to_numpy(x)
     weight = torch_to_numpy(weight)
@@ -750,12 +750,14 @@ def tensor_process(input_tmp):
 
     return input_tmp
 
+
 def np_f32_2_s9(array):
     array_round = np.round(array)
     array_round_clip = np.clip(array_round, -256, 255)
     array_round_clip = array_round_clip.astype(np.int16)
 
     return array_round_clip
+
 
 def torch_to_numpy(x):
     import ml_dtypes
