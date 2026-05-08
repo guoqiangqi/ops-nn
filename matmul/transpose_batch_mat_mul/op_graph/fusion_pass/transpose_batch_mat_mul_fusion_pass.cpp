@@ -73,25 +73,31 @@ std::vector<PatternUniqPtr> TransposeBatchMatMulFusionPass::Patterns()
     auto graphBuilder = es::EsGraphBuilder(patternName1.c_str());
     auto x1 = graphBuilder.CreateInput(0);
     auto x2 = graphBuilder.CreateInput(1);
-    auto bmmOutput = es::BatchMatMulV3(x1, x2);
-    std::vector<es::EsTensorHolder> outputs;
-    outputs.push_back(bmmOutput);
-    auto graph = graphBuilder.BuildAndReset(outputs);
+    auto bmmOutput = es::BatchMatMul(x1, x2);
+    auto graph = graphBuilder.BuildAndReset({bmmOutput});
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*bmmOutput.GetProducer(), 0});
     patternGraphs.emplace_back(std::move(pattern));
 
-    std::string patternName2 = kPassName + "_pattern2";
-    auto graphBuilder2 = es::EsGraphBuilder(patternName2.c_str());
-    auto x1p2 = graphBuilder2.CreateInput(0);
-    auto x2p2 = graphBuilder2.CreateInput(1);
-    auto bmmOutput2 = es::BatchMatMulV3(x1p2, x2p2);
-    std::vector<es::EsTensorHolder> outputs2;
-    outputs2.push_back(bmmOutput2);
-    auto graph2 = graphBuilder2.BuildAndReset(outputs2);
-    auto pattern2 = std::make_unique<Pattern>(std::move(*graph2));
-    pattern2->CaptureTensor({*bmmOutput2.GetProducer(), 0});
-    patternGraphs.emplace_back(std::move(pattern2));
+    auto x1v2 = graphBuilder.CreateInput(0);
+    auto x2v2 = graphBuilder.CreateInput(1);
+    auto bmmOutputv2 = es::BatchMatMulV2(x1v2, x2v2);
+    auto graphv2 = graphBuilder.BuildAndReset({bmmOutputv2});
+    auto patternv2 = std::make_unique<Pattern>(std::move(*graphv2));
+    patternv2->CaptureTensor({*bmmOutputv2.GetProducer(), 0});
+    patternGraphs.emplace_back(std::move(patternv2));
+
+    // std::string patternName2 = kPassName + "_pattern2";
+    // auto graphBuilder2 = es::EsGraphBuilder(patternName2.c_str());
+    // auto x1p2 = graphBuilder2.CreateInput(0);
+    // auto x2p2 = graphBuilder2.CreateInput(1);
+    // auto bmmOutput2 = es::BatchMatMulV3(x1p2, x2p2);
+    // std::vector<es::EsTensorHolder> outputs2;
+    // outputs2.push_back(bmmOutput2);
+    // auto graph2 = graphBuilder2.BuildAndReset(outputs2);
+    // auto pattern2 = std::make_unique<Pattern>(std::move(*graph2));
+    // pattern2->CaptureTensor({*bmmOutput2.GetProducer(), 0});
+    // patternGraphs.emplace_back(std::move(pattern2));
 
     return patternGraphs;
 }
