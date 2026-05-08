@@ -262,10 +262,15 @@ public:
         PipeBarrier<PIPE_V>();
         Duplicate<float>(lerpLocal1, FLOAT_NUM_POS, dataCount);
         PipeBarrier<PIPE_V>();
-        printf("weightLocal :%f",weightLocal.GetValue(31));
-        printf("lerpLocal2 :%f",weightLocal.GetValue(31));
+        for(int64_t i = 0; i < 257; i++) {
+            printf(" weightLocal %d:%f\n", i, weightLocal.GetValue(i));
+            printf(" lerpLocal2 %d:%f\n", i, lerpLocal2.GetValue(i));
+        }
+
         Abs(lerpLocal2, weightLocal, dataCount);
-        printf("abs lerpLocal2 :%f",weightLocal.GetValue(31));
+        for(int64_t i = 0; i < 257; i++) {
+            printf(" abs lerpLocal2 %d:%f\n", i, lerpLocal2.GetValue(i));
+        }
         PipeBarrier<PIPE_V>();
         Compare(
             maskLocal, lerpLocal2, lerpLocal1, CMPMODE::GE,
@@ -274,18 +279,28 @@ public:
         Duplicate<float>(lerpLocal1, FLOAT_NUM_ONE, dataCount);
         PipeBarrier<PIPE_V>();
         Sub(lerpLocal1, lerpLocal1, weightLocal, dataCount);
-        printf("lerpLocal1:%f",lerpLocal1.GetValue(31));
+        for(int64_t i = 0; i < 257; i++) {
+            printf(" lerpLocal1 %d:%f\n", i, lerpLocal1.GetValue(i));
+        }
         PipeBarrier<PIPE_V>();
-        printf("x1Local:%f",x1Local.GetValue(31));
-        printf("x2Local:%f",x2Local.GetValue(31));
+        for(int64_t i = 0; i < 257; i++) {
+            printf(" x1Local %d:%f\n", i, x1Local.GetValue(i));
+            printf(" x2Local %d:%f\n", i, x2Local.GetValue(i));
+        }
         Sub(x1Local, x2Local, x1Local, dataCount);
-        printf("sub x1Local:%f",x1Local.GetValue(31));
+        for(int64_t i = 0; i < 257; i++) {
+            printf(" sub x1Local %d:%f\n", i, x1Local.GetValue(i));
+        }
         PipeBarrier<PIPE_V>();
         Mul(x1Local, x1Local, lerpLocal1, dataCount);
-        printf("mul x1Local:%f",x1Local.GetValue(31));
+        for(int64_t i = 0; i < 257; i++) {
+            printf(" mul x1Local %d:%f\n", i, x1Local.GetValue(i));
+        }
         PipeBarrier<PIPE_V>();
         Sub(x2Local, x2Local, x1Local, dataCount);
-        printf("sub x2Local:%f",x2Local.GetValue(31));
+        for(int64_t i = 0; i < 257; i++) {
+            printf(" sub x2Local %d:%f\n", i, x2Local.GetValue(i));
+        }
         PipeBarrier<PIPE_V>();
     }
 };
