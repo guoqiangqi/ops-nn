@@ -1,0 +1,2 @@
+/mnt/workspace/gitCode/weixin_48190404/ops-nn/foreach/foreach_neg/tests/ut/op_kernel/CMakeFiles/rebuild_cache.dir
+/mnt/workspace/gitCode/weixin_48190404/ops-nn/foreach/foreach_neg/tests/ut/op_kernel/CMakeFiles/edit_cache.dir

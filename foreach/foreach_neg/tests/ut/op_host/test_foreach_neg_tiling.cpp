@@ -220,3 +220,131 @@ TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_float32_2)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 2);
 }
+
+TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_int16_5)
+{
+    std::string op_type("ForeachNeg");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    string compile_info_string = R"({"hardware_info":{"UB_SIZE":196608,"CORE_NUM":48}})";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct ForeachCompileInfo {} compile_info;
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(1, 1)
+        .IrInstanceNum({1})
+        .InputShapes({&inputs})
+        .OutputShapes({&inputs})
+        .CompileInfo(&compile_info)
+        .PlatformInfo(nullptr)
+        .NodeInputTd(0, ge::DT_INT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_INT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .TilingData(param.get())
+        .Workspace(ws_size)
+        .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto tiling_key = tiling_context->GetTilingKey();
+    ASSERT_EQ(tiling_key, 5);  // int16 → key=5
+}
+
+TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_int8_6)
+{
+    std::string op_type("ForeachNeg");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    string compile_info_string = R"({"hardware_info":{"UB_SIZE":196608,"CORE_NUM":48}})";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct ForeachCompileInfo {} compile_info;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+        .KernelIONum(2, 1)
+        .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
+        .Outputs({&compile_info})
+        .Build();
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(1, 1)
+        .IrInstanceNum({1})
+        .InputShapes({&inputs})
+        .OutputShapes({&inputs})
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+        .TilingData(param.get())
+        .Workspace(ws_size)
+        .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto tiling_key = tiling_context->GetTilingKey();
+    ASSERT_EQ(tiling_key, 6);  // int8 → key=6
+}
+
+
+
+TEST_F(ForeachCommonTiling, foreach_neg_test_tiling_uint8_7)
+{
+    std::string op_type("ForeachNeg");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    string compile_info_string = R"({"hardware_info":{"UB_SIZE":196608,"CORE_NUM":48}})";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct ForeachCompileInfo {} compile_info;
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(1, 1)
+        .IrInstanceNum({1})
+        .InputShapes({&inputs})
+        .OutputShapes({&inputs})
+        .CompileInfo(&compile_info)
+        .PlatformInfo(nullptr)
+        .NodeInputTd(0, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+        .TilingData(param.get())
+        .Workspace(ws_size)
+        .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto tiling_key = tiling_context->GetTilingKey();
+    ASSERT_EQ(tiling_key, 7);  // uint8 → key=7
+}
