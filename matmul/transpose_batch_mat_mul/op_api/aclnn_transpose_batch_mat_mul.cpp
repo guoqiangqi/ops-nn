@@ -185,7 +185,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When x1 is not transposed([B,M,K]), K should be less than 65536."); 
             return false; 
         }
-        if (x1_need_transpose && static_cast<double>(batchNum) * x1KDim >= static_cast<double>(SUPPORTED_INNER_AXIS) &&
+        if (x1_need_transpose && (x1KDim >= SUPPORTED_INNER_AXIS || batchNum * x1KDim >= SUPPORTED_INNER_AXIS) &&
             (scale != nullptr || batch_split_factor != 1)) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
