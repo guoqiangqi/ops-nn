@@ -1598,6 +1598,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/masked_scatter_with_position/README.md">masked_scatter_with_position</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>根据掩码(mask)张量进行模拟广播到x的shape，masked中为True位置，复制对应（updates）到输入(x)对应位置。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/matrix_inverse/README.md">matrix_inverse</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -2998,6 +3008,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/avg_pool_v2_grad/README.md">avg_pool_v2_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>二维平均池化的反向传播，计算二维平均池化正向传播的输入梯度。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/avg_pool3_d/README.md">avg_pool3_d</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3035,6 +3055,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对于3维或4维的输入张量，进行最大池化（max pooling）操作。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/max_pool_with_argmax/README.md">max_pool_with_argmax</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对于输入数据计算2维最大池化操作。</td>
   </tr>
   <tr>
     <td>pooling</td>
