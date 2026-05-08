@@ -217,7 +217,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
                 runLen = 1;
             }
 
-            FillNegInfAndZero(curGlobal, runLen);
+            FillNegInf(curGlobal, runLen);
+            FillZeroArgmax(curGlobal, runLen);
             processed += runLen;
         }
     }
