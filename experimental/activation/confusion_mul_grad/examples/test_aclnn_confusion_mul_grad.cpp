@@ -7,309 +7,243 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
 /**
  * NOTE: Portions of this code were AI-generated and have been
  * technically reviewed for functional accuracy and security
  */
-
-/**
- * @file test_aclnn_confusion_mul_grad.cpp
- * @brief ConfusionMulGrad 算子 aclnn 两段式调用示例
- *
- * 公式：output0 = input0 * input1
- *      output1 = reduce_sum(input1 * input2, axes, keep_dims)  [TBE 语义]
- *
- * 当前 kernel 仅计算 output0；output1 形状取决于 axes/keep_dims，留给上层 wrapper。
- * 本示例只验证 output0 = input0 * input1 的精度。
- */
-
-#include <iostream>
-#include <memory>
-#include <vector>
-#include <cstring>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstdint>
+#include <cstring>
+#include <vector>
 #include "acl/acl.h"
 #include "aclnn_confusion_mul_grad.h"
 
-#define CHECK_RET(cond, return_expr) \
-    do {                             \
-        if (!(cond)) {               \
-            return_expr;             \
-        }                            \
-    } while (0)
+#define CHECK_RET(cond, action) do { if (!(cond)) { action; } } while (0)
+#define LOG_PRINT(msg, ...) do { printf(msg, ##__VA_ARGS__); } while (0)
 
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
+static int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+    int64_t s = 1;
+    for (auto d : shape) s *= d;
+    return s;
+}
 
-struct AclTensorDeleter {
-    void operator()(aclTensor* p) const { if (p != nullptr) { aclDestroyTensor(p); } }
-};
-struct AclIntArrayDeleter {
-    void operator()(aclIntArray* p) const { if (p != nullptr) { aclDestroyIntArray(p); } }
-};
-struct DeviceMemDeleter {
-    void operator()(void* p) const { if (p != nullptr) { aclrtFree(p); } }
-};
-struct StreamDeleter {
-    void operator()(aclrtStream s) const { if (s != nullptr) { aclrtDestroyStream(s); } }
-};
-using AclTensorPtr   = std::unique_ptr<aclTensor, AclTensorDeleter>;
-using AclIntArrayPtr = std::unique_ptr<aclIntArray, AclIntArrayDeleter>;
-using DeviceMemPtr   = std::unique_ptr<void, DeviceMemDeleter>;
-using StreamPtr      = std::unique_ptr<std::remove_pointer_t<aclrtStream>, StreamDeleter>;
-
-struct AclDeviceGuard {
-    int32_t deviceId{-1};
-    bool aclInitOk{false};
-    ~AclDeviceGuard()
-    {
-        if (deviceId >= 0) {
-            aclrtResetDevice(deviceId);
-        }
-        if (aclInitOk) {
-            aclFinalize();
-        }
-    }
-};
-
-int64_t GetShapeSize(const std::vector<int64_t>& shape)
-{
-    int64_t shapeSize = 1;
-    for (auto i : shape) {
-        shapeSize *= i;
-    }
-    return shapeSize;
+static int Init(int32_t deviceId, aclrtStream* stream) {
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit fail %d\n", ret); return ret);
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice fail %d\n", ret); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream fail %d\n", ret); return ret);
+    return 0;
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, DeviceMemPtr& deviceAddr,
-    aclDataType dataType, AclTensorPtr& tensor)
-{
+static int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape,
+                           void** deviceAddr, aclDataType dataType, aclTensor** tensor) {
     auto size = GetShapeSize(shape) * sizeof(T);
-    void* rawAddr = nullptr;
-    auto ret = aclrtMalloc(&rawAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-    deviceAddr.reset(rawAddr);
-
-    ret = aclrtMemcpy(rawAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc fail %d\n", ret); return ret);
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy fail %d\n", ret); return ret);
     std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
+    for (int64_t i = (int64_t)shape.size() - 2; i >= 0; i--)
         strides[i] = shape[i + 1] * strides[i + 1];
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType,
+                              strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
+    return 0;
+}
+
+// ----- fp16 helpers (IEEE 754 half) -----
+static uint16_t F32ToF16(float f) {
+    uint32_t x;
+    std::memcpy(&x, &f, sizeof(x));
+    uint32_t sign = (x >> 16) & 0x8000u;
+    int32_t exp  = (int32_t)((x >> 23) & 0xFFu) - 127 + 15;
+    uint32_t mant = (x & 0x7FFFFFu);
+    if (exp <= 0) {
+        if (exp < -10) return (uint16_t)sign;
+        mant = (mant | 0x800000u) >> (1 - exp);
+        if (mant & 0x1000u) mant += 0x2000u;
+        return (uint16_t)(sign | (mant >> 13));
     }
-
-    aclTensor* rawTensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-        shape.data(), shape.size(), rawAddr);
-    CHECK_RET(rawTensor != nullptr, LOG_PRINT("aclCreateTensor returned nullptr\n"); return -1);
-    tensor.reset(rawTensor);
-    return 0;
+    if (exp >= 31) return (uint16_t)(sign | 0x7C00u);
+    if (mant & 0x1000u) {
+        mant += 0x2000u;
+        if (mant & 0x800000u) { mant = 0; exp++; if (exp >= 31) return (uint16_t)(sign | 0x7C00u); }
+    }
+    return (uint16_t)(sign | ((uint32_t)exp << 10) | (mant >> 13));
+}
+static float F16ToF32(uint16_t h) {
+    uint32_t sign = (uint32_t)(h & 0x8000u) << 16;
+    uint32_t exp  = (h >> 10) & 0x1Fu;
+    uint32_t mant = h & 0x3FFu;
+    uint32_t x;
+    if (exp == 0) {
+        if (mant == 0) { x = sign; }
+        else {
+            while (!(mant & 0x400u)) { mant <<= 1; exp--; }
+            exp++; mant &= 0x3FFu;
+            x = sign | ((exp + 127 - 15) << 23) | (mant << 13);
+        }
+    } else if (exp == 31) {
+        x = sign | 0x7F800000u | (mant << 13);
+    } else {
+        x = sign | ((exp + 127 - 15) << 23) | (mant << 13);
+    }
+    float f;
+    std::memcpy(&f, &x, sizeof(f));
+    return f;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream)
-{
-    auto ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-    return 0;
-}
-
-struct CaseResult {
+struct TestCase {
     const char* name;
-    int status;          // 0 = PASS, !=0 = FAIL
-    float maxAbsErr;
+    std::vector<int64_t> shape;
+    std::vector<int64_t> axes;
+    bool keepDims;
+    aclDataType dtype;     // ACL_FLOAT or ACL_FLOAT16
+    float tol;
 };
 
-static int RunCase(const char* name,
-                   const std::vector<int64_t>& shape,
-                   const std::vector<float>& input0,
-                   const std::vector<float>& input1,
-                   const std::vector<float>& input2,
-                   const std::vector<int64_t>& axes,
-                   bool keepDims,
-                   aclrtStream stream,
-                   CaseResult& result)
-{
-    result.name = name;
-    result.status = -1;
-    result.maxAbsErr = -1.0f;
+static int RunCase(const TestCase& tc, aclrtStream stream, int& passed, float& globalMaxErr) {
+    int64_t total = GetShapeSize(tc.shape);
 
-    AclTensorPtr in0, in1, in2;
-    DeviceMemPtr in0Dev, in1Dev, in2Dev;
-    auto ret = CreateAclTensor(input0, shape, in0Dev, aclDataType::ACL_FLOAT, in0);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(input1, shape, in1Dev, aclDataType::ACL_FLOAT, in1);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(input2, shape, in2Dev, aclDataType::ACL_FLOAT, in2);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    int64_t total = GetShapeSize(shape);
-    std::vector<float> out0Host(total, 0.0f);
-    std::vector<float> out1Host(1, 0.0f);
-    std::vector<int64_t> out1Shape = {1};
-
-    AclTensorPtr out0, out1;
-    DeviceMemPtr out0Dev, out1Dev;
-    ret = CreateAclTensor(out0Host, shape, out0Dev, aclDataType::ACL_FLOAT, out0);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(out1Host, out1Shape, out1Dev, aclDataType::ACL_FLOAT, out1);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    AclIntArrayPtr axesArr;
-    aclIntArray* rawAxes = nullptr;
-    if (!axes.empty()) {
-        rawAxes = aclCreateIntArray(axes.data(), axes.size());
-        CHECK_RET(rawAxes != nullptr, LOG_PRINT("aclCreateIntArray failed\n"); return -1);
-        axesArr.reset(rawAxes);
+    // Generate fp32 reference inputs
+    std::srand(42);
+    std::vector<float> a32(total), b32(total), c32(total);
+    for (int64_t i = 0; i < total; i++) {
+        a32[i] = (float)((std::rand() % 2000 - 1000)) / 200.0f;
+        b32[i] = (float)((std::rand() % 2000 - 1000)) / 250.0f;
+        c32[i] = (float)((std::rand() % 2000 - 1000)) / 300.0f;
     }
 
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor = nullptr;
-    ret = aclnnConfusionMulGradGetWorkspaceSize(
-        in0.get(), in1.get(), in2.get(),
-        axesArr.get(), keepDims,
-        out0.get(), out1.get(),
-        &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("[%s] aclnnConfusionMulGradGetWorkspaceSize failed. ERROR: %d\n", name, ret); return ret);
-
-    DeviceMemPtr wsAddr;
-    if (workspaceSize > 0) {
-        void* rawWs = nullptr;
-        ret = aclrtMalloc(&rawWs, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("[%s] alloc workspace failed. ERROR: %d\n", name, ret); return ret);
-        wsAddr.reset(rawWs);
+    // CPU reference for output0 = input0 * input1
+    std::vector<float> ref(total);
+    for (int64_t i = 0; i < total; i++) {
+        ref[i] = a32[i] * b32[i];
     }
 
-    ret = aclnnConfusionMulGrad(wsAddr.get(), workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("[%s] aclnnConfusionMulGrad failed. ERROR: %d\n", name, ret); return ret);
+    // Build dtype-specific host buffers
+    void *aDev = nullptr, *bDev = nullptr, *cDev = nullptr;
+    void *o0Dev = nullptr, *o1Dev = nullptr;
+    aclTensor *aT = nullptr, *bT = nullptr, *cT = nullptr;
+    aclTensor *o0T = nullptr, *o1T = nullptr;
 
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("[%s] aclrtSynchronizeStream failed. ERROR: %d\n", name, ret); return ret);
+    int ret = 0;
+    if (tc.dtype == ACL_FLOAT) {
+        std::vector<float> o0(total, 0.0f);
+        ret = CreateAclTensor(a32, tc.shape, &aDev, ACL_FLOAT, &aT);
+        ret = CreateAclTensor(b32, tc.shape, &bDev, ACL_FLOAT, &bT);
+        ret = CreateAclTensor(c32, tc.shape, &cDev, ACL_FLOAT, &cT);
+        ret = CreateAclTensor(o0,  tc.shape, &o0Dev, ACL_FLOAT, &o0T);
+        std::vector<float> o1(1, 0.0f);
+        std::vector<int64_t> o1Shape = {1};
+        ret = CreateAclTensor(o1, o1Shape, &o1Dev, ACL_FLOAT, &o1T);
+    } else {
+        std::vector<uint16_t> a16(total), b16(total), c16(total), o0(total, 0);
+        for (int64_t i = 0; i < total; i++) {
+            a16[i] = F32ToF16(a32[i]);
+            b16[i] = F32ToF16(b32[i]);
+            c16[i] = F32ToF16(c32[i]);
+        }
+        ret = CreateAclTensor(a16, tc.shape, &aDev, ACL_FLOAT16, &aT);
+        ret = CreateAclTensor(b16, tc.shape, &bDev, ACL_FLOAT16, &bT);
+        ret = CreateAclTensor(c16, tc.shape, &cDev, ACL_FLOAT16, &cT);
+        ret = CreateAclTensor(o0,  tc.shape, &o0Dev, ACL_FLOAT16, &o0T);
+        std::vector<uint16_t> o1(1, 0);
+        std::vector<int64_t> o1Shape = {1};
+        ret = CreateAclTensor(o1, o1Shape, &o1Dev, ACL_FLOAT16, &o1T);
+    }
 
-    std::vector<float> got(total, 0.0f);
-    ret = aclrtMemcpy(got.data(), got.size() * sizeof(float),
-                      out0Dev.get(), total * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
+    aclIntArray* axes = nullptr;
+    if (!tc.axes.empty()) {
+        axes = aclCreateIntArray(tc.axes.data(), tc.axes.size());
+    }
+
+    uint64_t wsSize = 0;
+    aclOpExecutor* exe = nullptr;
+    ret = aclnnConfusionMulGradGetWorkspaceSize(aT, bT, cT, axes, tc.keepDims,
+                                                o0T, o1T, &wsSize, &exe);
     CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("[%s] copy result D2H failed. ERROR: %d\n", name, ret); return ret);
+              LOG_PRINT("[%s] GetWS fail %d\n", tc.name, ret); return ret);
+
+    void* wsAddr = nullptr;
+    if (wsSize > 0) aclrtMalloc(&wsAddr, wsSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    ret = aclnnConfusionMulGrad(wsAddr, wsSize, exe, stream);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("[%s] Exec fail %d\n", tc.name, ret); return ret);
+    aclrtSynchronizeStream(stream);
+
+    // Read back output0 and compare to CPU reference
+    std::vector<float> got(total);
+    if (tc.dtype == ACL_FLOAT) {
+        aclrtMemcpy(got.data(), total * sizeof(float),
+                    o0Dev, total * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST);
+    } else {
+        std::vector<uint16_t> got16(total);
+        aclrtMemcpy(got16.data(), total * sizeof(uint16_t),
+                    o0Dev, total * sizeof(uint16_t),
+                    ACL_MEMCPY_DEVICE_TO_HOST);
+        for (int64_t i = 0; i < total; i++) got[i] = F16ToF32(got16[i]);
+    }
 
     float maxErr = 0.0f;
     for (int64_t i = 0; i < total; i++) {
-        float expect = input0[i] * input1[i];
-        float err = std::fabs(got[i] - expect);
-        if (err > maxErr) { maxErr = err; }
+        float e = std::fabs(got[i] - ref[i]);
+        if (e > maxErr) maxErr = e;
     }
-    result.maxAbsErr = maxErr;
-    result.status = (maxErr <= 1e-5f) ? 0 : 1;
-    LOG_PRINT("[%s] %s  total=%ld  max_abs_err=%.3e\n",
-              (result.status == 0 ? "PASS" : "FAIL"),
-              name, (long)total, maxErr);
+    bool pass = maxErr <= tc.tol;
+    if (pass) passed++;
+    if (maxErr > globalMaxErr) globalMaxErr = maxErr;
+
+    const char* dtypeName = (tc.dtype == ACL_FLOAT) ? "fp32" : "fp16";
+    LOG_PRINT("[%s %s] dtype=%s total=%lld  max_err=%.3e  tol=%.3e  axes=[",
+              pass ? "PASS" : "FAIL", tc.name, dtypeName, (long long)total, maxErr, tc.tol);
+    for (size_t i = 0; i < tc.axes.size(); i++) {
+        LOG_PRINT("%s%lld", i == 0 ? "" : ",", (long long)tc.axes[i]);
+    }
+    LOG_PRINT("] keepDims=%d\n", tc.keepDims ? 1 : 0);
+
+    if (axes) aclDestroyIntArray(axes);
+    aclDestroyTensor(aT); aclDestroyTensor(bT); aclDestroyTensor(cT);
+    aclDestroyTensor(o0T); aclDestroyTensor(o1T);
+    aclrtFree(aDev); aclrtFree(bDev); aclrtFree(cDev);
+    aclrtFree(o0Dev); aclrtFree(o1Dev);
+    if (wsSize > 0) aclrtFree(wsAddr);
     return 0;
 }
 
-int main()
-{
-    AclDeviceGuard aclGuard;
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-    aclGuard.aclInitOk = true;
-
+int main() {
     int32_t deviceId = 0;
-    aclrtStream rawStream = nullptr;
-    ret = Init(deviceId, &rawStream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-    aclGuard.deviceId = deviceId;
-    StreamPtr stream(rawStream);
+    aclrtStream stream = nullptr;
+    if (Init(deviceId, &stream) != 0) return -1;
 
-    std::vector<CaseResult> results;
+    std::vector<TestCase> cases = {
+        {"small_4x4_fp32",     {4, 4},      {-1},   false, ACL_FLOAT,   1e-5f},
+        {"vec_64_fp32",        {64},        {0},    false, ACL_FLOAT,   1e-5f},
+        {"non_aligned_3x17",   {3, 17},     {-1},   true,  ACL_FLOAT,   1e-5f},
+        {"3d_2x8x16_fp32",     {2, 8, 16},  {0, 2}, false, ACL_FLOAT,   1e-5f},
+        {"large_1024_fp32",    {1024},      {-1},   false, ACL_FLOAT,   1e-5f},
+        {"small_4x4_fp16",     {4, 4},      {-1},   false, ACL_FLOAT16, 2e-2f},
+        {"vec_64_fp16",        {64},        {0},    false, ACL_FLOAT16, 2e-2f},
+        {"non_aligned_3x17_fp16", {3, 17},  {-1},   true,  ACL_FLOAT16, 2e-2f},
+        {"large_1024_fp16",    {1024},      {-1},   false, ACL_FLOAT16, 2e-2f},
+    };
 
-    {
-        std::vector<int64_t> shape = {4, 4};
-        std::vector<float> a(16), b(16), c(16);
-        for (int i = 0; i < 16; i++) {
-            a[i] = static_cast<float>(i) * 0.5f - 3.0f;
-            b[i] = static_cast<float>(i) - 7.0f;
-            c[i] = static_cast<float>(i) * 0.25f;
-        }
-        CaseResult r;
-        RunCase("small_4x4_axes_-1", shape, a, b, c, {-1}, false, stream.get(), r);
-        results.push_back(r);
-    }
+    int passed = 0;
+    float globalMaxErr = 0.0f;
+    for (const auto& c : cases) RunCase(c, stream, passed, globalMaxErr);
 
-    {
-        std::vector<int64_t> shape = {64};
-        std::vector<float> a(64), b(64), c(64);
-        for (int i = 0; i < 64; i++) {
-            a[i] = static_cast<float>(i % 7) * 0.3f;
-            b[i] = static_cast<float>((i + 3) % 11) * 0.7f - 1.0f;
-            c[i] = static_cast<float>(i) * 0.1f;
-        }
-        CaseResult r;
-        RunCase("vec_64_axes_0", shape, a, b, c, {0}, false, stream.get(), r);
-        results.push_back(r);
-    }
+    LOG_PRINT("\n==== SUMMARY ====\n");
+    LOG_PRINT("Passed: %d / %zu\n", passed, cases.size());
+    LOG_PRINT("Global max_err: %.6e\n", globalMaxErr);
+    LOG_PRINT("Result: %s\n", passed == (int)cases.size() ? "ALL PASSED" : "FAILURES");
 
-    {
-        std::vector<int64_t> shape = {3, 17};
-        std::vector<float> a(51), b(51), c(51);
-        for (int i = 0; i < 51; i++) {
-            a[i] = static_cast<float>(i) * 0.13f - 1.0f;
-            b[i] = static_cast<float>(i) * 0.07f + 0.5f;
-            c[i] = static_cast<float>(i % 5) * 0.2f;
-        }
-        CaseResult r;
-        RunCase("non_aligned_3x17", shape, a, b, c, {-1}, true, stream.get(), r);
-        results.push_back(r);
-    }
-
-    {
-        std::vector<int64_t> shape = {2, 8, 16};
-        int64_t total = 2 * 8 * 16;
-        std::vector<float> a(total), b(total), c(total);
-        for (int64_t i = 0; i < total; i++) {
-            a[i] = std::sin(static_cast<float>(i) * 0.01f);
-            b[i] = std::cos(static_cast<float>(i) * 0.013f);
-            c[i] = static_cast<float>(i % 31) * 0.1f;
-        }
-        CaseResult r;
-        RunCase("3d_2x8x16_axes_0_2", shape, a, b, c, {0, 2}, false, stream.get(), r);
-        results.push_back(r);
-    }
-
-    {
-        std::vector<int64_t> shape = {1024};
-        std::vector<float> a(1024), b(1024), c(1024);
-        for (int i = 0; i < 1024; i++) {
-            a[i] = static_cast<float>(i % 13) * 0.2f - 1.0f;
-            b[i] = static_cast<float>((i * 3) % 17) * 0.3f;
-            c[i] = static_cast<float>(i % 7) * 0.05f;
-        }
-        CaseResult r;
-        RunCase("large_1024_axes_-1", shape, a, b, c, {-1}, false, stream.get(), r);
-        results.push_back(r);
-    }
-
-    int passCount = 0;
-    int totalCount = static_cast<int>(results.size());
-    for (auto& r : results) {
-        if (r.status == 0) { passCount++; }
-    }
-    LOG_PRINT("\n=== SUMMARY ===\n");
-    LOG_PRINT("Result: %d/%d PASS\n", passCount, totalCount);
-    float maxAcrossCases = 0.0f;
-    for (auto& r : results) {
-        if (r.maxAbsErr > maxAcrossCases) { maxAcrossCases = r.maxAbsErr; }
-    }
-    LOG_PRINT("max_err across all cases: %.3e\n", maxAcrossCases);
-
-    return (passCount == totalCount) ? 0 : 1;
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+    return passed == (int)cases.size() ? 0 : 1;
 }
