@@ -36,6 +36,7 @@ bool UniqueDimTilingHelper::DoTiling()
 {
     OP_CHECK_IF(!GetPlatformInfo(), OP_LOGE("DoTiling", "GetPlatformInfo failed."), return false);
     OP_CHECK_IF(!GetShapeInfo(), OP_LOGE("DoTiling", "GetShapeInfo failed."), return false);
+    OP_CHECK_IF(!ReadAttrs(), OP_LOGE("DoTiling", "ReadAttrs failed."), return false);
     OP_CHECK_IF(!DoBlockTiling(), OP_LOGE("DoTiling", "DoBlockTiling failed."), return false);
     OP_CHECK_IF(!ComputeWorkspaces(), OP_LOGE("DoTiling", "ComputeWorkspaces failed."), return false);
     return true;
@@ -73,6 +74,23 @@ bool UniqueDimTilingHelper::GetShapeInfo()
 
     OP_LOGI("GetShapeInfo", "dataType=%d, dtSize=%ld, numInp=%ld, rowLen=%ld", static_cast<int32_t>(dataTypeX_),
             dtSizeX_, numInp_, rowLen_);
+    return true;
+}
+
+bool UniqueDimTilingHelper::ReadAttrs()
+{
+    auto attrs = context_->GetAttrs();
+    if (attrs != nullptr && attrs->GetAttrNum() >= 3) {
+        const bool *ri = attrs->GetAttrPointer<bool>(1);
+        const bool *rc = attrs->GetAttrPointer<bool>(2);
+        if (ri != nullptr) {
+            returnInverse_ = *ri;
+        }
+        if (rc != nullptr) {
+            returnCounts_ = *rc;
+        }
+    }
+    OP_LOGI("ReadAttrs", "returnInverse=%d, returnCounts=%d", returnInverse_, returnCounts_);
     return true;
 }
 
@@ -195,20 +213,6 @@ static ge::graphStatus Tiling4UniqueDim(gert::TilingContext *context)
     OP_LOGI(context->GetNodeName(), "Begin to do Tiling4UniqueDim");
 
     UniqueDimTilingHelper helper(context);
-
-    // Read attrs: sorted, return_inverse, return_counts (order depends on op def)
-    auto attrs = context->GetAttrs();
-    if (attrs != nullptr && attrs->GetAttrNum() >= 3) {
-        // attrs[0] = sorted (bool), attrs[1] = return_inverse (bool), attrs[2] = return_counts (bool)
-        const bool *ri = attrs->GetAttrPointer<bool>(1);
-        const bool *rc = attrs->GetAttrPointer<bool>(2);
-        if (ri != nullptr) {
-            helper.returnInverse_ = *ri;
-        }
-        if (rc != nullptr) {
-            helper.returnCounts_ = *rc;
-        }
-    }
 
     bool status = helper.DoTiling();
     OP_CHECK_IF(!status, OP_LOGE(context->GetNodeName(), "DoTiling failed."), return ge::GRAPH_FAILED);

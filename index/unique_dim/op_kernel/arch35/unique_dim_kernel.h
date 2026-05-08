@@ -512,6 +512,12 @@ public:
         pipe_->InitBuffer(ubBufA_, sortBufUbSize);
         pipe_->InitBuffer(ubBufB_, sortBufUbSize);
 
+        // Cache UB pointers for Simt: int64_t for BlockSort sentinel, uint32_t for TileMerge
+        ubBufAPtr64_ = (__ubuf__ int64_t *)ubBufA_.Get<int64_t>().GetPhyAddr();
+        ubBufBPtr64_ = (__ubuf__ int64_t *)ubBufB_.Get<int64_t>().GetPhyAddr();
+        ubBufAPtr32_ = (__ubuf__ uint32_t *)ubBufA_.Get<uint32_t>().GetPhyAddr();
+        ubBufBPtr32_ = (__ubuf__ uint32_t *)ubBufB_.Get<uint32_t>().GetPhyAddr();
+
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
     }
@@ -659,8 +665,7 @@ private:
                 leftPos, leftCount, rightPos, rightCount,
                 srcPtr, dstPtr,
                 inputFlatPtr, rowLen_,
-                (__ubuf__ uint32_t *)ubBufA_.GetPhyAddr(),
-                (__ubuf__ uint32_t *)ubBufB_.GetPhyAddr());
+                ubBufAPtr32_, ubBufBPtr32_);
         }
     }
 
@@ -701,8 +706,7 @@ private:
                 (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
                 (__gm__ T *)inputFlatGm_.GetPhyAddr(),
                 rowLen_,
-                (__ubuf__ int64_t *)ubBufA_.GetPhyAddr(),
-                (__ubuf__ int64_t *)ubBufB_.GetPhyAddr());
+                ubBufAPtr64_, ubBufBPtr64_);
         }
 
         // Step 2: Merge sorted tiles within core (if multiple tiles)
@@ -1026,6 +1030,12 @@ private:
     TBuf<TPosition::VECCALC> ubBufA_;
     TBuf<TPosition::VECCALC> ubBufB_;
     TBuf<TPosition::VECCALC> shapeBuf_;
+
+    // Cached UB pointers for Simt (TBuf has no GetPhyAddr, must go through LocalTensor)
+    __ubuf__ int64_t *ubBufAPtr64_ = nullptr;
+    __ubuf__ int64_t *ubBufBPtr64_ = nullptr;
+    __ubuf__ uint32_t *ubBufAPtr32_ = nullptr;
+    __ubuf__ uint32_t *ubBufBPtr32_ = nullptr;
 
     // GM workspace sub-buffers (uint32_t to save ~50% workspace memory)
     GM_ADDR ws_;

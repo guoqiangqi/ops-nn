@@ -49,7 +49,11 @@ __aicore__ inline void CopyOutEmptyShape(GM_ADDR shapeOut, TPipe *pipe)
 
     LocalTensor<uint64_t> shapeTensor = shapeBuf.Get<uint64_t>();
     Duplicate(shapeTensor, (uint64_t)1, SHAPE_LEN);
-    SimpleNativePipeSync<HardEvent::V_S>();
+    {
+        event_t evt = static_cast<event_t>(pipe->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(evt);
+        WaitFlag<HardEvent::V_S>(evt);
+    }
 
     shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
     shapeTensor.SetValue(SHAPE0_DIM0_IDX, 0);
@@ -64,7 +68,11 @@ __aicore__ inline void CopyOutEmptyShape(GM_ADDR shapeOut, TPipe *pipe)
     dataCopyParams.srcStride = 0;
     dataCopyParams.dstStride = 0;
 
-    SimpleNativePipeSync<HardEvent::S_MTE3>();
+    {
+        event_t evt = static_cast<event_t>(pipe->FetchEventID(HardEvent::S_MTE3));
+        SetFlag<HardEvent::S_MTE3>(evt);
+        WaitFlag<HardEvent::S_MTE3>(evt);
+    }
     DataCopyPad(shapeGm, shapeTensor, dataCopyParams);
 }
 

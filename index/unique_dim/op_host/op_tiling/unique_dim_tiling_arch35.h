@@ -62,6 +62,7 @@ public:
 private:
     bool GetPlatformInfo();
     bool GetShapeInfo();
+    bool ReadAttrs();
     bool DoBlockTiling();
     bool ComputeWorkspaces();
 
