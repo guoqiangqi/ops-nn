@@ -28,8 +28,7 @@
 #include "op_host/tiling_util.h"
 
 namespace optiling {
-static constexpr int64_t KSIZE_ONE_NO_PADDING_TILING_KEY = 500001;
-static constexpr int64_t KSIZE_ONE_PAD_TILING_KEY = 500002;
+static constexpr int64_t KSIZE_ONE_TILING_KEY = 500001;
 static constexpr int64_t FLOAT16_OR_BF16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
@@ -163,28 +162,64 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetShapeAttrsInfo()
 
     const gert::TypedContinuousVector<int64_t>* kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
     OP_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
-    inputData.kernelSize = array<uint64_t, DHW_DIMS>{
-        uint64_t(*(kernelSize->GetData() + 0)), uint64_t(*(kernelSize->GetData() + 1)),
-        uint64_t(*(kernelSize->GetData() + MP_MAX_3D_DIM_TWO))};
+    dValue = *(kernelSize->GetData());
+    hValue = *(kernelSize->GetData() + 1);
+    wValue = *(kernelSize->GetData() + MP_MAX_3D_DIM_TWO);
+    inputData.kernelSize = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
+    OP_CHECK_IF(
+        dValue <= 0 || hValue <= 0 || wValue <= 0,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: not support kernel shape [%d,%d, %d]", dValue, hValue,
+            wValue),
+        return ge::GRAPH_FAILED);
 
+    int32_t kdValue = dValue;
+    int32_t khValue = hValue;
+    int32_t kwValue = wValue;
     const gert::TypedContinuousVector<int64_t>* stride = runtimeAttrs->GetListInt(STRIDE_POS);
     OP_CHECK_NULL_WITH_CONTEXT(context_, stride);
-    inputData.stride = array<uint64_t, DHW_DIMS>{
-        uint64_t(*(stride->GetData() + 0)), uint64_t(*(stride->GetData() + 1)),
-        uint64_t(*(stride->GetData() + MP_MAX_3D_DIM_TWO))};
+    dValue = *(stride->GetData());
+    hValue = *(stride->GetData() + 1);
+    wValue = *(stride->GetData() + MP_MAX_3D_DIM_TWO);
+    inputData.stride = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
+    OP_CHECK_IF(
+        hValue <= 0 || wValue <= 0 || dValue <= 0,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: not support stride shape [%d, %d, %d]", dValue, hValue,
+            wValue),
+        return ge::GRAPH_FAILED);
 
     const gert::TypedContinuousVector<int64_t>* padding = runtimeAttrs->GetListInt(PADDING_POS);
     OP_CHECK_NULL_WITH_CONTEXT(context_, padding);
-    inputData.pad = array<uint64_t, DHW_DIMS>{
-        uint64_t(*(padding->GetData() + 0)), uint64_t(*(padding->GetData() + 1)),
-        uint64_t(*(padding->GetData() + MP_MAX_3D_DIM_TWO))};
+    dValue = *(padding->GetData());
+    hValue = *(padding->GetData() + 1);
+    wValue = *(padding->GetData() + MP_MAX_3D_DIM_TWO);
+    inputData.pad = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
+    OP_CHECK_IF(
+        hValue > khValue / MP_MAX_3D_DIM_TWO || wValue > kwValue / MP_MAX_3D_DIM_TWO ||
+            dValue > kdValue / MP_MAX_3D_DIM_TWO,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "MaxPool3DWithArgmaxV2: not support pad shape [%d, %d, %d] kernel shape [%d, %d, %d]", dValue, hValue,
+            wValue, kdValue, khValue, kwValue),
+        return ge::GRAPH_FAILED);
 
     inputData.dilation = array<uint64_t, DHW_DIMS>{1, 1, 1};
+    dValue = 1;
+    hValue = 1;
+    wValue = 1;
     const gert::TypedContinuousVector<int64_t>* dilation = runtimeAttrs->GetListInt(DILATION_POS);
     if (dilation != nullptr) {
-        inputData.dilation = array<uint64_t, DHW_DIMS>{
-            uint64_t(*(dilation->GetData() + 0)), uint64_t(*(dilation->GetData() + 1)),
-            uint64_t(*(dilation->GetData() + MP_MAX_3D_DIM_TWO))};
+        dValue = *(dilation->GetData());
+        hValue = *(dilation->GetData() + 1);
+        wValue = *(dilation->GetData() + MP_MAX_3D_DIM_TWO);
+        inputData.dilation = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
+        OP_CHECK_IF(
+            dValue <= 0 || hValue <= 0 || wValue <= 0,
+            OP_LOGE(
+                context_->GetNodeName(), "MaxPool3DWithArgmaxV2: not support dilation shape [%d, %d, %d]", dValue,
+                hValue, wValue),
+            return ge::GRAPH_FAILED);
     }
 
     inputData.ceilMode = false;
@@ -225,14 +260,12 @@ bool MaxPool3DWithArgmaxV2KsizeOneTiling::IsCapable()
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-    isPad_ = (inputData.pad[D_DIM] != 0 || inputData.pad[H_DIM] != 0 || inputData.pad[W_DIM] != 0);
     InitializationVars();
     return true;
 }
 
-uint64_t MaxPool3DWithArgmaxV2KsizeOneTiling::GetTilingKey() const
-{
-    return isPad_ ? KSIZE_ONE_PAD_TILING_KEY : KSIZE_ONE_NO_PADDING_TILING_KEY;
+uint64_t MaxPool3DWithArgmaxV2KsizeOneTiling::GetTilingKey() const { 
+    return KSIZE_ONE_TILING_KEY; 
 }
 
 void MaxPool3DWithArgmaxV2KsizeOneTiling::InitializationVars()

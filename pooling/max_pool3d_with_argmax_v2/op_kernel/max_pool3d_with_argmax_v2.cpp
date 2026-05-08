@@ -28,7 +28,7 @@
 #define GATHER_NO_PADDING_TILING_KEY 400001
 #define GATHER_PADDING_TILING_KEY 400002
 #define KSIZE_ONE_TILING_KEY 500001
-#define KSIZE_ONE_PADDING_TILING_KEY 500002
+
 #else
 #include "max_pool3d_with_argmax_v2_nosplit.h"
 #include "max_pool3d_with_argmax_v2_splitd.h"
@@ -82,15 +82,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 500001", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DWithArgmaxV2KsizeOneNameSpace::MaxPool3DWithArgmaxV2KsizeOneKernel<DTYPE_X, DTYPE_ARGMAX, PAD_DISABLE> op(
-            pipe, tilingDataIn);
-        op.Init(x, y, indices);
-        op.Process();
-    } else if (TILING_KEY_IS(KSIZE_ONE_PADDING_TILING_KEY)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 500002", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData);
-        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData, tilingDataIn, tiling);
-        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DWithArgmaxV2KsizeOneNameSpace::MaxPool3DWithArgmaxV2KsizeOneKernel<DTYPE_X, DTYPE_ARGMAX, PAD_ENABLE> op(
+        MaxPool3DWithArgmaxV2KsizeOneNameSpace::MaxPool3DWithArgmaxV2KsizeOneKernel<DTYPE_X, DTYPE_ARGMAX> op(
             pipe, tilingDataIn);
         op.Init(x, y, indices);
         op.Process();
