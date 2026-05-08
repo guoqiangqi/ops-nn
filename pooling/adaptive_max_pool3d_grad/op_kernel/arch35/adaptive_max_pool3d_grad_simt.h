@@ -146,7 +146,10 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RAN
     if (Simt::GetBlockIdx() == 0) {
         int64_t outputSize = static_cast<int64_t>(nDims) * static_cast<int64_t>(cDims) *
                              static_cast<int64_t>(outD) * static_cast<int64_t>(outH) * static_cast<int64_t>(outW);
-        InitGlobalMemory(xGrad_, outputSize, (VALUE_T)0);
+        __gm__ VALUE_T* outPtr = (__gm__ VALUE_T*)xGrad_.GetPhyAddr();
+        for (int64_t i = 0; i < outputSize; ++i) {
+            outPtr[i] = (VALUE_T)0;
+        }
     }
     AscendC::SyncAll();
 
