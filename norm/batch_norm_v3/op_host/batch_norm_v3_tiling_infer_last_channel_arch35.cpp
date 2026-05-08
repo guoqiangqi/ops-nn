@@ -20,6 +20,7 @@ using namespace ge;
 
 namespace {
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL = 900000;
+constexpr int64_t MAX_SMALL_A = 8;
 
 constexpr int64_t NHWC_DIM_NUM = 4;
 constexpr int64_t NDHWC_DIM_NUM = 5;
@@ -105,6 +106,7 @@ private:
     int64_t fusedALen;
     int64_t fusedBLen;
     int64_t aTileBase;
+    bool isSmallLastChannel;
     float epsilon;
 
     ge::DataType dataType;
@@ -124,6 +126,7 @@ void BatchNormV3InferLastChannelTiling::Reset()
     fusedALen = 0;
     fusedBLen = 0;
     aTileBase = 0;
+    isSmallLastChannel = false;
     epsilon = 0;
 }
 
@@ -227,11 +230,42 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::GetShapeAttrsInfo()
         return ge::GRAPH_PARAM_INVALID;
     }
 
+    isSmallLastChannel = fusedALen > 0 && fusedALen <= MAX_SMALL_A;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
 {
+    if (isSmallLastChannel) {
+        int64_t paramBytes =
+            (MEAN_VAR_NUM * sizeof(float) + WEIGHT_BIAS_NUM * bytesPerWeightElement) * fusedALen;
+        int64_t perElemBytes = INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement + sizeof(uint32_t);
+        int64_t elemFactorMax = (static_cast<int64_t>(aicoreParams_.ubSize) - paramBytes) / perElemBytes;
+        int64_t bInner = elemFactorMax / fusedALen;
+        bInner = bInner <= 0 ? 1 : bInner;
+        bInner = fusedBLen <= bInner ? fusedBLen : bInner;
+        int64_t bOuter = Ops::Base::CeilDiv(fusedBLen, bInner);
+        int64_t bTail = fusedBLen % bInner;
+        int64_t tileBlockBTail = bTail == 0 ? bInner : bTail;
+        int64_t totalTiles = bOuter;
+        int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.numBlocks));
+        usedCoreNums = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
+
+        tilingData.set_totalTiles(totalTiles);
+        tilingData.set_tilesPerCore(tilesPerCore);
+        tilingData.set_usedCoreNums(usedCoreNums);
+        tilingData.set_totalALen(fusedALen);
+        tilingData.set_aOuter(1);
+        tilingData.set_bOuter(bOuter);
+        tilingData.set_tileBlockALen(fusedALen);
+        tilingData.set_tileBlockATail(fusedALen);
+        tilingData.set_tileBlockAPaddingNum(0);
+        tilingData.set_tileBlockBLen(bInner);
+        tilingData.set_tileBlockBTail(tileBlockBTail);
+        tilingData.set_epsilon(epsilon);
+        return ge::GRAPH_SUCCESS;
+    }
+
     // 切分A、B基本块， （B,A） -- >(Bouter, Aouter, Binner*Ainner*ATileBase)
     int64_t aInner = 1;
     int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
