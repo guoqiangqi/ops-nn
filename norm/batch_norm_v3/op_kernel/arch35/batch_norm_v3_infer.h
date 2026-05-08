@@ -79,6 +79,11 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (tilingData_->smallABMode == 1) {
+            ProcessSmallAB();
+            return;
+        }
+
         int64_t blockIdx = GetBlockIdx();
         int64_t beginIdx = blockIdx * tilingData_->tilesPerCore;
         int64_t endIdx = beginIdx + tilingData_->tilesPerCore;
@@ -129,6 +134,44 @@ public:
     }
 
 private:
+    __aicore__ inline void ProcessSmallAB()
+    {
+        int64_t blockIdx = GetBlockIdx();
+        int64_t beginIdx = blockIdx * tilingData_->tilesPerCore;
+        int64_t endIdx = beginIdx + tilingData_->tilesPerCore;
+        endIdx = endIdx > tilingData_->totalTiles ? tilingData_->totalTiles : endIdx;
+
+        for (int64_t curIdx = beginIdx; curIdx < endIdx; curIdx++) {
+            int64_t curTileB0Len =
+                curIdx == (tilingData_->b0Outer - 1) ? tilingData_->tileBlockB0Tail : tilingData_->tileBlockB0Len;
+            int64_t xOffset = curIdx * tilingData_->tileBlockB0Len * tilingData_->totalALen * tilingData_->totalB1Len;
+
+            CopyInXSmallAB(xOffset, curTileB0Len);
+            CopyInBetaGammaMeanVar(true, 0, tilingData_->totalALen);
+            ComputeSmallAB(curTileB0Len);
+            CopyOutYSmallAB(xOffset, curTileB0Len);
+        }
+    }
+
+    __aicore__ inline void CopyInXSmallAB(int64_t xGmOffset, int64_t curTileB0Len)
+    {
+        LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
+
+        DataCopyExtParams copyInParams;
+        copyInParams.blockCount = 1;
+        copyInParams.blockLen = curTileB0Len * tilingData_->totalALen * tilingData_->totalB1Len * sizeof(T);
+        copyInParams.srcStride = 0;
+        copyInParams.dstStride = 0;
+
+        DataCopyPadExtParams<T> dataCopyPadExtParams;
+        dataCopyPadExtParams.isPad = false;
+        dataCopyPadExtParams.leftPadding = 0;
+        dataCopyPadExtParams.rightPadding = 0;
+        dataCopyPadExtParams.paddingValue = 0;
+        DataCopyPad<T, PaddingMode::Normal>(xLocal, xGm_[xGmOffset], copyInParams, dataCopyPadExtParams);
+        xQueue_.EnQue(xLocal);
+    }
+
     __aicore__ inline void CopyInX(
         int64_t xGmOffset, int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len, int64_t ubStrideT)
     {
@@ -192,6 +235,33 @@ private:
         varQueue_.EnQue(varLocal);
     }
 
+    __aicore__ inline void ComputeSmallAB(int64_t curTileB0Len)
+    {
+        LocalTensor<T> x = xQueue_.DeQue<T>();
+        LocalTensor<T_GAMMA> beta = betaQueue_.DeQue<T_GAMMA>();
+        LocalTensor<T_GAMMA> gamma = gammaQueue_.DeQue<T_GAMMA>();
+        LocalTensor<T_RUNNING_MEAN> mean = meanQueue_.DeQue<T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> var = varQueue_.DeQue<T_RUNNING_MEAN>();
+        LocalTensor<T> y = yQueue_.AllocTensor<T>();
+
+        __local_mem__ T* xLocal = (__local_mem__ T*)x.GetPhyAddr();
+        __local_mem__ T_GAMMA* betaLocal = (__local_mem__ T_GAMMA*)beta.GetPhyAddr();
+        __local_mem__ T_GAMMA* gammaLocal = (__local_mem__ T_GAMMA*)gamma.GetPhyAddr();
+        __local_mem__ T_RUNNING_MEAN* meanLocal = (__local_mem__ T_RUNNING_MEAN*)mean.GetPhyAddr();
+        __local_mem__ T_RUNNING_MEAN* varLocal = (__local_mem__ T_RUNNING_MEAN*)var.GetPhyAddr();
+        __local_mem__ T* yLocal = (__local_mem__ T*)y.GetPhyAddr();
+
+        VFNormalizeSmallAB(xLocal, gammaLocal, betaLocal, meanLocal, varLocal, yLocal, curTileB0Len);
+
+        yQueue_.EnQue(y);
+
+        xQueue_.FreeTensor<T>(x);
+        betaQueue_.FreeTensor<T_GAMMA>(beta);
+        gammaQueue_.FreeTensor<T_GAMMA>(gamma);
+        meanQueue_.FreeTensor<T_RUNNING_MEAN>(mean);
+        varQueue_.FreeTensor<T_RUNNING_MEAN>(var);
+    }
+
     __aicore__ inline void Compute(int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len)
     {
         LocalTensor<T> x = xQueue_.DeQue<T>();
@@ -218,6 +288,69 @@ private:
         gammaQueue_.FreeTensor<T_GAMMA>(gamma);
         meanQueue_.FreeTensor<T_RUNNING_MEAN>(mean);
         varQueue_.FreeTensor<T_RUNNING_MEAN>(var);
+    }
+
+    __aicore__ inline void VFNormalizeSmallAB(
+        __local_mem__ T* xLocal, __local_mem__ T_GAMMA* gammaLocal, __local_mem__ T_GAMMA* betaLocal,
+        __local_mem__ T_RUNNING_MEAN* meanLocal, __local_mem__ T_RUNNING_MEAN* varLocal, __local_mem__ T* yLocal,
+        uint16_t curTileB0Len)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> x;
+            RegTensor<float> gamma;
+            RegTensor<float> beta;
+            RegTensor<float> mean;
+            RegTensor<float> var;
+            RegTensor<float> y;
+            RegTensor<float> rstd;
+
+            uint32_t maskLen = static_cast<uint32_t>(tilingData_->totalB1Len);
+            MaskReg pregMask = AscendC::MicroAPI::UpdateMask<float>(maskLen);
+
+            for (uint16_t i = 0; i < tilingData_->totalALen; i++) {
+                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
+                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> runningVarTmp;
+                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(
+                        runningVarTmp, ((__local_mem__ T_RUNNING_MEAN*)(varLocal) + i));
+                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(var, runningVarTmp, pregMask);
+                } else {
+                    AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_BRC_B32>(
+                        var, ((__local_mem__ float*)(varLocal) + i));
+                }
+                CalRstdByHighPrecision(var, rstd, tilingData_->epsilon);
+                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
+                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
+                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(
+                        runningMeanTmp, ((__local_mem__ T_RUNNING_MEAN*)(meanLocal) + i));
+                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(mean, runningMeanTmp, pregMask);
+                } else {
+                    AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_BRC_B32>(
+                        mean, ((__local_mem__ float*)(meanLocal) + i));
+                }
+                LoadsTensorForDtypeT(gammaLocal, gamma, pregMask, i);
+                LoadsTensorForDtypeT(betaLocal, beta, pregMask, i);
+
+                uint32_t aLen = static_cast<uint32_t>(tilingData_->totalALen);
+                uint32_t b1Len = static_cast<uint32_t>(tilingData_->totalB1Len);
+                for (uint16_t j = 0; j < curTileB0Len; j++) {
+                    uint32_t xOffset = (j * aLen + i) * b1Len;
+                    LoadTensorForDtypeT(xLocal, x, pregMask, xOffset);
+                    Sub(x, x, mean, pregMask);
+                    Mul(x, x, gamma, pregMask);
+                    Mul(x, x, rstd, pregMask);
+                    Add(y, x, beta, pregMask);
+                    if constexpr (IsSameType<T, float>::value) {
+                        DataCopy(((__local_mem__ float*)yLocal) + xOffset, y, pregMask);
+                    } else {
+                        RegTensor<T> xFp16;
+                        Cast<T, float, castTraitB322B16>(xFp16, y, pregMask);
+                        DataCopy<T, StoreDist::DIST_PACK_B32>(
+                            ((__local_mem__ T*)yLocal) + xOffset, xFp16, pregMask);
+                    }
+                }
+            }
+        }
     }
 
     __aicore__ inline void VFNormalize(
@@ -321,6 +454,18 @@ private:
             DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
             Cast<float, T, castTraitB162B32>(dst, xFp16, preg);
         }
+    }
+
+    __aicore__ inline void CopyOutYSmallAB(int64_t yGmOffset, int64_t curTileB0Len)
+    {
+        LocalTensor<T> y = yQueue_.DeQue<T>();
+        DataCopyExtParams copyOutParams;
+        copyOutParams.blockCount = 1;
+        copyOutParams.blockLen = curTileB0Len * tilingData_->totalALen * tilingData_->totalB1Len * sizeof(T);
+        copyOutParams.srcStride = 0;
+        copyOutParams.dstStride = 0;
+        DataCopyPad<T, PaddingMode::Normal>(yGm_[yGmOffset], y, copyOutParams);
+        yQueue_.FreeTensor(y);
     }
 
     __aicore__ inline void CopyOutY(

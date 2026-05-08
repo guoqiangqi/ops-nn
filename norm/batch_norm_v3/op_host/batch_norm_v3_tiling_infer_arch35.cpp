@@ -29,6 +29,7 @@ constexpr int64_t INPUT_OUTPUT_NUM = 2;
 constexpr int64_t FLOAT32_BYTES = 4;
 constexpr int64_t FLOAT16_BYTES = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
+constexpr int64_t SMALL_AB_FACTOR_LIMIT = 32;
 
 constexpr int64_t DIM_0 = 0;
 constexpr int64_t DIM_1 = 1;
@@ -216,28 +217,49 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
 {
     // 切分A、B基本块， （B0,A,B1） -- >(b0Outer*aOuter*b1Outer, B0inner*Ainner*B1innerA(TileBase))
     int64_t aInner = 1;
+    int64_t smallABMode = 0;
+    int64_t b1Inner = 1;
+    int64_t b1Outer = 1;
+    int64_t b0Inner = 1;
+    int64_t b0Outer = 1;
+    int64_t aOuter = 1;
     int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
                             (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner * aTileBase_) /
                            bytesPerElement_ / INPUT_OUTPUT_NUM;
 
-    // 先按照B切分，再切A
-    // UB可载入最大tile块数
-    int64_t factorMax = ubBufferSize / aTileBase_;
+    if (fusedALen_ * fusedB1Len_ <= SMALL_AB_FACTOR_LIMIT) {
+        smallABMode = 1;
+        aInner = fusedALen_;
+        b1Inner = 1;
+        b1Outer = 1;
+        aOuter = 1;
 
-    // 默认策略: 先按照B0, B1把UB切满
-    int64_t b1FactorMax = CeilDiv(fusedB1Len_, aTileBase_);
-    int64_t b1Inner = factorMax <= b1FactorMax ? factorMax : b1FactorMax;
-    int64_t b1Outer = CeilDiv(fusedB1Len_, b1Inner * aTileBase_);
+        int64_t paramBytes = (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner;
+        int64_t ubCanUseBytes = aicoreParams_.ubSize / DOUBLE_BUFFER - paramBytes;
+        int64_t bytesPerB0 = fusedALen_ * fusedB1Len_ * bytesPerElement_ * INPUT_OUTPUT_NUM;
+        b0Inner = bytesPerB0 == 0 ? 1 : ubCanUseBytes / bytesPerB0;
+        b0Inner = std::max<int64_t>(1, std::min<int64_t>(b0Inner, fusedB0Len_));
+        b0Outer = CeilDiv(fusedB0Len_, b0Inner);
+    } else {
+        // 先按照B切分，再切A
+        // UB可载入最大tile块数
+        int64_t factorMax = ubBufferSize / aTileBase_;
 
-    factorMax = factorMax / b1Inner;
-    int64_t b0FactorMax = fusedB0Len_;
-    int64_t b0Inner = factorMax <= b0FactorMax ? factorMax : b0FactorMax;
-    int64_t b0Outer = CeilDiv(fusedB0Len_, b0Inner);
+        // 默认策略: 先按照B0, B1把UB切满
+        int64_t b1FactorMax = CeilDiv(fusedB1Len_, aTileBase_);
+        b1Inner = factorMax <= b1FactorMax ? factorMax : b1FactorMax;
+        b1Outer = CeilDiv(fusedB1Len_, b1Inner * aTileBase_);
 
-    factorMax = factorMax / b0Inner;
-    int64_t aFactorMax = fusedALen_;
-    aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
-    int64_t aOuter = CeilDiv(fusedALen_, aInner);
+        factorMax = factorMax / b1Inner;
+        int64_t b0FactorMax = fusedB0Len_;
+        b0Inner = factorMax <= b0FactorMax ? factorMax : b0FactorMax;
+        b0Outer = CeilDiv(fusedB0Len_, b0Inner);
+
+        factorMax = factorMax / b0Inner;
+        int64_t aFactorMax = fusedALen_;
+        aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
+        aOuter = CeilDiv(fusedALen_, aInner);
+    }
 
     int64_t totalTiles = b0Outer * aOuter * b1Outer;
     int64_t tilesPerCore = CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.numBlocks));
@@ -245,7 +267,8 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
 
     int64_t tileBlockB0Tail = fusedB0Len_ - b0Inner * (b0Outer - 1);
     int64_t tileBlockATail = fusedALen_ - aInner * (aOuter - 1);
-    int64_t tileBlockB1Tail = fusedB1Len_ - b1Inner * aTileBase_ * (b1Outer - 1);
+    int64_t tileBlockB1Len = smallABMode == 1 ? fusedB1Len_ : b1Inner * aTileBase_;
+    int64_t tileBlockB1Tail = fusedB1Len_ - tileBlockB1Len * (b1Outer - 1);
 
     tilingData_.set_totalTiles(totalTiles);
     tilingData_.set_tilesPerCore(tilesPerCore);
@@ -260,9 +283,10 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     tilingData_.set_tileBlockB0Tail(tileBlockB0Tail);
     tilingData_.set_tileBlockALen(aInner);
     tilingData_.set_tileBlockATail(tileBlockATail);
-    tilingData_.set_tileBlockB1Len(b1Inner * aTileBase_);
+    tilingData_.set_tileBlockB1Len(tileBlockB1Len);
     tilingData_.set_tileBlockB1Tail(tileBlockB1Tail);
     tilingData_.set_tileBlockAPaddingNum(0);
+    tilingData_.set_smallABMode(smallABMode);
     tilingData_.set_epsilon(epsilon_);
 
     return ge::GRAPH_SUCCESS;
