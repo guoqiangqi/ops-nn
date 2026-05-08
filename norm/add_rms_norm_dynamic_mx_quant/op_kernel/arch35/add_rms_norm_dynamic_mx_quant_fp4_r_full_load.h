@@ -142,7 +142,8 @@ private:
         LocalTensor<float> xReduceLocal = xReduceBuff.Get<float>();
         CalculateSquareReduceSum(xFp32Local, xReduceLocal, curRows);
 
-        CalculateRstd(xReduceLocal, rstdLocal, curRows, avgFactor_, epsilon_);
+        NormCommon::ComputeRstdNewtonRaphson<true, true>(
+            xReduceLocal, rstdLocal, curRows, epsilon_, avgFactor_, VL_F32);
         outQueueRstd.EnQue<float>(rstdLocal);
 
         rstdLocal = outQueueRstd.DeQue<float>();
