@@ -1058,9 +1058,11 @@ bool Conv2dTiling::CheckL1SizeLimitsKernelFullLoad(bool isC04)
 
 bool Conv2dTiling::CheckInstructionLimits()
 {
-    if (!CheckLoad3DLimits() || !CheckL1SizeLimitsKernelFullLoad(isC04Flag)) {
+    if ((!CheckLoad3DLimits() || !CheckL1SizeLimitsKernelFullLoad(isC04Flag)) &&
+        platformInfo.npuArch != NpuArch::DAV_5102) {
         this->isDmaFlag = true;
     }
+    OP_LOGD(nodeType, "isDmaFlag:%d.", this->isDmaFlag);
 
     if (platformInfo.npuArch == NpuArch::DAV_5102 && this->isDmaFlag) {
         OP_LOGE(nodeType, "isDmaFlag is [%d], but the DMA specifications are not supported.", this->isDmaFlag);
