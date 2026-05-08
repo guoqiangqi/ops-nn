@@ -479,7 +479,6 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
   | x1   | x2    | x1Scale      | x2Scale          | x2Offset      | yOffset | bias                        | out               |
   | ---- | ----- | ------------ | ---------------- | ------------- | ------- | --------------------------- | ----------------- |
-
   | INT8 | INT8  | null         | UINT64/INT64     | null          | null    | null/INT32                  | FLOAT16           |
   | INT8 | INT8  | null         | UINT64/INT64     | null/FLOAT32  | null    | null/INT32                  | INT8              |
   | INT8 | INT8  | null/FLOAT32 | FLOAT32/BFLOAT16 | null          | null    | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16          |
