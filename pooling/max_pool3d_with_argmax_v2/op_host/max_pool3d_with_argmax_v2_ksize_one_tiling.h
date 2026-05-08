@@ -36,8 +36,7 @@ public:
 
 private:
     void InitializationVars();
-    void DoUBTiling();
-    void DoBlockTiling();
+    void DoTiling();
     void SetTilingData();
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
@@ -51,17 +50,9 @@ private:
 
     int64_t inputBytes_ = 0;
     int64_t indexBytes_ = 0;
-    int64_t availableUb_ = 0;
-    int64_t oneBlockNum_ = 0;
     int64_t ncTotal_ = 0;
-    int64_t ncInner_ = 0;
-    int64_t dInner_ = 0;
-    int64_t hInner_ = 0;
-    int64_t wInner_ = 0;
-    int64_t ncOuter_ = 0;
-    int64_t dOuter_ = 0;
-    int64_t hOuter_ = 0;
-    int64_t wOuter_ = 0;
+    int64_t tileElems_ = 0;
+    int64_t totalTiles_ = 0;
     int64_t usedCoreNum_ = 0;
     int64_t blockFactor_ = 0;
     int64_t blockTail_ = 0;

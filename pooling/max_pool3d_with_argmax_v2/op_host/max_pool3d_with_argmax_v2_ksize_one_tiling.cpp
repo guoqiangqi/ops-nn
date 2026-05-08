@@ -238,74 +238,53 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::InitializationVars()
     inputBytes_ = (dtype == ge::DataType::DT_FLOAT) ? FLOAT32_SIZE : FLOAT16_OR_BF16_SIZE;
     indexBytes_ = inputData.indexDtype == ge::DataType::DT_INT32 ? INT32_SIZE : INT64_SIZE;
     ncTotal_ = static_cast<int64_t>(inputData.nInput) * static_cast<int64_t>(inputData.cInput);
-    oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / inputBytes_;
-    // UB layout per tile: double-buffered input(T1) + output(T1) + argmax(T2)
-    // wInner * (2*inputBytes + indexBytes) * DOUBLE_BUFFER <= ubSize - UB_RESERVED_SIZE
-    int64_t bytesPerElem = DOUBLE_BUFFER * inputBytes_ + indexBytes_;
-    availableUb_ = static_cast<int64_t>(ubSize - UB_RESERVED_SIZE) / (DOUBLE_BUFFER * bytesPerElem);
 }
 
-void MaxPool3DWithArgmaxV2KsizeOneTiling::DoUBTiling()
+void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
 {
+    int64_t blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
     int64_t dOut = static_cast<int64_t>(inputData.outShape[D_DIM]);
     int64_t hOut = static_cast<int64_t>(inputData.outShape[H_DIM]);
     int64_t wOut = static_cast<int64_t>(inputData.outShape[W_DIM]);
-    int64_t totalDHW = dOut * hOut * wOut;
+    int64_t outDHW = dOut * hOut * wOut;
 
-    // Strategy: try to fit as much as possible into UB
-    // Try NC * D * H * W
-    if (totalDHW <= availableUb_) {
-        int64_t maxNc = availableUb_ / totalDHW;
-        ncInner_ = std::min(ncTotal_, maxNc);
-        dInner_ = dOut;
-        hInner_ = hOut;
-        wInner_ = wOut;
+    int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_SIZE;
+
+    int64_t lo = 1;
+    int64_t hi = outDHW * ncTotal_;
+    while (lo < hi) {
+        int64_t mid = (lo + hi + 1) / 2;
+        int64_t inputAligned = Ops::Base::CeilAlign(mid * inputBytes_, blockSize);
+        int64_t argmaxAligned = Ops::Base::CeilAlign(mid * indexBytes_, blockSize);
+        int64_t totalUb = DOUBLE_BUFFER * (inputAligned + inputAligned + argmaxAligned);
+        if (totalUb <= availableUb) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
     }
-    // Try D * H * W
-    else if (hOut * wOut <= availableUb_) {
-        ncInner_ = 1;
-        int64_t maxD = availableUb_ / (hOut * wOut);
-        dInner_ = std::min(dOut, maxD);
-        hInner_ = hOut;
-        wInner_ = wOut;
-    }
-    // Try H * W
-    else if (wOut <= availableUb_) {
-        ncInner_ = 1;
-        dInner_ = 1;
-        int64_t maxH = availableUb_ / wOut;
-        hInner_ = std::min(hOut, maxH);
-        wInner_ = wOut;
-    }
-    // Split W
-    else {
-        ncInner_ = 1;
-        dInner_ = 1;
-        hInner_ = 1;
-        wInner_ = std::max(static_cast<int64_t>(1), availableUb_);
+    int64_t maxTileElems = lo;
+
+    if (maxTileElems >= outDHW) {
+        // Can fit at least one full NC plane
+        int64_t ncPerTile = std::min(ncTotal_, maxTileElems / outDHW);
+        tileElems_ = ncPerTile * outDHW;
+    } else {
+        // Cannot fit a full plane, tile within a single NC plane
+        tileElems_ = maxTileElems;
     }
 
-    ncOuter_ = (ncTotal_ + ncInner_ - 1) / ncInner_;
-    dOuter_ = (dOut + dInner_ - 1) / dInner_;
-    hOuter_ = (hOut + hInner_ - 1) / hInner_;
-    wOuter_ = (wOut + wInner_ - 1) / wInner_;
-}
+    int64_t totalElems = ncTotal_ * outDHW;
+    totalTiles_ = (totalElems + tileElems_ - 1) / tileElems_;
 
-void MaxPool3DWithArgmaxV2KsizeOneTiling::DoBlockTiling()
-{
-    int64_t totalLoop = ncOuter_ * dOuter_ * hOuter_ * wOuter_;
-    blockFactor_ = totalLoop / static_cast<int64_t>(coreNum);
-    blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum);
+    // Multi-core distribution
+    blockFactor_ = totalTiles_ / static_cast<int64_t>(coreNum);
+    blockTail_ = totalTiles_ - blockFactor_ * static_cast<int64_t>(coreNum);
     usedCoreNum_ = (blockFactor_ == 0) ? blockTail_ : static_cast<int64_t>(coreNum);
 
-    // Calculate buffer sizes (aligned to block)
-    int64_t maxW = wInner_;
-    int64_t inputAligned =
-        Ops::Base::CeilAlign(maxW * inputBytes_, static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_)));
-    int64_t argmaxAligned =
-        Ops::Base::CeilAlign(maxW * indexBytes_, static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_)));
-    inputBufferSize_ = inputAligned;
-    argmaxBufferSize_ = argmaxAligned;
+    // Buffer sizes (aligned)
+    inputBufferSize_ = Ops::Base::CeilAlign(tileElems_ * inputBytes_, blockSize);
+    argmaxBufferSize_ = Ops::Base::CeilAlign(tileElems_ * indexBytes_, blockSize);
 }
 
 void MaxPool3DWithArgmaxV2KsizeOneTiling::SetTilingData()
@@ -323,18 +302,9 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::SetTilingData()
     tilingData_->padD = static_cast<int64_t>(inputData.pad[D_DIM]);
     tilingData_->padH = static_cast<int64_t>(inputData.pad[H_DIM]);
     tilingData_->padW = static_cast<int64_t>(inputData.pad[W_DIM]);
-    tilingData_->ncInner = ncInner_;
-    tilingData_->ncTail = ncTotal_ - (ncOuter_ - 1) * ncInner_;
-    tilingData_->ncOuter = ncOuter_;
-    tilingData_->dInner = dInner_;
-    tilingData_->dTail = dOut - (dOuter_ - 1) * dInner_;
-    tilingData_->dOuter = dOuter_;
-    tilingData_->hInner = hInner_;
-    tilingData_->hTail = hOut - (hOuter_ - 1) * hInner_;
-    tilingData_->hOuter = hOuter_;
-    tilingData_->wInner = wInner_;
-    tilingData_->wTail = wOut - (wOuter_ - 1) * wInner_;
-    tilingData_->wOuter = wOuter_;
+    tilingData_->ncTotal = ncTotal_;
+    tilingData_->tileElems = tileElems_;
+    tilingData_->totalTiles = totalTiles_;
     tilingData_->blockFactor = blockFactor_;
     tilingData_->blockTail = blockTail_;
     tilingData_->usedCoreNum = usedCoreNum_;
@@ -344,8 +314,7 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::SetTilingData()
 
 ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::DoOpTiling()
 {
-    DoUBTiling();
-    DoBlockTiling();
+    DoTiling();
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
