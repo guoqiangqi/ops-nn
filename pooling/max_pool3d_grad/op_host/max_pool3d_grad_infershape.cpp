@@ -38,6 +38,7 @@ static constexpr size_t PARAM_NUM = 4;
 static constexpr size_t SHAPE_D_DIM = 2;
 static constexpr size_t SHAPE_H_DIM = 3;
 static constexpr size_t SHAPE_W_DIM = 4;
+static constexpr size_t PADS_SIZE = 6;
 static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
@@ -99,7 +100,7 @@ ge::graphStatus CheckAttrInfo(const gert::InferShapeContext* context)
              OP_LOGE(context->GetNodeName(), "Pads attritube must be 'SAME' or 'VALID' or 'CALCULATED'!"), return GRAPH_FAILED);
         auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(PADS_ATTR_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context, pads);
-        OP_CHECK_IF(pads->GetSize() != 6,
+        OP_CHECK_IF(pads->GetSize() != PADS_SIZE,
                 OP_LOGE(context->GetNodeName(), "Length of pads %lu must be equal 6!", pads->GetSize()), return GRAPH_FAILED);
 
         auto pads_data = static_cast<const int64_t*>(pads->GetData());
