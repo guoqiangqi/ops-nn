@@ -29,6 +29,14 @@ constexpr int64_t CAST_SCALAR_FP16_BF16_BUFFER_COEFFICIENT = 24;
 
 struct ReluGradV2CompileInfo {};
 
+struct ReluGradV2TilingInfo {
+    int64_t formerNum = 0;
+    int64_t formerLength = 0;
+    int64_t tailLength = 0;
+    int64_t tileLength = 1;
+    uint32_t blockDim = 1;
+};
+
 static const gert::Shape SCALAR_SHAPE = {1};
 
 static const gert::Shape &EnsureNotScalar(const gert::Shape &shape)
@@ -87,6 +95,81 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
+static void SetEmptyTiling(ReluGradV2TilingData *tiling)
+{
+    tiling->formerNum = 0;
+    tiling->formerLength = 0;
+    tiling->tailLength = 0;
+    tiling->tileLength = 1;
+}
+
+static bool IsFloatFamily(ge::DataType dataType)
+{
+    return dataType == ge::DT_FLOAT || dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16;
+}
+
+static int64_t GetBufferCoefficient(ge::DataType dataType, int64_t dtypeSize)
+{
+    if (dataType == ge::DT_FLOAT) {
+        return SCALAR_FP32_BUFFER_COEFFICIENT;
+    }
+    if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
+        return CAST_SCALAR_FP16_BF16_BUFFER_COEFFICIENT;
+    }
+    return dtypeSize * 6;
+}
+
+static int64_t GetAlignElements(ge::DataType dataType, int64_t dtypeSize)
+{
+    int64_t alignElements = std::max<int64_t>(1, 32 / dtypeSize);
+    if (IsFloatFamily(dataType)) {
+        int64_t compareAlignElements = COMPARE_ALIGN_BYTES / static_cast<int64_t>(sizeof(float));
+        alignElements = std::max<int64_t>(alignElements, compareAlignElements);
+    }
+    return alignElements;
+}
+
+static ge::graphStatus BuildTilingData(int64_t totalLength, ge::DataType dataType, uint64_t ubSize, int64_t coreNum,
+                                       ReluGradV2TilingInfo &info)
+{
+    uint32_t typeLength = 0;
+    ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
+    if (typeLength == 0) {
+        return ge::GRAPH_FAILED;
+    }
+    int64_t dtypeSize = static_cast<int64_t>(typeLength);
+
+    int64_t cacheLineElements = std::max<int64_t>(1, CACHE_LINE_BYTE_LENGTH / dtypeSize);
+    int64_t totalLengthCore = (totalLength + coreNum - 1) / coreNum;
+    int64_t totalLengthCoreAlign = ((totalLengthCore + cacheLineElements - 1) / cacheLineElements) * cacheLineElements;
+    int64_t usedCoreNum = std::max<int64_t>(1, (totalLength + totalLengthCoreAlign - 1) / totalLengthCoreAlign);
+
+    info.formerNum = usedCoreNum - 1;
+    info.formerLength = totalLengthCoreAlign;
+    info.tailLength = totalLength - info.formerNum * info.formerLength;
+    info.blockDim = static_cast<uint32_t>(usedCoreNum);
+
+    int64_t bufferCoefficient = GetBufferCoefficient(dataType, dtypeSize);
+    int64_t maxTileElements = static_cast<int64_t>(ubSize) / bufferCoefficient;
+    int64_t alignElements = GetAlignElements(dataType, dtypeSize);
+    info.tileLength = (maxTileElements / alignElements) * alignElements;
+    if (info.tileLength <= 0) {
+        info.tileLength = alignElements;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus SetTilingData(gert::TilingContext *context, const ReluGradV2TilingInfo &info,
+                                     ReluGradV2TilingData *tiling)
+{
+    tiling->formerNum = info.formerNum;
+    tiling->formerLength = info.formerLength;
+    tiling->tailLength = info.tailLength;
+    tiling->tileLength = info.tileLength;
+    context->SetBlockDim(info.blockDim);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext *context)
 {
     uint64_t ubSize = 0;
@@ -109,57 +192,17 @@ static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext *context)
 
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     if (totalLength <= 0) {
-        tiling->formerNum = 0;
-        tiling->formerLength = 0;
-        tiling->tailLength = 0;
-        tiling->tileLength = 1;
+        SetEmptyTiling(tiling);
         context->SetBlockDim(1);
         ASCENDC_TPL_SEL_PARAM(context, dTypeX);
         return ge::GRAPH_SUCCESS;
     }
 
-    uint32_t typeLength = 0;
-    ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
-    OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return ge::GRAPH_FAILED);
-
-    int64_t dtypeSize = static_cast<int64_t>(typeLength);
-    int64_t cacheLineElements = std::max<int64_t>(1, CACHE_LINE_BYTE_LENGTH / dtypeSize);
-    int64_t totalLengthCore = (totalLength + coreNum - 1) / coreNum;
-    int64_t totalLengthCoreAlign =
-        ((totalLengthCore + cacheLineElements - 1) / cacheLineElements) * cacheLineElements;
-    int64_t usedCoreNum = (totalLength + totalLengthCoreAlign - 1) / totalLengthCoreAlign;
-    usedCoreNum = std::max<int64_t>(1, usedCoreNum);
-    int64_t formerNum = usedCoreNum - 1;
-    int64_t formerLength = totalLengthCoreAlign;
-    int64_t tailLength = totalLength - formerNum * formerLength;
-
-    int64_t bufferCoefficient = dtypeSize * 6;
-    if (dataType == ge::DT_FLOAT) {
-        bufferCoefficient = SCALAR_FP32_BUFFER_COEFFICIENT;
-    } else if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        bufferCoefficient = CAST_SCALAR_FP16_BF16_BUFFER_COEFFICIENT;
-    }
-
-    int64_t maxTileElements = static_cast<int64_t>(ubSize) / bufferCoefficient;
-    int64_t alignElements = std::max<int64_t>(1, 32 / dtypeSize);
-    if (dataType == ge::DT_FLOAT || dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        int64_t compareAlignElements = COMPARE_ALIGN_BYTES / static_cast<int64_t>(sizeof(float));
-        if (compareAlignElements > alignElements) {
-            alignElements = compareAlignElements;
-        }
-    }
-
-    int64_t tileLength = (maxTileElements / alignElements) * alignElements;
-    if (tileLength <= 0) {
-        tileLength = alignElements;
-    }
-
-    tiling->formerNum = formerNum;
-    tiling->formerLength = formerLength;
-    tiling->tailLength = tailLength;
-    tiling->tileLength = tileLength;
-
-    context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
+    ReluGradV2TilingInfo info;
+    OP_CHECK_IF(BuildTilingData(totalLength, dataType, ubSize, coreNum, info) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "BuildTilingData error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetTilingData(context, info, tiling) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "SetTilingData error"), return ge::GRAPH_FAILED);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
     return ge::GRAPH_SUCCESS;
 }

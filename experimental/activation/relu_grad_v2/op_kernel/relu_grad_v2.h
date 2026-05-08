@@ -11,6 +11,8 @@
 #ifndef EXPERIMENTAL_ACTIVATION_RELU_GRAD_V2_H_
 #define EXPERIMENTAL_ACTIVATION_RELU_GRAD_V2_H_
 
+#include <type_traits>
+
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "relu_grad_v2_tiling_data.h"
@@ -22,41 +24,30 @@ using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 constexpr int64_t DATA_COPY_ALIGN_BYTES = 32;
-constexpr int64_t COMPARE_ALIGN_BYTES = 256;
 
 __aicore__ inline int64_t AlignUp(int64_t value, int64_t align)
 {
+    if (align <= 0) {
+        return value;
+    }
     return ((value + align - 1) / align) * align;
 }
 
-template <typename T>
-class KernelReluGradScalar {
+template <typename T, typename Derived>
+class KernelReluGradBase {
 public:
-    __aicore__ inline KernelReluGradScalar() {}
+    __aicore__ inline KernelReluGradBase() = default;
 
     __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
                                 const ReluGradV2TilingData *tilingData, TPipe *pipe)
     {
         pipe_ = pipe;
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->formerLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->formerLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->tailLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->tailLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->tailLength);
-        }
-
+        InitGlobalTensors(gradients, features, backprops, tilingData);
         tileLength_ = tilingData->tileLength;
         pipe_->InitBuffer(inQueueGradients_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_->InitBuffer(inQueueFeatures_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_->InitBuffer(outQueueBackprops_, BUFFER_NUM, tileLength_ * sizeof(T));
+        static_cast<Derived *>(this)->InitExtraBuffers();
     }
 
     __aicore__ inline void Process()
@@ -66,24 +57,25 @@ public:
             return;
         }
 
-        int64_t alignNum = DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
+        Derived *derived = static_cast<Derived *>(this);
+        int64_t alignNum = derived->GetAlignNum();
         for (int64_t i = 0; i < tileNum; ++i) {
             int64_t validLength = tileLength_;
             if (i == tileNum - 1) {
                 validLength = blockLength_ - (tileNum - 1) * tileLength_;
             }
-            int64_t alignedLength = AlignUp(validLength, alignNum);
-            CopyIn(i, validLength, alignedLength);
-            Compute(validLength);
+            int64_t paddedLength = AlignUp(validLength, alignNum);
+            CopyIn(i, validLength, paddedLength);
+            derived->Compute(derived->GetComputeLength(validLength, paddedLength));
             CopyOut(i, validLength);
         }
     }
 
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t validLength, int64_t alignedLength)
+protected:
+    __aicore__ inline void CopyIn(int64_t progress, int64_t validLength, int64_t paddedLength)
     {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(alignedLength - validLength), static_cast<T>(0)};
+        DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(paddedLength - validLength), static_cast<T>(0)};
 
         LocalTensor<T> gradientsLocal = inQueueGradients_.AllocTensor<T>();
         LocalTensor<T> featuresLocal = inQueueFeatures_.AllocTensor<T>();
@@ -95,11 +87,79 @@ private:
         inQueueFeatures_.EnQue(featuresLocal);
     }
 
+    __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
+    {
+        LocalTensor<T> backpropsLocal = outQueueBackprops_.DeQue<T>();
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
+        DataCopyPad(backpropsGm_[progress * tileLength_], backpropsLocal, copyParams);
+        outQueueBackprops_.FreeTensor(backpropsLocal);
+    }
+
+    __aicore__ inline void FinishCompute(LocalTensor<T> backpropsLocal, LocalTensor<T> gradientsLocal,
+                                         LocalTensor<T> featuresLocal)
+    {
+        outQueueBackprops_.EnQue<T>(backpropsLocal);
+        inQueueGradients_.FreeTensor(gradientsLocal);
+        inQueueFeatures_.FreeTensor(featuresLocal);
+    }
+
+protected:
+    TQue<TPosition::VECIN, BUFFER_NUM> inQueueGradients_;
+    TQue<TPosition::VECIN, BUFFER_NUM> inQueueFeatures_;
+    TQue<TPosition::VECOUT, BUFFER_NUM> outQueueBackprops_;
+
+private:
+    __aicore__ inline void InitGlobalTensors(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
+                                             const ReluGradV2TilingData *tilingData)
+    {
+        int64_t blockIdx = GetBlockIdx();
+        int64_t offset = 0;
+        int64_t blockSize = tilingData->tailLength;
+        if (blockIdx < tilingData->formerNum) {
+            offset = tilingData->formerLength * blockIdx;
+            blockSize = tilingData->formerLength;
+        } else {
+            offset = tilingData->formerLength * tilingData->formerNum;
+        }
+
+        blockLength_ = blockSize;
+        gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, blockSize);
+        featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, blockSize);
+        backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, blockSize);
+    }
+
+protected:
+    TPipe *pipe_ = nullptr;
+    GlobalTensor<T> gradientsGm_;
+    GlobalTensor<T> featuresGm_;
+    GlobalTensor<T> backpropsGm_;
+    int64_t blockLength_ = 0;
+    int64_t tileLength_ = 0;
+};
+
+template <typename T>
+class KernelReluGradScalar : public KernelReluGradBase<T, KernelReluGradScalar<T>> {
+public:
+    __aicore__ inline KernelReluGradScalar() = default;
+
+    __aicore__ inline void InitExtraBuffers() {}
+
+    __aicore__ inline int64_t GetAlignNum() const
+    {
+        return DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
+    }
+
+    __aicore__ inline int64_t GetComputeLength(int64_t validLength, int64_t paddedLength) const
+    {
+        (void)paddedLength;
+        return validLength;
+    }
+
     __aicore__ inline void Compute(int64_t validLength)
     {
-        LocalTensor<T> gradientsLocal = inQueueGradients_.DeQue<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.DeQue<T>();
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.AllocTensor<T>();
+        LocalTensor<T> gradientsLocal = this->inQueueGradients_.DeQue<T>();
+        LocalTensor<T> featuresLocal = this->inQueueFeatures_.DeQue<T>();
+        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.AllocTensor<T>();
 
         for (int64_t idx = 0; idx < validLength; ++idx) {
             bool keepGradient = false;
@@ -110,219 +170,41 @@ private:
                 T featureValue = featuresLocal.GetValue(idx);
                 keepGradient = featureValue > static_cast<T>(0);
             }
-            if (keepGradient) {
-                backpropsLocal.SetValue(idx, gradientsLocal.GetValue(idx));
-            } else {
-                backpropsLocal.SetValue(idx, static_cast<T>(0));
-            }
+            backpropsLocal.SetValue(idx, keepGradient ? gradientsLocal.GetValue(idx) : static_cast<T>(0));
         }
 
-        outQueueBackprops_.EnQue<T>(backpropsLocal);
-        inQueueGradients_.FreeTensor(gradientsLocal);
-        inQueueFeatures_.FreeTensor(featuresLocal);
+        this->FinishCompute(backpropsLocal, gradientsLocal, featuresLocal);
     }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
-    {
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.DeQue<T>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPad(backpropsGm_[progress * tileLength_], backpropsLocal, copyParams);
-        outQueueBackprops_.FreeTensor(backpropsLocal);
-    }
-
-private:
-    TPipe *pipe_ = nullptr;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueGradients_;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueFeatures_;
-    TQue<TPosition::VECOUT, BUFFER_NUM> outQueueBackprops_;
-    GlobalTensor<T> gradientsGm_;
-    GlobalTensor<T> featuresGm_;
-    GlobalTensor<T> backpropsGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
 };
 
 template <typename T>
-class KernelReluGradVector {
+class KernelReluGradCastScalar : public KernelReluGradBase<T, KernelReluGradCastScalar<T>> {
 public:
-    __aicore__ inline KernelReluGradVector() {}
+    __aicore__ inline KernelReluGradCastScalar() = default;
 
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                const ReluGradV2TilingData *tilingData, TPipe *pipe)
+    __aicore__ inline void InitExtraBuffers()
     {
-        pipe_ = pipe;
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->formerLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->formerLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->tailLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->tailLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
-        pipe_->InitBuffer(inQueueGradients_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(inQueueFeatures_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(outQueueBackprops_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(compareMaskBuf_, tileLength_ * sizeof(uint8_t));
+        this->pipe_->InitBuffer(gradientsFp32Buf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(featuresFp32Buf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(backpropsFp32Buf_, this->tileLength_ * sizeof(float));
     }
 
-    __aicore__ inline void Process()
+    __aicore__ inline int64_t GetAlignNum() const
     {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t compareAlignNum = COMPARE_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
-        for (int64_t i = 0; i < tileNum; ++i) {
-            int64_t validLength = tileLength_;
-            if (i == tileNum - 1) {
-                validLength = blockLength_ - (tileNum - 1) * tileLength_;
-            }
-            int64_t compareLength = AlignUp(validLength, compareAlignNum);
-            CopyIn(i, validLength, compareLength);
-            Compute(compareLength);
-            CopyOut(i, validLength);
-        }
+        return DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
     }
 
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t validLength, int64_t compareLength)
+    __aicore__ inline int64_t GetComputeLength(int64_t validLength, int64_t paddedLength) const
     {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(compareLength - validLength), static_cast<T>(0)};
-
-        LocalTensor<T> gradientsLocal = inQueueGradients_.AllocTensor<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.AllocTensor<T>();
-
-        DataCopyPad(gradientsLocal, gradientsGm_[progress * tileLength_], copyParams, padParams);
-        DataCopyPad(featuresLocal, featuresGm_[progress * tileLength_], copyParams, padParams);
-
-        inQueueGradients_.EnQue(gradientsLocal);
-        inQueueFeatures_.EnQue(featuresLocal);
-    }
-
-    __aicore__ inline void Compute(int64_t compareLength)
-    {
-        LocalTensor<T> gradientsLocal = inQueueGradients_.DeQue<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.DeQue<T>();
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.AllocTensor<T>();
-        LocalTensor<uint8_t> compareMask = compareMaskBuf_.Get<uint8_t>();
-
-        Duplicate(backpropsLocal, static_cast<T>(0), static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        CompareScalar(compareMask, featuresLocal, static_cast<T>(0), CMPMODE::LE, static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        Select<T, uint8_t>(backpropsLocal, compareMask, backpropsLocal, gradientsLocal,
-                           SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(compareLength));
-
-        outQueueBackprops_.EnQue<T>(backpropsLocal);
-        inQueueGradients_.FreeTensor(gradientsLocal);
-        inQueueFeatures_.FreeTensor(featuresLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
-    {
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.DeQue<T>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPad(backpropsGm_[progress * tileLength_], backpropsLocal, copyParams);
-        outQueueBackprops_.FreeTensor(backpropsLocal);
-    }
-
-private:
-    TPipe *pipe_ = nullptr;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueGradients_;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueFeatures_;
-    TQue<TPosition::VECOUT, BUFFER_NUM> outQueueBackprops_;
-    TBuf<TPosition::VECCALC> compareMaskBuf_;
-    GlobalTensor<T> gradientsGm_;
-    GlobalTensor<T> featuresGm_;
-    GlobalTensor<T> backpropsGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
-};
-
-template <typename T>
-class KernelReluGradCastScalar {
-public:
-    __aicore__ inline KernelReluGradCastScalar() {}
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                const ReluGradV2TilingData *tilingData, TPipe *pipe)
-    {
-        pipe_ = pipe;
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->formerLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->formerLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->tailLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->tailLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
-        pipe_->InitBuffer(inQueueGradients_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(inQueueFeatures_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(outQueueBackprops_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(gradientsFp32Buf_, tileLength_ * sizeof(float));
-        pipe_->InitBuffer(featuresFp32Buf_, tileLength_ * sizeof(float));
-        pipe_->InitBuffer(backpropsFp32Buf_, tileLength_ * sizeof(float));
-    }
-
-    __aicore__ inline void Process()
-    {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t alignNum = DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
-        for (int64_t i = 0; i < tileNum; ++i) {
-            int64_t validLength = tileLength_;
-            if (i == tileNum - 1) {
-                validLength = blockLength_ - (tileNum - 1) * tileLength_;
-            }
-            int64_t alignedLength = AlignUp(validLength, alignNum);
-            CopyIn(i, validLength, alignedLength);
-            Compute(validLength);
-            CopyOut(i, validLength);
-        }
-    }
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t validLength, int64_t alignedLength)
-    {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(alignedLength - validLength), static_cast<T>(0)};
-
-        LocalTensor<T> gradientsLocal = inQueueGradients_.AllocTensor<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.AllocTensor<T>();
-
-        DataCopyPad(gradientsLocal, gradientsGm_[progress * tileLength_], copyParams, padParams);
-        DataCopyPad(featuresLocal, featuresGm_[progress * tileLength_], copyParams, padParams);
-
-        inQueueGradients_.EnQue(gradientsLocal);
-        inQueueFeatures_.EnQue(featuresLocal);
+        (void)paddedLength;
+        return validLength;
     }
 
     __aicore__ inline void Compute(int64_t validLength)
     {
-        LocalTensor<T> gradientsLocal = inQueueGradients_.DeQue<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.DeQue<T>();
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.AllocTensor<T>();
+        LocalTensor<T> gradientsLocal = this->inQueueGradients_.DeQue<T>();
+        LocalTensor<T> featuresLocal = this->inQueueFeatures_.DeQue<T>();
+        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.AllocTensor<T>();
         LocalTensor<float> gradientsFp32 = gradientsFp32Buf_.Get<float>();
         LocalTensor<float> featuresFp32 = featuresFp32Buf_.Get<float>();
         LocalTensor<float> backpropsFp32 = backpropsFp32Buf_.Get<float>();
@@ -333,270 +215,18 @@ private:
 
         for (int64_t idx = 0; idx < validLength; ++idx) {
             float featureValue = featuresFp32.GetValue(idx);
-            if (featureValue > 0.0f || featureValue != featureValue) {
-                backpropsFp32.SetValue(idx, gradientsFp32.GetValue(idx));
-            } else {
-                backpropsFp32.SetValue(idx, 0.0f);
-            }
+            backpropsFp32.SetValue(idx, featureValue > 0.0f || featureValue != featureValue ? gradientsFp32.GetValue(idx)
+                                                                                            : 0.0f);
         }
 
         Cast(backpropsLocal, backpropsFp32, RoundMode::CAST_ROUND, static_cast<uint32_t>(validLength));
-        outQueueBackprops_.EnQue<T>(backpropsLocal);
-        inQueueGradients_.FreeTensor(gradientsLocal);
-        inQueueFeatures_.FreeTensor(featuresLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
-    {
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.DeQue<T>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPad(backpropsGm_[progress * tileLength_], backpropsLocal, copyParams);
-        outQueueBackprops_.FreeTensor(backpropsLocal);
+        this->FinishCompute(backpropsLocal, gradientsLocal, featuresLocal);
     }
 
 private:
-    TPipe *pipe_ = nullptr;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueGradients_;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueFeatures_;
-    TQue<TPosition::VECOUT, BUFFER_NUM> outQueueBackprops_;
     TBuf<TPosition::VECCALC> gradientsFp32Buf_;
     TBuf<TPosition::VECCALC> featuresFp32Buf_;
     TBuf<TPosition::VECCALC> backpropsFp32Buf_;
-    GlobalTensor<T> gradientsGm_;
-    GlobalTensor<T> featuresGm_;
-    GlobalTensor<T> backpropsGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
-};
-
-template <typename T>
-class KernelReluGradCastVector {
-public:
-    __aicore__ inline KernelReluGradCastVector() {}
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                const ReluGradV2TilingData *tilingData, TPipe *pipe)
-    {
-        pipe_ = pipe;
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->formerLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->formerLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->tailLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->tailLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
-        pipe_->InitBuffer(inQueueGradients_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(inQueueFeatures_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(outQueueBackprops_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(featuresFp32Buf_, tileLength_ * sizeof(float));
-        pipe_->InitBuffer(compareMaskBuf_, tileLength_ * sizeof(uint8_t));
-    }
-
-    __aicore__ inline void Process()
-    {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t compareAlignNum = COMPARE_ALIGN_BYTES / static_cast<int64_t>(sizeof(float));
-        for (int64_t i = 0; i < tileNum; ++i) {
-            int64_t validLength = tileLength_;
-            if (i == tileNum - 1) {
-                validLength = blockLength_ - (tileNum - 1) * tileLength_;
-            }
-            int64_t compareLength = AlignUp(validLength, compareAlignNum);
-            CopyIn(i, validLength, compareLength);
-            Compute(compareLength);
-            CopyOut(i, validLength);
-        }
-    }
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t validLength, int64_t compareLength)
-    {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(compareLength - validLength), static_cast<T>(0)};
-
-        LocalTensor<T> gradientsLocal = inQueueGradients_.AllocTensor<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.AllocTensor<T>();
-
-        DataCopyPad(gradientsLocal, gradientsGm_[progress * tileLength_], copyParams, padParams);
-        DataCopyPad(featuresLocal, featuresGm_[progress * tileLength_], copyParams, padParams);
-
-        inQueueGradients_.EnQue(gradientsLocal);
-        inQueueFeatures_.EnQue(featuresLocal);
-    }
-
-    __aicore__ inline void Compute(int64_t compareLength)
-    {
-        LocalTensor<T> gradientsLocal = inQueueGradients_.DeQue<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.DeQue<T>();
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.AllocTensor<T>();
-        LocalTensor<float> featuresFp32 = featuresFp32Buf_.Get<float>();
-        LocalTensor<uint8_t> compareMask = compareMaskBuf_.Get<uint8_t>();
-
-        Cast(featuresFp32, featuresLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        Duplicate(backpropsLocal, static_cast<T>(0), static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        CompareScalar(compareMask, featuresFp32, 0.0f, CMPMODE::LE, static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        Select<T, uint8_t>(backpropsLocal, compareMask, backpropsLocal, gradientsLocal,
-                           SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(compareLength));
-
-        outQueueBackprops_.EnQue<T>(backpropsLocal);
-        inQueueGradients_.FreeTensor(gradientsLocal);
-        inQueueFeatures_.FreeTensor(featuresLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
-    {
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.DeQue<T>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPad(backpropsGm_[progress * tileLength_], backpropsLocal, copyParams);
-        outQueueBackprops_.FreeTensor(backpropsLocal);
-    }
-
-private:
-    TPipe *pipe_ = nullptr;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueGradients_;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueFeatures_;
-    TQue<TPosition::VECOUT, BUFFER_NUM> outQueueBackprops_;
-    TBuf<TPosition::VECCALC> featuresFp32Buf_;
-    TBuf<TPosition::VECCALC> compareMaskBuf_;
-    GlobalTensor<T> gradientsGm_;
-    GlobalTensor<T> featuresGm_;
-    GlobalTensor<T> backpropsGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
-};
-
-template <typename T>
-class KernelReluGradCastFp32Vector {
-public:
-    __aicore__ inline KernelReluGradCastFp32Vector() {}
-
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                const ReluGradV2TilingData *tilingData, TPipe *pipe)
-    {
-        pipe_ = pipe;
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->formerLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->formerLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, tilingData->tailLength);
-            featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, tilingData->tailLength);
-            backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
-        pipe_->InitBuffer(inQueueGradients_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(inQueueFeatures_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(outQueueBackprops_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_->InitBuffer(gradientsFp32Buf_, tileLength_ * sizeof(float));
-        pipe_->InitBuffer(featuresFp32Buf_, tileLength_ * sizeof(float));
-        pipe_->InitBuffer(compareMaskBuf_, tileLength_ * sizeof(uint8_t));
-    }
-
-    __aicore__ inline void Process()
-    {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t compareAlignNum = COMPARE_ALIGN_BYTES / static_cast<int64_t>(sizeof(float));
-        for (int64_t i = 0; i < tileNum; ++i) {
-            int64_t validLength = tileLength_;
-            if (i == tileNum - 1) {
-                validLength = blockLength_ - (tileNum - 1) * tileLength_;
-            }
-            int64_t compareLength = AlignUp(validLength, compareAlignNum);
-            CopyIn(i, validLength, compareLength);
-            Compute(compareLength);
-            CopyOut(i, validLength);
-        }
-    }
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t validLength, int64_t compareLength)
-    {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(compareLength - validLength), static_cast<T>(0)};
-
-        LocalTensor<T> gradientsLocal = inQueueGradients_.AllocTensor<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.AllocTensor<T>();
-
-        DataCopyPad(gradientsLocal, gradientsGm_[progress * tileLength_], copyParams, padParams);
-        DataCopyPad(featuresLocal, featuresGm_[progress * tileLength_], copyParams, padParams);
-
-        inQueueGradients_.EnQue(gradientsLocal);
-        inQueueFeatures_.EnQue(featuresLocal);
-    }
-
-    __aicore__ inline void Compute(int64_t compareLength)
-    {
-        LocalTensor<T> gradientsLocal = inQueueGradients_.DeQue<T>();
-        LocalTensor<T> featuresLocal = inQueueFeatures_.DeQue<T>();
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.AllocTensor<T>();
-        LocalTensor<float> gradientsFp32 = gradientsFp32Buf_.Get<float>();
-        LocalTensor<float> featuresFp32 = featuresFp32Buf_.Get<float>();
-        LocalTensor<uint8_t> compareMask = compareMaskBuf_.Get<uint8_t>();
-
-        Cast(gradientsFp32, gradientsLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(compareLength));
-        Cast(featuresFp32, featuresLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        CompareScalar(compareMask, featuresFp32, 0.0f, CMPMODE::LE, static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        Duplicate(featuresFp32, 0.0f, static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        Select<float, uint8_t>(gradientsFp32, compareMask, featuresFp32, gradientsFp32,
-                               SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(compareLength));
-        PipeBarrier<PIPE_V>();
-        Cast(backpropsLocal, gradientsFp32, RoundMode::CAST_ROUND, static_cast<uint32_t>(compareLength));
-
-        outQueueBackprops_.EnQue<T>(backpropsLocal);
-        inQueueGradients_.FreeTensor(gradientsLocal);
-        inQueueFeatures_.FreeTensor(featuresLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t validLength)
-    {
-        LocalTensor<T> backpropsLocal = outQueueBackprops_.DeQue<T>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-        DataCopyPad(backpropsGm_[progress * tileLength_], backpropsLocal, copyParams);
-        outQueueBackprops_.FreeTensor(backpropsLocal);
-    }
-
-private:
-    TPipe *pipe_ = nullptr;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueGradients_;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueFeatures_;
-    TQue<TPosition::VECOUT, BUFFER_NUM> outQueueBackprops_;
-    TBuf<TPosition::VECCALC> gradientsFp32Buf_;
-    TBuf<TPosition::VECCALC> featuresFp32Buf_;
-    TBuf<TPosition::VECCALC> compareMaskBuf_;
-    GlobalTensor<T> gradientsGm_;
-    GlobalTensor<T> featuresGm_;
-    GlobalTensor<T> backpropsGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
 };
 
 }  // namespace NsReluGradV2
