@@ -134,6 +134,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
     // 超出累加阈值准入
     uint64_t kValue = static_cast<uint64_t>(runInfo_.dedy_cout1_g) * tilingRunInfo_.lenHkWkC0;
     uint32_t kValueThreshold = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK) ? MAX_K_VALUE_SPLIT_K : MAX_K_VALUE_TILING_KERNEL;
+    if (static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT)
+        && runInfo_.outBackpropFormat == ge::FORMAT_NCDHW
+        && runInfo_.yFormat == ge::FORMAT_NCDHW) {
+        kValueThreshold = MAX_K_VALUE_FP32_DN;
+    }
     if (kValue < kValueThreshold) {
         return ge::GRAPH_FAILED;
     }
