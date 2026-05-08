@@ -59,6 +59,12 @@ public:
         this->Attr("activate_silu").AttrType(OPTIONAL).Bool(true);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        OpAICoreConfig regbaseCfg;
+        regbaseCfg.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "group_norm_silu_quant_apt");
+        this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };
 
