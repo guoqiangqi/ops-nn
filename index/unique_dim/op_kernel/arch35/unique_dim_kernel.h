@@ -978,7 +978,11 @@ private:
         }
 
         shapeTensor.SetValue(SHAPE1_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-        shapeTensor.SetValue(SHAPE1_DIM0_IDX, numInp_);
+        if constexpr (RETURN_INVERSE) {
+            shapeTensor.SetValue(SHAPE1_DIM0_IDX, numInp_);
+        } else {
+            shapeTensor.SetValue(SHAPE1_DIM0_IDX, 1);
+        }
 
         shapeTensor.SetValue(SHAPE2_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
         if constexpr (RETURN_COUNTS) {
