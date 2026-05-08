@@ -249,58 +249,40 @@ template <class Intf>
 static __aicore__ inline bool IterateForKernelSplit(Intf* self)
 {
     bool res = true;
-    auto& ctx = self->ctx;
-    const uint32_t strideW = ctx.tiling_->strideW;
-    const uint32_t strideH = ctx.tiling_->strideH;
-
-    ctx.splitWIndex_++;
-    if (ctx.splitWIndex_ >= strideW) {
-        ctx.splitWIndex_ = 0;
+    if (++self->ctx.splitWIndex_ >= self->ctx.tiling_->strideW) {
+        self->ctx.splitWIndex_ = 0;
     }
-
-    ctx.rearrangeWIndex_++;
-    if (ctx.rearrangeWIndex_ >= strideW) {
-        ctx.rearrangeWIndex_ = 0;
-        ctx.splitHIndex_++;
-        if (ctx.splitHIndex_ >= strideH) {
-            ctx.splitHIndex_ = 0;
+    if (++self->ctx.rearrangeWIndex_ >= self->ctx.tiling_->strideW) {
+        self->ctx.rearrangeWIndex_ = 0;
+        if (++self->ctx.splitHIndex_ >= self->ctx.tiling_->strideH) {
+            self->ctx.splitHIndex_ = 0;
         }
-        ctx.rearrangeHIndex_++;
-        if (ctx.rearrangeHIndex_ >= strideH) {
-            ctx.rearrangeHIndex_ = 0;
+        if (++self->ctx.rearrangeHIndex_ >= self->ctx.tiling_->strideH) {
+            self->ctx.rearrangeHIndex_ = 0;
             res = false;
         }
     }
 
-    const uint32_t splitIdx = ctx.splitHIndex_ * strideW + ctx.splitWIndex_;
-    ctx.splitIndex_ = splitIdx;
-
+    // 切换子kernel的时候刷新不同子kernel的参数
+    self->ctx.splitIndex_ = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     RecalcBaseUseMForKernelSplit<Intf>(self);
+    // 不同的sub kernel当反向pad up不同时，HoIdx也不同
     UpdateHoIdxForKernelSplit<Intf>(self);
     RecalcStepForKernelSplit<Intf>(self);
 
-    const uint32_t splitHkWkC0 = ctx.splitHkWkC0List_[splitIdx];
-    const uint32_t baseK = ctx.tiling_->baseK;
-    const uint32_t coutVal = ctx.tiling_->group == 1 ? ctx.tiling_->cout1 : ctx.tiling_->cout1G;
-    const uint32_t tmpSingleCoreK = coutVal * splitHkWkC0;
-    const uint32_t kIter = (tmpSingleCoreK + baseK - 1) / baseK;
-
-    ctx.kIter_ = kIter;
-    ctx.tailK_ = tmpSingleCoreK - (kIter - 1) * baseK;
-
-    const uint32_t curStepKa = ctx.curStepKa_;
-    const uint32_t curStepKb = ctx.curStepKb_;
-    ctx.kIterStepKaTail = ((kIter + curStepKa - 1) / curStepKa - 1) * curStepKa;
-    ctx.kIterStepKbTail = ((kIter + curStepKb - 1) / curStepKb - 1) * curStepKb;
-    ctx.stepKaTail = kIter - ctx.kIterStepKaTail;
-    ctx.stepKbTail = kIter - ctx.kIterStepKbTail;
-
-    const uint32_t splitWk = ctx.splitWkList_[splitIdx];
-    const uint32_t splitHk = ctx.splitHkList_[splitIdx];
-    ctx.load3d_.filterW = splitWk;
-    ctx.load3d_.filterH = splitHk;
-    ctx.load3d_.filterSizeW = (splitWk >> 8) & 0xFF;
-    ctx.load3d_.filterSizeH = (splitHk >> 8) & 0xFF;
+    uint32_t tmpSingleCoreK = self->ctx.tiling_->group == 1 ?
+                                  self->ctx.tiling_->cout1 * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_] :
+                                  self->ctx.tiling_->cout1G * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
+    self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
+    self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
+    self->ctx.kIterStepKaTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
+    self->ctx.kIterStepKbTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
+    self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
+    self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
+    self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
+    self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
+    self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
+    self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
 
     return res;
 }
@@ -416,41 +398,34 @@ struct IterateAllForKernelSplit {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::DstT>& output, uint8_t enAtomic)
     {
-        auto& ctx = self->ctx;
-        const auto* tiling = ctx.tiling_;
-
-        const uint32_t wk = tiling->wk;
-        const uint32_t hk = tiling->hk;
-        const uint32_t strideW = tiling->strideW;
+        const uint32_t wk = self->ctx.tiling_->wk;
+        const uint32_t hk = self->ctx.tiling_->hk;
+        const uint32_t strideW = self->ctx.tiling_->strideW;
         const bool isKernel1x1 = (wk == 1 && hk == 1);
         const uint32_t lastRearrangeW = strideW - 1;
-        const bool isSubBlockZero = (GetSubBlockIdx() == 0);
 
         while (self->template Iterate<sync>()) {
-            if (unlikely(isKernel1x1 && ctx.rearrangeHIndex_ != 0)) {
+            if (unlikely(isKernel1x1 && self->ctx.rearrangeHIndex_ != 0)) {
                 continue;
             }
-
             if ASCEND_IS_AIC_SCALAR {
-                const uint32_t rearrangeWIndex = ctx.rearrangeWIndex_;
-                if (rearrangeWIndex == 0) {
+                if (self->ctx.rearrangeWIndex_ == 0) {
                     CrossCoreCWaitVForKS<Intf>(self);
                 }
-                if (!isKernel1x1 || rearrangeWIndex == 0) {
+                if (!isKernel1x1 || self->ctx.rearrangeWIndex_ == 0) {
                     self->template GetTensorC<sync>(output, enAtomic);
                 }
-                if (rearrangeWIndex == lastRearrangeW) {
+                if (self->ctx.rearrangeWIndex_ == lastRearrangeW) {
                     CrossCoreCSeitVForKS<Intf>(self);
                 }
             }
-
             if ASCEND_IS_AIV_SCALAR {
-                if (!isSubBlockZero) {
+                if (GetSubBlockIdx() != 0) {
                     continue;
                 }
-                if (ctx.rearrangeWIndex_ == lastRearrangeW) {
+                if (self->ctx.rearrangeWIndex_ == lastRearrangeW) {
                     CrossCoreVWaitCForKS<Intf>(self);
-                    if (ctx.needComputeFlag_) {
+                    if (self->ctx.needComputeFlag_) {
                         self->template VecPostProcess<sync>(output, enAtomic);
                     }
                     CrossCoreVSeitCForKS<Intf>(self);
