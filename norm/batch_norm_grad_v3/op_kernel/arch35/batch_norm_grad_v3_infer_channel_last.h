@@ -192,7 +192,11 @@ private:
 
                 // load runningVar, gamma
                 LoadOneTensor<T3>(varLocal, runningVar, pregMaskFp32, offset);
-                CalRstdByHighPrecision(runningVar, invstd, epsilonTmp);
+                {
+                    AscendC::MicroAPI::MaskReg pregRstd =
+                        AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                    NormCommon::ComputeRstdNewtonRaphsonReg(runningVar, invstd, pregRstd, epsilonTmp);
+                }
 
                 LoadOneTensor<T2>(gammaLocal, gamma, pregMaskFp32, offset);
 
