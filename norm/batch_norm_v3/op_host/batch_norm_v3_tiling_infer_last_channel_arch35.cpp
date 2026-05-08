@@ -31,6 +31,7 @@ constexpr int64_t INPUT_OUTPUT_NUM = 2;
 constexpr int64_t FLOAT32_BYTES = 4;
 constexpr int64_t FLOAT16_BYTES = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
+constexpr int64_t UINT32_BYTES = 4;
 
 constexpr int64_t DIM_0 = 0;
 constexpr int64_t DIM_1 = 1;
@@ -238,12 +239,22 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
 {
     if (isSmallLastChannel) {
         int64_t paramBytes =
-            (MEAN_VAR_NUM * sizeof(float) + WEIGHT_BIAS_NUM * bytesPerWeightElement) * fusedALen;
+            DOUBLE_BUFFER * (MEAN_VAR_NUM * sizeof(float) + WEIGHT_BIAS_NUM * bytesPerWeightElement) * fusedALen;
         int64_t perElemBytes = INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement + sizeof(uint32_t);
         int64_t elemFactorMax = (static_cast<int64_t>(aicoreParams_.ubSize) - paramBytes) / perElemBytes;
         int64_t bInner = elemFactorMax / fusedALen;
         bInner = bInner <= 0 ? 1 : bInner;
         bInner = fusedBLen <= bInner ? fusedBLen : bInner;
+        auto alignUp = [](int64_t value, int64_t base) {
+            return (value + base - 1) / base * base;
+        };
+        int64_t offsetBytes = alignUp(bInner * fusedALen * UINT32_BYTES, static_cast<int64_t>(blockSize));
+        while ((paramBytes + offsetBytes + bInner * fusedALen * INPUT_OUTPUT_NUM * DOUBLE_BUFFER * bytesPerElement >
+                   static_cast<int64_t>(aicoreParams_.ubSize)) &&
+               bInner > 1) {
+            bInner--;
+            offsetBytes = alignUp(bInner * fusedALen * UINT32_BYTES, static_cast<int64_t>(blockSize));
+        }
         int64_t bOuter = Ops::Base::CeilDiv(fusedBLen, bInner);
         int64_t bTail = fusedBLen % bInner;
         int64_t tileBlockBTail = bTail == 0 ? bInner : bTail;
