@@ -37,7 +37,8 @@ private:
     __aicore__ inline void ProcessPadTile(int64_t globalElemOffset, int64_t tileLen);
     __aicore__ inline void DirectCopy(int64_t srcGmOffset, int64_t dstGmOffset, int64_t dataLen);
     __aicore__ inline void BatchArgmax(int64_t dstGmOffset, int64_t dataLen, int64_t baseIdx);
-    __aicore__ inline void FillNegInfAndZero(int64_t dstGmOffset, int64_t dataLen);
+    __aicore__ inline void FillNegInf(int64_t dstGmOffset, int64_t dataLen);
+    __aicore__ inline void FillZeroArgmax(int64_t dstGmOffset, int64_t dataLen);
 
     TPipe& pipe_;
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData& tilingData_;
@@ -268,58 +269,58 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Batc
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::FillNegInfAndZero(
+__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::FillNegInf(
     int64_t dstGmOffset, int64_t dataLen)
 {
-    // Fill -inf for output
+    LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
+    __local_mem__ T1* yAddr = (__local_mem__ T1*)yLocal.GetPhyAddr();
+
+    uint32_t repeatElm = platform::GetVRegSize() / sizeof(T1);
+    uint16_t loopNum = static_cast<uint16_t>(dataLen / repeatElm);
+    uint32_t tail = static_cast<uint32_t>(dataLen - loopNum * repeatElm);
+
+    __VEC_SCOPE__
     {
-        LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
-        __local_mem__ T1* yAddr = (__local_mem__ T1*)yLocal.GetPhyAddr();
+        MicroAPI::RegTensor<T1> negInfReg;
+        SetNegInfReg<T1>(negInfReg);
+        MicroAPI::MaskReg preg = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::ALL>();
 
-        uint32_t repeatElm = platform::GetVRegSize() / sizeof(T1);
-        uint16_t loopNum = static_cast<uint16_t>(dataLen / repeatElm);
-        uint32_t tail = static_cast<uint32_t>(dataLen - loopNum * repeatElm);
-
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<T1> negInfReg;
-            SetNegInfReg<T1>(negInfReg);
-            MicroAPI::MaskReg preg = MicroAPI::CreateMask<T1, MicroAPI::MaskPattern::ALL>();
-
-            for (uint16_t i = 0; i < loopNum; i++) {
-                MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(yAddr, negInfReg, repeatElm, preg);
-            }
-            if (tail > 0) {
-                preg = MicroAPI::UpdateMask<T1>(tail);
-                MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(yAddr, negInfReg, repeatElm, preg);
-            }
+        for (uint16_t i = 0; i < loopNum; i++) {
+            MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(yAddr, negInfReg, repeatElm, preg);
         }
-
-        outputQue_.EnQue(yLocal);
-        LocalTensor<T1> yOut = outputQue_.DeQue<T1>();
-        DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = dataLen * sizeof(T1);
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        DataCopyPad(yGm_[dstGmOffset], yOut, extParams);
-        outputQue_.FreeTensor(yOut);
+        if (tail > 0) {
+            preg = MicroAPI::UpdateMask<T1>(tail);
+            MicroAPI::DataCopy<T1, MicroAPI::PostLiteral::POST_MODE_UPDATE>(yAddr, negInfReg, repeatElm, preg);
+        }
     }
 
-    { // Fill 0 for argmax
-        LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
-        AscendC::Duplicate(argmaxLocal, static_cast<T2>(0), static_cast<int32_t>(dataLen));
+    outputQue_.EnQue(yLocal);
+    LocalTensor<T1> yOut = outputQue_.DeQue<T1>();
+    DataCopyExtParams extParams;
+    extParams.blockCount = 1;
+    extParams.blockLen = dataLen * sizeof(T1);
+    extParams.srcStride = 0;
+    extParams.dstStride = 0;
+    DataCopyPad(yGm_[dstGmOffset], yOut, extParams);
+    outputQue_.FreeTensor(yOut);
+}
 
-        argmaxQue_.EnQue(argmaxLocal);
-        LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();
-        DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = dataLen * sizeof(T2);
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        DataCopyPad(argmaxGm_[dstGmOffset], argmaxOut, extParams);
-        argmaxQue_.FreeTensor(argmaxOut);
-    }
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::FillZeroArgmax(
+    int64_t dstGmOffset, int64_t dataLen)
+{
+    LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
+    AscendC::Duplicate(argmaxLocal, static_cast<T2>(0), static_cast<int32_t>(dataLen));
+
+    argmaxQue_.EnQue(argmaxLocal);
+    LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();
+    DataCopyExtParams extParams;
+    extParams.blockCount = 1;
+    extParams.blockLen = dataLen * sizeof(T2);
+    extParams.srcStride = 0;
+    extParams.dstStride = 0;
+    DataCopyPad(argmaxGm_[dstGmOffset], argmaxOut, extParams);
+    argmaxQue_.FreeTensor(argmaxOut);
 }
 
 } // namespace MaxPool3DWithArgmaxV2KsizeOneNameSpace
