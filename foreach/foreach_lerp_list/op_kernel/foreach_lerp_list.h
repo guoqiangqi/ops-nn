@@ -263,9 +263,9 @@ public:
         Duplicate<float>(lerpLocal1, FLOAT_NUM_POS, dataCount);
         PipeBarrier<PIPE_V>();
         printf("weightLocal :%f",weightLocal.GetValue(31));
-        printf("lerpLocal2 :%f",weightLocal.GetValue(31));
+        printf("lerpLocal2 :%f",lerpLocal2.GetValue(31));
         Abs(lerpLocal2, weightLocal, dataCount);
-        printf("abs lerpLocal2 :%f",weightLocal.GetValue(31));
+        printf("abs lerpLocal2 :%f",lerpLocal2.GetValue(31));
         PipeBarrier<PIPE_V>();
         Compare(
             maskLocal, lerpLocal2, lerpLocal1, CMPMODE::GE,
