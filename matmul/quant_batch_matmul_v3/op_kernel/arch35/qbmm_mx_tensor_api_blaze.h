@@ -34,7 +34,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     using BlockEpilogue = Block::BlockEpilogueEmpty;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = MatmulShape;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler =
