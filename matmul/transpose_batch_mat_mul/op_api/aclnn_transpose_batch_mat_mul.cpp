@@ -185,9 +185,12 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When x1 is not transposed([B,M,K]), K should be less than 65536."); 
             return false; 
         }
-        if (x1_need_transpose && batchNum * x1KDim >= SUPPORTED_INNER_AXIS && (scale != nullptr || batch_split_factor != 1)) { 
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When x1 is transposed([M,B,K]) and Batch * K > 65535, input scale or batch_split_factor != 1 are not supported."); 
-            return false; 
+        if (x1_need_transpose && static_cast<double>(batchNum) * x1KDim >= static_cast<double>(SUPPORTED_INNER_AXIS) &&
+            (scale != nullptr || batch_split_factor != 1)) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "When x1 is transposed([M,B,K]) and Batch * K > 65535, input scale or batch_split_factor != 1 are not supported.");
+            return false;
         }
         if (x2_need_transpose && (scale != nullptr || batch_split_factor != 1 || !x1_need_transpose)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When x2 is transposed, input scale or batch_split_factor != 1 are not supported, permX1 must be [1,0,2].");
