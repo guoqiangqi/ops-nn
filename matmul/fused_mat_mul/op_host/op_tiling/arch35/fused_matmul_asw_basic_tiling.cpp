@@ -88,7 +88,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "add" || opType == "mul") {
+    if (opType == "mul") {
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
@@ -101,7 +101,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
         return ge::GRAPH_SUCCESS;
     }
-    // 16cast32 "" 等支持基础API全载模板
+    // 16cast32、""、add等支持基础API全载模板
     ge::graphStatus status = MatMulV3BasicAswtTiling::DoOpTiling();
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
