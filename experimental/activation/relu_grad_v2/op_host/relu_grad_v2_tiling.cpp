@@ -121,7 +121,13 @@ static int64_t GetBufferCoefficient(ge::DataType dataType, int64_t dtypeSize)
 
 static int64_t GetAlignElements(ge::DataType dataType, int64_t dtypeSize)
 {
-    int64_t alignElements = std::max<int64_t>(1, 32 / dtypeSize);
+    if (dtypeSize == 0) {
+        return 1;
+    }
+    int64_t alignElements = 32 / dtypeSize;
+    if (alignElements <= 0) {
+        alignElements = 1;
+    }
     if (IsFloatFamily(dataType)) {
         int64_t compareAlignElements = COMPARE_ALIGN_BYTES / static_cast<int64_t>(sizeof(float));
         alignElements = std::max<int64_t>(alignElements, compareAlignElements);
@@ -139,7 +145,13 @@ static ge::graphStatus BuildTilingData(int64_t totalLength, ge::DataType dataTyp
     }
     int64_t dtypeSize = static_cast<int64_t>(typeLength);
 
+    if (dtypeSize == 0) {
+        return ge::GRAPH_FAILED;
+    }
     int64_t cacheLineElements = std::max<int64_t>(1, CACHE_LINE_BYTE_LENGTH / dtypeSize);
+    if (coreNum == 0) {
+        return ge::GRAPH_FAILED;
+    }
     int64_t totalLengthCore = (totalLength + coreNum - 1) / coreNum;
     int64_t totalLengthCoreAlign = ((totalLengthCore + cacheLineElements - 1) / cacheLineElements) * cacheLineElements;
     int64_t usedCoreNum = std::max<int64_t>(1, (totalLength + totalLengthCoreAlign - 1) / totalLengthCoreAlign);
@@ -150,8 +162,14 @@ static ge::graphStatus BuildTilingData(int64_t totalLength, ge::DataType dataTyp
     info.blockDim = static_cast<uint32_t>(usedCoreNum);
 
     int64_t bufferCoefficient = GetBufferCoefficient(dataType, dtypeSize);
+    if (bufferCoefficient == 0) {
+        return ge::GRAPH_FAILED;
+    }
     int64_t maxTileElements = static_cast<int64_t>(ubSize) / bufferCoefficient;
     int64_t alignElements = GetAlignElements(dataType, dtypeSize);
+    if (alignElements == 0) {
+        return ge::GRAPH_FAILED;
+    }
     info.tileLength = (maxTileElements / alignElements) * alignElements;
     if (info.tileLength <= 0) {
         info.tileLength = alignElements;

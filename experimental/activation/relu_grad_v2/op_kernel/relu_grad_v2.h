@@ -27,10 +27,17 @@ constexpr int64_t DATA_COPY_ALIGN_BYTES = 32;
 
 __aicore__ inline int64_t AlignUp(int64_t value, int64_t align)
 {
-    if (align <= 0) {
+    if (align == 0) {
         return value;
     }
-    return ((value + align - 1) / align) * align;
+    if (align < 0) {
+        return value;
+    }
+    int64_t remainder = value % align;
+    if (remainder == 0) {
+        return value;
+    }
+    return value + align - remainder;
 }
 
 template <typename T, typename Derived>
@@ -69,6 +76,17 @@ public:
             derived->Compute(derived->GetComputeLength(validLength, paddedLength));
             CopyOut(i, validLength);
         }
+    }
+
+    __aicore__ inline int64_t GetAlignNum() const
+    {
+        return DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
+    }
+
+    __aicore__ inline int64_t GetComputeLength(int64_t validLength, int64_t paddedLength) const
+    {
+        (void)paddedLength;
+        return validLength;
     }
 
 protected:
@@ -144,17 +162,6 @@ public:
 
     __aicore__ inline void InitExtraBuffers() {}
 
-    __aicore__ inline int64_t GetAlignNum() const
-    {
-        return DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
-    }
-
-    __aicore__ inline int64_t GetComputeLength(int64_t validLength, int64_t paddedLength) const
-    {
-        (void)paddedLength;
-        return validLength;
-    }
-
     __aicore__ inline void Compute(int64_t validLength)
     {
         LocalTensor<T> gradientsLocal = this->inQueueGradients_.DeQue<T>();
@@ -187,17 +194,6 @@ public:
         this->pipe_->InitBuffer(gradientsFp32Buf_, this->tileLength_ * sizeof(float));
         this->pipe_->InitBuffer(featuresFp32Buf_, this->tileLength_ * sizeof(float));
         this->pipe_->InitBuffer(backpropsFp32Buf_, this->tileLength_ * sizeof(float));
-    }
-
-    __aicore__ inline int64_t GetAlignNum() const
-    {
-        return DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
-    }
-
-    __aicore__ inline int64_t GetComputeLength(int64_t validLength, int64_t paddedLength) const
-    {
-        (void)paddedLength;
-        return validLength;
     }
 
     __aicore__ inline void Compute(int64_t validLength)
