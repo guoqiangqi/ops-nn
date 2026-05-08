@@ -160,6 +160,9 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetShapeAttrsInfo()
     inputData.outShape = array<uint64_t, DHW_DIMS>{
         uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)), uint64_t(outShape.GetDim(w_dim))};
 
+    int32_t dValue = 0;
+    int32_t hValue = 0;
+    int32_t wValue = 0;
     const gert::TypedContinuousVector<int64_t>* kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
     OP_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
     dValue = *(kernelSize->GetData());
