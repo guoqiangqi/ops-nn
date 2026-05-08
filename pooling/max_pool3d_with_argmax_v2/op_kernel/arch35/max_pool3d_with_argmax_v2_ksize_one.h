@@ -78,35 +78,29 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
         return;
     }
 
-    // Determine tile range for this core
-    int64_t startTile = 0;
-    int64_t endTile = 0;
-    if (blockIdx_ < tilingData_.blockTail) {
-        startTile = blockIdx_ * (tilingData_.blockFactor + 1);
-        endTile = startTile + tilingData_.blockFactor + 1;
-    } else {
-        startTile = blockIdx_ * tilingData_.blockFactor + tilingData_.blockTail;
-        endTile = startTile + tilingData_.blockFactor;
-    }
+    // Determine this core's data range
+    bool isTailCore = (blockIdx_ == tilingData_.usedCoreNum - 1);
+    int64_t curCoreLoop = isTailCore ? tilingData_.tailCoreLoop : tilingData_.coreLoop;
+    int64_t globalOffset = blockIdx_ * tilingData_.blockFactor;
 
-    int64_t outDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
-    int64_t totalElems = tilingData_.ncTotal * outDHW;
-
-    for (int64_t tile = startTile; tile < endTile; tile++) {
-        int64_t globalElemOffset = tile * tilingData_.tileElems;
-        int64_t tileLen = tilingData_.tileElems;
-        // Handle last tile
-        if (globalElemOffset + tileLen > totalElems) {
-            tileLen = totalElems - globalElemOffset;
+    for (int64_t loop = 0; loop < curCoreLoop; loop++) {
+        int64_t curUbLen;
+        if (loop < curCoreLoop - 1) {
+            curUbLen = tilingData_.ubFactor;
+        } else {
+            // Last iteration of this core
+            curUbLen = isTailCore ? tilingData_.tailCoreTailUbFactor : tilingData_.tailUbFactor;
         }
-        if (tileLen <= 0) {
+        if (curUbLen <= 0) {
             break;
         }
 
+        int64_t globalElemOffset = globalOffset + loop * tilingData_.ubFactor;
+
         if constexpr (IS_PAD == 0) {
-            ProcessNoPadTile(globalElemOffset, tileLen);
+            ProcessNoPadTile(globalElemOffset, curUbLen);
         } else {
-            ProcessPadTile(globalElemOffset, tileLen);
+            ProcessPadTile(globalElemOffset, curUbLen);
         }
     }
 }

@@ -51,6 +51,8 @@ static const int32_t MP_MAX_3D_DIM_THREE = 3;
 static const int32_t MP_MAX_3D_DIM_FOUR = 4;
 static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
 static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
+static constexpr int64_t ALIGN_LENGTH = 512;
+static constexpr int64_t MIN_DATA_SIZE = 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -246,68 +248,56 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     int64_t dOut = static_cast<int64_t>(inputData.outShape[D_DIM]);
     int64_t hOut = static_cast<int64_t>(inputData.outShape[H_DIM]);
     int64_t wOut = static_cast<int64_t>(inputData.outShape[W_DIM]);
-    int64_t outDHW = dOut * hOut * wOut;
+    int64_t totalElems = ncTotal_ * dOut * hOut * wOut;
 
     int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_SIZE;
 
-    int64_t lo = 1;
-    int64_t hi = outDHW * ncTotal_;
-    while (lo < hi) {
-        int64_t mid = (lo + hi + 1) / 2;
-        int64_t inputAligned = Ops::Base::CeilAlign(mid * inputBytes_, blockSize);
-        int64_t argmaxAligned = Ops::Base::CeilAlign(mid * indexBytes_, blockSize);
-        int64_t totalUb = DOUBLE_BUFFER * (inputAligned + inputAligned + argmaxAligned);
-        if (totalUb <= availableUb) {
-            lo = mid;
-        } else {
-            hi = mid - 1;
-        }
-    }
-    int64_t maxTileElems = lo;
+    // UB factor: max elements per UB iteration
+    // UB layout: DOUBLE_BUFFER * (inputBuf + outputBuf + argmaxBuf)
+    ubFactor_ = availableUb / DOUBLE_BUFFER / (inputBytes_ + inputBytes_ + indexBytes_);
+    // Align down to blockSize granularity
+    int64_t alignElems = blockSize / inputBytes_;
+    ubFactor_ = (ubFactor_ / alignElems) * alignElems;
 
-    if (maxTileElems >= outDHW) {
-        // Can fit at least one full NC plane
-        int64_t ncPerTile = std::min(ncTotal_, maxTileElems / outDHW);
-        tileElems_ = ncPerTile * outDHW;
-    } else {
-        // Cannot fit a full plane, tile within a single NC plane
-        tileElems_ = maxTileElems;
-    }
+    // Multi-core distribution: divide totalElems evenly across cores, aligned to ALIGN_LENGTH
+    int64_t alignSize = ALIGN_LENGTH / inputBytes_;
+    int64_t coreData = Ops::Base::CeilDiv(totalElems, static_cast<int64_t>(coreNum));
+    coreData = Ops::Base::CeilAlign(coreData, alignSize);
+    coreData = std::max(coreData, MIN_DATA_SIZE);
+    usedCoreNum_ = Ops::Base::CeilDiv(totalElems, coreData);
 
-    int64_t totalElems = ncTotal_ * outDHW;
-    totalTiles_ = (totalElems + tileElems_ - 1) / tileElems_;
+    blockFactor_ = coreData;
+    tailBlockFactor_ = totalElems - (usedCoreNum_ - 1) * blockFactor_;
+    coreLoop_ = Ops::Base::CeilDiv(blockFactor_, ubFactor_);
+    tailUbFactor_ = blockFactor_ - (coreLoop_ - 1) * ubFactor_;
+    tailCoreLoop_ = Ops::Base::CeilDiv(tailBlockFactor_, ubFactor_);
+    tailCoreTailUbFactor_ = tailBlockFactor_ - (tailCoreLoop_ - 1) * ubFactor_;
 
-    // Multi-core distribution
-    blockFactor_ = totalTiles_ / static_cast<int64_t>(coreNum);
-    blockTail_ = totalTiles_ - blockFactor_ * static_cast<int64_t>(coreNum);
-    usedCoreNum_ = (blockFactor_ == 0) ? blockTail_ : static_cast<int64_t>(coreNum);
-
-    // Buffer sizes (aligned)
-    inputBufferSize_ = Ops::Base::CeilAlign(tileElems_ * inputBytes_, blockSize);
-    argmaxBufferSize_ = Ops::Base::CeilAlign(tileElems_ * indexBytes_, blockSize);
+    // Buffer sizes (aligned to blockSize)
+    inputBufferSize_ = Ops::Base::CeilAlign(ubFactor_ * inputBytes_, blockSize);
+    argmaxBufferSize_ = Ops::Base::CeilAlign(ubFactor_ * indexBytes_, blockSize);
 }
 
 void MaxPool3DWithArgmaxV2KsizeOneTiling::SetTilingData()
 {
-    int64_t dOut = static_cast<int64_t>(inputData.outShape[D_DIM]);
-    int64_t hOut = static_cast<int64_t>(inputData.outShape[H_DIM]);
-    int64_t wOut = static_cast<int64_t>(inputData.outShape[W_DIM]);
-
     tilingData_->dInput = static_cast<int64_t>(inputData.inputShape[D_DIM]);
     tilingData_->hInput = static_cast<int64_t>(inputData.inputShape[H_DIM]);
     tilingData_->wInput = static_cast<int64_t>(inputData.inputShape[W_DIM]);
-    tilingData_->dOutput = dOut;
-    tilingData_->hOutput = hOut;
-    tilingData_->wOutput = wOut;
+    tilingData_->dOutput = static_cast<int64_t>(inputData.outShape[D_DIM]);
+    tilingData_->hOutput = static_cast<int64_t>(inputData.outShape[H_DIM]);
+    tilingData_->wOutput = static_cast<int64_t>(inputData.outShape[W_DIM]);
     tilingData_->padD = static_cast<int64_t>(inputData.pad[D_DIM]);
     tilingData_->padH = static_cast<int64_t>(inputData.pad[H_DIM]);
     tilingData_->padW = static_cast<int64_t>(inputData.pad[W_DIM]);
     tilingData_->ncTotal = ncTotal_;
-    tilingData_->tileElems = tileElems_;
-    tilingData_->totalTiles = totalTiles_;
-    tilingData_->blockFactor = blockFactor_;
-    tilingData_->blockTail = blockTail_;
     tilingData_->usedCoreNum = usedCoreNum_;
+    tilingData_->blockFactor = blockFactor_;
+    tilingData_->tailBlockFactor = tailBlockFactor_;
+    tilingData_->coreLoop = coreLoop_;
+    tilingData_->tailCoreLoop = tailCoreLoop_;
+    tilingData_->ubFactor = ubFactor_;
+    tilingData_->tailUbFactor = tailUbFactor_;
+    tilingData_->tailCoreTailUbFactor = tailCoreTailUbFactor_;
     tilingData_->inputBufferSize = inputBufferSize_;
     tilingData_->argmaxBufferSize = argmaxBufferSize_;
 }

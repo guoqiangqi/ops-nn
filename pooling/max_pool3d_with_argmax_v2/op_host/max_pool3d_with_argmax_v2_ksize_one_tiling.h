@@ -19,20 +19,15 @@
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
 #include "../op_kernel/arch35/max_pool3d_with_argmax_v2_tiling_struct.h"
 
-namespace optiling
-{
+namespace optiling {
 
-class MaxPool3DWithArgmaxV2KsizeOneTiling : public MaxPool3DWithArgmaxV2BaseTiling
-{
+class MaxPool3DWithArgmaxV2KsizeOneTiling : public MaxPool3DWithArgmaxV2BaseTiling {
 public:
     explicit MaxPool3DWithArgmaxV2KsizeOneTiling(gert::TilingContext* context)
         : MaxPool3DWithArgmaxV2BaseTiling(context)
-    {
-    }
+    {}
 
-    ~MaxPool3DWithArgmaxV2KsizeOneTiling() override
-    {
-    }
+    ~MaxPool3DWithArgmaxV2KsizeOneTiling() override {}
 
 private:
     void InitializationVars();
@@ -51,16 +46,19 @@ private:
     int64_t inputBytes_ = 0;
     int64_t indexBytes_ = 0;
     int64_t ncTotal_ = 0;
-    int64_t tileElems_ = 0;
-    int64_t totalTiles_ = 0;
     int64_t usedCoreNum_ = 0;
     int64_t blockFactor_ = 0;
-    int64_t blockTail_ = 0;
+    int64_t tailBlockFactor_ = 0;
+    int64_t coreLoop_ = 0;
+    int64_t tailCoreLoop_ = 0;
+    int64_t ubFactor_ = 0;
+    int64_t tailUbFactor_ = 0;
+    int64_t tailCoreTailUbFactor_ = 0;
     int64_t inputBufferSize_ = 0;
     int64_t argmaxBufferSize_ = 0;
     bool isPad_ = false;
 };
 
-}  // namespace optiling
+} // namespace optiling
 
 #endif

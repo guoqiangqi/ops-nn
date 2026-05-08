@@ -98,11 +98,14 @@ public:
     int64_t padH = 0;
     int64_t padW = 0;
     int64_t ncTotal = 0;
-    int64_t tileElems = 0;
-    int64_t totalTiles = 0;
-    int64_t blockFactor = 0;
-    int64_t blockTail = 0;
     int64_t usedCoreNum = 0;
+    int64_t blockFactor = 0;
+    int64_t tailBlockFactor = 0;
+    int64_t coreLoop = 0;
+    int64_t tailCoreLoop = 0;
+    int64_t ubFactor = 0;
+    int64_t tailUbFactor = 0;
+    int64_t tailCoreTailUbFactor = 0;
     int64_t inputBufferSize = 0;
     int64_t argmaxBufferSize = 0;
 };
