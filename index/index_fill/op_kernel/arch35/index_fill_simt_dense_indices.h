@@ -52,7 +52,6 @@ private:
     __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
     __aicore__ inline void FillMaskWithUniqueIndices(int64_t indicesNum);
     __aicore__ inline void FillMaskRaw(int64_t indicesNum);
-    __aicore__ inline void CopyOutMask(LocalTensor<int8_t>& maskUb, int64_t offset, int64_t size);
 
 private:
     TPipe *pipe_;
@@ -78,11 +77,9 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::InitMask(GM_ADDR workspace)
 {
     maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_->n * sizeof(int8_t));
-    InitOutput<int8_t>(maskGm_, tilingData_->n, int8_t(0));
-    SyncAll();
-
-    // 构建maskGm位图
-    BuildIndicesMask();
+    if (blockIdx_ == 0) {
+        InitOutput<int8_t>(maskGm_, tilingData_->n, int8_t(0));
+    }
 
     SyncAll();
 }
@@ -168,21 +165,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Fill
         (__gm__ int8_t*)maskGm_.GetPhyAddr(), length, n);
 
     indicesQueue_.FreeTensor(indicesLocal);
-}
-
-template <typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::CopyOutMask(LocalTensor<int8_t>& maskUb, int64_t offset, int64_t size)
-{
-    SetAtomicAdd<int8_t>();
-    DataCopyExtParams outParams = {
-        static_cast<uint16_t>(1),
-        static_cast<uint32_t>(size * sizeof(int8_t)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)
-    };
-    DataCopyPad(maskGm_[offset], maskUb, outParams);
-    SetAtomicNone();
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
@@ -320,6 +302,11 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Proc
 {
     // 将x复制搬运到y上
     CopyTensor();
+
+    SyncAll();
+
+    // ub按照indicesNum重新切分，构建maskGm位图
+    BuildIndicesMask();
 
     // 同步等待
     SyncAll();

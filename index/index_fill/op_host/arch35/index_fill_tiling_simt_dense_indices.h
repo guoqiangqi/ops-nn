@@ -42,6 +42,7 @@ protected:
 private:
     void DoIndicesTilingTask();
     int64_t GetOptimalIndiceUBFactor(int64_t indicesUbFactor, int64_t indicesNum, int64_t n);
+    int64_t CalcUsedBufSize(int64_t indicesUbFactor, int64_t indicesDtypeSize);
 };
 
 }  // namespace optiling

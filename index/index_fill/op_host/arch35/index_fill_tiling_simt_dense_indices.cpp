@@ -63,6 +63,14 @@ int64_t IndexFillSimtDenseIndicesTiling::GetOptimalIndiceUBFactor(int64_t indice
     return indicesFactor;
 }
 
+int64_t IndexFillSimtDenseIndicesTiling::CalcUsedBufSize(int64_t indicesUbFactor, int64_t indicesDtypeSize)
+{
+    int64_t calcBufSize = (Ops::Base::CeilAlign(indicesUbFactor * indicesDtypeSize, UB_AGLIN_VALUE) * N_BUFFER)
+        + Ops::Base::CeilAlign((indicesUbFactor + 1) * indicesDtypeSize + UB_AGLIN_VALUE, UB_AGLIN_VALUE);
+        + Ops::Base::CeilAlign(indicesUbFactor * sizeof(int32_t), UB_AGLIN_VALUE);
+    return calcBufSize;
+}
+
 void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
 {
     OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 01");
@@ -75,15 +83,15 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
     int64_t nBuffer = static_cast<int64_t>(N_BUFFER + 1);
     int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / nBuffer / indicesDtypeSize, oneBlockNum);
     int64_t indicesUbFactor = maxUbIndicesNum;
-    int64_t calcBufSize = indicesUbFactor * nBuffer * indicesDtypeSize + indicesDtypeSize + UB_AGLIN_VALUE + indicesUbFactor * sizeof(int32_t);
-    while (Ops::Base::CeilAlign(calcBufSize, UB_AGLIN_VALUE) > maxUbAvailable) {
+    int64_t calcBufSize = CalcUsedBufSize(indicesUbFactor, indicesDtypeSize);
+    while (calcBufSize > maxUbAvailable) {
         indicesUbFactor = indicesUbFactor - 1024;
-        calcBufSize = indicesUbFactor * nBuffer * indicesDtypeSize + indicesDtypeSize + UB_AGLIN_VALUE + indicesUbFactor * sizeof(int32_t);
+        calcBufSize = CalcUsedBufSize(indicesUbFactor, indicesDtypeSize);
     }
 
     indicesUbFactor = GetOptimalIndiceUBFactor(indicesUbFactor, static_cast<int64_t>(inputData.indicesNum), static_cast<int64_t>(inputData.N));
 
-    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 06, indicesUbFactor:%ld", indicesUbFactor);
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 06, maxUbAvailable:%ld, indicesUbFactor:%ld", maxUbAvailable, indicesUbFactor);
 
     inputData.indicesUbFactor = indicesUbFactor;
     OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask enter 07");
