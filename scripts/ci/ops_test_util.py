@@ -75,39 +75,6 @@ class TableRowData:
 class PrecisionChecker:
     """精度状态检查器"""
     
-    def check(self, result_csv, op_name, testcase_name):
-        """检查精度状态
-        
-        Args:
-            result_csv: 结果CSV文件路径
-            op_name: 算子名称
-            testcase_name: 测试用例名称
-        
-        Returns:
-            int: 0表示全部通过，1表示有失败用例
-        """
-        if not PrecisionChecker._validate_file(result_csv):
-            return 1
-        
-        try:
-            with open(result_csv, 'r') as f:
-                reader = csv.reader(f)
-                headers = next(reader)
-                precision_idx = PrecisionChecker._find_precision_column(headers)
-                
-                if precision_idx == -1:
-                    logger.warning("precision_status column not found in result csv")
-                    return 1
-                
-                total_cases, passed_cases = PrecisionChecker._count_results(reader, precision_idx)
-                
-                if total_cases - passed_cases > 0:
-                    return 1
-                return 0
-        except Exception as e:
-            logger.error(f"Failed to parse result csv: {e}")
-            return 1
-    
     @staticmethod
     def _validate_file(result_csv):
         """验证文件是否存在
@@ -160,25 +127,44 @@ class PrecisionChecker:
                 passed_cases += 1
         
         return total_cases, passed_cases
-
-
-class ResultSummarizer:
-    """测试结果汇总器"""
     
-    def summarize(self, result_csv, op_name, test_type, summary_file):
-        """汇总测试结果
+    @staticmethod
+    def check(result_csv, op_name, testcase_name):
+        """检查精度状态
         
         Args:
             result_csv: 结果CSV文件路径
             op_name: 算子名称
-            test_type: 测试类型 (kernel/aclnn/e2e)
-            summary_file: 汇总CSV文件路径
-        """
-        if not os.path.exists(result_csv):
-            return
+            testcase_name: 测试用例名称
         
-        ResultSummarizer._ensure_summary_file(summary_file)
-        self._process_csv(result_csv, op_name, test_type, summary_file)
+        Returns:
+            int: 0表示全部通过，1表示有失败用例
+        """
+        if not PrecisionChecker._validate_file(result_csv):
+            return 1
+        
+        try:
+            with open(result_csv, 'r') as f:
+                reader = csv.reader(f)
+                headers = next(reader)
+                precision_idx = PrecisionChecker._find_precision_column(headers)
+                
+                if precision_idx == -1:
+                    logger.warning("precision_status column not found in result csv")
+                    return 1
+                
+                total_cases, passed_cases = PrecisionChecker._count_results(reader, precision_idx)
+                
+                if total_cases - passed_cases > 0:
+                    return 1
+                return 0
+        except Exception as e:
+            logger.error(f"Failed to parse result csv: {e}")
+            return 1
+
+
+class ResultSummarizer:
+    """测试结果汇总器"""
     
     @staticmethod
     def _ensure_summary_file(summary_file):
@@ -191,35 +177,6 @@ class ResultSummarizer:
             summary_header = "op_name,testcase_name,test_type,result_csv,status,precision"
             with open(summary_file, 'w') as f:
                 f.write(summary_header + '\n')
-    
-    def _process_csv(self, result_csv, op_name, test_type, summary_file):
-        """处理CSV文件并写入汇总
-        
-        Args:
-            result_csv: 结果CSV文件路径
-            op_name: 算子名称
-            test_type: 测试类型
-            summary_file: 汇总文件路径
-        """
-        try:
-            headers, rows = ResultSummarizer._read_csv_rows(result_csv)
-            if headers is None:
-                return
-            
-            precision_idx, dyn_idx = ResultSummarizer._find_column_indices(headers)
-            
-            row_data = SummaryRowData(
-                rows=rows,
-                op_name=op_name,
-                test_type=test_type,
-                result_csv=result_csv,
-                summary_file=summary_file,
-                precision_idx=precision_idx,
-                dyn_idx=dyn_idx
-            )
-            self._write_summary_rows(row_data)
-        except Exception as e:
-            logger.error(f"Failed to process {result_csv}: {e}")
     
     @staticmethod
     def _read_csv_rows(result_csv):
@@ -261,41 +218,6 @@ class ResultSummarizer:
                 dyn_idx = i
         
         return precision_idx, dyn_idx
-    
-    def _write_summary_rows(self, row_data):
-        """写入汇总行数据
-        
-        Args:
-            row_data: SummaryRowData数据封装对象
-        """
-        with open(row_data.summary_file, 'a') as out_f:
-            for row in row_data.rows:
-                if len(row) == 0:
-                    continue
-                
-                single_data = SingleRowData(
-                    out_f=out_f,
-                    row=row,
-                    op_name=row_data.op_name,
-                    test_type=row_data.test_type,
-                    result_csv=row_data.result_csv,
-                    precision_idx=row_data.precision_idx,
-                    dyn_idx=row_data.dyn_idx
-                )
-                self._write_single_row(single_data)
-    
-    def _write_single_row(self, single_data):
-        """写入单行数据
-        
-        Args:
-            single_data: SingleRowData数据封装对象
-        """
-        tc_name = single_data.row[0]
-        status = ResultSummarizer._get_status(single_data.row, single_data.precision_idx)
-        precision = ResultSummarizer._get_precision(single_data.row, single_data.dyn_idx)
-        
-        single_data.out_f.write(f"{single_data.op_name},{tc_name},{single_data.test_type},"
-                                f"{single_data.result_csv},{status},{precision}\n")
     
     @staticmethod
     def _get_status(row, precision_idx):
@@ -345,9 +267,86 @@ class ResultSummarizer:
         if match:
             return f"{float(match.group(1)):.2f}%"
         return str(value)[:30]
-        if match:
-            return f"{float(match.group(1)):.2f}%"
-        return str(value)[:30]
+    
+    @staticmethod
+    def _write_single_row(single_data):
+        """写入单行数据
+        
+        Args:
+            single_data: SingleRowData数据封装对象
+        """
+        tc_name = single_data.row[0]
+        status = ResultSummarizer._get_status(single_data.row, single_data.precision_idx)
+        precision = ResultSummarizer._get_precision(single_data.row, single_data.dyn_idx)
+        
+        single_data.out_f.write(f"{single_data.op_name},{tc_name},{single_data.test_type},"
+                                f"{single_data.result_csv},{status},{precision}\n")
+    
+    def _write_summary_rows(self, row_data):
+        """写入汇总行数据
+        
+        Args:
+            row_data: SummaryRowData数据封装对象
+        """
+        with open(row_data.summary_file, 'a') as out_f:
+            for row in row_data.rows:
+                if len(row) == 0:
+                    continue
+                
+                single_data = SingleRowData(
+                    out_f=out_f,
+                    row=row,
+                    op_name=row_data.op_name,
+                    test_type=row_data.test_type,
+                    result_csv=row_data.result_csv,
+                    precision_idx=row_data.precision_idx,
+                    dyn_idx=row_data.dyn_idx
+                )
+                ResultSummarizer._write_single_row(single_data)
+    
+    def _process_csv(self, result_csv, op_name, test_type, summary_file):
+        """处理CSV文件并写入汇总
+        
+        Args:
+            result_csv: 结果CSV文件路径
+            op_name: 算子名称
+            test_type: 测试类型
+            summary_file: 汇总文件路径
+        """
+        try:
+            headers, rows = ResultSummarizer._read_csv_rows(result_csv)
+            if headers is None:
+                return
+            
+            precision_idx, dyn_idx = ResultSummarizer._find_column_indices(headers)
+            
+            row_data = SummaryRowData(
+                rows=rows,
+                op_name=op_name,
+                test_type=test_type,
+                result_csv=result_csv,
+                summary_file=summary_file,
+                precision_idx=precision_idx,
+                dyn_idx=dyn_idx
+            )
+            self._write_summary_rows(row_data)
+        except Exception as e:
+            logger.error(f"Failed to process {result_csv}: {e}")
+    
+    def summarize(self, result_csv, op_name, test_type, summary_file):
+        """汇总测试结果
+        
+        Args:
+            result_csv: 结果CSV文件路径
+            op_name: 算子名称
+            test_type: 测试类型 (kernel/aclnn/e2e)
+            summary_file: 汇总CSV文件路径
+        """
+        if not os.path.exists(result_csv):
+            return
+        
+        ResultSummarizer._ensure_summary_file(summary_file)
+        self._process_csv(result_csv, op_name, test_type, summary_file)
 
 
 class SummaryTablePrinter:
@@ -365,49 +364,6 @@ class SummaryTablePrinter:
         'status': 8,
         'precision': 25
     }
-    
-    def print_table(self, log_path):
-        """打印可视化表格
-        
-        Args:
-            log_path: 日志目录路径
-        """
-        summary_files = ["kernel_summary.csv", "aclnn_summary.csv", "e2e_summary.csv"]
-        
-        all_rows = self._load_summary_data(log_path, summary_files)
-        
-        if not all_rows:
-            logger.warning("No summary data found")
-            return
-        
-        total = len(all_rows)
-        passed = sum(1 for r in all_rows if r.get('status', '').upper() == 'PASS')
-        failed = total - passed
-        
-        SummaryTablePrinter._print_title_section()
-        
-        if failed > 0:
-            self._print_failed_rows(all_rows)
-        
-        self._print_summary(total, passed, failed)
-    
-    def _load_summary_data(self, log_path, summary_files):
-        """加载汇总数据
-        
-        Args:
-            log_path: 日志目录路径
-            summary_files: 汇总文件列表
-        
-        Returns:
-            list: 所有数据行
-        """
-        all_rows = []
-        for sf in summary_files:
-            filepath = os.path.join(log_path, sf)
-            if os.path.exists(filepath):
-                rows = SummaryTablePrinter._read_summary_file(filepath)
-                all_rows.extend(rows)
-        return all_rows
     
     @staticmethod
     def _read_summary_file(filepath):
@@ -435,24 +391,12 @@ class SummaryTablePrinter:
         print('{:^129}'.format('PRECISION TEST RESULTS SUMMARY'))
         print('=' * 131)
     
-    def _print_failed_rows(self, all_rows):
-        """打印失败的行数据
-        
-        Args:
-            all_rows: 所有数据行列表
-        """
-        self._print_header()
-        
-        failed_rows = [r for r in all_rows if r.get('status', '').upper() != 'PASS']
-        for row in failed_rows:
-            row_data = TableRowData(
-                op=row.get('op_name', ''),
-                testcase=row.get('testcase_name', ''),
-                test_type=row.get('test_type', ''),
-                status=row.get('status', ''),
-                precision=row.get('precision', '')
-            )
-            self._print_row(row_data)
+    def _print_separator(self):
+        """打印分隔线"""
+        line = '+' + '-' * self.col_widths['op'] + '+' + '-' * self.col_widths['testcase'] + \
+               '+' + '-' * self.col_widths['type'] + '+' + '-' * self.col_widths['status'] + \
+               '+' + '-' * self.col_widths['precision'] + '+'
+        print(line)
     
     def _print_header(self):
         """打印表头"""
@@ -461,13 +405,6 @@ class SummaryTablePrinter:
             'Op Name', 'Testcase Name', 'Type', 'Status', 'Precision')
         print(header)
         self._print_separator()
-    
-    def _print_separator(self):
-        """打印分隔线"""
-        line = '+' + '-' * self.col_widths['op'] + '+' + '-' * self.col_widths['testcase'] + \
-               '+' + '-' * self.col_widths['type'] + '+' + '-' * self.col_widths['status'] + \
-               '+' + '-' * self.col_widths['precision'] + '+'
-        print(line)
     
     def _print_row(self, row_data):
         """打印单行数据
@@ -498,6 +435,69 @@ class SummaryTablePrinter:
             total, passed, failed, pass_rate, ' ' * 33)
         print(summary_line)
         self._print_separator()
+    
+    def _print_failed_rows(self, all_rows):
+        """打印失败的行数据
+        
+        Args:
+            all_rows: 所有数据行列表
+        """
+        self._print_header()
+        
+        failed_rows = [r for r in all_rows if r.get('status', '').upper() != 'PASS']
+        for row in failed_rows:
+            row_data = TableRowData(
+                op=row.get('op_name', ''),
+                testcase=row.get('testcase_name', ''),
+                test_type=row.get('test_type', ''),
+                status=row.get('status', ''),
+                precision=row.get('precision', '')
+            )
+            self._print_row(row_data)
+    
+    @staticmethod
+    def _load_summary_data(log_path, summary_files):
+        """加载汇总数据
+        
+        Args:
+            log_path: 日志目录路径
+            summary_files: 汇总文件列表
+        
+        Returns:
+            list: 所有数据行
+        """
+        all_rows = []
+        for sf in summary_files:
+            filepath = os.path.join(log_path, sf)
+            if os.path.exists(filepath):
+                rows = SummaryTablePrinter._read_summary_file(filepath)
+                all_rows.extend(rows)
+        return all_rows
+    
+    def print_table(self, log_path):
+        """打印可视化表格
+        
+        Args:
+            log_path: 日志目录路径
+        """
+        summary_files = ["kernel_summary.csv", "aclnn_summary.csv", "e2e_summary.csv"]
+        
+        all_rows = SummaryTablePrinter._load_summary_data(log_path, summary_files)
+        
+        if not all_rows:
+            logger.warning("No summary data found")
+            return
+        
+        total = len(all_rows)
+        passed = sum(1 for r in all_rows if r.get('status', '').upper() == 'PASS')
+        failed = total - passed
+        
+        SummaryTablePrinter._print_title_section()
+        
+        if failed > 0:
+            self._print_failed_rows(all_rows)
+        
+        self._print_summary(total, passed, failed)
 
 
 class OpTestUtil:
