@@ -30,33 +30,21 @@ __global__ __aicore__ void threshold_v2(GM_ADDR x, GM_ADDR threshold, GM_ADDR va
     GET_TILING_DATA_WITH_STRUCT(EleBaseTilingDataV2, tilingData, tiling);          
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
+    using T = std::conditional_t<dType == TPL_BF16, bfloat16_t,
+               std::conditional_t<dType == TPL_FP16, half,
+                 std::conditional_t<dType == TPL_FP32, float,
+                   std::conditional_t<dType == TPL_UINT8, uint8_t,
+                     std::conditional_t<dType == TPL_INT8, int8_t,
+                       std::conditional_t<dType == TPL_INT32, int32_t,
+                         std::conditional_t<dType == TPL_INT64, int64_t, void>>>>>>>>;
+
     TPipe pipe;
     if constexpr (dType == TPL_BF16) {
-        ElementwiseSch<schMode, ThresholdCastDag<bfloat16_t, float>::OpDag> sch(&tilingData, &pipe);
+        ElementwiseSch<schMode, typename ThresholdCastDag<T, float>::OpDag> sch(&tilingData, &pipe);
         sch.Init(x, threshold, value, y);
         sch.Process();
-    } else if constexpr (dType == TPL_FP16) {
-        ElementwiseSch<schMode, ThresholdDag<half>::OpDag> sch(&tilingData, &pipe);
-        sch.Init(x, threshold, value, y);
-        sch.Process();
-    } else if constexpr (dType == TPL_FP32) {
-        ElementwiseSch<schMode, ThresholdDag<float>::OpDag> sch(&tilingData, &pipe);
-        sch.Init(x, threshold, value, y);
-        sch.Process();
-    } else if constexpr (dType == TPL_UINT8) {
-        ElementwiseSch<schMode, ThresholdDag<uint8_t>::OpDag> sch(&tilingData, &pipe);
-        sch.Init(x, threshold, value, y);
-        sch.Process();
-    } else if constexpr (dType == TPL_INT8) {
-        ElementwiseSch<schMode, ThresholdDag<int8_t>::OpDag> sch(&tilingData, &pipe);
-        sch.Init(x, threshold, value, y);
-        sch.Process();
-    } else if constexpr (dType == TPL_INT32) {
-        ElementwiseSch<schMode, ThresholdDag<int32_t>::OpDag> sch(&tilingData, &pipe);
-        sch.Init(x, threshold, value, y);
-        sch.Process();
-    } else if constexpr (dType == TPL_INT64) {
-        ElementwiseSch<schMode, ThresholdDag<int64_t>::OpDag> sch(&tilingData, &pipe);
+    } else {
+        ElementwiseSch<schMode, typename ThresholdDag<T>::OpDag> sch(&tilingData, &pipe);
         sch.Init(x, threshold, value, y);
         sch.Process();
     }

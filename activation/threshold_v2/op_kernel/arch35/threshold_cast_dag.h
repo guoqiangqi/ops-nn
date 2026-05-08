@@ -25,15 +25,12 @@ using namespace Ops::Base;
 constexpr int CAST_NONE = 0;
 constexpr int CAST_RINT = 1;
 
-template <typename U, typename T, int roundMode = CAST_NONE>
-struct CastScalarDuplicate : public Vec::ElemwiseBinaryOP<U, T, U> {
-    __aicore__ inline CastScalarDuplicate(LocalTensor<U>& dst, T scalar, LocalTensor<U>&, uint64_t count)
+template <typename U, typename T>
+struct ToFloatScalar : public Vec::ElemwiseUnaryOP<U, T> {
+    __aicore__ inline ToFloatScalar(U& dst, T& scalar, int count)
     {
 #ifdef __CCE_AICORE__
-        LocalTensor<T> tempBuf = dst.template ReinterpretCast<T>();
-        AscendC::Duplicate(tempBuf, scalar, 1);
-        AscendC::Cast(dst, tempBuf, static_cast<AscendC::RoundMode>(roundMode), 1);
-        AscendC::Duplicate(dst, dst.GetValue(0), static_cast<uint32_t>(count));
+        dst = ToFloat(scalar);
 #endif
     }
 };
@@ -45,14 +42,13 @@ struct ThresholdCastDag {
     using ValueScalarHolder = Placeholder::In2<T, Placeholder::ScalarAttr<1>>;
 
     using OpCopyInXCast = Bind<Vec::Cast<U, T, CAST_NONE>, OpCopyInX>;
-    using OpThresholdScalarCast = Bind<CastScalarDuplicate<U, T, CAST_NONE>, ThresholdScalarHolder, OpCopyInXCast>;
-    using OpValueScalarCast = Bind<CastScalarDuplicate<U, T, CAST_NONE>, ValueScalarHolder, OpCopyInXCast>;
+    using ThresholdScalarHolderCast = Bind<ToFloatScalar<U, T>, ThresholdScalarHolder>;
+    using ValueScalarHolderCast = Bind<ToFloatScalar<U, T>, ValueScalarHolder>;
 
     using OpCompareNaN = Bind<Vec::Compare<uint8_t, U, CMPMODE_NE>, OpCopyInXCast, OpCopyInXCast>;
-    using OpCompare = Bind<Vec::Compare<uint8_t, U, CMPMODE_GT>, OpCopyInXCast, OpThresholdScalarCast>;
-    using OpSelectThreshold = Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInXCast, OpValueScalarCast>;
-    using OpSelect = Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpCompareNaN, OpCopyInXCast, OpSelectThreshold>;
-
+    using OpCompare = Bind<Vec::Compare<uint8_t, U, CMPMODE_GT>, OpCopyInXCast, ThresholdScalarHolderCast>;
+    using OpMaskOr = Bind<Vec::Or<uint8_t>, OpCompareNaN, OpCompare>;
+    using OpSelect = Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpMaskOr, OpCopyInXCast, ValueScalarHolderCast>;
     using OpSelectResult = Bind<Vec::Cast<T, U, CAST_RINT>, OpSelect>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;

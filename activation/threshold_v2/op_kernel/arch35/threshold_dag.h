@@ -34,8 +34,8 @@ struct ThresholdDag {
 
     using OpCompareNaN = Bind<Vec::Compare<uint8_t, T, CMPMODE_NE>, OpCopyInX, OpCopyInX>;
     using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE_GT>, OpCopyInX, ThresholdScalarHolder>;
-    using OpSelectThreshold = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompare, OpCopyInX, ValueScalarHolder>;
-    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpCompareNaN, OpCopyInX, OpSelectThreshold>;
+    using OpMaskOr = Bind<Vec::Or<uint8_t>, OpCompareNaN, OpCompare>;
+    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpMaskOr, OpCopyInX, ValueScalarHolder>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
 
