@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import sys
+from dataclasses import dataclass
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,6 +24,18 @@ logging.basicConfig(
     stream=sys.stderr
 )
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class SummaryRowData:
+    """汇总行数据封装
+    
+    用于封装写入汇总CSV时所需的参数，避免函数参数过多
+    """
+    op_name: str
+    test_type: str
+    result_csv: str
+    indices: dict
 
 
 def parse_precision(value):
@@ -118,31 +131,62 @@ def _find_column_indices(headers):
     return indices
 
 
-def _write_summary_row(out_f, row, op_name, test_type, result_csv, indices):
+def _write_summary_row(out_f, row, row_data):
     """写入单行汇总结果
     
     Args:
         out_f: 输出文件对象
         row: CSV行数据
-        op_name: 算子名称
-        test_type: 测试类型
-        result_csv: 结果文件路径
-        indices: 列索引字典
+        row_data: SummaryRowData数据封装对象
     """
     if len(row) == 0:
         return
     
     tc_name = row[0]
-    status = "PASS" if indices['precision_status'] == -1 else "FAIL"
+    status = "PASS" if row_data.indices['precision_status'] == -1 else "FAIL"
     precision = "N/A"
     
-    if indices['precision_status'] >= 0 and len(row) > indices['precision_status']:
-        status = row[indices['precision_status']]
+    if row_data.indices['precision_status'] >= 0 and len(row) > row_data.indices['precision_status']:
+        status = row[row_data.indices['precision_status']]
     
-    if indices['dyn_precision'] >= 0 and len(row) > indices['dyn_precision']:
-        precision = parse_precision(row[indices['dyn_precision']])
+    if row_data.indices['dyn_precision'] >= 0 and len(row) > row_data.indices['dyn_precision']:
+        precision = parse_precision(row[row_data.indices['dyn_precision']])
     
-    out_f.write(f"{op_name},{tc_name},{test_type},{result_csv},{status},{precision}\n")
+    out_f.write(f"{row_data.op_name},{tc_name},{row_data.test_type},{row_data.result_csv},{status},{precision}\n")
+
+
+def _process_csv_file(result_csv, summary_file, row_data):
+    """处理单个CSV文件并写入汇总
+    
+    Args:
+        result_csv: 结果CSV文件路径
+        summary_file: 汇总文件路径
+        row_data: SummaryRowData数据封装对象
+    """
+    try:
+        with open(result_csv, 'r') as f:
+            reader = csv.reader(f)
+            headers = next(reader)
+            indices = _find_column_indices(headers)
+            row_data.indices = indices
+            
+            with open(summary_file, 'a') as out_f:
+                for row in reader:
+                    _write_summary_row(out_f, row, row_data)
+    except Exception as e:
+        logger.error(f"Failed to process {result_csv}: {e}")
+
+
+def _ensure_summary_file_exists(summary_file):
+    """确保汇总文件存在并写入表头
+    
+    Args:
+        summary_file: 汇总文件路径
+    """
+    if not os.path.exists(summary_file):
+        summary_header = "op_name,testcase_name,test_type,result_csv,status,precision"
+        with open(summary_file, 'w') as f:
+            f.write(summary_header + '\n')
 
 
 def summarize_op_results(result_csv, op_name, test_type, summary_file):
@@ -157,23 +201,26 @@ def summarize_op_results(result_csv, op_name, test_type, summary_file):
     if not os.path.exists(result_csv):
         return
     
-    summary_header = "op_name,testcase_name,test_type,result_csv,status,precision"
+    _ensure_summary_file_exists(summary_file)
     
-    if not os.path.exists(summary_file):
-        with open(summary_file, 'w') as f:
-            f.write(summary_header + '\n')
+    row_data = SummaryRowData(
+        op_name=op_name,
+        test_type=test_type,
+        result_csv=result_csv,
+        indices={}
+    )
     
-    try:
-        with open(result_csv, 'r') as f:
-            reader = csv.reader(f)
-            headers = next(reader)
-            indices = _find_column_indices(headers)
-            
-            with open(summary_file, 'a') as out_f:
-                for row in reader:
-                    _write_summary_row(out_f, row, op_name, test_type, result_csv, indices)
-    except Exception as e:
-        logger.error(f"Failed to process {result_csv}: {e}")
+    _process_csv_file(result_csv, summary_file, row_data)
+
+
+def _write_line(content):
+    """写入一行内容到stdout
+    
+    Args:
+        content: 要写入的内容字符串
+    """
+    sys.stdout.write(content + '\n')
+    sys.stdout.flush()
 
 
 class SummaryTablePrinter:
@@ -186,62 +233,6 @@ class SummaryTablePrinter:
         'status': 8,
         'precision': 25
     }
-    
-    def __init__(self):
-        pass
-    
-    def _print_separator(self):
-        """打印分隔线"""
-        line = '+' + '-' * self.COL_WIDTHS['op'] + '+' + '-' * self.COL_WIDTHS['testcase'] + \
-               '+' + '-' * self.COL_WIDTHS['type'] + '+' + '-' * self.COL_WIDTHS['status'] + \
-               '+' + '-' * self.COL_WIDTHS['precision'] + '+'
-        print(line)
-    
-    def _print_header(self):
-        """打印表头"""
-        self._print_separator()
-        header = '| {:^18} | {:^68} | {:^6} | {:^6} | {:^23} |'.format(
-            'Op Name', 'Testcase Name', 'Type', 'Status', 'Precision')
-        print(header)
-        self._print_separator()
-    
-    def _print_row(self, op, tc, typ, status, precision):
-        """打印单行数据"""
-        status_display = '\033[31mFAIL\033[0m'
-        
-        tc_display = tc if len(tc) <= self.COL_WIDTHS['testcase'] else tc[:35] + '...' + tc[-32:]
-        
-        row = '| {:<18} | {:<68} | {:^6} | {:^6} | {:^23} |'.format(
-            op, tc_display, typ, status_display, precision or 'N/A')
-        print(row)
-    
-    def _print_summary(self, total, passed, failed):
-        """打印汇总统计"""
-        self._print_separator()
-        pass_rate = (passed / total * 100) if total > 0 else 0.0
-        summary_line = '| TOTAL: {:^5} | PASSED: {:^4} | FAILED: {:^4} | PASS RATE: {:.2f}%{} |'.format(
-            total, passed, failed, pass_rate, ' ' * 33)
-        print(summary_line)
-        self._print_separator()
-    
-    def _load_summary_data(self, log_path, summary_files):
-        """加载汇总数据
-        
-        Args:
-            log_path: 日志目录路径
-            summary_files: 汇总文件列表
-        
-        Returns:
-            list: 所有数据行
-        """
-        all_rows = []
-        for sf in summary_files:
-            filepath = os.path.join(log_path, sf)
-            if os.path.exists(filepath):
-                with open(filepath, 'r') as f:
-                    reader = csv.DictReader(f)
-                    all_rows.extend(reader)
-        return all_rows
     
     def print_table(self, log_path):
         """打印可视化表格
@@ -261,25 +252,105 @@ class SummaryTablePrinter:
         passed = sum(1 for r in all_rows if r.get('status', '').upper() == 'PASS')
         failed = total - passed
         
-        print()
-        print('=' * 131)
-        print('{:^129}'.format('PRECISION TEST RESULTS SUMMARY'))
-        print('=' * 131)
+        self._print_title_section()
         
         if failed > 0:
-            self._print_header()
-            
-            failed_rows = [r for r in all_rows if r.get('status', '').upper() != 'PASS']
-            for row in failed_rows:
-                self._print_row(
-                    row.get('op_name', ''),
-                    row.get('testcase_name', ''),
-                    row.get('test_type', ''),
-                    row.get('status', ''),
-                    row.get('precision', '')
-                )
+            self._print_failed_rows(all_rows)
         
         self._print_summary(total, passed, failed)
+    
+    @staticmethod
+    def _load_summary_data(log_path, summary_files):
+        """加载汇总数据
+        
+        Args:
+            log_path: 日志目录路径
+            summary_files: 汇总文件列表
+        
+        Returns:
+            list: 所有数据行
+        """
+        all_rows = []
+        for sf in summary_files:
+            filepath = os.path.join(log_path, sf)
+            if os.path.exists(filepath):
+                with open(filepath, 'r') as f:
+                    reader = csv.DictReader(f)
+                    all_rows.extend(reader)
+        return all_rows
+    
+    def _print_title_section(self):
+        """打印标题区域"""
+        _write_line('')
+        _write_line('=' * 131)
+        _write_line('{:^129}'.format('PRECISION TEST RESULTS SUMMARY'))
+        _write_line('=' * 131)
+    
+    def _print_failed_rows(self, all_rows):
+        """打印失败的行数据
+        
+        Args:
+            all_rows: 所有数据行列表
+        """
+        self._print_header()
+        
+        failed_rows = [r for r in all_rows if r.get('status', '').upper() != 'PASS']
+        for row in failed_rows:
+            self._print_row(
+                row.get('op_name', ''),
+                row.get('testcase_name', ''),
+                row.get('test_type', ''),
+                row.get('status', ''),
+                row.get('precision', '')
+            )
+    
+    def _print_separator(self):
+        """打印分隔线"""
+        line = '+' + '-' * self.COL_WIDTHS['op'] + '+' + '-' * self.COL_WIDTHS['testcase'] + \
+               '+' + '-' * self.COL_WIDTHS['type'] + '+' + '-' * self.COL_WIDTHS['status'] + \
+               '+' + '-' * self.COL_WIDTHS['precision'] + '+'
+        _write_line(line)
+    
+    def _print_header(self):
+        """打印表头"""
+        self._print_separator()
+        header = '| {:^18} | {:^68} | {:^6} | {:^6} | {:^23} |'.format(
+            'Op Name', 'Testcase Name', 'Type', 'Status', 'Precision')
+        _write_line(header)
+        self._print_separator()
+    
+    def _print_row(self, op, tc, typ, status, precision):
+        """打印单行数据
+        
+        Args:
+            op: 算子名称
+            tc: 测试用例名称
+            typ: 测试类型
+            status: 状态
+            precision: 精度值
+        """
+        status_display = '\033[31mFAIL\033[0m'
+        
+        tc_display = tc if len(tc) <= self.COL_WIDTHS['testcase'] else tc[:35] + '...' + tc[-32:]
+        
+        row = '| {:<18} | {:<68} | {:^6} | {:^6} | {:^23} |'.format(
+            op, tc_display, typ, status_display, precision or 'N/A')
+        _write_line(row)
+    
+    def _print_summary(self, total, passed, failed):
+        """打印汇总统计
+        
+        Args:
+            total: 总数
+            passed: 通过数
+            failed: 失败数
+        """
+        self._print_separator()
+        pass_rate = (passed / total * 100) if total > 0 else 0.0
+        summary_line = '| TOTAL: {:^5} | PASSED: {:^4} | FAILED: {:^4} | PASS RATE: {:.2f}%{} |'.format(
+            total, passed, failed, pass_rate, ' ' * 33)
+        _write_line(summary_line)
+        self._print_separator()
 
 
 def print_summary_table(log_path):
