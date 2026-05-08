@@ -26,6 +26,7 @@ namespace optiling {
 namespace fused_matmul {
 namespace strategy {
 // ***_INHERITED_FROM_***来标识该strategy继承于MMV3或BMMV3
+constexpr int32_t K_EQ_ZERO_INHERITED_FROM_MMV3 = -1;
 constexpr int32_t ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3 = 0;
 constexpr int32_t BASIC_STREAM_K_INHERITED_FROM_MMV3 = 1;
 constexpr int32_t BASIC_ASWT_INHERITED_FROM_MMV3 = 2;
@@ -36,8 +37,8 @@ constexpr int32_t BASE_INHERITED_FROM_BMMV3 = 6;
 
 const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = {
     {NpuArch::DAV_3510,
-     {strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3, strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3,
-      strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
+     {strategy::K_EQ_ZERO_INHERITED_FROM_MMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
+      strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3, strategy::BASIC_ASWT_INHERITED_FROM_MMV3}},
     {NpuArch::DAV_RESV,
      {strategy::BASIC_ASWT_INHERITED_FROM_MMV3, strategy::ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3,
       strategy::AL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3, strategy::BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3,
