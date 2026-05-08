@@ -344,16 +344,15 @@ private:
         uint32_t xyUbOffset = this->r1r0Align;
         __VEC_SCOPE__
         {
-            RegTensor<float> x;
-            RegTensor<float> y;
-            RegTensor<float> mean_sum;
-            RegTensor<float> mean;
-
             RegTensor<float> x1;
             RegTensor<float> y1;
             RegTensor<float> y1Pow;
             RegTensor<float> var_sum;
             RegTensor<float> var;
+
+            RegTensor<float> x;
+            RegTensor<float> mean_sum;
+            RegTensor<float> mean;
 
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
@@ -404,15 +403,19 @@ private:
         __local_mem__ float* binaryAddTensorAddr = (__local_mem__ float*)binaryAddTensor.GetPhyAddr();
         __VEC_SCOPE__
         {
-            RegTensor<float> x;
-            RegTensor<float> mean_sum;
-            RegTensor<float> mean;
-
             RegTensor<float> x1;
             RegTensor<float> y1;
             RegTensor<float> y1Pow;
             RegTensor<float> var_sum;
             RegTensor<float> var;
+
+            RegTensor<float> x;
+            RegTensor<float> mean_sum;
+            RegTensor<float> mean;
+
+            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregLoop;
 
             RegTensor<float> binaryAddQ;
             RegTensor<float> binaryAddR;
@@ -421,10 +424,6 @@ private:
             RegTensor<float> binaryAddQPow;
             RegTensor<float> binaryAddRPow;
             RegTensor<float> vlVar;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-            MaskReg pregLoop;
 
             for (uint16_t k = 0; k < currentANum; k++) {
                 uint32_t sreg0 = binaryAddRemainder;
@@ -577,9 +576,7 @@ private:
             RegTensor<float> mean;
             RegTensor<float> var;
 
-            RegTensor<float> sqrtVar;
             RegTensor<float> one;
-            RegTensor<float> rsqrtVar;
 
             RegTensor<float> runningMean;
             RegTensor<float> saveMean;
@@ -592,12 +589,10 @@ private:
             RegTensor<float> y;
             RegTensor<float> s;
             RegTensor<float> t;
-            RegTensor<float> e;
             RegTensor<float> scalar1;
             RegTensor<float> scalarInf;
             RegTensor<float> scalarZero;
             RegTensor<float> t1;
-            RegTensor<float> t2;
             RegTensor<float> t3;
             RegTensor<float> t4;
             RegTensor<float> rstd;

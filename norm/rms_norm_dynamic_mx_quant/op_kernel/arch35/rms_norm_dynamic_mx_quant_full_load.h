@@ -183,7 +183,9 @@ public:
         LocalTensor<float> xReduceTmpLocal = xReduceTmpBuffer_.Get<float>();
         LocalTensor<float> xReduceOutTmpLocal = xReduceOutBuffer_.Get<float>();
         ComputeSquareReduceSum(xLocal, xReduceTmpLocal, xReduceOutTmpLocal, curM);
-        ComputeRstd(xReduceOutTmpLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor);
+        NormCommon::ComputeRstdNewtonRaphson<false, true>(
+            xReduceOutTmpLocal, rstdLocal, static_cast<uint32_t>(curM), tilingData_->epsilon,
+            tilingData_->avgFactor, VL_FP32);
         rstdOutQueue_.EnQue(rstdLocal);
         rstdLocal = rstdOutQueue_.DeQue<float>();
         if (tilingData_->hasOutputRstd) {
@@ -337,9 +339,6 @@ public:
             RegTensor<float> squareReg3;
             RegTensor<float> sumReg3;
 
-            RegTensor<float> mulsReg;
-            RegTensor<float> addsReg;
-            RegTensor<float> sqrtReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
