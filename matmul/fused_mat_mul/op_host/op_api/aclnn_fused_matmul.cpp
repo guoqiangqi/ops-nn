@@ -253,8 +253,8 @@ static const aclTensor* BuildFusedMatMulGraph(
     const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const aclTensor* y,
     const char* fusedOpType, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    // 空tensor 处理
-    if (x->IsEmpty() || x2->IsEmpty()) {
+    // 空tensor 处理, 支持k=0泛化
+    if ((x->IsEmpty() || x2->IsEmpty()) && y->IsEmpty()) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fused matmul is not supported empty tensor handle");
         return nullptr;
     }
