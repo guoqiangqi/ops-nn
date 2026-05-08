@@ -12,10 +12,10 @@
 #include <set>
 
 #include "log/log.h"
-#include "util/math_util.h"
-#include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "util/math_util.h"
 #include "../op_kernel/swish_v2_tiling_data.h"
 #include "../op_kernel/swish_v2_tiling_key.h"
 
@@ -86,39 +86,26 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SwishV2TilingFunc(gert::TilingContext *context)
+static void SetTemplateParam(gert::TilingContext *context, ge::DataType dataType)
 {
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+}
 
-    int64_t totalLength = 0;
-    ge::DataType dataType = ge::DT_UNDEFINED;
-    float scale = 1.0f;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType, scale) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+static void FillDefaultTiling(SwishV2TilingData *tiling, ge::DataType dataType, gert::TilingContext *context)
+{
+    tiling->formerNum = 0;
+    tiling->formerLength = 0;
+    tiling->tailLength = 0;
+    tiling->tileLength = 1;
+    context->SetBlockDim(1);
+    SetTemplateParam(context, dataType);
+}
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-
-    auto *tiling = context->GetTilingData<SwishV2TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(SwishV2TilingData), 0, sizeof(SwishV2TilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    tiling->scale = scale;
-    if (totalLength <= 0) {
-        tiling->formerNum = 0;
-        tiling->formerLength = 0;
-        tiling->tailLength = 0;
-        tiling->tileLength = 1;
-        context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX);
-        return ge::GRAPH_SUCCESS;
-    }
-
+static ge::graphStatus FillNormalTiling(
+    gert::TilingContext *context, SwishV2TilingData *tiling, int64_t totalLength, ge::DataType dataType, uint64_t ubSize,
+    int64_t coreNum)
+{
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
     OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return ge::GRAPH_FAILED);
@@ -149,9 +136,38 @@ static ge::graphStatus SwishV2TilingFunc(gert::TilingContext *context)
     }
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    SetTemplateParam(context, dataType);
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus SwishV2TilingFunc(gert::TilingContext *context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    int64_t totalLength = 0;
+    ge::DataType dataType = ge::DT_UNDEFINED;
+    float scale = 1.0f;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType, scale) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    auto *tiling = context->GetTilingData<SwishV2TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(SwishV2TilingData), 0, sizeof(SwishV2TilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    tiling->scale = scale;
+
+    if (totalLength <= 0) {
+        FillDefaultTiling(tiling, dataType, context);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    return FillNormalTiling(context, tiling, totalLength, dataType, ubSize, coreNum);
 }
 
 static ge::graphStatus TilingParseForSwishV2([[maybe_unused]] gert::TilingParseContext *context)
