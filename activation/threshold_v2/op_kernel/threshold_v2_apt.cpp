@@ -36,7 +36,7 @@ __global__ __aicore__ void threshold_v2(GM_ADDR x, GM_ADDR threshold, GM_ADDR va
                    std::conditional_t<dType == TPL_UINT8, uint8_t,
                      std::conditional_t<dType == TPL_INT8, int8_t,
                        std::conditional_t<dType == TPL_INT32, int32_t,
-                         std::conditional_t<dType == TPL_INT64, int64_t, void>>>>>>>>;
+                         std::conditional_t<dType == TPL_INT64, int64_t, void>>>>>>>;
 
     TPipe pipe;
     if constexpr (dType == TPL_BF16) {
