@@ -34,7 +34,7 @@
  *   epsilon   : numerical stabiliser (default 1e-5)
  *   use_clip  : when true, clamp coef/lr to [0, 1] (matches TBE clip path)
  *
- * Target: Ascend950 (arch35 / DAV_3510) only.
+ * Target: Ascend910B + Ascend950 (arch35 / DAV_3510).
  */
 #include "register/op_def_registry.h"
 
@@ -95,6 +95,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "lars_v2_update");
+        this->AICore().AddConfig("ascend910b", aiCoreConfig);
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
