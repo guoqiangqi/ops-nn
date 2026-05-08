@@ -1485,7 +1485,7 @@ bool Conv3DBackpropInputParseFunc(gert::TilingContext *context, optiling::OpType
 bool GetFusionMode(Conv3dBpInputV2RunInfo &runInfoV2, const char* opName,
     const gert::TilingContext* context, optiling::OpTypeV2 opType)
 {
-    if (!IsArchAfter35(context) || !IsSocVersionFuse(context) || opType != optiling::OpTypeV2::kConv3DTransposeV2) {
+    if ((!IsArchAfter35(context) && !IsSocVersionFuse(context)) || opType != optiling::OpTypeV2::kConv3DTransposeV2) {
         return true;
     }
     auto attrs = context->GetAttrs();
