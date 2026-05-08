@@ -46,7 +46,10 @@ void AdaptiveMaxPool3DGradSimdTiling::InitializationVars()
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
 
-    baseData.indexBytes = (inputData.argmaxDtype == ge::DT_INT64) ? INT64_SIZE : INT32_SIZE;
+    int64_t outDataCount = gradOutputN * gradOutputC * gradOutputD * gradOutputH * gradOutputW;
+    int64_t inputPlaneSize = gradInputD * gradInputH * gradInputW;
+    baseData.indexBytes = (outDataCount > static_cast<int64_t>(MAX_INT32) ||
+                           inputPlaneSize > static_cast<int64_t>(MAX_INT32)) ? INT64_SIZE : INT32_SIZE;
 
     baseData.availableUb = ubSize_ - MAX_POOL3D_GRAD_SIMD_UB_RESERVED;
     baseData.totalCoreNum = coreNum_;
@@ -78,7 +81,7 @@ void AdaptiveMaxPool3DGradSimdTiling::DoBufferCalculate()
 
     splitData.gradBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * baseData.indexBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
+    splitData.outputBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * FLOAT32_SIZE;
 
     splitData.totalBufferSize = splitData.outputBufferSize +
         (splitData.gradBufferSize + splitData.argmaxBufferSize) * MAX_POOL3D_GRAD_SIMD_DOUBLE_BUFFER;
@@ -361,7 +364,10 @@ ge::graphStatus AdaptiveMaxPool3DGradSimdTiling::GetWorkspaceSize()
 
 uint64_t AdaptiveMaxPool3DGradSimdTiling::GetTilingKey() const
 {
-    uint32_t idxDtype = (inputData.argmaxDtype == ge::DT_INT64) ? TPL_INT64 : TPL_INT32;
+    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
+    int64_t inputPlaneSize = inputData.dGrad * inputData.hGrad * inputData.wGrad;
+    uint32_t idxDtype = (outDataCount <= static_cast<int64_t>(MAX_INT32) &&
+                         inputPlaneSize <= static_cast<int64_t>(MAX_INT32)) ? TPL_INT32 : TPL_INT64;
     return GET_TPL_TILING_KEY(TPL_SIMD_KERNEL, idxDtype, splitData.isCheckRange);
 }
 
