@@ -410,7 +410,7 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(
     const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups == 1) {
+    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
         return B2_NO_TRANSPOSE_NO_REVERSE; // fractal_z格式不转置不逆序，通过fusspass做
     }
 
