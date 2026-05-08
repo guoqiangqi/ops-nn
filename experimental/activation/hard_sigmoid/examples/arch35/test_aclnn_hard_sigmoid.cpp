@@ -14,18 +14,15 @@
 
 /*!
  * \file test_aclnn_hard_sigmoid.cpp
- * \brief HardSigmoid aclnn 两段式接口调用示例 (Ascend950 / arch35)
+ * \brief HardSigmoid aclnn example (Ascend950 / arch35)
  *
- * 演示 aclnnHardsigmoid 的标准两段式调用流程：
- *   1. aclInit / aclrtSetDevice / aclrtCreateStream
- *   2. 构造输入输出 aclTensor
- *   3. aclnnHardsigmoidGetWorkspaceSize -> aclnnHardsigmoid
- *   4. 拷回 Host + 与 CPU Golden 对比验证
+ * Tests FP32, FP16, and INT32 dtype paths via aclnnHardsigmoid two-stage API.
  */
 
 #include <iostream>
 #include <vector>
 #include <cmath>
+#include <cstring>
 #include "acl/acl.h"
 #include "aclnn_hardsigmoid.h"
 
@@ -51,14 +48,13 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
         int64_t prev = shapeSize;
         shapeSize *= i;
         if (shapeSize / i != prev) {
-            return -1; // overflow
+            return -1;
         }
     }
     return shapeSize;
 }
 
-// CPU Golden: HardSigmoid(x) = max(0, min(1, x/6 + 0.5))
-static void CpuGolden(const std::vector<float>& x, std::vector<float>& y)
+static void CpuGoldenFloat(const std::vector<float>& x, std::vector<float>& y)
 {
     constexpr float kAlpha = 1.0f / 6.0f;
     constexpr float kBeta = 0.5f;
@@ -68,6 +64,19 @@ static void CpuGolden(const std::vector<float>& x, std::vector<float>& y)
         if (v < 0.0f) v = 0.0f;
         if (v > 1.0f) v = 1.0f;
         y[i] = v;
+    }
+}
+
+static void CpuGoldenInt32(const std::vector<int32_t>& x, std::vector<int32_t>& y)
+{
+    constexpr float kAlpha = 1.0f / 6.0f;
+    constexpr float kBeta = 0.5f;
+    y.resize(x.size());
+    for (size_t i = 0; i < x.size(); ++i) {
+        float v = kAlpha * static_cast<float>(x[i]) + kBeta;
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+        y[i] = static_cast<int32_t>(v);
     }
 }
 
@@ -104,37 +113,14 @@ int CreateAclTensor(
     return 0;
 }
 
-int main()
+static int RunHardsigmoid(aclTensor* self, aclTensor* out, void* outDeviceAddr,
+                           int64_t elemCount, size_t elemSize, aclrtStream stream,
+                           void* resultBuf)
 {
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
-    // Construct input: values covering all three branches of HardSigmoid
-    aclTensor* self = nullptr;
-    void* selfDeviceAddr = nullptr;
-    std::vector<int64_t> selfShape = {4, 8};
-    std::vector<float> selfHostData = {
-        -5.0f, -3.0f, -2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f,
-         1.5f,  2.0f,  2.5f,  3.0f,  3.5f, 4.0f, 5.0f, 6.0f,
-        -4.0f, -3.5f, -2.5f, -1.5f, -0.1f, 0.1f, 0.3f, 0.7f,
-         1.2f,  1.8f,  2.2f,  2.8f,  3.2f, 3.8f, 4.5f, 5.5f
-    };
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    aclTensor* out = nullptr;
-    void* outDeviceAddr = nullptr;
-    std::vector<int64_t> outShape = {4, 8};
-    std::vector<float> outHostData(selfHostData.size(), 0.0f);
-    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    ret = aclnnHardsigmoidGetWorkspaceSize(self, out, &workspaceSize, &executor);
+    auto ret = aclnnHardsigmoidGetWorkspaceSize(self, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnHardsigmoidGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -149,44 +135,189 @@ int main()
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // Copy result back and verify against CPU golden
-    auto size = GetShapeSize(outShape);
-    std::vector<float> resultData(size, 0.0f);
-    ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(float),
-        outDeviceAddr, size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(resultBuf, elemCount * elemSize, outDeviceAddr, elemCount * elemSize, ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result failed. ERROR: %d\n", ret); return ret);
 
+    if (workspaceSize > 0) {
+        aclrtFree(workspaceAddr);
+    }
+    return 0;
+}
+
+static int TestFloat32(aclrtStream stream)
+{
+    LOG_PRINT("\n===== Test FP32 =====\n");
+    std::vector<int64_t> shape = {4, 8};
+    std::vector<float> inputData = {
+        -5.0f, -3.0f, -2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f,
+         1.5f,  2.0f,  2.5f,  3.0f,  3.5f, 4.0f, 5.0f, 6.0f,
+        -4.0f, -3.5f, -2.5f, -1.5f, -0.1f, 0.1f, 0.3f, 0.7f,
+         1.2f,  1.8f,  2.2f,  2.8f,  3.2f, 3.8f, 4.5f, 5.5f
+    };
+    int64_t elemCount = GetShapeSize(shape);
+
+    aclTensor* self = nullptr;
+    void* selfDev = nullptr;
+    auto ret = CreateAclTensor(inputData, shape, &selfDev, ACL_FLOAT, &self);
+    CHECK_RET(ret == 0, return ret);
+
+    aclTensor* out = nullptr;
+    void* outDev = nullptr;
+    std::vector<float> outHost(elemCount, 0.0f);
+    ret = CreateAclTensor(outHost, shape, &outDev, ACL_FLOAT, &out);
+    CHECK_RET(ret == 0, return ret);
+
+    std::vector<float> resultData(elemCount);
+    ret = RunHardsigmoid(self, out, outDev, elemCount, sizeof(float), stream, resultData.data());
+    CHECK_RET(ret == 0, return ret);
+
     std::vector<float> golden;
-    CpuGolden(selfHostData, golden);
+    CpuGoldenFloat(inputData, golden);
 
     int errors = 0;
-    constexpr float kAtol = 1e-4f;
-    constexpr float kRtol = 1e-4f;
     for (size_t i = 0; i < resultData.size(); ++i) {
         float diff = std::fabs(resultData[i] - golden[i]);
-        float thr = kAtol + kRtol * std::fabs(golden[i]);
+        float thr = 1e-4f + 1e-4f * std::fabs(golden[i]);
         bool ok = diff <= thr;
         LOG_PRINT("hardsigmoid input[%zu]=%8.4f, npu=%8.6f, golden=%8.6f, diff=%8.6f %s\n",
-                  i, selfHostData[i], resultData[i], golden[i], diff, ok ? "OK" : "FAIL");
+                  i, inputData[i], resultData[i], golden[i], diff, ok ? "OK" : "FAIL");
         if (!ok) ++errors;
     }
 
     aclDestroyTensor(self);
     aclDestroyTensor(out);
-    aclrtFree(selfDeviceAddr);
-    aclrtFree(outDeviceAddr);
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
+    aclrtFree(selfDev);
+    aclrtFree(outDev);
+
+    LOG_PRINT("[FP32] %s (%zu/%zu)\n", errors == 0 ? "PASS" : "FAIL",
+              resultData.size() - errors, resultData.size());
+    return errors;
+}
+
+static int TestFloat16(aclrtStream stream)
+{
+    LOG_PRINT("\n===== Test FP16 =====\n");
+    std::vector<int64_t> shape = {4, 4};
+    std::vector<float> inputFloats = {
+        -5.0f, -3.0f, -1.0f, 0.0f,
+         0.5f,  1.0f,  2.0f, 3.0f,
+         3.5f,  4.0f,  5.0f, 6.0f,
+        -0.5f, -2.5f,  1.5f, 2.5f
+    };
+    int64_t elemCount = GetShapeSize(shape);
+
+    std::vector<aclFloat16> inputFp16(elemCount);
+    for (int64_t i = 0; i < elemCount; ++i) {
+        inputFp16[i] = aclFloatToFloat16(inputFloats[i]);
     }
+
+    aclTensor* self = nullptr;
+    void* selfDev = nullptr;
+    auto ret = CreateAclTensor(inputFp16, shape, &selfDev, ACL_FLOAT16, &self);
+    CHECK_RET(ret == 0, return ret);
+
+    aclTensor* out = nullptr;
+    void* outDev = nullptr;
+    std::vector<aclFloat16> outHost(elemCount, aclFloatToFloat16(0.0f));
+    ret = CreateAclTensor(outHost, shape, &outDev, ACL_FLOAT16, &out);
+    CHECK_RET(ret == 0, return ret);
+
+    std::vector<aclFloat16> resultFp16(elemCount);
+    ret = RunHardsigmoid(self, out, outDev, elemCount, sizeof(aclFloat16), stream, resultFp16.data());
+    CHECK_RET(ret == 0, return ret);
+
+    std::vector<float> golden;
+    CpuGoldenFloat(inputFloats, golden);
+
+    int errors = 0;
+    for (int64_t i = 0; i < elemCount; ++i) {
+        float npuVal = aclFloat16ToFloat(resultFp16[i]);
+        float diff = std::fabs(npuVal - golden[i]);
+        float thr = 1e-2f + 1e-2f * std::fabs(golden[i]);
+        bool ok = diff <= thr;
+        LOG_PRINT("hardsigmoid input[%ld]=%8.4f, npu=%8.6f, golden=%8.6f, diff=%8.6f %s\n",
+                  (long)i, inputFloats[i], npuVal, golden[i], diff, ok ? "OK" : "FAIL");
+        if (!ok) ++errors;
+    }
+
+    aclDestroyTensor(self);
+    aclDestroyTensor(out);
+    aclrtFree(selfDev);
+    aclrtFree(outDev);
+
+    LOG_PRINT("[FP16] %s (%ld/%ld)\n", errors == 0 ? "PASS" : "FAIL",
+              elemCount - errors, elemCount);
+    return errors;
+}
+
+static int TestInt32(aclrtStream stream)
+{
+    LOG_PRINT("\n===== Test INT32 =====\n");
+    std::vector<int64_t> shape = {4, 4};
+    std::vector<int32_t> inputData = {
+        -10, -5, -3, -1,
+          0,  1,  2,  3,
+          4,  5,  6, 10,
+         -6, -4,  7, 12
+    };
+    int64_t elemCount = GetShapeSize(shape);
+
+    aclTensor* self = nullptr;
+    void* selfDev = nullptr;
+    auto ret = CreateAclTensor(inputData, shape, &selfDev, ACL_INT32, &self);
+    CHECK_RET(ret == 0, return ret);
+
+    aclTensor* out = nullptr;
+    void* outDev = nullptr;
+    std::vector<int32_t> outHost(elemCount, 0);
+    ret = CreateAclTensor(outHost, shape, &outDev, ACL_INT32, &out);
+    CHECK_RET(ret == 0, return ret);
+
+    std::vector<int32_t> resultData(elemCount);
+    ret = RunHardsigmoid(self, out, outDev, elemCount, sizeof(int32_t), stream, resultData.data());
+    CHECK_RET(ret == 0, return ret);
+
+    std::vector<int32_t> golden;
+    CpuGoldenInt32(inputData, golden);
+
+    int errors = 0;
+    for (int64_t i = 0; i < elemCount; ++i) {
+        bool ok = (resultData[i] == golden[i]);
+        LOG_PRINT("hardsigmoid input[%ld]=%4d, npu=%d, golden=%d %s\n",
+                  (long)i, inputData[i], resultData[i], golden[i], ok ? "OK" : "FAIL");
+        if (!ok) ++errors;
+    }
+
+    aclDestroyTensor(self);
+    aclDestroyTensor(out);
+    aclrtFree(selfDev);
+    aclrtFree(outDev);
+
+    LOG_PRINT("[INT32] %s (%ld/%ld)\n", errors == 0 ? "PASS" : "FAIL",
+              elemCount - errors, elemCount);
+    return errors;
+}
+
+int main()
+{
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+    int totalErrors = 0;
+    totalErrors += TestFloat32(stream);
+    totalErrors += TestFloat16(stream);
+    totalErrors += TestInt32(stream);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
 
-    if (errors == 0) {
-        LOG_PRINT("[RESULT] aclnnHardsigmoid PASS (%zu/%zu)\n", resultData.size(), resultData.size());
+    if (totalErrors == 0) {
+        LOG_PRINT("\n[RESULT] aclnnHardsigmoid ALL PASS\n");
         return 0;
     }
-    LOG_PRINT("[RESULT] aclnnHardsigmoid FAIL (%d/%zu mismatches)\n", errors, resultData.size());
+    LOG_PRINT("\n[RESULT] aclnnHardsigmoid FAIL (%d total mismatches)\n", totalErrors);
     return 1;
 }

@@ -35,6 +35,23 @@ static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "HardSigmoid: GetTilingData returned nullptr");
         return ge::GRAPH_FAILED;
     }
+
+    float alpha = 1.0f / 6.0f;
+    float beta = 0.5f;
+    auto attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const float* alphaPtr = attrs->GetFloat(0);
+        if (alphaPtr != nullptr) {
+            alpha = *alphaPtr;
+        }
+        const float* betaPtr = attrs->GetFloat(1);
+        if (betaPtr != nullptr) {
+            beta = *betaPtr;
+        }
+    }
+    tilingData->alpha = alpha;
+    tilingData->beta = beta;
+
     ::Ops::Base::ElewiseBaseTiling elewiseBaseTiling(context);
 
     auto inputDesc = context->GetInputDesc(0);

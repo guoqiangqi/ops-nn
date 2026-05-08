@@ -16,9 +16,6 @@
 /**
  * @file aclnn_hardsigmoid.h
  * @brief ACLNN L2 API - aclnnHardsigmoid / aclnnInplaceHardsigmoid
- *
- * Interface aligned with reference implementation:
- *   /home/liuyi/cann_code/ops-nn/activation/hard_sigmoid/op_host/op_api/
  */
 
 #ifndef ACLNN_HARDSIGMOID_H_

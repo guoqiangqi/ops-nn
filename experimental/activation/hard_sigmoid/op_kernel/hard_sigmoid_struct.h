@@ -27,6 +27,8 @@
 // Elewise mode: must define struct wrapper (cannot use 'using' alias)
 struct HardSigmoidTilingData {
     ::Ops::Base::EleBaseTilingData baseTiling;
+    float alpha;
+    float beta;
 };
 
 // TilingKey: single parameter schMode (Elewise standard)

@@ -43,17 +43,23 @@ __global__ __aicore__ void hard_sigmoid(GM_ADDR x, GM_ADDR y,
     if constexpr (std::is_same_v<DTYPE_X, int32_t>) {
         using OpDag = NsHardSigmoid::HardSigmoidInt32::OpDag;
         ElementwiseSch<schMode, OpDag> sch(&(tilingData.baseTiling), &pipe);
+        sch.template SetVar<float, 0>(tilingData.alpha);
+        sch.template SetVar<float, 1>(tilingData.beta);
         sch.Init(x, y);
         sch.Process();
     } else if constexpr (std::is_same_v<DTYPE_X, half> ||
                           std::is_same_v<DTYPE_X, bfloat16_t>) {
         using OpDag = NsHardSigmoid::HardSigmoidWithCast<DTYPE_X>::OpDag;
         ElementwiseSch<schMode, OpDag> sch(&(tilingData.baseTiling), &pipe);
+        sch.template SetVar<float, 0>(tilingData.alpha);
+        sch.template SetVar<float, 1>(tilingData.beta);
         sch.Init(x, y);
         sch.Process();
     } else {
         using OpDag = NsHardSigmoid::HardSigmoidCompute<DTYPE_X>::OpDag;
         ElementwiseSch<schMode, OpDag> sch(&(tilingData.baseTiling), &pipe);
+        sch.template SetVar<float, 0>(tilingData.alpha);
+        sch.template SetVar<float, 1>(tilingData.beta);
         sch.Init(x, y);
         sch.Process();
     }
