@@ -16,6 +16,7 @@
 #include "matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/math_util.h"
 #include "platform/platform_infos_def.h"
+#include <cmath>
 
 using Ops::NN::MathUtil;
 namespace {
@@ -463,7 +464,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
             bool cubeBoundCond = curCubeBoundParam <= runInfo.cubeBoundEdge && curBalanceRate > balanceRate;
             // 综合评选负载均衡和计算访存能力
             bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundParam / balanceRate)) ||
-                               ((curCubeBoundParam / curBalanceRate - runInfo.cubeBoundParam / balanceRate == EPSILON) &&
+                               ((std::abs(curCubeBoundParam / curBalanceRate - runInfo.cubeBoundParam / balanceRate) < EPSILON) &&
                                 curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
                 runInfo.baseM = curBaseM;
