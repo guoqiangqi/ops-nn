@@ -160,7 +160,8 @@ public:
             LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
             LocalTensor<float> reduceTmpLocal = reduceTmpBuf.Get<float>();
             CalculateSquareReduceSum(xOutTmpLocal, reduceTmpLocal, realM);
-            CalculateRstd(reduceTmpLocal, rstdLocal, realM);
+            NormCommon::ComputeRstdNewtonRaphson<true, true>(
+                reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor, V_LENGTH);
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
             LocalTensor<T_Y> y2Local;
@@ -547,12 +548,6 @@ __aicore__ inline void StoreTensorForDtypeTOut(
                 }
             }
         }
-    }
-
-    __aicore__ inline void CalculateRstd(
-        LocalTensor<float>& xReduceLocal, LocalTensor<float>& rstdLocal, uint32_t realM)
-    {
-        NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon, avgFactor, V_LENGTH);
     }
 
     // template <bool HAS_ZEROPOINTS2, bool HAS_ZEROPOINTS1, bool HAS_SCALE2, bool DIV_MODE>

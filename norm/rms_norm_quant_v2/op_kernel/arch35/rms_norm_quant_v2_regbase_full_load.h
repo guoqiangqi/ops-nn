@@ -255,7 +255,8 @@ public:
             LocalTensor<float> reduceTmpLocal = reduceTmpBuf.Get<float>();
             ComputeSquareReduceSum(xLocal, reduceTmpLocal, rstdLocal, curUbFactor, numR, xGammaBetaAlign, binaryAdd);
             // compute rstd
-            ComputeRstd(rstdLocal, rstdLocal, curUbFactor, epsilon, avgFactor);
+            NormCommon::ComputeRstdNewtonRaphson<false, true>(
+                rstdLocal, rstdLocal, static_cast<uint32_t>(curUbFactor), epsilon, avgFactor, vectorLenB32);
 
             LocalTensor<yDtype> y1Local = outQueueY1.AllocTensor<yDtype>();
             LocalTensor<yDtype> y2Local;
@@ -539,12 +540,6 @@ private:
                 }
             }
         }
-    }
-
-    __aicore__ inline void ComputeRstd(LocalTensor<float> xReduceTmpLocal, LocalTensor<float> rstdLocal, int64_t curUbFactor, float epsilon, float avgFactor)
-    {
-        NormCommon::ComputeRstdNewtonRaphson<false, true>(
-            xReduceTmpLocal, rstdLocal, static_cast<uint32_t>(curUbFactor), epsilon, avgFactor, vectorLenB32);
     }
 
      __aicore__ inline void QuantRoute(uint32_t optionMask,LocalTensor<T_X> xLocal, LocalTensor<float> rstdLocal,

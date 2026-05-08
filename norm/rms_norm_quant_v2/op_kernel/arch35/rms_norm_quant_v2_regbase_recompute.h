@@ -133,7 +133,8 @@ public:
                 ComputeOneLineXSquareSum(rstdLocal, xGmOffset, j);
             }
             // 计算 rstd
-            CalculateRstd(rstdLocal, rstdLocal, curM, avgFactor_, epsilon_);
+            NormCommon::ComputeRstdNewtonRaphson<true, true>(
+                rstdLocal, rstdLocal, curM, epsilon_, avgFactor_, VL_FP32);
             // 计算 Y
             DataCopyPadParams padParams{false, 0, 0, 0};
             DataCopyParams xDataCopyParams;
@@ -804,13 +805,6 @@ private:
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb, vMean, pregOne);
             }
         }
-    }
-
-    __aicore__ inline void CalculateRstd(
-        LocalTensor<float>& xReduceLocal, LocalTensor<float>& rstdLocal, uint32_t curRows, float avgFactor,
-        float epsilon)
-    {
-        NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, curRows, epsilon, avgFactor, VL_FP32);
     }
 
     __aicore__ inline void UpdateCache(

@@ -35,7 +35,6 @@ static constexpr int32_t INDEX_3 = 3;
 static constexpr int32_t BASIC_NUM = 1024;
 static constexpr int32_t GROUP_NUM = 8;
 static constexpr int32_t MAX_ONCE_NUM_PER_CORE = 2048;
-static constexpr int32_t DICHOTOMY_ADD_COEFF = 2;
 static constexpr int32_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
 static constexpr float ZERO = 0.0f;
 constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32Even = {
@@ -129,29 +128,6 @@ __aicore__ inline void StoreOutputData(__local_mem__ T* dst, RegTensor<float>& s
     Cast<T, float, castTraitB322B16Even>(tmpB16, src, pregLoop);
     DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dst + dstOffset, tmpB16, pregLoop);
   }
-}
-
-__aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
-                                    uint16_t innerLoop, uint32_t lastNum) {
-  RegTensor<float> tmpReg1;
-  RegTensor<float> tmpReg2;
-  RegTensor<float> tmpReg3;
-  LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-  MaskReg pregMain = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-  for (uint16_t k = 0; k < outerLoop; k++) {
-    innerLoop = innerLoop / DICHOTOMY_ADD_COEFF;
-    for (uint16_t i = 0; i < innerLoop; i++) {
-      DataCopy(tmpReg1, src + i * VL_FP32);
-      DataCopy(tmpReg2, src + (i + innerLoop) * VL_FP32);
-      Add(tmpReg3, tmpReg1, tmpReg2, pregMain);
-      DataCopy(src + i * VL_FP32, tmpReg3, pregMain);
-    }
-    LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-  }
-  uint32_t sreg0 = lastNum;
-  MaskReg pregLoop = UpdateMask<float>(sreg0);
-  DataCopy(tmpReg3, src);
-  ReduceSum(dstReg, tmpReg3, pregLoop);
 }
 
 __aicore__ inline void CalRstdByHighPrecision(RegTensor<float>& var, RegTensor<float>& rstd, float epsilon)
@@ -308,7 +284,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__local_mem__ float* meanL
           dichotomyAddLocal + dichotomyAddReminderLoopCount + i, mean, pregMerge);
     }
 
-    DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
     DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
 
     Duplicate(one, float(1.0), pregMain);
@@ -352,7 +328,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__local_mem__ float* meanL
           dichotomyAddLocal + dichotomyAddReminderLoopCount + i, var, pregMerge);
     }
 
-    DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
     CalRstdByHighPrecision(var, rstd, eps);
     DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
   }
@@ -478,7 +454,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
       DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
           dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, mean, pregMerge);
     }
-    DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
     DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
 
     // 计算rstd
@@ -571,7 +547,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
       DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
           dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, var, pregMerge);
     }
-    DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
     CalRstdByHighPrecision(var, rstd, eps);
     DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
   }
@@ -675,7 +651,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
       DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
           dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, mean, pregMerge);
     }
-    DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
     DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
 
     // 计算rstd
@@ -769,7 +745,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
       DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
           dichotomyAddLocal + dichotomyAddReminderRealLoopCount + i, var, pregMerge);
     }
-    DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
     CalRstdByHighPrecision(var, rstd, eps);
     DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
   }
@@ -866,7 +842,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
           pregMerge);
     }
 
-    DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
     DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
 
     // 计算rstd
@@ -942,7 +918,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
           pregMerge);
     }
 
-    DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+    NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
     CalRstdByHighPrecision(var, rstd, eps);
     DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
   }
@@ -1045,7 +1021,7 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__local_mem__ T* xLocal, __l
             dichotomyAddLocal + dichotomyAddReminderLoopCount + j, mean, pregMerge);
       }
 
-      DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+      NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
       DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + i, mean, pregMerge);
       // 计算rstd
       Duplicate(one, float(1.0), pregMain);
@@ -1078,7 +1054,7 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__local_mem__ T* xLocal, __l
         DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
             dichotomyAddLocal + dichotomyAddReminderLoopCount + j, var, pregMerge);
       }
-      DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+      NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
       CalRstdByHighPrecision(var, rstd, eps);
       DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + i, rstd, pregMerge);
     }

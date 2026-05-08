@@ -214,7 +214,8 @@ public:
             gammaTensor = gammaQueue.DeQue<T_GAMMA>();
             betaTensor = betaQueue.DeQue<T_GAMMA>();
             // 需要等runningMeanVar计算完成后，才能计算成Rstd
-            CalculateBatchRstd(batchRstdTensor);
+            NormCommon::ComputeRstdNewtonRaphson<false>(
+                batchRstdTensor, batchRstdTensor, static_cast<uint32_t>(currentA), tilingData->epsilon, 1.0f, VL_F32);
             int64_t yGmOffset = 0;
             currentR = tilingData->rUbFactor;
             for (int64_t rUbLoopIdx = 0; rUbLoopIdx < this->rLoop; rUbLoopIdx++) {
@@ -1058,14 +1059,6 @@ private:
                 }
             }
         }
-    }
-
-    __aicore__ inline void CalculateBatchRstd(LocalTensor<float>& batchRstdTensor)
-    {
-        __local_mem__ float* batchRstdTensorTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
-        NormCommon::ComputeRstdNewtonRaphson<false>(
-            batchRstdTensorTensorAddr, batchRstdTensorTensorAddr, static_cast<uint32_t>(currentA), tilingData->epsilon,
-            1.0f, VL_F32);
     }
 
     __aicore__ inline void CopyOutRunningMeanVar(

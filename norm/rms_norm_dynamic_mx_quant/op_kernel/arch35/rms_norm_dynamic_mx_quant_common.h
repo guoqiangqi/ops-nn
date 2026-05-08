@@ -92,14 +92,6 @@ constexpr static CastTrait CAST_B32_TO_B16 = {
     RoundMode::CAST_RINT,
 };
 
-__aicore__ inline void ComputeRstd(
-    LocalTensor<float> xReduceTmpLocal, LocalTensor<float> rstdLocal, uint64_t curUbFactor, float epsilon,
-    float avgFactor)
-{
-    NormCommon::ComputeRstdNewtonRaphson<false, true>(
-        xReduceTmpLocal, rstdLocal, static_cast<uint32_t>(curUbFactor), epsilon, avgFactor, VL_FP32);
-}
-
 template <typename T>
 __aicore__ inline void LoadTensorForDtypeT(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {

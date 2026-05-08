@@ -780,11 +780,6 @@ public:
         }
     }
 
-    __aicore__ inline void VFCalcRstd(__local_mem__ float* varAddr, uint32_t rowsCount)
-    {
-        NormCommon::ComputeRstdNewtonRaphson<false>(varAddr, varAddr, rowsCount, eps_, 1.0f, vlFp32_);
-    }
-
     __aicore__ inline void VFCalcY(
         __local_mem__ float* x32Addr, __local_mem__ BETA_TYPE* betaAddr, __local_mem__ GAMMA_TYPE* gammaAddr,
         __local_mem__ float* meanAddr, __local_mem__ float* rstdAddr, __local_mem__ BIAS_TYPE* yOutAddr,
@@ -904,7 +899,7 @@ public:
             xQueue_.FreeTensor(xOutLocal);
 
             // calc rstd
-            VFCalcRstd(rstdAddr, rowsCount);
+            NormCommon::ComputeRstdNewtonRaphson<false>(rstdAddr, rstdAddr, rowsCount, eps_, 1.0f, vlFp32_);
 
             // copy out mean
             meanQueue_.EnQue(meanLocal);

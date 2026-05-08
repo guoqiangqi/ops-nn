@@ -119,7 +119,9 @@ namespace RmsNorm {
                 LocalTensor<float> xTmpLocal = xTmpBuf.Get<float>();
                 LocalTensor<float> xReduceTmpLocal = xReduceTmpBuf.Get<float>();
                 ComputeSquareReduceSum(xLocal, xTmpLocal, xReduceTmpLocal, curUbFactor);
-                ComputeRstd(xReduceTmpLocal, rstdLocal, curUbFactor, epsilon, avgFactor);
+                NormCommon::ComputeRstdNewtonRaphson<false, true>(
+                    xReduceTmpLocal, rstdLocal, static_cast<uint32_t>(curUbFactor), epsilon, avgFactor,
+                    VectorLenB32);
 
                 outQueueRstd.EnQue(rstdLocal);
                 outQueueRstd.DeQue<float>();
@@ -167,12 +169,6 @@ namespace RmsNorm {
             } else {
                 CalculateSquareReduceSumRCommon<NUM_TWO>(xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, numCol, numColAlign,colFlodFactor);
             }
-        }
-
-        __aicore__ inline void ComputeRstd(LocalTensor<float> xReduceTmpLocal, LocalTensor<float> rstdLocal, uint64_t curUbFactor, float epsilon, float avgFactor)
-        {
-            NormCommon::ComputeRstdNewtonRaphson<false, true>(
-                xReduceTmpLocal, rstdLocal, static_cast<uint32_t>(curUbFactor), epsilon, avgFactor, VectorLenB32);
         }
 
         __aicore__ inline void ComputeY(LocalTensor<DX> xLocal, LocalTensor<DG> gammaLocal, LocalTensor<float> rstdLocal, LocalTensor<DX> yLocal, uint64_t curUbFactor)

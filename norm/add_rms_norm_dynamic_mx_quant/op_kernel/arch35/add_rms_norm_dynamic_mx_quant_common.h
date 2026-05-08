@@ -154,15 +154,6 @@ __aicore__ inline void StoreTensorForDtypeTOut(
     }
 }
 
-// ===================== Rstd Computation =====================
-
-__aicore__ inline void CalculateRstd(
-    LocalTensor<float>& xReduceLocal, LocalTensor<float>& rstdLocal,
-    uint32_t curRows, float avgFactor, float epsilon)
-{
-    NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, curRows, epsilon, avgFactor, VL_F32);
-}
-
 // ===================== Split-R Common Free Functions =====================
 
 // (x1 + x2)² → xFp32Tmp

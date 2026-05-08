@@ -47,7 +47,6 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
 };
 
 constexpr int64_t TWO = 2;
-constexpr int32_t BINARY_ADD_COEFF = 2;
 constexpr int32_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
 
 #define IS_BIAS_ELEWISE ((TILING_KEY % 10) == 1)
@@ -209,30 +208,6 @@ __aicore__ inline void StoreRegToOutput(__local_mem__ T* dstAddr, RegTensor<floa
     } else {
         DataCopy((__local_mem__ float*)dstAddr + offset, src, preg);
     }
-}
-
-__aicore__ inline void DichotomyAdd(
-    RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop, uint16_t innerLoop, uint32_t lastNum)
-{
-    RegTensor<float> tmpReg1;
-    RegTensor<float> tmpReg2;
-    RegTensor<float> tmpReg3;
-    LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-    MaskReg pregMain = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-    for (uint16_t k = 0; k < outerLoop; k++) {
-        innerLoop = innerLoop / BINARY_ADD_COEFF;
-        for (uint16_t i = 0; i < innerLoop; i++) {
-            DataCopy(tmpReg1, src + i * VL_FP32);
-            DataCopy(tmpReg2, src + (i + innerLoop) * VL_FP32);
-            Add(tmpReg3, tmpReg1, tmpReg2, pregMain);
-            DataCopy(src + i * VL_FP32, tmpReg3, pregMain);
-        }
-        LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
-    }
-    uint32_t sreg0 = lastNum;
-    MaskReg pregLoop = UpdateMask<float>(sreg0);
-    DataCopy(tmpReg3, src);
-    ReduceSum(dstReg, tmpReg3, pregLoop);
 }
 
 __aicore__ inline void CalRstdByHighPrecision(RegTensor<float>& var, RegTensor<float>& rstd, float epsilon)

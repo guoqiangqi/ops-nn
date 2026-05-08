@@ -348,7 +348,7 @@ public:
             cacheTensorDgamma_ = cacheBufferDgamma_.Get<float>();
             mean_ = meanQueue_.DeQue<float>();
             var_ = varQueue_.DeQue<float>();
-            ComputeRstd(curALen, meanOffset, vlLoopNum);
+            NormCommon::ComputeRstdNewtonRaphson(var_, var_, static_cast<uint32_t>(curALen), epsilon, 1.0f, VL_FP32);
         }
 
         if constexpr (!IsSameType<T1, float>::value) {
@@ -397,12 +397,6 @@ public:
             dgammaQueue_.EnQue(dgamma);
         }
         CopyOutDbetaAndDgamma(meanOffset, curALen);
-    }
-
-    __aicore__ inline void ComputeRstd(const int64_t curALen, const int64_t gmOffset, uint16_t vlLoopNum)
-    {
-        __local_mem__ float* var = (__local_mem__ float*)var_.GetPhyAddr();
-        NormCommon::ComputeRstdNewtonRaphson(var, var, static_cast<uint32_t>(curALen), epsilon, 1.0f, VL_FP32);
     }
 
     // copy to main

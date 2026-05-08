@@ -69,6 +69,7 @@ __aicore__ inline T Aligned(T value, T alignment)
 constexpr int32_t VL_SIZE = NormCommonRegbase::GetVRegSize();
 constexpr int32_t V_LENGTH = (VL_SIZE / static_cast<int32_t>(sizeof(float)));
 constexpr uint32_t ONCE_VECTOR_SIZE = 256;
+constexpr uint16_t DICHOTOMY_ADD_COEFF = 2;
 
 constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
@@ -83,6 +84,30 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
+
+__aicore__ inline void DichotomyAdd(
+    RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop, uint16_t innerLoop, uint32_t lastNum)
+{
+    RegTensor<float> tmpReg1;
+    RegTensor<float> tmpReg2;
+    RegTensor<float> tmpReg3;
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    for (uint16_t k = 0; k < outerLoop; k++) {
+        innerLoop = innerLoop / DICHOTOMY_ADD_COEFF;
+        for (uint16_t i = 0; i < innerLoop; i++) {
+            DataCopy(tmpReg1, src + i * V_LENGTH);
+            DataCopy(tmpReg2, src + (i + innerLoop) * V_LENGTH);
+            Add(tmpReg3, tmpReg1, tmpReg2, pregMain);
+            DataCopy(src + i * V_LENGTH, tmpReg3, pregMain);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    }
+    uint32_t sreg0 = lastNum;
+    MaskReg pregLoop = UpdateMask<float>(sreg0);
+    DataCopy(tmpReg3, src);
+    ReduceSum(dstReg, tmpReg3, pregLoop);
+}
 
 template <typename U>
 __aicore__ inline void LoadTwoCloseRegVF(

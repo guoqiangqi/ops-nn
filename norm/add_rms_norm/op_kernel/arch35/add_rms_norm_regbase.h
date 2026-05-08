@@ -122,7 +122,8 @@ private:
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         LocalTensor<float> xReduceLocal = xReduceBuff.Get<float>();
         CalculateSquareReduceSum(xFp32Local, xReduceLocal, curRows, numColAlign, numCol);
-        CalculateRstd(xReduceLocal, rstdLocal, curRows, avgFactor, epsilon);
+        NormCommon::ComputeRstdNewtonRaphson<true, true>(
+            xReduceLocal, rstdLocal, curRows, epsilon, avgFactor, VL_FP32);
         outQueueRstd.EnQue<float>(rstdLocal);
 
         rstdLocal = outQueueRstd.DeQue<float>();
@@ -396,13 +397,6 @@ private:
                 }
             }
         }
-    }
-
-    __aicore__ inline void CalculateRstd(
-        LocalTensor<float>& xReduceLocal, LocalTensor<float>& rstdLocal, uint32_t curRows, float avgFactor,
-        float epsilon)
-    {
-        NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, curRows, epsilon, avgFactor, VL_FP32);
     }
 
     __aicore__ inline void CopyInXMutiMoveAlign(uint64_t offset, uint32_t curCols, uint32_t curRows = 0)
