@@ -33,13 +33,11 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int64_t srcOffset, int64_t dataLen);
-    __aicore__ inline void CopyOut(int64_t dstOffset, int64_t dataLen);
-    __aicore__ inline void ComputeArgmax(int64_t dstOffset, int64_t dataLen, int64_t dIdx, int64_t hIdx, int64_t wIdx);
-    __aicore__ inline void FillNegInf(int64_t dstOffset, int64_t dataLen);
-    __aicore__ inline void FillZeroArgmax(int64_t dstOffset, int64_t dataLen);
-    __aicore__ inline void ProcessPadRow(
-        int64_t outOffset, int64_t wActual, int64_t dGlobal, int64_t hGlobal, int64_t wStart, int64_t ncGlobal);
+    __aicore__ inline void ProcessNoPadTile(int64_t globalElemOffset, int64_t tileLen);
+    __aicore__ inline void ProcessPadTile(int64_t globalElemOffset, int64_t tileLen);
+    __aicore__ inline void DirectCopy(int64_t srcGmOffset, int64_t dstGmOffset, int64_t dataLen);
+    __aicore__ inline void BatchArgmax(int64_t dstGmOffset, int64_t dataLen, int64_t baseIdx);
+    __aicore__ inline void FillNegInfAndZero(int64_t dstGmOffset, int64_t dataLen);
 
     TPipe& pipe_;
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData& tilingData_;
@@ -79,199 +77,201 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Proc
         return;
     }
 
-    int64_t startIdx = 0;
-    int64_t endIdx = 0;
+    // Determine tile range for this core
+    int64_t startTile = 0;
+    int64_t endTile = 0;
     if (blockIdx_ < tilingData_.blockTail) {
-        startIdx = blockIdx_ * (tilingData_.blockFactor + 1);
-        endIdx = startIdx + tilingData_.blockFactor + 1;
+        startTile = blockIdx_ * (tilingData_.blockFactor + 1);
+        endTile = startTile + tilingData_.blockFactor + 1;
     } else {
-        startIdx = blockIdx_ * tilingData_.blockFactor + tilingData_.blockTail;
-        endIdx = startIdx + tilingData_.blockFactor;
+        startTile = blockIdx_ * tilingData_.blockFactor + tilingData_.blockTail;
+        endTile = startTile + tilingData_.blockFactor;
     }
 
-    int64_t totalDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
-    int64_t totalHW = tilingData_.hOutput * tilingData_.wOutput;
+    int64_t outDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
+    int64_t totalElems = tilingData_.ncTotal * outDHW;
+
+    for (int64_t tile = startTile; tile < endTile; tile++) {
+        int64_t globalElemOffset = tile * tilingData_.tileElems;
+        int64_t tileLen = tilingData_.tileElems;
+        // Handle last tile
+        if (globalElemOffset + tileLen > totalElems) {
+            tileLen = totalElems - globalElemOffset;
+        }
+        if (tileLen <= 0) {
+            break;
+        }
+
+        if constexpr (IS_PAD == 0) {
+            ProcessNoPadTile(globalElemOffset, tileLen);
+        } else {
+            ProcessPadTile(globalElemOffset, tileLen);
+        }
+    }
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::ProcessNoPadTile(
+    int64_t globalElemOffset, int64_t tileLen)
+{
+    // For no-pad: input and output have same shape, same offset
+    // y[offset] = x[offset], argmax[offset] = offset_within_nc_plane
+    DirectCopy(globalElemOffset, globalElemOffset, tileLen);
+
+    // Argmax: for each element at global position, argmax = position within its NC plane
+    // globalElemOffset = nc * outDHW + localPos => argmax = localPos
+    int64_t outDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
+    int64_t ncStart = globalElemOffset / outDHW;
+    int64_t localStart = globalElemOffset - ncStart * outDHW;
+
+    // Process argmax in sub-tiles if tile spans multiple NC planes
+    int64_t remaining = tileLen;
+    int64_t dstOffset = globalElemOffset;
+    int64_t curLocal = localStart;
+
+    while (remaining > 0) {
+        int64_t elemsInThisNc = outDHW - curLocal;
+        int64_t chunk = (remaining < elemsInThisNc) ? remaining : elemsInThisNc;
+        BatchArgmax(dstOffset, chunk, curLocal);
+        dstOffset += chunk;
+        remaining -= chunk;
+        curLocal = 0;
+    }
+}
+
+// Pad path: need to check each output element whether it maps to valid input
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::ProcessPadTile(
+    int64_t globalElemOffset, int64_t tileLen)
+{
+    int64_t outDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
+    int64_t outHW = tilingData_.hOutput * tilingData_.wOutput;
     int64_t inputHW = tilingData_.hInput * tilingData_.wInput;
     int64_t inputDHW = tilingData_.dInput * inputHW;
 
-    for (int64_t idx = startIdx; idx < endIdx; idx++) {
-        // Decompose flat index into (nc, d, h, w) loop indices
-        int64_t ncIdx = idx / (tilingData_.dOuter * tilingData_.hOuter * tilingData_.wOuter);
-        int64_t tmpIdx = idx - ncIdx * tilingData_.dOuter * tilingData_.hOuter * tilingData_.wOuter;
-        int64_t dIdx = tmpIdx / (tilingData_.hOuter * tilingData_.wOuter);
-        int64_t hIdx = (tmpIdx - dIdx * tilingData_.hOuter * tilingData_.wOuter) / tilingData_.wOuter;
-        int64_t wIdx = tmpIdx % tilingData_.wOuter;
+    // Process element by element in contiguous runs of valid/invalid
+    int64_t processed = 0;
+    while (processed < tileLen) {
+        int64_t curGlobal = globalElemOffset + processed;
+        int64_t nc = curGlobal / outDHW;
+        int64_t localPos = curGlobal - nc * outDHW;
+        int64_t dOut = localPos / outHW;
+        int64_t rem = localPos - dOut * outHW;
+        int64_t hOut = rem / tilingData_.wOutput;
+        int64_t wOut = rem - hOut * tilingData_.wOutput;
 
-        int64_t ncActual = (ncIdx == tilingData_.ncOuter - 1) ? tilingData_.ncTail : tilingData_.ncInner;
-        int64_t dActual = (dIdx == tilingData_.dOuter - 1) ? tilingData_.dTail : tilingData_.dInner;
-        int64_t hActual = (hIdx == tilingData_.hOuter - 1) ? tilingData_.hTail : tilingData_.hInner;
-        int64_t wActual = (wIdx == tilingData_.wOuter - 1) ? tilingData_.wTail : tilingData_.wInner;
+        // Map output coords to input coords
+        int64_t inputD = dOut - tilingData_.padD;
+        int64_t inputH = hOut - tilingData_.padH;
+        int64_t inputW = wOut - tilingData_.padW;
 
-        int64_t dStart = dIdx * tilingData_.dInner;
-        int64_t hStart = hIdx * tilingData_.hInner;
-        int64_t wStart = wIdx * tilingData_.wInner;
+        bool dValid = (inputD >= 0 && inputD < tilingData_.dInput);
+        bool hValid = (inputH >= 0 && inputH < tilingData_.hInput);
+        bool wValid = (inputW >= 0 && inputW < tilingData_.wInput);
 
-        // Process each NC slice
-        for (int64_t nc = 0; nc < ncActual; nc++) {
-            int64_t ncGlobal = ncIdx * tilingData_.ncInner + nc;
-            int64_t outNcPlaneOffset = ncGlobal * totalDHW;
+        if (dValid && hValid && wValid) {
+            // Find contiguous run of valid elements along W within same row
+            int64_t validWEnd = tilingData_.padW + tilingData_.wInput; // exclusive valid W bound
+            int64_t runLen = validWEnd - wOut;
+            // Clip to remaining tile and remaining row
+            int64_t remainInRow = tilingData_.wOutput - wOut;
+            if (runLen > remainInRow) {
+                runLen = remainInRow;
+            }
+            if (runLen > tileLen - processed) {
+                runLen = tileLen - processed;
+            }
+            if (runLen <= 0) {
+                runLen = 1;
+            }
 
-            // Process each D slice
-            for (int64_t d = 0; d < dActual; d++) {
-                int64_t dGlobal = dStart + d;
+            // Copy valid data from input
+            int64_t srcGmOffset = nc * inputDHW + inputD * inputHW + inputH * tilingData_.wInput + inputW;
+            int64_t dstGmOffset = curGlobal;
+            DirectCopy(srcGmOffset, dstGmOffset, runLen);
 
-                // Process each H slice
-                for (int64_t h = 0; h < hActual; h++) {
-                    int64_t hGlobal = hStart + h;
-
-                    // Output offset in the output tensor
-                    int64_t outOffset = outNcPlaneOffset + dGlobal * totalHW + hGlobal * tilingData_.wOutput + wStart;
-
-                    if constexpr (IS_PAD == 0) {
-                        // No padding: y = x, argmax = d*H*W + h*W + w
-                        CopyIn(outOffset, wActual);
-                        CopyOut(outOffset, wActual);
-                        ComputeArgmax(outOffset, wActual, dGlobal, hGlobal, wStart);
-                    } else {
-                        // With padding: check if current D,H position is in valid input range
-                        ProcessPadRow(outOffset, wActual, dGlobal, hGlobal, wStart, ncGlobal);
-                    }
+            // Argmax = position in input NC plane
+            int64_t baseArgmax = inputD * inputHW + inputH * tilingData_.wInput + inputW;
+            BatchArgmax(dstGmOffset, runLen, baseArgmax);
+            processed += runLen;
+        } else {
+            // Find contiguous run of invalid (padding) elements
+            // At minimum, the rest of this W row is invalid if H or D is invalid
+            int64_t runLen = 1;
+            if (!dValid || !hValid) {
+                // Entire row is padding
+                runLen = tilingData_.wOutput - wOut;
+            } else {
+                // W is in padding zone: left pad or right pad
+                if (inputW < 0) {
+                    runLen = -inputW; // left pad remaining
+                } else {
+                    runLen = tilingData_.wOutput - wOut; // right pad to end of row
                 }
             }
-        }
-    }
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::ProcessPadRow(
-    int64_t outOffset, int64_t wActual, int64_t dGlobal, int64_t hGlobal, int64_t wStart, int64_t ncGlobal)
-{
-    int64_t inputD = dGlobal - tilingData_.padD;
-    int64_t inputH = hGlobal - tilingData_.padH;
-
-    // Check if D and H are in the valid input range
-    bool dValid = (inputD >= 0 && inputD < tilingData_.dInput);
-    bool hValid = (inputH >= 0 && inputH < tilingData_.hInput);
-
-    if (!dValid || !hValid) {
-        // Entire row is in padding zone: fill with -inf and argmax=0
-        FillNegInf(outOffset, wActual);
-        FillZeroArgmax(outOffset, wActual);
-        return;
-    }
-
-    // D and H are valid, check W dimension for partial padding
-    int64_t wEnd = wStart + wActual;
-    int64_t validWStart = tilingData_.padW;                    // first valid output W
-    int64_t validWEnd = tilingData_.padW + tilingData_.wInput; // last valid output W (exclusive)
-
-    // Clip to current tile range
-    int64_t effectiveValidStart = (validWStart > wStart) ? validWStart : wStart;
-    int64_t effectiveValidEnd = (validWEnd < wEnd) ? validWEnd : wEnd;
-    int64_t validLen = effectiveValidEnd - effectiveValidStart;
-
-    if (validLen <= 0) {
-        // Entire W tile is in padding zone
-        FillNegInf(outOffset, wActual);
-        FillZeroArgmax(outOffset, wActual);
-        return;
-    }
-
-    int64_t inputHW = tilingData_.hInput * tilingData_.wInput;
-    int64_t inputDHW = tilingData_.dInput * inputHW;
-
-    if (validLen == wActual) {
-        // Entire tile is valid - fast path same as no-pad
-        int64_t inputW = wStart - tilingData_.padW;
-        int64_t srcOffset = ncGlobal * inputDHW + inputD * inputHW + inputH * tilingData_.wInput + inputW;
-        CopyIn(srcOffset, wActual);
-        CopyOut(outOffset, wActual);
-        // For argmax in input coordinate space: inputD * hInput * wInput + inputH * wInput + inputW + i
-        ComputeArgmax(outOffset, wActual, inputD, inputH, inputW);
-        return;
-    }
-
-    // Partial padding: need to handle left-pad / valid / right-pad segments
-    // Step 1: Fill entire output row with -inf
-    FillNegInf(outOffset, wActual);
-
-    // Step 2: Copy valid portion from input to the correct position in output
-    int64_t inputW = effectiveValidStart - tilingData_.padW;
-    int64_t srcOffset = ncGlobal * inputDHW + inputD * inputHW + inputH * tilingData_.wInput + inputW;
-    int64_t validDstGmOffset = outOffset + (effectiveValidStart - wStart);
-
-    {
-        LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-        DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = validLen * sizeof(T1);
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
-        DataCopyPad(xLocal, xGm_[srcOffset], extParams, padExtParams);
-        inputQue_.EnQue(xLocal);
-
-        LocalTensor<T1> xIn = inputQue_.DeQue<T1>();
-        LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
-        AscendC::Copy(yLocal, xIn, validLen);
-        inputQue_.FreeTensor(xIn);
-        outputQue_.EnQue(yLocal);
-
-        LocalTensor<T1> yOut = outputQue_.DeQue<T1>();
-        DataCopyExtParams copyParams;
-        copyParams.blockCount = 1;
-        copyParams.blockLen = validLen * sizeof(T1);
-        copyParams.srcStride = 0;
-        copyParams.dstStride = 0;
-        DataCopyPad(yGm_[validDstGmOffset], yOut, copyParams);
-        outputQue_.FreeTensor(yOut);
-    }
-
-    // Step 3: Fill entire argmax row with 0
-    FillZeroArgmax(outOffset, wActual);
-
-    // Step 4: Write valid argmax portion
-    {
-        LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
-        __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
-
-        T2 baseIndex = static_cast<T2>(inputD * inputHW + inputH * tilingData_.wInput + inputW);
-        uint32_t repeatElm = platform::GetVRegSize() / sizeof(T2);
-        uint16_t loopNum = static_cast<uint16_t>((validLen + repeatElm - 1) / repeatElm);
-        uint32_t sreg = static_cast<uint32_t>(validLen);
-
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<T2> indexReg;
-            MicroAPI::RegTensor<T2> baseReg;
-            MicroAPI::Duplicate(baseReg, baseIndex);
-
-            for (uint16_t i = 0; i < loopNum; i++) {
-                MicroAPI::AddrReg dstAddrOffset = MicroAPI::CreateAddrReg<T2>(i, repeatElm);
-                MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<T2>(sreg);
-                MicroAPI::Arange(indexReg, static_cast<T2>(i * repeatElm));
-                MicroAPI::Add(indexReg, indexReg, baseReg, pMask);
-                MicroAPI::DataCopy(argmaxAddr, indexReg, dstAddrOffset, pMask);
-                sreg = (sreg > repeatElm) ? (sreg - repeatElm) : sreg;
+            if (runLen > tileLen - processed) {
+                runLen = tileLen - processed;
             }
-        }
+            if (runLen <= 0) {
+                runLen = 1;
+            }
 
-        argmaxQue_.EnQue(argmaxLocal);
-        LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();
-        DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = validLen * sizeof(T2);
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        DataCopyPad(argmaxGm_[validDstGmOffset], argmaxOut, extParams);
-        argmaxQue_.FreeTensor(argmaxOut);
+            FillNegInfAndZero(curGlobal, runLen);
+            processed += runLen;
+        }
     }
 }
 
+// Direct copy: GM(src) -> UB(inputQue) -> GM(dst), no intermediate Vec copy
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::FillNegInf(
-    int64_t dstOffset, int64_t dataLen)
+__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::DirectCopy(
+    int64_t srcGmOffset, int64_t dstGmOffset, int64_t dataLen)
 {
+    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+    DataCopyExtParams extParams;
+    extParams.blockCount = 1;
+    extParams.blockLen = dataLen * sizeof(T1);
+    extParams.srcStride = 0;
+    extParams.dstStride = 0;
+    DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
+    DataCopyPad(xLocal, xGm_[srcGmOffset], extParams, padExtParams);
+    inputQue_.EnQue(xLocal);
+
+    LocalTensor<T1> xOut = inputQue_.DeQue<T1>();
+    DataCopyExtParams outParams;
+    outParams.blockCount = 1;
+    outParams.blockLen = dataLen * sizeof(T1);
+    outParams.srcStride = 0;
+    outParams.dstStride = 0;
+    DataCopyPad(yGm_[dstGmOffset], xOut, outParams);
+    inputQue_.FreeTensor(xOut);
+}
+
+// Batch argmax: generate sequential indices [baseIdx, baseIdx+1, ..., baseIdx+dataLen-1]
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::BatchArgmax(
+    int64_t dstGmOffset, int64_t dataLen, int64_t baseIdx)
+{
+    LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
+
+    AscendC::Arange(argmaxLocal, static_cast<T2>(baseIdx), static_cast<T2>(1), static_cast<int32_t>(dataLen));
+
+    argmaxQue_.EnQue(argmaxLocal);
+    LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();
+    DataCopyExtParams extParams;
+    extParams.blockCount = 1;
+    extParams.blockLen = dataLen * sizeof(T2);
+    extParams.srcStride = 0;
+    extParams.dstStride = 0;
+    DataCopyPad(argmaxGm_[dstGmOffset], argmaxOut, extParams);
+    argmaxQue_.FreeTensor(argmaxOut);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
+__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::FillNegInfAndZero(
+    int64_t dstGmOffset, int64_t dataLen)
+{
+    // Fill -inf for output
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
     __local_mem__ T1* yAddr = (__local_mem__ T1*)yLocal.GetPhyAddr();
 
@@ -301,35 +301,12 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Fill
     extParams.blockLen = dataLen * sizeof(T1);
     extParams.srcStride = 0;
     extParams.dstStride = 0;
-    DataCopyPad(yGm_[dstOffset], yOut, extParams);
+    DataCopyPad(yGm_[dstGmOffset], yOut, extParams);
     outputQue_.FreeTensor(yOut);
-}
 
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::FillZeroArgmax(
-    int64_t dstOffset, int64_t dataLen)
-{
+    // Fill 0 for argmax
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
-    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
-
-    uint32_t repeatElm = platform::GetVRegSize() / sizeof(T2);
-    uint16_t loopNum = static_cast<uint16_t>(dataLen / repeatElm);
-    uint32_t tail = static_cast<uint32_t>(dataLen - loopNum * repeatElm);
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T2> zeroReg;
-        MicroAPI::Duplicate(zeroReg, static_cast<T2>(0));
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
-
-        for (uint16_t i = 0; i < loopNum; i++) {
-            MicroAPI::DataCopy<T2, MicroAPI::PostLiteral::POST_MODE_UPDATE>(argmaxAddr, zeroReg, repeatElm, preg);
-        }
-        if (tail > 0) {
-            preg = MicroAPI::UpdateMask<T2>(tail);
-            MicroAPI::DataCopy<T2, MicroAPI::PostLiteral::POST_MODE_UPDATE>(argmaxAddr, zeroReg, repeatElm, preg);
-        }
-    }
+    AscendC::Duplicate(argmaxLocal, static_cast<T2>(0), static_cast<int32_t>(dataLen));
 
     argmaxQue_.EnQue(argmaxLocal);
     LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();
@@ -338,83 +315,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::Fill
     extParams.blockLen = dataLen * sizeof(T2);
     extParams.srcStride = 0;
     extParams.dstStride = 0;
-    DataCopyPad(argmaxGm_[dstOffset], argmaxOut, extParams);
-    argmaxQue_.FreeTensor(argmaxOut);
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::CopyIn(int64_t srcOffset, int64_t dataLen)
-{
-    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = dataLen * sizeof(T1);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
-    DataCopyPad(xLocal, xGm_[srcOffset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::CopyOut(int64_t dstOffset, int64_t dataLen)
-{
-    LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
-    LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
-    AscendC::Copy(yLocal, xLocal, dataLen);
-    inputQue_.FreeTensor(xLocal);
-    outputQue_.EnQue(yLocal);
-
-    LocalTensor<T1> yOut = outputQue_.DeQue<T1>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = dataLen * sizeof(T1);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(yGm_[dstOffset], yOut, extParams);
-    outputQue_.FreeTensor(yOut);
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2, IS_PAD>::ComputeArgmax(
-    int64_t dstOffset, int64_t dataLen, int64_t dIdx, int64_t hIdx, int64_t wIdx)
-{
-    LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
-    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
-
-    int64_t totalHW = tilingData_.hInput * tilingData_.wInput;
-    T2 baseIndex = static_cast<T2>(dIdx * totalHW + hIdx * tilingData_.wInput + wIdx);
-
-    uint32_t repeatElm = platform::GetVRegSize() / sizeof(T2);
-    uint16_t loopNum = static_cast<uint16_t>((dataLen + repeatElm - 1) / repeatElm);
-    uint32_t sreg = static_cast<uint32_t>(dataLen);
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T2> indexReg;
-        MicroAPI::RegTensor<T2> baseReg;
-        MicroAPI::Duplicate(baseReg, baseIndex);
-
-        for (uint16_t i = 0; i < loopNum; i++) {
-            MicroAPI::AddrReg dstAddrOffset = MicroAPI::CreateAddrReg<T2>(i, repeatElm);
-            MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<T2>(sreg);
-
-            // Generate sequential indices: base + 0, base + 1, base + 2, ...
-            MicroAPI::Arange(indexReg, static_cast<T2>(i * repeatElm));
-            MicroAPI::Add(indexReg, indexReg, baseReg, pMask);
-            MicroAPI::DataCopy(argmaxAddr, indexReg, dstAddrOffset, pMask);
-            sreg = (sreg > repeatElm) ? (sreg - repeatElm) : sreg;
-        }
-    }
-
-    argmaxQue_.EnQue(argmaxLocal);
-    LocalTensor<T2> argmaxOut = argmaxQue_.DeQue<T2>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = dataLen * sizeof(T2);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(argmaxGm_[dstOffset], argmaxOut, extParams);
+    DataCopyPad(argmaxGm_[dstGmOffset], argmaxOut, extParams);
     argmaxQue_.FreeTensor(argmaxOut);
 }
 
