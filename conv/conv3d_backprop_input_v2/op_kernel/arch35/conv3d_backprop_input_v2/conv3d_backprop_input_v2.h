@@ -413,7 +413,6 @@ protected:
         CalcGroupBlockOffset(groupIdx);
 
         CalcBiasOffset(groupIdx);
-
         CalcScaleOffset();
         CalcScaleOffset(groupIdx);
     }
