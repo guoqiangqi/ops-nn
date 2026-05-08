@@ -182,7 +182,7 @@ static aclnnStatus GetWorkspaceSizeCommon(
 
         eluOut = l0op::Muls(selected, scaleValue, uniqueExecutor.get());
     } else {
-        eluOut = l0op::Elu(contiguousSelf, alphaValue, scaleValue, inputScaleValue, uniqueExecutor.get());
+        eluOut = l0op::EluV2(contiguousSelf, alphaValue, scaleValue, inputScaleValue, uniqueExecutor.get());
     }
 
     CHECK_RET(eluOut != nullptr, ACLNN_ERR_INNER_NULLPTR);

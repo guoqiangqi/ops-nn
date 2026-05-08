@@ -175,5 +175,5 @@ static ge::graphStatus TilingForElu(gert::TilingContext* context)
     return eluTiling.RunTiling();
 }
 
-IMPL_OP_OPTILING(Elu).Tiling(TilingForElu).TilingParse<EluCompileInfo>(TilingPrepareForElu);
+IMPL_OP_OPTILING(EluV2).Tiling(TilingForElu).TilingParse<EluCompileInfo>(TilingPrepareForElu);
 } // namespace optiling

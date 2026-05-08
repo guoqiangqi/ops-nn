@@ -16,9 +16,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class Elu : public OpDef {
+class EluV2 : public OpDef {
 public:
-    explicit Elu(const char* name) : OpDef(name)
+    explicit EluV2(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -47,5 +47,5 @@ public:
     }
 };
 
-OP_ADD(Elu);
+OP_ADD(EluV2);
 } // namespace ops

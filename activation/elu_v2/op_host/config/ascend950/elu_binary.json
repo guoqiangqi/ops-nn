@@ -1,5 +1,5 @@
 {
-  "op_type": "Elu",
+  "op_type": "EluV2",
   "op_list": [
     {
       "bin_filename": "Elu_ccb78600df288a689f3cc4accf9e018f",

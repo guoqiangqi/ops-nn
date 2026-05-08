@@ -16,7 +16,7 @@
 #include "cpu_types.h"
 
 namespace {
-const char* const kElu = "Elu";
+const char* const kElu = "EluV2";
 constexpr uint32_t kOutputNum = 1U;
 constexpr uint32_t kInputNum = 1U;
 constexpr int64_t kParallelDefaultDataNum = 60 * 1024;

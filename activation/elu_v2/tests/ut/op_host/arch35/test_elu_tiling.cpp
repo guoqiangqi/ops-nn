@@ -75,7 +75,7 @@ TEST_F(EluTilingTest, test_tiling_fp16_001)
     compile_info.ubSize = 262144;
 
     // 获取操作符实现
-    std::string op_type("Elu");
+    std::string op_type("EluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -169,7 +169,7 @@ TEST_F(EluTilingTest, test_tiling_fp32_002)
     compile_info.ubSize = 262144;
 
     // 获取操作符实现
-    std::string op_type("Elu");
+    std::string op_type("EluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -264,7 +264,7 @@ TEST_F(EluTilingTest, test_tiling_bf16_007)
     compile_info.ubSize = 262144;
 
     // 获取操作符实现
-    std::string op_type("Elu");
+    std::string op_type("EluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -359,7 +359,7 @@ TEST_F(EluTilingTest, test_tiling_failed_bf16_fp32_008)
     compile_info.ubSize = 262144;
 
     // 获取操作符实现
-    std::string op_type("Elu");
+    std::string op_type("EluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -450,7 +450,7 @@ TEST_F(EluTilingTest, test_tiling_failed_empty_tensor_009)
     compile_info.ubSize = 262144;
 
     // 获取操作符实现
-    std::string op_type("Elu");
+    std::string op_type("EluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -541,7 +541,7 @@ TEST_F(EluTilingTest, test_tiling_failed_unsupport_type_010)
     compile_info.ubSize = 262144;
 
     // 获取操作符实现
-    std::string op_type("Elu");
+    std::string op_type("EluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -632,7 +632,7 @@ TEST_F(EluTilingTest, test_tiling_failed_diff_shape_010)
     compile_info.ubSize = 262144;
 
     // 获取操作符实现
-    std::string op_type("Elu");
+    std::string op_type("EluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;

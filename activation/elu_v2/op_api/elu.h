@@ -13,7 +13,7 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* Elu(const aclTensor* self, float alpha, float scale, float inputScale, aclOpExecutor* executor);
+const aclTensor* EluV2(const aclTensor* self, float alpha, float scale, float inputScale, aclOpExecutor* executor);
 }
 
 #endif // OP_API_INC_LEVEL0_ELU_H_

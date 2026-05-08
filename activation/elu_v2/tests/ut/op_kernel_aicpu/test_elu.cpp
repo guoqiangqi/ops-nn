@@ -22,7 +22,7 @@ TEST_F(TEST_ELU_UT, TestElu_double_comparewith_tf) {
   double output[6] = {0};
 
   auto node_def = CpuKernelUtils::CpuKernelUtils::CreateNodeDef();
-  NodeDefBuilder(node_def.get(), "Elu", "Elu")
+  NodeDefBuilder(node_def.get(), "EluV2", "EluV2")
     .Input({"x", DT_DOUBLE, shapes, input})
     .Output({"y", DT_DOUBLE, shapes, output})
     .Attr("alpha", 1.0)
@@ -43,7 +43,7 @@ TEST_F(TEST_ELU_UT, TestElu_float32_comparewith_pytorch) {
   float output[6] = {0};
 
   auto node_def = CpuKernelUtils::CpuKernelUtils::CreateNodeDef();
-  NodeDefBuilder(node_def.get(), "Elu", "Elu")
+  NodeDefBuilder(node_def.get(), "EluV2", "EluV2")
     .Input({"x", DT_FLOAT, shapes, input})
     .Output({"y", DT_FLOAT, shapes, output})
     .Attr("alpha", 0.2)
@@ -63,7 +63,7 @@ TEST_F(TEST_ELU_UT, TestElu_attr_not_default_with_bf16) {
   vector<int64_t> shape = {2};
 
   auto node_def = CpuKernelUtils::CpuKernelUtils::CreateNodeDef();
-  NodeDefBuilder(node_def.get(), "Elu", "Elu")
+  NodeDefBuilder(node_def.get(), "EluV2", "EluV2")
     .Input({"x", DT_BFLOAT16, shape, input})
     .Output({"y", DT_BFLOAT16, shape, output})
     .Attr("alpha", 0.1)
@@ -79,7 +79,7 @@ TEST_F(TEST_ELU_UT, TestElu_empty_tensor) {
   vector<int64_t> shape = {0};
 
   auto node_def = CpuKernelUtils::CpuKernelUtils::CreateNodeDef();
-  NodeDefBuilder(node_def.get(), "Elu", "Elu")
+  NodeDefBuilder(node_def.get(), "EluV2", "EluV2")
     .Input({"x", DT_DOUBLE, shape, input})
     .Output({"y", DT_DOUBLE, shape, output})
     .Attr("alpha", 0.1)
@@ -95,7 +95,7 @@ TEST_F(TEST_ELU_UT, TestElu_not_support_int8) {
   vector<int64_t> shape = {2};
 
   auto node_def = CpuKernelUtils::CpuKernelUtils::CreateNodeDef();
-  NodeDefBuilder(node_def.get(), "Elu", "Elu")
+  NodeDefBuilder(node_def.get(), "EluV2", "EluV2")
     .Input({"x", DT_INT8, shape, input})
     .Output({"y", DT_INT8, shape, output})
     .Attr("alpha", 0.1)

@@ -27,6 +27,17 @@ using namespace Ops::Base;
 using namespace AscendC;
 using namespace EluOp;
 
+template <typename Dtype, uint64_t schMode>
+__aicore__ inline void RunEluSch(const EluTilingData& tilingData, TPipe& pipe, GM_ADDR x, GM_ADDR y)
+{
+    ElementwiseSch<schMode, EluDag<Dtype, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+    sch.template SetVar<float, ELU_ATTR_ALPHA_INDEX>(tilingData.alpha);
+    sch.template SetVar<float, ELU_ATTR_SCALE_INDEX>(tilingData.scale);
+    sch.template SetVar<float, ELU_ATTR_INPUT_SCALE_INDEX>(tilingData.inputScale);
+    sch.Init(x, y);
+    sch.Process();
+}
+
 template <uint64_t tilingKey>
 __global__ __aicore__ void elu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -36,47 +47,16 @@ __global__ __aicore__ void elu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
     GET_TILING_DATA_WITH_STRUCT(EluTilingData, tilingData, tiling);
     TPipe pipe;
     if constexpr (tilingKey == static_cast<uint64_t>(ELU_TPL_KEY_FP16_SCH0)) {
-        ElementwiseSch<ELU_TPL_SCH_MODE_0, EluDag<half, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, ELU_ATTR_ALPHA_INDEX>(tilingData.alpha);
-        sch.template SetVar<float, ELU_ATTR_SCALE_INDEX>(tilingData.scale);
-        sch.template SetVar<float, ELU_ATTR_INPUT_SCALE_INDEX>(tilingData.inputScale);
-        sch.Init(x, y);
-        sch.Process();
+        RunEluSch<half, ELU_TPL_SCH_MODE_0>(tilingData, pipe, x, y);
     } else if constexpr (tilingKey == static_cast<uint64_t>(ELU_TPL_KEY_FP16_SCH1)) {
-        ElementwiseSch<ELU_TPL_SCH_MODE_1, EluDag<half, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, ELU_ATTR_ALPHA_INDEX>(tilingData.alpha);
-        sch.template SetVar<float, ELU_ATTR_SCALE_INDEX>(tilingData.scale);
-        sch.template SetVar<float, ELU_ATTR_INPUT_SCALE_INDEX>(tilingData.inputScale);
-        sch.Init(x, y);
-        sch.Process();
+        RunEluSch<half, ELU_TPL_SCH_MODE_1>(tilingData, pipe, x, y);
     } else if constexpr (tilingKey == static_cast<uint64_t>(ELU_TPL_KEY_BF16_SCH0)) {
-        ElementwiseSch<ELU_TPL_SCH_MODE_0, EluDag<bfloat16_t, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, ELU_ATTR_ALPHA_INDEX>(tilingData.alpha);
-        sch.template SetVar<float, ELU_ATTR_SCALE_INDEX>(tilingData.scale);
-        sch.template SetVar<float, ELU_ATTR_INPUT_SCALE_INDEX>(tilingData.inputScale);
-        sch.Init(x, y);
-        sch.Process();
+        RunEluSch<bfloat16_t, ELU_TPL_SCH_MODE_0>(tilingData, pipe, x, y);
     } else if constexpr (tilingKey == static_cast<uint64_t>(ELU_TPL_KEY_BF16_SCH1)) {
-        ElementwiseSch<ELU_TPL_SCH_MODE_1, EluDag<bfloat16_t, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, ELU_ATTR_ALPHA_INDEX>(tilingData.alpha);
-        sch.template SetVar<float, ELU_ATTR_SCALE_INDEX>(tilingData.scale);
-        sch.template SetVar<float, ELU_ATTR_INPUT_SCALE_INDEX>(tilingData.inputScale);
-        sch.Init(x, y);
-        sch.Process();
+        RunEluSch<bfloat16_t, ELU_TPL_SCH_MODE_1>(tilingData, pipe, x, y);
     } else if constexpr (tilingKey == static_cast<uint64_t>(ELU_TPL_KEY_FP32_SCH0)) {
-        ElementwiseSch<ELU_TPL_SCH_MODE_0, EluDag<float, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, ELU_ATTR_ALPHA_INDEX>(tilingData.alpha);
-        sch.template SetVar<float, ELU_ATTR_SCALE_INDEX>(tilingData.scale);
-        sch.template SetVar<float, ELU_ATTR_INPUT_SCALE_INDEX>(tilingData.inputScale);
-        sch.Init(x, y);
-        sch.Process();
+        RunEluSch<float, ELU_TPL_SCH_MODE_0>(tilingData, pipe, x, y);
     } else if constexpr (tilingKey == static_cast<uint64_t>(ELU_TPL_KEY_FP32_SCH1)) {
-        ElementwiseSch<ELU_TPL_SCH_MODE_1, EluDag<float, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
-        sch.template SetVar<float, ELU_ATTR_ALPHA_INDEX>(tilingData.alpha);
-        sch.template SetVar<float, ELU_ATTR_SCALE_INDEX>(tilingData.scale);
-        sch.template SetVar<float, ELU_ATTR_INPUT_SCALE_INDEX>(tilingData.inputScale);
-        sch.Init(x, y);
-        sch.Process();
+        RunEluSch<float, ELU_TPL_SCH_MODE_1>(tilingData, pipe, x, y);
     }
-    return;
 }

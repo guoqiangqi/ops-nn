@@ -43,7 +43,7 @@ TEST_F(EluProtoTest, elu_infershape_diff_test) {
   fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
   fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
-  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Elu")->infer_shape;
+  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EluV2")->infer_shape;
 
   gert::Shape input_shape_0 = {4, 3, 4};
   gert::Shape output_shape_0 = {};
@@ -69,7 +69,7 @@ TEST_F(EluProtoTest, elu_infershape_same_test) {
   fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
   fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
-  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Elu")->infer_shape;
+  auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EluV2")->infer_shape;
 
   gert::Shape input_shape_0 = {1, 3, 4};
   gert::Shape output_shape_0 = {};
@@ -85,4 +85,3 @@ TEST_F(EluProtoTest, elu_infershape_same_test) {
   
   ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
-

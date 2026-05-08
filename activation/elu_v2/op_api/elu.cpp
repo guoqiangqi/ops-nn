@@ -23,7 +23,7 @@
 using namespace op;
 
 namespace l0op {
-OP_TYPE_REGISTER(Elu);
+OP_TYPE_REGISTER(EluV2);
 
 static const std::initializer_list<DataType> AICORE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
 
@@ -40,40 +40,40 @@ static inline bool IsAiCoreSupport(const aclTensor* self)
 }
 
 // AICORE算子kernel
-static inline const aclTensor* EluAiCore(
+static inline const aclTensor* EluV2AiCore(
     const aclTensor* self, float alpha, float scale, float inputScale, aclTensor* out, aclOpExecutor* executor)
 {
-    L0_DFX(EluAiCore, self, alpha, scale, inputScale, out);
+    L0_DFX(EluV2AiCore, self, alpha, scale, inputScale, out);
 
     // 使用框架宏ADD_TO_LAUNCHER_LIST_AICORE，将AiCore Elu算子加入任务队列
     // Elu是算子的OpType，self是算子的输入，alpha是算子的属性, out是算子的输出
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(Elu, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(alpha, scale, inputScale));
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(EluV2, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(alpha, scale, inputScale));
     OP_CHECK(
-        ret == ACL_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "EluAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+        ret == ACL_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "EluV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
         return nullptr);
     return out;
 }
 
 // AICPU算子kernel
-static inline const aclTensor* EluAiCpu(
+static inline const aclTensor* EluV2AiCpu(
     const aclTensor* self, float alpha, float scale, float inputScale, aclTensor* out, aclOpExecutor* executor)
 {
-    L0_DFX(EluAiCpu, self, alpha, scale, inputScale, out);
+    L0_DFX(EluV2AiCpu, self, alpha, scale, inputScale, out);
 
-    static internal::AicpuTaskSpace space("Elu");
+    static internal::AicpuTaskSpace space("EluV2");
 
     // 使用框架宏ADD_TO_LAUNCHER_LIST_AICPU，将AiCpu Elu算子加入任务队列
     // Elu是算子的OpType，self是算子的输入，out是算子的输出
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(
-        Elu, OP_ATTR_NAMES({"alpha", "scale", "input_scale"}), OP_INPUT(self), OP_OUTPUT(out),
+        EluV2, OP_ATTR_NAMES({"alpha", "scale", "input_scale"}), OP_INPUT(self), OP_OUTPUT(out),
         OP_ATTR(alpha, scale, inputScale));
     OP_CHECK(
-        ret == ACL_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "EluAiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
+        ret == ACL_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "EluV2AiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
         return nullptr);
     return out;
 }
 
-const aclTensor* Elu(const aclTensor* self, float alpha, float scale, float inputScale, aclOpExecutor* executor)
+const aclTensor* EluV2(const aclTensor* self, float alpha, float scale, float inputScale, aclOpExecutor* executor)
 {
     // 根据输入shape申请输出tensor
     auto out = executor->AllocTensor(self->GetViewShape(), self->GetDataType(), Format::FORMAT_ND);
@@ -83,9 +83,9 @@ const aclTensor* Elu(const aclTensor* self, float alpha, float scale, float inpu
     }
 
     if (IsAiCoreSupport(self)) {
-        return EluAiCore(self, alpha, scale, inputScale, out, executor);
+        return EluV2AiCore(self, alpha, scale, inputScale, out, executor);
     } else {
-        return EluAiCpu(self, alpha, scale, inputScale, out, executor);
+        return EluV2AiCpu(self, alpha, scale, inputScale, out, executor);
     }
 }
 } // namespace l0op

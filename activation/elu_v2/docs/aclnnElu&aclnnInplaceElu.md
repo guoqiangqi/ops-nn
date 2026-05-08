@@ -1,4 +1,4 @@
-# aclnnElu&aclnnInplaceElu
+# aclnnElu&aclnnInplaceElu <!-- codespell:ignore Inplace -->
 
 [📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/elu)
 
@@ -28,7 +28,7 @@
 
 ## 函数原型
 
-- aclnnElu和aclnnInplaceElu实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
+- aclnnElu和aclnnInplaceElu实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。 <!-- codespell:ignore Inplace -->
 
   - aclnnElu：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceElu：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
@@ -257,7 +257,7 @@ aclnnStatus aclnnInplaceElu(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-## aclnnInplaceEluGetWorkspaceSize
+## aclnnInplaceEluGetWorkspaceSize <!-- codespell:ignore Inplace -->
 
 - **参数说明：**
 
@@ -384,7 +384,7 @@ aclnnStatus aclnnInplaceElu(
     </tr>
   </tbody></table>
 
-## aclnnInplaceElu
+## aclnnInplaceElu <!-- codespell:ignore Inplace -->
 
 - **参数说明：**
 
@@ -430,7 +430,7 @@ aclnnStatus aclnnInplaceElu(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnElu&aclnnInplaceElu默认确定性实现。
+  - aclnnElu&aclnnInplaceElu默认确定性实现。 <!-- codespell:ignore Inplace -->
 
 ## 调用示例
 
@@ -594,7 +594,7 @@ int main()
 }
 ```
 
-**aclnnInplaceElu接口调用示例：**
+**aclnnInplaceElu接口调用示例：** <!-- codespell:ignore Inplace -->
 
 ```Cpp
 #include <iostream>

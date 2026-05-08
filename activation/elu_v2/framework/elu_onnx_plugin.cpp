@@ -30,7 +30,7 @@ static Status ParseParamsElu(const Message* op_src, ge::Operator& op_dest) {
   return SUCCESS;
 }
 // register Elu op info to GE
-REGISTER_CUSTOM_OP("Elu")
+REGISTER_CUSTOM_OP("EluV2")
   .FrameworkType(ONNX)
   .OriginOpType({ge::AscendString("ai.onnx::8::Elu"),
                  ge::AscendString("ai.onnx::9::Elu"),

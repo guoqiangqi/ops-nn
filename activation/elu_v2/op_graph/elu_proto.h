@@ -40,12 +40,12 @@ namespace ge {
 * @li Compatible with Pytorch's elu Opeartor
 *
 */
-REG_OP(Elu)
+REG_OP(EluV2)
     .INPUT(x, TensorType({FloatingDataType, DT_BF16}))
     .OUTPUT(y, TensorType({FloatingDataType, DT_BF16}))
     .ATTR(alpha, Float, 1.0)
     .ATTR(scale, Float, 1.0)
     .ATTR(input_scale, Float, 1.0)
-    .OP_END_FACTORY_REG(Elu)
+    .OP_END_FACTORY_REG(EluV2)
 } // namespace ge
 #endif

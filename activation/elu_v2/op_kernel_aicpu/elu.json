@@ -1,5 +1,5 @@
 {
-    "Elu": {
+    "EluV2": {
         "opInfo": {
             "engine": "DNN_VM_AICPU",
             "flagPartial": "False",
