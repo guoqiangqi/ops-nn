@@ -273,13 +273,14 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckForStaticQuant() {
   OP_CHECK_NULL_WITH_CONTEXT(context_, quantScaleDescPtr);
   auto quantOffsetDtype = quantOffsetDescPtr->GetDataType();
   auto quantScaleDtype = quantScaleDescPtr->GetDataType();
-  OP_CHECK_IF(quantOffsetDtype != quantScaleDtype,
-                  OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                      context_->GetNodeName(), "quant_offset and quant_scale",
-                      (ge::TypeUtils::DataTypeToSerialString(quantOffsetDtype) + " and " +
-                       ge::TypeUtils::DataTypeToSerialString(quantScaleDtype)).c_str(),
-                      "quantOffset dtype must be same as quantScale dtype"),
-                  return ge::GRAPH_FAILED);
+  OP_CHECK_IF(
+      quantOffsetDtype != quantScaleDtype,
+      OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+          context_->GetNodeName(), "quant_offset and quant_scale",
+          (ge::TypeUtils::DataTypeToSerialString(quantOffsetDtype) + " and " +
+           ge::TypeUtils::DataTypeToSerialString(quantScaleDtype)).c_str(),
+          "The dtypes of quant_offset and quant_scale dtype must be the same"),
+      return ge::GRAPH_FAILED);
 
   int64_t quantScaleColLen = 0;
   int64_t quantOffsetColLen = 0;
@@ -402,9 +403,9 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckScaleShapeWithDim(const int64_
                       std::to_string(scaleShape.GetDimNum()).c_str(), "greater than or equal to 1"),
                   return ge::GRAPH_FAILED);
   OP_CHECK_IF(scaleShape.GetDim(scaleShape.GetDimNum() - 1) != expectDim,
-                  OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), paramName,
+                  OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), paramName,
                       Ops::Base::ToString(scaleShape).c_str(),
-                      ("ScaleShape[-1] must be " + std::to_string(expectDim)).c_str()),
+                      std::to_string(expectDim).c_str()),
                   return ge::GRAPH_FAILED);
   if (groupNum_ > 1) {
     // check with group index
@@ -415,9 +416,11 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckScaleShapeWithDim(const int64_
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         scaleShape.GetDim(0) != groupNum_,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), paramName,
-            Ops::Base::ToString(scaleShape).c_str(),
-            ("ScaleShape[0] must be groupNum(" + std::to_string(groupNum_) + ")").c_str()),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), paramName, Ops::Base::ToString(scaleShape).c_str(),
+            ("the first dimension of " + std::string(paramName) + " (" + std::to_string(scaleShape.GetDim(0)) +
+             ") must be equal to the first dimension of group_index (" + std::to_string(groupNum_) + ")")
+                .c_str()),
         return ge::GRAPH_FAILED);
   } else {
     OP_CHECK_IF(
@@ -428,9 +431,9 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckScaleShapeWithDim(const int64_
     int64_t groupNumFromScale = scaleShape.GetDimNum() <= 1 ? 1 : scaleShape.GetDim(0);
     OP_CHECK_IF(
         groupNumFromScale != 1,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), paramName,
+        OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), paramName,
             Ops::Base::ToString(scaleShape).c_str(), 
-            ("ScaleShape must be [1," + std::to_string(expectDim) + "] or [" + std::to_string(expectDim) + "]").c_str()),
+            ("[1," + std::to_string(expectDim) + "] or [" + std::to_string(expectDim) + "]").c_str()),
         return ge::GRAPH_FAILED);
   }
   return ge::GRAPH_SUCCESS;
@@ -450,18 +453,18 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckStaticQuantShape(const int64_t
   colLen = quantShape.GetDim(quantShape.GetDimNum() - 1);
   if(quantShape.GetDimNum() == 1){
     OP_CHECK_IF(colLen != groupNum_,
-              OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), paramName,
+              OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), paramName,
                   Ops::Base::ToString(quantShape).c_str(),
-                  ("QuantShape must be [" + std::to_string(groupNum_) + ", ] or [" +
+                  ("[" + std::to_string(groupNum_) + ", ] or [" +
                    std::to_string(groupNum_) + ", " + std::to_string(outDimy_) + "]").c_str()),
               return ge::GRAPH_FAILED);
     colLen = 1;
   }
   else {
     OP_CHECK_IF(colLen != outDimy_ || quantShape.GetDim(0) != groupNum_,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), paramName,
+        OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), paramName,
             Ops::Base::ToString(quantShape).c_str(),
-            ("QuantShape must be [" + std::to_string(groupNum_) + ", ] or [" +
+            ("[" + std::to_string(groupNum_) + ", ] or [" +
              std::to_string(groupNum_) + ", " + std::to_string(outDimy_) + "]").c_str()),
         return ge::GRAPH_FAILED);
   }
@@ -509,7 +512,7 @@ ge::graphStatus DequantSwigluQuantDskTiling::GetShapeAttrsInfoInner() {
   OP_CHECK_IF(inDimy_ % (BLOCK_SIZE * SWI_FACTOR) != 0,
                   OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
                       std::to_string(inDimy_).c_str(),
-                      "lastdimSize of x must be divisible by 64"),
+                      "The last dimension of x must be exactly divisible by 64"),
                   return ge::GRAPH_FAILED);
 
   // set the relevant param of group, hasGroupIndex_, groupNum_ and speGroupType_
