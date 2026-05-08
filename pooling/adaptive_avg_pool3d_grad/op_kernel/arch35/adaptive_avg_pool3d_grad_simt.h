@@ -35,6 +35,10 @@ constexpr static uint32_t MAGIC_OSIZE_D_IDX = 8;
 constexpr static uint32_t MAGIC_OSIZE_H_IDX = 10;
 constexpr static uint32_t MAGIC_OSIZE_W_IDX = 12;
 
+constexpr static uint32_t AXIS_D = 0;
+constexpr static uint32_t AXIS_H = 1;
+constexpr static uint32_t AXIS_W = 2;
+
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
 class AdaptiveAvgPool3dGradSimt {
 public:
@@ -231,6 +235,192 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGra
     }
 }
 
+template <typename VALUE_T, typename OFFSET_T, uint32_t ACTIVE_AXIS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNcdhwTwoDimsOne(
+    __ubuf__ OFFSET_T* simtParams,
+    const __gm__ VALUE_T* gradY,
+    const SimtDivT<OFFSET_T> nDims,
+    const SimtDivT<OFFSET_T> cDims,
+    const SimtDivT<OFFSET_T> inD,
+    const SimtDivT<OFFSET_T> inH,
+    const SimtDivT<OFFSET_T> inW,
+    const SimtDivT<OFFSET_T> outD,
+    const SimtDivT<OFFSET_T> outH,
+    const SimtDivT<OFFSET_T> outW,
+    __gm__ VALUE_T* gradX)
+{
+    using DIV_T = SimtDivT<OFFSET_T>;
+    using INDEX_T = uint64_t;
+
+    DIV_T activeIn = inW;
+    DIV_T activeOut = outW;
+    DIV_T magicInActive = static_cast<DIV_T>(simtParams[MAGIC_IN_W_IDX]);
+    DIV_T shiftInActive = static_cast<DIV_T>(simtParams[MAGIC_IN_W_IDX + 1]);
+    DIV_T magicOutActive = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX]);
+    DIV_T shiftOutActive = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX + 1]);
+
+    const INDEX_T outW64 = static_cast<INDEX_T>(outW);
+    const INDEX_T outH64 = static_cast<INDEX_T>(outH);
+    const INDEX_T outD64 = static_cast<INDEX_T>(outD);
+    const INDEX_T outHW = outH64 * outW64;
+    const INDEX_T outDHW = outD64 * outHW;
+
+    INDEX_T outerNum = outD64 * outH64;
+    INDEX_T innerNum = 1;
+    INDEX_T outerStride = outW64;
+    INDEX_T activeStride = 1;
+
+    if constexpr (ACTIVE_AXIS == AXIS_D) {
+        activeIn = inD;
+        activeOut = outD;
+        magicInActive = static_cast<DIV_T>(simtParams[MAGIC_IN_D_IDX]);
+        shiftInActive = static_cast<DIV_T>(simtParams[MAGIC_IN_D_IDX + 1]);
+        magicOutActive = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_D_IDX]);
+        shiftOutActive = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_D_IDX + 1]);
+
+        outerNum = 1;
+        innerNum = outHW;
+        outerStride = 0;
+        activeStride = outHW;
+    } else if constexpr (ACTIVE_AXIS == AXIS_H) {
+        activeIn = inH;
+        activeOut = outH;
+        magicInActive = static_cast<DIV_T>(simtParams[MAGIC_IN_H_IDX]);
+        shiftInActive = static_cast<DIV_T>(simtParams[MAGIC_IN_H_IDX + 1]);
+        magicOutActive = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_H_IDX]);
+        shiftOutActive = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_H_IDX + 1]);
+
+        outerNum = outD64;
+        innerNum = outW64;
+        outerStride = outHW;
+        activeStride = outW64;
+    }
+
+    const INDEX_T count =
+        static_cast<INDEX_T>(nDims) *
+        static_cast<INDEX_T>(cDims) *
+        static_cast<INDEX_T>(inD) *
+        static_cast<INDEX_T>(inH) *
+        static_cast<INDEX_T>(inW);
+
+    const bool activeInOne = (activeIn == static_cast<DIV_T>(1));
+    const bool activeSame = (activeOut == activeIn);
+    const bool activeDoublePlusOne = (activeOut == activeIn + activeIn + static_cast<DIV_T>(1));
+    const bool activeDoubleMinusOne =
+        (activeIn > static_cast<DIV_T>(1)) &&
+        (activeOut == activeIn + activeIn - static_cast<DIV_T>(1));
+
+    const INDEX_T threadStart =
+        static_cast<INDEX_T>(Simt::GetBlockIdx()) * static_cast<INDEX_T>(Simt::GetThreadNum()) +
+        static_cast<INDEX_T>(Simt::GetThreadIdx());
+    const INDEX_T threadStride =
+        static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
+
+    for (INDEX_T index = threadStart; index < count; index += threadStride) {
+        DIV_T activeIdx = 0;
+        const DIV_T ncLinear = FastDivRem<DIV_T>(
+            static_cast<DIV_T>(index), activeIn, magicInActive, shiftInActive, activeIdx);
+
+        const INDEX_T ncBase = static_cast<INDEX_T>(ncLinear) * outDHW;
+        float gradient = 0.0f;
+
+        if (activeInOne) {
+            for (INDEX_T i = 0; i < outDHW; ++i) {
+                gradient += static_cast<float>(gradY[ncBase + i]);
+            }
+            gradX[index] = static_cast<VALUE_T>(gradient);
+            continue;
+        }
+
+        if (activeSame) {
+            const INDEX_T activeOffset = static_cast<INDEX_T>(activeIdx) * activeStride;
+            for (INDEX_T outer = 0; outer < outerNum; ++outer) {
+                const INDEX_T base = ncBase + outer * outerStride + activeOffset;
+                for (INDEX_T inner = 0; inner < innerNum; ++inner) {
+                    gradient += static_cast<float>(gradY[base + inner]);
+                }
+            }
+            gradX[index] = static_cast<VALUE_T>(gradient);
+            continue;
+        }
+
+        if (activeDoublePlusOne) {
+            const INDEX_T firstOut = static_cast<INDEX_T>(activeIdx + activeIdx);
+            const float leftWeight = (activeIdx == static_cast<DIV_T>(0)) ? 1.0f : 0.5f;
+            const float rightWeight =
+                (activeIdx + static_cast<DIV_T>(1) == activeIn) ? 1.0f : 0.5f;
+
+            const INDEX_T offset0 = firstOut * activeStride;
+            const INDEX_T offset1 = offset0 + activeStride;
+            const INDEX_T offset2 = offset1 + activeStride;
+
+            for (INDEX_T outer = 0; outer < outerNum; ++outer) {
+                const INDEX_T base = ncBase + outer * outerStride;
+                for (INDEX_T inner = 0; inner < innerNum; ++inner) {
+                    gradient += static_cast<float>(gradY[base + offset0 + inner]) * leftWeight;
+                    gradient += static_cast<float>(gradY[base + offset1 + inner]);
+                    gradient += static_cast<float>(gradY[base + offset2 + inner]) * rightWeight;
+                }
+            }
+            gradX[index] = static_cast<VALUE_T>(gradient);
+            continue;
+        }
+
+        if (activeDoubleMinusOne) {
+            const bool isFirst = (activeIdx == static_cast<DIV_T>(0));
+            const bool isLast = (activeIdx + static_cast<DIV_T>(1) == activeIn);
+            const INDEX_T firstOut =
+                isFirst ? 0 : static_cast<INDEX_T>(activeIdx + activeIdx - static_cast<DIV_T>(1));
+
+            const INDEX_T offset0 = firstOut * activeStride;
+            const INDEX_T offset1 = offset0 + activeStride;
+            const INDEX_T offset2 = offset1 + activeStride;
+
+            for (INDEX_T outer = 0; outer < outerNum; ++outer) {
+                const INDEX_T base = ncBase + outer * outerStride;
+                for (INDEX_T inner = 0; inner < innerNum; ++inner) {
+                    if (isFirst) {
+                        gradient += static_cast<float>(gradY[base + offset0 + inner]);
+                        gradient += static_cast<float>(gradY[base + offset1 + inner]) * 0.5f;
+                    } else if (isLast) {
+                        gradient += static_cast<float>(gradY[base + offset0 + inner]) * 0.5f;
+                        gradient += static_cast<float>(gradY[base + offset1 + inner]);
+                    } else {
+                        gradient += static_cast<float>(gradY[base + offset0 + inner]) * 0.5f;
+                        gradient += static_cast<float>(gradY[base + offset1 + inner]);
+                        gradient += static_cast<float>(gradY[base + offset2 + inner]) * 0.5f;
+                    }
+                }
+            }
+            gradX[index] = static_cast<VALUE_T>(gradient);
+            continue;
+        }
+
+        const DIV_T activeStart =
+            StartIndexIn2Out<DIV_T>(activeIdx, activeOut, magicInActive, shiftInActive);
+        const DIV_T activeEnd =
+            EndIndexIn2Out<DIV_T>(activeIdx, activeIn, activeOut, magicInActive, shiftInActive);
+
+        for (DIV_T activeOutIdx = activeStart; activeOutIdx < activeEnd; ++activeOutIdx) {
+            const DIV_T inStart =
+                StartIndexOut2In<DIV_T>(activeOutIdx, activeIn, magicOutActive, shiftOutActive);
+            const DIV_T inEnd =
+                EndIndexOut2In<DIV_T>(activeOutIdx, activeOut, activeIn, magicOutActive, shiftOutActive);
+            const float invDiv = 1.0f / static_cast<float>(inEnd - inStart);
+            const INDEX_T activeOffset = static_cast<INDEX_T>(activeOutIdx) * activeStride;
+
+            for (INDEX_T outer = 0; outer < outerNum; ++outer) {
+                const INDEX_T base = ncBase + outer * outerStride + activeOffset;
+                for (INDEX_T inner = 0; inner < innerNum; ++inner) {
+                    gradient += static_cast<float>(gradY[base + inner]) * invDiv;
+                }
+            }
+        }
+
+        gradX[index] = static_cast<VALUE_T>(gradient);
+    }
+}
+
 template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool3dGradNdhwc(
     __ubuf__ OFFSET_T* simtParams,
@@ -358,12 +548,37 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(
     SimtDivT<OFFSET_T> outW,
     __gm__ VALUE_T* gradX)
 {
+    using DIV_T = SimtDivT<OFFSET_T>;
+
     if constexpr (CHANNEL_LAST == 1) {
         Simt::VF_CALL<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T>>(
             Simt::Dim3(THREAD_DIM), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else {
-        Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+        const bool isD1 = (inD == static_cast<DIV_T>(1));
+        const bool isH1 = (inH == static_cast<DIV_T>(1));
+        const bool isW1 = (inW == static_cast<DIV_T>(1));
+        const uint32_t oneDimCount =
+            static_cast<uint32_t>(isD1) + static_cast<uint32_t>(isH1) + static_cast<uint32_t>(isW1);
+
+        if (oneDimCount >= 2) {
+            if (!isD1) {
+                Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhwTwoDimsOne<VALUE_T, OFFSET_T, AXIS_D>>(
+                    Simt::Dim3(THREAD_DIM), simtParams, gradY,
+                    nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+            } else if (!isH1) {
+                Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhwTwoDimsOne<VALUE_T, OFFSET_T, AXIS_H>>(
+                    Simt::Dim3(THREAD_DIM), simtParams, gradY,
+                    nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+            } else {
+                Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhwTwoDimsOne<VALUE_T, OFFSET_T, AXIS_W>>(
+                    Simt::Dim3(THREAD_DIM), simtParams, gradY,
+                    nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+            }
+        } else {
+            Simt::VF_CALL<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T>>(
+                Simt::Dim3(THREAD_DIM), simtParams, gradY,
+                nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
+        }
     }
 }
 
