@@ -17,12 +17,14 @@
 #define UNSORTED_SEGMENT_SUM_BASE_H
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "op_kernel/platform_util.h"
+#include "op_kernel/math_util.h"
 #include "simt_api/asc_simt.h"
 #include "simt_api/device_atomic_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
-#include "op_kernel/platform_util.h"
-#include "op_kernel/math_util.h"
+#include "simt_api/math_functions.h"
+#include "simt_api/device_functions.h"
 
 namespace UnsortedSegmentSum {
 using namespace AscendC;
@@ -129,10 +131,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void Se
     __ubuf__ uint32_t* cumSumAddr, __gm__ TX* outputAddr, int32_t uniqueIndexNum, uint32_t lastDim,
     uint32_t outputOuterDimSize)
 {
-    int32_t blockIdx = threadIdx.y;
+    int32_t blockIdxVal = threadIdx.y;
     int32_t blockNum = blockDim.y;
     int32_t innerOffset = threadIdx.x;
-    for (int32_t i = blockIdx; i < uniqueIndexNum; i += blockNum) {
+    for (int32_t i = blockIdxVal; i < uniqueIndexNum; i += blockNum) {
         if (sortedAddr[cumSumAddr[i]] < 0 || sortedAddr[cumSumAddr[i]] >= outputOuterDimSize) {
             continue;
         }

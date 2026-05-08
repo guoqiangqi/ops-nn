@@ -25,12 +25,6 @@
 #include <cstdint>
 
 #include "unsorted_segment_base.h"
-#include "simt_api/asc_simt.h"
-#include "simt_api/device_atomic_functions.h"
-#include "simt_api/asc_fp16.h"
-#include "simt_api/asc_bf16.h"
-#include "simt_api/math_functions.h"
-#include "simt_api/device_functions.h"
 #include "op_kernel/math_util.h"
 #include "op_kernel/platform_util.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -130,7 +124,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) inline void SimtAtomicComp
             }
 
             int32_t tmpXIndex = sortedIdIndexTensor[i] * innerDim_ + j;
-            float tmpValue = fabsf(xTensor[tmpXIndex]);
+            float tmpValue = fabsf(static_cast<float>(xTensor[tmpXIndex]));
 
             if (curSegId == startSegId) {
                 num++;
@@ -283,7 +277,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) inline void QuantizeAndCop
                     float mValueFloat = static_cast<float>(mValueWorkSpace[tmpOffset]);
                     float nValueFloat = static_cast<float>(nValueWorkSpace[static_cast<uint64_t>(startSegId)]);
                     sumValue = sumValue / (mValueFloat * nValueFloat) * scaling;
-                    int32_t quantizedResInt =  __float2int_rn(sumValue);
+                    int32_t quantizedResInt =
+                        __float2int_rn(
+                            sumValue);
                     asc_atomic_add(workspaceOutput32 + tmpOffset, quantizedResInt);
                 }
                 continue;
