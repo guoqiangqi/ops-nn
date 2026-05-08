@@ -275,7 +275,6 @@ private:
     uint32_t indexedSizesNum_{0};
     uint32_t indexContinue_{1};
     uint64_t formerNonIndexStride_{1};
-    // uint64_t isSmallIndexedLen_{0};
     uint32_t threadDim_{1};
     uint32_t smallThreadDim_{1};
     uint32_t blockId_;
