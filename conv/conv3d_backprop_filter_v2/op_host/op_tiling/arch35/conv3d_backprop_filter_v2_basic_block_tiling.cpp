@@ -1090,11 +1090,11 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
     format_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
 
     deterNotSupportFormat_ = (format_.fmapFormat != ge::FORMAT_NCDHW && format_.fmapFormat != ge::FORMAT_NDHWC) ||
-                             (format_.dedyFormat != ge::FORMAT_NCDHW && format_.dedyFormat != ge::FORMAT_NDHWC) ||
-                             (format_.filterFormat != ge::FORMAT_NCDHW);
+                             (format_.dedyFormat != ge::FORMAT_NCDHW && format_.dedyFormat != ge::FORMAT_NDHWC);
 
     enableSplitW = (format_.fmapFormat == ge::FORMAT_NCDHW && format_.dedyFormat == ge::FORMAT_NCDHW) ||
                    (format_.fmapFormat == ge::FORMAT_NDHWC && format_.dedyFormat == ge::FORMAT_NDHWC);
+    OP_LOGD(opName_, "deterNotSupportFormat_: %d", deterNotSupportFormat_);
     OP_LOGE_IF(isHiF8Flag_ && deterNotSupportFormat_, false, opName_,
         "When datatype is HiF8, fmapFormat[%s], dedyFormat[%s] and filter_format[%s] is only supports format NCDHW for now",
         ge::TypeUtils::FormatToSerialString(format_.fmapFormat).c_str(),
