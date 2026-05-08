@@ -86,9 +86,11 @@ class OpTestUtil:
         'precision': 25
     }
     
+    # 2. __init__方法
     def __init__(self):
         pass
     
+    # 6. @staticmethod修饰的静态方法
     @staticmethod
     def check(result_csv, op_name, testcase_name):
         """检查精度状态
@@ -122,6 +124,83 @@ class OpTestUtil:
         except Exception as e:
             logger.error(f"Failed to parse result csv: {e}")
             return 1
+    
+    @staticmethod
+    def summarize(result_csv, op_name, test_type, summary_file):
+        """汇总测试结果
+        
+        Args:
+            result_csv: 结果CSV文件路径
+            op_name: 算子名称
+            test_type: 测试类型 (kernel/aclnn/e2e)
+            summary_file: 汇总CSV文件路径
+        """
+        if not os.path.exists(result_csv):
+            return
+        
+        OpTestUtil._ensure_summary_file(summary_file)
+        OpTestUtil._process_csv(result_csv, op_name, test_type, summary_file)
+    
+    @staticmethod
+    def print_table(log_path):
+        """打印可视化表格
+        
+        Args:
+            log_path: 日志目录路径
+        """
+        summary_files = ["kernel_summary.csv", "aclnn_summary.csv", "e2e_summary.csv"]
+        
+        all_rows = OpTestUtil._load_summary_data(log_path, summary_files)
+        
+        if not all_rows:
+            logger.warning("No summary data found")
+            return
+        
+        total = len(all_rows)
+        passed = sum(1 for r in all_rows if r.get('status', '').upper() == 'PASS')
+        failed = total - passed
+        
+        OpTestUtil._print_title_section()
+        
+        if failed > 0:
+            OpTestUtil._print_failed_rows(all_rows)
+        
+        OpTestUtil._print_summary(total, passed, failed)
+    
+    @staticmethod
+    def check_precision(result_csv, op_name, testcase_name):
+        """检查精度状态
+        
+        Args:
+            result_csv: 结果CSV文件路径
+            op_name: 算子名称
+            testcase_name: 测试用例名称
+        
+        Returns:
+            int: 0表示全部通过，1表示有失败用例
+        """
+        return OpTestUtil.check(result_csv, op_name, testcase_name)
+    
+    @staticmethod
+    def summarize_results(result_csv, op_name, test_type, summary_file):
+        """汇总测试结果
+        
+        Args:
+            result_csv: 结果CSV文件路径
+            op_name: 算子名称
+            test_type: 测试类型 (kernel/aclnn/e2e)
+            summary_file: 汇总CSV文件路径
+        """
+        OpTestUtil.summarize(result_csv, op_name, test_type, summary_file)
+    
+    @staticmethod
+    def print_summary_table(log_path):
+        """打印可视化表格
+        
+        Args:
+            log_path: 日志目录路径
+        """
+        OpTestUtil.print_table(log_path)
     
     @staticmethod
     def _validate_file(result_csv):
@@ -390,62 +469,25 @@ class OpTestUtil:
                 all_rows.extend(rows)
         return all_rows
     
-    def summarize(self, result_csv, op_name, test_type, summary_file):
-        """汇总测试结果
-        
-        Args:
-            result_csv: 结果CSV文件路径
-            op_name: 算子名称
-            test_type: 测试类型 (kernel/aclnn/e2e)
-            summary_file: 汇总CSV文件路径
-        """
-        if not os.path.exists(result_csv):
-            return
-        
-        OpTestUtil._ensure_summary_file(summary_file)
-        OpTestUtil._process_csv(result_csv, op_name, test_type, summary_file)
-    
-    def print_table(self, log_path):
-        """打印可视化表格
-        
-        Args:
-            log_path: 日志目录路径
-        """
-        summary_files = ["kernel_summary.csv", "aclnn_summary.csv", "e2e_summary.csv"]
-        
-        all_rows = OpTestUtil._load_summary_data(log_path, summary_files)
-        
-        if not all_rows:
-            logger.warning("No summary data found")
-            return
-        
-        total = len(all_rows)
-        passed = sum(1 for r in all_rows if r.get('status', '').upper() == 'PASS')
-        failed = total - passed
-        
-        OpTestUtil._print_title_section()
-        
-        if failed > 0:
-            self._print_failed_rows(all_rows)
-        
-        self._print_summary(total, passed, failed)
-    
-    def _print_separator(self):
+    @staticmethod
+    def _print_separator():
         """打印分隔线"""
-        line = '+' + '-' * self.col_widths['op'] + '+' + '-' * self.col_widths['testcase'] + \
-               '+' + '-' * self.col_widths['type'] + '+' + '-' * self.col_widths['status'] + \
-               '+' + '-' * self.col_widths['precision'] + '+'
+        line = '+' + '-' * OpTestUtil.col_widths['op'] + '+' + '-' * OpTestUtil.col_widths['testcase'] + \
+               '+' + '-' * OpTestUtil.col_widths['type'] + '+' + '-' * OpTestUtil.col_widths['status'] + \
+               '+' + '-' * OpTestUtil.col_widths['precision'] + '+'
         print(line)
     
-    def _print_header(self):
+    @staticmethod
+    def _print_header():
         """打印表头"""
-        self._print_separator()
+        OpTestUtil._print_separator()
         header = '| {:^18} | {:^68} | {:^6} | {:^6} | {:^23} |'.format(
             'Op Name', 'Testcase Name', 'Type', 'Status', 'Precision')
         print(header)
-        self._print_separator()
+        OpTestUtil._print_separator()
     
-    def _print_row(self, row_data):
+    @staticmethod
+    def _print_row(row_data):
         """打印单行数据
         
         Args:
@@ -453,20 +495,21 @@ class OpTestUtil:
         """
         status_display = '\033[31mFAIL\033[0m'
         
-        tc_display = row_data.testcase if len(row_data.testcase) <= self.col_widths['testcase'] \
+        tc_display = row_data.testcase if len(row_data.testcase) <= OpTestUtil.col_widths['testcase'] \
                      else row_data.testcase[:35] + '...' + row_data.testcase[-32:]
         
         row = '| {:<18} | {:<68} | {:^6} | {:^6} | {:^23} |'.format(
             row_data.op, tc_display, row_data.test_type, status_display, row_data.precision or 'N/A')
         print(row)
     
-    def _print_failed_rows(self, all_rows):
+    @staticmethod
+    def _print_failed_rows(all_rows):
         """打印失败的行数据
         
         Args:
             all_rows: 所有数据行列表
         """
-        self._print_header()
+        OpTestUtil._print_header()
         
         failed_rows = [r for r in all_rows if r.get('status', '').upper() != 'PASS']
         for row in failed_rows:
@@ -477,9 +520,10 @@ class OpTestUtil:
                 status=row.get('status', ''),
                 precision=row.get('precision', '')
             )
-            self._print_row(row_data)
+            OpTestUtil._print_row(row_data)
     
-    def _print_summary(self, total, passed, failed):
+    @staticmethod
+    def _print_summary(total, passed, failed):
         """打印汇总统计
         
         Args:
@@ -487,44 +531,12 @@ class OpTestUtil:
             passed: 通过数
             failed: 失败数
         """
-        self._print_separator()
+        OpTestUtil._print_separator()
         pass_rate = (passed / total * 100) if total > 0 else 0.0
         summary_line = '| TOTAL: {:^5} | PASSED: {:^4} | FAILED: {:^4} | PASS RATE: {:.2f}%{} |'.format(
             total, passed, failed, pass_rate, ' ' * 33)
         print(summary_line)
-        self._print_separator()
-    
-    def check_precision(self, result_csv, op_name, testcase_name):
-        """检查精度状态
-        
-        Args:
-            result_csv: 结果CSV文件路径
-            op_name: 算子名称
-            testcase_name: 测试用例名称
-        
-        Returns:
-            int: 0表示全部通过，1表示有失败用例
-        """
-        return OpTestUtil.check(result_csv, op_name, testcase_name)
-    
-    def summarize_results(self, result_csv, op_name, test_type, summary_file):
-        """汇总测试结果
-        
-        Args:
-            result_csv: 结果CSV文件路径
-            op_name: 算子名称
-            test_type: 测试类型 (kernel/aclnn/e2e)
-            summary_file: 汇总CSV文件路径
-        """
-        self.summarize(result_csv, op_name, test_type, summary_file)
-    
-    def print_summary_table(self, log_path):
-        """打印可视化表格
-        
-        Args:
-            log_path: 日志目录路径
-        """
-        self.print_table(log_path)
+        OpTestUtil._print_separator()
 
 
 def main():
@@ -541,15 +553,13 @@ def main():
     
     args = parser.parse_args()
     
-    util = OpTestUtil()
-    
     if args.action == 'check_precision':
-        ret = util.check_precision(args.result_csv, args.op_name, args.testcase_name)
+        ret = OpTestUtil.check_precision(args.result_csv, args.op_name, args.testcase_name)
         sys.exit(ret)
     elif args.action == 'summarize':
-        util.summarize_results(args.result_csv, args.op_name, args.test_type, args.summary_file)
+        OpTestUtil.summarize_results(args.result_csv, args.op_name, args.test_type, args.summary_file)
     elif args.action == 'print_table':
-        util.print_summary_table(args.log_path)
+        OpTestUtil.print_summary_table(args.log_path)
 
 
 if __name__ == '__main__':
