@@ -23,7 +23,7 @@
 |      | 整列数据可一次放入UB         | dgamma 全载模版            | 按64列为一块均分到每个核上 | 按64列为一个基本块循环                |                             |
 |      | 整列数据无法全载，且row>>col | dgamma big M 模版          | 按行切分为blockFactor      | 先沿M轴按64行切分，再沿N轴切分        |                             |
 |      | 整列数据无法全载             | dgamma with large row 模版 | 按64列为一块均分到每个核上 | 根据UB大小沿着M切分为基本块进行循环   |                             |
-|      | rows = 0, cols > 0           | 空Tensor模版               | 沿N轴按列分核              |                                       | dx无需计算，dgamma初始化为0 |
+|      | rows = 0, cols > 0           | 空Tensor模版               | 沿N轴按列分核              | 按colsPerUBDG分块循环填充NaN          | dx无需计算，dgamma填充为NaN |
 
 ### 3.2.5 代码结构设计
 
@@ -391,58 +391,135 @@ if (rows_ < cols_ * 2 || rows_ < static_cast<int64_t>(64 * aivCoreNum_ / 2)) ret
 ##### 3.3.4.3.1 TilingData设计
 
 ```cpp
-struct RmsNormGradBigMDgammaTilingData {
-    uint64_t usedCoreNumDgamma;
-    uint64_t mPerBlock;
-    uint64_t remainder;
-    uint64_t mFactorBlockAligned;
-    uint64_t nFactorBlockAligned;
-    uint64_t mLoop;
-    uint64_t mTotalLoop;
-    uint64_t mTail;
-    uint64_t basicBlockLoop;
-    uint64_t mainFoldCount;
-    uint64_t cacheBufferCount;
-    uint64_t resultCacheID;
+struct RmsNormGradRegbaseDgammaBigMTilingData {
+    uint64_t dgammaUsedCoreNum;
+    uint64_t dgammaMPerBlock;
+    uint64_t dgammaMReminder;
+    uint64_t dgammaNloop;
+    uint64_t dgammaNtail;
+    uint64_t dgammaMfactorBlockAligned;
+    uint64_t dgammaNfactorBlockAligned;
+    // MainBlock核的参数（前dgammaMReminder个核，每核处理mPerBlock+1行）
+    uint64_t dgammaMToProcessMainBlock;
+    uint64_t dgammaMLoopMainBlock;
+    uint64_t dgammaMTotalLoopMainBlock;
+    uint64_t dgammaMTailMainBlock;
+    uint64_t dgammaBasicBlockLoopMainBlock;
+    uint64_t dgammaMainFoldCountMainBlock;
+    uint64_t dgammaCacheBufferCountMainBlock;
+    uint64_t dgammaResultCacheIDMainBlock;
+    // TailBlock核的参数（其余核，每核处理mPerBlock行）
+    uint64_t dgammaMToProcessTailBlock;
+    uint64_t dgammaMLoopTailBlock;
+    uint64_t dgammaMTotalLoopTailBlock;
+    uint64_t dgammaMTailTailBlock;
+    uint64_t dgammaBasicBlockLoopTailBlock;
+    uint64_t dgammaMainFoldCountTailBlock;
+    uint64_t dgammaCacheBufferCountTailBlock;
+    uint64_t dgammaResultCacheIDTailBlock;
+    // Stage1参数
+    uint64_t dgammaAInnerAlignedStg1;
+    uint64_t dgammaAOuterStg1;
+    uint64_t dgammaATailStg1;
 };
 ```
 
-| 字段                  | 类型     | 功能描述                                           |
-| --------------------- | -------- | -------------------------------------------------- |
-| usedCoreNumDgamma     | uint64_t | dgamma使用的核数                                   |
-| mPerBlock             | uint64_t | 每个核处理的基本行数                               |
-| remainder             | uint64_t | 多处理1行的核数（前remainder个核多处理1行）         |
-| mFactorBlockAligned   | uint64_t | M轴基本块大小（默认64）                            |
-| nFactorBlockAligned   | uint64_t | N轴基本块大小                                      |
-| mLoop                 | uint64_t | 完整块数 = mToProcess / mFactorBlockAligned        |
-| mTotalLoop            | uint64_t | 含尾块的总块数 = CeilDiv(mToProcess, mFactorBlockAligned) |
-| mTail                 | uint64_t | 尾行数 = mToProcess - mLoop * mFactorBlockAligned  |
-| basicBlockLoop        | uint64_t | 小于等于mTotalLoop的最大2的幂                      |
-| mainFoldCount         | uint64_t | 超出2的幂的完整块数 = mLoop - basicBlockLoop       |
-| cacheBufferCount      | uint64_t | 二叉树缓存层数 = log2(basicBlockLoop) + 1          |
-| resultCacheID         | uint64_t | 最终结果所在缓存层 = GetCacheID(basicBlockLoop - 1)|
+**全局参数：**
+
+| 字段                        | 类型     | 功能描述                                           |
+| --------------------------- | -------- | -------------------------------------------------- |
+| dgammaUsedCoreNum           | uint64_t | dgamma使用的核数                                   |
+| dgammaMPerBlock             | uint64_t | 每个核处理的基本行数                               |
+| dgammaMReminder             | uint64_t | 多处理1行的核数（前dgammaMReminder个核多处理1行）   |
+| dgammaNloop                 | uint64_t | N轴完整块循环次数                                  |
+| dgammaNtail                 | uint64_t | N轴尾块列数（0表示无尾块）                         |
+| dgammaMfactorBlockAligned   | uint64_t | M轴基本块大小（默认64）                            |
+| dgammaNfactorBlockAligned   | uint64_t | N轴基本块大小                                      |
+
+**MainBlock核参数（前dgammaMReminder个核，每核处理mPerBlock+1行）：**
+
+| 字段                              | 类型     | 功能描述                                                   |
+| --------------------------------- | -------- | ---------------------------------------------------------- |
+| dgammaMToProcessMainBlock         | uint64_t | 该组核每核处理的总行数 = mPerBlock + 1                     |
+| dgammaMLoopMainBlock              | uint64_t | 完整块数 = mToProcess / mFactorBlockAligned                |
+| dgammaMTotalLoopMainBlock         | uint64_t | 含尾块的总块数 = CeilDiv(mToProcess, mFactorBlockAligned)  |
+| dgammaMTailMainBlock              | uint64_t | 尾行数 = mToProcess - mLoop * mFactorBlockAligned          |
+| dgammaBasicBlockLoopMainBlock     | uint64_t | 小于等于mTotalLoop的最大2的幂                              |
+| dgammaMainFoldCountMainBlock      | uint64_t | 超出2的幂的完整块数 = mLoop - basicBlockLoop               |
+| dgammaCacheBufferCountMainBlock   | uint64_t | 二叉树缓存层数 = log2(basicBlockLoop) + 1                  |
+| dgammaResultCacheIDMainBlock      | uint64_t | 最终结果所在缓存层 = GetCacheID(basicBlockLoop - 1)        |
+
+**TailBlock核参数（其余核，每核处理mPerBlock行）：**
+
+| 字段                              | 类型     | 功能描述                                                   |
+| --------------------------------- | -------- | ---------------------------------------------------------- |
+| dgammaMToProcessTailBlock         | uint64_t | 该组核每核处理的总行数 = mPerBlock                         |
+| dgammaMLoopTailBlock              | uint64_t | 完整块数                                                   |
+| dgammaMTotalLoopTailBlock         | uint64_t | 含尾块的总块数                                             |
+| dgammaMTailTailBlock              | uint64_t | 尾行数                                                     |
+| dgammaBasicBlockLoopTailBlock     | uint64_t | 小于等于mTotalLoop的最大2的幂                              |
+| dgammaMainFoldCountTailBlock      | uint64_t | 超出2的幂的完整块数                                        |
+| dgammaCacheBufferCountTailBlock   | uint64_t | 二叉树缓存层数                                             |
+| dgammaResultCacheIDTailBlock      | uint64_t | 最终结果所在缓存层                                         |
+
+**Stage1参数（0核执行核间累加时使用）：**
+
+| 字段                      | 类型     | 功能描述                                           |
+| ------------------------- | -------- | -------------------------------------------------- |
+| dgammaAInnerAlignedStg1   | uint64_t | Stage1每次处理的N轴对齐长度                        |
+| dgammaAOuterStg1          | uint64_t | Stage1 N轴循环次数                                 |
+| dgammaATailStg1           | uint64_t | Stage1最后一次循环的实际列数                       |
 
 ##### 3.3.4.3.2 核间tiling策略和数据地址偏移计算
 
-按行分核（M轴分核）：将rows均分为usedCoreNumDgamma份，每份mPerBlock行。存在remainder个核多处理1行（mToProcessMainBlock = mPerBlock + 1），其余核处理mToProcessTailBlock = mPerBlock行。
+按行分核（M轴分核）：将rows均分为dgammaUsedCoreNum份，每份dgammaMPerBlock行。前dgammaMReminder个核多处理1行（mToProcessMainBlock = mPerBlock + 1），其余核处理mToProcessTailBlock = mPerBlock行。
+
+每个核根据自身blockIdx判断属于MainBlock组还是TailBlock组，选择对应的参数集：
+```cpp
+if (blockIdx < dgammaMReminder) {
+    // 使用MainBlock参数集
+    M = dgammaMToProcessMainBlock;
+    Mloop = dgammaMLoopMainBlock;
+    ...
+} else {
+    // 使用TailBlock参数集
+    M = dgammaMToProcessTailBlock;
+    Mloop = dgammaMLoopTailBlock;
+    ...
+}
+```
+
+GM偏移计算：
+```cpp
+startM = blockIdx * dgammaMPerBlock + min(blockIdx, dgammaMReminder);
+dyOffset = startM * cols;
+rstdOffset = startM;
+```
 
 ##### 3.3.4.3.3 核内tiling策略
 
-每核内根据mFactorBlockAligned（默认64）将行分成基本块，再沿N轴按nFactorBlockAligned分块循环处理。
+每核内根据mFactorBlockAligned（默认64）将行分成基本块，再沿N轴按nFactorBlockAligned分块循环处理。N轴循环次数为dgammaNloop + (dgammaNtail > 0 ? 1 : 0)。
 
 #### 3.3.4.4 buffer设计
 
 ##### 3.3.4.4.1 UB空间的分配
 
-| UB                  | Position | 块大小                              | BUF_NUM | 数据类型 | 总大小                                              | 备注                 |
-| ------------------- | -------- | ----------------------------------- | ------- | -------- | --------------------------------------------------- | -------------------- |
-| dyInQueue           | VecIn    | mFactorBlockAligned * nFactorBlock  | 2       | float    | mFactorBlockAligned * nFactorBlock * sizeof(float) * 2 |                      |
-| xInQueue            | VecIn    | mFactorBlockAligned * nFactorBlock  | 2       | float    | mFactorBlockAligned * nFactorBlock * sizeof(float) * 2 |                      |
-| rstdInQueue         | VecIn    | mFactorBlockAligned                 | 2       | float    | mFactorBlockAligned * sizeof(float) * 2             |                      |
-| dgammaCalcTensor    | VECCALC  | mFactorBlockAligned * nFactorBlock  | 1       | float    | mFactorBlockAligned * nFactorBlock * sizeof(float)  | 中间计算结果         |
-| reduceOutTmpTensor  | VECCALC  | nFactorBlock                        | 1       | float    | nFactorBlock * sizeof(float)                        | ReduceSum输出        |
-| reduceCacheTensor   | VECCALC  | cacheBufferCount * nFactorBlock     | 1       | float    | cacheBufferCount * nFactorBlock * sizeof(float)     | 二叉树缓存           |
-| dgammaTmpOutQueue   | VecOut   | nFactorBlock                        | 2       | float    | nFactorBlock * sizeof(float) * 2                    | Stage0输出到workspace|
+| UB                  | Position | 块大小                                        | BUF_NUM | 数据类型 | 总大小                                                       | 备注                 |
+| ------------------- | -------- | --------------------------------------------- | ------- | -------- | ------------------------------------------------------------ | -------------------- |
+| inQueueDy           | VecIn    | mFactorBlockAligned * nFactorBlockAligned      | 3       | T        | mFactorBlockAligned * nFactorBlockAligned * sizeof(T) * 3    |                      |
+| inQueueX            | VecIn    | mFactorBlockAligned * nFactorBlockAligned      | 3       | T        | mFactorBlockAligned * nFactorBlockAligned * sizeof(T) * 3    |                      |
+| inQueueRstd         | VecIn    | mFactorBlockAligned                            | 3       | float    | mFactorBlockAligned * sizeof(float) * 3                      |                      |
+| dgammaCalcBuf       | VECCALC  | mFactorBlockAligned * nFactorBlockAligned      | 1       | float    | mFactorBlockAligned * nFactorBlockAligned * sizeof(float)    | 中间计算结果         |
+| reduceOutTmpBuffer  | VECCALC  | nFactorBlockAligned                            | 1       | float    | nFactorBlockAligned * sizeof(float)                          | ReduceSum输出        |
+| reduceCacheBuffer   | VECCALC  | CacheBufferCount * nFactorBlockAligned         | 1       | float    | CacheBufferCount * nFactorBlockAligned * sizeof(float)       | 二叉树缓存           |
+| dgammaTmpOutQueue   | VecOut   | nFactorBlockAligned                            | 2       | float    | nFactorBlockAligned * sizeof(float) * 2                      | Stage0输出到workspace|
+
+Stage1阶段（0核pipe.Reset后重新分配）：
+
+| UB                  | Position | 块大小                                        | BUF_NUM | 数据类型 | 总大小                                                       | 备注                 |
+| ------------------- | -------- | --------------------------------------------- | ------- | -------- | ------------------------------------------------------------ | -------------------- |
+| dgammaTmpInQue      | VecIn    | dgammaAInnerAlignedStg1 * dgammaUsedCoreNum   | 2       | float    | dgammaAInnerAlignedStg1 * dgammaUsedCoreNum * sizeof(float) * 2 | 读取所有核的局部结果 |
+| dgammaOutQue        | VecOut   | dgammaAInnerAlignedStg1                        | 2       | float    | dgammaAInnerAlignedStg1 * sizeof(float) * 2                  | 最终dgamma输出       |
 
 ##### 3.3.4.4.2 workspace的分配
 
@@ -459,58 +536,75 @@ Process()
 {
     // ========== Stage 0: 核内计算 ==========
     // 每个核独立处理一部分行，计算局部dgamma，写入workspace
-    ProcessStg0();
+    if (blockIdx < dgammaUsedCoreNum) {
+        ProcessStg0();
+    }
 
     // ========== 核间同步 ==========
     SyncAll();
 
     // ========== Stage 1: 核间累加（仅0核执行） ==========
     if (blockIdx == 0) {
-        InitBufferStg1();
+        InitBufferStg1();  // pipe.Reset()后重新分配Stage1 buffer
         ProcessStg1();
     }
 }
 
 ProcessStg0()
 {
-    // 对N轴的每个nfactor块循环
-    for (int64_t nIdx = 0; nIdx < cols; nIdx += nFactorBlockAligned) {
-        // 对M轴的每个basicBlock循环
-        for (int64_t mIdx = 0; mIdx < mTotalLoop; mIdx++) {
+    int64_t totalRounds = dgammaNloop + (dgammaNtail > 0 ? 1 : 0);
+    // 根据当前核属于MainBlock组还是TailBlock组，确定循环参数
+    int64_t mfactor = BasicBlockLoop ?
+                          mFactorBlockAligned :
+                          (M == mFactorBlockAligned ? mFactorBlockAligned : Mtail);
+    int64_t loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
+
+    // 外层循环：沿N轴按nFactorBlockAligned分块
+    for (int64_t round = 0; round < totalRounds; ++round) {
+        int64_t nfactor = (round < dgammaNloop) ? dgammaNfactorBlockAligned : dgammaNtail;
+
+        // 内层循环：沿M轴按BasicBlockLoop次循环（注意：不是mTotalLoop）
+        for (int64_t i = 0; i < loopCnt; ++i) {
             // 1. 处理主块
-            ProcessMainBlock(mIdx, nIdx);
+            ProcessMainBlock(round, i, mfactor, nfactor);
             // CopyIn dy、x（mfactor x nfactor）和 rstd（mfactor）
             // ComputeDgammaTmpMain: 计算 dy * x * rstd
 
-            // 2. 处理尾行（若有）
-            if (mIdx < mainFoldCount && mTail > 0) {
-                ProcessFoldBlock(mIdx, nIdx);
-                // ComputeDgammaTmpFold: 尾行结果累加到dgammaCalcTensor（非覆盖）
+            // 2. 处理Fold块（超出BasicBlockLoop的块 或 尾行）
+            if (BasicBlockLoop != 0 && ((i < MainFoldCount) || (i == MainFoldCount && Mtail > 0))) {
+                int64_t foldMfactor = (i < MainFoldCount) ? mFactorBlockAligned : Mtail;
+                ProcessFoldBlock(round, i, foldMfactor, nfactor);
+                // ComputeDgammaTmpFold: 结果累加到dgammaCalcTensor（非覆盖）
             }
 
             // 3. ReduceSum + UpdateCache
-            ProcessSummation(mIdx);
+            ProcessSummation(round, i, mfactor, nFactorBlockAligned);
             // ReduceSum<RA, true>(reduceOutTmpTensor_, dgammaCalcTensor_, srcShape)
             // UpdateCache: 将结果按层级累加到reduceCacheTensor_
         }
 
-        // 将reduceCacheTensor_[resultCacheID]拷贝到dgammaTmpOutQueue
-        CopyOutDgammaTmpStg0();  // 输出到workspace（dgammaTmpGm_）
+        // 将reduceCacheTensor_[ResultCacheID]拷贝到dgammaTmpOutQueue
+        CopyOutDgammaTmpStg0(offset, nfactor);  // 输出到workspace（dgammaTmpGm_）
     }
 }
 
 ProcessStg1()
 {
     // 仅0核执行：从workspace读取所有核的局部结果，累加得到最终dgamma
-    for (int64_t nIdx = 0; nIdx < cols; nIdx += aInnerBlock) {
+    for (int64_t i = 0; i < dgammaAOuterStg1; i++) {
+        int64_t curAInnerLen = (i != dgammaAOuterStg1 - 1) ?
+                                   dgammaAInnerAlignedStg1 : dgammaATailStg1;
+
         // 1. 从workspace读取所有核的局部结果
-        CopyInDgammaTmp();  // blockCount = usedCoreNumDgamma
+        CopyInDgammaTmp(offset, curAInnerLen);
+        // blockCount = dgammaUsedCoreNum, blockLen = curAInnerLen * sizeof(float)
 
         // 2. 对所有核的局部结果按核维度做ReduceSum
-        ReduceSum<RA, true>(dgammaOut, dgammaTmpIn, srcShape={usedCoreNum, aInnerAligned});
+        ReduceSum<RA, true>(dgammaOut, dgammaTmpIn,
+                            srcShape={dgammaUsedCoreNum, dgammaAInnerAlignedStg1});
 
         // 3. 将最终结果写回GM
-        CopyOutDgamma();
+        CopyOutDgamma(offset, curAInnerLen);
     }
 }
 ```
@@ -533,7 +627,17 @@ ComputeDgammaTmpFold与Main的区别：结果需要**累加**到已有buffer（�
 
 **UpdateCache机制**：
 
-利用`GetCacheID(idx) = popcount(idx ^ (idx+1)) - 1`作为二叉树深度，将当前块的结果与缓存中同层的历史结果相加，再写回对应层级，相当于在UB内模拟了一个二叉树累加器。
+利用`GetCacheID(idx) = popcount(idx ^ (idx+1)) - 1`计算当前块在二叉树中的层级深度cacheID。将当前ReduceSum结果与缓存中**所有低层级（0到cacheID-1）**的历史结果逐层累加，最终存入cacheID层：
+```cpp
+UpdateCache(reduceCacheTensor_, reduceOutTmpTensor_, cacheID, stride, count)
+{
+    for (j = 0; j < cacheID; ++j) {
+        aReg += reduceCacheTensor_[j * stride];  // 累加第j层缓存
+    }
+    reduceCacheTensor_[cacheID * stride] = aReg;  // 存入cacheID层
+}
+```
+相当于在UB内模拟了一个二叉树累加器，最终结果收敛到ResultCacheID层。
 
 #### 3.3.4.6 异常场景设计
 
