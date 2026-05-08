@@ -41,6 +41,7 @@ private:
     TPipe& pipe_;
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData& tilingData_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> argmaxQue_;
 
     GlobalTensor<T1> xGm_;
@@ -63,6 +64,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::Init(
     argmaxGm_.SetGlobalBuffer((__gm__ T2*)argmax);
 
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+    pipe_.InitBuffer(outputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
     pipe_.InitBuffer(argmaxQue_, BUFFER_NUM, tilingData_.argmaxBufferSize);
 }
 
@@ -123,6 +125,7 @@ template <typename T1, typename T2>
 __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::DirectCopy(
     int64_t srcGmOffset, int64_t dstGmOffset, int64_t dataLen)
 {
+    // MTE2: GM -> UB (VECIN)
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
     DataCopyExtParams extParams;
     extParams.blockCount = 1;
@@ -133,14 +136,22 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::DirectCopy(
     DataCopyPad(xLocal, xGm_[srcGmOffset], extParams, padExtParams);
     inputQue_.EnQue(xLocal);
 
-    LocalTensor<T1> xOut = inputQue_.DeQue<T1>();
+    // Vector: VECIN -> VECOUT (identity copy to ensure MTE2->Vector->MTE3 sync)
+    LocalTensor<T1> xIn = inputQue_.DeQue<T1>();
+    LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
+    DataCopy(yLocal, xIn, static_cast<uint32_t>(dataLen));
+    inputQue_.FreeTensor(xIn);
+    outputQue_.EnQue(yLocal);
+
+    // MTE3: VECOUT -> GM
+    LocalTensor<T1> yOut = outputQue_.DeQue<T1>();
     DataCopyExtParams outParams;
     outParams.blockCount = 1;
     outParams.blockLen = dataLen * sizeof(T1);
     outParams.srcStride = 0;
     outParams.dstStride = 0;
-    DataCopyPad(yGm_[dstGmOffset], xOut, outParams);
-    inputQue_.FreeTensor(xOut);
+    DataCopyPad(yGm_[dstGmOffset], yOut, outParams);
+    outputQue_.FreeTensor(yOut);
 }
 
 template <typename T1, typename T2>
