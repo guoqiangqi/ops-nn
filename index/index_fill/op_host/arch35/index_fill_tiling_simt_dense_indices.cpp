@@ -66,7 +66,7 @@ int64_t IndexFillSimtDenseIndicesTiling::GetOptimalIndiceUBFactor(int64_t indice
 int64_t IndexFillSimtDenseIndicesTiling::CalcUsedBufSize(int64_t indicesUbFactor, int64_t indicesDtypeSize)
 {
     int64_t calcBufSize = (Ops::Base::CeilAlign(indicesUbFactor * indicesDtypeSize, UB_AGLIN_VALUE) * N_BUFFER)
-        + Ops::Base::CeilAlign((indicesUbFactor + 1) * indicesDtypeSize + UB_AGLIN_VALUE, UB_AGLIN_VALUE);
+        + Ops::Base::CeilAlign((indicesUbFactor + 1) * indicesDtypeSize + UB_AGLIN_VALUE, UB_AGLIN_VALUE)
         + Ops::Base::CeilAlign(static_cast<int64_t>(indicesUbFactor * sizeof(int32_t)), UB_AGLIN_VALUE);
     return calcBufSize;
 }
