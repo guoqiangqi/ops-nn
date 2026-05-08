@@ -21,12 +21,21 @@ import re
 import sys
 from dataclasses import dataclass
 
+# 日志配置：错误/警告输出到stderr
 logging.basicConfig(
     level=logging.INFO,
     format='[%(levelname)s] %(message)s',
     stream=sys.stderr
 )
 logger = logging.getLogger(__name__)
+
+# 表格专用logger：输出到stdout，保持表格格式
+table_logger = logging.getLogger('table_output')
+table_handler = logging.StreamHandler(sys.stdout)
+table_handler.setFormatter(logging.Formatter('%(message)s'))
+table_logger.addHandler(table_handler)
+table_logger.setLevel(logging.INFO)
+table_logger.propagate = False
 
 
 @dataclass
@@ -76,6 +85,10 @@ class OpTestUtil:
     """OPS测试工具主类
     
     整合了精度检查、结果汇总和表格打印功能
+    
+    日志设计：
+    - logger: 用于错误/警告信息，输出到stderr
+    - table_logger: 用于表格可视化输出，输出到stdout
     """
     
     col_widths = {
@@ -86,11 +99,9 @@ class OpTestUtil:
         'precision': 25
     }
     
-    # 2. __init__方法
     def __init__(self):
         pass
     
-    # 6. @staticmethod修饰的静态方法
     @staticmethod
     def check(result_csv, op_name, testcase_name):
         """检查精度状态
@@ -444,11 +455,14 @@ class OpTestUtil:
     
     @staticmethod
     def _print_title_section():
-        """打印标题区域"""
-        print('')
-        print('=' * 131)
-        print('{:^129}'.format('PRECISION TEST RESULTS SUMMARY'))
-        print('=' * 131)
+        """打印标题区域
+        
+        使用table_logger输出到stdout，保持表格格式
+        """
+        table_logger.info('')
+        table_logger.info('=' * 131)
+        table_logger.info('{:^129}'.format('PRECISION TEST RESULTS SUMMARY'))
+        table_logger.info('=' * 131)
     
     @staticmethod
     def _load_summary_data(log_path, summary_files):
@@ -471,19 +485,25 @@ class OpTestUtil:
     
     @staticmethod
     def _print_separator():
-        """打印分隔线"""
+        """打印分隔线
+        
+        使用table_logger输出到stdout
+        """
         line = '+' + '-' * OpTestUtil.col_widths['op'] + '+' + '-' * OpTestUtil.col_widths['testcase'] + \
                '+' + '-' * OpTestUtil.col_widths['type'] + '+' + '-' * OpTestUtil.col_widths['status'] + \
                '+' + '-' * OpTestUtil.col_widths['precision'] + '+'
-        print(line)
+        table_logger.info(line)
     
     @staticmethod
     def _print_header():
-        """打印表头"""
+        """打印表头
+        
+        使用table_logger输出到stdout
+        """
         OpTestUtil._print_separator()
         header = '| {:^18} | {:^68} | {:^6} | {:^6} | {:^23} |'.format(
             'Op Name', 'Testcase Name', 'Type', 'Status', 'Precision')
-        print(header)
+        table_logger.info(header)
         OpTestUtil._print_separator()
     
     @staticmethod
@@ -492,6 +512,8 @@ class OpTestUtil:
         
         Args:
             row_data: TableRowData数据封装对象
+        
+        使用table_logger输出到stdout
         """
         status_display = '\033[31mFAIL\033[0m'
         
@@ -500,7 +522,7 @@ class OpTestUtil:
         
         row = '| {:<18} | {:<68} | {:^6} | {:^6} | {:^23} |'.format(
             row_data.op, tc_display, row_data.test_type, status_display, row_data.precision or 'N/A')
-        print(row)
+        table_logger.info(row)
     
     @staticmethod
     def _print_failed_rows(all_rows):
@@ -508,6 +530,8 @@ class OpTestUtil:
         
         Args:
             all_rows: 所有数据行列表
+        
+        使用table_logger输出到stdout
         """
         OpTestUtil._print_header()
         
@@ -530,12 +554,14 @@ class OpTestUtil:
             total: 总数
             passed: 通过数
             failed: 失败数
+        
+        使用table_logger输出到stdout
         """
         OpTestUtil._print_separator()
         pass_rate = (passed / total * 100) if total > 0 else 0.0
         summary_line = '| TOTAL: {:^5} | PASSED: {:^4} | FAILED: {:^4} | PASS RATE: {:.2f}%{} |'.format(
             total, passed, failed, pass_rate, ' ' * 33)
-        print(summary_line)
+        table_logger.info(summary_line)
         OpTestUtil._print_separator()
 
 
