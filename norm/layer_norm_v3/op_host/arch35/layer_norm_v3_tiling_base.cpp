@@ -197,18 +197,28 @@ ge::graphStatus LayerNormV3TilingBase::OutputShapeCheck(const gert::Shape& xShap
     auto meanShapePtr = context_->GetOutputShape(OUTPUT_IDX_MEAN);
     if (meanShapePtr != nullptr && EnsureNotScalar(meanShapePtr->GetStorageShape()) != expectedShape) {
         std::string shapeMsg = ToString(EnsureNotScalar(meanShapePtr->GetStorageShape())) + " and " +
-            ToString(expectedShape);
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mean", shapeMsg.c_str(),
-            "The shape of output mean should be [A1,...,Ai,1,...,1], A1..Ai from x's leading dims");
+            ToString(xShape);
+        std::string reasonMsg = "The shape dims of output mean and input x must be the same, "
+            "and the first " + std::to_string(beginNormAxis) + " axes of output mean must be the equal to"
+            " the first " + std::to_string(beginNormAxis) + " axes of input x, "
+            "and each axis from " + std::to_string(beginNormAxis) + "th axis to the last of output mean must be 1, "
+            "where " + std::to_string(beginNormAxis) + " depends on the value of attribute begin_norm_axis";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mean and x", shapeMsg.c_str(),
+            reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 
     auto rstdShapePtr = context_->GetOutputShape(OUTPUT_IDX_RSTD);
     if (rstdShapePtr != nullptr && EnsureNotScalar(rstdShapePtr->GetStorageShape()) != expectedShape) {
         std::string shapeMsg = ToString(EnsureNotScalar(rstdShapePtr->GetStorageShape())) + " and " +
-            ToString(expectedShape);
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "rstd(variance)", shapeMsg.c_str(),
-            "The shape of the third output (rstd or variance) should be [A1,...,Ai,1,...,1]");
+            ToString(xShape);
+        std::string reasonMsg = "The shape dims of output rstd and input x must be the same, "
+            "and the first " + std::to_string(beginNormAxis) + " axes of output rstd must be the equal to"
+            " the first " + std::to_string(beginNormAxis) + " axes of input x, "
+            "and each axis from " + std::to_string(beginNormAxis) + "th axis to the last of output rstd must be 1, "
+            "where " + std::to_string(beginNormAxis) + " depends on the value of attribute begin_norm_axis";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "rstd and x", shapeMsg.c_str(),
+            reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
