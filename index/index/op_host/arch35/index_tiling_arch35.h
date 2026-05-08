@@ -37,7 +37,6 @@ TILING_DATA_FIELD_DEF(uint32_t, inputDimNum);
 TILING_DATA_FIELD_DEF(uint32_t, indexedDimNum);
 TILING_DATA_FIELD_DEF(uint32_t, indexedSizesNum);
 TILING_DATA_FIELD_DEF(uint32_t, accumulateMode);
-TILING_DATA_FIELD_DEF(uint32_t, isSmallIndexedLen);
 TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, inputShape);
 END_TILING_DATA_DEF;
 
@@ -104,7 +103,6 @@ private:
     uint32_t indexedDimNum_ = 0;
     uint32_t tilingKey_ = 0;
     bool isPerfTemplate_{false};
-    bool isSmallIndexedLen_{false};
     IndexSimtTilingData tilingData_;
     IndexPerfSimtTilingData PerfTilingData_;
 };
