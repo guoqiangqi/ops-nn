@@ -16,7 +16,6 @@
 #ifndef UNSORTED_SEGMENT_SUM_ADD_H
 #define UNSORTED_SEGMENT_SUM_ADD_H
 
-#include "simt_api/asc_simt.h"
 #include "unsorted_segment_base.h"
 
 namespace UnsortedSegmentSum
