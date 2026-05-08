@@ -28,50 +28,41 @@ constexpr float SCALE_VALUE = 1.0f / 6.0f;
 constexpr int32_t INT32_SHIFT_VALUE = -2;
 constexpr int32_t INT32_CLAMP_VALUE = 1;
 
-template <typename T>
-class KernelHardSigmoid {
-public:
-    __aicore__ inline KernelHardSigmoid() {}
+template <typename Kernel>
+__aicore__ inline void ProcessTiles(Kernel &kernel, int64_t blockLength, int64_t tileLength)
+{
+    int64_t tileNum = (blockLength + tileLength - 1) / tileLength;
+    if (tileNum == 0) {
+        return;
+    }
 
+    int64_t tailTileLength = blockLength - (tileNum - 1) * tileLength;
+    for (int64_t i = 0; i < tileNum - 1; ++i) {
+        kernel.CopyIn(i, tileLength);
+        kernel.Compute(tileLength);
+        kernel.CopyOut(i, tileLength);
+    }
+
+    kernel.CopyIn(tileNum - 1, tailTileLength);
+    kernel.Compute(tailTileLength);
+    kernel.CopyOut(tileNum - 1, tailTileLength);
+}
+
+template <typename Derived, typename T>
+class KernelHardSigmoidBase {
+public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const HardSigmoidTilingData *tilingData)
     {
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            xGm_.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->formerLength);
-            yGm_.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            xGm_.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->tailLength);
-            yGm_.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
+        InitBlockGm(x, y, tilingData);
         pipe_.InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(T));
+        static_cast<Derived &>(*this).InitExtraBuffers();
     }
 
     __aicore__ inline void Process()
     {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
-        for (int64_t i = 0; i < tileNum - 1; ++i) {
-            CopyIn(i, tileLength_);
-            Compute(tileLength_);
-            CopyOut(i, tileLength_);
-        }
-
-        CopyIn(tileNum - 1, tailTileLength);
-        Compute(tailTileLength);
-        CopyOut(tileNum - 1, tailTileLength);
+        ProcessTiles(static_cast<Derived &>(*this), blockLength_, tileLength_);
     }
 
-private:
     __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
     {
         LocalTensor<T> xLocal = inOutQueue_.AllocTensor<T>();
@@ -79,22 +70,6 @@ private:
         DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0)};
         DataCopyPad(xLocal, xGm_[progress * tileLength_], copyParams, padParams);
         inOutQueue_.template EnQue<QuePosition::GM, QuePosition::VECIN, T>(xLocal);
-    }
-
-    __aicore__ inline void Compute(int64_t curTileLength)
-    {
-        LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
-
-        T shiftValue = static_cast<T>(SHIFT_VALUE);
-        T clampValue = static_cast<T>(CLAMP_VALUE);
-        T scaleValue = static_cast<T>(SCALE_VALUE);
-
-        Adds(xLocal, xLocal, shiftValue, curTileLength);
-        Relu(xLocal, xLocal, curTileLength);
-        Mins(xLocal, xLocal, clampValue, curTileLength);
-        Muls(xLocal, xLocal, scaleValue, curTileLength);
-
-        inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
     }
 
     __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
@@ -105,21 +80,8 @@ private:
         inOutQueue_.FreeTensor(yLocal);
     }
 
-private:
-    TPipe pipe_;
-    TQueBind<TPosition::VECIN, TPosition::VECOUT, QUEUE_DEPTH> inOutQueue_;
-    GlobalTensor<T> xGm_;
-    GlobalTensor<T> yGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
-};
-
-template <typename T>
-class KernelHardSigmoidUpcast {
-public:
-    __aicore__ inline KernelHardSigmoidUpcast() {}
-
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const HardSigmoidTilingData *tilingData)
+protected:
+    __aicore__ inline void InitBlockGm(GM_ADDR x, GM_ADDR y, const HardSigmoidTilingData *tilingData)
     {
         int64_t blockIdx = GetBlockIdx();
         if (blockIdx < tilingData->formerNum) {
@@ -135,42 +97,52 @@ public:
         }
 
         tileLength_ = tilingData->tileLength;
-        pipe_.InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_.InitBuffer(tmpBufFp32_, tileLength_ * sizeof(float));
     }
 
-    __aicore__ inline void Process()
+    TPipe pipe_;
+    TQueBind<TPosition::VECIN, TPosition::VECOUT, QUEUE_DEPTH> inOutQueue_;
+    GlobalTensor<T> xGm_;
+    GlobalTensor<T> yGm_;
+    int64_t blockLength_ = 0;
+    int64_t tileLength_ = 0;
+};
+
+template <typename T>
+class KernelHardSigmoid : public KernelHardSigmoidBase<KernelHardSigmoid<T>, T> {
+public:
+    __aicore__ inline KernelHardSigmoid() {}
+
+    __aicore__ inline void InitExtraBuffers() {}
+
+    __aicore__ inline void Compute(int64_t curTileLength)
     {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
+        T shiftValue = static_cast<T>(SHIFT_VALUE);
+        T clampValue = static_cast<T>(CLAMP_VALUE);
+        T scaleValue = static_cast<T>(SCALE_VALUE);
 
-        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
-        for (int64_t i = 0; i < tileNum - 1; ++i) {
-            CopyIn(i, tileLength_);
-            Compute(tileLength_);
-            CopyOut(i, tileLength_);
-        }
+        LocalTensor<T> xLocal = this->inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
+        Adds(xLocal, xLocal, shiftValue, curTileLength);
+        Relu(xLocal, xLocal, curTileLength);
+        Mins(xLocal, xLocal, clampValue, curTileLength);
+        Muls(xLocal, xLocal, scaleValue, curTileLength);
 
-        CopyIn(tileNum - 1, tailTileLength);
-        Compute(tailTileLength);
-        CopyOut(tileNum - 1, tailTileLength);
+        this->inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
     }
+};
 
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
+template <typename T>
+class KernelHardSigmoidUpcast : public KernelHardSigmoidBase<KernelHardSigmoidUpcast<T>, T> {
+public:
+    __aicore__ inline KernelHardSigmoidUpcast() {}
+
+    __aicore__ inline void InitExtraBuffers()
     {
-        LocalTensor<T> xLocal = inOutQueue_.AllocTensor<T>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0)};
-        DataCopyPad(xLocal, xGm_[progress * tileLength_], copyParams, padParams);
-        inOutQueue_.template EnQue<QuePosition::GM, QuePosition::VECIN, T>(xLocal);
+        this->pipe_.InitBuffer(tmpBufFp32_, this->tileLength_ * sizeof(float));
     }
 
     __aicore__ inline void Compute(int64_t curTileLength)
     {
-        LocalTensor<T> xLocal = inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
+        LocalTensor<T> xLocal = this->inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, T>();
         LocalTensor<float> xFp32 = tmpBufFp32_.Get<float>();
 
         Cast(xFp32, xLocal, RoundMode::CAST_NONE, curTileLength);
@@ -180,107 +152,29 @@ private:
         Muls(xFp32, xFp32, SCALE_VALUE, curTileLength);
         Cast(xLocal, xFp32, RoundMode::CAST_ROUND, curTileLength);
 
-        inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
-    }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
-    {
-        LocalTensor<T> yLocal = inOutQueue_.template DeQue<QuePosition::VECOUT, QuePosition::GM, T>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
-        DataCopyPad(yGm_[progress * tileLength_], yLocal, copyParams);
-        inOutQueue_.FreeTensor(yLocal);
+        this->inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
     }
 
 private:
-    TPipe pipe_;
-    TQueBind<TPosition::VECIN, TPosition::VECOUT, QUEUE_DEPTH> inOutQueue_;
     TBuf<TPosition::VECCALC> tmpBufFp32_;
-    GlobalTensor<T> xGm_;
-    GlobalTensor<T> yGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
 };
 
-class KernelHardSigmoidInt32 {
+class KernelHardSigmoidInt32 : public KernelHardSigmoidBase<KernelHardSigmoidInt32, int32_t> {
 public:
     __aicore__ inline KernelHardSigmoidInt32() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const HardSigmoidTilingData *tilingData)
-    {
-        int64_t blockIdx = GetBlockIdx();
-        if (blockIdx < tilingData->formerNum) {
-            blockLength_ = tilingData->formerLength;
-            int64_t offset = tilingData->formerLength * blockIdx;
-            xGm_.SetGlobalBuffer((__gm__ int32_t *)x + offset, tilingData->formerLength);
-            yGm_.SetGlobalBuffer((__gm__ int32_t *)y + offset, tilingData->formerLength);
-        } else {
-            blockLength_ = tilingData->tailLength;
-            int64_t offset = tilingData->formerLength * tilingData->formerNum;
-            xGm_.SetGlobalBuffer((__gm__ int32_t *)x + offset, tilingData->tailLength);
-            yGm_.SetGlobalBuffer((__gm__ int32_t *)y + offset, tilingData->tailLength);
-        }
-
-        tileLength_ = tilingData->tileLength;
-        pipe_.InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(int32_t));
-    }
-
-    __aicore__ inline void Process()
-    {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
-        }
-
-        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
-        for (int64_t i = 0; i < tileNum - 1; ++i) {
-            CopyIn(i, tileLength_);
-            Compute(tileLength_);
-            CopyOut(i, tileLength_);
-        }
-
-        CopyIn(tileNum - 1, tailTileLength);
-        Compute(tailTileLength);
-        CopyOut(tileNum - 1, tailTileLength);
-    }
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
-    {
-        LocalTensor<int32_t> xLocal = inOutQueue_.AllocTensor<int32_t>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(int32_t)), 0, 0, 0};
-        DataCopyPadExtParams<int32_t> padParams{false, 0, 0, 0};
-        DataCopyPad(xLocal, xGm_[progress * tileLength_], copyParams, padParams);
-        inOutQueue_.template EnQue<QuePosition::GM, QuePosition::VECIN, int32_t>(xLocal);
-    }
+    __aicore__ inline void InitExtraBuffers() {}
 
     __aicore__ inline void Compute(int64_t curTileLength)
     {
-        LocalTensor<int32_t> xLocal =
-            inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, int32_t>();
+        LocalTensor<int32_t> xLocal = this->inOutQueue_.template DeQue<QuePosition::GM, QuePosition::VECIN, int32_t>();
 
         Adds(xLocal, xLocal, INT32_SHIFT_VALUE, curTileLength);
         Relu(xLocal, xLocal, curTileLength);
         Mins(xLocal, xLocal, INT32_CLAMP_VALUE, curTileLength);
 
-        inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, int32_t>(xLocal);
+        this->inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, int32_t>(xLocal);
     }
-
-    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
-    {
-        LocalTensor<int32_t> yLocal =
-            inOutQueue_.template DeQue<QuePosition::VECOUT, QuePosition::GM, int32_t>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(int32_t)), 0, 0, 0};
-        DataCopyPad(yGm_[progress * tileLength_], yLocal, copyParams);
-        inOutQueue_.FreeTensor(yLocal);
-    }
-
-private:
-    TPipe pipe_;
-    TQueBind<TPosition::VECIN, TPosition::VECOUT, QUEUE_DEPTH> inOutQueue_;
-    GlobalTensor<int32_t> xGm_;
-    GlobalTensor<int32_t> yGm_;
-    int64_t blockLength_ = 0;
-    int64_t tileLength_ = 0;
 };
 
 }  // namespace NsHardSigmoid

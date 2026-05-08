@@ -75,37 +75,26 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext *context)
+static void SetTemplateParam(gert::TilingContext *context, ge::DataType dataType)
 {
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    int64_t totalLength = 0;
-    ge::DataType dataType;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-
-    auto *tiling = context->GetTilingData<HardSigmoidTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(HardSigmoidTilingData), 0, sizeof(HardSigmoidTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    if (totalLength <= 0) {
-        tiling->formerNum = 0;
-        tiling->formerLength = 0;
-        tiling->tailLength = 0;
-        tiling->tileLength = 1;
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX);
-        return ge::GRAPH_SUCCESS;
-    }
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+}
 
+static void FillDefaultTiling(HardSigmoidTilingData *tiling, ge::DataType dataType, gert::TilingContext *context)
+{
+    tiling->formerNum = 0;
+    tiling->formerLength = 0;
+    tiling->tailLength = 0;
+    tiling->tileLength = 1;
+    context->SetBlockDim(1);
+    SetTemplateParam(context, dataType);
+}
+
+static ge::graphStatus FillNormalTiling(
+    gert::TilingContext *context, HardSigmoidTilingData *tiling, int64_t totalLength, ge::DataType dataType,
+    uint64_t ubSize, int64_t coreNum)
+{
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
     OP_CHECK_IF(typeLength == 0, OP_LOGE(context, "typeLength is 0"), return ge::GRAPH_FAILED);
@@ -142,8 +131,36 @@ static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext *context)
     tiling->tileLength = tileLength;
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    SetTemplateParam(context, dataType);
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext *context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    int64_t totalLength = 0;
+    ge::DataType dataType;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    auto *tiling = context->GetTilingData<HardSigmoidTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(HardSigmoidTilingData), 0, sizeof(HardSigmoidTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    if (totalLength <= 0) {
+        FillDefaultTiling(tiling, dataType, context);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    return FillNormalTiling(context, tiling, totalLength, dataType, ubSize, coreNum);
 }
 
 static ge::graphStatus TilingParseForHardSigmoid([[maybe_unused]] gert::TilingParseContext *context)
