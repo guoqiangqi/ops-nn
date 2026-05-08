@@ -116,6 +116,13 @@ public:
         this->Attr("block_size").AttrType(OPTIONAL).Int(BLOCKSIZE);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+
+        OpAICoreConfig regbaseCfg;
+        regbaseCfg.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "apply_adam_w_quant_apt");
+        this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };
 
