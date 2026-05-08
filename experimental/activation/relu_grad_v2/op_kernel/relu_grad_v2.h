@@ -164,9 +164,9 @@ public:
 
     __aicore__ inline void Compute(int64_t validLength)
     {
-        LocalTensor<T> gradientsLocal = this->inQueueGradients_.DeQue<T>();
-        LocalTensor<T> featuresLocal = this->inQueueFeatures_.DeQue<T>();
-        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.AllocTensor<T>();
+        LocalTensor<T> gradientsLocal = this->inQueueGradients_.template DeQue<T>();
+        LocalTensor<T> featuresLocal = this->inQueueFeatures_.template DeQue<T>();
+        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.template AllocTensor<T>();
 
         for (int64_t idx = 0; idx < validLength; ++idx) {
             bool keepGradient = false;
@@ -198,9 +198,9 @@ public:
 
     __aicore__ inline void Compute(int64_t validLength)
     {
-        LocalTensor<T> gradientsLocal = this->inQueueGradients_.DeQue<T>();
-        LocalTensor<T> featuresLocal = this->inQueueFeatures_.DeQue<T>();
-        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.AllocTensor<T>();
+        LocalTensor<T> gradientsLocal = this->inQueueGradients_.template DeQue<T>();
+        LocalTensor<T> featuresLocal = this->inQueueFeatures_.template DeQue<T>();
+        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.template AllocTensor<T>();
         LocalTensor<float> gradientsFp32 = gradientsFp32Buf_.Get<float>();
         LocalTensor<float> featuresFp32 = featuresFp32Buf_.Get<float>();
         LocalTensor<float> backpropsFp32 = backpropsFp32Buf_.Get<float>();
