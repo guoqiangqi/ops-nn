@@ -91,7 +91,7 @@ get_changed_ops() {
     mkdir -p "${build_path}"
     cd "${build_path}"
     rm -f CMakeCache.txt
-    cmake -DENABLE_EXPERIMENTAL=FALSE -DPREPROCESS_ONLY=ON "${framework_path}" >/dev/null 2>&1 || {
+    cmake -DENABLE_EXPERIMENTAL=FALSE -DDOWNLOAD_OPS_TEST_KIT=ON -DPREPROCESS_ONLY=ON "${framework_path}" >/dev/null 2>&1 || {
         print_error "Failed to run cmake preprocess"
         return 1
     }
@@ -136,7 +136,7 @@ download_ops_test_kit() {
         print_msg "Running cmake to generate ops_config.txt..."
         [ -f "${build_path}/CMakeCache.txt" ] && rm -f "${build_path}/CMakeCache.txt"
         cd "${build_path}"
-        cmake -DPREPROCESS_ONLY=ON "${framework_path}" || {
+        cmake -DDOWNLOAD_OPS_TEST_KIT=ON -DPREPROCESS_ONLY=ON "${framework_path}" || {
             print_error "Failed to run cmake preprocess"
             exit 1
         }
@@ -148,7 +148,7 @@ download_ops_test_kit() {
     if [[ ! -d "${ttk_path}" ]]; then
         print_msg "Downloading ops-test-kit..."
         cd "${build_path}"
-        cmake -DPREPROCESS_ONLY=ON "${framework_path}" || {
+        cmake -DDOWNLOAD_OPS_TEST_KIT=ON -DPREPROCESS_ONLY=ON "${framework_path}" || {
             print_error "Failed to download ops-test-kit via cmake"
             exit 1
         }
