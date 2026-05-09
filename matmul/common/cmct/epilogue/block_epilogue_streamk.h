@@ -37,7 +37,6 @@ public:
     struct Arguments {
         GM_ADDR cGmAddr{nullptr};
         GM_ADDR workspaceGmAddr{nullptr};
-        GM_ADDR x3GmAddr{nullptr};
     };
 
     using Params = Arguments;
@@ -51,7 +50,6 @@ public:
 
     AscendC::GlobalTensor<OutType> cGlobal_;
     AscendC::GlobalTensor<WorkspaceType> workspaceGlobal_;
-    AscendC::GlobalTensor<OutType> x3Global_;
 
     // basic args
     uint64_t m_ = 0;
@@ -117,11 +115,6 @@ public:
         aivMte2Num_ = checkIsSkScene ? AscendC::GetTaskRation() : AscendC::BLOCK_CUBE;
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ OutType*>(params.cGmAddr));
         workspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ WorkspaceType*>(params.workspaceGmAddr));
-        if constexpr (DispatchPolicy::enableAdd) {
-            if (params.x3GmAddr != nullptr) {
-                x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ OutType*>(params.x3GmAddr));
-            }
-        }
         ICachePreLoad(NUM_TWO);
         // Ensure cube to pair with vector, add sync flag in dp+sk scene
         if (!checkIsSkScene) {
@@ -150,38 +143,6 @@ public:
             for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
                 Add(ubAddTensor, ubAddTensor, ubAddTensor[i * copyGm2UbParams_.burstLen],
                     copyGm2UbParams_.burstLen);
-            }
-
-            // elementwise add: y += x3
-            if constexpr (DispatchPolicy::enableAdd) {
-                LocalTensor<float> ubX3Tensor{AscendC::TPosition::VECIN,
-                    static_cast<uint32_t>(copyGm2UbParams_.burstLen * sizeof(float)), AscendC::TOTAL_UB_SIZE};
-                // 从GM读取x3对应位置的数据到UB
-                if constexpr (sizeof(OutType) == sizeof(half)) {
-                    // x3 是 half/bf16，需要先搬入再 cast 到 float
-                    LocalTensor<OutType> ubX3Half{AscendC::TPosition::VECIN,
-                        static_cast<uint32_t>(copyGm2UbParams_.burstLen * sizeof(float)), AscendC::TOTAL_UB_SIZE};
-                    DataCopyExtParams x3CopyParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
-                        static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
-                        static_cast<uint32_t>((n_ - copyUb2GmParams_.burstLen) * sizeof(OutType)),
-                        0, 0};
-                    DataCopyPad<OutType>(ubX3Half, x3Global_[copyUb2GmParams_.offsetCGm], x3CopyParams, {false, 0, 0, 0});
-                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-                    Cast(ubX3Tensor, ubX3Half, RoundMode::CAST_NONE, copyGm2UbParams_.burstLen);
-                } else {
-                    // x3 是 float，直接搬入
-                    DataCopyExtParams x3CopyParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
-                        static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(float)),
-                        static_cast<uint32_t>((n_ - copyUb2GmParams_.burstLen) * sizeof(float)),
-                        0, 0};
-                    DataCopyPad<float>(ubX3Tensor, x3Global_[copyUb2GmParams_.offsetCGm], x3CopyParams,
-                                       {false, 0, 0, 0});
-                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-                }
-                // y = y + x3 (在float精度下做add)
-                Add(ubAddTensor, ubAddTensor, ubX3Tensor, copyGm2UbParams_.burstLen);
             }
 
             DataCopyExtParams ub2gmExtParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
