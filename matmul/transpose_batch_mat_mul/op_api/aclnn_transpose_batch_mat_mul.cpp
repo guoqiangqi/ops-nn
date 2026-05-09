@@ -111,7 +111,7 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2,
     return true;
 }
 
-inline static bool CheckScaleValid(const aclTensor* scale, int64_t batch, int n)
+inline static bool CheckScaleValid(const aclTensor* scale, int64_t batch, int64_t n)
 {
     if (scale != nullptr) {
         OP_LOGD("scale %s", op::ToString(scale->GetViewShape()).GetString());
