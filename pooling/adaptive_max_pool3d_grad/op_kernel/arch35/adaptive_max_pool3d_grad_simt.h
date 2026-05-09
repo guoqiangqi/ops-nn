@@ -22,6 +22,7 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 #include "adaptive_max_pool3d_grad_struct.h"
+#include "simt_api/asc_simt.h"
 
 using namespace AscendC;
 
@@ -120,11 +121,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
                            static_cast<INDEX_T>(c) * inPlaneSize +
                            static_cast<INDEX_T>(maxIdx);
 
-        VALUE_T gradVal = gradData[index];
         if (isOverLap) {
-            Simt::AtomicAdd<VALUE_T>(&xGradData[inputIdx], gradVal);
+            asc_atomic_add(&xGradData[inputIdx], gradData[index]);
         } else {
-            xGradData[inputIdx] += gradVal;
+            xGradData[inputIdx] += gradData[index];
         }
     }
 }
