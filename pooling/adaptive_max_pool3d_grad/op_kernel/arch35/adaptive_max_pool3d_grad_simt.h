@@ -133,42 +133,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
     }
 }
 
-template <typename VALUE_T>
-__aicore__ inline float ValueToFloat(VALUE_T val)
-{
-    return static_cast<float>(val);
-}
-
-template <>
-__aicore__ inline float ValueToFloat<bfloat16_t>(bfloat16_t val)
-{
-    return __bfloat162float(val);
-}
-
-template <>
-__aicore__ inline float ValueToFloat<half>(half val)
-{
-    return __half2float(val);
-}
-
-template <typename VALUE_T>
-__aicore__ inline VALUE_T FloatToValue(float val)
-{
-    return static_cast<VALUE_T>(val);
-}
-
-template <>
-__aicore__ inline bfloat16_t FloatToValue<bfloat16_t>(float val)
-{
-    return __float2bfloat16(val);
-}
-
-template <>
-__aicore__ inline half FloatToValue<half>(float val)
-{
-    return __float2half(val);
-}
-
 template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGradNcdhwSimtFloat(
     const __gm__ VALUE_T* gradData,
@@ -214,7 +178,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
                            static_cast<INDEX_T>(c) * inPlaneSize +
                            static_cast<INDEX_T>(maxIdx);
 
-        float gradVal = ValueToFloat(gradData[index]);
+        float gradVal;
+        if constexpr (std::is_same<VALUE_T, bfloat16_t>::value) {
+            gradVal = __bfloat162float(gradData[index]);
+        } else {
+            gradVal = __half2float(gradData[index]);
+        }
         if (isOverLap) {
             asc_atomic_add(&xGradData[inputIdx], gradVal);
         } else {
@@ -237,7 +206,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void ConvertFloatToOutput
         static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
 
     for (INDEX_T i = threadStart; i < static_cast<INDEX_T>(outputSize); i += threadStride) {
-        xGradData[i] = FloatToValue<VALUE_T>(floatBuf[i]);
+        if constexpr (std::is_same<VALUE_T, bfloat16_t>::value) {
+            xGradData[i] = __float2bfloat16(floatBuf[i]);
+        } else {
+            xGradData[i] = __float2half(floatBuf[i]);
+        }
     }
 }
 
