@@ -43,6 +43,13 @@ constexpr int64_t NDHWC = 1;
 
 using namespace AscendC;
 
+template<typename T>
+using UbIndexType = typename std::conditional<
+    std::is_same<T, bfloat16_t>::value || std::is_same<T, float16_t>::value,
+    int16_t,
+    int32_t
+>::type;
+
 extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
     GM_ADDR x, GM_ADDR y, GM_ADDR indices, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -78,7 +85,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 400001", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<DTYPE_X, DTYPE_ARGMAX, PAD_DISABLE> op(
+        MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<DTYPE_X, DTYPE_ARGMAX, PAD_DISABLE, UbIndexType<DTYPE_X>, int32_t> op(
             pipe, tilingDataIn);
         op.Init(x, y, indices);
         op.Process();
@@ -86,7 +93,7 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 400002", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<DTYPE_X, DTYPE_ARGMAX, PAD_ENABLE> op(
+        MaxPool3DWithArgmaxV2GatherNameSpace::MaxPool3DWithArgmaxV2GatherKernel<DTYPE_X, DTYPE_ARGMAX, PAD_ENABLE, UbIndexType<DTYPE_X>, int32_t> op(
             pipe, tilingDataIn);
         op.Init(x, y, indices);
         op.Process();
