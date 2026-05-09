@@ -53,23 +53,6 @@ private:
     TBuf<TPosition::VECCALC> simtTilingDataBuf_;
 };
 
-template <typename VALUE_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void InitOutputZeroSimt(
-    const int64_t outputSize,
-    __gm__ VALUE_T* xGradData)
-{
-    using INDEX_T = uint64_t;
-    const INDEX_T threadStart =
-        static_cast<INDEX_T>(Simt::GetBlockIdx()) * static_cast<INDEX_T>(Simt::GetThreadNum()) +
-        static_cast<INDEX_T>(Simt::GetThreadIdx());
-    const INDEX_T threadStride =
-        static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
-
-    for (INDEX_T i = threadStart; i < static_cast<INDEX_T>(outputSize); i += threadStride) {
-        xGradData[i] = (VALUE_T)0;
-    }
-}
-
 template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGradNcdhwSimt(
     const __gm__ VALUE_T* gradData,
@@ -162,15 +145,9 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RAN
 
     DataSyncBarrier<MemDsbT::UB>();
 
-    int64_t outputSize = static_cast<int64_t>(nDims) * static_cast<int64_t>(cDims) *
-                         static_cast<int64_t>(outD) * static_cast<int64_t>(outH) * static_cast<int64_t>(outW);
-    auto xGradData = (__gm__ VALUE_T *)xGrad_.GetPhyAddr();
-
-    Simt::VF_CALL<InitOutputZeroSimt<VALUE_T>>(Simt::Dim3(THREAD_DIM), outputSize, xGradData);
-    AscendC::SyncAll();
-
     auto gradData = (__gm__ VALUE_T *)grad_.GetPhyAddr();
     auto argmaxData = (__gm__ OFFSET_T *)argmax_.GetPhyAddr();
+    auto xGradData = (__gm__ VALUE_T *)xGrad_.GetPhyAddr();
 
     Simt::VF_CALL<AdaptiveMaxPool3dGradNcdhwSimt<VALUE_T, OFFSET_T>>(
         Simt::Dim3(THREAD_DIM), gradData, argmaxData,
