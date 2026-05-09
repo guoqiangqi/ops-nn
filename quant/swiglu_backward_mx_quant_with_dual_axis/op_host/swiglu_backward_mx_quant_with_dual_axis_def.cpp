@@ -112,7 +112,7 @@ public:
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "swiglu_backward_mx_quant_with_dual_axis_apt");
+            .ExtendCfgInfo("opFile.value", "swiglu_backward_mx_quant_with_dual_axis");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
