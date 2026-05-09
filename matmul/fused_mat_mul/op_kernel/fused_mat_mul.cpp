@@ -426,7 +426,7 @@ __global__ __aicore__ void fused_mat_mul(
                         static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                     }
                 } else if constexpr (FULL_LOAD == MAT_MUL_A_FULL_LOAD) {
-                    printf("\n\nFULL_LOAD == MAT_MUL_NO_FULL_LOAD\n\n");
+                    printf("\nFULL_LOAD == MAT_MUL_A_FULL_LOAD\n");
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                         printf("\nL0C2OUT_MODEL == MAT_MUL_ON_THE_FLY\n");
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
@@ -437,7 +437,7 @@ __global__ __aicore__ void fused_mat_mul(
                         static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                     }
                 } else if constexpr (FULL_LOAD == MAT_MUL_B_FULL_LOAD) {
-                    printf("\nFULL_LOAD == MAT_MUL_NO_FULL_LOAD\n");
+                    printf("\nFULL_LOAD == MAT_MUL_B_FULL_LOAD\n");
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                         printf("\nL0C2OUT_MODEL == MAT_MUL_ON_THE_FLY\n");
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
