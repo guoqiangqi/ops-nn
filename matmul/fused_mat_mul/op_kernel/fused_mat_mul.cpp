@@ -397,8 +397,8 @@ __global__ __aicore__ void fused_mat_mul(
                 static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
             }
         } else if constexpr (OPTYPE == F_OPTYPE_ADD) { // Add
-            if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
+                    if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] ITER_BATCH_SINGLE_BIAS | MAT_MUL_1V2_ND_ALIG_FIXPIPE\n");
                     GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
                     BatchMatMulActIterBatchKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
@@ -407,19 +407,16 @@ __global__ __aicore__ void fused_mat_mul(
                     static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                 }
             } else if constexpr (MODEL == MAT_MUL_BASIC) {
-                printf("\nMODEL == MAT_MUL_BASIC\n");
                 if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
-                    printf("\nFULL_LOAD == MAT_MUL_NO_FULL_LOAD\n");
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY || L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE) {
-                        printf("\nL0C2OUT_MODEL == MAT_MUL_ON_THE_FLY || L0C2OUT_MODEL == MAT_MUL_1V1_ND_ALIG_FIXPIPE\n");
+                        if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] BASIC | NO_FULL_LOAD | ON_THE_FLY\n");
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                         MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MAT_MUL_NO_FULL_LOAD, OP_TYPE_ADD>(x1GM, x2GM, biasGM, yGM, x3GM, tilingData);
                     } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-                        printf("\nL0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE\n");
+                        if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] BASIC | NO_FULL_LOAD | FIXPIPE_1V2\n");
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-                        // Fixpipe+ADD: 使用MixWithoutQue模板，AIV侧完成elementwise add
                         MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MAT_MUL_NO_FULL_LOAD, OP_TYPE_ADD>(x1GM, x2GM, biasGM, yGM, x3GM, tilingData);
@@ -427,9 +424,8 @@ __global__ __aicore__ void fused_mat_mul(
                         static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                     }
                 } else if constexpr (FULL_LOAD == MAT_MUL_A_FULL_LOAD) {
-                    printf("\nFULL_LOAD == MAT_MUL_A_FULL_LOAD\n");
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-                        printf("\nL0C2OUT_MODEL == MAT_MUL_ON_THE_FLY\n");
+                        if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] BASIC | A_FULL_LOAD | ON_THE_FLY\n");
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                         MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
@@ -438,17 +434,15 @@ __global__ __aicore__ void fused_mat_mul(
                         static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                     }
                 } else if constexpr (FULL_LOAD == MAT_MUL_B_FULL_LOAD) {
-                    printf("\nFULL_LOAD == MAT_MUL_B_FULL_LOAD\n");
                     if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-                        printf("\nL0C2OUT_MODEL == MAT_MUL_ON_THE_FLY\n");
+                        if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] BASIC | B_FULL_LOAD | ON_THE_FLY\n");
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                         MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             B_FULL_LOAD_MODE, OP_TYPE_ADD>(x1GM, x2GM, biasGM, yGM, x3GM, tilingData);
                     } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-                        printf("\nL0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE\n");
+                        if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] BASIC | B_FULL_LOAD | FIXPIPE_1V2\n");
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-                        // Fixpipe+ADD: 使用MixWithoutQue模板，AIV侧完成elementwise add
                         MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             B_FULL_LOAD_MODE, OP_TYPE_ADD>(x1GM, x2GM, biasGM, yGM, x3GM, tilingData);
@@ -459,15 +453,14 @@ __global__ __aicore__ void fused_mat_mul(
                     static_assert(AscendC::Std::always_false_v<decltype(FULL_LOAD)>, "not support yet");
                 }
             } else if constexpr (MODEL == MAT_MUL_STREAM_K) {
-                printf("\nMODEL == MAT_MUL_STREAM_K\n");
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-                    printf("\nL0C2OUT_MODEL == MAT_MUL_ON_THE_FLY\n");
+                    if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] STREAM_K | ON_THE_FLY\n");
                     GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                     MatMulStreamKAddActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                         MatMulL0C2Out::ON_THE_FLY>(x1GM, x2GM, biasGM, yGM, x3GM, workspaceGM, tilingData);
                 } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
-                    printf("\nL0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE\n");
+                    if(GetBlockIdx() == 0) printf("[FusedMatMul+Add] STREAM_K | FIXPIPE_1V2\n");
                     GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                     MatMulStreamKAddActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
