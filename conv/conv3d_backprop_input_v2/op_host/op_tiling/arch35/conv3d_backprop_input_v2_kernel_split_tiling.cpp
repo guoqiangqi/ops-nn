@@ -841,8 +841,8 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
         uint64_t totalCnt = batchDepth * groupCnt * mCnt * nCnt;
         if (totalCnt * 2 <= static_cast<uint64_t>(coreNum_)) {
-            uint64_t mRate = Ops::Base::CeilDiv(l0Params.baseM, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-            uint64_t nRate = Ops::Base::CeilDiv(l0Params.baseN, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+            uint64_t mRate = Ops::Base::CeilDiv(static_cast<uint64_t>(l0Params.baseM), static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+            uint64_t nRate = Ops::Base::CeilDiv(static_cast<uint64_t>(l0Params.baseN), static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
             l0Params.baseM =
                 Ops::Base::CeilAlign(static_cast<uint64_t>(l0Params.baseM / mRate), static_cast<uint64_t>(tilingRunInfo_.m0));
             l0Params.baseN =
