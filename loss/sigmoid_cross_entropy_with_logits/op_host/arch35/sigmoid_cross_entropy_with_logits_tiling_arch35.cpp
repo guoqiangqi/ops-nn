@@ -29,19 +29,6 @@ ge::graphStatus TilingForSigmoidCrossEntropyWithLogits(gert::TilingContext* cont
 }
 
 ge::graphStatus TilingPrepareForSigmoidCrossEntropyWithLogits(gert::TilingParseContext* context) {
-    auto compileInfo = context->GetParsedCompileInfo<SigmoidCrossEntropyWithLogitsCompileInfo>();
-    if (compileInfo == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    
-    // Get platform info
-    auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    
-    compileInfo->coreNum = platformInfo->GetCoreNum();
-    compileInfo->ubSize = platformInfo->GetUnifiedBufferSize();
     
     return ge::GRAPH_SUCCESS;
 }
