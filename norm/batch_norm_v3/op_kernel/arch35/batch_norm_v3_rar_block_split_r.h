@@ -23,12 +23,12 @@
 namespace BatchNormV3Ops {
 using namespace AscendC;
 using AscendC::MicroAPI::CreateMask;
+using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::LocalMemBar;
 using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::MaskReg;
 using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
@@ -913,37 +913,37 @@ private:
         LocalTensor<float>& batchMeanTensor, LocalTensor<float>& batchRstdTensor, LocalTensor<float>& meanTensor,
         LocalTensor<float>& varTensor, LocalTensor<float>& countTensor, LocalTensor<float>& tmpTensor)
     {
-        __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
         __local_mem__ float* tmpVarLocal = (__local_mem__ float*)varTensor.GetPhyAddr();
+        __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
         __local_mem__ float* tmpCountLocal = (__local_mem__ float*)countTensor.GetPhyAddr();
-        __local_mem__ float* batchMeanTensorAddr = (__local_mem__ float*)batchMeanTensor.GetPhyAddr();
         __local_mem__ float* batchRstdTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
+        __local_mem__ float* batchMeanTensorAddr = (__local_mem__ float*)batchMeanTensor.GetPhyAddr();
         __local_mem__ float* tmpUbAddr = (__local_mem__ float*)tmpTensor.GetPhyAddr();
-        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
         uint32_t rLoopStride = currentAAlign;
+        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
         uint16_t remainderLoopCount = (usedCoreNum - tilingData->lastBinaryAddQuotient);
-        uint16_t quotientLoopCount = tilingData->lastBinaryAddQuotient - remainderLoopCount;
         uint32_t baseLineOffset = rLoopStride;
+        uint16_t quotientLoopCount = tilingData->lastBinaryAddQuotient - remainderLoopCount;
         uint32_t remainderOffset = tilingData->lastBinaryAddQuotient * rLoopStride;
         uint32_t remainderCountOffset = tilingData->lastBinaryAddQuotient;
         uint16_t binaryAddKLoop = tilingData->lastBinaryAddK;
         uint16_t binaryAddInnerLoop = tilingData->lastBinaryAddQuotient;
         uint16_t binaryAddLastLoop = tilingData->lastBinaryAddLast;
-        float numScale = this->lastNFactor;
         float scaleCorrection = this->lastNCorrectionFactor;
+        float numScale = this->lastNFactor;
         __VEC_SCOPE__
         {
             RegTensor<float> quot;
-            RegTensor<float> rem;
             RegTensor<float> quotCount;
+            RegTensor<float> rem;
             RegTensor<float> remCount;
-            RegTensor<float> oriQuotMean;
             RegTensor<float> oriRemMean;
+            RegTensor<float> oriQuotMean;
             RegTensor<float> resMean;
             RegTensor<float> resVar;
 
-            MaskReg pregLoop;
             uint32_t sreg0 = currentA;
+            MaskReg pregLoop;
             for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
                 uint32_t aLoopOffset = aIndex * VL_F32;
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
@@ -1150,8 +1150,8 @@ private:
                     AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
                         ((__local_mem__ T_RUNNING_MEAN*)runningMeanOutUbAddr + k * VL_F32), saveMeanTmp, pregLoop);
                 } else {
-                    AscendC::MicroAPI::DataCopy(
-                        ((__local_mem__ float*)runningMeanOutUbAddr + k * VL_F32), saveMean, pregLoop);
+                    AscendC::MicroAPI::DataCopy((__local_mem__ float*)runningMeanOutUbAddr + k * VL_F32,
+                                                saveMean, pregLoop);
                 }
             }
         }

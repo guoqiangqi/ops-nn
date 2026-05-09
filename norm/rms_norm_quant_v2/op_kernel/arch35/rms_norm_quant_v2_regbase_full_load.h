@@ -428,21 +428,21 @@ private:
         __local_mem__ float* xReduceTmpLocalUbAddr,
         int64_t curUbFactor, int64_t numCol, int64_t numColAlign)
     {
-        uint32_t colNum = static_cast<uint32_t>(numCol);
         uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+        uint32_t colNum = static_cast<uint32_t>(numCol);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
 
         __VEC_SCOPE__
         {
-            RegTensor<float> xReg;
-            RegTensor<float> xTailReg;
-            RegTensor<float> squareReg;
-            RegTensor<float> squareTailReg;
-            RegTensor<float> addReg;
             RegTensor<float> sumReg;
+            RegTensor<float> addReg;
+            RegTensor<float> squareTailReg;
+            RegTensor<float> squareReg;
+            RegTensor<float> xTailReg;
+            RegTensor<float> xReg;
 
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             // 64 CHANGE dtype need check
             uint32_t colTailSreg = colNum - vectorLenB32;
             MaskReg pregTail = UpdateMask<float>(colTailSreg);
@@ -483,21 +483,21 @@ private:
 
         __VEC_SCOPE__
         {
-            RegTensor<float> xReg1;
-            RegTensor<float> xReg2;
-            RegTensor<float> squareReg1;
-            RegTensor<float> squareReg2;
-            RegTensor<float> addReg;
-            RegTensor<float> sumReg;
-
             RegTensor<float> xReg3;
             RegTensor<float> squareReg3;
             RegTensor<float> sumReg3;
 
+            RegTensor<float> xReg1;
+            RegTensor<float> squareReg1;
+            RegTensor<float> xReg2;
+            RegTensor<float> squareReg2;
+            RegTensor<float> addReg;
+            RegTensor<float> sumReg;
 
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregLoop;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
 
             for (uint16_t i = 0; i < curAloops; i++) {
                 uint32_t sregfirstFlodTial = firstFlodTial;

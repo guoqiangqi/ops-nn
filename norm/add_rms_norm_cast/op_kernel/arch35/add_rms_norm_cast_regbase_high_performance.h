@@ -77,9 +77,9 @@ public:
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(inQueueGamma, 1, numColAlign * sizeof(T));
-        pPipe->InitBuffer(outQueueY1, DOUBLE_BUFFER_NUM, numColAlign * sizeof(float) * rowFactor);
-        pPipe->InitBuffer(outQueueY2, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
         pPipe->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
+        pPipe->InitBuffer(outQueueY2, DOUBLE_BUFFER_NUM, numColAlign * sizeof(T) * rowFactor);
+        pPipe->InitBuffer(outQueueY1, DOUBLE_BUFFER_NUM, numColAlign * sizeof(float) * rowFactor);
         pPipe->InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xReduceBuff, rstdUbSizeAlignSize);
         pPipe->InitBuffer(xFp32Buff, numColAlign * sizeof(float) * rowFactor);
@@ -189,12 +189,12 @@ private:
         __VEC_SCOPE__ {
             RegTensor<float> x1Reg;
             RegTensor<float> x2Reg;
-            RegTensor<float> gammaReg;
             RegTensor<float> rstd1Reg;
             RegTensor<float> rstd2Reg;
+            RegTensor<float> gammaReg;
             RegTensor<float> mul1Reg;
-            RegTensor<float> mul1UnrollReg;
             RegTensor<float> mul2Reg;
+            RegTensor<float> mul1UnrollReg;
             RegTensor<float> mul2UnrollReg;
 
             for (uint16_t i = 0; i < loopRowsFold; ++i) {
@@ -261,13 +261,13 @@ private:
     {
         __VEC_SCOPE__
         {
+            RegTensor<float> onesReg;
             RegTensor<float> x;
             RegTensor<float> vMean;
-            RegTensor<float> onesReg;
 
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             uint32_t sreg0 = reduceNum;
             MaskReg pregLoop = UpdateMask<float>(sreg0);
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             Duplicate(onesReg, float(1.0), pregOne);
 
             for (uint16_t i = 0; i < curRows; i++) {
@@ -288,13 +288,13 @@ private:
         {
             RegTensor<float> x;
             RegTensor<float> xFold;
+            RegTensor<float> onesReg;
             RegTensor<float> sumReg;
             RegTensor<float> vMean;
-            RegTensor<float> onesReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregTail = UpdateMask<float>(tailLen);
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             Duplicate(onesReg, float(1.0), pregOne);
 
             for (uint16_t i = 0; i < curRows; ++i) {
@@ -403,8 +403,6 @@ private:
 
     __aicore__ inline void CopyInXMutiMoveAlign(uint64_t offset, uint32_t curCols, uint32_t curRows = 0)
     {
-        LocalTensor<T> xLocal1 = inQueueX1.AllocTensor<T>();
-        LocalTensor<T> xLocal2 = inQueueX2.AllocTensor<T>();
         DataCopyExtParams extParams{
             static_cast<uint16_t>(curRows),                                               // blockCount
             static_cast<uint32_t>(numCol * sizeof(T)),                                    // blockLen
@@ -418,6 +416,8 @@ private:
             static_cast<uint8_t>(0), // rightPadding
             static_cast<T>(0.0)      // paddingValue
         };
+        LocalTensor<T> xLocal1 = inQueueX1.AllocTensor<T>();
+        LocalTensor<T> xLocal2 = inQueueX2.AllocTensor<T>();
         DataCopyPad(xLocal1, xGm1[offset], extParams, padParams);
         DataCopyPad(xLocal2, xGm2[offset], extParams, padParams);
         inQueueX1.EnQue(xLocal1);
@@ -426,7 +426,6 @@ private:
 
     __aicore__ inline void CopyInGamma()
     {
-        LocalTensor<T> gammaLocal = inQueueGamma.AllocTensor<T>();
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(1),                  // blockCount
             static_cast<uint32_t>(numCol * sizeof(T)), // blockLen
@@ -440,6 +439,7 @@ private:
             static_cast<uint8_t>(0), // rightPadding
             static_cast<T>(0.0)      // paddingValue
         };
+        LocalTensor<T> gammaLocal = inQueueGamma.AllocTensor<T>();
         DataCopyPad(gammaLocal, gammaGm, copyParams, padParams);
         inQueueGamma.EnQue(gammaLocal);
     }

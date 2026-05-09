@@ -186,42 +186,42 @@ public:
 private:
     __aicore__ inline void CopyInGammaBeta()
     {
+        DataCopyExtParams copyInParams;
+        copyInParams.blockLen = this->r * sizeof(U);
+        copyInParams.blockCount = 1;
+        copyInParams.dstStride = 0;
+        copyInParams.srcStride = 0;
         DataCopyPadExtParams<U> dataCopyPadExtParams;
         dataCopyPadExtParams.isPad = false;
+        dataCopyPadExtParams.paddingValue = 0;
         dataCopyPadExtParams.leftPadding = 0;
         dataCopyPadExtParams.rightPadding = 0;
-        dataCopyPadExtParams.paddingValue = 0;
-        DataCopyExtParams copyInParams;
-        copyInParams.blockCount = 1;
-        copyInParams.blockLen = this->r * sizeof(U);
-        copyInParams.srcStride = 0;
-        copyInParams.dstStride = 0;
 
         if (hasGamma) {
-            LocalTensor<U> gammaInUb = gammaQueue.AllocTensor<U>();
-            DataCopyPad(gammaInUb, gammaGm, copyInParams, dataCopyPadExtParams);
-            gammaQueue.EnQue(gammaInUb);
+            LocalTensor<U> gammaLocalTensor = gammaQueue.AllocTensor<U>();
+            DataCopyPad(gammaLocalTensor, gammaGm, copyInParams, dataCopyPadExtParams);
+            gammaQueue.EnQue(gammaLocalTensor);
         }
         if (hasBeta) {
-            LocalTensor<U> betaInUb = betaQueue.AllocTensor<U>();
-            DataCopyPad(betaInUb, betaGm, copyInParams, dataCopyPadExtParams);
-            betaQueue.EnQue(betaInUb);
+            LocalTensor<U> betaLocalTensor = betaQueue.AllocTensor<U>();
+            DataCopyPad(betaLocalTensor, betaGm, copyInParams, dataCopyPadExtParams);
+            betaQueue.EnQue(betaLocalTensor);
         }
     }
 
     __aicore__ inline void CopyInX(int64_t offset, int64_t currentANum)
     {
-        LocalTensor<T> xInUb = xQueue.AllocTensor<T>();
-        DataCopyPadExtParams<T> dataCopyPadExtParams;
-        dataCopyPadExtParams.isPad = (this->r != this->rAlign);
-        dataCopyPadExtParams.leftPadding = 0;
-        dataCopyPadExtParams.rightPadding = (this->rAlign - this->r);
-        dataCopyPadExtParams.paddingValue = 0;
         DataCopyExtParams copyInParams;
-        copyInParams.blockCount = currentANum;
         copyInParams.blockLen = this->r * sizeof(T);
-        copyInParams.srcStride = 0;
+        copyInParams.blockCount = currentANum;
         copyInParams.dstStride = 0;
+        copyInParams.srcStride = 0;
+        DataCopyPadExtParams<T> dataCopyPadExtParams;
+        dataCopyPadExtParams.rightPadding = (this->rAlign - this->r);
+        dataCopyPadExtParams.leftPadding = 0;
+        dataCopyPadExtParams.paddingValue = 0;
+        dataCopyPadExtParams.isPad = (this->r != this->rAlign);
+        LocalTensor<T> xInUb = xQueue.AllocTensor<T>();
         DataCopyPad(xInUb, xGm[offset], copyInParams, dataCopyPadExtParams);
         xQueue.EnQue(xInUb);
     }

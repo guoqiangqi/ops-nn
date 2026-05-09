@@ -377,12 +377,12 @@ private:
         {
             RegTensor<float> x;
             RegTensor<float> xFold;
+            RegTensor<float> onesReg;
             RegTensor<float> sumReg;
             RegTensor<float> vMean;
-            RegTensor<float> onesReg;
 
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregTail = UpdateMask<float>(tailLen);
             Duplicate(onesReg, float(1.0), pregOne);
 
@@ -414,8 +414,8 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> x1;
-            RegTensor<float> x2;
             RegTensor<float> xSum;
+            RegTensor<float> x2;
             MaskReg pregLoop;
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * V_LENGTH;

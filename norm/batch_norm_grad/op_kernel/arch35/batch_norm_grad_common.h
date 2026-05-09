@@ -220,10 +220,10 @@ __aicore__ inline void CopyIn(const LocalTensor<T> &dstTensor, const GlobalTenso
 {
     // CopyIn
     DataCopyExtParams params;
-    params.blockCount = rowSize;
     params.blockLen = colSize * sizeof(T);
-    params.srcStride = srcStride * sizeof(T) - params.blockLen;
+    params.blockCount = rowSize;
     params.dstStride = (dstStride * sizeof(T) - RoundUpOneBlock(params.blockLen)) / ONE_BLK_SIZE;
+    params.srcStride = srcStride * sizeof(T) - params.blockLen;
     DataCopyPadExtParams<T> padParams;
     padParams.isPad = false;
     DataCopyPad(dstTensor, srcTensor, params, padParams);

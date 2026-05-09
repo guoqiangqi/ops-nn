@@ -699,12 +699,12 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> x;
-            RegTensor<float> vMean;
             RegTensor<float> onesReg;
+            RegTensor<float> vMean;
 
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             uint32_t sreg0 = reduceNum;
             MaskReg pregLoop = UpdateMask<float>(sreg0);
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             Duplicate(onesReg, float(1.0), pregOne);
 
             LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregLoop, 0);
@@ -719,15 +719,15 @@ private:
         uint32_t tailLen = reduceNum - VL_FP32;
         __VEC_SCOPE__
         {
-            RegTensor<float> x;
             RegTensor<float> xFold;
-            RegTensor<float> sumReg;
-            RegTensor<float> vMean;
+            RegTensor<float> x;
             RegTensor<float> onesReg;
+            RegTensor<float> vMean;
+            RegTensor<float> sumReg;
 
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregTail = UpdateMask<float>(tailLen);
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             Duplicate(onesReg, float(1.0), pregOne);
 
             LoadTensorForDtypeTIn<float>(xFp32Tmp, x, pregFull, 0);

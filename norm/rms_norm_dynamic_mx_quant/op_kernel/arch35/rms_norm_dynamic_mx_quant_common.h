@@ -321,14 +321,12 @@ __aicore__ inline void ComputeScaleOCP(
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<uint16_t> expMask;
-        AscendC::MicroAPI::Duplicate(expMask, MAX_EXP_FOR_BF16);
         AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
-
-
         AscendC::MicroAPI::MaskReg cmpResult;
+        AscendC::MicroAPI::RegTensor<uint16_t> expMask;
         AscendC::MicroAPI::MaskReg zeroMask;
         AscendC::MicroAPI::MaskReg preMaskScale;
+        AscendC::MicroAPI::Duplicate(expMask, MAX_EXP_FOR_BF16);
         AscendC::MicroAPI::RegTensor<uint16_t> maxExpValue;
         AscendC::MicroAPI::Duplicate(maxExpValue, dtypeEmax);
         AscendC::MicroAPI::RegTensor<uint16_t> sharedExp;
@@ -436,29 +434,21 @@ __aicore__ inline void ComputeScalecuBLAS(
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<uint16_t> max16;
+        AscendC::MicroAPI::RegTensor<uint16_t> expOut;
+        AscendC::MicroAPI::RegTensor<uint16_t> recExpOut;
         AscendC::MicroAPI::RegTensor<uint32_t> max32;
         AscendC::MicroAPI::RegTensor<uint32_t> exp32;
         AscendC::MicroAPI::RegTensor<uint32_t> man32;
         AscendC::MicroAPI::RegTensor<uint32_t> expAddOne32;
         AscendC::MicroAPI::RegTensor<uint32_t> extractExp;
-        AscendC::MicroAPI::RegTensor<uint16_t> expOut;
         AscendC::MicroAPI::RegTensor<uint32_t> halfScale;
-        AscendC::MicroAPI::RegTensor<uint16_t> recExpOut;
-
         AscendC::MicroAPI::RegTensor<uint32_t> invMax;
-        AscendC::MicroAPI::Duplicate(invMax, dtypeMax);
         AscendC::MicroAPI::RegTensor<uint32_t> manMaskFP32;
-        AscendC::MicroAPI::Duplicate(manMaskFP32, MAN_MASK_FLOAT);
         AscendC::MicroAPI::RegTensor<uint32_t> expMask;
-        AscendC::MicroAPI::Duplicate(expMask, MAX_EXP_FOR_FP32);
         AscendC::MicroAPI::RegTensor<uint32_t> zeroRegTensor32;
-        AscendC::MicroAPI::Duplicate(zeroRegTensor32, 0);
         AscendC::MicroAPI::RegTensor<uint32_t> scaleBias;
-        AscendC::MicroAPI::Duplicate(scaleBias, FP32_EXP_BIAS_CUBLAS);
         AscendC::MicroAPI::RegTensor<uint32_t> nanRegTensor;
-        AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION_PACK);
         AscendC::MicroAPI::RegTensor<uint32_t> fp8NanRegTensor;
-        AscendC::MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8_IN_FP32);
 
         AscendC::MicroAPI::MaskReg cmpResult;
         AscendC::MicroAPI::MaskReg zeroMask;
@@ -467,6 +457,13 @@ __aicore__ inline void ComputeScalecuBLAS(
         AscendC::MicroAPI::MaskReg p2;
         AscendC::MicroAPI::MaskReg preMaskScale;
         AscendC::MicroAPI::MaskReg maskHalf;
+        AscendC::MicroAPI::Duplicate(invMax, dtypeMax);
+        AscendC::MicroAPI::Duplicate(manMaskFP32, MAN_MASK_FLOAT);
+        AscendC::MicroAPI::Duplicate(expMask, MAX_EXP_FOR_FP32);
+        AscendC::MicroAPI::Duplicate(zeroRegTensor32, 0);
+        AscendC::MicroAPI::Duplicate(scaleBias, FP32_EXP_BIAS_CUBLAS);
+        AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION_PACK);
+        AscendC::MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8_IN_FP32);
         preMaskScale = AscendC::MicroAPI::CreateMask<uint32_t>();
         maskHalf = AscendC::MicroAPI::CreateMask<uint16_t>();
         static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Float = {

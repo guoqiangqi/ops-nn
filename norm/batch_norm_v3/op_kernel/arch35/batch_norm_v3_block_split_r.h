@@ -21,13 +21,13 @@
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
+using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::CreateMask;
 using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::LocalMemBar;
 using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::MaskReg;
 using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
@@ -479,44 +479,44 @@ private:
         uint32_t remainderOffset = tilingData->binaryAddQuotient * rLoopStride;
         uint32_t remainderCountOffset = tilingData->binaryAddQuotient;
 
-        uint16_t binaryAddKLoop = tilingData->binaryAddK;
         uint16_t binaryAddInnerLoop = tilingData->binaryAddQuotient / SCALE_COEF_FOUR;
+        uint16_t binaryAddKLoop = tilingData->binaryAddK;
         uint16_t binaryAddLastLoop = tilingData->binaryAddLast;
 
-        float numScale = this->nFactor;
         float scaleCorrection = this->nCorrectionFactor;
+        float numScale = this->nFactor;
 
-        uint32_t twoRLoopSize = ROW_TWO_OFFSET * rLoopStride;
         uint32_t threeRLoopSize = ROW_THREE_OFFSET * rLoopStride;
+        uint32_t twoRLoopSize = ROW_TWO_OFFSET * rLoopStride;
         __VEC_SCOPE__
         {
 
             RegTensor<float> x1;
             RegTensor<float> x2;
-            RegTensor<float> x3;
             RegTensor<float> x4;
+            RegTensor<float> x3;
 
-            RegTensor<float> nextRow;
             RegTensor<float> rem;
+            RegTensor<float> nextRow;
             RegTensor<float> remNextRow;
 
             RegTensor<float> rowCount;
-            RegTensor<float> nextRowCount;
-            RegTensor<float> remCount;
             RegTensor<float> nextRemCount;
+            RegTensor<float> remCount;
+            RegTensor<float> nextRowCount;
 
 
-            MaskReg pregLoop;
             uint32_t sreg0 = currentA;
+            MaskReg pregLoop;
             for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
                 uint32_t aLoopOffset = aIndex * VL_F32;
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
                 // 尾块部分四行，和前面四行相加，最终是一行
                 for (uint16_t i = 0; i < remainderLoopCount; i++) {
-                    uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
                     uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-                    uint32_t quotCountOffset = i * SCALE_COEF_FOUR;
+                    uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
                     uint32_t remCountOffset = i * SCALE_COEF_FOUR + remainderCountOffset;
+                    uint32_t quotCountOffset = i * SCALE_COEF_FOUR;
                     // 前两行
                     TwoRowAddForMeanWithTail(
                         x1, tmpMeanLocal, tmpCountLocal, pregLoop, quotOffset, remOffset, quotOffset + rLoopStride,
@@ -818,36 +818,36 @@ private:
         LocalTensor<float>& varTensor, LocalTensor<float>& countTensor, LocalTensor<float>& tmpTensor)
     {
         __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
-        __local_mem__ float* tmpVarLocal = (__local_mem__ float*)varTensor.GetPhyAddr();
         __local_mem__ float* tmpCountLocal = (__local_mem__ float*)countTensor.GetPhyAddr();
+        __local_mem__ float* tmpVarLocal = (__local_mem__ float*)varTensor.GetPhyAddr();
         __local_mem__ float* batchMeanTensorAddr = (__local_mem__ float*)batchMeanTensor.GetPhyAddr();
-        __local_mem__ float* batchRstdTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
         __local_mem__ float* tmpUbAddr = (__local_mem__ float*)tmpTensor.GetPhyAddr();
-        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
+        __local_mem__ float* batchRstdTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
         uint32_t rLoopStride = currentAAlign;
+        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
         uint16_t remainderLoopCount = (usedCoreNum - tilingData->lastBinaryAddQuotient);
         uint16_t quotientLoopCount = tilingData->lastBinaryAddQuotient - remainderLoopCount;
         uint32_t baseLineOffset = rLoopStride;
-        uint32_t remainderOffset = tilingData->lastBinaryAddQuotient * rLoopStride;
         uint32_t remainderCountOffset = tilingData->lastBinaryAddQuotient;
+        uint32_t remainderOffset = tilingData->lastBinaryAddQuotient * rLoopStride;
         uint16_t binaryAddKLoop = tilingData->lastBinaryAddK;
-        uint16_t binaryAddInnerLoop = tilingData->lastBinaryAddQuotient;
         uint16_t binaryAddLastLoop = tilingData->lastBinaryAddLast;
+        uint16_t binaryAddInnerLoop = tilingData->lastBinaryAddQuotient;
         float numScale = this->lastNFactor;
         float scaleCorrection = this->lastNCorrectionFactor;
         __VEC_SCOPE__
         {
             RegTensor<float> quot;
             RegTensor<float> rem;
-            RegTensor<float> quotCount;
             RegTensor<float> remCount;
+            RegTensor<float> quotCount;
             RegTensor<float> oriQuotMean;
-            RegTensor<float> oriRemMean;
             RegTensor<float> resMean;
+            RegTensor<float> oriRemMean;
             RegTensor<float> resVar;
 
-            MaskReg pregLoop;
             uint32_t sreg0 = currentA;
+            MaskReg pregLoop;
             for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
                 uint32_t aLoopOffset = aIndex * VL_F32;
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
@@ -1200,26 +1200,26 @@ private:
 
     static constexpr uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
     static constexpr int64_t BLOCK_SIZE = 32;
-    static constexpr int64_t T_BLOCK_ALIGN_SIZE = BLOCK_SIZE / sizeof(T);
     static constexpr int64_t FP32_BLOCK_ALIGN_SIZE = BLOCK_SIZE / sizeof(float);
+    static constexpr int64_t T_BLOCK_ALIGN_SIZE = BLOCK_SIZE / sizeof(T);
     static constexpr int64_t DOUBLE_BUFFER = 2;
     static constexpr int64_t SCALE_COEF_FOUR = 4;
-    static constexpr uint32_t ROW_TWO_OFFSET = 2;
     static constexpr uint32_t ROW_THREE_OFFSET = 3;
+    static constexpr uint32_t ROW_TWO_OFFSET = 2;
     static constexpr uint32_t ROW_FOUR_OFFSET = 4;
-
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN,
-    };
 
     constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
         AscendC::MicroAPI::RegLayout::ZERO,
         AscendC::MicroAPI::SatMode::NO_SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_RINT,
+    };
+
+    constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
+        AscendC::MicroAPI::RegLayout::ZERO,
+        AscendC::MicroAPI::SatMode::UNKNOWN,
+        AscendC::MicroAPI::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN,
     };
 
     /* ascendc variable */

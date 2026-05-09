@@ -60,15 +60,14 @@ public:
                                 GM_ADDR mean_out, GM_ADDR var_out, GM_ADDR batch_mean, GM_ADDR batch_rstd,
                                 GM_ADDR workspace)
     {
-        blockIdx = GetBlockIdx();
         usedCoreNum = GetBlockNum();
-
-        int64_t xyGmOffset = 0;
+        blockIdx = GetBlockIdx();
 
         uint64_t r0LoopIdx = 1;
+        int64_t xyGmOffset = 0;
         r1EndIdx = tilingData->patternR1;
-        r0EndIdx = tilingData->patternR0;
         r1BlockInner = 1;
+        r0EndIdx = tilingData->patternR0;
         r0BlockInner = 1;
         if (tilingData->blockSplitAxis == 0) {
             // block切分轴是R1
@@ -77,8 +76,8 @@ public:
                 r1StartIdx = blockIdx * r1BlockInner;
                 r1EndIdx = r1StartIdx + r1BlockInner;
 
-                ubSplitAxis = tilingData->formerCoreUbSplitAxis;
                 ubOuter = tilingData->formerCoreUbOuter;
+                ubSplitAxis = tilingData->formerCoreUbSplitAxis;
                 ubInner = tilingData->formerCoreUbInner;
                 rFlodFactor = tilingData->formerCoreBinaryAddQuotient; // binaryAddQuotient: rUbFactor向下2的幂次
             } else {
@@ -86,8 +85,8 @@ public:
                 r1StartIdx = tilingData->formerBlockOuter * tilingData->blockInner + (blockIdx - tilingData->formerBlockOuter) * r1BlockInner;
                 r1EndIdx = r1StartIdx + r1BlockInner;
 
-                ubSplitAxis = tilingData->tailCoreUbSplitAxis;
                 ubOuter = tilingData->tailCoreUbOuter;
+                ubSplitAxis = tilingData->tailCoreUbSplitAxis;
                 ubInner = tilingData->tailCoreUbInner;
                 rFlodFactor = tilingData->tailCoreBinaryAddQuotient; // binaryAddQuotient: rUbFactor向下2的幂次
             }
@@ -105,8 +104,8 @@ public:
                 r0StartIdx = r0LoopIdx * r0BlockInner;
                 r0EndIdx = r0StartIdx + r0BlockInner;
 
-                ubSplitAxis = tilingData->formerCoreUbSplitAxis;
                 ubOuter = tilingData->formerCoreUbOuter;
+                ubSplitAxis = tilingData->formerCoreUbSplitAxis;
                 ubInner = tilingData->formerCoreUbInner;
                 rFlodFactor = tilingData->formerCoreBinaryAddQuotient; // binaryAddQuotient: rUbFactor向下2的幂次
             } else {
@@ -114,8 +113,8 @@ public:
                 r0StartIdx = tilingData->formerBlockOuter * tilingData->blockInner + (r0LoopIdx - tilingData->formerBlockOuter) * r0BlockInner;
                 r0EndIdx = r0StartIdx + r0BlockInner;
 
-                ubSplitAxis = tilingData->tailCoreUbSplitAxis;
                 ubOuter = tilingData->tailCoreUbOuter;
+                ubSplitAxis = tilingData->tailCoreUbSplitAxis;
                 ubInner = tilingData->tailCoreUbInner;
                 rFlodFactor = tilingData->tailCoreBinaryAddQuotient; // binaryAddQuotient: rUbFactor向下2的幂次
             }
@@ -124,12 +123,12 @@ public:
 
         // 计算 allcount
         uint32_t nowCoreRConut = r1BlockInner * r0BlockInner;
-        uint32_t nowCoreRConutPowOfTwo = FindCofFactor(nowCoreRConut);
         uint32_t rPowOfTwo = FindCofFactor(tilingData->patternR1 * tilingData->patternR0);
-        this->nFactor = static_cast<float>(1) / static_cast<float>(nowCoreRConutPowOfTwo);
+        uint32_t nowCoreRConutPowOfTwo = FindCofFactor(nowCoreRConut);
         this->nCorrectionFactor = static_cast<float>(nowCoreRConutPowOfTwo) / static_cast<float>(nowCoreRConut);
-        this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTwo);
+        this->nFactor = static_cast<float>(1) / static_cast<float>(nowCoreRConutPowOfTwo);
         this->lastNCorrectionFactor = static_cast<float>(rPowOfTwo) / static_cast<float>(tilingData->patternR1 * tilingData->patternR0);
+        this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTwo);
 
         xGm.SetGlobalBuffer((__gm__ T1*)x + xyGmOffset);
         betaGm.SetGlobalBuffer((__gm__ T2*)beta);
@@ -925,37 +924,37 @@ private:
         LocalTensor<float>& batchMeanTensor, LocalTensor<float>& batchRstdTensor, LocalTensor<float>& meanTensor,
         LocalTensor<float>& varTensor, LocalTensor<float>& countTensor, LocalTensor<float>& tmpTensor)
     {
-        __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
-        __local_mem__ float* tmpVarLocal = (__local_mem__ float*)varTensor.GetPhyAddr();
         __local_mem__ float* tmpCountLocal = (__local_mem__ float*)countTensor.GetPhyAddr();
+        __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
         __local_mem__ float* batchMeanTensorAddr = (__local_mem__ float*)batchMeanTensor.GetPhyAddr();
+        __local_mem__ float* tmpVarLocal = (__local_mem__ float*)varTensor.GetPhyAddr();
         __local_mem__ float* batchRstdTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
         __local_mem__ float* tmpUbAddr = (__local_mem__ float*)tmpTensor.GetPhyAddr();
-        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
         uint32_t rLoopStride = currentAAlign;
+        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
         uint16_t remainderLoopCount = (usedCoreNum - tilingData->lastBinaryAddQuotient);
         uint16_t quotientLoopCount = tilingData->lastBinaryAddQuotient - remainderLoopCount;
-        uint32_t baseLineOffset = rLoopStride;
         uint32_t remainderOffset = tilingData->lastBinaryAddQuotient * rLoopStride;
+        uint32_t baseLineOffset = rLoopStride;
         uint32_t remainderCountOffset = tilingData->lastBinaryAddQuotient;
-        uint16_t binaryAddKLoop = tilingData->lastBinaryAddK;
         uint16_t binaryAddInnerLoop = tilingData->lastBinaryAddQuotient;
+        uint16_t binaryAddKLoop = tilingData->lastBinaryAddK;
         uint16_t binaryAddLastLoop = tilingData->lastBinaryAddLast;
-        float numScale = this->lastNFactor;
         float scaleCorrection = this->lastNCorrectionFactor;
+        float numScale = this->lastNFactor;
         __VEC_SCOPE__
         {
-            RegTensor<float> quot;
             RegTensor<float> rem;
+            RegTensor<float> quot;
             RegTensor<float> quotCount;
-            RegTensor<float> remCount;
             RegTensor<float> oriQuotMean;
+            RegTensor<float> remCount;
             RegTensor<float> oriRemMean;
-            RegTensor<float> resMean;
             RegTensor<float> resVar;
+            RegTensor<float> resMean;
 
-            MaskReg pregLoop;
             uint32_t sreg0 = currentA;
+            MaskReg pregLoop;
             for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
                 uint32_t aLoopOffset = aIndex * VL_F32;
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
@@ -1442,18 +1441,18 @@ private:
     static constexpr int32_t NUM_TWO = 2;
     static constexpr uint32_t FIRST_VCADD_RESULT_MAX_NUM = 128;
 
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN,
-    };
-
     constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
         AscendC::MicroAPI::RegLayout::ZERO,
         AscendC::MicroAPI::SatMode::NO_SAT,
         AscendC::MicroAPI::MaskMergeMode::ZEROING,
         AscendC::RoundMode::CAST_RINT,
+    };
+
+    constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
+        AscendC::MicroAPI::RegLayout::ZERO,
+        AscendC::MicroAPI::SatMode::UNKNOWN,
+        AscendC::MicroAPI::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN,
     };
 
     /* ascendc variable */
