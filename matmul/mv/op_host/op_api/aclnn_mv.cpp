@@ -128,6 +128,7 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     // mv (n x m, m) -> n 。n不为0时，返回全为0的tensor
     if (self->IsEmpty()) {
         auto output = uniqueExecutor.get()->AllocTensor(out->GetViewShape(), out->GetDataType());
+        CHECK_RET(output != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto zeroOut = l0op::ZerosLike(output, uniqueExecutor.get());
         CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
@@ -143,6 +144,7 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     FVector<int64_t> dimData{-1};
     auto dims = uniqueExecutor.get()->AllocIntArray(dimData.data(), dimData.size());
+    CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
     vecContiguous = l0op::UnsqueezeNd(vecContiguous, dims, uniqueExecutor.get());
     CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
