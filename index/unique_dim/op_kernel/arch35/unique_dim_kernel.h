@@ -25,8 +25,27 @@ constexpr int32_t SIMT_TILE_SIZE = SIMT_BLOCK_DIM * ITEMS_PER_THREAD; // 1024
 // Scalar compare helper: bf16 doesn't support < > operators
 // For bf16, flip sign bit and compare as uint16 (totalOrder trick)
 // ============================================================
+
+// Version for simt context (called from __simt_callee__/__simt_vf__)
 template <typename T>
-__simt_callee__ __aicore__ inline int ScalarCompare(T lhs, T rhs)
+__simt_callee__ __aicore__ inline int SimtScalarCompare(T lhs, T rhs)
+{
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        uint16_t lu = *reinterpret_cast<const uint16_t *>(&lhs) ^ 0x8000U;
+        uint16_t ru = *reinterpret_cast<const uint16_t *>(&rhs) ^ 0x8000U;
+        if (lu < ru) return -1;
+        if (lu > ru) return 1;
+        return 0;
+    } else {
+        if (lhs < rhs) return -1;
+        if (lhs > rhs) return 1;
+        return 0;
+    }
+}
+
+// Version for non-simt scalar context (called from __aicore__ member functions)
+template <typename T>
+__aicore__ inline int ScalarCompare(T lhs, T rhs)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         uint16_t lu = *reinterpret_cast<const uint16_t *>(&lhs) ^ 0x8000U;
@@ -61,7 +80,7 @@ __simt_callee__ __aicore__ inline int SimtRowCompare(__gm__ T *inputFlat, int64_
     for (int64_t j = 0; j < rowLen; ++j) {
         T lhs = inputFlat[a * rowLen + j];
         T rhs = inputFlat[b * rowLen + j];
-        int cmp = ScalarCompare<T>(lhs, rhs);
+        int cmp = SimtScalarCompare<T>(lhs, rhs);
         if (cmp != 0) {
             return cmp;
         }
