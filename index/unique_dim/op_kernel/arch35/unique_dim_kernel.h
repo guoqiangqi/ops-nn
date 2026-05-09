@@ -22,6 +22,26 @@ constexpr int32_t ITEMS_PER_THREAD = 4;
 constexpr int32_t SIMT_TILE_SIZE = SIMT_BLOCK_DIM * ITEMS_PER_THREAD; // 1024
 
 // ============================================================
+// Scalar compare helper: bf16 doesn't support < > operators
+// For bf16, flip sign bit and compare as uint16 (totalOrder trick)
+// ============================================================
+template <typename T>
+__aicore__ inline int ScalarCompare(T lhs, T rhs)
+{
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        uint16_t lu = *reinterpret_cast<const uint16_t *>(&lhs) ^ 0x8000U;
+        uint16_t ru = *reinterpret_cast<const uint16_t *>(&rhs) ^ 0x8000U;
+        if (lu < ru) return -1;
+        if (lu > ru) return 1;
+        return 0;
+    } else {
+        if (lhs < rhs) return -1;
+        if (lhs > rhs) return 1;
+        return 0;
+    }
+}
+
+// ============================================================
 // Simt helper: Row comparison with sentinel support
 // Returns -1 if a<b, 0 if equal, 1 if a>b
 // Sentinel -1 sorts last (greater than any real index)
@@ -41,11 +61,9 @@ __simt_callee__ __aicore__ inline int SimtRowCompare(__gm__ T *inputFlat, int64_
     for (int64_t j = 0; j < rowLen; ++j) {
         T lhs = inputFlat[a * rowLen + j];
         T rhs = inputFlat[b * rowLen + j];
-        if (lhs < rhs) {
-            return -1;
-        }
-        if (lhs > rhs) {
-            return 1;
+        int cmp = ScalarCompare<T>(lhs, rhs);
+        if (cmp != 0) {
+            return cmp;
         }
     }
     return 0;
@@ -591,11 +609,9 @@ private:
         for (int64_t j = 0; j < rowLen_; j++) {
             T lhs = inputFlatGm_.GetValue(a * rowLen_ + j);
             T rhs = inputFlatGm_.GetValue(b * rowLen_ + j);
-            if (lhs < rhs) {
-                return -1;
-            }
-            if (lhs > rhs) {
-                return 1;
+            int cmp = ScalarCompare<T>(lhs, rhs);
+            if (cmp != 0) {
+                return cmp;
             }
         }
         return 0;
