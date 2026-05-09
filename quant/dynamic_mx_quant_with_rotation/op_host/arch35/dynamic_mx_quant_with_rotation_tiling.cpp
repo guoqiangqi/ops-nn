@@ -277,6 +277,14 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
             Ops::Base::ToString(static_cast<ge::DataType>(xDtype)).c_str()),
         return ge::GRAPH_FAILED);
 
+    auto rotationMatrixPtr = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, rotationMatrixPtr);
+    auto rotationMatrixDtype = rotationMatrixPtr->GetDataType();
+    OP_CHECK_IF(
+        rotationMatrixDtype != xDtype,
+        OP_LOGE(context->GetNodeName(), "Input rotationMatrix's data type must be same as x's data type, please check."),
+        return ge::GRAPH_FAILED);
+
     auto outputYPtr = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
@@ -321,6 +329,28 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
             static_cast<int64_t>(-1 * xShape.GetDimNum()), static_cast<int64_t>(xShape.GetDimNum()) - 1),
         return ge::GRAPH_FAILED);
 
+    auto axis = tilingParam.axis >= 0 ? tilingParam.axis : tilingParam.axis + xShape.GetDimNum();
+    int64_t blockNum = Ops::Base::CeilDiv(xShape.GetDim(axis), tilingParam.blockSize);
+    auto rotationMatrixShapePtr = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, rotationMatrixShapePtr);
+    auto rotationMatrixShape = rotationMatrixShapePtr->GetStorageShape();
+    OP_CHECK_IF(
+        rotationMatrixShape.GetDimNum() < 2 || rotationMatrixShape.GetDimNum() > 3,
+        OP_LOGE(context->GetNodeName(), "Input rotationMatrix rank[%zu] should be in [2, 3].", rotationMatrixShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    if (rotationMatrixShape.GetDimNum() == 2) {
+        OP_CHECK_IF(
+            rotationMatrixShape.GetDim(0) != tilingParam.blockSize || rotationMatrixShape.GetDim(1) != tilingParam.blockSize,
+            OP_LOGE(context->GetNodeName(), "Input rotationMatrix shape should be (%d, %d), please check.", tilingParam.blockSize, 
+            tilingParam.blockSize), return ge::GRAPH_FAILED);
+    } else if (rotationMatrixShape.GetDimNum() == 3) {
+        OP_CHECK_IF(
+            rotationMatrixShape.GetDim(0) != blockNum || rotationMatrixShape.GetDim(1) != tilingParam.blockSize || 
+            rotationMatrixShape.GetDim(2) != tilingParam.blockSize,
+            OP_LOGE(context->GetNodeName(), "Input rotationMatrix shape should be (%d, %d, %d), please check.", blockNum, 
+            tilingParam.blockSize, tilingParam.blockSize), return ge::GRAPH_FAILED);
+    }
+
     auto outputYPtr = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
@@ -342,8 +372,7 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
         OP_LOGE(context->GetNodeName(), "The shape of output y must be same with shape of input x, please check."),
         return ge::GRAPH_FAILED);
 
-    auto axis = tilingParam.axis >= 0 ? tilingParam.axis : tilingParam.axis + xShape.GetDimNum();
-    xShape.SetDim(axis, Ops::Base::CeilDiv(xShape.GetDim(axis), tilingParam.blockSize));
+    xShape.SetDim(axis, blockNum);
 
     auto mxScaleShapePtr = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, mxScaleShapePtr);

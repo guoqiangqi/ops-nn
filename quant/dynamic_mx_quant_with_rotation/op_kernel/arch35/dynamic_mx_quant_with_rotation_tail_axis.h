@@ -17,7 +17,7 @@
 #define DYNAMIC_MX_QUANT_WITH_ROTATION_TAIL_AXIS_H
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 #include "kernel_operator.h"
-#include "dynamic_mx_quant_common.h"
+#include "dynamic_mx_quant_with_rotation_common.h"
 namespace DynamicMxQuantWithRotation {
 using namespace AscendC;
 
