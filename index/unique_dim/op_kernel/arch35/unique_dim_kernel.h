@@ -106,21 +106,21 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 // Each thread writes ITEMS_PER_THREAD=4 items to fill full tileSize
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtUbTestFull(__local_mem__ int64_t *ubBuf, int64_t ubStride)
+inline void SimtUbTestFull(__local_mem__ int64_t *ubBuf)
 {
     int32_t tid = Simt::GetThreadIdx();
-    // Test 1: write first 1024 elements (already verified pass)
+    // Test 1: write first 1024 elements
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
         int64_t idx = tid * ITEMS_PER_THREAD + j;
         ubBuf[idx] = idx;
     }
     Simt::ThreadBarrier();
 
-    // Test 2: write second half via ubBuf + ubStride
-    __local_mem__ int64_t *ubBufB = ubBuf + ubStride;
+    // Test 2: hardcoded stride 1024, no runtime parameter
+    __local_mem__ int64_t *ubBufB = ubBuf + 1024;
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
         int64_t idx = tid * ITEMS_PER_THREAD + j;
-        ubBufB[idx] = idx + ubStride;
+        ubBufB[idx] = idx + 1024;
     }
     Simt::ThreadBarrier();
 }
@@ -585,10 +585,10 @@ public:
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
 
-        // ---- Simt UB sanity test (full tileSize access) ----
+        // ---- Simt UB sanity test ----
         Simt::VF_CALL<SimtUbTestFull>(
             Simt::Dim3(blockDimX_),
-            ubBufPtr64_, ubStride64_);
+            ubBufPtr64_);
         // ---- end Simt UB sanity test ----
     }
 
