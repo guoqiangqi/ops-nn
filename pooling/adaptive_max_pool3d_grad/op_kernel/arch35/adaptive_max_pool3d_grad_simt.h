@@ -45,7 +45,7 @@ public:
     {
     }
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void Process();
 
 private:
