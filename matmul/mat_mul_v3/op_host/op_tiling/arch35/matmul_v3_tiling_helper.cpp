@@ -456,7 +456,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
             double curBalanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, curBaseM, curBaseN);
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             if (balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
-                curCubeBoundParam > runInfo.cubeBoundEdge) {
+                curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0) {
                 continue;
             }
             // 当前解满足cubebound并且负载均衡率更高
@@ -466,6 +466,9 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                                ((curCubeBoundParam / curBalanceRate == runInfo.cubeBoundParam / balanceRate) &&
                                 curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
+                if (cubeBoundCond) {
+                    runInfo.cubeBoundEdge = curCubeBoundParam;
+                }
                 runInfo.baseM = curBaseM;
                 runInfo.baseN = curBaseN;
                 runInfo.cubeBoundParam = curCubeBoundParam;

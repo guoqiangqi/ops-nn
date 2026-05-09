@@ -38,8 +38,6 @@ void MatMulV3BasicAswtTiling::FullLoadPre()
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
     isSingleRound_ = mCnt * nCnt <= compileInfo_.aicNum;
-    biasSize_ = args_.hasBias ? runInfo_.baseN * runInfo_.stepN * GetSizeByDataType(args_.biasType) : 0;
-    return;
 }
 
 uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() const
@@ -279,16 +277,6 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         DoAL1FullLoad();
     } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
-    } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
-        // 非全载 非fixpipe 负载均衡实现
-        MatMulV3AswTiling::DoOpTiling();
-        uint64_t remainSizeForAL1BL1 =
-            args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
-        runInfo_.stepKa =
-            remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
-        runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
-        runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
-        runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
     }
     return ge::GRAPH_SUCCESS;
 }
