@@ -1,0 +1,29 @@
+{
+  "timestamp": "2026-05-09T14:22:00Z",
+  "cann": {
+    "version": "9.0.0",
+    "path": "/mnt/workspace/chenfeng/ascend/cann-9.0.0",
+    "bisheng_path": "/mnt/workspace/chenfeng/ascend/cann-9.0.0/bin/bisheng"
+  },
+  "npu": {
+    "available": true,
+    "device_type": "Ascend910",
+    "device_count": 2,
+    "health": "OK"
+  },
+  "compiler": {
+    "bisheng_available": true,
+    "asc_available": false,
+    "pack_kernel_available": true
+  },
+  "validation": {
+    "all_passed": true,
+    "passed_checks": [
+      "CANN toolkit installed",
+      "Bisheng compiler available",
+      "NPU device available",
+      "Ascend910 detected"
+    ],
+    "failed_checks": []
+  }
+}

@@ -8,39 +8,48 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file sigmoid_cross_entropy_with_logits_def.cpp
- * \brief sigmoid_cross_entropy_with_logits_def.cpp
+ * \brief SigmoidCrossEntropyWithLogits operator definition
  */
 
+#include <cstdint>
 #include "register/op_def_registry.h"
 
 namespace ops {
-    class SigmoidCrossEntropyWithLogits : public OpDef {
-    public:
-        explicit SigmoidCrossEntropyWithLogits(const char *name) : OpDef(name) {
-            this->Input("predict")
-                .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-                .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-            this->Input("target")
-                .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-                .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-            this->Output("loss")
-                .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-                .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-            OpAICoreConfig aicoreConfig;
-            aicoreConfig.DynamicCompileStaticFlag(true)
-                .DynamicRankSupportFlag(true)
-                .DynamicShapeSupportFlag(true)
-                .PrecisionReduceFlag(false)
-                .ExtendCfgInfo("opFile.value", "sigmoid_cross_entropy_with_logits_apt");
-            this->AICore().AddConfig("ascend950", aicoreConfig);
-        }
-    };
+class SigmoidCrossEntropyWithLogits : public OpDef {
+public:
+    explicit SigmoidCrossEntropyWithLogits(const char* name) : OpDef(name)
+    {
+        // Input: predict (prediction values)
+        this->Input("predict")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
 
-    OP_ADD(SigmoidCrossEntropyWithLogits);
-} // namespace ops
+        // Input: target (target values)
+        this->Input("target")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+
+        // Output: loss (computed loss values)
+        this->Output("loss")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
+
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "sigmoid_cross_entropy_with_logits_apt");
+        this->AICore().AddConfig("ascend950", aicoreConfig);
+    }
+};
+
+OP_ADD(SigmoidCrossEntropyWithLogits);
+}  // namespace ops

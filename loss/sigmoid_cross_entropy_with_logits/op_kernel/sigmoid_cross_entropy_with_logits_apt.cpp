@@ -10,40 +10,25 @@
 
 /*!
  * \file sigmoid_cross_entropy_with_logits_apt.cpp
- * \brief sigmoid_cross_entropy_with_logits_apt source file
+ * \brief Kernel entry point for SigmoidCrossEntropyWithLogits
  */
+
 #include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "arch35/sigmoid_cross_entropy_with_logits_dag.h"
-#include "arch35/sigmoid_cross_entropy_with_logits_struct.h"
-#include "atvoss/elewise/elewise_sch_with_scalar.h"
-#include "atvoss/elewise/elewise_sch_16b.h"
-#include "atvoss/util/dfx.h"
+#include "sigmoid_cross_entropy_with_logits_tilingdata.h"
+#include "sigmoid_cross_entropy_with_logits_regbase.h"
 
 using namespace AscendC;
-using namespace Ops::Base;
-using namespace SigmoidCrossEntropyWithLogitsOp;
-
-template <uint64_t dType>
-__global__ __aicore__ void sigmoid_cross_entropy_with_logits(
-    GM_ADDR predict, GM_ADDR target, GM_ADDR loss,
-    GM_ADDR workspace, GM_ADDR tiling)
-{
-    REGISTER_TILING_DEFAULT(EleBaseTilingData16B);
-    GET_TILING_DATA_PTR_WITH_STRUCT(EleBaseTilingData16B, tilingData, tiling);
+template <uint64_t schId>
+__global__ __aicore__ void sigmoid_cross_entropy_with_logits(GM_ADDR predict, GM_ADDR target, 
+                                                                        GM_ADDR loss, GM_ADDR workspace, 
+                                                                        GM_ADDR tiling) {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-
-    if constexpr (dType == TPL_FP16) {
-        ElementwiseSch16B<1, SigmoidCrossEntropyWithLogitsDagWithCast<half>::OpDag> sch(tilingData);
-        sch.Init(predict, target, loss);
-        sch.Process();
-    } else if constexpr (dType == TPL_BF16) {
-        ElementwiseSch16B<1, SigmoidCrossEntropyWithLogitsDagWithCast<bfloat16_t>::OpDag> sch(tilingData);
-        sch.Init(predict, target, loss);
-        sch.Process();
-    } else if constexpr (dType == TPL_FP32) {
-        ElementwiseSch16B<1, SigmoidCrossEntropyWithLogitsDagNoCast<float>::OpDag> sch(tilingData);
-        sch.Init(predict, target, loss);
-        sch.Process();
-    }
+    
+    REGISTER_TILING_DEFAULT(SigmoidCrossEntropyWithLogitsTilingData);
+    GET_TILING_DATA_WITH_STRUCT(SigmoidCrossEntropyWithLogitsTilingData, tilingData, tiling);
+    
+    TPipe pipe;
+    SigmoidCrossEntropyWithLogits::SigmoidCrossEntropyWithLogitsKernel<DTYPE_PREDICT> op;
+    op.Init(predict, target, loss, workspace, &tilingData, &pipe);
+    op.Process();
 }
