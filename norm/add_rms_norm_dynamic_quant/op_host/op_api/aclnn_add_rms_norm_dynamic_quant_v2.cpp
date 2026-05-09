@@ -17,7 +17,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
-
+#include "level0/fill.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
@@ -313,6 +313,33 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 支持空tensor
+    if (Ops::NN::AclnnUtil::IsRegbase() && gamma->IsEmpty()) {
+
+        // auto fillShape = op::ToShapeVector(scale1Out->GetViewShape());
+        auto shape = scale1Out->GetViewShape();
+        size_t dimNum = shape.GetDimNum();
+        FVector<int64_t> dims;
+        for(size_t i = 0;i < dimNum;i++){
+            dims.push_back(shape.GetDim(i));
+        }
+        aclIntArray* scaleShape = uniqueExecutor.get()->AllocIntArray(dims.data(), dims.size());
+        auto scaleType = scale1Out->GetDataType();
+        auto scaleTensor = uniqueExecutor.get()->ConvertToTensor(scaleShape, DataType::DT_INT32);
+        aclScalar* scalarInf = uniqueExecutor.get()->AllocScalar(-std::numeric_limits<float>::infinity());
+        auto infTensor = uniqueExecutor.get()->ConvertToTensor(scalarInf, scaleType);
+        auto scale = l0op::Fill(scaleTensor, infTensor, scaleShape, uniqueExecutor.get());
+
+        // 将 scale1 的结果拷贝到 y1 上
+        auto viewCopyScale1Result = l0op::ViewCopy(scale, scale1Out, uniqueExecutor.get());
+        CHECK_RET(viewCopyScale1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 将 scale2 的结果拷贝到 y2 上
+        auto viewCopyScale2Result = l0op::ViewCopy(scale, scale2Out, uniqueExecutor.get());
+        CHECK_RET(viewCopyScale2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        OP_LOGD("Finish empty tensor aclnnAddRmsNormQuantGetWorkspaceSize.");
+        return ACLNN_SUCCESS;
+    }
+
     bool hasEmptyTensor = x1->IsEmpty() || x2->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
     if (hasEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
