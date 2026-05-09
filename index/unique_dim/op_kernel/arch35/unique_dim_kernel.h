@@ -102,21 +102,29 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 }
 
 // ============================================================
-// Simt UB sanity test: each thread writes then reads back UB
+// Simt UB sanity test: mimic SimtBlockSort Step1 access pattern
+// Each thread writes ITEMS_PER_THREAD=4 items to fill full tileSize
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtUbTest(__local_mem__ int64_t *ubBuf, int64_t len)
+inline void SimtUbTestFull(__local_mem__ int64_t *ubBufA, __local_mem__ int64_t *ubBufB,
+                           int64_t tileLen)
 {
     int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
-    // Write
-    for (int64_t i = tid; i < len; i += threadNum) {
-        ubBuf[i] = static_cast<int64_t>(i);
+    // Step 1 mimic: each thread writes 4 items (same as SimtBlockSort)
+    for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
+        int64_t idx = tid * ITEMS_PER_THREAD + j;
+        ubBufA[idx] = (idx < tileLen) ? idx : -1;
     }
     Simt::ThreadBarrier();
-    // Read back (volatile to prevent optimization)
-    volatile int64_t val = ubBuf[tid % len];
+    // Read back
+    volatile int64_t val = ubBufA[tid];
     (void)val;
+    // Also write to ubBufB
+    for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
+        int64_t idx = tid * ITEMS_PER_THREAD + j;
+        ubBufB[idx] = ubBufA[idx];
+    }
+    Simt::ThreadBarrier();
 }
 
 // ============================================================
@@ -576,10 +584,10 @@ public:
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
 
-        // ---- Simt UB sanity test ----
-        Simt::VF_CALL<SimtUbTest>(
+        // ---- Simt UB sanity test (full tileSize access) ----
+        Simt::VF_CALL<SimtUbTestFull>(
             Simt::Dim3(blockDimX_),
-            ubBufAPtr64_, (int64_t)16);
+            ubBufAPtr64_, ubBufBPtr64_, tileSize_);
         // ---- end Simt UB sanity test ----
     }
 
