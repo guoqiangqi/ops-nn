@@ -291,6 +291,12 @@ inline static bool IsV4SocCheck(const aclTensor* input, const aclTensor* weight,
         return true;
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    
+    // FP32 on 910B with aligned reduceAxis -> use Welford kernel
+    bool v4WelfordTemplate910bSup = (input->GetDataType() == DataType::DT_FLOAT) &&
+                                    (weight->GetDataType() == DataType::DT_FLOAT) &&
+                                    (curArch == NpuArch::DAV_2201);
+    
     bool v4SingleReadTemplateSup = input->GetDataType() == weight->GetDataType() &&
                                    input->GetDataType() == DataType::DT_BF16 &&
                                    (reduceAxis == MIN_V4_REDUCE_AXIS || reduceAxis == MAX_V4_REDUCE_AXIS) &&
@@ -303,7 +309,7 @@ inline static bool IsV4SocCheck(const aclTensor* input, const aclTensor* weight,
     bool v4TransposeTemplate910bSup = ((reduceAxis % inputBlockAlign) != 0) &&
                                       (reduceAxis < V4_TRANSPOSE_REDUCE_AXIS_LIMIT) &&
                                       (curArch == NpuArch::DAV_2201);
-    return (v4SingleReadTemplateSup || v4TransposeTemplate310pSup || v4TransposeTemplate910bSup);
+    return (v4WelfordTemplate910bSup || v4SingleReadTemplateSup || v4TransposeTemplate310pSup || v4TransposeTemplate910bSup);
 }
 
 static aclnnStatus CheckParamsWithImplMode(

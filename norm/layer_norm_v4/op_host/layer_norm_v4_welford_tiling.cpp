@@ -10,7 +10,7 @@
 
 /*!
  * \file layer_norm_v4_welford_tiling.cpp
- * \brief
+ * \brief Welford tiling for ascend910b (复用arch35 tiling逻辑)
  */
 
 #include "layer_norm_v4_tiling.h"
@@ -26,7 +26,13 @@ constexpr static int64_t WELFORD_B16_SIZE = 2;
 
 bool LayerNormV4WelfordTiling::IsCapable()
 {
-    return commonParams.isRegBase;
+    if (commonParams.isRegBase) {
+        return false;  // ascend910b不支持RegBase，只支持membase
+    }
+    if (commonParams.tensorDtype != ge::DT_FLOAT) {
+        return false;  // Welford算法只支持FP32
+    }
+    return true;
 }
 
 ge::graphStatus LayerNormV4WelfordTiling::DoOpTiling()
@@ -60,7 +66,6 @@ bool LayerNormV4WelfordTiling::IsValidTileLength(int64_t tileLength)
     int64_t betaSize = 0;
     int64_t apiTempSize = 0;
 
-    // tensor size
     if (commonParams.tensorDtype == ge::DT_FLOAT16 || commonParams.tensorDtype == ge::DT_BF16) {
         xSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
         ySize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
@@ -69,14 +74,19 @@ bool LayerNormV4WelfordTiling::IsValidTileLength(int64_t tileLength)
         ySize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
     }
 
-    // mean rstd welfordTemp size
     meanSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
     rstdSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
-    td_.set_welfordTempSize(welfordTempSize);
+    
+    // 使用独立的welford buffer，避免不对齐访问
+    int64_t welfordMeanSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
+    int64_t welfordVarianceSize = tileLength * WELFORD_B32_SIZE;
+    int64_t welfordVarianceTensorSize = WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
+    
+    td_.set_welfordTempSize(welfordMeanSize);  // 只记录主要buffer大小
+    
+    // WelfordFinalize输出buffer (需要8个mean + 8个rstd，shape [8]要求)
+    int64_t welfordOutSize = 16 * WELFORD_B32_SIZE;
 
-    // gamma beta size
     int64_t GammaBetaTypeSize = WELFORD_B16_SIZE;
     if (commonParams.paramDtype == ge::DT_FLOAT16 || commonParams.paramDtype == ge::DT_BF16) {
         gammaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
@@ -93,27 +103,24 @@ bool LayerNormV4WelfordTiling::IsValidTileLength(int64_t tileLength)
         betaSize = 0;
     }
 
-    // apiTemp size
-    int64_t normalizeApiTempSize = 0;
-    int64_t welfordUpdateApiTempSize = 0;
-    int64_t welfordFinalizeApiTempSize = 0;
     uint32_t minValue{0};
     uint32_t maxValue{0};
     ge::Shape tensorShape({1, tileLength});
+    ge::Shape welfordShape({tileLength});
     AscendC::GetWelfordUpdateMaxMinTmpSize(
         tensorShape, WELFORD_B32_SIZE, GammaBetaTypeSize, false, true, maxValue, minValue);
-    welfordUpdateApiTempSize = minValue;
-    AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
-    welfordFinalizeApiTempSize = minValue;
+    int64_t welfordUpdateApiTempSize = minValue;
+    AscendC::GetWelfordFinalizeMaxMinTmpSize(welfordShape, WELFORD_B32_SIZE, false, maxValue, minValue);
+    int64_t welfordFinalizeApiTempSize = minValue;
     AscendC::GetNormalizeMaxMinTmpSize(
         tensorShape, WELFORD_B32_SIZE, GammaBetaTypeSize, true, true, false, maxValue, minValue);
-    normalizeApiTempSize = minValue;
+    int64_t normalizeApiTempSize = minValue;
     apiTempSize = normalizeApiTempSize + welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
     td_.set_apiTempBufferSize(apiTempSize);
 
-    // total size
     int64_t totalSize =
-        (xSize + ySize) + (meanSize + rstdSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize;
+        (xSize + ySize) + (meanSize + rstdSize) + (gammaSize + betaSize) + 
+        welfordMeanSize + welfordVarianceSize + welfordVarianceTensorSize + welfordOutSize + apiTempSize;
     return (totalSize <= static_cast<int64_t>(commonParams.ubSizePlatForm));
 }
 
@@ -146,8 +153,9 @@ ge::graphStatus LayerNormV4WelfordTiling::PostTiling()
 uint64_t LayerNormV4WelfordTiling::GetTilingKey() const
 {
     uint64_t templateKey = static_cast<uint64_t>(LNTemplateKey::WELFORD);
-    return templateKey * LN_TEMPLATE_KEY_WEIGHT + static_cast<uint64_t>(commonParams.dtypeKey);
+    uint64_t key = templateKey * LN_TEMPLATE_KEY_WEIGHT + static_cast<uint64_t>(commonParams.dtypeKey);
+    return key;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(LayerNormV4, LayerNormV4WelfordTiling, 4000);
+REGISTER_OPS_TILING_TEMPLATE(LayerNormV4, LayerNormV4WelfordTiling, 10);
 } // namespace optiling

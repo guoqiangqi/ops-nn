@@ -22,6 +22,7 @@
 #include "layer_norm_v4_align.h"
 #include "layer_norm_v4_align_limit.h"
 #include "layer_norm_v4_one.h"
+#include "layer_norm_v4_welford.h"
 #include "block/block_layer_norm_copy_in_x.h"
 #include "block/block_layer_norm_copy_out.h"
 #include "kernel/kernel_layer_norm.h"
@@ -39,6 +40,12 @@ using namespace LayerNormV4;
 #define LNV4_TRANSPOSE_HALF_HALF 211
 #define LNV4_TRANSPOSE_BF16_FLOAT 220
 #define LNV4_TRANSPOSE_BF16_BF16 222
+
+#define LNV4_WELFORD_FLOAT_FLOAT 400
+#define LNV4_WELFORD_HALF_FLOAT 410
+#define LNV4_WELFORD_HALF_HALF 411
+#define LNV4_WELFORD_BF16_FLOAT 420
+#define LNV4_WELFORD_BF16_BF16 422
 
 #define INVOKE_LAYER_NORM_V4_SINGLE_READ_IMPL(Tfm, Tweight)                               \
     do {                                                                                  \
@@ -99,6 +106,15 @@ using namespace LayerNormV4;
         LayerNormCustomOne<Tfm, Tweight> op;                                            \
         auto t = &tilingData;                                                             \
         op.Init(x, gamma, beta, y, mean, rstd, workspace, t);                             \
+        op.Process();                                                                     \
+    } while (0)
+
+#define INVOKE_LAYER_NORM_V4_WELFORD_IMPL(Tfm, Tweight, Tmean)                               \
+    do {                                                                                  \
+        TPipe pipe;                                                                       \
+        GET_TILING_DATA_WITH_STRUCT(LayerNormV4TilingDataWelford, tilingData, tiling);   \
+        LayerNormV4Welford<Tfm, Tweight, Tmean> op(&tilingData, &pipe);                   \
+        op.Init(x, gamma, beta, y, mean, rstd);                                           \
         op.Process();                                                                     \
     } while (0)
 
@@ -200,6 +216,9 @@ extern "C" __global__ __aicore__ void layer_norm_v4(
         INVOKE_LAYER_NORM_V4_ONE_IMPL(bfloat16_t, bfloat16_t);
         return;
 #endif
+    } else if (TILING_KEY_IS(LNV4_WELFORD_FLOAT_FLOAT)) {
+        INVOKE_LAYER_NORM_V4_WELFORD_IMPL(float, float, float);
+        return;
     }
 #endif
 }
