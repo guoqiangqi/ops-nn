@@ -124,7 +124,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
         if (isOverLap) {
             Simt::AtomicAdd<VALUE_T>(&xGradData[inputIdx], gradVal);
         } else {
-            xGradData[inputIdx] += gradVal;
+            if constexpr (std::is_same<VALUE_T, float>::value) {
+                xGradData[inputIdx] += gradVal;
+            } else {
+                float acc = static_cast<float>(xGradData[inputIdx]) + static_cast<float>(gradVal);
+                xGradData[inputIdx] = static_cast<VALUE_T>(acc);
+            }
         }
     }
 }
