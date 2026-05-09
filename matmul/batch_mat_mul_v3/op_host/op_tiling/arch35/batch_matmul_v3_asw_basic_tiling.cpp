@@ -160,7 +160,7 @@ void BatchMatMulV3AswBasicTiling::CalL1Tiling(const MatmulV3CompileInfo& compile
         uint64_t aL1Size = runInfo.baseM * curKL1 * args.aDtypeSize;
         uint64_t bL1Size = runInfo.baseN * curKL1 * args.bDtypeSize;
         if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size ||
-            std::max(aL1Size, bL1Size) * DB_SIZE * 2 > compileInfo.l1Size) {
+            std::max(aL1Size, bL1Size) * DB_SIZE * BUFFER_NUM > compileInfo.l1Size) {
             break;
         }
         bool condNoRes = resKL1 == 0;
