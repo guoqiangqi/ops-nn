@@ -18,7 +18,7 @@ namespace optiling {
 
 using namespace Ops::Base;
 
-constexpr int64_t TILE_SIZE = 1024;
+constexpr int64_t TILE_SIZE = 512;
 constexpr int64_t BLOCK_DIM_X = 256;
 constexpr int64_t MAGIC_GM_PAGE_SIZE = 128;
 constexpr int64_t ALIGNMENT = 128;

@@ -18,8 +18,8 @@
 using namespace AscendC;
 
 constexpr int32_t SIMT_BLOCK_DIM = 256;
-constexpr int32_t ITEMS_PER_THREAD = 4;
-constexpr int32_t SIMT_TILE_SIZE = SIMT_BLOCK_DIM * ITEMS_PER_THREAD; // 1024
+constexpr int32_t ITEMS_PER_THREAD = 2;
+constexpr int32_t SIMT_TILE_SIZE = SIMT_BLOCK_DIM * ITEMS_PER_THREAD; // 512
 
 // ============================================================
 // Scalar compare helper: bf16 doesn't support < > operators
@@ -102,18 +102,17 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 }
 
 // ============================================================
-// Simt UB sanity test: mimic SimtBlockSort Step1 access pattern
-// Each thread writes ITEMS_PER_THREAD=4 items to fill full tileSize
+// Simt UB sanity test: double buffer via index offset
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtUbTestFull(__local_mem__ int64_t *ubBuf)
 {
     int32_t tid = Simt::GetThreadIdx();
-    // Write first 1024 + second 1024 via index offset on single pointer
+    constexpr int32_t HALF = SIMT_TILE_SIZE; // 512
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
         int64_t idx = tid * ITEMS_PER_THREAD + j;
         ubBuf[idx] = idx;
-        ubBuf[idx + 1024] = idx + 1024;
+        ubBuf[idx + HALF] = idx + HALF;
     }
     Simt::ThreadBarrier();
 }
@@ -146,10 +145,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
                           __gm__ uint32_t *indices,
                           __gm__ T *inputFlat, int64_t rowLen,
-                          __local_mem__ int64_t *ubBuf, int64_t ubStride)
+                          __local_mem__ int64_t *ubBuf)
 {
-    __local_mem__ int64_t *ubBufA = ubBuf;
-    __local_mem__ int64_t *ubBufB = ubBuf + ubStride;
+    constexpr int32_t HALF = SIMT_TILE_SIZE; // 512
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
 
@@ -160,40 +158,25 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
         items[j] = (idx < tileLen) ? static_cast<int64_t>(indices[tileGlobalStart + idx]) : -1;
     }
 
-    // Sorting network for 4 elements (6 compare-and-swap operations)
+    // Sorting network for 2 elements (1 compare-and-swap)
     {
         int c = SimtRowCompare<T>(inputFlat, rowLen, items[0], items[1]);
         if (c > 0) { int64_t t = items[0]; items[0] = items[1]; items[1] = t; }
     }
-    {
-        int c = SimtRowCompare<T>(inputFlat, rowLen, items[2], items[3]);
-        if (c > 0) { int64_t t = items[2]; items[2] = items[3]; items[3] = t; }
-    }
-    {
-        int c = SimtRowCompare<T>(inputFlat, rowLen, items[0], items[2]);
-        if (c > 0) { int64_t t = items[0]; items[0] = items[2]; items[2] = t; }
-    }
-    {
-        int c = SimtRowCompare<T>(inputFlat, rowLen, items[1], items[3]);
-        if (c > 0) { int64_t t = items[1]; items[1] = items[3]; items[3] = t; }
-    }
-    {
-        int c = SimtRowCompare<T>(inputFlat, rowLen, items[1], items[2]);
-        if (c > 0) { int64_t t = items[1]; items[1] = items[2]; items[2] = t; }
-    }
 
-    // Write sorted items to ubBufA
+    // Write sorted items to first half
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
-        ubBufA[tid * ITEMS_PER_THREAD + j] = items[j];
+        ubBuf[tid * ITEMS_PER_THREAD + j] = items[j];
     }
     Simt::ThreadBarrier();
 
-    // Step 2: Cooperative merge — log2(256)=8 rounds
-    __local_mem__ int64_t *readBuf = ubBufA;
-    __local_mem__ int64_t *writeBuf = ubBufB;
+    // Step 2: Cooperative merge — use index offset, no pointer arithmetic
+    bool readFirst = true; // true = read [0..HALF-1], write [HALF..2*HALF-1]
 
     for (int32_t mergeWidth = ITEMS_PER_THREAD; mergeWidth < SIMT_TILE_SIZE; mergeWidth *= 2) {
         int32_t pairSize = 2 * mergeWidth;
+        int32_t rOff = readFirst ? 0 : HALF;
+        int32_t wOff = readFirst ? HALF : 0;
 
         for (int32_t outIdx = tid; outIdx < SIMT_TILE_SIZE; outIdx += threadNum) {
             int32_t pairIdx = outIdx / pairSize;
@@ -207,11 +190,10 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
                                ((tileLen > rightStart) ? (tileLen - rightStart) : 0);
 
             if (localOut >= leftLen + rightLen) {
-                writeBuf[outIdx] = -1;
+                ubBuf[wOff + outIdx] = -1;
                 continue;
             }
 
-            // Binary search: find split point for this output element
             int64_t lo = (localOut > rightLen) ? (localOut - rightLen) : 0;
             lo = (lo < leftLen) ? lo : leftLen;
             int64_t hi = (localOut < leftLen) ? localOut : leftLen;
@@ -222,7 +204,7 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
                 int cmp = 0;
                 if (jIdx > 0 && (rightStart + jIdx - 1) < tileLen) {
                     cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                        readBuf[leftStart + mid], readBuf[rightStart + jIdx - 1]);
+                        ubBuf[rOff + leftStart + mid], ubBuf[rOff + rightStart + jIdx - 1]);
                 }
                 if (jIdx > 0 && cmp >= 0) {
                     lo = mid + 1;
@@ -236,22 +218,20 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
 
             if (iIdx < leftLen && (jIdx >= rightLen ||
                 SimtRowCompare<T>(inputFlat, rowLen,
-                    readBuf[rightStart + jIdx], readBuf[leftStart + iIdx]) >= 0)) {
-                writeBuf[outIdx] = readBuf[leftStart + iIdx];
+                    ubBuf[rOff + rightStart + jIdx], ubBuf[rOff + leftStart + iIdx]) >= 0)) {
+                ubBuf[wOff + outIdx] = ubBuf[rOff + leftStart + iIdx];
             } else {
-                writeBuf[outIdx] = readBuf[rightStart + jIdx];
+                ubBuf[wOff + outIdx] = ubBuf[rOff + rightStart + jIdx];
             }
         }
         Simt::ThreadBarrier();
-
-        __local_mem__ int64_t *tmp = readBuf;
-        readBuf = writeBuf;
-        writeBuf = tmp;
+        readFirst = !readFirst;
     }
 
     // Step 3: Write sorted result back to GM (uint32_t)
+    int32_t finalOff = readFirst ? 0 : HALF;
     for (int32_t i = tid; i < tileLen; i += threadNum) {
-        indices[tileGlobalStart + i] = static_cast<uint32_t>(readBuf[i]);
+        indices[tileGlobalStart + i] = static_cast<uint32_t>(ubBuf[finalOff + i]);
     }
 }
 
@@ -327,25 +307,23 @@ inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
                           int64_t rightPos, int64_t rightCount,
                           __gm__ uint32_t *src, __gm__ uint32_t *dst,
                           __gm__ T *inputFlat, int64_t rowLen,
-                          __local_mem__ uint32_t *ubBuf, int64_t ubStride)
+                          __local_mem__ uint32_t *ubBuf)
 {
-    __local_mem__ uint32_t *ubLeft = ubBuf;
-    __local_mem__ uint32_t *ubRight = ubBuf + ubStride;
+    constexpr int32_t HALF = SIMT_TILE_SIZE * 2; // 1024 uint32_t elements per half
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
 
-    // Step 1: Cooperatively load left/right segments into UB (coalesced reads)
+    // Step 1: Load left into first half, right into second half
     for (int64_t i = tid; i < leftCount; i += threadNum) {
-        ubLeft[i] = src[mergeStart + leftPos + i];
+        ubBuf[i] = src[mergeStart + leftPos + i];
     }
     for (int64_t i = tid; i < rightCount; i += threadNum) {
-        ubRight[i] = src[mergeMid + rightPos + i];
+        ubBuf[HALF + i] = src[mergeMid + rightPos + i];
     }
     Simt::ThreadBarrier();
 
-    // Step 2: Cooperatively merge from UB to GM
+    // Step 2: Merge from UB halves to GM
     for (int64_t outIdx = tid; outIdx < tileN; outIdx += threadNum) {
-        // Binary search in ubLeft/ubRight (bounded by TILE_SIZE)
         int64_t lo = (outIdx > rightCount) ? (outIdx - rightCount) : 0;
         lo = (lo < leftCount) ? lo : leftCount;
         int64_t hi = (outIdx < leftCount) ? outIdx : leftCount;
@@ -356,8 +334,8 @@ inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
             int cmp = 0;
             if (j > 0 && mid < leftCount) {
                 cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                      static_cast<int64_t>(ubLeft[mid]),
-                      static_cast<int64_t>(ubRight[j - 1]));
+                      static_cast<int64_t>(ubBuf[mid]),
+                      static_cast<int64_t>(ubBuf[HALF + j - 1]));
             }
             if (j > 0 && cmp >= 0) {
                 lo = mid + 1;
@@ -371,14 +349,14 @@ inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
 
         uint32_t val;
         if (iIdx >= leftCount) {
-            val = ubRight[jIdx];
+            val = ubBuf[HALF + jIdx];
         } else if (jIdx >= rightCount) {
-            val = ubLeft[iIdx];
+            val = ubBuf[iIdx];
         } else {
             int cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                      static_cast<int64_t>(ubLeft[iIdx]),
-                      static_cast<int64_t>(ubRight[jIdx]));
-            val = (cmp <= 0) ? ubLeft[iIdx] : ubRight[jIdx];
+                      static_cast<int64_t>(ubBuf[iIdx]),
+                      static_cast<int64_t>(ubBuf[HALF + jIdx]));
+            val = (cmp <= 0) ? ubBuf[iIdx] : ubBuf[HALF + jIdx];
         }
         dst[mergeStart + tileStart + outIdx] = val;
     }
@@ -563,17 +541,15 @@ public:
         partialSumGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->partialSumOffset));
         globalPrefixGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->globalPrefixOffset));
 
-        // UB single buffer for cooperative merge sort: 2 * tileSize * 8B = 16KB
-        // First half = bufA, second half = bufB (derived by +tileSize in Simt)
+        // UB single buffer: 2 * tileSize * 8B = 8KB (fits __local_mem__ limit)
+        // First half [0..tileSize-1] = bufA, second half [tileSize..2*tileSize-1] = bufB
         uint32_t blockSize = GetDataBlockSizeInBytes();
         int64_t sortBufUbSize = CeilAlign(tileSize_ * sizeof(int64_t), blockSize);
         pipe_->InitBuffer(ubBuf_, 2 * sortBufUbSize);
 
-        // Cache UB pointer for Simt: single pointer, stride = tileSize elements
+        // Cache UB pointer for Simt (single pointer, halves via index offset)
         ubBufPtr64_ = (__local_mem__ int64_t *)ubBuf_.Get<int64_t>().GetPhyAddr();
         ubBufPtr32_ = (__local_mem__ uint32_t *)ubBuf_.Get<uint32_t>().GetPhyAddr();
-        ubStride64_ = tileSize_;           // stride in int64_t elements
-        ubStride32_ = tileSize_ * 2;       // stride in uint32_t elements
 
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
@@ -726,7 +702,7 @@ private:
                 leftPos, leftCount, rightPos, rightCount,
                 srcPtr, dstPtr,
                 inputFlatPtr, rowLen_,
-                ubBufPtr32_, ubStride32_);
+                ubBufPtr32_);
         }
     }
 
@@ -767,7 +743,7 @@ private:
                 (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
                 (__gm__ T *)inputFlatGm_.GetPhyAddr(),
                 rowLen_,
-                ubBufPtr64_, ubStride64_);
+                ubBufPtr64_);
         }
 
         // Step 2: Merge sorted tiles within core (if multiple tiles)
@@ -1095,11 +1071,9 @@ private:
     TBuf<TPosition::VECCALC> ubBuf_;
     TBuf<TPosition::VECCALC> shapeBuf_;
 
-    // Cached UB pointer for Simt (single pointer, derive halves via stride)
+    // Cached UB pointer for Simt (single pointer, halves via index offset)
     __local_mem__ int64_t *ubBufPtr64_ = nullptr;
     __local_mem__ uint32_t *ubBufPtr32_ = nullptr;
-    int64_t ubStride64_ = 0;
-    int64_t ubStride32_ = 0;
 
     // GM workspace sub-buffers (uint32_t to save ~50% workspace memory)
     GM_ADDR ws_;
