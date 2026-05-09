@@ -106,17 +106,18 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 // Each thread writes ITEMS_PER_THREAD=4 items to fill full tileSize
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtUbTestFull(__local_mem__ int64_t *ubBufA, __local_mem__ int64_t *ubBufB,
-                           int64_t tileLen)
+inline void SimtUbTestFull(__local_mem__ int64_t *ubBuf, int64_t ubStride)
 {
     int32_t tid = Simt::GetThreadIdx();
-    // Only test ubBufA, full 1024 elements
+    __local_mem__ int64_t *ubBufA = ubBuf;
+    __local_mem__ int64_t *ubBufB = ubBuf + ubStride;
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
         int64_t idx = tid * ITEMS_PER_THREAD + j;
-        ubBufA[idx] = (idx < tileLen) ? idx : -1;
+        ubBufA[idx] = idx;
+        ubBufB[idx] = idx + ubStride;
     }
     Simt::ThreadBarrier();
-    volatile int64_t val = ubBufA[tid * ITEMS_PER_THREAD];
+    volatile int64_t val = ubBufA[tid * ITEMS_PER_THREAD] + ubBufB[tid * ITEMS_PER_THREAD];
     (void)val;
 }
 
@@ -148,8 +149,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
                           __gm__ uint32_t *indices,
                           __gm__ T *inputFlat, int64_t rowLen,
-                          __local_mem__ int64_t *ubBufA, __local_mem__ int64_t *ubBufB)
+                          __local_mem__ int64_t *ubBuf, int64_t ubStride)
 {
+    __local_mem__ int64_t *ubBufA = ubBuf;
+    __local_mem__ int64_t *ubBufB = ubBuf + ubStride;
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
 
@@ -327,8 +330,10 @@ inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
                           int64_t rightPos, int64_t rightCount,
                           __gm__ uint32_t *src, __gm__ uint32_t *dst,
                           __gm__ T *inputFlat, int64_t rowLen,
-                          __local_mem__ uint32_t *ubLeft, __local_mem__ uint32_t *ubRight)
+                          __local_mem__ uint32_t *ubBuf, int64_t ubStride)
 {
+    __local_mem__ uint32_t *ubLeft = ubBuf;
+    __local_mem__ uint32_t *ubRight = ubBuf + ubStride;
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
 
@@ -561,18 +566,17 @@ public:
         partialSumGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->partialSumOffset));
         globalPrefixGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->globalPrefixOffset));
 
-        // UB double-buffer for cooperative merge sort: 2 * tileSize * 8B = 16KB
-        // Reused for Phase 2 tiled merge as left_buf / right_buf (cast to uint32_t*)
+        // UB single buffer for cooperative merge sort: 2 * tileSize * 8B = 16KB
+        // First half = bufA, second half = bufB (derived by +tileSize in Simt)
         uint32_t blockSize = GetDataBlockSizeInBytes();
         int64_t sortBufUbSize = CeilAlign(tileSize_ * sizeof(int64_t), blockSize);
-        pipe_->InitBuffer(ubBufA_, sortBufUbSize);
-        pipe_->InitBuffer(ubBufB_, sortBufUbSize);
+        pipe_->InitBuffer(ubBuf_, 2 * sortBufUbSize);
 
-        // Cache UB pointers for Simt: int64_t for BlockSort sentinel, uint32_t for TileMerge
-        ubBufAPtr64_ = (__local_mem__ int64_t *)ubBufA_.Get<int64_t>().GetPhyAddr();
-        ubBufBPtr64_ = (__local_mem__ int64_t *)ubBufB_.Get<int64_t>().GetPhyAddr();
-        ubBufAPtr32_ = (__local_mem__ uint32_t *)ubBufA_.Get<uint32_t>().GetPhyAddr();
-        ubBufBPtr32_ = (__local_mem__ uint32_t *)ubBufB_.Get<uint32_t>().GetPhyAddr();
+        // Cache UB pointer for Simt: single pointer, stride = tileSize elements
+        ubBufPtr64_ = (__local_mem__ int64_t *)ubBuf_.Get<int64_t>().GetPhyAddr();
+        ubBufPtr32_ = (__local_mem__ uint32_t *)ubBuf_.Get<uint32_t>().GetPhyAddr();
+        ubStride64_ = tileSize_;           // stride in int64_t elements
+        ubStride32_ = tileSize_ * 2;       // stride in uint32_t elements
 
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
@@ -580,7 +584,7 @@ public:
         // ---- Simt UB sanity test (full tileSize access) ----
         Simt::VF_CALL<SimtUbTestFull>(
             Simt::Dim3(blockDimX_),
-            ubBufAPtr64_, ubBufBPtr64_, tileSize_);
+            ubBufPtr64_, ubStride64_);
         // ---- end Simt UB sanity test ----
     }
 
@@ -725,7 +729,7 @@ private:
                 leftPos, leftCount, rightPos, rightCount,
                 srcPtr, dstPtr,
                 inputFlatPtr, rowLen_,
-                ubBufAPtr32_, ubBufBPtr32_);
+                ubBufPtr32_, ubStride32_);
         }
     }
 
@@ -766,7 +770,7 @@ private:
                 (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
                 (__gm__ T *)inputFlatGm_.GetPhyAddr(),
                 rowLen_,
-                ubBufAPtr64_, ubBufBPtr64_);
+                ubBufPtr64_, ubStride64_);
         }
 
         // Step 2: Merge sorted tiles within core (if multiple tiles)
@@ -1090,16 +1094,15 @@ private:
 private:
     TPipe *pipe_;
 
-    // UB buffers: double-buffer for sort/tile merge + shape output
-    TBuf<TPosition::VECCALC> ubBufA_;
-    TBuf<TPosition::VECCALC> ubBufB_;
+    // UB buffers: combined sort/tile merge buffer + shape output
+    TBuf<TPosition::VECCALC> ubBuf_;
     TBuf<TPosition::VECCALC> shapeBuf_;
 
-    // Cached UB pointers for Simt (TBuf has no GetPhyAddr, must go through LocalTensor)
-    __local_mem__ int64_t *ubBufAPtr64_ = nullptr;
-    __local_mem__ int64_t *ubBufBPtr64_ = nullptr;
-    __local_mem__ uint32_t *ubBufAPtr32_ = nullptr;
-    __local_mem__ uint32_t *ubBufBPtr32_ = nullptr;
+    // Cached UB pointer for Simt (single pointer, derive halves via stride)
+    __local_mem__ int64_t *ubBufPtr64_ = nullptr;
+    __local_mem__ uint32_t *ubBufPtr32_ = nullptr;
+    int64_t ubStride64_ = 0;
+    int64_t ubStride32_ = 0;
 
     // GM workspace sub-buffers (uint32_t to save ~50% workspace memory)
     GM_ADDR ws_;
