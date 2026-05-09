@@ -110,14 +110,19 @@ inline static bool CheckDtypeValid(
     }
     // Only support FP16 and BF16 output, and HIFLOAT8 is supported in TCQuant Mode 
     if (IsTCQuant(x1, x2)) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_HIFLOAT8, return false);
+        // OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_HIFLOAT8, return false);
+        if (find(OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.begin(), OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.end(),
+            static_cast<DataType::DataType>(dtype)) == OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.end()) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Out dtype %d is not supported in TCQuant Mode", dtype);
+            return false;
+        }
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST, return false);
-    }
-    // Dtype shoulde be same with out tensor data type
-    if (static_cast<int32_t>(out->GetDataType()) != dtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dtype should be same with out dtype");
-        return false;
+        // Dtype shoulde be same with out tensor data type
+        if (static_cast<int32_t>(out->GetDataType()) != dtype) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dtype should be same with out dtype");
+            return false;
+        }
     }
     return true;
 }
