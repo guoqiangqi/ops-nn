@@ -18,21 +18,20 @@ if(TARGET ${OPHOST_NAME}_opapi_obj)
     target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
-# 安装头文件到 package 中
-# 注意：与稳定版 index/masked_scatter/op_api/aclnn_masked_scatter.h 同名但 API 不同
-# (实验版非 in-place，稳定版 in-place)。部署后两个版本的头文件均需可用。
-set(ACLNN_INC_INSTALL_DIR packages/vendors/${VENDOR_NAME}/op_api/include)
-set(ACLNN_OP_INC_INSTALL_DIR packages/vendors/${VENDOR_NAME}/op_api/include/aclnnop)
-
-install(FILES
-    ${CMAKE_CURRENT_SOURCE_DIR}/aclnn_masked_scatter.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/masked_scatter.h
-    DESTINATION ${ACLNN_INC_INSTALL_DIR}
-    OPTIONAL
-)
-install(FILES
-    ${CMAKE_CURRENT_SOURCE_DIR}/aclnn_masked_scatter.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/masked_scatter.h
-    DESTINATION ${ACLNN_OP_INC_INSTALL_DIR}
-    OPTIONAL
-)
+# 安装头文件到 package 中（使用系统已定义的 ACLNN_INC_INSTALL_DIR 等变量）
+if(DEFINED ACLNN_INC_INSTALL_DIR)
+    install(FILES
+        ${CMAKE_CURRENT_SOURCE_DIR}/aclnn_masked_scatter.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/masked_scatter.h
+        DESTINATION ${ACLNN_INC_INSTALL_DIR}
+        OPTIONAL
+    )
+endif()
+if(DEFINED ACLNN_OP_INC_INSTALL_DIR)
+    install(FILES
+        ${CMAKE_CURRENT_SOURCE_DIR}/aclnn_masked_scatter.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/masked_scatter.h
+        DESTINATION ${ACLNN_OP_INC_INSTALL_DIR}
+        OPTIONAL
+    )
+endif()
