@@ -98,6 +98,7 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto indicesDesc = context->GetInputDesc(INDEX_INPUT_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     ge::DataType indicesDtype = indicesDesc->GetDataType();
+    inputData.indicesDtype = indicesDtype;
     inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDtype);
 
     return ge::GRAPH_SUCCESS;

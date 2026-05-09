@@ -197,9 +197,11 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Buil
         end = start + loop;
     }
 
+    int64_t vfLen = platform::GetVRegSize() / sizeof(INDEX_TYPE);
+    int64_t indicesBuffSize = ops::CeilDiv(indicesUbFactor + 1, vfLen) * vfLen * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE;
     pipe_->Reset();
     pipe_->InitBuffer(indicesQueue_, DB_BUFFER, indicesUbFactor * sizeof(INDEX_TYPE));
-    pipe_->InitBuffer(indicesBuff_, (indicesUbFactor + 1) * sizeof(INDEX_TYPE) + UB_AGLIN_VALUE);
+    pipe_->InitBuffer(indicesBuff_, indicesBuffSize);
     pipe_->InitBuffer(uniqueIdBuff_, indicesUbFactor * sizeof(int32_t));
 
     int64_t offset = 0;

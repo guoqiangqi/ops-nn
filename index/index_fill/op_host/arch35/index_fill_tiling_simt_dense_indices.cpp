@@ -63,13 +63,29 @@ int64_t IndexFillSimtDenseIndicesTiling::GetOptimalIndiceUBFactor(int64_t indice
     return indicesFactor;
 }
 
-int64_t IndexFillSimtDenseIndicesTiling::CalcUsedBufSize(int64_t indicesUbFactor, int64_t indicesDtypeSize)
+uint32_t IndexFillSimtDenseIndicesTiling::GetSortTmpSize(ge::DataType indicesDtype, uint32_t shapeSize, bool isDescend)
 {
+    std::vector<int64_t> shapeVec = { shapeSize };
+    ge::Shape srcShape(shapeVec);
+    AscendC::SortConfig config{SortType::RADIX_SORT, isDescend}
+
+    uint32_t maxValue = 0;
+    uint32_t minValue = 0;
+    AscendC::GetSortMaxMinTmpSize(srcShape, indicesDtype, ge::DT_UINT32, true, config, maxValue, minValue);
+    OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling Need tmp buffer %u byte for ac sort api", maxValue);
+    return maxValue;
+}
+
+int64_t IndexFillSimtDenseIndicesTiling::CalcUsedBufSize(int64_t indicesUbFactor, ge::DataType indicesDtype)
+{
+    int64_t indicesDtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(indicesDtype));
     int64_t vfLen = Ops::Base::GetVRegSize(context_) / indicesDtypeSize;
     int64_t indicesBuffSize = Ops::Base::CeilDiv(indicesUbFactor + 1, vfLen) * vfLen * indicesDtypeSize + UB_AGLIN_VALUE;
+    int64_t sortNeedTmpSize = static_cast<int64_t>(GetSortTmpSize(indicesDtype, indicesUbFactor, false));
     int64_t calcBufSize = (Ops::Base::CeilAlign(indicesUbFactor * indicesDtypeSize, UB_AGLIN_VALUE) * N_BUFFER)            // indicesQueue占用的大小
         + Ops::Base::CeilAlign(indicesBuffSize, UB_AGLIN_VALUE)                                                            // indicesBuff占用的大小
-        + Ops::Base::CeilAlign(static_cast<int64_t>(indicesUbFactor * sizeof(int32_t)), UB_AGLIN_VALUE);                   // uniqueIdBuff占用的大小
+        + Ops::Base::CeilAlign(static_cast<int64_t>(indicesUbFactor * sizeof(int32_t)), UB_AGLIN_VALUE)                    // uniqueIdBuff占用的大小
+        + Ops::Base::CeilAlign(sortNeedTmpSize, UB_AGLIN_VALUE);                                                           // sort排序占用的tmp大小
     return calcBufSize;
 }
 
@@ -85,10 +101,10 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
     int64_t nBuffer = static_cast<int64_t>(N_BUFFER + 1);
     int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / nBuffer / indicesDtypeSize, oneBlockNum);
     int64_t indicesUbFactor = maxUbIndicesNum;
-    int64_t calcBufSize = CalcUsedBufSize(indicesUbFactor, indicesDtypeSize);
+    int64_t calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
     while (calcBufSize > maxUbAvailable) {
         indicesUbFactor = indicesUbFactor - 1024;
-        calcBufSize = CalcUsedBufSize(indicesUbFactor, indicesDtypeSize);
+        calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
     }
 
     indicesUbFactor = GetOptimalIndiceUBFactor(indicesUbFactor, static_cast<int64_t>(inputData.indicesNum), static_cast<int64_t>(inputData.N));
