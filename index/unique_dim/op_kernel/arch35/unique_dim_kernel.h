@@ -102,22 +102,6 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 }
 
 // ============================================================
-// Simt UB sanity test: double buffer via index offset
-// ============================================================
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtUbTestFull(__local_mem__ int64_t *ubBuf)
-{
-    int32_t tid = Simt::GetThreadIdx();
-    constexpr int32_t HALF = SIMT_TILE_SIZE; // 512
-    for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
-        int64_t idx = tid * ITEMS_PER_THREAD + j;
-        ubBuf[idx] = idx;
-        ubBuf[idx + HALF] = idx + HALF;
-    }
-    Simt::ThreadBarrier();
-}
-
-// ============================================================
 // Simt copy utility: dst[i] = src[i] for i in [start, end)
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
@@ -553,12 +537,6 @@ public:
 
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
-
-        // ---- Simt UB sanity test ----
-        Simt::VF_CALL<SimtUbTestFull>(
-            Simt::Dim3(blockDimX_),
-            ubBufPtr64_);
-        // ---- end Simt UB sanity test ----
     }
 
     __aicore__ inline void Process()
