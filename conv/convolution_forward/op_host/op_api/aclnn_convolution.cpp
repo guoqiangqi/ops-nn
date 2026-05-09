@@ -4940,6 +4940,21 @@ public:
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
+        bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
+        if (bias && !isDAV3510) { 
+            op::Shape biasShape = bias->GetViewShape(); 
+            int64_t biasLength = biasShape.GetDim(0); 
+            if (dstFormat == op::Format::FORMAT_NDHWC) { 
+                bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor); 
+            } else { 
+                bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor); 
+            } 
+            CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR); 
+
+            convOut = l0op::Add(convOut, bias, executor); 
+            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR); 
+        }
+
         if (!op::IsSupportND()) {
             // output cast
             convOut = l0op::Cast(convOut, output->GetDataType(), executor);
