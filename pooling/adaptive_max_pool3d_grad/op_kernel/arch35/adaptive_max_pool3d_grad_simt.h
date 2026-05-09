@@ -160,6 +160,8 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RAN
     const DIV_T outW = static_cast<DIV_T>(simtTilingData(7));
     const int64_t isOverLap = simtTilingData(8);
 
+    DataSyncBarrier<MemDsbT::UB>();
+
     int64_t outputSize = static_cast<int64_t>(nDims) * static_cast<int64_t>(cDims) *
                          static_cast<int64_t>(outD) * static_cast<int64_t>(outH) * static_cast<int64_t>(outW);
     auto xGradData = (__gm__ VALUE_T *)xGrad_.GetPhyAddr();
