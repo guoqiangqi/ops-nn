@@ -457,9 +457,6 @@ template <class Intf>
 static __aicore__ inline void DataCopyPadDkEqOne(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     const CutDeterMinisticMNSize &cutMNSize, const uint64_t baseCin)
 {
-    // 在ub做完重排后，需将数据搬到output中
-    // 对于主块和尾块，数据在UB中按32Bytes对齐，根据数据排布特点给blockLen和dstStride即可，按Normal模式搬出
-    // 对于Cin<16的场景，数据在UB中紧凑存没有气泡，按Compact模式搬出
     uint64_t srcSize = cutMNSize.curNSize * cutMNSize.curMSize;
     DataCopyExtParams ub2GmParams;
     uint64_t dstOffset = (static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM + static_cast<uint64_t>(cutMNSize.usedMSize)) *
@@ -485,9 +482,6 @@ template <class Intf>
 static __aicore__ inline void DataCopyPadDkEqOneForDHWCN(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     const CutDeterMinisticMNSize &cutMNSize, const uint64_t srcStride)
 {
-    // 在ub做完重排后，需将数据搬到output中
-    // 对于主块和尾块，数据在UB中按32Bytes对齐，根据数据排布特点给blockLen和dstStride即可，按Normal模式搬出
-    // 对于Cin<16的场景，数据在UB中紧凑存没有气泡，按Compact模式搬出
     uint64_t srcSize = cutMNSize.curNSize * cutMNSize.curMSize;
     uint64_t wkCnt = ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE) < self->ctx.hwK_ ?
                          ShiftCeilM0(self->ctx.tiling_->baseN, BLOCK_CUBE) :
@@ -521,9 +515,6 @@ static __aicore__ inline void DataCopyPadDkEqOneForNDHWC(
     Intf* self, const GlobalTensor<typename Intf::DstT>& output, const CutDeterMinisticMNSize& cutMNSize,
     const uint64_t baseCin)
 {
-    // 在ub做完重排后，需将数据搬到output中
-    // 对于主块和尾块，数据在UB中按32Bytes对齐，根据数据排布特点给blockLen和dstStride即可，按Normal模式搬出
-    // 对于Cin<16的场景，数据在UB中紧凑存没有气泡，按Compact模式搬出
     uint64_t srcSize = cutMNSize.curNSize * cutMNSize.curMSize;
     DataCopyExtParams ub2GmParams;
     uint64_t dstOffset = (static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
@@ -658,7 +649,6 @@ static __aicore__ inline void CreateIndexBuf4BaseNDividedForDHWCN(Intf *self, co
     }
 }
 
-
 template <class Intf>
 static __aicore__ inline void CreateIndexBuf4BaseNDividedForNDHWC(Intf *self, const uint32_t srcStride,
     const uint64_t baseCin)
@@ -698,18 +688,12 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
     CreateIndexBuf4BaseNDividedForNDHWC(self, self->ctx.hwK_, baseCin);
-    // BaseN整除hwk场景，其值较小，均在uint16_t范围内
-    uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE); // Cin1的大小   Cin0==16
-    uint16_t iterCout = Ceil(coutNum, C0_PER_REG);      // Cout1的大小   Cout0==C0_PER_REG
+    uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE);  
+    uint16_t iterCout = Ceil(coutNum, C0_PER_REG);    
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
-    // 默认Cin是最外轴
     uint16_t cinSrcStride = hkWkSrcStride * self->ctx.hwK_;
-    uint16_t cinDstStride = BLOCK_CUBE; // 16*16 -->一个分型的大小  256                             
+    uint16_t cinDstStride = BLOCK_CUBE;                            
     uint16_t coutDstStride = C0_PER_REG * cutMNSize.curNSize;
-
-    // 现在每次搬运的数据为Cin0
-
-    // cin全部排完
     uint16_t hkWkDstStride = baseCin;
     __VEC_SCOPE__
     {
@@ -718,24 +702,17 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(
         MicroAPI::MaskReg preg = MicroAPI::UpdateMask<typename Intf::DstT>(sreg);
         MicroAPI::MaskReg pregTail = MicroAPI::UpdateMask<typename Intf::DstT>(tailSreg);
         MicroAPI::DataCopy(vIndexReg, indexPtr);
-
         for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
             for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(self->ctx.hwK_); hkWkIndex++) {
                 uint16_t coutIndex = 0;
                 uint16_t Cin0Index = 0;
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                    uint32_t srcOffset =
-                        coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                    // uint32_t dstOffset = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
-                    // nhwc
+                    uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
                     uint32_t dstOffset = coutIndex * coutDstStride + cinIndex * BLOCK_CUBE + hkWkIndex * hkWkDstStride;
-
                     MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                     MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
                 }
-                uint32_t srcOffsetTail =
-                    coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                // uint32_t dstOffsetTail = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+                uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
                 uint32_t dstOffsetTail = coutIndex * coutDstStride + cinIndex * BLOCK_CUBE + hkWkIndex * hkWkDstStride;
                 MicroAPI::DataCopy(srcReg, srcPtr + srcOffsetTail);
                 MicroAPI::DataCopyScatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
@@ -771,15 +748,12 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
     CreateIndexBuf4BaseNDividedForDHWCN(self, coutNum, baseCin);
-    // BaseN整除hwk场景，其值较小，均在uint16_t范围内
-    uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE); // Cin1的大小   Cin0==16
+    uint16_t iterCin = ShiftDivM0(baseCin, BLOCK_CUBE); 
     uint16_t iterCout = Ceil(coutNum, C0_PER_REG);
     uint16_t hkWkSrcStride = coutNum * BLOCK_CUBE;
-    // 默认Cin是最外轴
     uint16_t cinSrcStride = hkWkSrcStride * srcStride;
-    uint16_t cinDstStride = BLOCK_CUBE * coutNum; // 16*16 -->一个分型的大小  256                                       // srcStride -->感觉  NCHW   srcStride-->HKWk
+    uint16_t cinDstStride = BLOCK_CUBE * coutNum; 
     uint16_t coutDstStride = C0_PER_REG * cutMNSize.curNSize;
-    // cin全部排完
     uint16_t hkWkDstStride = baseCin * coutNum;
 
     __VEC_SCOPE__
@@ -794,21 +768,13 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(
             for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(srcStride); hkWkIndex++) {
                 uint16_t coutIndex = 0;
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                    uint32_t srcOffset =
-                        coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                    // uint32_t dstOffset = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
-                    // hwcn
-                    uint32_t dstOffset =
-                        hkWkIndex * (baseCin * coutNum) + (cinIndex * BLOCK_CUBE * coutNum) + coutIndex * C0_PER_REG;
-
+                    uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
+                    uint32_t dstOffset = hkWkIndex * (baseCin * coutNum) + (cinIndex * BLOCK_CUBE * coutNum) + coutIndex * C0_PER_REG;
                     MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                     MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
                 }
-                uint32_t srcOffsetTail =
-                    coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                // uint32_t dstOffsetTail = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
-                uint32_t dstOffsetTail =
-                    hkWkIndex * (baseCin * coutNum) + (cinIndex * BLOCK_CUBE * coutNum) + coutIndex * C0_PER_REG;
+                uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
+                uint32_t dstOffsetTail = hkWkIndex * (baseCin * coutNum) + (cinIndex * BLOCK_CUBE * coutNum) + coutIndex * C0_PER_REG;
                 MicroAPI::DataCopy(srcReg, srcPtr + srcOffsetTail);
                 MicroAPI::DataCopyScatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
             }
@@ -901,13 +867,11 @@ static __aicore__ inline void UBRearrange2Gm(Intf *self, const GlobalTensor<type
         Rearrange2Gm(self, output, 1, 0);
     } else if ((self->ctx.tiling_->dk == 1 && hwNum < self->ctx.hwK_) || (self->ctx.tiling_->dk != 1)) {
         uint32_t srcStride = hwNum;
-        if constexpr (Intf::Config::dType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
-            Rearrange2GmScatterBaseNUndivided(self, srcStride, output, cutMNSize);
-        } else if constexpr (Intf::Config::dType::format == ConvolutionBackprop::CubeFormat::NDHWC) {
-            Rearrange2GmScatterBaseNUndivided(self, srcStride, output, cutMNSize);
-        } else { // DHWCN
+        if constexpr (Intf::Config::dType::format == ConvolutionBackprop::CubeFormat::DHWCN) {
             Rearrange2GmScatterDeterForDHWCN(self, srcStride, output, cutMNSize);
-        }
+        } else {//NCDHW or NDHWC
+            Rearrange2GmScatterBaseNUndivided(self, srcStride, output, cutMNSize);
+        } 
     } else {
         uint32_t srcStride = self->ctx.hwK_;
         if constexpr (Intf::Config::dType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
