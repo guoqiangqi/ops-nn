@@ -1460,6 +1460,25 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     // values做broadcast操作
     auto valueBroadcast = valuesToBroadcast(indicesSize, selfCast, indices, definedIndices, valuesCast, uniqueExecutor.get());
 
+    // 添加IndexCheck，确保索引不越界
+    bool hasBoolIndices = false;
+    for (size_t i = 0; i < definedIndices.size(); i++) {
+        if (definedIndices[i]->GetDataType() == op::DataType::DT_BOOL) {
+            hasBoolIndices = true;
+            break;
+        }
+    }
+    if (!hasBoolIndices) {
+        FVector<int64_t, DIMLIMIT> boundsVec;
+        for (size_t i = 0; i < selfCast->GetViewShape().GetDimNum(); i++) {
+            boundsVec.emplace_back(selfCast->GetViewShape().GetDim(i));
+        }
+        auto boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
+        auto boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+        auto definedIndicesTensorList = uniqueExecutor.get()->AllocTensorList(definedIndices.data(), definedIndices.size());
+        l0op::IndexCheck(boundsTensor, definedIndicesTensorList, uniqueExecutor.get());
+    }
+
     auto strideTensor = uniqueExecutor.get()->ConvertToTensor(strideTail.data(), strideTail.size(), DataType::DT_INT32);
     auto valueSizeTensor = uniqueExecutor.get()->ConvertToTensor(valueSizeTail.data(), valueSizeTail.size(), DataType::DT_INT32);
     auto indicesTensorList = uniqueExecutor.get()->AllocTensorList(definedIndices.data(), definedIndices.size());
@@ -1503,4 +1522,3 @@ aclnnStatus aclnnIndexPutImpl(void *workspace, uint64_t workspaceSize,
 #ifdef __cplusplus
 }
 #endif
-
