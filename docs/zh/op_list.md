@@ -37,7 +37,7 @@
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
-    <td>norm</td>
+    <td>activation</td>
     <td><a href="../../activation/confusion_softmax_grad/README.md">confusion_softmax_grad</a></td>
     <td>✓</td>
     <td>✓</td>
