@@ -27,6 +27,7 @@ using namespace op;
 
 namespace l0op {
 OP_TYPE_REGISTER(UniqueWithCountsExt2);
+OP_TYPE_REGISTER(UniqueDim);
 
 constexpr int64_t OUT_SHAPE_SIZE = 27;
 
