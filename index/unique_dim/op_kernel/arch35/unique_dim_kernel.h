@@ -26,7 +26,7 @@ constexpr int32_t SIMT_TILE_SIZE = SIMT_BLOCK_DIM * ITEMS_PER_THREAD; // 1024
 // For bf16, flip sign bit and compare as uint16 (totalOrder trick)
 // ============================================================
 template <typename T>
-__aicore__ inline int ScalarCompare(T lhs, T rhs)
+__simt_callee__ __aicore__ inline int ScalarCompare(T lhs, T rhs)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         uint16_t lu = *reinterpret_cast<const uint16_t *>(&lhs) ^ 0x8000U;
