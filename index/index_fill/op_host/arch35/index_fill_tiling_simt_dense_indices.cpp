@@ -16,6 +16,7 @@
 #include "op_api/runtime2_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/util/math_util.h"
+#include "tiling/tiling_api.h"
 #include "op_api/op_util.h"
 #include "log/log.h"
 #include "op_common/log/log.h"
