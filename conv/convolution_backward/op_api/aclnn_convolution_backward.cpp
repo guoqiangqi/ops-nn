@@ -1305,7 +1305,7 @@ static const aclTensor* Conv2DBackpropFilterBy1x1Dw(
     OP_LOGD("inputTensorForDw1x1.gradOutput is: %s", inputTensorForDw1x1.gradOutput->ToString().GetString());
     const aclTensor* gradWeight1x1 = l0op::Conv2DBackpropFilterFp162Fp32(
         inputTensorForDw1x1.input, inputTensorForDw1x1.weight, inputTensorForDw1x1.gradOutput, paramsForDw1x1.stride,
-        paramsForDw1x1.padding, paramsForDw1x1.dilation, paramsForDw1x1.groups, executor);
+        paramsForDw1x1.padding, paramsForDw1x1.dilation, paramsForDw1x1.groups, nullptr, executor);
     CHECK_RET(gradWeight1x1 != nullptr, nullptr);
     conv3DBp2MatmulMask[1] = true;
     return gradWeight1x1;
@@ -2386,19 +2386,19 @@ static const aclTensor* GetGradWeightFZ3D(
     if (useHf32) {
         gradWeightFZ3D = l0op::Conv3DBackpropFilterHf32(
             inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride, params.padding,
-            params.dilation, params.groups, executor);
+            params.dilation, params.groups, nullptr, executor);
     } else if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
         gradWeightFZ3D = l0op::Conv3DBackpropFilterFp322Fp32(
             inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride, params.padding,
-            params.dilation, params.groups, executor);
+            params.dilation, params.groups, nullptr, executor);
     } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
         gradWeightFZ3D = l0op::Conv3DBackpropFilterBf162Fp32(
             inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride, params.padding,
-            params.dilation, params.groups, executor);
+            params.dilation, params.groups, nullptr, executor);
     } else {
         gradWeightFZ3D = l0op::Conv3DBackpropFilterFp162Fp32(
             inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride, params.padding,
-            params.dilation, params.groups, executor);
+            params.dilation, params.groups, nullptr, executor);
     }
     return gradWeightFZ3D;
 }
@@ -2785,19 +2785,19 @@ static aclnnStatus CalculateConv3DTransposeBackward(
         if (useHf32) {
             gradWeightFZ3D = l0op::Conv3DBackpropFilterHf32(
                 inputTensor.gradOutput, inputTensor.weight, inputTensor.input, params.stride, params.padding,
-                params.dilation, params.groups, executor);
+                params.dilation, params.groups, params.outputPadding, executor);
         } else if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
             gradWeightFZ3D = l0op::Conv3DBackpropFilterFp322Fp32(
                 inputTensor.gradOutput, inputTensor.weight, inputTensor.input, params.stride, params.padding,
-                params.dilation, params.groups, executor);
+                params.dilation, params.groups, params.outputPadding, executor);
         } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
             gradWeightFZ3D = l0op::Conv3DBackpropFilterBf162Fp32(
                 inputTensor.gradOutput, inputTensor.weight, inputTensor.input, params.stride, params.padding,
-                params.dilation, params.groups, executor);
+                params.dilation, params.groups, params.outputPadding, executor);
         } else {
             gradWeightFZ3D = l0op::Conv3DBackpropFilterFp162Fp32(
                 inputTensor.gradOutput, inputTensor.weight, inputTensor.input, params.stride, params.padding,
-                params.dilation, params.groups, executor);
+                params.dilation, params.groups, params.outputPadding, executor);
         }
 
         OP_CHECK(
