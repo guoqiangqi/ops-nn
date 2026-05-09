@@ -14,8 +14,10 @@
  */
 
 #include "sigmoid_cross_entropy_with_logits_tiling_arch35.h"
-#include "sigmoid_cross_entropy_with_logits_tiling_key.h"
-
+#include "op_common/op_host/util/platform_util.h"
+#include "error_util.h"
+#include "util/math_util.h"
+#include "loss/sigmoid_cross_entropy_with_logits/op_kernel/arch35/sigmoid_cross_entropy_with_logits_tiling_key.h"
 namespace optiling {
 constexpr int64_t UB_BLOCK = 32;       // UB 对齐（256 元素）
 constexpr int64_t UB_BUFFER_NUM = 3;    // 3 个 UB Buffer
