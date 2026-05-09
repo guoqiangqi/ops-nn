@@ -819,12 +819,11 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
             uint64_t mRate = Ops::Base::CeilDiv(l0Params.baseM, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
             uint64_t nRate = Ops::Base::CeilDiv(l0Params.baseN, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
             l0Params.baseM =
-                Ops::Base::CeilAlign(l0Params.baseM / mRate, static_cast<uint64_t>(tilingRunInfo_.m0));
+                Ops::Base::CeilAlign(static_cast<uint64_t>(l0Params.baseM / mRate), static_cast<uint64_t>(tilingRunInfo_.m0));
             l0Params.baseN =
-                Ops::Base::CeilAlign(l0Params.baseM / mRate, static_cast<uint64_t>(tilingRunInfo_.m0));
+                Ops::Base::CeilAlign(static_cast<uint64_t>(l0Params.baseN / nRate), static_cast<uint64_t>(tilingRunInfo_.m0));
             AdjustBaseMNK(l0Params, tilingRunInfo_);
         }
-
         if ((totalCnt <= static_cast<uint64_t>(coreNum_)) || nCnt % coreNum_ == 0U || coreNum_ % nCnt == 0U ||
             (kernelDHW == 1 && l0Params.baseN > BASIC_BLOCK_SIZE_256) ||
             (kernelDHW > 1 && l0Params.baseN > BASIC_BLOCK_SIZE_128)) {
