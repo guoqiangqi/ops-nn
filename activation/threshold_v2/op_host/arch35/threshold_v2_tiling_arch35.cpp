@@ -129,21 +129,19 @@ ge::graphStatus ThresholdTiling::RunTiling()
         CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get input dtype failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get output dtype failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
 
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
     OP_CHECK_IF(
         (tiling == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get ThresholdV2Tiling from GE context failed"),
         return ge::GRAPH_FAILED);
 
-    static const std::unordered_map<ge::DataType, uint64_t> dtypeToTplMap =
+    static const std::unordered_map<ge::DataType, uint64_t> dtypeToTplMap = 
         {{ge::DT_FLOAT16, TPL_FP16}, {ge::DT_BF16, TPL_BF16}, {ge::DT_FLOAT, TPL_FP32},
         {ge::DT_INT8, TPL_INT8}, {ge::DT_UINT8, TPL_UINT8}, {ge::DT_INT32, TPL_INT32}, {ge::DT_INT64, TPL_INT64}};
-
     auto it = dtypeToTplMap.find(this->inputDtype);
-    OP_CHECK_IF(
-        it == dtypeToTplMap.end(), OP_LOGE(tilingContext->GetNodeName(), "Input dtype not support."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(it == dtypeToTplMap.end(), OP_LOGE(tilingContext->GetNodeName(), "Input dtype not support."),
+        return ge::GRAPH_FAILED);
     dType = it->second;
 
     ge::graphStatus res = ge::GRAPH_FAILED;
@@ -171,10 +169,9 @@ ge::graphStatus ThresholdTiling::RunTiling()
     }
 
     OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "elewiseBaseTiling failed"), return ge::GRAPH_FAILED);
-    size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = ASCEND_WORKSPACE;
+    tilingContext->GetWorkspaceSizes(1)[0] = ASCEND_WORKSPACE;
 
-    uint8_t valueMode = hasValue ? static_cast<uint8_t>(TPL_HAS_VALUE) : static_cast<uint8_t>(TPL_NO_VALUE);
+    uint8_t valueMode = hasValue ? TPL_HAS_VALUE : TPL_NO_VALUE;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(tiling->scheMode, valueMode, dType);
     tilingContext->SetTilingKey(tilingKey);
     tilingContext->SetBlockDim(tiling->blockNum);
