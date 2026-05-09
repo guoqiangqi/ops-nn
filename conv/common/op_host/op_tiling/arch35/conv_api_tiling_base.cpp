@@ -220,7 +220,7 @@ bool ConvTilingBase::CheckLoad3DLimits()
     }
     if (static_cast<uint64_t>(shapeInfo.orgkH) > LOAD3D_MAX_FILTER_H_W ||
         static_cast<uint64_t>(shapeInfo.orgkW) > LOAD3D_MAX_FILTER_H_W) {
-        OP_LOGD(nodeType, "Weight shape not satisfy Load3D's limits: kh=%ld, kw=%ld, which must <= %u.",
+        OP_LOGD(nodeType, "Weight shape does not satisfy Load3D's limits: kh=%ld, kw=%ld, which must <= %u.",
             shapeInfo.orgkH, shapeInfo.orgkW, LOAD3D_MAX_FILTER_H_W);
         return false;
     }
@@ -233,21 +233,4 @@ bool ConvTilingBase::CheckLoad3DLimits()
     }
     return true;
 }
- 
-bool ConvTilingBase::CheckDmaLimits()
-{
-    uint64_t woAL1Min = cubeInfo.m0;
-    uint64_t hoAL1Min = 1;
- 
-    uint64_t fmapUbSizeMin =
-        AlignB(hoAL1Min * woAL1Min * cubeInfo.k0 * DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype), C0_BYTE_SIZE);
-    if (fmapUbSizeMin > platformInfo.ubSize) {
-        OP_LOGE(nodeType, "DMA min ub size not enough: platformInfo.ubSize=%lu, fmapUbSizeMin=%lu.",
-            platformInfo.ubSize, fmapUbSizeMin);
-        return false;
-    }
- 
-    return true;
-}
-
 }

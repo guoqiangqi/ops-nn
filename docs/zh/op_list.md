@@ -53,7 +53,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>对输入张量self中的每个元素x调用指数线性单元激活函数ELU，并将得到的结果存入输出张量out中。</td>
   </tr>
   <tr>
@@ -195,6 +195,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/glu/README.md">glu</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>GLU是一个门控线性单元函数，它将输入张量沿着指定的维度dim平均分成两个张量，并将其前部分张量与后部分张量的Sigmoid函数输出的结果逐元素相乘。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -788,7 +798,7 @@
   </tr>
   <tr>
     <td>conv</td>
-    <td><a href="../../conv/deformable_offsets_grad/README.md">deformable_offsets</a></td>
+    <td><a href="../../conv/deformable_offsets_grad/README.md">deformable_offsets_grad</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1234,7 +1244,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入张量列表的每个张量进行x次方运算。</td>
+    <td>对输入张量列表x中的每个张量进行指数运算，底数为输入的标量scalar。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -1244,7 +1254,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入张量列表的每个张量进行n次方运算。</td>
+    <td>对输入张量列表x中的每个张量进行指数运算，指数为标量列表exponent中对应的标量。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -1398,6 +1408,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/bucketize_v2/README.md">bucketize_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用于将张量中的值按照给定的边界进行离散化, 根据给定的边界将输入张量中的每个值映射到对应的分箱区间，并返回该值所属区间索引。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/embedding_bag/README.md">embedding_bag</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1473,7 +1493,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core</td>
+    <td>AI Core/AI CPU</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
@@ -1638,6 +1658,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/scatter/README.md">scatter</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将tensor updates中的值按指定的轴axis和索引indices逐个更新tensor data中的值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/scatter_add/README.md">scatter_add</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1662,8 +1692,8 @@
     <td>✗</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
+    <td>✓</td>
+    <td>AI Core/AI CPU</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
@@ -1718,6 +1748,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/tensor_scatter_update/README.md">tensor_scatter_update</a></td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI CPU</td>
+    <td>根据indices指定的位置，将updates中的数据更新到输入张量x的对应位置，生成输出张量y。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/tf_scatter_add/README.md">tf_scatter_add</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -1738,7 +1778,7 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/top_k_top_p_sample_v2/README.md">top_k_top_p_sample</a></td>
+    <td><a href="../../index/top_k_top_p_sample_v2/README.md">top_k_top_p_sample_v2</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -2205,6 +2245,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>完成量化的分组矩阵计算，然后所有组的矩阵计算结果相加后输出</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
+    <td><a href="../../matmul/rotate_quant/README.md">rotate_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对张量x进行旋转变换，再执行对称动态量化。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -2798,7 +2848,7 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_adagrad_d/README.md">advance_step</a></td>
+    <td><a href="../../optim/apply_adagrad_d/README.md">apply_adagrad_d</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
@@ -3228,6 +3278,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/quant_max/README.md">group_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入张量x进行量化处理，并得到x绝对值的最大值。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/quantize/README.md">quantize</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3255,6 +3315,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在SwiGlu激活函数后添加mx_quant操作，实现输入x的SwigluMxQuant计算，支持FP8或FP4量化输出。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/swiglu_mx_quant_with_dual_axis/README.md">swiglu_mx_quant_with_dual_axis</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>在SwiGlu激活函数后添加group_mx_quant操作，实现输入x的Swiglu操作后-1轴和-2轴同时量化计算，支持FP8或FP4量化输出。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -3325,6 +3395,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>基础循环神经网络 (Recurrent Neural Network) 算子，用于处理序列数据。它通过隐藏状态传递时序信息，适合处理具有时间/顺序依赖性的数据， 仅支持单层RNN。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/unsorted_segment_sum/README.md">unsorted_segment_sum</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>unsorted_segment_sum主要功能是对一个张量分段求和。</td>
   </tr>
   <tr>
     <td>rnn</td>

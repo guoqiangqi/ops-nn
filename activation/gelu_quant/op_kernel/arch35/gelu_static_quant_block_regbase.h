@@ -25,8 +25,7 @@ using namespace AscendC;
 // static quant performance template   单个矩形块处理，满核情况下单次处理多尾轴或者非满核时切分尾轴分核
 
 template <typename T1, typename T2>
-class StaticQuantBlock : public GeluQuantBase
-{
+class StaticQuantBlock : public GeluQuantBase {
 public:
     __aicore__ inline StaticQuantBlock(){};
     __aicore__ inline void Init(
@@ -58,6 +57,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue_;
     TBuf<TPosition::VECCALC> castQueue_;
     TBuf<TPosition::VECCALC> tempQueue_;
+    TBuf<TPosition::VECCALC> efrQueue_;
 
     /* global memory address */
     GlobalTensor<T1> xGm_;
@@ -81,22 +81,6 @@ private:
     uint32_t colActualAlignTo32_;
     uint32_t colActualAlignTo16_;
     uint32_t colActualAlignTo8_;
-
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToF16 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ODD};
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF16ToI8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToF8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToH8Round = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToH8Hybrid = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_HYBRID};
 };
 
 template <typename T1, typename T2>
@@ -134,6 +118,7 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::Init(
     pipe.InitBuffer(inQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(castQueue_, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(tempQueue_, coexistentNodeElementNum_ * sizeof(float));
+    pipe.InitBuffer(efrQueue_, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(outQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(scaleQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(offsetQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
@@ -249,6 +234,7 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeGelu(LocalTensor<float>&
 {
     LocalTensor<T1> xLocal = inQueue_.DeQue<T1>();
     LocalTensor<float> castFp32 = castQueue_.Get<float>();
+    LocalTensor<float> erfFp32 = efrQueue_.Get<float>();
 
     for (int32_t i = 0; i < rowActual_; i++) {
         if constexpr (IsSameType<T1, float>::value) {
@@ -262,7 +248,9 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeGelu(LocalTensor<float>&
 
     int32_t calCount = rowActual_ * colActualAlignTo32_;
     if (approximate_ == APPROXIMATE_NONE) {
-        ComputeGeluErf(castFp32, geluRes, calCount);
+        Muls(erfFp32, castFp32, ONE_OVER_SQRT_TWO, calCount);
+        Vec::Erf(geluRes, erfFp32, calCount);
+        GeluV2ErfPost(geluRes, castFp32, geluRes, calCount);
     } else {
         ComputeGeluTanh(castFp32, geluRes, calCount);
     }
@@ -380,6 +368,7 @@ template <typename dstType, AscendC::RoundMode roundMode>
 __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeCast(LocalTensor<float>& geluRes, LocalTensor<int8_t>& outLocal)
 {
 #ifdef __CCE_AICORE__
+    this->SetFloatOverflowModeForRegbase<dstType>();
     __ubuf__ float* geluResAddr = (__ubuf__ float*)geluRes.GetPhyAddr();
     __ubuf__ dstType* yAddr = (__ubuf__ dstType*)outLocal.GetPhyAddr();
 
@@ -405,7 +394,7 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeCast(LocalTensor<float>&
 
                 if constexpr (IsSameType<dstType, int8_t>::value) {
                     AscendC::MicroAPI::Cast<half, float, castTraitF32ToF16>(vregHalf, vregGeluRes, preg0);
-                    AscendC::MicroAPI::Cast<dstType, half, castTraitF16ToI8>(vregRes, vregHalf, preg0);
+                    AscendC::MicroAPI::Cast<dstType, half, castTraitF16ToI8Rint>(vregRes, vregHalf, preg0);
                 } else if constexpr (
                     IsSameType<dstType, fp8_e4m3fn_t>::value || IsSameType<dstType, fp8_e5m2_t>::value) {
                     AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToF8>(vregRes, vregGeluRes, preg0);

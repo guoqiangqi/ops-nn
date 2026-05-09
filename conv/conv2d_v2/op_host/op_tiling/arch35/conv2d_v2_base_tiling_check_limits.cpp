@@ -22,7 +22,7 @@ ge::graphStatus Conv2dBaseTiling::CheckLoad3DLimits()
     // LOAD3D limits
     if (attrInfo_.strideH > LOAD3D_MAX_STRIDE_H_W || attrInfo_.strideW > LOAD3D_MAX_STRIDE_H_W) {
         OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: Attrs not satisfy Load3D's limits: strideH=%u, strideW=%u, which must <= %u.",
+                "%s AscendC: Attrs does not satisfy Load3D's limits: strideH=%u, strideW=%u, which must <= %u.",
                 paramInfo_.nodeType.c_str(), attrInfo_.strideH, attrInfo_.strideW, LOAD3D_MAX_STRIDE_H_W);
         return ge::GRAPH_FAILED;
     }
@@ -30,7 +30,7 @@ ge::graphStatus Conv2dBaseTiling::CheckLoad3DLimits()
     if (attrInfo_.padTop > LOAD3D_MAX_PAD || attrInfo_.padBottom > LOAD3D_MAX_PAD ||
         attrInfo_.padLeft > LOAD3D_MAX_PAD || attrInfo_.padRight > LOAD3D_MAX_PAD) {
         OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: Attrs not satisfy Load3D's limit: pads=[%u, %u, %u, %u], each dim must <= %u.",
+                "%s AscendC: Attrs does not satisfy Load3D's limit: pads=[%u, %u, %u, %u], each dim must <= %u.",
                 paramInfo_.nodeType.c_str(), attrInfo_.padTop, attrInfo_.padBottom, attrInfo_.padLeft,
                 attrInfo_.padRight, LOAD3D_MAX_PAD);
         return ge::GRAPH_FAILED;
@@ -38,14 +38,14 @@ ge::graphStatus Conv2dBaseTiling::CheckLoad3DLimits()
 
     if (attrInfo_.dilationH > LOAD3D_MAX_DILATION_H_W || attrInfo_.dilationW > LOAD3D_MAX_DILATION_H_W) {
         OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: Attrs not satisfy Load3D's limits: dilationH=%u, dilationW=%u, which must <= %u.",
+                "%s AscendC: Attrs does not satisfy Load3D's limits: dilationH=%u, dilationW=%u, which must <= %u.",
                 paramInfo_.nodeType.c_str(), attrInfo_.dilationH, attrInfo_.dilationW, LOAD3D_MAX_DILATION_H_W);
         return ge::GRAPH_FAILED;
     }
 
     if (shapeInfo_.kh > LOAD3D_MAX_FILTER_H_W || shapeInfo_.kw > LOAD3D_MAX_FILTER_H_W) {
         OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: Weight shape not satisfy Load3D's limits: kh=%lu, kw=%lu, which must <= %lu.",
+                "%s AscendC: Weight shape does not satisfy Load3D's limits: kh=%lu, kw=%lu, which must <= %lu.",
                 paramInfo_.nodeType.c_str(), shapeInfo_.kh, shapeInfo_.kw, LOAD3D_MAX_FILTER_H_W);
         return ge::GRAPH_FAILED;
     }
@@ -55,7 +55,7 @@ ge::graphStatus Conv2dBaseTiling::CheckLoad3DLimits()
     uint64_t load3dPosk = shapeInfo_.kh * shapeInfo_.kw * k0;
     if (load3dPosk >= load3dPoskLimit) {
         OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: Weight shape not satisfy Load3D's limits: kH(%lu)*kW(%lu)*k0(%u)=%lu, which must <= %lu.",
+            "%s AscendC: Weight shape does not satisfy Load3D's limits: kH(%lu)*kW(%lu)*k0(%u)=%lu, which must <= %lu.",
             paramInfo_.nodeType.c_str(), shapeInfo_.kh, shapeInfo_.kw, k0, load3dPosk, load3dPoskLimit);
         return ge::GRAPH_FAILED;
     }
@@ -96,73 +96,37 @@ ge::graphStatus Conv2dBaseTiling::CheckL1SizeLimitsKernelFullLoad(bool isC04)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus Conv2dBaseTiling::CheckL1SizeLimitsKernelSplit()
-{
-    uint64_t fMapDtypeSize = dtypeSizeTab.at(descInfo_.fMapDtype);
-    uint64_t biasDtypeSize = dtypeSizeTab.at(descInfo_.biasDtype);
-    uint64_t weightDtypeSize = dtypeSizeTab.at(descInfo_.weightDtype);
-    uint64_t nBL1min = convOpsConstParams_.n0;
-    uint64_t biasUsedL1Size = flagInfo_.hasBias ? ConvAlignB(nBL1min * biasDtypeSize, C0_SIZE) : 0;
-    uint64_t scaleUsedL1Size = ConvAlignB(
-        static_cast<uint64_t>(nBL1min * fixpipeInfo_.channelWiseCoeff * FP16_DTYPE_SIZE), C0_SIZE);
-    uint64_t kBL1min = convOpsConstParams_.k0;
-    uint64_t weightUsedL1Size = ConvAlignB(kBL1min * nBL1min * weightDtypeSize, C0_SIZE);
-
-    uint64_t fmapUsedL1Size = 0;
-    uint64_t hoAL1min = 1;
-    uint64_t kAL1min = convOpsConstParams_.k0;
-    uint64_t woAL1min = convOpsConstParams_.m0;
-    fmapUsedL1Size = ConvAlignB(hoAL1min * woAL1min * kAL1min * fMapDtypeSize, C0_SIZE);
-
-    uint64_t minL1LoadSize = biasUsedL1Size + scaleUsedL1Size + fmapUsedL1Size + weightUsedL1Size;
-
-    if (minL1LoadSize > opInfo_->l1Size) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: KernelFullLoadMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
-                context_->GetNodeType(), minL1LoadSize, opInfo_->l1Size);
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus Conv2dBaseTiling::CheckDmaLimits()
-{
-    uint64_t woAL1Min = convOpsConstParams_.m0;
-    uint64_t hoAL1Min = 1;
-
-    uint64_t fmapUbSizeMin =
-        ConvAlignB(hoAL1Min * woAL1Min * convOpsConstParams_.k0 * dtypeSizeTab.at(descInfo_.fMapDtype), C0_BYTE_SIZE);
-    if (fmapUbSizeMin > opInfo_->ubSize) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: DMA min ub size not enough: platformInfo.ubSize=%lu, fmapUbSizeMin=%lu.",
-            paramInfo_.nodeType.c_str(), opInfo_->ubSize, fmapUbSizeMin);
-        return ge::GRAPH_FAILED;
-    }
-
-    return CheckL1SizeLimitsKernelSplit();
-}
-
 ge::graphStatus Conv2dBaseTiling::CheckInstructionLimits()
 {
     // DataCopy limits
-    uint64_t loadAL1loop1SrcStrideLimits = MAX_40_BIT_NUM;
-    uint64_t loadAL1loop1SrcStride = shapeInfo_.hi * shapeInfo_.wi * dtypeSizeTab.at(descInfo_.fMapDtype);
-    if (descInfo_.fMapFormat == ge::FORMAT_NCHW && loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: Fmap shape exceeds DataCopy's limits: hi(%lu)*wi(%lu)*typesize(%u)=%lu, which must <= %lu",
-            paramInfo_.nodeType.c_str(), shapeInfo_.hi, shapeInfo_.wi, dtypeSizeTab.at(descInfo_.fMapDtype),
-            loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
-        return ge::GRAPH_FAILED;
+    if (featureFlagInfo_ != ConvAscendcFeatureFlag::IS_DMA_FLAG) {
+        uint64_t loadAL1loop1SrcStrideLimits = MAX_40_BIT_NUM;
+        uint64_t loadAL1loop1SrcStride = shapeInfo_.hi * shapeInfo_.wi * dtypeSizeTab.at(descInfo_.fMapDtype);
+        if (descInfo_.fMapFormat == ge::FORMAT_NCHW && loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
+            OP_LOGE(context_->GetNodeName(),
+                "%s AscendC: Fmap shape exceeds DataCopy's limits: hi(%lu)*wi(%lu)*datatype size(%u)=%lu, which must <= %lu",
+                paramInfo_.nodeType.c_str(), shapeInfo_.hi, shapeInfo_.wi, dtypeSizeTab.at(descInfo_.fMapDtype),
+                loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
+            return ge::GRAPH_FAILED;
+        }
     }
 
-    // FixPipe limits
-    uint64_t fixpipeLoop2DstStrideLimit = MAX_32_BIT_NUM;
-    uint64_t fixpipeLoop2DstStride = shapeInfo_.ho * shapeInfo_.wo;
-    if (fixpipeLoop2DstStride > fixpipeLoop2DstStrideLimit) {
-        OP_LOGE(context_->GetNodeName(),
-                "%s AscendC: Output shape not satisfy Fixpipe's limits: hout(%lu)*wout(%lu)=%lu, which must <= %lu",
-                paramInfo_.nodeType.c_str(), shapeInfo_.ho, shapeInfo_.wo, fixpipeLoop2DstStride, fixpipeLoop2DstStrideLimit);
-        return ge::GRAPH_FAILED;
+    // FixPipe limits M/HW mode
+    if (descInfo_.fMapFormat == ge::FORMAT_NCHW) {
+        uint64_t fixpipeLoop2DstStrideLimit = MAX_32_BIT_NUM;
+        uint64_t fixpipeLoop2DstStride = shapeInfo_.ho * shapeInfo_.wo;
+        if (fixpipeLoop2DstStride > fixpipeLoop2DstStrideLimit) {
+            stringstream ss;
+            ss << "If the format of input x is NCHW, ";
+            ss << "the constraint of instruction %s must be met: ";
+            ss << "shape[%zu] * shape [%zu] ≤ %ld";
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeType(), "y",
+                VectorToString(GetOutputShapeVec(context_, OUTPUT_INDEX), IntToString<int64_t>).c_str(),
+                FormatString(ss.str().c_str(), "Fixpipe",
+                    paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_H_IDX],
+                    paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_W_IDX]).c_str());
+            return ge::GRAPH_FAILED;
+        }
     }
 
     return ge::GRAPH_SUCCESS;
@@ -173,9 +137,15 @@ ge::graphStatus Conv2dBaseTiling::CheckDisContinuousInstrLimits()
     // disContinuous ND2NZ limits
     uint64_t srcDValue = shapeInfo_.ci * shapeInfo_.batch;
     if (flagInfo_.disContinuousFlag && srcDValue > SRC_D_VALUE_MAX) {
-        OP_LOGE(context_->GetNodeName(), 
-                "%s AscendC: disContinuous input exceeds ND2NZ's limits: ci(%lu)*batch(%lu)=%lu, which must <= %lu",
-                paramInfo_.nodeType.c_str(), shapeInfo_.ci, shapeInfo_.batch, srcDValue, SRC_D_VALUE_MAX);
+        stringstream ss;
+        ss << "If input x is a non-contiguous tensor, ";
+        ss << "the constraint of instruction %s must be met: ";
+        ss << "shape[%zu] * shape [%zu] ≤ %ld";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeType(), "x",
+            VectorToString(GetOutputShapeVec(context_, INPUT_FMAP_INDEX), IntToString<int64_t>).c_str(),
+            FormatString(ss.str().c_str(), "ND2NZ",
+                paramInfo_.paramsIdxVec[paramInfo_.FMAP_PARAM_IDX][IDX_LIST_C_IDX],
+                paramInfo_.paramsIdxVec[paramInfo_.FMAP_PARAM_IDX][IDX_LIST_N_IDX]).c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -187,9 +157,15 @@ ge::graphStatus Conv2dBaseTiling::CheckL0c2GmNZ2NDInstrLimits() {
     uint64_t fixpipeLoop3DstStrideLimit = MAX_32_BIT_NUM;
     uint64_t fixpipeLoop3DstStride = shapeInfo_.wo * shapeInfo_.co;
     if (fixpipeLoop3DstStride > fixpipeLoop3DstStrideLimit) {
-        OP_LOGE(context_->GetNodeName(),
-            "%s AscendC: Output shape not satisfy Fixpipe's limits: wout(%lu)*cout(%lu)=%lu, which must <= %lu",
-            paramInfo_.nodeType.c_str(), shapeInfo_.wo, shapeInfo_.co, fixpipeLoop3DstStride, fixpipeLoop3DstStrideLimit);
+        stringstream ss;
+        ss << "If the format of input x is NHWC, ";
+        ss << "the constraint of instruction %s must be met: ";
+        ss << "shape[%zu] * shape [%zu] ≤ %ld";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeType(), "y",
+            VectorToString(GetOutputShapeVec(context_, OUTPUT_INDEX), IntToString<int64_t>).c_str(),
+            FormatString(ss.str().c_str(), "Fixpipe",
+                paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_W_IDX],
+                paramInfo_.paramsIdxVec[paramInfo_.OUT_PARAM_IDX][IDX_LIST_C_IDX]).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

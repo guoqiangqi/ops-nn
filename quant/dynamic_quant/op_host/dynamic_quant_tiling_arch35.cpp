@@ -74,8 +74,6 @@ constexpr uint32_t PER_CHANNEL_N_BASE_SIZE = 64;
 constexpr float HIFLOAT8_MAX_VALUE = 32768.0;
 constexpr float FLT_EPSILON = 1e-6f;
 
-std::vector<float> dstTypeMaxSupportList = {0.0, 15.0, 56.0, 224.0, 32768.0};
-
 template <uint32_t base, typename T = uint32_t>
 auto AlignUp(T a) -> T
 {
@@ -138,10 +136,6 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpInputShape(gert::TilingContext
             OP_CHECK_IF(
                 (groupNum <= 0 || groupNum > MAX_EXPERT_NUM),
                 OP_LOGE(context, "moe expert nums must in [1, 1024]."),
-                return ge::GRAPH_FAILED);
-            OP_CHECK_IF(
-                (groupNum > 0 && quantMode_ == TPL_PER_TENSOR_FULL_LOAD),
-                OP_LOGE(context, "quant_mode pertensor not support group_index."),
                 return ge::GRAPH_FAILED);
             OP_CHECK_IF(
                 (groupNum > 0 && isPerChannel_),
@@ -351,11 +345,11 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckAttrs(gert::TilingContext* conte
         const float* dstTypeMaxAttr = attrs->GetAttrPointer<float>(DST_TYPE_MAX_ATTR_INDEX);
         dstTypeMax = (dstTypeMaxAttr != nullptr) ? *dstTypeMaxAttr : 0.0f;
 
-        if (std::find(dstTypeMaxSupportList.begin(), dstTypeMaxSupportList.end(), dstTypeMax) \
-                == dstTypeMaxSupportList.end()) {
-            OP_LOGE(context, "dstTypeMax must in (0, 15, 56, 224, 32768).");
+        if (dstTypeMax > HIFLOAT8_MAX_VALUE || dstTypeMax < 0) {
+            OP_LOGE(context, "dstTypeMax must in range [0, 32768].");
             return ge::GRAPH_FAILED;
         }
+
         if (std::fabs(dstTypeMax) < FLT_EPSILON) {
             dstTypeMax = HIFLOAT8_MAX_VALUE;
         }
@@ -410,12 +404,32 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpParams(gert::TilingContext* co
 // 重置大shape变量
 void DynamicQuantRegbaseTiling::ResetLargeTilingParams()
 {
+    useDb = false;
+    isEmptyTensor = false;
     innerLoopEle = 0UL;
     innerLoopTimes = 0UL;
     innerLoopTail = 0UL;
     groupNum = 0UL;
+    groupDtypeSize = 0UL;
     hasSmooth = false;
     quantMode_ = 0UL;
+    dstTypeMax = HIFLOAT8_MAX_VALUE;
+    isPerChannel_ = false;
+
+    mLen = 0;
+    nLen = 0;
+    totalBatchLen = 0;
+    nBlockSize = 1;
+    nBlockNum = 1;
+    mBlockSize = 0;
+    mBlockNum = 1;
+    totalBlockNum = 0;
+    blockPerHead = 0;
+    blockPerTail = 0;
+    nBaseLoopNum = 1;
+    batchBlockSize = 1;
+    batchTailBlockSize = 1;
+    batchBlockNum = 1;
 }
 
 // 打印tiling参数
@@ -461,6 +475,7 @@ ge::graphStatus DynamicQuantRegbaseTiling::DoEmptyTensorTiling(gert::TilingConte
     context->SetTilingKey(tilingKey);
 
     size_t* workSpaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workSpaces);
     workSpaces[0] = SYS_WORKSPACE_SIZE;
     context->SetBlockDim(1);
     return ge::GRAPH_SUCCESS;
@@ -525,7 +540,7 @@ void DynamicQuantRegbaseTiling::CalculateTilingData()
         if (quantMode_ != TPL_PER_TENSOR_FULL_LOAD) {
             quantMode_ = groupNum > 0 ? TPL_MOE_LARGE_SHAPE : TPL_COMMON_LARGE_SHAPE;
         } else {
-            quantMode_ = TPL_PER_TENSOR_LARGE_SHAPE;
+            quantMode_ = groupNum > 0 ? TPL_MOE_PER_TENSOR_LARGE_SHAPE : TPL_PER_TENSOR_LARGE_SHAPE;
         }
     } else if (calcDbSize > maxUseUbSize) {
         useDb = false;
@@ -535,6 +550,8 @@ void DynamicQuantRegbaseTiling::CalculateTilingData()
         multiRowNumTailCore = std::min({ubAvail, COMPARE_INT, rowPerTailCore});
         if (quantMode_ != TPL_PER_TENSOR_FULL_LOAD) {
             quantMode_ = groupNum > 0 ? TPL_MOE_FULL_LOAD : TPL_COMMON_FULL_LOAD;
+        } else {
+            quantMode_ = groupNum > 0 ? TPL_MOE_PER_TENSOR_FULL_LOAD : TPL_PER_TENSOR_FULL_LOAD;
         }
     } else {
         useDb = true;
@@ -543,6 +560,8 @@ void DynamicQuantRegbaseTiling::CalculateTilingData()
         multiRowNumTailCore = std::min({ubAvail, COMPARE_INT, rowPerTailCore});
         if (quantMode_ != TPL_PER_TENSOR_FULL_LOAD) {
             quantMode_ = groupNum > 0 ? TPL_MOE_FULL_LOAD : TPL_COMMON_FULL_LOAD;
+        } else {
+            quantMode_ = groupNum > 0 ? TPL_MOE_PER_TENSOR_FULL_LOAD : TPL_PER_TENSOR_FULL_LOAD;
         }
     }
 }
@@ -766,6 +785,8 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
     PrintTilingData(context);
 
     size_t* workSpaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workSpaces);
+
     size_t normalWorkSpace = coreNum * sizeof(float);
     size_t perChannelWorkSpace = totalBatchLen * nLen * sizeof(float);
     workSpaces[0] = SYS_WORKSPACE_SIZE;
@@ -775,7 +796,8 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
         workSpaces[0] += isSymmetrical_ ? normalWorkSpace : normalWorkSpace * ASYMMETRICAL;
     }
 
-    if (quantMode_ == TPL_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_PER_TENSOR_LARGE_SHAPE){
+    if (quantMode_ == TPL_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_PER_TENSOR_LARGE_SHAPE ||
+        quantMode_ == TPL_MOE_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_MOE_PER_TENSOR_LARGE_SHAPE){
         context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动
     }
     context->SetBlockDim(coreNum);

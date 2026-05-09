@@ -44,23 +44,24 @@ public:
         InitTilingData(tilingData);
         if (this->enableVecTrans_) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
-            workSpace += static_cast<uint64_t>(this->tiling_->cout) *
+            workSpace += static_cast<uint64_t>(this->tiling_->coutG) *
                 this->tiling_->dk * this->tiling_->hk * this->tiling_->wk *
-                (((this->tiling_->cin + BLOCK_CUBE - 1) >> 4) << 4) * sizeof(filterType); // 4 : 2的4次方
+                (((this->tiling_->cinG + BLOCK_CUBE - 1) >> 4) << 4) * sizeof(filterType); // 4 : 2的4次方
         } else {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         }
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
-#if (__NPU_ARCH__ == 5102)
-        if constexpr (biasFormat != FORMAT_MAX) {
+
+        if (bias != nullptr) {
+            this->hasBias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-#endif
+
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
-        this->dedx_.Init(&(tilingData->conv3DDxTiling));
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
@@ -111,7 +112,7 @@ protected:
         this->mCnt_ = DivCeil(this->kSM_, this->singleShapeM_);
         this->mCoreTail_ = this->kSM_ - (this->mCnt_ - 1) * this->singleShapeM_;
 
-        uint64_t n = this->tiling_->cin;
+        uint64_t n = this->tiling_->cinG;
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
 
@@ -123,8 +124,11 @@ protected:
             this->dinCoreTail_ = 1;
         }
 
+        uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+        this->coutGroupTail_ = k - (this->tiling_->group - 1) * this->singleShapeK_;
+
         // 记录基本块的位置
-        this->totalCnt_ = kSCnt * static_cast<uint64_t>(this->tiling_->batch) *
+        this->totalCnt_ = kSCnt * static_cast<uint64_t>(this->tiling_->batch) * this->tiling_->group *
             this->dinCnt_ * this->mCnt_ * this->nCnt_;
 
         uint64_t blockNum = GetBlockNum();
@@ -206,7 +210,7 @@ protected:
         this->kSUseWorkSpace_ = tilingData->conv3DDxKSTiling.kSUseWorkSpace;
         this->dedx_.SetKernelSplitParams(tilingData->conv3DDxKSTiling.kSCoutFullLoad, this->kSUseWorkSpace_);
         this->singleShapeM_ = this->tiling_->singleCoreM;
-        this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+        this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->hk * this->tiling_->wk;
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
         this->enableVecTrans_ = this->tiling_->enableVecTrans;
@@ -261,11 +265,11 @@ protected:
         CalcBlockKSOffset(kernelIdx);
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
-#if (__NPU_ARCH__ == 5102)
-        if constexpr (biasFormat != FORMAT_MAX) {
+
+        if (this->hasBias_) {
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
-#endif
+
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
         }
@@ -283,6 +287,7 @@ protected:
         uint64_t mCoreUse = 0;
         this->kSTailM_ = (static_cast<uint64_t>(this->tiling_->hi) / this->tiling_->strideH) * this->tiling_->wi;
         this->CrossCoreWaitVecTrans();
+        bool firstloadbias = false;
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             CalBasicBlockIdx(j * blockNum + blockIdx);
             uint32_t kernelIdx = this->kSCoreIdx_ + kernelStartIdx;
@@ -302,7 +307,13 @@ protected:
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic add
+            this->CalcBiasFullLoadFlag();
+            this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);  // 1 means atomic add
+            if (this->fullLoadBiasFlag_) {
+                firstloadbias = true;
+            }
+            this->fullLoadBiasFlag_ = false;
         }
     }
 
@@ -324,6 +335,9 @@ protected:
                 this->dedx_.FreeB1Tensor();
             }
         }
+        // Release bias after full load.
+        // Note: Currently only the bias full-load scenario exists.
+        this->dedx_.FreeBiasTensor();
     }
 };
 }
