@@ -265,10 +265,15 @@ static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTenso
     }
     FVector<int64_t> fillShape = GetShape(output);
     const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
+    CHECK_RET(dims != nullptr, nullptr);
     aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
+    CHECK_RET(shapeArray != nullptr, nullptr);
     const aclScalar* valueScalar = executor->AllocScalar(0);
+    CHECK_RET(valueScalar != nullptr, nullptr);
     const aclTensor* valueTensor = executor->ConvertToTensor(valueScalar, out->GetDataType());
+    CHECK_RET(valueTensor != nullptr, nullptr);
     auto fillTensor = l0op::Fill(dims, valueTensor, shapeArray, executor);
+    CHECK_RET(fillTensor != nullptr, nullptr);
     return fillTensor;
 }
 
