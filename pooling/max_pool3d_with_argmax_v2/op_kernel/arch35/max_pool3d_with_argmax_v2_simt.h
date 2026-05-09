@@ -30,7 +30,7 @@
 namespace MaxPool3DWithArgmaxV2WithSimt{
     using namespace AscendC;
 
-    constexpr uint32_t THREAD_DIM = 256; 
+    constexpr uint32_t THREAD_DIM = 512; 
     constexpr uint32_t DIM_0 = 0;
     constexpr uint32_t DIM_1 = 1;
     constexpr uint32_t DIM_2 = 2;
