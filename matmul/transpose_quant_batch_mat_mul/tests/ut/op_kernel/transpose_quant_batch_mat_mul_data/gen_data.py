@@ -19,12 +19,10 @@ def float_to_bf16(f):
     bf16 = (bf16 >> 16) & 0xFFFF
     return bf16
 
-def gen_fp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y):
+def gen_fp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y, mode):
     """Generate FP8 (E4M3FN) test data"""
     # FP8 uses int8_t type (E4M3FN format)
     # Generate random FP8 data (scaled to avoid overflow)
-    scale_factor = 0.5
-    
     if perm_x1 == [1, 0, 2]:  # [M, Batch, K] -> [Batch, M, K]
         x1 = np.random.randint(-127, 127, [M, Batch, K]).astype(np.int8)
     else:  # [M, Batch, K]
@@ -40,49 +38,30 @@ def gen_fp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y):
     x2_scale = np.random.uniform(0.1, 1.0, [N]).astype(np.float32)
     
     # Output (BF16 format, stored as uint16)
-    if perm_y == [1, 0, 2]:  # [M, Batch, N] -> [Batch, M, N]
-        output_shape = [M, Batch, N]
-    else:
-        output_shape = [M, Batch, N]
-    
-    output = np.zeros(output_shape, dtype=np.uint16)
-    
+    output_shape = [M, Batch, N]
+    output = np.zeros(output_shape, dtype=np.float16)
     # Save to binary files
     x1.tofile("shape_x1.bin")
     x2.tofile("shape_x2.bin")
     x1_scale.tofile("shape_x1_scale.bin")
     x2_scale.tofile("shape_x2_scale.bin")
     output.tofile("shape_output.bin")
-    
     print(f"FP8 data generated: x1={x1.shape}, x2={x2.shape}, output={output.shape}")
 
 def gen_mxfp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y, group_size):
     """Generate MXFP8 test data with grouped quantization"""
-    # MXFP8 uses int8_t type with per-group scaling
-    scale_factor = 0.5
-    
-    if perm_x1 == [1, 0, 2]:
-        x1 = np.random.randint(-127, 127, [M, Batch, K]).astype(np.int8)
-    else:
-        x1 = np.random.randint(-127, 127, [M, Batch, K]).astype(np.int8)
+    num_groups_x1 = K // group_size // 2
+    num_groups_x2 = K // group_size // 2
+    x1_scale = np.random.uniform(0.1, 1.0, [M, Batch, num_groups_x1, 2]).astype(np.uint8)
+    x1 = np.random.randint(-127, 127, [M, Batch, K]).astype(np.int8)
     
     if perm_x2 == [0, 2, 1]:
-        x2 = np.random.randint(-127, 127, [Batch, K, N]).astype(np.int8)
+        x2 = np.random.randint(-127, 127, [Batch, N, K]).astype(np.int8)
+        x2_scale = np.random.uniform(0.1, 1.0, [Batch, N, num_groups_x2, 2]).astype(np.uint8)
     else:
         x2 = np.random.randint(-127, 127, [Batch, K, N]).astype(np.int8)
-    
-    # Grouped scales for MXFP8
-    num_groups_x1 = K // group_size if group_size > 0 else 1
-    num_groups_x2 = K // group_size if group_size > 0 else 1
-    x1_scale = np.random.uniform(0.1, 1.0, [M, num_groups_x1]).astype(np.float32)
-    x2_scale = np.random.uniform(0.1, 1.0, [N, num_groups_x2]).astype(np.float32)
-    
-    # Output (BF16)
-    if perm_y == [1, 0, 2]:
-        output_shape = [M, Batch, N]
-    else:
-        output_shape = [M, Batch, N]
-    
+        x2_scale = np.random.uniform(0.1, 1.0, [Batch, num_groups_x2, N, 2]).astype(np.uint8)
+    output_shape = [M, Batch, N]
     output = np.zeros(output_shape, dtype=np.uint16)
     
     x1.tofile("shape_x1.bin")
@@ -106,6 +85,6 @@ if __name__ == "__main__":
         
         if mode == 0:  # FP8
             gen_fp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y)
-        elif mode == 1:  # MXFP8 with group_size=128
-            group_size = 128
+        elif mode == 1:  # MXFP8 with group_size=32
+            group_size = 32
             gen_mxfp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y, group_size)
