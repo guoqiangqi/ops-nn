@@ -570,35 +570,35 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        Phase1_BlockSort();
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
+        // Phase1_BlockSort();
+        // PipeBarrier<PIPE_ALL>();
+        // SyncAll();
 
-        Phase2_CrossCoreMerge();
+        // Phase2_CrossCoreMerge();
 
-        Phase2b_BackupSortedIndices();
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
+        // Phase2b_BackupSortedIndices();
+        // PipeBarrier<PIPE_ALL>();
+        // SyncAll();
 
-        Phase3_AdjacentDiff();
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
+        // Phase3_AdjacentDiff();
+        // PipeBarrier<PIPE_ALL>();
+        // SyncAll();
 
-        Phase4_PrefixSum();
+        // Phase4_PrefixSum();
 
-        if constexpr (RETURN_INVERSE) {
-            Phase5_ScatterInverse();
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
-        }
+        // if constexpr (RETURN_INVERSE) {
+        //     Phase5_ScatterInverse();
+        //     PipeBarrier<PIPE_ALL>();
+        //     SyncAll();
+        // }
 
-        Phase6_UniqueDetectAndGather();
+        // Phase6_UniqueDetectAndGather();
 
-        if constexpr (RETURN_COUNTS) {
-            Phase7_ComputeCounts();
-        }
+        // if constexpr (RETURN_COUNTS) {
+        //     Phase7_ComputeCounts();
+        // }
 
-        Phase8_OutputShape();
+        // Phase8_OutputShape();
     }
 
 private:
