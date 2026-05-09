@@ -569,7 +569,6 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Mul
                     maxIndexConvertReg, ncInputOffset, magic, shift);
                 MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
                 MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-                argmaxAddrLocal += repeatsElem;
             }
             int32_t wOffsetTail = ncInputOffset + hLoopTimes * hBatchCount * rate2D;
             ProcessW(
@@ -580,7 +579,6 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Mul
                 maxIndexConvertReg, ncInputOffset, magic, shift);
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-            argmaxAddrLocal += tailRepeatsElem;
         }
     }
     return;
