@@ -512,8 +512,7 @@ public:
         return CopyOut(cGlobal, c1Local, baseM, baseN);
     }
 
-    // Fixpipe: copy Loc to UB of two aiv
-    __aicore__ inline void DoubleCopyOut(
+    __aicore__ inline void DoubleCopyOutTwoFixpipe(
         const AscendC::LocalTensor<C_T> &dstLocal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
     {
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
@@ -549,6 +548,43 @@ public:
         fixpipeParams.mSize = baseM - halfBaseM;    // baseM - baseM/2
         fixpipeParams.subBlockId = 1;               // aiv1
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1LocalNext, fixpipeParams);
+    }
+
+    __aicore__ inline void DoubleCopyOutDualSplitM(
+        const AscendC::LocalTensor<C_T> &dstLocal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
+    {
+        AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
+        fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
+        fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
+        fixpipeParams.dstStride = fixpipeParams.nSize;
+        fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
+        if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
+            fixpipeParams.quantPre = QuantMode_t::F322BF16;
+        } else if (AscendC::IsSameType<C_T, half>::value) {
+            fixpipeParams.quantPre = QuantMode_t::F322F16;
+        } else if (AscendC::IsSameType<C_T, float>::value) {
+            fixpipeParams.quantPre = QuantMode_t::NoQuant;
+        }
+        fixpipeParams.dualDstCtl = static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
+        fixpipeParams.unitFlag = 0;
+        fixpipeParams.params.ndNum = 1;
+        fixpipeParams.params.srcNdStride = 1;
+        fixpipeParams.params.dstNdStride = 1;
+        AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
+    }
+
+    // Fixpipe: copy L0C to UB of two aiv
+    // 偶数baseM走DUAL_DST_SPLIT_M单指令(性能优), 奇数baseM走两条Fixpipe兼容
+    __aicore__ inline void DoubleCopyOut(
+        const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
+    {
+        if (baseM % 2 != 0) {
+            DoubleCopyOutTwoFixpipe(dstLocal, l0cOffset, baseM, baseN);
+        } else {
+            DoubleCopyOutDualSplitM(dstLocal, l0cOffset, baseM, baseN);
+        }
     }
 
     template <typename T, CubeFormat LayoutB = CubeFormat::ND>

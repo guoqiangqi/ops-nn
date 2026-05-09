@@ -61,7 +61,7 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
         MatmulMultiBlockWithOutQue<AscendC::Shape<_0, _0, _0, _0>, MAT_MUL_NO_FULL_LOAD, OP_TYPE_EMPTY>;
     using BlockMmad = Block::BlockMmadBuilder<
         AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape,
-        BlockScheduler, DispatchPolicy, Tile::TileCopy<Arch::DAV3510, Tile::CopyOutSplitMWithParams>>;
+        BlockScheduler, DispatchPolicy>;
     using FusionOp = typename GeluFusionOpSelector<GELU_OP_TYPE, MmadOutType>::type;
     using BlockEpilogue = Block::BlockEpilogueGelu<L0TileShape, OutType, MmadOutType, FusionOp>;
     using ProblemShape = MatmulShape;
