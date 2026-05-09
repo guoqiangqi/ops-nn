@@ -55,6 +55,7 @@ static const std::initializer_list<op::DataType> SCATTER_ADD_WITH_SORTED_950_DTY
 
 static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
 {
+    return false;
     int64_t deterministicValue = 0;
     rtError_t retRts = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != RT_ERROR_NONE) {
