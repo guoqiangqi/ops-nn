@@ -50,7 +50,7 @@ void MatMulV3AswTiling::CalcTailBasicBlock()
 ge::graphStatus MatMulV3AswTiling::DoNormOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_, context_);
     CalcTailBasicBlock();
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     return ge::GRAPH_SUCCESS;
@@ -59,7 +59,7 @@ ge::graphStatus MatMulV3AswTiling::DoNormOpTiling()
 ge::graphStatus MatMulV3AswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_);
+    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_, context_);
     CalcTailBasicBlock();
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     return ge::GRAPH_SUCCESS;
