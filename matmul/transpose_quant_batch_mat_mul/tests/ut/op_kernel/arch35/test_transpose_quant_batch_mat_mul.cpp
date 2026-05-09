@@ -93,7 +93,7 @@ TEST_F(transpose_quant_batch_mat_mul_test, transpose_quant_batch_mat_mul_fp8_med
 
     BatchMatMulV3TilingData *tiling_data = reinterpret_cast<BatchMatMulV3TilingData*>(tiling);
     
-    tiling_data->matMulTilingData.tCubeTiling.usedCoreNum = 20;
+    tiling_data->matMulTilingData.tCubeTiling.usedCoreNum = 4;
     tiling_data->matMulTilingData.tCubeTiling.M = M;
     tiling_data->matMulTilingData.tCubeTiling.N = N;
     tiling_data->matMulTilingData.tCubeTiling.Ka = K;
@@ -164,7 +164,7 @@ TEST_F(transpose_quant_batch_mat_mul_test, transpose_quant_batch_mat_mul_fp8_med
                                         TRANSPOSE_QUANT_BATCH_MAT_MUL_BATCH_SPLIT_FALSE, 
                                         TRANSPOSE_QUANT_BATCH_MAT_MUL_FP8>(x1, x2, bias, x1_scale, x2_scale, y, workspace, tiling);
     };
-    ICPU_RUN_KF(transpose_quant_batch_mat_mul_wrapper, 20, x1GM, x2GM, nullptr, x1_scaleGM, x2_scaleGM, outputGM, workspace, tiling);
+    ICPU_RUN_KF(transpose_quant_batch_mat_mul_wrapper, 4, x1GM, x2GM, nullptr, x1_scaleGM, x2_scaleGM, outputGM, workspace, tiling);
     
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
