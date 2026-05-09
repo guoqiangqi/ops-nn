@@ -64,40 +64,40 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
             self->ctx.groupIterIdx_ = 0;
         }
         int64_t curDoutIdx = 0;
-        if (CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx)) {
-            self->ctx.curHoIdx_ += khDilation - 1; //计算，每一行hk对应的curHoIdx
-            for (uint64_t curHkIdx = 0; curHkIdx < self->ctx.tiling_->hk; curHkIdx++) { // dilation时跳过空洞部分
-                self->ctx.curHkIdx_ = curHkIdx;
-                int32_t endHoIdx = self->ctx.curHoIdx_ + DivCeil(self->ctx.baseUseM_ + curMStartPt, self->ctx.tiling_->wi);
-                if (self->ctx.curHoIdx_ < static_cast<int32_t>(self->ctx.hoExpand_) && endHoIdx > 0) {
-                    uint32_t realStartHo = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
-                    uint32_t realEndHoIdx = endHoIdx > self->ctx.hoExpand_ ? self->ctx.hoExpand_ : endHoIdx;
-                    self->ctx.curHoSize_ = realEndHoIdx - realStartHo;
-                    if (realStartHo % self->ctx.tiling_->strideH != 0 && (realStartHo % self->ctx.tiling_->strideH + self->ctx.curHoSize_ - 1 < self->ctx.tiling_->strideH)) {
-                        self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 前放大补零部分不计算，需更新curHoIdx，且需要跳过空洞部分
-                        continue;
-                    }
-                } else {
-                    self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+        if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx)) {continue;}
+
+        self->ctx.curHoIdx_ += khDilation - 1; //计算，每一行hk对应的curHoIdx
+        for (uint64_t curHkIdx = 0; curHkIdx < self->ctx.tiling_->hk; curHkIdx++) { // dilation时跳过空洞部分
+            self->ctx.curHkIdx_ = curHkIdx;
+            int32_t endHoIdx = self->ctx.curHoIdx_ + DivCeil(self->ctx.baseUseM_ + curMStartPt, self->ctx.tiling_->wi);
+            if (self->ctx.curHoIdx_ < static_cast<int32_t>(self->ctx.hoExpand_) && endHoIdx > 0) {
+                uint32_t realStartHo = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
+                uint32_t realEndHoIdx = endHoIdx > self->ctx.hoExpand_ ? self->ctx.hoExpand_ : endHoIdx;
+                self->ctx.curHoSize_ = realEndHoIdx - realStartHo;
+                if (realStartHo % self->ctx.tiling_->strideH != 0 && (realStartHo % self->ctx.tiling_->strideH + self->ctx.curHoSize_ - 1 < self->ctx.tiling_->strideH)) {
+                    self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 前放大补零部分不计算，需更新curHoIdx，且需要跳过空洞部分
                     continue;
                 }
-
-                int64_t wkIter = self->ctx.tiling_->wk;
-                if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
-                    wkIter = 1;
-                }
-
-                for (int64_t curWkIdx = 0; curWkIdx < wkIter; curWkIdx++) {
-                    if (!ComputeForWkLoop<Intf>(self, kwDilation, woExpand, woStartIdx, curWkIdx)) {
-                        continue;
-                    }
-                    ComputeForKIter<Intf>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDHWk, l0PingPongFlag);
-                    isFirstDHWk = false;
-                }
-                self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; //计算一行Hk后需更新curHoIdx，且需要跳过空洞部分
+            } else {
+                self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+                continue;
             }
-            self->ctx.curHoIdx_ = curHoIdx;
+
+            int64_t wkIter = self->ctx.tiling_->wk;
+            if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
+                wkIter = 1;
+            }
+
+            for (int64_t curWkIdx = 0; curWkIdx < wkIter; curWkIdx++) {
+                if (!ComputeForWkLoop<Intf>(self, kwDilation, woExpand, woStartIdx, curWkIdx)) {
+                    continue;
+                }
+                ComputeForKIter<Intf>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDHWk, l0PingPongFlag);
+                isFirstDHWk = false;
+            }
+            self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; //计算一行Hk后需更新curHoIdx，且需要跳过空洞部分
         }
+        self->ctx.curHoIdx_ = curHoIdx;
     }
     if (!self->ctx.computeBiasOnce_ && self->ctx.hasBias_) {
         ComputeForBias<Intf>(self, l0a, l0b, l0c, isFirstDHWk, l0PingPongFlag);
