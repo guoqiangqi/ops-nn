@@ -10,7 +10,7 @@
 
 /*!
  * \file layer_norm_v4_welford_tiling.cpp
- * \brief
+ * \brief Welford tiling for ascend910b (复用arch35 tiling逻辑)
  */
 
 #include "layer_norm_v4_tiling.h"
@@ -26,7 +26,13 @@ constexpr static int64_t WELFORD_B16_SIZE = 2;
 
 bool LayerNormV4WelfordTiling::IsCapable()
 {
-    return commonParams.isRegBase;
+    if (commonParams.isRegBase) {
+        return false;  // ascend910b不支持RegBase，只支持membase
+    }
+    if (commonParams.tensorDtype != ge::DT_FLOAT) {
+        return false;  // Welford算法只支持FP32
+    }
+    return true;
 }
 
 ge::graphStatus LayerNormV4WelfordTiling::DoOpTiling()
@@ -60,7 +66,6 @@ bool LayerNormV4WelfordTiling::IsValidTileLength(int64_t tileLength)
     int64_t betaSize = 0;
     int64_t apiTempSize = 0;
 
-    // tensor size
     if (commonParams.tensorDtype == ge::DT_FLOAT16 || commonParams.tensorDtype == ge::DT_BF16) {
         xSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
         ySize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
@@ -69,14 +74,14 @@ bool LayerNormV4WelfordTiling::IsValidTileLength(int64_t tileLength)
         ySize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
     }
 
-    // mean rstd welfordTemp size
     meanSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
     rstdSize = WELFORD_DOUBLE_BUFFER * WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B32_SIZE;
-    welfordTempSize += WELFORD_AGGREGATION_COUNT * WELFORD_B32_SIZE;
+    
+    // arch35 unified buffer layout: mean_[tileLength] + variance_[tileLength] + varianceTensor[AGGREGATION_COUNT]
+    welfordTempSize = (tileLength + tileLength + WELFORD_AGGREGATION_COUNT) * WELFORD_B32_SIZE;
+    
     td_.set_welfordTempSize(welfordTempSize);
 
-    // gamma beta size
     int64_t GammaBetaTypeSize = WELFORD_B16_SIZE;
     if (commonParams.paramDtype == ge::DT_FLOAT16 || commonParams.paramDtype == ge::DT_BF16) {
         gammaSize = WELFORD_DOUBLE_BUFFER * tileLength * WELFORD_B16_SIZE;
@@ -93,41 +98,51 @@ bool LayerNormV4WelfordTiling::IsValidTileLength(int64_t tileLength)
         betaSize = 0;
     }
 
-    // apiTemp size
-    int64_t normalizeApiTempSize = 0;
-    int64_t welfordUpdateApiTempSize = 0;
-    int64_t welfordFinalizeApiTempSize = 0;
     uint32_t minValue{0};
     uint32_t maxValue{0};
     ge::Shape tensorShape({1, tileLength});
+    ge::Shape welfordShape({tileLength});
     AscendC::GetWelfordUpdateMaxMinTmpSize(
         tensorShape, WELFORD_B32_SIZE, GammaBetaTypeSize, false, true, maxValue, minValue);
-    welfordUpdateApiTempSize = minValue;
-    AscendC::GetWelfordFinalizeMaxMinTmpSize(tensorShape, WELFORD_B32_SIZE, false, maxValue, minValue);
-    welfordFinalizeApiTempSize = minValue;
+    int64_t welfordUpdateApiTempSize = minValue;
+    AscendC::GetWelfordFinalizeMaxMinTmpSize(welfordShape, WELFORD_B32_SIZE, false, maxValue, minValue);
+    int64_t welfordFinalizeApiTempSize = minValue;
     AscendC::GetNormalizeMaxMinTmpSize(
         tensorShape, WELFORD_B32_SIZE, GammaBetaTypeSize, true, true, false, maxValue, minValue);
-    normalizeApiTempSize = minValue;
+    int64_t normalizeApiTempSize = minValue;
     apiTempSize = normalizeApiTempSize + welfordUpdateApiTempSize + welfordFinalizeApiTempSize;
     td_.set_apiTempBufferSize(apiTempSize);
 
-    // total size
     int64_t totalSize =
-        (xSize + ySize) + (meanSize + rstdSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize;
+        (xSize + ySize) + (meanSize + rstdSize) + (gammaSize + betaSize) + 
+        welfordTempSize + apiTempSize;
     return (totalSize <= static_cast<int64_t>(commonParams.ubSizePlatForm));
 }
 
 ge::graphStatus LayerNormV4WelfordTiling::DoLibApiTiling()
 {
     int64_t tileLength = 0;
-    while (IsValidTileLength(tileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
+    // 找到最大的满足UB限制的tileLength，但不能超过N
+    int64_t maxTileLength = td_.get_N();  // tileLength不能超过N
+    while (tileLength + WELFORD_TILELENGTH_STEP_SIZE <= maxTileLength &&
+           IsValidTileLength(tileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
         tileLength += WELFORD_TILELENGTH_STEP_SIZE;
     }
+    tileLength = 2048; // debug
+    // 确保tileLength不超过N
+    if (tileLength > maxTileLength) {
+        tileLength = maxTileLength;
+    }
+    
     int64_t welfordUpdateTimes = td_.get_N() / tileLength;
     int64_t welfordUpdateTail = td_.get_N() - welfordUpdateTimes * tileLength;
     td_.set_tileLength(tileLength);
     td_.set_welfordUpdateTimes(welfordUpdateTimes);
     td_.set_welfordUpdateTail(welfordUpdateTail);
+    
+    OP_LOGI(context_, "LayerNormV4WelfordTiling: N=%ld, tileLength=%ld, welfordUpdateTimes=%ld, welfordUpdateTail=%ld",
+            td_.get_N(), tileLength, welfordUpdateTimes, welfordUpdateTail);
+    
     return ge::GRAPH_SUCCESS;
 }
 
@@ -146,9 +161,9 @@ ge::graphStatus LayerNormV4WelfordTiling::PostTiling()
 uint64_t LayerNormV4WelfordTiling::GetTilingKey() const
 {
     uint64_t templateKey = static_cast<uint64_t>(LNTemplateKey::WELFORD);
-    return templateKey * LN_TEMPLATE_KEY_WEIGHT + static_cast<uint64_t>(commonParams.dtypeKey);
+    uint64_t key = templateKey * LN_TEMPLATE_KEY_WEIGHT + static_cast<uint64_t>(commonParams.dtypeKey);
+    return key;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(LayerNormV3, LayerNormV4WelfordTiling, 4000);
-REGISTER_OPS_TILING_TEMPLATE(LayerNormV4, LayerNormV4WelfordTiling, 4000);
+REGISTER_OPS_TILING_TEMPLATE(LayerNormV4, LayerNormV4WelfordTiling, 10);
 } // namespace optiling

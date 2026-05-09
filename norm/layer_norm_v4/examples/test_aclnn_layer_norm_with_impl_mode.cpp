@@ -91,9 +91,9 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> xShape = {1, 2, 32};
-    std::vector<int64_t> normShape = {32};
-    std::vector<int64_t> meanShape = {1, 2, 1};
+    std::vector<int64_t> xShape = {123421, 3072};
+    std::vector<int64_t> normShape = {3072};
+    std::vector<int64_t> meanShape = {123421, 1};
     void* xDeviceAddr = nullptr;
     void* weightDeviceAddr = nullptr;
     void* biasDeviceAddr = nullptr;
@@ -107,13 +107,13 @@ int main()
     aclTensor* out = nullptr;
     aclTensor* mean = nullptr;
     aclTensor* rstd = nullptr;
-    std::vector<float> xHostData(64, 2.0);
-    std::vector<int64_t> normData = {32};
-    std::vector<float> weightHostData(32, 1.0);
-    std::vector<float> biasHostData(32, 0.0);
-    std::vector<float> outHostData(64, 0.0);
-    std::vector<float> meanHostData(2, 0.0);
-    std::vector<float> rstdHostData(2, 0.0);
+    std::vector<float> xHostData(123421 * 3072, 2.0);
+    std::vector<int64_t> normData = {3072};
+    std::vector<float> weightHostData(3072, 1.0);
+    std::vector<float> biasHostData(3072, 0.0);
+    std::vector<float> outHostData(123421 * 3072, 0.0);
+    std::vector<float> meanHostData(123421, 0.0);
+    std::vector<float> rstdHostData(123421, 0.0);
     double eps = 1e-5;
     int32_t implMode = 0;
 
@@ -174,7 +174,8 @@ int main()
         ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy first result from device to host failed. ERROR: %d\n", ret);
               return ret);
-    for (int64_t i = 0; i < size; i++) {
+    LOG_PRINT("out result (showing first 10 elements):\n");
+    for (int64_t i = 0; i < 10 && i < size; i++) {
         LOG_PRINT("out result[%ld] is: %f\n", i, resultData[i]);
     }
 
@@ -185,7 +186,8 @@ int main()
         ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy second result from device to host failed. ERROR: %d\n", ret);
               return ret);
-    for (int64_t i = 0; i < size1; i++) {
+    LOG_PRINT("mean result (showing first 10 elements):\n");
+    for (int64_t i = 0; i < 10 && i < size1; i++) {
         LOG_PRINT("mean result[%ld] is: %f\n", i, resultData1[i]);
     }
 
@@ -196,7 +198,8 @@ int main()
         ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy last result from device to host failed. ERROR: %d\n", ret);
               return ret);
-    for (int64_t i = 0; i < size2; i++) {
+    LOG_PRINT("rstd result (showing first 10 elements):\n");
+    for (int64_t i = 0; i < 10 && i < size2; i++) {
         LOG_PRINT("rstd result[%ld] is: %f\n", i, resultData2[i]);
     }
 
