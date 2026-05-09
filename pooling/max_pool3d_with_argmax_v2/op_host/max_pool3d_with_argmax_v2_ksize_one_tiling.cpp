@@ -253,7 +253,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::GetShapeAttrsInfo()
 
 bool MaxPool3DWithArgmaxV2KsizeOneTiling::IsCapable()
 {
-    // Only handle ksize=(1,1,1) and stride=(1,1,1), NCDHW format
     if (inputData.kernelSize[D_DIM] != 1 || inputData.kernelSize[H_DIM] != 1 || inputData.kernelSize[W_DIM] != 1) {
         return false;
     }
@@ -287,11 +286,7 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     int64_t totalElems = ncTotal_ * dOut * hOut * wOut;
 
     int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_SIZE;
-
-    // UB factor: max elements per UB iteration
-    // UB layout: DOUBLE_BUFFER * (inputBuf + outputBuf + argmaxBuf)
     ubFactor_ = availableUb / DOUBLE_BUFFER / (inputBytes_ + inputBytes_ + indexBytes_);
-    // Align down to blockSize granularity
     int64_t alignElems = blockSize / inputBytes_;
     ubFactor_ = (ubFactor_ / alignElems) * alignElems;
 

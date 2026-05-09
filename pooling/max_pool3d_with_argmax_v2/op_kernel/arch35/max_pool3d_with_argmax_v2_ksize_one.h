@@ -99,7 +99,6 @@ template <typename T1, typename T2>
 __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::ProcessTile(
     int64_t globalElemOffset, int64_t tileLen)
 {
-    // For ksize=1, stride=1, no pad: input and output have same shape, same offset
     // y[offset] = x[offset], argmax[offset] = offset_within_nc_plane
     DirectCopy(globalElemOffset, globalElemOffset, tileLen);
 
@@ -136,7 +135,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::DirectCopy(
     DataCopyPad(xLocal, xGm_[srcGmOffset], extParams, padExtParams);
     inputQue_.EnQue(xLocal);
 
-    // Vector: VECIN -> VECOUT (identity copy to ensure MTE2->Vector->MTE3 sync)
+    // Vector: VECIN -> VECOUT
     LocalTensor<T1> xIn = inputQue_.DeQue<T1>();
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
     DataCopy(yLocal, xIn, static_cast<uint32_t>(dataLen));
