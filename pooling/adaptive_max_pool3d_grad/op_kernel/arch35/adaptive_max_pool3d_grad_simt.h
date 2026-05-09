@@ -23,6 +23,9 @@
 #include "../inc/kernel_utils.h"
 #include "adaptive_max_pool3d_grad_struct.h"
 #include "simt_api/asc_simt.h"
+#include "simt_api/device_atomic_functions.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 
 using namespace AscendC;
 
