@@ -76,7 +76,7 @@ uint32_t IndexFillSimtDenseIndicesTiling::GetSortTmpSize(ge::DataType indicesDty
 
     uint32_t maxValue = 0;
     uint32_t minValue = 0;
-    AscendC::GetSortMaxMinTmpSize(srcShape, indicesDtype, ge::DT_UINT32, true, config, maxValue, minValue);
+    AscendC::GetSortMaxMinTmpSize(srcShape, indicesDtype, ge::DT_UINT32, false, config, maxValue, minValue);
     OP_LOGI(context_->GetNodeName(), "IndexFillSimtDenseIndicesTiling Need tmp buffer %u byte for ac sort api", maxValue);
     return maxValue;
 }
