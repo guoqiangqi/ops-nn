@@ -982,6 +982,7 @@ private:
 
         LocalTensor<uint64_t> shapeTensor = shapeBuf_.Get<uint64_t>();
         Duplicate(shapeTensor, (uint64_t)1, SHAPE_LEN);
+        SyncEvent<HardEvent::V_S>();
 
         if (rowLen_ > 1) {
             shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_TWO);
@@ -1024,6 +1025,7 @@ private:
 
         LocalTensor<uint64_t> shapeTensor = shapeBuf_.Get<uint64_t>();
         Duplicate(shapeTensor, (uint64_t)1, SHAPE_LEN);
+        SyncEvent<HardEvent::V_S>();
 
         shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
         shapeTensor.SetValue(SHAPE0_DIM0_IDX, 0);
