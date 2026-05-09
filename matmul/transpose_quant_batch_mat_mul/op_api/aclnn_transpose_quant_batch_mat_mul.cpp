@@ -48,6 +48,9 @@ static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_HIFP8 = {
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIFLOAT8 = {DataType::DT_FLOAT16, 
+                                                                                    DataType::DT_BF16,
+                                                                                    DataType::DT_HIFLOAT8};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
 static constexpr size_t EXPECTED_MX_SCALE_DIM = 4;
@@ -105,8 +108,12 @@ inline static bool CheckDtypeValid(
         OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST_MXFP8, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST_MXFP8, return false);
     }
-    // Only support FP16 and BF16
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST, return false);
+    // Only support FP16 and BF16 output, and HIFLOAT8 is supported in TCQuant Mode 
+    if (IsTCQuant(x1, x2)) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_HIFLOAT8, return false);
+    } else {
+        OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST, return false);
+    }
     // Dtype shoulde be same with out tensor data type
     if (static_cast<int32_t>(out->GetDataType()) != dtype) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dtype should be same with out dtype");
