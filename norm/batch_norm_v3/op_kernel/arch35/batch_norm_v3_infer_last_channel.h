@@ -74,6 +74,16 @@ public:
         int64_t xShapeLen = tilingData_->tileBlockBLen * tilingData_->tileBlockALen;
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pipe_->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
+        if (IsSmallLastChannel()) {
+            int64_t paramCacheElemLen = GetSmallLastChannelParamCacheElemLen();
+            int64_t offsetLen = AlignUp(paramCacheElemLen, BLOCK_SIZE / sizeof(uint32_t));
+            int64_t paramCacheLen = AlignUp(paramCacheElemLen, BLOCK_SIZE / sizeof(float));
+            pipe_->InitBuffer(offsetBuf_, offsetLen * sizeof(uint32_t));
+            pipe_->InitBuffer(betaFp32Buf_, paramCacheLen * sizeof(float));
+            pipe_->InitBuffer(gammaFp32Buf_, paramCacheLen * sizeof(float));
+            pipe_->InitBuffer(meanFp32Buf_, paramCacheLen * sizeof(float));
+            pipe_->InitBuffer(rstdFp32Buf_, paramCacheLen * sizeof(float));
+        }
     }
 
     __aicore__ inline void Process()
@@ -84,6 +94,12 @@ public:
         endIdx = endIdx > tilingData_->totalTiles ? tilingData_->totalTiles : endIdx;
 
         int64_t paddingANumSizeT = tilingData_->tileBlockAPaddingNum * sizeof(T) / BLOCK_SIZE;
+        bool isSmallLastChannel = IsSmallLastChannel();
+        if (isSmallLastChannel) {
+            InitGatherOffset();
+            CopyInBetaGammaMeanVar(true, 0, tilingData_->tileBlockALen);
+            PrepareSmallLastChannelParamCache();
+        }
 
         for (int64_t curIdx = beginIdx; curIdx < endIdx; curIdx++) {
             int64_t curColumIdx = FloorDiv(curIdx, tilingData_->bOuter);
@@ -109,7 +125,9 @@ public:
             int64_t xOffset = curRowIdx * tilingData_->totalALen * tilingData_->tileBlockBLen + betaOffset;
 
             CopyInX(xOffset, curTileBLen, curTileALen, ubStrideT);
-            CopyInBetaGammaMeanVar(needCopy, betaOffset, curTileALen);
+            if (!isSmallLastChannel) {
+                CopyInBetaGammaMeanVar(needCopy, betaOffset, curTileALen);
+            }
             Compute(curTileBLen, curTileALen);
             CopyOutY(xOffset, curTileBLen, curTileALen, ubStrideT);
         }
@@ -121,10 +139,17 @@ private:
         LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
 
         DataCopyExtParams extParam;
-        extParam.blockLen = curTileALen * sizeof(T);
-        extParam.srcStride = (tilingData_->totalALen - curTileALen) * sizeof(T);
-        extParam.dstStride = ubStrideT;
-        extParam.blockCount = curTileBLen;
+        if (IsSmallLastChannel()) {
+            extParam.blockLen = curTileBLen * curTileALen * sizeof(T);
+            extParam.srcStride = 0;
+            extParam.dstStride = 0;
+            extParam.blockCount = 1;
+        } else {
+            extParam.blockLen = curTileALen * sizeof(T);
+            extParam.srcStride = (tilingData_->totalALen - curTileALen) * sizeof(T);
+            extParam.dstStride = ubStrideT;
+            extParam.blockCount = curTileBLen;
+        }
 
         DataCopyPadExtParams<T> padExtParam;
         padExtParam.isPad = false;
@@ -171,6 +196,11 @@ private:
 
     __aicore__ inline void Compute(int64_t curTileBLen, int64_t curTileALen)
     {
+        if (IsSmallLastChannel()) {
+            ComputeSmallLastChannel(curTileBLen, curTileALen);
+            return;
+        }
+
         LocalTensor<T> x = xQueue_.DeQue<T>();
         LocalTensor<T_GAMMA> beta = betaQueue_.DeQue<T_GAMMA>();
         LocalTensor<T_GAMMA> gamma = gammaQueue_.DeQue<T_GAMMA>();
@@ -194,6 +224,63 @@ private:
         gammaQueue_.FreeTensor<T_GAMMA>(gamma);
         meanQueue_.FreeTensor<T_RUNNING_MEAN>(mean);
         varQueue_.FreeTensor<T_RUNNING_MEAN>(var);
+    }
+
+    __aicore__ inline void PrepareSmallLastChannelParamCache()
+    {
+        LocalTensor<T_GAMMA> beta = betaQueue_.DeQue<T_GAMMA>();
+        LocalTensor<T_GAMMA> gamma = gammaQueue_.DeQue<T_GAMMA>();
+        LocalTensor<T_RUNNING_MEAN> mean = meanQueue_.DeQue<T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> var = varQueue_.DeQue<T_RUNNING_MEAN>();
+        LocalTensor<uint32_t> offset = offsetBuf_.Get<uint32_t>();
+        LocalTensor<float> betaFp32 = betaFp32Buf_.Get<float>();
+        LocalTensor<float> gammaFp32 = gammaFp32Buf_.Get<float>();
+        LocalTensor<float> meanFp32 = meanFp32Buf_.Get<float>();
+        LocalTensor<float> rstdFp32 = rstdFp32Buf_.Get<float>();
+
+        __local_mem__ T_GAMMA* betaLocal = (__local_mem__ T_GAMMA*)beta.GetPhyAddr();
+        __local_mem__ T_GAMMA* gammaLocal = (__local_mem__ T_GAMMA*)gamma.GetPhyAddr();
+        __local_mem__ T_RUNNING_MEAN* meanLocal = (__local_mem__ T_RUNNING_MEAN*)mean.GetPhyAddr();
+        __local_mem__ T_RUNNING_MEAN* varLocal = (__local_mem__ T_RUNNING_MEAN*)var.GetPhyAddr();
+        __ubuf__ uint32_t* offsetLocal = (__ubuf__ uint32_t*)offset.GetPhyAddr();
+        __local_mem__ float* betaFp32Local = (__local_mem__ float*)betaFp32.GetPhyAddr();
+        __local_mem__ float* gammaFp32Local = (__local_mem__ float*)gammaFp32.GetPhyAddr();
+        __local_mem__ float* meanFp32Local = (__local_mem__ float*)meanFp32.GetPhyAddr();
+        __local_mem__ float* rstdFp32Local = (__local_mem__ float*)rstdFp32.GetPhyAddr();
+
+        VFPrepareSmallLastChannelParamCache(gammaLocal, betaLocal, meanLocal, varLocal, offsetLocal, gammaFp32Local,
+            betaFp32Local, meanFp32Local, rstdFp32Local);
+
+        betaQueue_.FreeTensor<T_GAMMA>(beta);
+        gammaQueue_.FreeTensor<T_GAMMA>(gamma);
+        meanQueue_.FreeTensor<T_RUNNING_MEAN>(mean);
+        varQueue_.FreeTensor<T_RUNNING_MEAN>(var);
+    }
+
+    __aicore__ inline void ComputeSmallLastChannel(int64_t curTileBLen, int64_t curTileALen)
+    {
+        LocalTensor<T> x = xQueue_.DeQue<T>();
+        LocalTensor<T> y = yQueue_.AllocTensor<T>();
+        LocalTensor<float> betaFp32 = betaFp32Buf_.Get<float>();
+        LocalTensor<float> gammaFp32 = gammaFp32Buf_.Get<float>();
+        LocalTensor<float> meanFp32 = meanFp32Buf_.Get<float>();
+        LocalTensor<float> rstdFp32 = rstdFp32Buf_.Get<float>();
+        LocalTensor<uint32_t> offset = offsetBuf_.Get<uint32_t>();
+
+        __local_mem__ T* xLocal = (__local_mem__ T*)x.GetPhyAddr();
+        __local_mem__ T* yLocal = (__local_mem__ T*)y.GetPhyAddr();
+        __local_mem__ float* betaFp32Local = (__local_mem__ float*)betaFp32.GetPhyAddr();
+        __local_mem__ float* gammaFp32Local = (__local_mem__ float*)gammaFp32.GetPhyAddr();
+        __local_mem__ float* meanFp32Local = (__local_mem__ float*)meanFp32.GetPhyAddr();
+        __local_mem__ float* rstdFp32Local = (__local_mem__ float*)rstdFp32.GetPhyAddr();
+        __ubuf__ uint32_t* offsetLocal = (__ubuf__ uint32_t*)offset.GetPhyAddr();
+
+        VFNormalizeSmallLastChannel(xLocal, gammaFp32Local, betaFp32Local, meanFp32Local, rstdFp32Local, offsetLocal,
+            yLocal, curTileBLen * curTileALen);
+
+        yQueue_.EnQue(y);
+
+        xQueue_.FreeTensor<T>(x);
     }
 
     __aicore__ inline void VFNormalize(
@@ -285,15 +372,188 @@ private:
         }
     }
 
+    __aicore__ inline bool IsSmallLastChannel() const
+    {
+        return tilingData_->aOuter == 1 && tilingData_->tileBlockALen <= 8;
+    }
+
+    __aicore__ inline int64_t AlignUp(int64_t value, int64_t base) const
+    {
+        return (value + base - 1) / base * base;
+    }
+
+    __aicore__ inline uint32_t GetSmallLastChannelParamCacheElemLen() const
+    {
+        uint32_t aLen = static_cast<uint32_t>(tilingData_->tileBlockALen);
+        return static_cast<uint32_t>(VL_FP32 / aLen) * aLen;
+    }
+
+    __aicore__ inline void InitGatherOffset()
+    {
+        LocalTensor<uint32_t> offset = offsetBuf_.Get<uint32_t>();
+        uint32_t aLen = static_cast<uint32_t>(tilingData_->tileBlockALen);
+        uint32_t paramCacheElemLen = GetSmallLastChannelParamCacheElemLen();
+        for (uint32_t i = 0; i < paramCacheElemLen; i++) {
+            offset.SetValue(i, i % aLen);
+        }
+    }
+
+    __aicore__ inline void VFPrepareSmallLastChannelParamCache(__local_mem__ T_GAMMA* gammaLocal,
+        __local_mem__ T_GAMMA* betaLocal, __local_mem__ T_RUNNING_MEAN* meanLocal,
+        __local_mem__ T_RUNNING_MEAN* varLocal, __ubuf__ uint32_t* offsetLocal, __local_mem__ float* gammaFp32Local,
+        __local_mem__ float* betaFp32Local, __local_mem__ float* meanFp32Local, __local_mem__ float* rstdFp32Local)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> gamma;
+            RegTensor<float> beta;
+            RegTensor<float> mean;
+            RegTensor<float> var;
+            RegTensor<float> rstd;
+            RegTensor<uint32_t> paramOffset;
+            uint32_t paramCacheElemLen = GetSmallLastChannelParamCacheElemLen();
+            MaskReg pregMaskFp32 = AscendC::MicroAPI::UpdateMask<float>(paramCacheElemLen);
+
+            AscendC::MicroAPI::DataCopy<uint32_t, LoadDist::DIST_NORM>(paramOffset, offsetLocal);
+            GatherParamForDtypeT(gammaLocal, gamma, paramOffset, pregMaskFp32, paramCacheElemLen);
+            GatherParamForDtypeT(betaLocal, beta, paramOffset, pregMaskFp32, paramCacheElemLen);
+            GatherRunningParamForDtypeT(varLocal, var, paramOffset, pregMaskFp32, paramCacheElemLen);
+            CalRstdByHighPrecision(var, rstd, tilingData_->epsilon);
+            GatherRunningParamForDtypeT(meanLocal, mean, paramOffset, pregMaskFp32, paramCacheElemLen);
+
+            DataCopy(gammaFp32Local, gamma, pregMaskFp32);
+            DataCopy(betaFp32Local, beta, pregMaskFp32);
+            DataCopy(meanFp32Local, mean, pregMaskFp32);
+            DataCopy(rstdFp32Local, rstd, pregMaskFp32);
+        }
+    }
+
+    __aicore__ inline void VFNormalizeSmallLastChannel(__local_mem__ T* xLocal,
+        __local_mem__ float* gammaFp32Local, __local_mem__ float* betaFp32Local,
+        __local_mem__ float* meanFp32Local, __local_mem__ float* rstdFp32Local, __ubuf__ uint32_t* offsetLocal,
+        __local_mem__ T* yLocal, uint32_t curElemLen)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> x;
+            RegTensor<float> gamma;
+            RegTensor<float> beta;
+            RegTensor<float> mean;
+            RegTensor<float> rstd;
+            RegTensor<float> y;
+
+            uint32_t paramCacheElemLen = GetSmallLastChannelParamCacheElemLen();
+            uint16_t loopNum = CeilDiv(curElemLen, paramCacheElemLen);
+            __local_mem__ T* xLocalTmp = xLocal;
+            __local_mem__ T* yLocalTmp = yLocal;
+            AscendC::MicroAPI::UnalignReg uX;
+            AscendC::MicroAPI::UnalignReg uY;
+            AscendC::MicroAPI::DataCopyUnAlignPre(uX, xLocalTmp);
+            DataCopy<float, LoadDist::DIST_NORM>(gamma, gammaFp32Local);
+            DataCopy<float, LoadDist::DIST_NORM>(beta, betaFp32Local);
+            DataCopy<float, LoadDist::DIST_NORM>(mean, meanFp32Local);
+            DataCopy<float, LoadDist::DIST_NORM>(rstd, rstdFp32Local);
+            for (uint16_t i = 0; i < loopNum; i++) {
+                uint32_t elemOffset = i * paramCacheElemLen;
+                uint32_t activeLen =
+                    curElemLen - elemOffset > paramCacheElemLen ? paramCacheElemLen : curElemLen - elemOffset;
+                uint32_t maskLen = activeLen;
+                MaskReg pregMaskFp32 = AscendC::MicroAPI::UpdateMask<float>(maskLen);
+
+                LoadTensorUnAlignForDtypeT(xLocalTmp, x, uX, pregMaskFp32, activeLen);
+
+                Sub(x, x, mean, pregMaskFp32);
+                Mul(x, x, gamma, pregMaskFp32);
+                Mul(x, x, rstd, pregMaskFp32);
+                Add(y, x, beta, pregMaskFp32);
+
+                StoreTensorUnAlignForDtypeT(yLocalTmp, y, uY, pregMaskFp32, activeLen);
+            }
+            AscendC::MicroAPI::DataCopyUnAlignPost(yLocalTmp, uY, 0);
+        }
+    }
+
+    __aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T*& src, RegTensor<float>& dst,
+        AscendC::MicroAPI::UnalignReg& uSrc, MaskReg& preg, uint32_t postUpdateStride)
+    {
+        if constexpr (IsSameType<T, float>::value) {
+            DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                dst, uSrc, src, postUpdateStride);
+        } else {
+            RegTensor<T> xB16;
+            RegTensor<T> xB16Unpack;
+            DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                xB16, uSrc, src, postUpdateStride);
+            UnPack((RegTensor<uint32_t>&)xB16Unpack, (RegTensor<uint16_t>&)xB16);
+            Cast<float, T, castTraitB162B32>(dst, xB16Unpack, preg);
+        }
+    }
+
+    __aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T*& dst, RegTensor<float>& src,
+        AscendC::MicroAPI::UnalignReg& uDst, MaskReg& preg, uint32_t postUpdateStride)
+    {
+        if constexpr (IsSameType<T, float>::value) {
+            DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                dst, src, uDst, postUpdateStride);
+        } else {
+            RegTensor<T> xB16;
+            RegTensor<T> xB16Pack;
+            Cast<T, float, castTraitB322B16>(xB16, src, preg);
+            Pack((RegTensor<uint16_t>&)xB16Pack, (RegTensor<uint32_t>&)xB16);
+            DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                dst, xB16Pack, uDst, postUpdateStride);
+        }
+    }
+
+    template <typename T_SRC>
+    __aicore__ inline void GatherParamForDtypeT(
+        __local_mem__ T_SRC* src, RegTensor<float>& dst, RegTensor<uint32_t>& paramOffset, MaskReg& preg,
+        uint32_t calcLen)
+    {
+        if constexpr (IsSameType<T_SRC, float>::value) {
+            AscendC::MicroAPI::DataCopyGather(dst, (__local_mem__ float*)src, paramOffset, preg);
+        } else {
+            MaskReg pregSrc = AscendC::MicroAPI::UpdateMask<T_SRC>(calcLen);
+            RegTensor<uint16_t> paramOffsetB16;
+            RegTensor<T_SRC> srcB16;
+            AscendC::MicroAPI::Pack(paramOffsetB16, paramOffset);
+            AscendC::MicroAPI::DataCopyGather(srcB16, ((__local_mem__ T_SRC*)src), paramOffsetB16, pregSrc);
+            AscendC::MicroAPI::Cast<float, T_SRC, castTraitB162B32>(dst, srcB16, preg);
+        }
+    }
+
+    __aicore__ inline void GatherRunningParamForDtypeT(
+        __local_mem__ T_RUNNING_MEAN* src, RegTensor<float>& dst, RegTensor<uint32_t>& paramOffset, MaskReg& preg,
+        uint32_t calcLen)
+    {
+        if constexpr (IsSameType<T_RUNNING_MEAN, float>::value) {
+            AscendC::MicroAPI::DataCopyGather(dst, (__local_mem__ float*)src, paramOffset, preg);
+        } else {
+            MaskReg pregSrc = AscendC::MicroAPI::UpdateMask<T_RUNNING_MEAN>(calcLen);
+            RegTensor<uint16_t> paramOffsetB16;
+            RegTensor<T_RUNNING_MEAN> srcB16;
+            AscendC::MicroAPI::Pack(paramOffsetB16, paramOffset);
+            AscendC::MicroAPI::DataCopyGather(srcB16, ((__local_mem__ T_RUNNING_MEAN*)src), paramOffsetB16, pregSrc);
+            AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(dst, srcB16, preg);
+        }
+    }
+
     __aicore__ inline void CopyOutY(int64_t yGmOffset, int64_t curTileBLen, int64_t curTileALen, int64_t ubStrideT)
     {
         LocalTensor<T> y = yQueue_.DeQue<T>();
 
         DataCopyExtParams extParams;
-        extParams.blockLen = curTileALen * sizeof(T);
-        extParams.srcStride = ubStrideT;
-        extParams.dstStride = (tilingData_->totalALen - curTileALen) * sizeof(T);
-        extParams.blockCount = curTileBLen;
+        if (IsSmallLastChannel()) {
+            extParams.blockLen = curTileBLen * curTileALen * sizeof(T);
+            extParams.srcStride = 0;
+            extParams.dstStride = 0;
+            extParams.blockCount = 1;
+        } else {
+            extParams.blockLen = curTileALen * sizeof(T);
+            extParams.srcStride = ubStrideT;
+            extParams.dstStride = (tilingData_->totalALen - curTileALen) * sizeof(T);
+            extParams.blockCount = curTileBLen;
+        }
 
         DataCopyPad(yGm_[yGmOffset], y, extParams);
 
@@ -311,6 +571,11 @@ private:
     TQue<QuePosition::VECIN, BUFFER_DEPTH> meanQueue_;
     TQue<QuePosition::VECIN, BUFFER_DEPTH> varQueue_;
     TQue<QuePosition::VECOUT, BUFFER_DEPTH> yQueue_;
+    TBuf<TPosition::VECCALC> offsetBuf_;
+    TBuf<TPosition::VECCALC> betaFp32Buf_;
+    TBuf<TPosition::VECCALC> gammaFp32Buf_;
+    TBuf<TPosition::VECCALC> meanFp32Buf_;
+    TBuf<TPosition::VECCALC> rstdFp32Buf_;
 
     GlobalTensor<T> yGm_;
     GlobalTensor<T> xGm_;
