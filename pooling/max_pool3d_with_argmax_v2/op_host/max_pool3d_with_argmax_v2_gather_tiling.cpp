@@ -27,8 +27,7 @@
 #include "platform/platform_info.h"
 #include "op_host/tiling_util.h"
 #include <iostream>
-namespace optiling
-{
+namespace optiling {
 static constexpr int64_t FLOAT16_OR_BF16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
@@ -40,8 +39,15 @@ static constexpr int64_t PADDING_TILING_KEY = 400002;
 static constexpr int64_t MAX_BANDWIDTH_COEFFICIENTS = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t CACHE_LINE_SIZE = 128;
-static constexpr int64_t MIN_OUTPUT_THRESHOLD = 16;
+static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
 static constexpr int64_t DILATION_THRESHOLD = 1;
+static constexpr int64_t BYTE_SIZE_TWO = 2;
+static constexpr int64_t INT16_INDEX_MAX = 32767;
+static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP16 = 2;
+static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP32 = 3;
+static constexpr int64_t NUM_TWO_THRESHOLD = 2;
+static constexpr int64_t PADDING_THRESHOLD = 2;
+static constexpr int64_t KERNEL_ELEMENTS_LIMIT = 25;
 
 static constexpr int64_t NCDHW_DIMS = 5;
 static constexpr int64_t NUM_64 = 64;
@@ -91,38 +97,38 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = ubSizePlatform;
     }
-    OP_CHECK_IF(
-        coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo() 
+ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
+    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return ge::GRAPH_PARAM_INVALID;
     }
-    
+
     auto inputX = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputX);
     auto inputShape = EnsureNotScalar(inputX->GetStorageShape());
-    OP_CHECK_IF(inputShape.GetDimNum() != NCDHW_DIMS,
-                    OP_LOGE(context_->GetNodeName(),
-                                                    "MaxPool3DWithArgmaxV2: input shape dim = %zu, should be equal 5",
-                                                    inputShape.GetDimNum()),
-                    return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputShape.GetShapeSize() <= 0,
-                    OP_LOGE(context_->GetNodeName(),
-                                                    "MaxPool3DWithArgmaxV2: input shape size %ld less than zero failed",
-                                                    inputShape.GetShapeSize()),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputShape.GetDimNum() != NCDHW_DIMS,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: input shape dim = %zu, should be equal 5",
+            inputShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputShape.GetShapeSize() <= 0,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: input shape size %ld less than zero failed",
+            inputShape.GetShapeSize()),
+        return ge::GRAPH_FAILED);
     auto inputDesc = context_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc); 
-    dtype = inputDesc->GetDataType(); 
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+    dtype = inputDesc->GetDataType();
     if (dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_FLOAT) {
         OP_LOGE(context_->GetNodeName(), "MaxPool3DWithArgmaxV2: invalid dtype");
         return ge::GRAPH_FAILED;
@@ -135,8 +141,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape != outShape) {
-        OP_LOGE(context_->GetNodeName(),
-                                        "MaxPool3DWithArgmaxV2: indices shape and values shape is different");
+        OP_LOGE(context_->GetNodeName(), "MaxPool3DWithArgmaxV2: indices shape and values shape is different");
         return ge::GRAPH_FAILED;
     }
     auto runtimeAttrs = context_->GetAttrs();
@@ -159,16 +164,17 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    OP_CHECK_IF(outShape.GetDim(d_dim) < 1 || outShape.GetDim(h_dim) < 1 || outShape.GetDim(w_dim) < 1 ,
-                    OP_LOGE(context_->GetNodeName(),
-                                                    "MaxPool3DWithArgmaxV2: output shape [%ld, %ld, %ld] not support",
-                                                    outShape.GetDim(d_dim), outShape.GetDim(h_dim), outShape.GetDim(w_dim)),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        outShape.GetDim(d_dim) < 1 || outShape.GetDim(h_dim) < 1 || outShape.GetDim(w_dim) < 1,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: output shape [%ld, %ld, %ld] not support",
+            outShape.GetDim(d_dim), outShape.GetDim(h_dim), outShape.GetDim(w_dim)),
+        return ge::GRAPH_FAILED);
 
-    inputData.inputShape =
-        array<uint64_t, DHW_DIMS>{uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
-    inputData.outShape = 
-        array<uint64_t, DHW_DIMS>{uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)), uint64_t(outShape.GetDim(w_dim))};
+    inputData.inputShape = array<uint64_t, DHW_DIMS>{
+        uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
+    inputData.outShape = array<uint64_t, DHW_DIMS>{
+        uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)), uint64_t(outShape.GetDim(w_dim))};
     int32_t dValue = 0;
     int32_t hValue = 0;
     int32_t wValue = 0;
@@ -180,8 +186,9 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
     inputData.kernelSize = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
     OP_CHECK_IF(
         dValue <= 0 || hValue <= 0 || wValue <= 0,
-        OP_LOGE(context_->GetNodeName(),
-                                        "MaxPool3DWithArgmaxV2: not support kernel shape [%d,%d, %d]", dValue, hValue, wValue),
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: not support kernel shape [%d,%d, %d]", dValue, hValue,
+            wValue),
         return ge::GRAPH_FAILED);
 
     int32_t kdValue = dValue;
@@ -194,11 +201,12 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
     wValue = *(stride->GetData() + MP_MAX_3D_DIM_TWO);
     inputData.stride = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
     OP_CHECK_IF(
-        hValue <= 0 || wValue <= 0 || dValue <=0,
-        OP_LOGE(context_->GetNodeName(),
-                                        "MaxPool3DWithArgmaxV2: not support stride shape [%d, %d, %d]", dValue, hValue, wValue),
+        hValue <= 0 || wValue <= 0 || dValue <= 0,
+        OP_LOGE(
+            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: not support stride shape [%d, %d, %d]", dValue, hValue,
+            wValue),
         return ge::GRAPH_FAILED);
-    
+
     const gert::TypedContinuousVector<int64_t>* padding = runtimeAttrs->GetListInt(PADDING_POS);
     OP_CHECK_NULL_WITH_CONTEXT(context_, padding);
     dValue = *(padding->GetData());
@@ -206,10 +214,12 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
     wValue = *(padding->GetData() + MP_MAX_3D_DIM_TWO);
     inputData.pad = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
     OP_CHECK_IF(
-        hValue > khValue / MP_MAX_3D_DIM_TWO || wValue > kwValue / MP_MAX_3D_DIM_TWO || dValue > kdValue / MP_MAX_3D_DIM_TWO,
-        OP_LOGE(context_->GetNodeName(),
-                                        "MaxPool3DWithArgmaxV2: not support pad shape [%d, %d, %d] kernel shape [%d, %d, %d]",
-                                        dValue, hValue, wValue, kdValue, khValue, kwValue),
+        hValue > khValue / MP_MAX_3D_DIM_TWO || wValue > kwValue / MP_MAX_3D_DIM_TWO ||
+            dValue > kdValue / MP_MAX_3D_DIM_TWO,
+        OP_LOGE(
+            context_->GetNodeName(),
+            "MaxPool3DWithArgmaxV2: not support pad shape [%d, %d, %d] kernel shape [%d, %d, %d]", dValue, hValue,
+            wValue, kdValue, khValue, kwValue),
         return ge::GRAPH_FAILED);
 
     inputData.dilation = array<uint64_t, DHW_DIMS>{1, 1, 1};
@@ -224,8 +234,9 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::GetShapeAttrsInfo()
         inputData.dilation = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
         OP_CHECK_IF(
             dValue <= 0 || hValue <= 0 || wValue <= 0,
-            OP_LOGE(context_->GetNodeName(),
-                                            "MaxPool3DWithArgmaxV2: not support dilation shape [%d, %d, %d]", dValue, hValue, wValue),
+            OP_LOGE(
+                context_->GetNodeName(), "MaxPool3DWithArgmaxV2: not support dilation shape [%d, %d, %d]", dValue,
+                hValue, wValue),
             return ge::GRAPH_FAILED);
     }
 
@@ -260,9 +271,9 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
     baseData_.indexBytes = inputData.indexDtype == ge::DataType::DT_INT32 ? INT32_SIZE : INT64_SIZE;
     baseData_.availableUb = ubSize - UB_RESVERVED_SIZE;
     baseData_.totalCoreNum = coreNum;
-    baseData_.coreUsedForBestPerformance = baseData_.inputBytes == FLOAT32_SIZE
-                                              ? baseData_.totalCoreNum / MAX_BANDWIDTH_COEFFICIENTS
-                                              : baseData_.totalCoreNum;
+    baseData_.coreUsedForBestPerformance = baseData_.inputBytes == FLOAT32_SIZE ?
+                                               baseData_.totalCoreNum / MAX_BANDWIDTH_COEFFICIENTS :
+                                               baseData_.totalCoreNum;
     baseData_.coreUsedForBestPerformance = NUM_64;
     baseData_.padFront = inputData.pad[D_DIM];
     baseData_.padTop = inputData.pad[H_DIM];
@@ -279,7 +290,7 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
     baseData_.dKernel = inputData.kernelSize[D_DIM];
     baseData_.hKernel = inputData.kernelSize[H_DIM];
     baseData_.wKernel = inputData.kernelSize[W_DIM];
-    baseData_.highAxisTotal = inputData.batches; 
+    baseData_.highAxisTotal = inputData.batches;
     baseData_.dDilation = inputData.dilation[D_DIM];
     baseData_.hDilation = inputData.dilation[H_DIM];
     baseData_.wDilation = inputData.dilation[W_DIM];
@@ -290,7 +301,7 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
     if (inputData.ceilMode && baseData_.isPad == 0) {
         if (((baseData_.wOutput - 1) * baseData_.wStride + baseData_.wKernel) != baseData_.wInput ||
             ((baseData_.hOutput - 1) * baseData_.hStride + baseData_.hKernel) != baseData_.hInput ||
-            ((baseData_.dOutput - 1) * baseData_.dStride + baseData_.dKernel) != baseData_.dInput ) {
+            ((baseData_.dOutput - 1) * baseData_.dStride + baseData_.dKernel) != baseData_.dInput) {
             baseData_.isPad = 1;
         }
     }
@@ -301,12 +312,66 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
 
 bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
 {
-    if (inputData.dilation[D_DIM] > DILATION_THRESHOLD || inputData.dilation[H_DIM] > DILATION_THRESHOLD 
-        || inputData.dilation[W_DIM] > DILATION_THRESHOLD ||inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
-        return false;    
+    if (inputData.kernelSize[D_DIM] == 1 && inputData.kernelSize[H_DIM] == 1 && inputData.kernelSize[W_DIM] == 1 &&
+        inputData.stride[D_DIM] == 1 && inputData.stride[H_DIM] == 1 && inputData.stride[W_DIM] == 1) {
+        return false;
+    }
+
+    if (inputData.dilation[D_DIM] > DILATION_THRESHOLD || inputData.dilation[H_DIM] > DILATION_THRESHOLD ||
+        inputData.dilation[W_DIM] > DILATION_THRESHOLD || inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
+        return false;
+    }
+
+    // 退化方向检测 — 某些方向输出为1且原始输入维度小于kernel维度
+    // gather在该方向完全退化（无跨点复用，kernel覆盖大量padding/无效区域），此时simt更优
+    if ((inputData.outShape[D_DIM] == 1 && inputData.inputShape[D_DIM] < inputData.kernelSize[D_DIM]) ||
+        (inputData.outShape[H_DIM] == 1 && inputData.inputShape[H_DIM] < inputData.kernelSize[H_DIM]) ||
+        (inputData.outShape[W_DIM] == 1 && inputData.inputShape[W_DIM] < inputData.kernelSize[W_DIM])) {
+        return false;
     }
 
     InitializationVars();
+
+    int64_t kernelElements = inputData.kernelSize[D_DIM] * inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
+    int64_t conversionCost = baseData_.indexBytes / baseData_.inputBytes;
+    int64_t padPenalty = (inputData.ceilMode && baseData_.isPad == 1) ? PADDING_THRESHOLD : 1;
+    int64_t effectiveCost = conversionCost * padPenalty;
+
+    int64_t noOverlapCount = 0;
+    if (inputData.stride[D_DIM] >= inputData.kernelSize[D_DIM]) {
+        noOverlapCount++;
+    }
+    if (inputData.stride[H_DIM] >= inputData.kernelSize[H_DIM]) {
+        noOverlapCount++;
+    }
+    if (inputData.stride[W_DIM] >= inputData.kernelSize[W_DIM]) {
+        noOverlapCount++;
+    }
+
+    int64_t smallKernelThreshold = (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) ? SMALL_KERNEL_THRESHOLD_FP16 :
+                                                                                           SMALL_KERNEL_THRESHOLD_FP32;
+    bool smallKernel = (kernelElements > effectiveCost) && (kernelElements / effectiveCost < smallKernelThreshold);
+
+    bool sparseKernel = false;
+    if (baseData_.inputBytes <= FLOAT16_OR_BF16_SIZE) {
+        int64_t strictNoOverlap = 0;
+        if (inputData.stride[D_DIM] > inputData.kernelSize[D_DIM]) {
+            strictNoOverlap++;
+        }
+        if (inputData.stride[H_DIM] > inputData.kernelSize[H_DIM]) {
+            strictNoOverlap++;
+        }
+        if (inputData.stride[W_DIM] > inputData.kernelSize[W_DIM]) {
+            strictNoOverlap++;
+        }
+        sparseKernel = (strictNoOverlap >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
+    } else {
+        sparseKernel = (noOverlapCount >= NUM_TWO_THRESHOLD) && (kernelElements < KERNEL_ELEMENTS_LIMIT);
+    }
+    if (smallKernel || sparseKernel) {
+        return false;
+    }
+
     if (baseData_.wKernel * baseData_.inputBytes >= CACHE_LINE_SIZE) {
         return false;
     }
@@ -316,16 +381,18 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
     splitData_.wOutputInner = 1;
     splitData_.highAxisInner = 1;
     DoBufferCalculate();
-    int64_t dRate = (baseData_.dOutput == 1 || (baseData_.dStride / baseData_.dKernel) < 1) 
-                    ? 1 
-                    : (baseData_.dStride / baseData_.dKernel);
-    int64_t hRate = (baseData_.hOutput == 1 || (baseData_.hStride / baseData_.hKernel) < 1) 
-                    ? 1 
-                    : (baseData_.hStride / baseData_.hKernel);
-    int64_t wRate = (baseData_.wOutput == 1 || (baseData_.wStride / baseData_.wKernel) < 1) 
-                    ? 1 
-                    : (baseData_.wStride / baseData_.wKernel);
-    return splitData_.totalBufferSize <= baseData_.availableUb / (MIN_OUTPUT_THRESHOLD * dRate * hRate * wRate);    
+
+    int64_t dRate = (baseData_.dOutput == 1 || (baseData_.dStride / baseData_.dKernel) < 1) ?
+                        1 :
+                        Ops::Base::CeilDiv(baseData_.dStride, baseData_.dKernel);
+    int64_t hRate = (baseData_.hOutput == 1 || (baseData_.hStride / baseData_.hKernel) < 1) ?
+                        1 :
+                        Ops::Base::CeilDiv(baseData_.hStride, baseData_.hKernel);
+    int64_t wRate = (baseData_.wOutput == 1 || (baseData_.wStride / baseData_.wKernel) < 1) ?
+                        1 :
+                        Ops::Base::CeilDiv(baseData_.wStride, baseData_.wKernel);
+
+    return splitData_.totalBufferSize <= baseData_.availableUb / (MIN_OUTPUT_THRESHOLD * dRate * hRate * wRate);
 }
 
 uint64_t MaxPool3DWithArgmaxV2GatherTiling::GetTilingKey() const
@@ -348,20 +415,21 @@ void MaxPool3DWithArgmaxV2GatherTiling::DoBufferCalculate()
     int64_t maxDataNumInOneBlock = std::max(baseData_.oneBlockNumT1, baseData_.oneBlockNumT2);
     int64_t wInputInnerAligned = Ops::Base::CeilAlign(splitData_.wInputInner, baseData_.oneBlockNumT1);
     int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData_.wOutputInner, maxDataNumInOneBlock);
-    int64_t inputBufferSize = 
-        splitData_.highAxisInner  * splitData_.dInputInner * splitData_.hInputInner * wInputInnerAligned * baseData_.inputBytes;
+    int64_t inputBufferSize = splitData_.highAxisInner * splitData_.dInputInner * splitData_.hInputInner *
+                              wInputInnerAligned * baseData_.inputBytes;
     splitData_.inputBufferSize = inputBufferSize;
 
     if (baseData_.isPad == 1) {
-        inputBufferSize *= DOUBLE; 
+        inputBufferSize *= DOUBLE;
     }
-    int64_t outputDataSize = splitData_.highAxisInner * splitData_.dOutputInner * splitData_.hOutputInner * wOutputInnerAligned;
+    int64_t outputDataSize =
+        splitData_.highAxisInner * splitData_.dOutputInner * splitData_.hOutputInner * wOutputInnerAligned;
     splitData_.maxValueBufferSize = outputDataSize * baseData_.inputBytes;
     splitData_.argmaxBufferSize = outputDataSize * baseData_.indexBytes;
 
     int64_t tmpTotalBufferSize =
         inputBufferSize + splitData_.maxValueBufferSize + splitData_.argmaxBufferSize + HELPER_BUFFER_SIZE;
-    
+
     splitData_.totalBufferSize = tmpTotalBufferSize * DOUBLE;
     if (baseData_.isPad == 1) {
         splitData_.totalBufferSize -= splitData_.inputBufferSize;
@@ -369,17 +437,24 @@ void MaxPool3DWithArgmaxV2GatherTiling::DoBufferCalculate()
 }
 
 bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetTargetCoreNum() const
-{  
+{
     int64_t tmpWOutputOuter = Ops::Base::CeilDiv(baseData_.wOutput, splitData_.wOutputInner);
     int64_t tmpHOutputOuter = Ops::Base::CeilDiv(baseData_.hOutput, splitData_.hOutputInner);
     int64_t tmpDOutputOuter = Ops::Base::CeilDiv(baseData_.dOutput, splitData_.dOutputInner);
     int64_t tmpNCOutputOuter = Ops::Base::CeilDiv(baseData_.highAxisTotal, splitData_.highAxisInner);
-    return tmpWOutputOuter * tmpHOutputOuter * tmpDOutputOuter * tmpNCOutputOuter  >= baseData_.coreUsedForBestPerformance;
+    return tmpWOutputOuter * tmpHOutputOuter * tmpDOutputOuter * tmpNCOutputOuter >=
+           baseData_.coreUsedForBestPerformance;
 }
 
 bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData_.inputBytes == BYTE_SIZE_TWO) {
+        int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
+        if (inputElementCount > INT16_INDEX_MAX) {
+            return false;
+        }
+    }
     return splitData_.totalBufferSize <= baseData_.availableUb;
 }
 
@@ -405,8 +480,8 @@ void MaxPool3DWithArgmaxV2GatherTiling::BinarySearch(int64_t start, int64_t end,
 
 bool MaxPool3DWithArgmaxV2GatherTiling::TrySplitNC()
 {
-    splitData_.dOutputInner = baseData_.dOutput; 
-    splitData_.hOutputInner = baseData_.hOutput; 
+    splitData_.dOutputInner = baseData_.dOutput;
+    splitData_.hOutputInner = baseData_.hOutput;
     splitData_.wOutputInner = baseData_.wOutput;
     splitData_.highAxisInner = Ops::Base::CeilDiv(baseData_.highAxisTotal, baseData_.coreUsedForBestPerformance);
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
@@ -502,7 +577,8 @@ void MaxPool3DWithArgmaxV2GatherTiling::DoUBTiling()
 
 void MaxPool3DWithArgmaxV2GatherTiling::DoBlockTiling()
 {
-    splitData_.totalBaseBlockNum = splitData_.highAxisOuter * splitData_.dOutputOuter * splitData_.hOutputOuter * splitData_.wOutputOuter ;
+    splitData_.totalBaseBlockNum =
+        splitData_.highAxisOuter * splitData_.dOutputOuter * splitData_.hOutputOuter * splitData_.wOutputOuter;
     splitData_.normalCoreProcessNum = Ops::Base::CeilDiv(splitData_.totalBaseBlockNum, baseData_.totalCoreNum);
     splitData_.usedCoreNum = Ops::Base::CeilDiv(splitData_.totalBaseBlockNum, splitData_.normalCoreProcessNum);
     splitData_.tailCoreProcessNum =
@@ -576,6 +652,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2GatherTiling, 0);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2GatherTiling, 1);
 
-}  // namespace optiling
+} // namespace optiling
