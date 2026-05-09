@@ -18,7 +18,7 @@ __global__ __aicore__ void l2_loss(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, GM_A
 {
     REGISTER_TILING_DEFAULT(L2LossTilingData);
     GET_TILING_DATA_WITH_STRUCT(L2LossTilingData, tilingData, tiling);
-    NsL2Loss::L2Loss<DTYPE_X> op; 
+    NsL2Loss::L2Loss<DTYPE_X, schMode> op;
     op.Init(x, z,workspace, &tilingData);
     op.Process();
 }

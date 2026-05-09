@@ -226,7 +226,7 @@ namespace optiling {
         tiling->inputNum = static_cast<uint32_t>(shapeInfo.inputNum);
         tiling->blockNum = static_cast<uint32_t>(coreNum);
         OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-        context->SetTilingKey(1);
+        context->SetTilingKey(coreNum == 1 ? 0 : 1);
         context->SetBlockDim(coreNum);
         return ge::GRAPH_SUCCESS;
     }

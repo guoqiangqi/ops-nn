@@ -27,7 +27,7 @@ constexpr int32_t BUFFER_NUM = 2;
 constexpr int32_t DATA_CACHE_CLEAN_NEED = 64;
 constexpr int32_t SLOT_STRIDE = DATA_CACHE_CLEAN_NEED / sizeof(float);
 constexpr float   INV_SQRT2   = 0.70710678118654752f; // 1/√2 这是规定做法，不要考虑改这个
-template <typename T>
+template <typename T, uint32_t schMode>
 class L2Loss {
 public:
     __aicore__ inline L2Loss(){};
@@ -74,8 +74,8 @@ private:
     uint32_t validCoreDataNum;
 };
 
-template <typename T>
-__aicore__ inline void L2Loss<T>::Init(GM_ADDR x, GM_ADDR z,GM_ADDR workspace, const L2LossTilingData* tilingData)
+template <typename T, uint32_t schMode>
+__aicore__ inline void L2Loss<T, schMode>::Init(GM_ADDR x, GM_ADDR z,GM_ADDR workspace, const L2LossTilingData* tilingData)
 {
         ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
         this->blockIdx = AscendC::GetBlockIdx();
@@ -115,10 +115,12 @@ __aicore__ inline void L2Loss<T>::Init(GM_ADDR x, GM_ADDR z,GM_ADDR workspace, c
         } else {
             workGm.SetGlobalBuffer((__gm__ float*)workspace, workGmSize);
         }
-        if (AscendC::GetBlockIdx() == 0) {
-            AscendC::InitGlobalMemory(workGm, workGmSize, (float)0.0f);
+        if constexpr (schMode != ELEMENTWISE_TPL_SCH_MODE_0) {
+            if (AscendC::GetBlockIdx() == 0) {
+                AscendC::InitGlobalMemory(workGm, workGmSize, (float)0.0f);
+            }
+            AscendC::SyncAll<true>();
         }
-        AscendC::SyncAll();
         pipe.InitBuffer(inQueueInput, BUFFER_NUM, this->tileDataNum * sizeof(T));
         // float 输入直接原地操作（ReinterpretCast），无需 Cast 中转 buffer
         // half/bf16 需要将输入 Cast 升精度到 float，才需要 tmpFloat
@@ -131,16 +133,16 @@ __aicore__ inline void L2Loss<T>::Init(GM_ADDR x, GM_ADDR z,GM_ADDR workspace, c
         this->globalOffset = globalBufferIndex;
     }
 
-template <typename T>
-__aicore__ inline void L2Loss<T>::CopyIn(int32_t progress)
+template <typename T, uint32_t schMode>
+__aicore__ inline void L2Loss<T, schMode>::CopyIn(int32_t progress)
 {
     uint32_t curTileLen = (progress == (int32_t)(tileNum - 1)) ? tailDataNum : tileDataNum;
     AscendC::LocalTensor<T> xLocal = inQueueInput.AllocTensor<T>();
     AscendC::DataCopy(xLocal, xGm[progress * this->tileDataNum], curTileLen);
     inQueueInput.EnQue(xLocal);
 }
-template <typename T>
-__aicore__ inline void L2Loss<T>::Process()
+template <typename T, uint32_t schMode>
+__aicore__ inline void L2Loss<T, schMode>::Process()
 {
    
     L2LossAxesAll();
@@ -148,8 +150,8 @@ __aicore__ inline void L2Loss<T>::Process()
 }
 
 
-template <typename T>
-__aicore__ inline void L2Loss<T>::L2LossAxesAll(){
+template <typename T, uint32_t schMode>
+__aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll(){
     const uint32_t loopCount = this->tileNum;
     const uint32_t tileLen   = this->tileDataNum;
     const uint32_t lastTileLen = this->tailDataNum;
@@ -222,29 +224,37 @@ __aicore__ inline void L2Loss<T>::L2LossAxesAll(){
         inQueueInput.FreeTensor(tileLocal);
     }
 
-    // 将本核 partial sum 原子加到 workspace
     AscendC::LocalTensor<float> tmpBuf = tmpBuffer.Get<float>();
     tmpBuf.SetValue(0, localSum);
 
-    AscendC::SetAtomicAdd<float>();
-    AscendC::DataCopy(workGm, tmpBuf, SLOT_STRIDE);
-    AscendC::SetAtomicNone();
-    AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(workGm[0]);
-    AscendC::SyncAll();
-
-    // float：workGm 已指向 z，原子加完成后 z 中已有全局 sum，无需额外写回
-    // half/bf16：从 workspace 读出 float sum，Cast 后写入 z
-    if constexpr (!std::is_same_v<T, float>) {
-        if (this->blockIdx == 0) {
-            float globalSum = workGm.GetValue(0);
-            AscendC::LocalTensor<float> srcBuf = tmpBuffer.Get<float>();
-            srcBuf.SetValue(0, globalSum);
+    if constexpr (schMode == ELEMENTWISE_TPL_SCH_MODE_0) {
+        // 单核：直接写回，无需原子加
+        if constexpr (std::is_same_v<T, float>) {
+            AscendC::DataCopy(workGm, tmpBuf, SLOT_STRIDE);
+        } else {
             AscendC::LocalTensor<T> dstBuf = tileSumBuf.Get<T>();
-            AscendC::Cast(dstBuf, srcBuf, AscendC::RoundMode::CAST_ROUND, 16);
-            // DataCopy 要求 32B 对齐，单个 half/bf16 元素仅 2B，必须用 DataCopyPad 做
-            // byte 级非对齐写回，否则硬件会丢弃写入或写零。
+            AscendC::Cast(dstBuf, tmpBuf, AscendC::RoundMode::CAST_ROUND, 16);
             AscendC::DataCopyExtParams outParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
             AscendC::DataCopyPad(zGm, dstBuf, outParams);
+        }
+    } else {
+        // 多核：原子加到 workspace，SyncAll 后 block 0 写回 z
+        AscendC::SetAtomicAdd<float>();
+        AscendC::DataCopy(workGm, tmpBuf, SLOT_STRIDE);
+        AscendC::SetAtomicNone();
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(workGm[0]);
+        AscendC::SyncAll<true>();
+
+        if constexpr (!std::is_same_v<T, float>) {
+            if (this->blockIdx == 0) {
+                float globalSum = workGm.GetValue(0);
+                AscendC::LocalTensor<float> srcBuf = tmpBuffer.Get<float>();
+                srcBuf.SetValue(0, globalSum);
+                AscendC::LocalTensor<T> dstBuf = tileSumBuf.Get<T>();
+                AscendC::Cast(dstBuf, srcBuf, AscendC::RoundMode::CAST_ROUND, 16);
+                AscendC::DataCopyExtParams outParams{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+                AscendC::DataCopyPad(zGm, dstBuf, outParams);
+            }
         }
     }
 }
