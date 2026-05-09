@@ -110,21 +110,14 @@ inline void SimtUbTestFull(__local_mem__ int64_t *ubBufA, __local_mem__ int64_t 
                            int64_t tileLen)
 {
     int32_t tid = Simt::GetThreadIdx();
-    // Step 1 mimic: each thread writes 4 items (same as SimtBlockSort)
+    // Only test ubBufA, full 1024 elements
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
         int64_t idx = tid * ITEMS_PER_THREAD + j;
         ubBufA[idx] = (idx < tileLen) ? idx : -1;
     }
     Simt::ThreadBarrier();
-    // Read back
-    volatile int64_t val = ubBufA[tid];
+    volatile int64_t val = ubBufA[tid * ITEMS_PER_THREAD];
     (void)val;
-    // Also write to ubBufB
-    for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
-        int64_t idx = tid * ITEMS_PER_THREAD + j;
-        ubBufB[idx] = ubBufA[idx];
-    }
-    Simt::ThreadBarrier();
 }
 
 // ============================================================
