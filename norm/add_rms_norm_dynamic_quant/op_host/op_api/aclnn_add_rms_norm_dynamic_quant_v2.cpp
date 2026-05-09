@@ -312,8 +312,24 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
         scale1Out, scale2Out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    if (Ops::NN::AclnnUtil::IsRegbase() && gamma->IsEmpty()) {
+        int32_t yType = y1Out->GetDataType();
+        auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
+            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, yType, scale1Out,  
+        scale2Out, uniqueExecutor.get());
+        aclTensor* y1ComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_0>(addRmsNormQuantOuts);
+        aclTensor* y2ComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_1>(addRmsNormQuantOuts);
+        aclTensor* xComputeOut = std::get<AddRmsNormDynamicQuantV2ACLNN::IDX_2>(addRmsNormQuantOuts);
+        CHECK_RET(y1ComputeOut != nullptr && y2ComputeOut != nullptr && xComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        OP_LOGD("Finish empty tensor aclnnAddRmsNormQuantGetWorkspaceSize.");
+        return ACLNN_SUCCESS;
+    }
+
     // 支持空tensor
-    bool hasEmptyTensor = x1->IsEmpty() || x2->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    bool hasEmptyTensor = x1->IsEmpty() || x2->IsEmpty() || y2Out->IsEmpty();
     if (hasEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
         *workspaceSize = 0;
