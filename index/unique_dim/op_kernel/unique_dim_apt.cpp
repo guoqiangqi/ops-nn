@@ -17,7 +17,7 @@ __aicore__ inline void RunUniqueDimKernel(GM_ADDR x, GM_ADDR valueOut, GM_ADDR i
 {
     UniqueDimKernel<T, RETURN_INVERSE, RETURN_COUNTS> op(pipe);
     op.Init(x, valueOut, inverseOut, countsOut, shapeOut, workspace, tilingData);
-    op.Process();
+    // op.Process();
 }
 
 template <typename T>
