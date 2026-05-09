@@ -377,6 +377,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSizeStrideMatch(
 
 bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
 {
+    // 因为ub重排后搬出GM（NCDHW->NDHWC），数据必须32B对齐，无法实现
     if (runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW) {
         return false;
     }
