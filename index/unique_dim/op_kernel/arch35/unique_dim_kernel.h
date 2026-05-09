@@ -109,15 +109,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtUbTestFull(__local_mem__ int64_t *ubBuf, int64_t ubStride)
 {
     int32_t tid = Simt::GetThreadIdx();
-    __local_mem__ int64_t *ubBufA = ubBuf;
-    __local_mem__ int64_t *ubBufB = ubBuf + ubStride;
+    // Test 1: only write first 1024 elements of the 16KB buffer
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
         int64_t idx = tid * ITEMS_PER_THREAD + j;
-        ubBufA[idx] = idx;
-        ubBufB[idx] = idx + ubStride;
+        ubBuf[idx] = idx;
     }
     Simt::ThreadBarrier();
-    volatile int64_t val = ubBufA[tid * ITEMS_PER_THREAD] + ubBufB[tid * ITEMS_PER_THREAD];
+    volatile int64_t val = ubBuf[tid * ITEMS_PER_THREAD];
     (void)val;
 }
 
