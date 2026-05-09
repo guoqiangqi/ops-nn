@@ -34,6 +34,7 @@ struct KernelBatchMatMulToMul {};  // BatchMatmul to mul
 struct KernelMixWithWeightPrologue {};
 struct KernelMatMulToMul {};
 struct KernelFlatQuant {};
+struct KernelRotateQuant {};
 
 enum class MatMulL0C2Out : std::uint8_t
 {
@@ -208,6 +209,13 @@ struct MatmulMergeBatch {
 template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
 struct MatmulFlatQuant {
     using ScheduleType = KernelFlatQuant;
+    using SingleShape = SingleCoreShape;
+    constexpr static bool enableInputDataLenCheck = false;
+};
+
+template <class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>>
+struct MatmulRotateQuant {
+    using ScheduleType = KernelRotateQuant;
     using SingleShape = SingleCoreShape;
     constexpr static bool enableInputDataLenCheck = false;
 };
