@@ -72,13 +72,13 @@ __aicore__ inline uint32_t CalFmapH(Intf *self, uint32_t mL1Size)
 }
 
 template <class Intf>
-static __aicore__ inline void ComputeL1A(Intf *self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx, const bool useL1APbuffer)
+static __aicore__ inline void ComputeL1A(Intf *self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
     bool loadFlag = false;
-    if (useL1APbuffer) {
+    if (self->ctx.tiling_->al1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
     } else {
         loadFlag = (l0aKIdx == 0);
@@ -87,10 +87,10 @@ static __aicore__ inline void ComputeL1A(Intf *self, uint64_t kIdx, int64_t curD
 }
 
 template <class Intf>
-static __aicore__ inline void ComputeL1B(Intf *self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx, const bool useL1BPbuffer)
+static __aicore__ inline void ComputeL1B(Intf *self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
 {
     bool loadFlag = false;
-    if (useL1BPbuffer) {
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
     } else {
         loadFlag = (l0bKIdx == 0);
@@ -104,6 +104,9 @@ static __aicore__ inline void ComputeL1APreLoad(Intf *self, uint64_t kIdx, int64
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
+    if (self->ctx.tiling_->al1Pbuffer <= 1) {
+        return;
+    }
     Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT>(self, self->ctx.curStepKa_ + kIdx,
         curDoutIdx, l0aKIdx == 0);
 }
@@ -111,6 +114,9 @@ static __aicore__ inline void ComputeL1APreLoad(Intf *self, uint64_t kIdx, int64
 template <class Intf>
 static __aicore__ inline void ComputeL1BPreLoad(Intf *self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
 {
+    if (self->ctx.tiling_->bl1Pbuffer <= 1) {
+        return;
+    }
     Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT>(self, self->ctx.curStepKb_ + kIdx,
         curKdIdx, l0bKIdx == 0);
 }
@@ -222,7 +228,7 @@ static __aicore__ inline void ComputeL0B(Intf *self, uint32_t l0bKIdx,
         UpdateLoadToB2ParamsK<Intf>(self, l0bKIdx);
     }
 
-    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+    if (IsL1bUseTQue<Intf>(self)) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
@@ -242,18 +248,12 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
     const uint64_t kIter = self->ctx.kIter_;
-    const bool useL1APbuffer = self->ctx.tiling_->al1Pbuffer > 1;
-    const bool useL1BPbuffer = self->ctx.tiling_->bl1Pbuffer > 1;
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
-        ComputeL1A<Intf>(self, kIdx, curDoutIdx, l0aKIdx, useL1APbuffer);
-        ComputeL1B<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx, useL1BPbuffer);
-        if (useL1APbuffer) {
-            ComputeL1APreLoad<Intf>(self, kIdx, curDoutIdx, l0aKIdx);
-        }
-        if (useL1BPbuffer) {
-            ComputeL1BPreLoad<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        }
+        ComputeL1A<Intf>(self, kIdx, curDoutIdx, l0aKIdx);
+        ComputeL1B<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
+        ComputeL1APreLoad<Intf>(self, kIdx, curDoutIdx, l0aKIdx);
+        ComputeL1BPreLoad<Intf>(self, kIdx, curInnerKdIdx, l0bKIdx);
 #if (__NPU_ARCH__ == 5102)
         ComputeBTBias<Intf>(self);
 #endif
