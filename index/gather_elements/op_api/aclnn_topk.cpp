@@ -387,7 +387,7 @@ static bool indicesOutNeedsCast(int64_t k, bool sorted, bool isHasCasted)
  * @param sortDimValue 排序轴的大小 
  * @return 是否先排序
  */
-static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue) {
+static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::DataType xDataType) {
     // 如果不是950,不走该逻辑
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
       return false;
@@ -396,6 +396,15 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue) {
     if (!sorted) {
       return false;
     }
+    
+    bool sortDimCondition = 20000 >= sortDimValue && sortDimValue >=4000;
+    bool dataTypeCondition = op::DataType::DT_FLOAT == xDataType || op::DataType::DT_FLOAT16 == xDataType || 
+      op::DataType::DT_BF16 == xDataType;
+    if (sortDimCondition && dataTypeCondition) {
+      OP_LOGD("sort and topk branch, sortDimValue=%d, dataType=%d.", sortDimValue, static_cast<int>(xDataType));
+      return true;
+    }
+
     // 如果k / n 小于0.5，不走先排序后取前K个数
     if (k < SORT_AND_TOP_K_THRESHOLD * sortDimValue) {
       return false;
@@ -491,7 +500,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       OP_LOGD("sort, positiveDim not equal lastDim.");
       topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
-    } else if (IsSortAndTopK(sorted, k, sortDimValue) && !IsDataTypeDouble(xDType)) {
+    } else if (IsSortAndTopK(sorted, k, sortDimValue, xDType) && !IsDataTypeDouble(xDType)) {
       OP_LOGD("sort and topk, positiveDim not equal lastDim.");
       topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
@@ -526,7 +535,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
         OP_LOGD("sort, positiveDim equal lastDim.");
         topkOut = l0op::Sort(selfCast, -1, largest, true, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
-      } else if (IsSortAndTopK(sorted, k, sortDimValue) && !IsDataTypeDouble(xDType)) {
+      } else if (IsSortAndTopK(sorted, k, sortDimValue, xDType) && !IsDataTypeDouble(xDType)) {
         OP_LOGD("sort and topk, positiveDim equal lastDim.");
         topkOut = SortAndTopK(selfCast, k, positiveDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
