@@ -8,11 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file max_pool3d_with_argmax_v2_ksize_one.h
- * \brief
- */
-
 #ifndef MAX_POOL3D_WITH_ARGMAX_V2_KSIZE_ONE_H_
 #define MAX_POOL3D_WITH_ARGMAX_V2_KSIZE_ONE_H_
 
@@ -40,8 +35,7 @@ private:
 
     TPipe& pipe_;
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData& tilingData_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, BUFFER_NUM> dataQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> argmaxQue_;
 
     GlobalTensor<T1> xGm_;
@@ -63,8 +57,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::Init(
     yGm_.SetGlobalBuffer((__gm__ T1*)y);
     argmaxGm_.SetGlobalBuffer((__gm__ T2*)argmax);
 
-    pipe_.InitBuffer(inputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
-    pipe_.InitBuffer(outputQue_, BUFFER_NUM, tilingData_.inputBufferSize);
+    pipe_.InitBuffer(dataQueue_, BUFFER_NUM, tilingData_.inputBufferSize);
     pipe_.InitBuffer(argmaxQue_, BUFFER_NUM, tilingData_.argmaxBufferSize);
 }
 
@@ -124,33 +117,26 @@ template <typename T1, typename T2>
 __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::DirectCopy(
     int64_t srcGmOffset, int64_t dstGmOffset, int64_t dataLen)
 {
-    // MTE2: GM -> UB (VECIN)
-    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
+    // MTE2: GM -> UB
+    LocalTensor<T1> dataLocal = dataQueue_.AllocTensor<T1>();
     DataCopyExtParams extParams;
     extParams.blockCount = 1;
     extParams.blockLen = dataLen * sizeof(T1);
     extParams.srcStride = 0;
     extParams.dstStride = 0;
     DataCopyPadExtParams<T1> padExtParams = {false, 0, 0, 0};
-    DataCopyPad(xLocal, xGm_[srcGmOffset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
+    DataCopyPad(dataLocal, xGm_[srcGmOffset], extParams, padExtParams);
+    dataQueue_.EnQue(dataLocal);
 
-    // Vector: VECIN -> VECOUT
-    LocalTensor<T1> xIn = inputQue_.DeQue<T1>();
-    LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
-    DataCopy(yLocal, xIn, static_cast<uint32_t>(dataLen));
-    inputQue_.FreeTensor(xIn);
-    outputQue_.EnQue(yLocal);
-
-    // MTE3: VECOUT -> GM
-    LocalTensor<T1> yOut = outputQue_.DeQue<T1>();
+    // MTE3: UB -> GM (TQueBind ensures MTE2->Vector->MTE3 sync internally)
+    LocalTensor<T1> outLocal = dataQueue_.DeQue<T1>();
     DataCopyExtParams outParams;
     outParams.blockCount = 1;
     outParams.blockLen = dataLen * sizeof(T1);
     outParams.srcStride = 0;
     outParams.dstStride = 0;
-    DataCopyPad(yGm_[dstGmOffset], yOut, outParams);
-    outputQue_.FreeTensor(yOut);
+    DataCopyPad(yGm_[dstGmOffset], outLocal, outParams);
+    dataQueue_.FreeTensor(outLocal);
 }
 
 template <typename T1, typename T2>

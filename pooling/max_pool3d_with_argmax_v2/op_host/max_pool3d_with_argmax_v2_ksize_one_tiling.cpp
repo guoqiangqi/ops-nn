@@ -286,7 +286,7 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     int64_t totalElems = ncTotal_ * dOut * hOut * wOut;
 
     int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_SIZE;
-    ubFactor_ = availableUb / DOUBLE_BUFFER / (inputBytes_ + inputBytes_ + indexBytes_);
+    ubFactor_ = availableUb / DOUBLE_BUFFER / (inputBytes_ + indexBytes_);
     int64_t alignElems = blockSize / inputBytes_;
     ubFactor_ = (ubFactor_ / alignElems) * alignElems;
 
