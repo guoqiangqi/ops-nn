@@ -28,6 +28,17 @@ static constexpr size_t COUNTS_IDX = 2;
 static ge::graphStatus InferShape4UniqueDim(gert::InferShapeContext *context)
 {
     OP_LOGD(context->GetNodeName(), "InferShape4UniqueDim begin");
+
+    // Validate dim attribute
+    auto attrs = context->GetAttrs();
+    if (attrs != nullptr && attrs->GetAttrNum() >= 1) {
+        const int64_t *dim = attrs->GetAttrPointer<int64_t>(0);
+        if (dim != nullptr && *dim != 0) {
+            OP_LOGE(context->GetNodeName(), "UniqueDim only supports dim=0, got dim=%ld", *dim);
+            return GRAPH_FAILED;
+        }
+    }
+
     const gert::Shape *xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     gert::Shape *yShape = context->GetOutputShape(OUT_IDX);

@@ -80,9 +80,14 @@ bool UniqueDimTilingHelper::GetShapeInfo()
 bool UniqueDimTilingHelper::ReadAttrs()
 {
     auto attrs = context_->GetAttrs();
-    if (attrs != nullptr && attrs->GetAttrNum() >= 3) {
-        const bool *ri = attrs->GetAttrPointer<bool>(1);
-        const bool *rc = attrs->GetAttrPointer<bool>(2);
+    if (attrs != nullptr && attrs->GetAttrNum() >= 4) {
+        const int64_t *dim = attrs->GetAttrPointer<int64_t>(0);
+        const bool *ri = attrs->GetAttrPointer<bool>(2);
+        const bool *rc = attrs->GetAttrPointer<bool>(3);
+        if (dim != nullptr && *dim != 0) {
+            OP_LOGE(context_->GetNodeName(), "UniqueDim only supports dim=0, got dim=%ld", *dim);
+            return false;
+        }
         if (ri != nullptr) {
             returnInverse_ = *ri;
         }

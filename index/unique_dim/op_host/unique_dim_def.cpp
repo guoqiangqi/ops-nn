@@ -54,6 +54,7 @@ public:
             .DataType(DataTypeCount)
             .Format(format)
             .UnknownShapeFormat(format);
+        this->Attr("dim").AttrType(OPTIONAL).Int(0);
         this->Attr("sorted").AttrType(OPTIONAL).Bool(true);
         this->Attr("return_inverse").AttrType(OPTIONAL).Bool(false);
         this->Attr("return_counts").AttrType(OPTIONAL).Bool(false);
