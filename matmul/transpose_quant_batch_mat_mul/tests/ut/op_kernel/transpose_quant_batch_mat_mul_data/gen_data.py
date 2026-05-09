@@ -19,23 +19,20 @@ def float_to_bf16(f):
     bf16 = (bf16 >> 16) & 0xFFFF
     return bf16
 
-def gen_fp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y, mode):
+def gen_fp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y):
     """Generate FP8 (E4M3FN) test data"""
     # FP8 uses int8_t type (E4M3FN format)
     # Generate random FP8 data (scaled to avoid overflow)
-    if perm_x1 == [1, 0, 2]:  # [M, Batch, K] -> [Batch, M, K]
-        x1 = np.random.randint(-127, 127, [M, Batch, K]).astype(np.int8)
-    else:  # [M, Batch, K]
-        x1 = np.random.randint(-127, 127, [M, Batch, K]).astype(np.int8)
+    x1 = np.random.randint(-127, 127, [M, Batch, K]).astype(np.int8)
     
     if perm_x2 == [0, 2, 1]:  # [Batch, K, N] -> [Batch, N, K]
-        x2 = np.random.randint(-127, 127, [Batch, K, N]).astype(np.int8)
+        x2 = np.random.randint(-127, 127, [Batch, N, K]).astype(np.int8)
     else:  # [Batch, K, N]
         x2 = np.random.randint(-127, 127, [Batch, K, N]).astype(np.int8)
     
     # Scales (per-token or per-channel)
-    x1_scale = np.random.uniform(0.1, 1.0, [M]).astype(np.float32)
-    x2_scale = np.random.uniform(0.1, 1.0, [N]).astype(np.float32)
+    x1_scale = np.random.uniform(2, 10, [M]).astype(np.float32)
+    x2_scale = np.random.uniform(2, 10, [N]).astype(np.float32)
     
     # Output (BF16 format, stored as uint16)
     output_shape = [M, Batch, N]
@@ -52,15 +49,15 @@ def gen_mxfp8_data(M, Batch, K, N, perm_x1, perm_x2, perm_y, group_size):
     """Generate MXFP8 test data with grouped quantization"""
     num_groups_x1 = K // group_size // 2
     num_groups_x2 = K // group_size // 2
-    x1_scale = np.random.uniform(0.1, 1.0, [M, Batch, num_groups_x1, 2]).astype(np.uint8)
+    x1_scale = np.random.uniform(2, 10, [M, Batch, num_groups_x1, 2]).astype(np.uint8)
     x1 = np.random.randint(-127, 127, [M, Batch, K]).astype(np.int8)
     
     if perm_x2 == [0, 2, 1]:
         x2 = np.random.randint(-127, 127, [Batch, N, K]).astype(np.int8)
-        x2_scale = np.random.uniform(0.1, 1.0, [Batch, N, num_groups_x2, 2]).astype(np.uint8)
+        x2_scale = np.random.uniform(2, 10, [Batch, N, num_groups_x2, 2]).astype(np.uint8)
     else:
         x2 = np.random.randint(-127, 127, [Batch, K, N]).astype(np.int8)
-        x2_scale = np.random.uniform(0.1, 1.0, [Batch, num_groups_x2, N, 2]).astype(np.uint8)
+        x2_scale = np.random.uniform(2, 10, [Batch, num_groups_x2, N, 2]).astype(np.uint8)
     output_shape = [M, Batch, N]
     output = np.zeros(output_shape, dtype=np.uint16)
     

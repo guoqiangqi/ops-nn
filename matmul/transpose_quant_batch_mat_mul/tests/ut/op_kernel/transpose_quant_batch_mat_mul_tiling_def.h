@@ -32,23 +32,3 @@ inline void InitTqbmmTilingData(void* tiling, void* const_data)
         op.Init(aGM, bGM, x2_scaleGM, x1_scaleGM, cGM, user, &tilingData, &pipe);                                      \
         op.Process();                                                                                                  \
     } while (0)
-
-// #ifndef DTYPE_X1 
-// #define DTYPE_X1 DT_FLOAT8_E4M3FN 
-// #endif
-
-// #ifndef DTYPE_X2 
-// #define DTYPE_X1 DT_FLOAT8_E4M3FN 
-// #endif
-
-// #ifndef DTYPE_X1_SCALE 
-// #define DTYPE_X1_SCALE DT_FLOAT8_E8M0
-// #endif
-
-// #ifndef DTYPE_X2_SCALE 
-// #define DTYPE_X2_SCALE DT_FLOAT8_E8M0
-// #endif
-
-// #ifndef DTYPE_Y 
-// #define DTYPE_Y DT_FLOAT16
-// #endif

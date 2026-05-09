@@ -43,21 +43,18 @@ struct HcclCombinOpParam {
 };
 
 // Test 1: MXFP8, medium size (M=64, Batch=1, K=64, N=64)
-TEST_F(transpose_quant_batch_mat_mul_test, transpose_quant_batch_mat_mul_mxfp8_medium) {
-    AscendC::SetKernelMode(KernelMode::AIC_MODE);
+TEST_F(transpose_quant_batch_mat_mul_test, transpose_quant_batch_mat_mul_fp8_medium) {
+    AscendC::SetKernelMode(KernelMode::MIX_MODE);
 
     int32_t M = 64;
     int32_t Batch = 1;
     int32_t K = 64;
     int32_t N = 64;
-    int32_t group_size = 32;
 
     size_t shape_x1 = M * Batch * K * sizeof(int8_t);
     size_t shape_x2 = Batch * K * N * sizeof(int8_t);
-    int32_t num_groups_x1 = K / group_size;
-    int32_t num_groups_x2 = K / group_size;
-    size_t shape_x1_scale = M * num_groups_x1 * sizeof(float);
-    size_t shape_x2_scale = N * num_groups_x2 * sizeof(float);
+    size_t shape_x1_scale = M  * sizeof(float);
+    size_t shape_x2_scale = N  * sizeof(float);
     size_t shape_output = M * Batch * N * sizeof(uint16_t);
 
     size_t sysWorkspaceSize = 20UL * 1024UL * 1024UL;
@@ -84,7 +81,7 @@ TEST_F(transpose_quant_batch_mat_mul_test, transpose_quant_batch_mat_mul_mxfp8_m
     system("cp -r ../../../../matmul/transpose_quant_batch_mat_mul/tests/ut/op_kernel/transpose_quant_batch_mat_mul_data ./");
     system("chmod -R 755 ./transpose_quant_batch_mat_mul_data/");
     system("cd ./transpose_quant_batch_mat_mul_data/ && rm -rf ./*bin");
-    system("cd ./transpose_quant_batch_mat_mul_data/ && python3 gen_data.py 64 1 64 64 1,0,2 0,1,2 1,0,2 1");
+    system("cd ./transpose_quant_batch_mat_mul_data/ && python3 gen_data.py 64 1 64 64 1,0,2 0,1,2 1,0,2 0");
 
     char * path_ = get_current_dir_name();
     string path(path_);
@@ -129,7 +126,6 @@ TEST_F(transpose_quant_batch_mat_mul_test, transpose_quant_batch_mat_mul_mxfp8_m
     tiling_data->matMulTilingData.tCubeTiling.dbL0A = 2;
     tiling_data->matMulTilingData.tCubeTiling.dbL0B = 2;
     tiling_data->matMulTilingData.tCubeTiling.dbL0C = 1;
-    tiling_data->matMulTilingData.tCubeTiling.mxTypePara = 16843009;
     tiling_data->matMulTilingData.mTailCnt = 0;
     tiling_data->matMulTilingData.nTailCnt = 0;
     tiling_data->matMulTilingData.kTailCnt = 0;
@@ -166,7 +162,7 @@ TEST_F(transpose_quant_batch_mat_mul_test, transpose_quant_batch_mat_mul_mxfp8_m
         ::transpose_quant_batch_mat_mul<TRANSPOSE_QUANT_BATCH_MAT_MUL_PERM_X1_1_0_2, 
                                         TRANSPOSE_QUANT_BATCH_MAT_MUL_PERM_X2_0_1_2, 
                                         TRANSPOSE_QUANT_BATCH_MAT_MUL_BATCH_SPLIT_FALSE, 
-                                        TRANSPOSE_QUANT_BATCH_MAT_MUL_MXFP8>(x1, x2, bias, x1_scale, x2_scale, y, workspace, tiling);
+                                        TRANSPOSE_QUANT_BATCH_MAT_MUL_FP8>(x1, x2, bias, x1_scale, x2_scale, y, workspace, tiling);
     };
     ICPU_RUN_KF(transpose_quant_batch_mat_mul_wrapper, 20, x1GM, x2GM, nullptr, x1_scaleGM, x2_scaleGM, outputGM, workspace, tiling);
     
