@@ -12,25 +12,25 @@
 # 不使用 add_modules_sources，避免与稳定版 masked_scatter 的目标命名冲突
 if(TARGET ${OPHOST_NAME}_opapi_obj)
     target_sources(${OPHOST_NAME}_opapi_obj PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/aclnn_masked_scatter.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/masked_scatter.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/aclnn_masked_scatter.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/masked_scatter.cpp
     )
-    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 endif()
 
 # 安装头文件到 package 中（使用系统已定义的 ACLNN_INC_INSTALL_DIR 等变量）
 if(DEFINED ACLNN_INC_INSTALL_DIR)
     install(FILES
-        ${CMAKE_CURRENT_SOURCE_DIR}/aclnn_masked_scatter.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/masked_scatter.h
+        ${CMAKE_CURRENT_LIST_DIR}/aclnn_masked_scatter.h
+        ${CMAKE_CURRENT_LIST_DIR}/masked_scatter.h
         DESTINATION ${ACLNN_INC_INSTALL_DIR}
         OPTIONAL
     )
 endif()
 if(DEFINED ACLNN_OP_INC_INSTALL_DIR)
     install(FILES
-        ${CMAKE_CURRENT_SOURCE_DIR}/aclnn_masked_scatter.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/masked_scatter.h
+        ${CMAKE_CURRENT_LIST_DIR}/aclnn_masked_scatter.h
+        ${CMAKE_CURRENT_LIST_DIR}/masked_scatter.h
         DESTINATION ${ACLNN_OP_INC_INSTALL_DIR}
         OPTIONAL
     )
