@@ -10,36 +10,39 @@
 
 /*!
  * \file rotate_quant_apt_tiling_data.h
- * \brief
+ * \brief RotateQuant APT算子arch35 tiling数据结构定义
  */
+
 #pragma once
 
 #include "kernel_tiling/kernel_tiling.h"
 
+namespace RotateQuantAptOpt {
 constexpr uint64_t STRUCT_ALIGNAS = 8;
 #pragma pack(push, 8)
-struct alignas(STRUCT_ALIGNAS) RotateQuantBasicTilingData {
-    uint32_t usedCoreNum = 0;
-    uint32_t m = 0;
-    uint32_t n = 0;
-    uint32_t k = 0;
-    uint32_t mL1 = 0;
-    uint32_t nL1 = 0;
-    uint32_t kL1 = 0;
-    uint32_t baseM = 0;
-    uint32_t baseN = 0;
-    uint32_t baseK = 0;
-    uint32_t dstType;
-    uint32_t mTailCnt = 0;
-    uint32_t nTailCnt = 0;
-    uint32_t mBaseTailSplitCnt = 1;
-    uint32_t nBaseTailSplitCnt = 1;
-    uint32_t mTailMain = 1;
-    uint32_t nTailMain = 1;
-    uint8_t l1BufferNum = 0;
-    int32_t hasAlpha;
-    int32_t iterBatch;
-    uint8_t l0cDB = 1; // 默认不开db为1
-    uint8_t ubDB = 1; // ub默认不开db为1
+struct alignas(STRUCT_ALIGNAS) RotateQuantAptTilingData {
+    // 矩阵维度参数
+    uint32_t M = 0;
+    uint32_t N = 0;
+    uint32_t K = 0;
+    uint32_t nKRatio = 0;       // N/K的比例（numBlocks）
+    
+    // alpha参数（可选输入）
+    float alpha = 0.0;
+    
+    // dstTypeMax相关参数
+    float dstTypeMax = 0.0;
+    float invDstTypeMax = 0.0;  // dstTypeMax的倒数
+    
+    // 数据类型参数
+    uint32_t dataType = 0;      // 输入数据类型（DT_FLOAT16或DT_BF16）
+    uint32_t yDtype = 0;        // y输出数据类型（DT_FLOAT4_E2M1）
+    
+    // 属性参数
+    int32_t axis = 0;           // reduce轴
+    int32_t roundMode = 0;      // round模式（0:rint, 1:round_down, 2:round_up, 3:floor, 4:ceil等）
+    int32_t scaleAlg = 0;       // scale算法
+    uint8_t trans = 0;          // 是否转置（0:false, 1:true）
 };
 #pragma pack(pop)
+}  // namespace RotateQuantAptOpt

@@ -1,0 +1,400 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file rotate_quant_apt_tiling.cpp
+ * \brief RotateQuant APT算子arch35 tiling实现
+ */
+#include "rotate_quant_apt_tiling.h"
+#include "error_util.h"
+#include "log/log.h"
+#include "matmul/common/op_host/op_tiling/debug_tiling.h"
+#include "platform/platform_infos_def.h"
+#include "platform/soc_spec.h"
+#include "register/op_def_registry.h"
+#include "op_host/tiling_key.h"
+#include "op_host/tiling_templates_registry.h"
+
+using namespace optiling;
+
+namespace {
+constexpr uint32_t X_INDEX = 0;
+constexpr uint32_t ROT_INDEX = 1;
+constexpr uint32_t ALPHA_INDEX = 2;
+constexpr uint32_t Y_INDEX = 0;
+constexpr uint32_t SCALE_INDEX = 1;
+
+constexpr int64_t SYS_WORKSPACE_SIZE = 16777216;
+} // namespace
+
+namespace optiling {
+ge::graphStatus RotateQuantAptTiling::GetPlatformInfo()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+void RotateQuantAptTiling::InitCompileInfo()
+{
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    if (platformInfoPtr == nullptr) {
+        OP_LOGE(context_->GetNodeName(), "platformInfoPtr is null");
+        return;
+    }
+
+    const auto &ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo_.ubSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo_.l1Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfo_.l2Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo_.l0ASize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0BSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0CSize);
+    compileInfo_.aicNum = ascendcPlatform.GetCoreNumAic();
+    compileInfo_.aivNum = ascendcPlatform.GetCoreNumAiv();
+
+    if (compileInfo_.aicNum <= 0) {
+        OP_LOGE(context_->GetNodeName(), "aicNum <= 0");
+        return;
+    }
+    OP_LOGD(context_->GetNodeName(), "RotateQuantApt InitCompileInfo Success");
+}
+
+ge::graphStatus RotateQuantAptTiling::GetShapeAttrsInfo()
+{
+    tilingDataSize_ = sizeof(RotateQuantAptTilingData);
+    if (inputParams_.initFlag) {
+        OP_LOGD(inputParams_.opName, "No need to get shape and attrs from tiling context again");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    inputParams_.opName = context_->GetNodeName();
+    OP_LOGI(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
+    OP_TILING_CHECK(
+        CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid context."),
+        return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(
+        AnalyzeAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid attrs."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        AnalyzeDtype() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid dtypes."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        AnalyzeShapes() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid shapes."),
+        return ge::GRAPH_FAILED);
+
+    OP_LOGD(
+        inputParams_.opName, "Input params: MNK[%ld, %ld, %ld], nKRatio[%ld].", inputParams_.M,
+        inputParams_.N, inputParams_.K, inputParams_.nKRatio);
+
+    inputParams_.initFlag = true;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantAptTiling::CheckContext()
+{
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(X_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(ROT_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(ROT_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputShape(Y_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(Y_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputShape(SCALE_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(SCALE_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
+    OP_TILING_CHECK(
+        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+            context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
+{
+    const gert::RuntimeAttrs* attrs = context_->GetAttrs();
+    if (attrs == nullptr) {
+        OP_LOGD(inputParams_.opName, "No attrs provided, using default values");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // 解析属性值（属性顺序参考rotate_quant_def.cpp）
+    // y_dtype (index 0), axis (index 1), round_mode (index 2), scale_alg (index 3), dst_type_max (index 4), trans (index 5)
+    
+    const int64_t* yDtypePtr = attrs->GetAttrPointer<int64_t>(0);
+    if (yDtypePtr != nullptr) {
+        inputParams_.yDtype = static_cast<ge::DataType>(*yDtypePtr);
+    }
+    
+    const int64_t* axisPtr = attrs->GetAttrPointer<int64_t>(1);
+    if (axisPtr != nullptr) {
+        inputParams_.axis = static_cast<int32_t>(*axisPtr);
+    }
+    
+    const char* roundModePtr = attrs->GetAttrPointer<char>(2);
+    if (roundModePtr != nullptr) {
+        if (strcmp(roundModePtr, "rint") == 0) {
+            inputParams_.roundMode = 0;
+        } else if (strcmp(roundModePtr, "round_down") == 0 || strcmp(roundModePtr, "rd") == 0) {
+            inputParams_.roundMode = 1;
+        } else if (strcmp(roundModePtr, "round_up") == 0 || strcmp(roundModePtr, "ru") == 0) {
+            inputParams_.roundMode = 2;
+        } else if (strcmp(roundModePtr, "floor") == 0 || strcmp(roundModePtr, "f") == 0) {
+            inputParams_.roundMode = 3;
+        } else if (strcmp(roundModePtr, "ceil") == 0 || strcmp(roundModePtr, "c") == 0) {
+            inputParams_.roundMode = 4;
+        } else {
+            inputParams_.roundMode = 0;
+        }
+    }
+    
+    const int64_t* scaleAlgPtr = attrs->GetAttrPointer<int64_t>(3);
+    if (scaleAlgPtr != nullptr) {
+        inputParams_.scaleAlg = static_cast<int32_t>(*scaleAlgPtr);
+    }
+    
+    const float* dstTypeMaxPtr = attrs->GetAttrPointer<float>(4);
+    if (dstTypeMaxPtr != nullptr) {
+        inputParams_.dstTypeMax = *dstTypeMaxPtr;
+        if (inputParams_.dstTypeMax > 0.0) {
+            inputParams_.invDstTypeMax = 1.0f / inputParams_.dstTypeMax;
+        } else {
+            inputParams_.invDstTypeMax = 0.0f;
+        }
+    }
+    
+    const bool* transPtr = attrs->GetAttrPointer<bool>(5);
+    if (transPtr != nullptr) {
+        inputParams_.trans = *transPtr;
+    }
+
+    OP_LOGD(inputParams_.opName, 
+            "Attrs: yDtype=%d, axis=%d, roundMode=%d, scaleAlg=%d, dstTypeMax=%f, trans=%d",
+            inputParams_.yDtype, inputParams_.axis, inputParams_.roundMode,
+            inputParams_.scaleAlg, inputParams_.dstTypeMax, inputParams_.trans);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
+{
+    inputParams_.dataType = context_->GetInputDesc(X_INDEX)->GetDataType();
+    auto rotDtype = context_->GetInputDesc(ROT_INDEX)->GetDataType();
+    auto yDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
+    auto scaleDtype = context_->GetOutputDesc(SCALE_INDEX)->GetDataType();
+
+    // ascend950的数据类型验证
+    OP_TILING_CHECK(
+        inputParams_.dataType != ge::DT_FLOAT16 && inputParams_.dataType != ge::DT_BF16,
+        OP_LOGE(inputParams_.opName, "x dtype should be fp16 or bf16 for ascend950."), 
+        return ge::GRAPH_FAILED);
+    
+    OP_TILING_CHECK(
+        rotDtype != ge::DT_FLOAT16 && rotDtype != ge::DT_BF16,
+        OP_LOGE(inputParams_.opName, "rotation dtype should be fp16 or bf16 for ascend950."), 
+        return ge::GRAPH_FAILED);
+    
+    OP_TILING_CHECK(
+        inputParams_.dataType != rotDtype, 
+        OP_LOGE(inputParams_.opName, "x and rotation dtype should be same."),
+        return ge::GRAPH_FAILED);
+
+    // ascend950的输出必须是FLOAT4_E2M1和FLOAT8_E8M0
+    OP_TILING_CHECK(
+        yDtype != ge::DT_FLOAT4_E2M1,
+        OP_LOGE(inputParams_.opName, "y dtype should be FLOAT4_E2M1 for ascend950."), 
+        return ge::GRAPH_FAILED);
+    
+    OP_TILING_CHECK(
+        scaleDtype != ge::DT_FLOAT8_E8M0,
+        OP_LOGE(inputParams_.opName, "scale dtype should be FLOAT8_E8M0 for ascend950."), 
+        return ge::GRAPH_FAILED);
+
+    // 检查alpha输入（可选）
+    if (context_->GetComputeNodeInfo()->GetInputsNum() > ALPHA_INDEX) {
+        auto alphaDesc = context_->GetInputDesc(ALPHA_INDEX);
+        if (alphaDesc != nullptr) {
+            auto alphaDtype = alphaDesc->GetDataType();
+            OP_TILING_CHECK(
+                alphaDtype != ge::DT_FLOAT16 && alphaDtype != ge::DT_BF16 && alphaDtype != ge::DT_FLOAT,
+                OP_LOGE(inputParams_.opName, "alpha dtype should be fp16, bf16 or float."),
+                return ge::GRAPH_FAILED);
+            inputParams_.hasAlpha = true;
+            OP_LOGD(inputParams_.opName, "hasAlpha detected");
+        }
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
+{
+    const auto &xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
+    const auto &rotShape = context_->GetInputShape(ROT_INDEX)->GetStorageShape();
+    const auto &yShape = context_->GetOutputShape(Y_INDEX)->GetStorageShape();
+    const auto &scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
+
+    inputParams_.M = xShape.GetDim(0);
+    inputParams_.N = xShape.GetDim(1);
+    inputParams_.K = rotShape.GetDim(0);
+    int64_t rotK = rotShape.GetDim(1);
+
+    // 验证N需要被K整除
+    OP_TILING_CHECK(
+        inputParams_.N % inputParams_.K != 0,
+        OP_LOGE(inputParams_.opName, "N(%ld) must be divisible by K(%ld).", inputParams_.N, inputParams_.K),
+        return ge::GRAPH_FAILED);
+    
+    inputParams_.nKRatio = inputParams_.N / inputParams_.K;
+
+    OP_TILING_CHECK(
+        inputParams_.K != rotK,
+        OP_LOGE(inputParams_.opName, "RotK(%ld) must be the same as K(%ld).", rotK, inputParams_.K),
+        return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(
+        inputParams_.M != yShape.GetDim(0),
+        OP_LOGE(inputParams_.opName, "x dim0(%ld) must be the same as y dim0(%ld).", inputParams_.M, yShape.GetDim(0)),
+        return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(
+        inputParams_.N != yShape.GetDim(1),
+        OP_LOGE(inputParams_.opName, "x dim1(%ld) must be the same as y dim1(%ld).", inputParams_.N, yShape.GetDim(1)),
+        return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(
+        inputParams_.M != scaleShape.GetDim(0),
+        OP_LOGE(inputParams_.opName, "x dim0(%ld) must be the same as scale dim0(%ld).", inputParams_.M, scaleShape.GetDim(0)),
+        return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+void RotateQuantAptTiling::PrintTilingData()
+{
+    auto& tiling = tilingData_;
+    OP_LOGD(inputParams_.opName, "=== RotateQuantApt Tiling Data ===");
+    OP_LOGD(inputParams_.opName, "M:            [%u]", tiling.M);
+    OP_LOGD(inputParams_.opName, "N:            [%u]", tiling.N);
+    OP_LOGD(inputParams_.opName, "K:            [%u]", tiling.K);
+    OP_LOGD(inputParams_.opName, "nKRatio:      [%u]", tiling.nKRatio);
+    OP_LOGD(inputParams_.opName, "alpha:        [%f]", tiling.alpha);
+    OP_LOGD(inputParams_.opName, "dstTypeMax:   [%f]", tiling.dstTypeMax);
+    OP_LOGD(inputParams_.opName, "invDstTypeMax:[%f]", tiling.invDstTypeMax);
+    OP_LOGD(inputParams_.opName, "dataType:     [%u]", tiling.dataType);
+    OP_LOGD(inputParams_.opName, "yDtype:       [%u]", tiling.yDtype);
+    OP_LOGD(inputParams_.opName, "axis:         [%d]", tiling.axis);
+    OP_LOGD(inputParams_.opName, "roundMode:    [%d]", tiling.roundMode);
+    OP_LOGD(inputParams_.opName, "scaleAlg:     [%d]", tiling.scaleAlg);
+    OP_LOGD(inputParams_.opName, "trans:        [%u]", tiling.trans);
+    OP_LOGD(inputParams_.opName, "=== End Tiling Data ===");
+}
+
+ge::graphStatus RotateQuantAptTiling::CalcTilingData()
+{
+    tilingData_.M = static_cast<uint32_t>(inputParams_.M);
+    tilingData_.N = static_cast<uint32_t>(inputParams_.N);
+    tilingData_.K = static_cast<uint32_t>(inputParams_.K);
+    tilingData_.nKRatio = static_cast<uint32_t>(inputParams_.nKRatio);
+    
+    tilingData_.alpha = inputParams_.alpha;
+    tilingData_.dstTypeMax = inputParams_.dstTypeMax;
+    tilingData_.invDstTypeMax = inputParams_.invDstTypeMax;
+    
+    tilingData_.dataType = static_cast<uint32_t>(inputParams_.dataType);
+    tilingData_.yDtype = static_cast<uint32_t>(inputParams_.yDtype);
+    
+    tilingData_.axis = inputParams_.axis;
+    tilingData_.roundMode = inputParams_.roundMode;
+    tilingData_.scaleAlg = inputParams_.scaleAlg;
+    tilingData_.trans = inputParams_.trans ? 1 : 0;
+    
+    return ge::GRAPH_SUCCESS;
+}
+
+bool RotateQuantAptTiling::SetMatmulTiling()
+{
+    // TODO: 根据arch35的需求设置matmul tiling
+    // 如果需要matmul tiling，可以在这里添加
+    return true;
+}
+
+ge::graphStatus RotateQuantAptTiling::DoOpTiling()
+{
+    OP_TILING_CHECK(
+        CalcTilingData() != ge::GRAPH_SUCCESS,
+        OP_LOGE(inputParams_.opName, "CalcTilingData failed."),
+        return ge::GRAPH_FAILED);
+    
+    OP_TILING_CHECK(
+        !SetMatmulTiling(),
+        OP_LOGE(inputParams_.opName, "SetMatmulTiling failed."),
+        return ge::GRAPH_FAILED);
+    
+    PrintTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantAptTiling::DoLibApiTiling()
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t RotateQuantAptTiling::GetTilingKey() const
+{
+    return 0;
+}
+
+ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
+{
+    workspaceSize_ = SYS_WORKSPACE_SIZE +
+                     static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * sizeof(float);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RotateQuantAptTiling::PostTiling()
+{
+    context_->SetBlockDim(1);
+    context_->SetScheduleMode(1);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
+    if (ret != EOK) {
+        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        return ge::GRAPH_FAILED;
+    }
+    context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    workspaces[0] = workspaceSize_;
+    return ge::GRAPH_SUCCESS;
+}
+
+// 注册tiling类（使用arch特定的注册宏）
+REGISTER_TILING_TEMPLATE_WITH_ARCH(RotateQuant, RotateQuantAptTiling, 
+                                    static_cast<int32_t>(NpuArch::DAV_3510), 0)
+
+static ge::graphStatus RotateQuantAptTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingContext is null!");
+    return Ops::NN::Optiling::TilingRegistryArch::GetInstance().DoTilingImpl(context);
+}
+
+static ge::graphStatus TilingParseForRotateQuantApt(gert::TilingParseContext* context)
+{
+    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingParseContext is null!");
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(RotateQuant)
+    .Tiling(RotateQuantAptTilingFunc)
+    .TilingParse<RotateQuantAptCompileInfo>(TilingParseForRotateQuantApt);
+
+} // namespace optiling
