@@ -120,7 +120,7 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
     self->ctx.b1Ping_.EnQue(useB1Buf);
 
     LocalTensor<typename Intf::SrcT> useA1Buf = self->ctx.a1Ping_.template AllocTensor<typename Intf::SrcT>();
-    InitZeroValueA(self, useA1Buf);
+    InitZeroValue(self, useA1Buf);
     self->ctx.a1Ping_.EnQue(useA1Buf);
 
     self->ctx.cacheB1BufPing_ = self->ctx.b1Ping_.template DeQue<typename Intf::SrcT>();
