@@ -570,9 +570,9 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        // Phase1_BlockSort();
-        // PipeBarrier<PIPE_ALL>();
-        // SyncAll();
+        Phase1_BlockSort();
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
 
         // Phase2_CrossCoreMerge();
 
