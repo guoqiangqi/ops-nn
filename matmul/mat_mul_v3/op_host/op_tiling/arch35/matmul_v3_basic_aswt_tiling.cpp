@@ -48,27 +48,59 @@ uint64_t MatMulV3BasicAswtTiling::GetAFullLoadBasicNL1() const
 }
 
 // A全载切换基础API的条件
+// ======== 判断逻辑总结 ========
+// 返回 true 表示走 A 全载模板，需要同时满足以下所有条件:
+// 1. 不是单轮场景 (多轮才有全载收益)
+// 2. M 方向足够小 (M < (窗口长度-1) * baseM)，使得 L2 命中率不高
+// 3. A 矩阵 + bias 能放进 3/4 的 L1 (384KB)
+// 4. 全载后 MTE2 总搬运量至少减少 20% (M>256时才检查)
+// ======== 参数说明 ========
+// kAlignedValue: K 维对齐后的大小 (对齐到16或32B/dtype)
+// mAlignedValue: M 维对齐后的大小 (对齐到16)
+// ======== 定值参考 ========
+// compileInfo_.l1Size: L1 总大小 (通常 512KB)
+// compileInfo_.aicNum: AIC 核数 (通常 48 或 64)
+// runInfo_.singleCoreM/N: 每核分到的 M/N 大小
+// runInfo_.baseM/N: L0 级基本块的 M/N 大小
+// GetAswWindowLen(): 滑动窗口长度 (通常 4-5)
+// BASIC_BLOCK_SIZE_256 = 256
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t mAlignedValue) const
 {
+    // A 全载需要的 L1 空间 = M_aligned × K_aligned × sizeof(A)
     uint64_t al1Size = kAlignedValue * mAlignedValue * args_.aDtypeSize;
-    // 单核上只有一轮，走basic api模板， 头开销较小，无需走全载模板
+
+    // 条件1: 单核只有一轮时不走全载
+    // 原因: 单轮场景下 basic api 模板头开销小，全载的"只搬一次A"优势体现不出来
+    // (只有一轮意味着 mCnt*nCnt <= aicNum，每核只处理一个tile，A本来就只搬一次)
     if (isSingleRound_) {
         return false;
     }
-    // L2命中率高则不走全载模板
+
+    // 条件2: M 方向太大时不走全载
+    // 原因: M 大时滑动窗口的 L2 cache 复用效果好（相邻核读 A 的相邻行块，L2 命中率高）
+    // 全载反而浪费 L1 空间。只有 M 小（< (窗口-1)*baseM）时 L2 复用效果差，全载才有优势
+    // maxStepM = 滑动窗口长度 - 1 (如窗口=4, maxStepM=3, 即 M < 3*baseM 时才考虑全载)
     uint64_t maxStepM = MatMulV3BaseTiling::GetAswWindowLen() > 1UL ? MatMulV3BaseTiling::GetAswWindowLen() - 1UL : 1;
     if (args_.mValue >= maxStepM * runInfo_.baseM) {
         return false;
     }
+
+    // 条件3: A + bias 必须能放进 3/4 的 L1
+    // 原因: L1 还需要留空间给 B 的双缓冲搬运，所以 A 最多占 3/4
     uint64_t biasSize = args_.hasBias ? GetAFullLoadBasicNL1() * GetSizeByDataType(args_.biasType) : 0;
     // 3/4L1 = 384M
     if (al1Size + biasSize > compileInfo_.l1Size * 3UL / 4UL) {
         return false;
     }
+
+    // 条件4: 全载后 MTE2 搬运量必须比非全载减少至少 20%
+    // 非全载: A 搬 mValue*nCnt 次 (每个N块都要重新搬A) + B 搬 nValue*mCnt 次
+    // A全载:  A 搬 mValue*aicNum 次 (每核搬一次完整A) + B 搬 nValue*mCnt 次
+    // 只有 M>256 时才检查 (M很小时全载几乎总是有利的，不需要额外验证)
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    uint64_t aL1FullMTE2Size = args_.mValue * compileInfo_.aicNum + args_.nValue * mCnt;
-    uint64_t baseMTE2Size = args_.mValue * nCnt + args_.nValue * mCnt;
+    uint64_t aL1FullMTE2Size = args_.mValue * compileInfo_.aicNum + args_.nValue * mCnt;  // 全载总搬运量
+    uint64_t baseMTE2Size = args_.mValue * nCnt + args_.nValue * mCnt;                     // 非全载总搬运量
     // 1.2f 表示切基础API全载后至少减少20%的总数据搬运量
     if (args_.mValue > BASIC_BLOCK_SIZE_256 && static_cast<float>(baseMTE2Size) < 1.2f * aL1FullMTE2Size) {
         return false;

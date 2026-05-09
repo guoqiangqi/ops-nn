@@ -26,9 +26,9 @@ template <uint64_t roundMode>
 struct RoundModeMapper {
     static constexpr AscendC::RoundMode value = []() {
         // fp8 only supports rint
-        if constexpr (IsSameType<DTYPE_Y1, fp8_e4m3fn_t>::value) {
+        if constexpr (IsSameType<DTYPE_X_GRAD1, fp8_e4m3fn_t>::value) {
             return AscendC::RoundMode::CAST_RINT;
-        } else if constexpr (IsSameType<DTYPE_Y1, fp8_e5m2_t>::value) {
+        } else if constexpr (IsSameType<DTYPE_X_GRAD1, fp8_e5m2_t>::value) {
             return AscendC::RoundMode::CAST_RINT;
         } else {
             if constexpr (roundMode == TPL_RINT) {
