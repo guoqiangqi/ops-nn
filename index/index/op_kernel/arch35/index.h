@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#include "utils/debug/asc_assert.h"
 
 template <typename T>
 struct calcParams {
@@ -166,6 +167,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
 #pragma unroll
         for (uint16_t j = 0; j < Dim; ++j) {
             int64_t curIdx = localIndexList[j][secondLoopIdx];
+            assert(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j]));
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
@@ -227,6 +229,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
 #pragma unroll
         for (uint16_t j = 0; j < IndexedDim; ++j) {
             int64_t curIdx = localIndexList[j][outLoopIdx];
+            assert(curIdx < localIndexedShape[j] && curIdx >= -static_cast<int64_t>(localIndexedShape[j]));
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
