@@ -111,13 +111,17 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2,
     return true;
 }
 
-inline static bool CheckScaleValid(const aclTensor* scale, int64_t batchN)
+inline static bool CheckScaleValid(const aclTensor* scale, int64_t batch, int n)
 {
     if (scale != nullptr) {
         OP_LOGD("scale %s", op::ToString(scale->GetViewShape()).GetString());
         auto dimTensorScale = scale->GetViewShape().GetDimNum();
         int64_t scaleDim = scale->GetViewShape().GetDim(0);
-        if ((dimTensorScale != 1) || (scaleDim != batchN)) {
+        if (INT64_MAX / batch < n) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, " batch mul N > INT64_MAX");
+            return false;
+        }
+        if ((dimTensorScale != 1) || (scaleDim != batch * n)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "dimTensorScale[%zu] != 1 or the length of the first dim of scale != batch mul N", dimTensorScale);
             return false;
@@ -198,7 +202,7 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
         }
     }
 
-    return CheckScaleValid(scale, batchNum * N);
+    return CheckScaleValid(scale, batchNum, N);
 }
 
 static inline bool CheckMathType(const aclTensor* x1, const aclTensor* x2, int8_t cubeMathType)
