@@ -18,12 +18,12 @@
 #include "platform/platform_info.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "activation/threshold_v2/op_kernel/arch35/threshold_dag.h"
-#include "activation/threshold_v2/op_kernel/arch35/threshold_cast_dag.h"
 #include "activation/threshold_v2/op_kernel/arch35/threshold_tiling_struct.h"
 #include "register/op_impl_registry.h"
 #include "atvoss/elewise/elewise_tiling.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "util/math_util.h"
+#include <unordered_map>
 
 using namespace AscendC;
 using namespace ge;
@@ -58,16 +58,24 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
         !IsSupportedDtype(thresholdDtype), OP_LOGE(tilingContext->GetNodeName(), "input threshold dtype not support"),
         return ge::GRAPH_FAILED);
 
-    auto valueDesc = tilingContext->GetInputDesc(2);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, valueDesc);
-    auto valueDtype = valueDesc->GetDataType();
     OP_CHECK_IF(
-        !IsSupportedDtype(valueDtype), OP_LOGE(tilingContext->GetNodeName(), "input value dtype not support"),
+        this->inputDtype != thresholdDtype,
+        OP_LOGE(tilingContext->GetNodeName(), "input x dtype not match threshold dtype"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        this->inputDtype != thresholdDtype || this->inputDtype != valueDtype,
-        OP_LOGE(tilingContext->GetNodeName(), "input not match"), return ge::GRAPH_FAILED);
+    auto valueDesc = tilingContext->GetOptionalInputDesc(2);
+    if (valueDesc != nullptr) {
+        auto valueDtype = valueDesc->GetDataType();
+        OP_CHECK_IF(
+            !IsSupportedDtype(valueDtype), OP_LOGE(tilingContext->GetNodeName(), "input value dtype not support"),
+            return ge::GRAPH_FAILED);
+
+        OP_CHECK_IF(
+            this->inputDtype != valueDtype,
+            OP_LOGE(tilingContext->GetNodeName(), "input x dtype not match value dtype"),
+            return ge::GRAPH_FAILED);
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -94,16 +102,19 @@ ge::graphStatus ThresholdTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, thresholdStorageShape);
     const gert::Shape& inputThresholdShape = EnsureNotScalar(thresholdStorageShape->GetStorageShape());
 
-    auto valueStorageShape = tilingContext->GetInputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, valueStorageShape);
-    const gert::Shape& inputValueShape = EnsureNotScalar(valueStorageShape->GetStorageShape());
+    auto valueStorageShape = tilingContext->GetOptionalInputShape(2);
+    if (valueStorageShape != nullptr) {
+        const gert::Shape& inputValueShape = EnsureNotScalar(valueStorageShape->GetStorageShape());
+    } else {
+        hasValue = false;
+    }
 
     auto outputStorageShape = tilingContext->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputStorageShape);
     const gert::Shape& outputYShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
 
     OP_CHECK_IF(
-        inputXShape != outputYShape || inputXShape != inputThresholdShape || inputXShape != inputValueShape,
+        inputXShape != outputYShape,
         OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -126,41 +137,50 @@ ge::graphStatus ThresholdTiling::RunTiling()
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
     OP_CHECK_IF(
         (tiling == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get ThresholdV2Tiling from GE context failed"),
-        return ge::GRAPH_FAILED);    
+        return ge::GRAPH_FAILED);
 
-    ge::graphStatus res = ge::GRAPH_FAILED;
+    static const std::unordered_map<ge::DataType, uint64_t> dtypeToTplMap = {
+        {ge::DT_FLOAT16, TPL_FP16}, {ge::DT_BF16, TPL_BF16}, {ge::DT_FLOAT, TPL_FP32},
+        {ge::DT_INT8, TPL_INT8}, {ge::DT_UINT8, TPL_UINT8}, {ge::DT_INT32, TPL_INT32}, {ge::DT_INT64, TPL_INT64}
+    };
 
-    if (this->inputDtype == ge::DT_FLOAT16) {
-        dType = TPL_FP16;
-        res = elewiseBaseTiling.DoTiling<ThresholdDag<half>::OpDag>(*tiling);
-    } else if (this->inputDtype == ge::DT_BF16) {
-        dType = TPL_BF16;
-        res = elewiseBaseTiling.DoTiling<ThresholdCastDag<bfloat16_t, float>::OpDag>(*tiling);
-    } else if (this->inputDtype == ge::DT_FLOAT) {
-        dType = TPL_FP32;
-        res = elewiseBaseTiling.DoTiling<ThresholdDag<float>::OpDag>(*tiling);
-    } else if (this->inputDtype == ge::DT_INT8) {
-        dType = TPL_INT8;
-        res = elewiseBaseTiling.DoTiling<ThresholdDag<int8_t>::OpDag>(*tiling);
-    } else if (this->inputDtype == ge::DT_UINT8) {
-        dType = TPL_UINT8;
-        res = elewiseBaseTiling.DoTiling<ThresholdDag<uint8_t>::OpDag>(*tiling);
-    } else if (this->inputDtype == ge::DT_INT32) {
-        dType = TPL_INT32;
-        res = elewiseBaseTiling.DoTiling<ThresholdDag<int32_t>::OpDag>(*tiling);
-    } else if (this->inputDtype == ge::DT_INT64) {
-        dType = TPL_INT64;
-        res = elewiseBaseTiling.DoTiling<ThresholdDag<int64_t>::OpDag>(*tiling);
-    } else {
+    auto it = dtypeToTplMap.find(this->inputDtype);
+    if (it == dtypeToTplMap.end()) {
         OP_LOGE(tilingContext->GetNodeName(), "Input dtype not support.");
         return ge::GRAPH_FAILED;
+    }
+    dType = it->second;
+
+    ge::graphStatus res = ge::GRAPH_FAILED;
+    if (dType == TPL_BF16) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdCastDag<bfloat16_t, float>::OpDag>(*tiling)
+                       : elewiseBaseTiling.DoTiling<ThresholdCastDagNoValue<bfloat16_t, float>::OpDag>(*tiling);
+    } else if (dType == TPL_FP16) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<half>::OpDag>(*tiling)
+                       : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<half>::OpDag>(*tiling);
+    } else if (dType == TPL_FP32) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<float>::OpDag>(*tiling)
+                       : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<float>::OpDag>(*tiling);
+    } else if (dType == TPL_INT8) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int8_t>::OpDag>(*tiling)
+                       : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int8_t>::OpDag>(*tiling);
+    } else if (dType == TPL_UINT8) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<uint8_t>::OpDag>(*tiling)
+                       : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<uint8_t>::OpDag>(*tiling);
+    } else if (dType == TPL_INT32) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int32_t>::OpDag>(*tiling)
+                       : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int32_t>::OpDag>(*tiling);
+    } else if (dType == TPL_INT64) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int64_t>::OpDag>(*tiling)
+                       : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int64_t>::OpDag>(*tiling);
     }
 
     OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "elewiseBaseTiling failed"), return ge::GRAPH_FAILED);
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = ASCEND_WORKSPACE;
 
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(tiling->scheMode, dType);
+    uint8_t valueMode = hasValue ? static_cast<uint8_t>(TPL_HAS_VALUE) : static_cast<uint8_t>(TPL_NO_VALUE);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(tiling->scheMode, valueMode, dType);
     OP_LOGD(tilingContext->GetNodeName(), "[TilingData] : tiling_Key=%ld", tilingKey);
     tilingContext->SetTilingKey(tilingKey);
     tilingContext->SetBlockDim(tiling->blockNum);
