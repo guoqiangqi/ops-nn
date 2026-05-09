@@ -40,6 +40,8 @@ namespace RotateQuantOpt {
         uint32_t rowPerVectorLastCore;
         uint32_t lastUbRows;
         uint32_t ubSize;
+        int32_t hasAlpha;
+        int32_t iterBatch;
         AscendC::tiling::TCubeTiling matmulTiling;
     };
     #pragma pack(pop)
