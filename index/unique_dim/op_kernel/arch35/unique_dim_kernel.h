@@ -109,18 +109,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtUbTestFull(__local_mem__ int64_t *ubBuf)
 {
     int32_t tid = Simt::GetThreadIdx();
-    // Test 1: write first 1024 elements
+    // Write first 1024 + second 1024 via index offset on single pointer
     for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
         int64_t idx = tid * ITEMS_PER_THREAD + j;
         ubBuf[idx] = idx;
-    }
-    Simt::ThreadBarrier();
-
-    // Test 2: hardcoded stride 1024, no runtime parameter
-    __local_mem__ int64_t *ubBufB = ubBuf + 1024;
-    for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
-        int64_t idx = tid * ITEMS_PER_THREAD + j;
-        ubBufB[idx] = idx + 1024;
+        ubBuf[idx + 1024] = idx + 1024;
     }
     Simt::ThreadBarrier();
 }
