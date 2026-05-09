@@ -180,6 +180,11 @@ static bool IsArchAfter35(const gert::TilingContext *context) {
             NpuArch::DAV_3510;
 }
 
+static bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype) {
+    return dtype == ge::DT_BF16 || dtype == ge::DT_FLOAT16 ||
+           dtype == ge::DT_FLOAT || dtype == ge::DT_INT8;
+}
+
 bool ValidateConvBackpropContext(const gert::TilingContext *context) {
     // 校验输入张量描述是否获取成功
     auto input_size_desc = context->GetInputDesc(INPUT_SIZE_INDEX);
@@ -1870,14 +1875,8 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
             outputPaddingValue.push_back(outputPaddingData[index]);
         }
         OP_CHECK_IF((!outputPaddingAllzero) &&
-                ((context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_BF16 &&
-                context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_FLOAT16 &&
-                context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_FLOAT &&
-                context->GetInputDesc(FILTER_INDEX)->GetDataType() != ge::DT_INT8) ||
-                (context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_BF16 &&
-                context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_FLOAT16 &&
-                context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_FLOAT &&
-                context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType() != ge::DT_INT8)),
+                (!IsSupportedDtypeForOutputPadding(context->GetInputDesc(FILTER_INDEX)->GetDataType()) ||
+                 !IsSupportedDtypeForOutputPadding(context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType())),
                 CUBE_INNER_ERR_REPORT(opName,
                 "when output_padding[%s] is not all zero, op only supports bfloat16, float16, float32 and int8 for all inputs, get filter dtype[%s], output backprop dtype[%s]",
                 DebugString(outputPaddingValue).c_str(),
