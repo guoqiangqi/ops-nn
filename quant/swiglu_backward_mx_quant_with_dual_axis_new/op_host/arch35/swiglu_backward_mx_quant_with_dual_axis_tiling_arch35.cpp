@@ -424,6 +424,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::SetTilingData()
     tilingData_->splitBlockH = tilingParams_.splitBlockH;
     tilingData_->dimNBlockNum = tilingParams_.dimNBlockNum;
     tilingData_->dimNTail = tilingParams_.dimNTail;
+    tilingData_->yGradRowStride = tilingParams_.dimN;
     return ge::GRAPH_SUCCESS;
 }
 

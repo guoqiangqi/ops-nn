@@ -28,6 +28,7 @@ struct SwigluBackwardMxQuantWithDualAxisTilingData {
     int64_t splitBlockH;            // 行方向基本块高度=64
     int64_t dimNBlockNum;           // N 方向切分基本块数 = ceil(N/blockW)
     int64_t dimNTail;               // N 方向尾块列数
+    int64_t yGradRowStride;         // yGrad 在 GM 中的行 stride (= N)
 };
 
 #endif // OPS_NN_SWIGLU_BACKWARD_MX_QUANT_WITH_DUAL_AXIS_TILINGDATA_H

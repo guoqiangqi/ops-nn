@@ -98,7 +98,7 @@ class SwigluBackwardMxQuantWithDualAxisBase {
 public:
     __aicore__ inline SwigluBackwardMxQuantWithDualAxisBase(const SwigluBackwardMxQuantWithDualAxisTilingData *tilingData, TPipe *pipe)
         : tilingData_(tilingData), pipe_(pipe){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR yGrad, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
         GM_ADDR mxScale2);
     __aicore__ inline void Process();
 
@@ -153,6 +153,7 @@ private:
 
     // gm
     GlobalTensor<xDtype> xGm_;
+    GlobalTensor<xDtype> yGradGm_;
     GlobalTensor<int64_t> groupIndexGm_;
     GlobalTensor<uint8_t> yGm1_;
     GlobalTensor<uint8_t> mxScaleGm1_;
@@ -209,7 +210,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
     uint64_t isGroupIdx>
 __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::Init(
-    GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
+    GM_ADDR x, GM_ADDR yGrad, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
 {
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -219,11 +220,13 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
 
     // Set up Global Memory tensors
     xGm_.SetGlobalBuffer((__gm__ xDtype *)(x));
+    yGradGm_.SetGlobalBuffer((__gm__ xDtype *)(yGrad));
     if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
         groupIndexGm_.SetGlobalBuffer((__gm__ int64_t *)(groupIndex));
         groupIndexGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     }
     xGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+    yGradGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     yGm1_.SetGlobalBuffer((__gm__ uint8_t *)(y1));
     mxScaleGm1_.SetGlobalBuffer((__gm__ uint8_t *)(mxScale1));
     yGm2_.SetGlobalBuffer((__gm__ uint8_t *)(y2));
