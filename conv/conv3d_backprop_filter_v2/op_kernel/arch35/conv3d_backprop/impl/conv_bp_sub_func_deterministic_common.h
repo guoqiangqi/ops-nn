@@ -496,19 +496,19 @@ static __aicore__ inline void DataCopyPadDkEqOneForDHWCN(Intf *self, const Globa
     uint64_t dstOffset =
         (static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
          static_cast<uint64_t>(cutMNSize.usedMSize)) +
-        static_cast<uint64_t>(self->ctx.curNL0Idx_) * wkCnt * self->ctx.tiling_->cin1G * self->ctx.tiling_->cout1G +
+        static_cast<uint64_t>(self->ctx.curNL0Idx_) * wkCnt * self->ctx.tiling_->cin1G * self->ctx.tiling_->cout +
         static_cast<uint64_t>(cutMNSize.usedNSize);
 
     LoopModeParams loopParams;
     loopParams.loop2Size = 1;
     loopParams.loop1Size = srcStride;
     loopParams.loop1SrcStride = BLOCK_CUBE * cutMNSize.curMSize * DST_DTYPE_BYTES;
-    loopParams.loop1DstStride = self->ctx.tiling_->cin1G * self->ctx.tiling_->cout1G * DST_DTYPE_BYTES;
+    loopParams.loop1DstStride = self->ctx.tiling_->cin1G * self->ctx.tiling_->cout * DST_DTYPE_BYTES;
 
     uint64_t tailNSize = cutMNSize.curMSize;
     ub2GmParams.srcStride = 0;
     ub2GmParams.blockLen = tailNSize * DST_DTYPE_BYTES;
-    ub2GmParams.dstStride = (self->ctx.tiling_->cout1G - tailNSize) * DST_DTYPE_BYTES;
+    ub2GmParams.dstStride = (self->ctx.tiling_->cout - tailNSize) * DST_DTYPE_BYTES;
     ub2GmParams.blockCount = self->ctx.singleShapeCin_;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
