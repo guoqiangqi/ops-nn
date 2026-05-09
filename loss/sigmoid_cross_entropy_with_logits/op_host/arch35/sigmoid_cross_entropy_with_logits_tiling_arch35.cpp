@@ -67,14 +67,11 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsTiling::DoTiling() {
 ge::graphStatus SigmoidCrossEntropyWithLogitsTiling::GetShape() {
     auto predictShape = context_->GetInputShape(0);
     auto targetShape = context_->GetInputShape(1);
-    
-    if (predictShape == nullptr || targetShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    
+    OP_CHECK_NULL_WITH_CONTEXT(context_, predictShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, targetShape);
+    auto xInputShape = Ops::Base::EnsureNotScalar(predictShape->GetStorageShape());
     // Calculate total elements (reshape to 1D)
-    const auto& predictStorageShape = predictShape->GetStorageShape();
-    tilingParams_.totalElements = predictStorageShape.GetStorageShape().GetShapeSize();
+    tilingParams_.totalElements = xInputShape.GetShapeSize();
     
     // Check input dtype
     auto predict_dtype = context_->GetInputDesc(0)->GetDataType();
