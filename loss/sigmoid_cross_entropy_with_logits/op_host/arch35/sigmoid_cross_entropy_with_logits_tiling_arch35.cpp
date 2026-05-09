@@ -17,6 +17,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "error_util.h"
 #include "util/math_util.h"
+#include "op_host/tiling_util.h"
 #include "loss/sigmoid_cross_entropy_with_logits/op_kernel/arch35/sigmoid_cross_entropy_with_logits_tiling_key.h"
 namespace optiling {
 constexpr int64_t UB_BLOCK = 32;       // UB 对齐（256 元素）
@@ -69,7 +70,7 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsTiling::GetShape() {
     auto targetShape = context_->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, predictShape);
     OP_CHECK_NULL_WITH_CONTEXT(context_, targetShape);
-    auto xInputShape = Ops::Base::EnsureNotScalar(predictShape->GetStorageShape());
+    auto xInputShape = Ops::NN::OpTiling::EnsureNotScalar(predictShape->GetStorageShape());
     // Calculate total elements (reshape to 1D)
     tilingParams_.totalElements = xInputShape.GetShapeSize();
     
