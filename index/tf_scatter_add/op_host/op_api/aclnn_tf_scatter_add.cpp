@@ -80,8 +80,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (Ops::NN::AclnnUtil::IsRegbase(curArch) ||
-        socVersion == SocVersion::ASCEND910 ||
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch) || socVersion == SocVersion::ASCEND910 ||
         (socVersion >= SocVersion::ASCEND910B && socVersion <= SocVersion::ASCEND910E)) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     }
@@ -210,7 +209,9 @@ static const aclTensor* DoScatterAddWithSortedForTfScatterAdd(
         auto sortIdxOut = std::get<0>(sortResult);
         auto posIdx = std::get<1>(sortResult);
         CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, nullptr);
-        scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, sortIdxOut, posIdx, "add", executor);
+        // 临时修改：返回 posIdx 用于验证 Sort 结果的一致性
+        scatterAddRes = posIdx;
+        // scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, sortIdxOut, posIdx, "add", executor);
     } else {
         // indexSize == 1 时，不需要 Sort，直接使用原始 indices
         const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
@@ -262,7 +263,7 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
         auto updatesContiguousFloat = l0op::Cast(updatesContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(updatesContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-         const aclTensor* scatterAddResFloat = nullptr;
+        const aclTensor* scatterAddResFloat = nullptr;
         if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguousFloat)) {
             scatterAddResFloat = DoScatterAddWithSortedForTfScatterAdd(
                 varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, uniqueExecutor.get());
@@ -276,7 +277,7 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
         }
         CHECK_RET(scatterAddResFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        scatterAddRes = l0op::Cast(scatterAddResFloat, op::DataType::DT_BF16, uniqueExecutor.get());
+        scatterAddRes = scatterAddResFloat; // 直接使用 posIdx，不再 Cast
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguous)) {
@@ -287,13 +288,14 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
                 useScatterNd ?
                     l0op::ScatterNdAdd(
                         varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get()) :
-                    l0op::ScatterAdd(varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
+                    l0op::ScatterAdd(
+                        varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
         }
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     // 将计算结果拷贝到输出data上
-    auto viewCopyResult = l0op::ViewCopy(scatterAddRes, varRef, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(scatterAddRes, indices, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 获取计算过程中需要使用的workspace大小
