@@ -2905,11 +2905,13 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor& inputTensor, cons
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto inputDim = inputTensor.input->GetViewShape().GetDimNum();
-    OP_LOGD(
-        "isConv2dTo3d: inputDim=%zu, transposed=%d, outputPadding=%p, outputPadding->Size=%zu", inputDim,
-        params.transposed, params.outputPadding, params.outputPadding ? params.outputPadding->Size() : 0);
+    OP_LOGE(
+        ACLNN_ERR_PARAM_INVALID,
+        "DEBUG isConv2dTo3d: inputDim=%zu, CONV2DINPUTDIM=%d, transposed=%d, outputPadding=%p(size=%zu)", inputDim,
+        CONV2DINPUTDIM, params.transposed, params.outputPadding,
+        params.outputPadding ? params.outputPadding->Size() : 0);
     if (inputDim != CONV2DINPUTDIM) {
-        OP_LOGD("isConv2dTo3d: inputDim != 4, return false");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "DEBUG: inputDim != 4, return false");
         return false;
     }
 
