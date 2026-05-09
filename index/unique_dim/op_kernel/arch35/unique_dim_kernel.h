@@ -102,6 +102,24 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 }
 
 // ============================================================
+// Simt UB sanity test: each thread writes then reads back UB
+// ============================================================
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtUbTest(__local_mem__ int64_t *ubBuf, int64_t len)
+{
+    int32_t tid = Simt::GetThreadIdx();
+    int32_t threadNum = Simt::GetThreadNum();
+    // Write
+    for (int64_t i = tid; i < len; i += threadNum) {
+        ubBuf[i] = static_cast<int64_t>(i);
+    }
+    Simt::ThreadBarrier();
+    // Read back (volatile to prevent optimization)
+    volatile int64_t val = ubBuf[tid % len];
+    (void)val;
+}
+
+// ============================================================
 // Simt copy utility: dst[i] = src[i] for i in [start, end)
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
@@ -557,6 +575,12 @@ public:
 
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
+
+        // ---- Simt UB sanity test ----
+        Simt::VF_CALL<SimtUbTest>(
+            Simt::Dim3(blockDimX_),
+            ubBufAPtr64_, (int64_t)16);
+        // ---- end Simt UB sanity test ----
     }
 
     __aicore__ inline void Process()
@@ -570,9 +594,9 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        Phase1_BlockSort();
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
+        // Phase1_BlockSort();
+        // PipeBarrier<PIPE_ALL>();
+        // SyncAll();
 
         // Phase2_CrossCoreMerge();
 
