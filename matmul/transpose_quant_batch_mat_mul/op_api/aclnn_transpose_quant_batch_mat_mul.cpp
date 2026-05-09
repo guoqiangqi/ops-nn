@@ -112,7 +112,7 @@ inline static bool CheckDtypeValid(
     if (IsTCQuant(x1, x2)) {
         // OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_HIFLOAT8, return false);
         if (find(OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.begin(), OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.end(),
-            static_cast<DataType::DataType>(dtype)) == OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.end()) {
+                dtype) == OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.end()) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Out dtype %d is not supported in TCQuant Mode", dtype);
             return false;
         }
