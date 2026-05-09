@@ -129,7 +129,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
                           __gm__ uint32_t *indices,
                           __gm__ T *inputFlat, int64_t rowLen,
-                          __ubuf__ int64_t *ubBufA, __ubuf__ int64_t *ubBufB)
+                          __local_mem__ int64_t *ubBufA, __local_mem__ int64_t *ubBufB)
 {
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
@@ -170,8 +170,8 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
     Simt::ThreadBarrier();
 
     // Step 2: Cooperative merge — log2(256)=8 rounds
-    __ubuf__ int64_t *readBuf = ubBufA;
-    __ubuf__ int64_t *writeBuf = ubBufB;
+    __local_mem__ int64_t *readBuf = ubBufA;
+    __local_mem__ int64_t *writeBuf = ubBufB;
 
     for (int32_t mergeWidth = ITEMS_PER_THREAD; mergeWidth < SIMT_TILE_SIZE; mergeWidth *= 2) {
         int32_t pairSize = 2 * mergeWidth;
@@ -225,7 +225,7 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
         }
         Simt::ThreadBarrier();
 
-        __ubuf__ int64_t *tmp = readBuf;
+        __local_mem__ int64_t *tmp = readBuf;
         readBuf = writeBuf;
         writeBuf = tmp;
     }
@@ -308,7 +308,7 @@ inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
                           int64_t rightPos, int64_t rightCount,
                           __gm__ uint32_t *src, __gm__ uint32_t *dst,
                           __gm__ T *inputFlat, int64_t rowLen,
-                          __ubuf__ uint32_t *ubLeft, __ubuf__ uint32_t *ubRight)
+                          __local_mem__ uint32_t *ubLeft, __local_mem__ uint32_t *ubRight)
 {
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
@@ -550,10 +550,10 @@ public:
         pipe_->InitBuffer(ubBufB_, sortBufUbSize);
 
         // Cache UB pointers for Simt: int64_t for BlockSort sentinel, uint32_t for TileMerge
-        ubBufAPtr64_ = (__ubuf__ int64_t *)ubBufA_.Get<int64_t>().GetPhyAddr();
-        ubBufBPtr64_ = (__ubuf__ int64_t *)ubBufB_.Get<int64_t>().GetPhyAddr();
-        ubBufAPtr32_ = (__ubuf__ uint32_t *)ubBufA_.Get<uint32_t>().GetPhyAddr();
-        ubBufBPtr32_ = (__ubuf__ uint32_t *)ubBufB_.Get<uint32_t>().GetPhyAddr();
+        ubBufAPtr64_ = (__local_mem__ int64_t *)ubBufA_.Get<int64_t>().GetPhyAddr();
+        ubBufBPtr64_ = (__local_mem__ int64_t *)ubBufB_.Get<int64_t>().GetPhyAddr();
+        ubBufAPtr32_ = (__local_mem__ uint32_t *)ubBufA_.Get<uint32_t>().GetPhyAddr();
+        ubBufBPtr32_ = (__local_mem__ uint32_t *)ubBufB_.Get<uint32_t>().GetPhyAddr();
 
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
@@ -1071,10 +1071,10 @@ private:
     TBuf<TPosition::VECCALC> shapeBuf_;
 
     // Cached UB pointers for Simt (TBuf has no GetPhyAddr, must go through LocalTensor)
-    __ubuf__ int64_t *ubBufAPtr64_ = nullptr;
-    __ubuf__ int64_t *ubBufBPtr64_ = nullptr;
-    __ubuf__ uint32_t *ubBufAPtr32_ = nullptr;
-    __ubuf__ uint32_t *ubBufBPtr32_ = nullptr;
+    __local_mem__ int64_t *ubBufAPtr64_ = nullptr;
+    __local_mem__ int64_t *ubBufBPtr64_ = nullptr;
+    __local_mem__ uint32_t *ubBufAPtr32_ = nullptr;
+    __local_mem__ uint32_t *ubBufBPtr32_ = nullptr;
 
     // GM workspace sub-buffers (uint32_t to save ~50% workspace memory)
     GM_ADDR ws_;
