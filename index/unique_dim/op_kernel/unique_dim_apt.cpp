@@ -90,7 +90,7 @@ extern "C" __global__ __aicore__ void unique_dim(GM_ADDR x, GM_ADDR valueOut, GM
         // Empty input — write zero shapes
         CopyOutEmptyShape(shapeOut, &pipe);
         return;
+    } else if (TILING_KEY_IS(1)) {
+        DispatchByFlags<DTYPE_X>(x, valueOut, inverseOut, countsOut, shapeOut, usrWorkspace, tilingData, &pipe);
     }
-
-    DispatchByFlags<DTYPE_X>(x, valueOut, inverseOut, countsOut, shapeOut, usrWorkspace, tilingData, &pipe);
 }
