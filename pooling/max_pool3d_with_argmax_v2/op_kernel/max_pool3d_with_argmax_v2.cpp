@@ -17,6 +17,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113))
 #include "./arch35/max_pool3d_with_argmax_v2_big_kernel_regbase.h"
+#include "./arch35/max_pool3d_with_argmax_v2_ksize_one.h"
 #include "./arch35/max_pool3d_with_argmax_v2_gather.h"
 #include "./arch35/max_pool3d_with_argmax_v2_simt.h"
 #define SIMT_NCDHW_TILING_KEY_INT32 600001
@@ -26,6 +27,7 @@
 #define BIG_KERNEL_FORMAT_NCHW 611110
 #define GATHER_NO_PADDING_TILING_KEY 400001
 #define GATHER_PADDING_TILING_KEY 400002
+#define KSIZE_ONE_TILING_KEY 500001
 #else
 #include "max_pool3d_with_argmax_v2_nosplit.h"
 #include "max_pool3d_with_argmax_v2_splitd.h"
@@ -81,7 +83,17 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
     using namespace MaxPool3DWithArgmaxV2WithSimt;
     using namespace MaxPool3DWithArgmaxV2WithBigKernelRegbase;
     using namespace MaxPool3DWithArgmaxV2GatherNameSpace;
-    if (TILING_KEY_IS(GATHER_NO_PADDING_TILING_KEY)) {
+    using namespace MaxPool3DWithArgmaxV2KsizeOneNameSpace;
+
+    if (TILING_KEY_IS(KSIZE_ONE_TILING_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 500001", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2KsizeOneTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2KsizeOneNameSpace::MaxPool3DWithArgmaxV2KsizeOneKernel<DTYPE_X, DTYPE_ARGMAX> op(
+            pipe, tilingDataIn);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(GATHER_NO_PADDING_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 400001", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2GatherTilingData* __restrict tilingData = &tilingDataIn;

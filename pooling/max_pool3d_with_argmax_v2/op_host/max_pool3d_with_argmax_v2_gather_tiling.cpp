@@ -305,6 +305,11 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
 
 bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
 {
+    if (inputData.kernelSize[D_DIM] == 1 && inputData.kernelSize[H_DIM] == 1 && inputData.kernelSize[W_DIM] == 1 &&
+        inputData.stride[D_DIM] == 1 && inputData.stride[H_DIM] == 1 && inputData.stride[W_DIM] == 1) {
+        return false;
+    }
+
     if (inputData.dilation[D_DIM] > DILATION_THRESHOLD || inputData.dilation[H_DIM] > DILATION_THRESHOLD ||
         inputData.dilation[W_DIM] > DILATION_THRESHOLD || inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
@@ -592,6 +597,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2GatherTiling, 0);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2GatherTiling, 1);
 
 } // namespace optiling
