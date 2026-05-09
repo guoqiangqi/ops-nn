@@ -25,9 +25,9 @@ struct PreluTilingData {
     int64_t smallTailDataNum;
     int64_t bigTailDataNum;
     int64_t tailBlockNum;
-    int64_t shape[128];
-    int64_t numshapes;
-    int64_t shapefull[64];
+    int64_t totalNum;
+    int64_t channelSize;
+    int64_t innerSize;
     int64_t weightSize;
 };
 #endif

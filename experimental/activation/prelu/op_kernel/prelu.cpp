@@ -20,7 +20,7 @@ __global__ __aicore__ void prelu(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR worksp
 {
     REGISTER_TILING_DEFAULT(PreluTilingData);
     GET_TILING_DATA_WITH_STRUCT(PreluTilingData, tilingData, tiling);
-    // 场景1: half precision types use float32 intermediate computation
+    // bfloat16 uses float32 intermediate computation.
     if constexpr (std::is_same_v<DTYPE_X, bfloat16_t>) {
         if constexpr (schMode == 1) {
             NsPrelu::PreluScalarFp16<DTYPE_X> op;
