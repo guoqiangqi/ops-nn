@@ -7,5 +7,4 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-message(STATUS "=== Debug: start ops.activation.adam_apply_one_with_decay_assign.op_host.CMakeLists.txt ")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE adam_apply_one_with_decay_assign ACLNNTYPE aclnn)
