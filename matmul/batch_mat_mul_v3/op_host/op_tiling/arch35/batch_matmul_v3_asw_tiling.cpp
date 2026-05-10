@@ -29,6 +29,18 @@ ge::graphStatus BatchMatMulV3AswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    // runInfo.dbL0C = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo.l0CSize ? DB_SIZE : 1UL;
+    runInfo.mixInfo.ubDB = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 <= compileInfo.ubSize ? DB_SIZE : 1UL;
+    // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
+    uint64_t abL1TensorSize = runInfo_.baseK * runInfo_.stepKa * (runInfo_.baseM + runInfo_.baseN) * args_.aDtypeSize;
+    if (args_.hasBias) {
+        abL1TensorSize +=  runInfo_.baseN * sizeof(args_.biasType);
+    }
+    if (abL1TensorSize * NUM_FOUR <= compileInfo_.l1Size) {
+        runInfo_.l1BufferNum = NUM_FOUR;
+    } else {
+        runInfo_.l1BufferNum = NUM_TWO;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
