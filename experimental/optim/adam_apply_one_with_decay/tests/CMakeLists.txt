@@ -7,17 +7,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-message(STATUS "=== Debug: start ops.activation.adam_apply_one_with_decay.tests.CMakeLists.txt ")
 if(NOT DEFINED TEST_DTYPE)
     set(TEST_DTYPE bfloat16_t)       # float / half / bfloat16_t
 endif()
 
 add_compile_definitions(DTYPE_INPUT0=${TEST_DTYPE})
 
-message(STATUS ">>> UT is compiling for DTYPE_INPUT0 = ${TEST_DTYPE}")
-
 file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
-message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
 foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
     if(EXISTS "${SUB_DIR}/CMakeLists.txt")
         add_subdirectory(${SUB_DIR})
