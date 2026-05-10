@@ -54,6 +54,9 @@ constexpr uint64_t L1_SINGLE_SIZE_LIMIT = 48 * 1024UL;
 constexpr uint64_t THOUSAND_NUM = 1000;
 constexpr uint64_t KB_SIZE = 1024;
 constexpr uint64_t MIN_TATL_BLOCK_SIZE = 1024;
+constexpr int64_t FP32_K_SWITCH_THRESHOLD = 268435456; // 1024 * 32 * 8192
+constexpr uint64_t FP32_SPLIT_K_THRESHOLD1 = 1024UL;
+constexpr uint64_t FP32_SPLIT_K_THRESHOLD2 = 8192UL;
 
 struct BatchMatMulV3RunInfo {
     uint64_t iterBatch = 0UL;
