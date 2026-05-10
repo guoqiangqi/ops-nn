@@ -33,7 +33,6 @@ struct TConv3DInputV2Tiling {
     uint8_t enableVecTrans = 1;
     uint8_t enableFullLoad = 0;
     uint8_t quantMode = 0;
-    int8_t offsetX = 0;
     uint32_t batch = 1;
     uint32_t cin = 1;
     uint32_t cout = 1;
@@ -89,6 +88,7 @@ struct TConv3DInputV2Tiling {
     uint64_t kValueSegment = 0;
     bool enableSplitK = false;
     bool useUbAccumForSplitK = false;
+    int8_t offsetX = 0;
 };
 
 struct Conv3DBackpropInputV2Params {
