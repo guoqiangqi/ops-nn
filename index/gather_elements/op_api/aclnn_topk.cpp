@@ -15,6 +15,8 @@
 #include "level0/concat.h"
 #include "level0/tensor_move.h"
 #include "gather_elements.h"
+#include "index/gather_elements_v2/op_host/op_api/gather_elements_v2.h"
+#include "index/radix_top_k/op_host/op_api/radix_top_k.h"
 #include "level0/mod.h"
 #include "level0/split_v.h"
 #include "aclnn_kernels/contiguous.h"
@@ -422,6 +424,26 @@ static bool IsDataTypeDouble(op::DataType xDataType) {
     return op::DataType::DT_DOUBLE == xDataType;
 }
 
+/**
+ * 判断数据类型是否为支持RadixTopK的类型
+ */
+static bool IsDataTypeRadixTopKSupported(op::DataType xDataType) {
+    return op::DataType::DT_FLOAT == xDataType || op::DataType::DT_FLOAT16 == xDataType || op::DataType::DT_BF16 == xDataType;
+}
+
+static bool IsSpecialCase(const aclTensor* self)
+{
+    auto inputShape = self->GetViewShape();
+    int64_t dimNum = static_cast<int64_t>(inputShape.GetDimNum());
+    int64_t batch = inputShape.GetDim(0);
+    int64_t sortLen = inputShape.GetDim(1);
+    auto dtype = self->GetDataType();
+    if (dimNum == 2 && batch <= 8 && sortLen == 617025600 && IsDataTypeRadixTopKSupported(dtype)) {
+        return true;
+    }
+    return false;
+}
+
 aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t dim, bool largest, bool sorted,
                                       aclTensor *valuesOut, aclTensor *indicesOut, uint64_t *workspaceSize,
                                       aclOpExecutor **executor) {
@@ -518,7 +540,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
 
       valuesTopkOut = std::get<0>(topkOut);
       aclTensor *indicesCast = std::get<1>(topkOut);
-      
+
       indicesCastInt32 = l0op::GatherElements(indicesCastFirst, positiveDim, indicesCast, uniqueExecutor.get());
     } else {
       std::tuple<const aclTensor*, const aclTensor*> topkOut(nullptr, nullptr);
@@ -530,6 +552,17 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
         OP_LOGD("sort and topk, positiveDim equal lastDim.");
         topkOut = SortAndTopK(selfCast, k, positiveDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
+      } else if (IsSpecialCase(selfCast)) {
+        OP_LOGD("radix topk, positiveDim not equal lastDim.");
+        auto topkOutFirst = l0op::RadixTopK(selfCast, k, lastDim, largest, sorted, indicesDType, uniqueExecutor.get());
+        valuesTopkOut = std::get<0>(topkOutFirst);
+        aclTensor *indicesCast = std::get<1>(topkOutFirst);
+        
+        auto sortOut = l0op::Sort(valuesTopkOut, -1, largest, true, indicesDType, uniqueExecutor.get());
+        valuesTopkOut = std::get<0>(sortOut);
+        aclTensor *indicesSort = std::get<1>(sortOut);
+        indicesCastInt32 = l0op::GatherElementsV2(indicesCast, indicesSort, positiveDim, uniqueExecutor.get());
+        topkOut = std::tie(valuesTopkOut, indicesCastInt32);
       } else {
         OP_LOGD("topk, positiveDim equal lastDim.");
         topkOut = l0op::Topk(selfCast, k, positiveDim, largest, sorted, indicesDType, uniqueExecutor.get());
