@@ -80,7 +80,8 @@ struct PpMatmulDefaultTilingData {
     uint64_t enShuffleK{0};
 
     void SetBaseShape(uint64_t batchSize, uint64_t m, uint64_t k, uint64_t n);
-    void SetBaseOp(uint64_t coreNum, uint64_t l0cSize, uint64_t mBase, uint64_t nBase, const MatMulInfo &mmInfo, bool isAscend310P);
+    void SetBaseOp(uint64_t coreNum, uint64_t l0cSize, uint64_t mBase, uint64_t nBase,
+                   const MatMulInfo &mmInfo, bool isAscend310P);
     void End(const MatMulInfo &mmInfo, bool isAscend310P);
 };
 } // namespace matmulCompressDequant

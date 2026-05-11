@@ -98,8 +98,8 @@ uint32_t ComputeK0(uint32_t n0, uint32_t n,
 // Extract M, K, N, batchSize from TilingContext
 // Handles both ND shapes (2D: [M, K]) and NZ shapes (4D)
 // ============================================================
-ge::graphStatus ExtractMatmulDims(const gert::TilingContext *context, uint32_t &batchSize, uint32_t &m, uint32_t &k, uint32_t &n,
-                                         const int64_t *compressInfoData, size_t compressInfoCount)
+ge::graphStatus ExtractMatmulDims(const gert::TilingContext *context, uint32_t &batchSize, uint32_t &m, uint32_t &k,
+                                  uint32_t &n, const int64_t *compressInfoData, size_t compressInfoCount)
 {
     const auto *x1ShapePtr = context->GetInputShape(INPUT_IDX_X1);
     if (x1ShapePtr == nullptr) {

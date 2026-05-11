@@ -97,9 +97,8 @@ inline uint64_t GetN0TilingLimit(bool compressFlag, uint64_t tilingN, const plat
     if (compressFlag) {
         return std::min(tilingN * BLOCK_SIZE, AXES_ALIGN_SIZE_INT8);
     } else {
-        return (platformType == platform_ascendc::SocVersion::ASCEND310P || platformType == platform_ascendc::SocVersion::ASCEND910)
-                   ? AXES_ALIGN_SIZE
-                   : AXES_ALIGN_SIZE_INT8;
+        return (platformType == platform_ascendc::SocVersion::ASCEND310P 
+                || platformType == platform_ascendc::SocVersion::ASCEND910) ? AXES_ALIGN_SIZE : AXES_ALIGN_SIZE_INT8;
     }
 }
 
@@ -174,7 +173,8 @@ void TilingFunc(OpShareType &opShape, TilingType &tilingParam, const HardwareTyp
     uint64_t axes = RoundUp(PRI_FLAG ? opShape.n : opShape.m, roundBase);
     float axes0Max = static_cast<float>(AXES_ALIGN_SIZE) / mmInfo.inDtype;
     auto platformType = hwInfor.socVersion;
-    if (mmInfo.isInt8 && (platformType == platform_ascendc::SocVersion::ASCEND310P || platformType == platform_ascendc::SocVersion::ASCEND910)) {
+    if (mmInfo.isInt8 && (platformType == platform_ascendc::SocVersion::ASCEND310P ||
+        platformType == platform_ascendc::SocVersion::ASCEND910)) {
         axes0Max /= CONST_2;
     }
     uint64_t n0TilingInit = GetN0TilingInit(opShape, compressFlag, tilingN);
