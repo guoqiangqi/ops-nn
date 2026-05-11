@@ -284,7 +284,6 @@ ge::graphStatus TilingPrepareForMatmulV2CompressDequant(gert::TilingParseContext
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
 
-    // compileInfoPtr->isRegbase = Ops::Math::OpTiling::IsRegbaseSocVersion(context);
     compileInfoPtr->isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
 
 
