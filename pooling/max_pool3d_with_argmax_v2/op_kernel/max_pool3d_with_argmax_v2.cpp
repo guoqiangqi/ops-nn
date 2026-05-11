@@ -19,25 +19,22 @@
 #include "./arch35/max_pool3d_with_argmax_v2_big_kernel_regbase.h"
 #include "./arch35/max_pool3d_with_argmax_v2_gather.h"
 #include "./arch35/max_pool3d_with_argmax_v2_simt.h"
-// SIMT tilingKey: 6 0 [tier:1] [idx:1] [fmt:1]
-// tier: 0=THREAD_256 (兼容), 3=THREAD_64, 4=THREAD_128, 5=THREAD_512
-// idx:  0=int32, 1=int64       fmt: 1=NCDHW, 2=NDHWC
 #define SIMT_NCDHW_TILING_KEY_INT32 600001
 #define SIMT_NDHWC_TILING_KEY_INT32 600002
 #define SIMT_NCDHW_TILING_KEY_INT64 600011
 #define SIMT_NDHWC_TILING_KEY_INT64 600012
-#define SIMT_NCDHW_INT32_T64 600301
-#define SIMT_NDHWC_INT32_T64 600302
-#define SIMT_NCDHW_INT64_T64 600311
-#define SIMT_NDHWC_INT64_T64 600312
-#define SIMT_NCDHW_INT32_T128 600401
-#define SIMT_NDHWC_INT32_T128 600402
-#define SIMT_NCDHW_INT64_T128 600411
-#define SIMT_NDHWC_INT64_T128 600412
-#define SIMT_NCDHW_INT32_T512 600501
-#define SIMT_NDHWC_INT32_T512 600502
-#define SIMT_NCDHW_INT64_T512 600511
-#define SIMT_NDHWC_INT64_T512 600512
+#define SIMT_NCDHW_TILING_KEY_INT32_T64  601001
+#define SIMT_NDHWC_TILING_KEY_INT32_T64  601002
+#define SIMT_NCDHW_TILING_KEY_INT64_T64  601011
+#define SIMT_NDHWC_TILING_KEY_INT64_T64  601012
+#define SIMT_NCDHW_TILING_KEY_INT32_T128 602001
+#define SIMT_NDHWC_TILING_KEY_INT32_T128 602002
+#define SIMT_NCDHW_TILING_KEY_INT64_T128 602011
+#define SIMT_NDHWC_TILING_KEY_INT64_T128 602012
+#define SIMT_NCDHW_TILING_KEY_INT32_T512 603001
+#define SIMT_NDHWC_TILING_KEY_INT32_T512 603002
+#define SIMT_NCDHW_TILING_KEY_INT64_T512 603011
+#define SIMT_NDHWC_TILING_KEY_INT64_T512 603012
 #define BIG_KERNEL_FORMAT_NCHW 611110
 #define GATHER_NO_PADDING_TILING_KEY 400001
 #define GATHER_PADDING_TILING_KEY 400002
@@ -109,38 +106,60 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 611110", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData);
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData, tilingDataIn, tiling);
         const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2BigKernelRegbaseTilingData* __restrict tilingData = &tilingDataIn;
-        MaxPool3DWithArgmaxV2WithBigKernelRegbase::MaxPool3DWithArgmaxV2BigKernelRegbase<DTYPE_X, float, DTYPE_ARGMAX> op(&pipe,                                                                                            tilingData);
+        MaxPool3DWithArgmaxV2WithBigKernelRegbase::MaxPool3DWithArgmaxV2BigKernelRegbase<DTYPE_X, DTYPE_ARGMAX> op(&pipe,                                                                                            tilingData);
         op.Init(x, y, indices);
         op.Process();
-#define SIMT_DISPATCH(TK_LIT, FMT_T, USE_INT64, TDIM)                                                         \
-    } else if (TILING_KEY_IS(TK_LIT)) {                                                                       \
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == " #TK_LIT,                                           \
-                                      MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData);      \
-        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData,         \
-                                    tilingDataIn, tiling);                                                    \
-        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData =       \
-            &tilingDataIn;                                                                                    \
-        MaxPool3DWithArgmaxV2WithSimt::                                                                       \
-            MaxPool3DWithArgmaxV2Simt<DTYPE_X, DTYPE_ARGMAX, FMT_T, USE_INT64, TDIM> op(tilingData);          \
-        op.Init(x, y, indices);                                                                               \
+    } else if (TILING_KEY_IS(SIMT_NCDHW_TILING_KEY_INT32)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 600001", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2WithSimt::MaxPool3DWithArgmaxV2Simt<DTYPE_X, DTYPE_ARGMAX, NCDHW, false, 256> op(tilingData);
+        op.Init(x, y, indices);
         op.Process();
-    SIMT_DISPATCH(600001, NCDHW, false, 256)
-    SIMT_DISPATCH(600002, NDHWC, false, 256)
-    SIMT_DISPATCH(600011, NCDHW, true,  256)
-    SIMT_DISPATCH(600012, NDHWC, true,  256)
-    SIMT_DISPATCH(600301, NCDHW, false, 64)
-    SIMT_DISPATCH(600302, NDHWC, false, 64)
-    SIMT_DISPATCH(600311, NCDHW, true,  64)
-    SIMT_DISPATCH(600312, NDHWC, true,  64)
-    SIMT_DISPATCH(600401, NCDHW, false, 128)
-    SIMT_DISPATCH(600402, NDHWC, false, 128)
-    SIMT_DISPATCH(600411, NCDHW, true,  128)
-    SIMT_DISPATCH(600412, NDHWC, true,  128)
-    SIMT_DISPATCH(600501, NCDHW, false, 512)
-    SIMT_DISPATCH(600502, NDHWC, false, 512)
-    SIMT_DISPATCH(600511, NCDHW, true,  512)
-    SIMT_DISPATCH(600512, NDHWC, true,  512)
-#undef SIMT_DISPATCH
+    } else if (TILING_KEY_IS(SIMT_NDHWC_TILING_KEY_INT32)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 600002", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2WithSimt::MaxPool3DWithArgmaxV2Simt<DTYPE_X, DTYPE_ARGMAX, NDHWC, false, 256> op(tilingData);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(SIMT_NCDHW_TILING_KEY_INT64)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 600011", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2WithSimt::MaxPool3DWithArgmaxV2Simt<DTYPE_X, DTYPE_ARGMAX, NCDHW, true, 256> op(tilingData);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(SIMT_NDHWC_TILING_KEY_INT64)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 600012", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2WithSimt::MaxPool3DWithArgmaxV2Simt<DTYPE_X, DTYPE_ARGMAX, NDHWC, true, 256> op(tilingData);
+        op.Init(x, y, indices);
+        op.Process();
+#define SIMT_DYNAMIC_THREAD_DIM_CASE(KEY_SUFFIX, KEY_STR, FMT, USE_INT64, TDIM)                                               \
+    } else if (TILING_KEY_IS(SIMT_##KEY_SUFFIX)) {                                                                             \
+        REGISTER_TILING_FOR_TILINGKEY(KEY_STR,                                                                                 \
+                                      MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData);                       \
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData, tilingDataIn, tiling);   \
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* __restrict tilingData = &tilingDataIn;         \
+        MaxPool3DWithArgmaxV2WithSimt::MaxPool3DWithArgmaxV2Simt<DTYPE_X, DTYPE_ARGMAX, FMT, USE_INT64, TDIM> op(tilingData);  \
+        op.Init(x, y, indices);                                                                                                \
+        op.Process();
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NCDHW_TILING_KEY_INT32_T64,  "TILING_KEY_VAR == 601001", NCDHW, false, 64)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NDHWC_TILING_KEY_INT32_T64,  "TILING_KEY_VAR == 601002", NDHWC, false, 64)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NCDHW_TILING_KEY_INT64_T64,  "TILING_KEY_VAR == 601011", NCDHW, true,  64)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NDHWC_TILING_KEY_INT64_T64,  "TILING_KEY_VAR == 601012", NDHWC, true,  64)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NCDHW_TILING_KEY_INT32_T128, "TILING_KEY_VAR == 602001", NCDHW, false, 128)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NDHWC_TILING_KEY_INT32_T128, "TILING_KEY_VAR == 602002", NDHWC, false, 128)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NCDHW_TILING_KEY_INT64_T128, "TILING_KEY_VAR == 602011", NCDHW, true,  128)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NDHWC_TILING_KEY_INT64_T128, "TILING_KEY_VAR == 602012", NDHWC, true,  128)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NCDHW_TILING_KEY_INT32_T512, "TILING_KEY_VAR == 603001", NCDHW, false, 512)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NDHWC_TILING_KEY_INT32_T512, "TILING_KEY_VAR == 603002", NDHWC, false, 512)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NCDHW_TILING_KEY_INT64_T512, "TILING_KEY_VAR == 603011", NCDHW, true,  512)
+    SIMT_DYNAMIC_THREAD_DIM_CASE(NDHWC_TILING_KEY_INT64_T512, "TILING_KEY_VAR == 603012", NDHWC, true,  512)
+#undef SIMT_DYNAMIC_THREAD_DIM_CASE
+    }
 #else
     if (TILING_KEY_IS(100000)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2NoSplitTilingData, tilingDataIn, tiling);
