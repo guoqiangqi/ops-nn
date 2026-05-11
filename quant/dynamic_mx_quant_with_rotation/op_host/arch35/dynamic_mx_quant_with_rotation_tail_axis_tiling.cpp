@@ -155,6 +155,25 @@ ge::graphStatus DynamicMxQuantWithRotationTailAxisTiling::AutoTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus DynamicMxQuantWithRotationTailAxisTiling::SetMatmulTiling()
+{
+    auto inputXPtr = context_->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
+    ge::DataType dataType = inputXPtr->GetDataType();
+
+    auto mmDataType = static_cast<matmul_tiling::DataType>(dataType);
+    matmul_tiling::MatmulApiTiling mmTiling;
+    mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, false);
+    mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, false);
+    mmTiling.SetCType(matmul_tiling::TPosition::VECIN, matmul_tiling::CubeFormat::ND, mmDataType);
+    mmTiling.SetOrgShape(tilingParam_.rowNum, tilingParam_.blockSize, tilingParam_.blockSize);
+    mmTiling.SetShape(tilingParam_.rowTileNum, tilingParam_.blockSize, tilingParam_.blockSize);
+    if (mmTiling.GetTiling(tilingData_.mmTilingData) == -1) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 void DynamicMxQuantWithRotationTailAxisTiling::CalcTilingKeyForTail()
 {
     // blockSize == 32 的尾轴专用模板只区分 scaleAlg。
@@ -218,6 +237,10 @@ ge::graphStatus DynamicMxQuantWithRotationTailAxisTiling::DoTiling()
              DIGIT_EIGHT * (BYTES_OF_MAX_VALUE_TYPE + BYTES_OF_SCALE_TYPE * DB_BUFFER + BYTES_OF_INVERSE_SCALE_TYPE));
     }
     tilingParam_.maxUbBlockNum *= DIGIT_EIGHT; // 转换成UB可以放下的block（1×32）数量
+
+    OP_CHECK_IF(
+        SetMatmulTiling() != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_, "DynamicMxQuantWithRotationTailAxisSetTilingData SetMatmulTiling failed."), return ge::GRAPH_FAILED);
 
     CalcTilingKeyForTail();
     OP_CHECK_IF(

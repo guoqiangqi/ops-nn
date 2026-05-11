@@ -34,6 +34,7 @@ struct IsSame : public falseType {};
 template <typename Tp>
 struct IsSame<Tp, Tp> : public trueType {};
 
+constexpr MatmulConfig MDL_CFG = GetNormalConfig();
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t DIM2 = 2;
 constexpr int64_t DIGIT_ZERO = 0;

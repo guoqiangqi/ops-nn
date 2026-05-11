@@ -99,6 +99,8 @@ struct DynamicMxQuantWithRotationTailAxisTilingData {
     int64_t isOneBlock{0};
     float dstTypeMax{0.0f};
     float invDstTypeMax{0.0f};
+
+    TCubeTiling mmTilingData;
 };
 
 #endif // OPS_NN_DYNAMIC_MX_QUANT_WITH_ROTATION_H

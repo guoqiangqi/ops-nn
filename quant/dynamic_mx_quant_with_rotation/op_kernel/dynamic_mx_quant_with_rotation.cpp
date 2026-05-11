@@ -138,10 +138,12 @@ __aicore__ inline void RunTailAxisBlock32Path(GM_ADDR x, GM_ADDR rotationMatrix,
     GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantWithRotationTailAxisTilingData, tilingData, tiling);
     if constexpr (IsFp8Type<TY>()) {
         DynamicMxQuantWithRotation::DynamicMxQuantWithRotationTailAxisFP8<TX, TY, scaleAlg> op;
+        REGIST_MATMUL_OBJ(&op.pipe_, GetSysWorkSpacePtr(), op.matmulObj, &tilingData.mmTilingData);
         op.Init(x, rotationMatrix, y, mxScale, &tilingData);
         op.Process();
     } else {
         DynamicMxQuantWithRotation::DynamicMxQuantWithRotationTailAxis<TX, TY, scaleAlg> op;
+        REGIST_MATMUL_OBJ(&op.pipe_, GetSysWorkSpacePtr(), op.matmulObj, &tilingData.mmTilingData);
         op.Init(x, rotationMatrix, y, mxScale, &tilingData);
         op.Process();
     }

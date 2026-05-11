@@ -153,6 +153,7 @@ public:
 
 private:
     ge::graphStatus SetTilingParams();
+    ge::graphStatus SetMatmulTiling();
     void CalcTilingKeyForTail();
     void CalcAxisSize(const gert::Shape& xShape);
     ge::graphStatus AutoTiling();
