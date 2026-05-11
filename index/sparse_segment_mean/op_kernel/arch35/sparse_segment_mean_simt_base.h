@@ -42,8 +42,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtGet
     uint32_t blockId, int64_t outterSize, uint32_t blockNums, uint32_t segmentNum, __gm__ uint32_t* segment_offset,
     __gm__ SEGMENTIDS_T* segment_ids)
 {
-    for (int64_t i = blockId * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < outterSize + 1;
-         i = i + blockNums * Simt::GetThreadNum()) {
+    for (int64_t i = blockId * blockDim.x + threadIdx.x; i < outterSize + 1;
+         i = i + blockNums * blockDim.x) {
         const SEGMENTIDS_T curId = (i < outterSize) ? Clip(segment_ids[i], segmentNum) : segmentNum;
         const SEGMENTIDS_T prevId = (i == 0) ? SEGMENTIDS_T(-1) : Clip(segment_ids[i - 1], segmentNum);
 
@@ -58,7 +58,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtLar
     int64_t segOffsetBase, int64_t curCoreSegments, uint32_t innerSize, int64_t xDim0, __gm__ X_T* x,
     __gm__ volatile X_T* y, __gm__ uint32_t* segment_offset, __gm__ INDICES_T* indices)
 {
-    for (int64_t seg = Simt::GetThreadIdx<1>(); seg < curCoreSegments; seg += Simt::GetThreadNum<1>()) {
+    for (int64_t seg = threadIdx.y; seg < curCoreSegments; seg += blockDim.y) {
         int64_t globalSeg = segOffsetBase + seg;
         uint32_t begin = segment_offset[globalSeg];
         uint32_t end = segment_offset[globalSeg + 1];
@@ -66,13 +66,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtLar
         for (uint32_t idxOffset = begin; idxOffset < end; idxOffset += 1) {
             INDICES_T idx = indices[idxOffset];
             bool idxValid = (idx >= 0) && (idx < xDim0);
-            int64_t inputIdx = idx * innerSize + Simt::GetThreadIdx<0>();
+            int64_t inputIdx = idx * innerSize + threadIdx.x;
             float value = idxValid ? x[inputIdx] : float(0);
             res += value;
         }
         bool empty = (begin >= end);
         res = empty ? 0 : (res / (end - begin));
-        int64_t outputIdx = globalSeg * innerSize + Simt::GetThreadIdx<0>();
+        int64_t outputIdx = globalSeg * innerSize + threadIdx.x;
         y[outputIdx] = static_cast<X_T>(res);
     }
 }
@@ -82,10 +82,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtLoo
     int64_t segOffsetBase, int64_t curCoreSegments, uint32_t innerSize, int64_t xDim0, __gm__ X_T* x,
     __gm__ volatile X_T* y, __gm__ uint32_t* segment_offset, __gm__ INDICES_T* indices)
 {
-    uint32_t threadIdxX = Simt::GetThreadIdx<0>();
-    uint32_t threadIdxY = Simt::GetThreadIdx<1>();
-    for (int64_t seg = threadIdxY; seg < curCoreSegments; seg += Simt::GetThreadNum<1>()) {
-        for (uint32_t curXIdx = threadIdxX; curXIdx < innerSize; curXIdx += Simt::GetThreadNum<0>()) {
+    uint32_t threadIdxX = threadIdx.x;
+    uint32_t threadIdxY = threadIdx.y;
+    for (int64_t seg = threadIdxY; seg < curCoreSegments; seg += blockDim.y) {
+        for (uint32_t curXIdx = threadIdxX; curXIdx < innerSize; curXIdx += blockDim.x) {
             int64_t globalSeg = segOffsetBase + seg;
             uint32_t begin = segment_offset[globalSeg];
             uint32_t end = segment_offset[globalSeg + 1];
@@ -130,16 +130,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_SMALL) inline void S
     int64_t segOffsetBase, int64_t curCoreSegments, uint32_t innerSize, __local_mem__ float* tmpLocal, __gm__ X_T* x,
     __gm__ volatile X_T* y, __gm__ uint32_t* segment_offset, __gm__ INDICES_T* indices)
 {
-    uint32_t threadIdxX = Simt::GetThreadIdx<0>();
-    uint32_t threadIdxY = Simt::GetThreadIdx<1>();
-    uint32_t threadIdxZ = Simt::GetThreadIdx<2>();
+    uint32_t threadIdxX = threadIdx.x;
+    uint32_t threadIdxY = threadIdx.y;
+    uint32_t threadIdxZ = threadIdx.z;
     bool xValid = (threadIdxX < innerSize);
-    for (int64_t seg = 0; seg < curCoreSegments; seg += Simt::GetThreadNum<2>()) {
+    for (int64_t seg = 0; seg < curCoreSegments; seg += blockDim.z) {
         int64_t globalSeg = segOffsetBase + seg + threadIdxZ;
         uint32_t begin = segment_offset[globalSeg];
         uint32_t end = segment_offset[globalSeg + 1];
         float res = 0;
-        for (uint32_t yOffset = begin; yOffset < end; yOffset += Simt::GetThreadNum<1>()) {
+        for (uint32_t yOffset = begin; yOffset < end; yOffset += blockDim.y) {
             uint32_t idxOffset = yOffset + threadIdxY;
             bool yValid = (idxOffset < end);
             INDICES_T idx = yValid ? indices[idxOffset] : 0;
@@ -148,7 +148,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_SMALL) inline void S
             float value = valid ? x[inputIdx] : float(0);
 
             value = BinaryAdd(
-                value, Simt::GetThreadNum<1>(), valid, threadIdxY, threadIdxX, Simt::GetThreadNum<0>(), tmpLocal,
+                value, blockDim.y, valid, threadIdxY, threadIdxX, blockDim.x, tmpLocal,
                 threadIdxZ);
 
             // thready_0 is the reduce sum

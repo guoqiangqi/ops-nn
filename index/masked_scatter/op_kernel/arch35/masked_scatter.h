@@ -336,7 +336,7 @@ __aicore__ inline void MaskedScatterImpl<T, U>::MaskedScatterToUB(int64_t offset
     LocalTensor<bool> maskLocal = maskQueue_.DeQue<bool>();
     LocalTensor<T> yLocal = yQueue_.AllocTensor<T>();
     auto curLoopPrefixSumGm = prefixSumGm_[offset];
-    VF_CALL<MaskedScatterToUBSimt<T, U>>(dim3(USED_THREAD_NUMS), dataLen, preCoreMaskSum_,
+    asc_vf_call<MaskedScatterToUBSimt<T, U>>(dim3(USED_THREAD_NUMS), dataLen, preCoreMaskSum_,
         (__local_mem__ T*)(xLocal.GetPhyAddr()), (__local_mem__ bool*)(maskLocal.GetPhyAddr()), (__gm__ T*)(updatesGm_.GetPhyAddr()),
         (__local_mem__ T*)(yLocal.GetPhyAddr()), (__gm__ U*)(curLoopPrefixSumGm.GetPhyAddr()));
     yQueue_.EnQue(yLocal);
@@ -410,7 +410,7 @@ __aicore__ inline void MaskedScatterImpl<T, U>::Process()
         ProcessLowBit(curCoreHandleData);
     } else {
         ComputePreCoreMaskSum();
-        VF_CALL<MaskedScatterSimt<T, U>>(dim3(USED_THREAD_NUMS), curCoreHandleData, preCoreMaskSum_,
+        asc_vf_call<MaskedScatterSimt<T, U>>(dim3(USED_THREAD_NUMS), curCoreHandleData, preCoreMaskSum_,
             (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ bool*)(maskGm_.GetPhyAddr()), (__gm__ T*)(updatesGm_.GetPhyAddr()),
             (__gm__ T*)(yGm_.GetPhyAddr()), (__gm__ U*)(prefixSumGm_.GetPhyAddr()));
     }
