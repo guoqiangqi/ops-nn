@@ -177,7 +177,8 @@ static bool IsAiCPUSupportCheckIndicesArch3510(const aclTensor *selfRef, const F
       }
   }
   // self为double/int16类型时走aicpu分支
-  if (selfRef->GetDataType() == op::DataType::DT_DOUBLE || selfRef->GetDataType() == op::DataType::DT_INT16) {
+  //if (selfRef->GetDataType() == op::DataType::DT_DOUBLE || selfRef->GetDataType() == op::DataType::DT_INT16) {
+  if (selfRef->GetDataType() == op::DataType::DT_DOUBLE) {
     OP_LOGD("IndexPutV2 not support int16 or float64");
     return true;
   }
@@ -1307,7 +1308,8 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
           deterministicValue = 0;
       }
       const bool usePutV2SpeOpt = IsSpecialScene(selfRef, masks, accumulate);
-      const bool useSortedV2Opt = l0op::IsUseSortedV2OptScene(isAiCpu, selfRef, indices, values, deterministicValue, accumulate, isNonContiguous, usePutV2SpeOpt);
+      const bool useSortedV2Opt = l0op::IsUseSortedV2OptScene(isAiCpu, selfRef, indices, values, deterministicValue, accumulate, isNonContiguous, usePutV2SpeOpt) || 
+      selfRef->GetDataType() == op::DataType::DT_INT16;
       const bool disDeterministicHighPrecision = accumulate && deterministicValue == 0 && !useSortedV2Opt &&
           (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16 ||
            selfRef->GetDataType() == op::DataType::DT_INT8 || selfRef->GetDataType() == op::DataType::DT_UINT8);
