@@ -1,17 +1,17 @@
 # InTrainingReduceGrad Progress
 
-**Status**: In Progress
+**Status**: Complete
 **Started**: 2026-05-09 00:00 UTC
-**Last updated**:  UTC
-**Current stage**: 4. A5 simulator examples/aclnn verification
+**Last updated**: 2026-05-11 01:18 UTC
+**Current stage**: 5. Fork-only commit/push and draft PR materials
 
 ## TODO
 - [x] 0. Resume remote worktree and read required skills
 - [x] 1. Precision mismatch diagnosis
 - [x] 2. Kernel fix
-- [ ] 3. Ascend950 package rebuild and install
-- [ ] 4. A5 simulator examples/aclnn verification
-- [ ] 5. Fork-only commit/push and draft PR materials
+- [x] 3. Ascend950 package rebuild and install
+- [x] 4. A5 simulator examples/aclnn verification
+- [x] 5. Fork-only commit/push and draft PR materials
 
 ---
 
@@ -34,3 +34,11 @@ Rebuild requested after removing patch backup file.
 
 ### [10:35] 4. A5 simulator examples/aclnn verification
 Running cannsim record on examples/test_aclnn_in_training_reduce_grad.
+
+### [01:18] 5. Fork-only commit/push and draft PR materials
+Complete.
+- Initial commit: fc1801e78 ([CANNBot] Add INTrainingReduceGrad experimental op), pushed to origin feat/add-experimental-in_training_reduce_grad.
+- Fork draft PR: fanyuwei_math/ops-nn!13 https://gitcode.com/fanyuwei_math/ops-nn/merge_requests/13
+- PR title self-check passed: [WIP][CANNBot] INTrainingReduceGrad 算子支持Ascend950 AscendC实现.
+- A5 PASS evidence: examples/cannsim_20260509103554_test_aclnn_in_training_reduce_grad/cannsim.log line 304: [Real] NPU vs CPU Golden max_abs=2.980232e-08 max_rel=3.921163e-06 mismatch=0/512.
+- Remaining untracked build/cannsim/test binaries are verification artifacts only and were intentionally not staged.
