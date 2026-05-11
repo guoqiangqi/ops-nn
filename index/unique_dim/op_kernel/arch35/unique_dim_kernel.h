@@ -941,6 +941,7 @@ private:
         if constexpr (RETURN_COUNTS) {
             if (coreId_ == 0) {
                 positionsGm_.SetValue(numOut, static_cast<uint32_t>(numInp_));
+                SyncEvent<HardEvent::S_MTE3>();
             }
             PipeBarrier<PIPE_ALL>();
             SyncAll();
