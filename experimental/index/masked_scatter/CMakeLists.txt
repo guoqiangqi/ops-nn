@@ -10,11 +10,9 @@
 
 message(STATUS "=== Debug: start ops.index.masked_scatter.CMakeLists.txt (experimental) ")
 
-# 注意：此实验版算子与index/masked_scatter（稳定版）同名，编译op_api时会产生目标名称冲突。
-# op_api源文件已创建在 experimental/index/masked_scatter/op_api/ 目录中，
-# 如需编译到 libcust_opapi.so，需要从顶层CMake或build.sh层面统一处理。
-#
-# 当前仅编译kernel（op_kernel）部分，op_api部分后续由CANN构建系统统一处理。
+# 注意：此实验版算子与index/masked_scatter（稳定版）同名
+# op_api源文件已创建在 experimental/index/masked_scatter/op_api/ 目录中
+# 当前仅编译kernel（op_kernel）部分
 
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 if(NOT ENABLE_TEST AND NOT BENCHMARK)
@@ -24,10 +22,17 @@ foreach(SUB_DIR ${CURRENT_DIRS})
     if(SUB_DIR STREQUAL "op_host" OR SUB_DIR STREQUAL "op_kernel" OR SUB_DIR STREQUAL "tests")
         continue()
     endif()
-    if(SUB_DIR STREQUAL "op_api")
-        # 使用 include 而不是 add_subdirectory，避免重配置时二进制目录冲突
-        include(${CMAKE_CURRENT_SOURCE_DIR}/op_api/CMakeLists.txt)
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
         add_subdirectory(${SUB_DIR})
     endif()
 endforeach()
+
+# 在所有子目录处理完后，将 op_api 源文件添加到共享 opapi_obj 目标
+# 此时 opapi_obj 应已被稳定版的 add_modules_sources 创建
+if(TARGET ${OPHOST_NAME}_opapi_obj)
+    target_sources(${OPHOST_NAME}_opapi_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.cpp
+    )
+    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/op_api)
+endif()
