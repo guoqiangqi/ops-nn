@@ -2958,6 +2958,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/adaptive_max_pool2d/README.md">adaptive_max_pool2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>根据输入的output_size计算每次kernel的大小，对输入x进行3维最大池化操作，输出池化后的值y和索引indices。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/adaptive_max_pool3d/README.md">adaptive_max_pool3d</a></td>
     <td>✓</td>
     <td>✓</td>
