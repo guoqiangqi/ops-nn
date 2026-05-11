@@ -651,6 +651,15 @@ private:
                                            GlobalTensor<uint32_t> &dstTensor,
                                            int64_t mergeStart, int64_t mergeMid, int64_t mergeEnd)
     {
+        // Invalidate DCache for source range — MergePathPartition reads via GetValue (DCache),
+        // but the source data was written by Simt (direct GM write). Without invalidation,
+        // GetValue returns stale DCache data and the merge partition is wrong.
+        constexpr int64_t CACHE_LINE_ELEMS = 64 / sizeof(uint32_t); // 16 uint32_t per cache line
+        int64_t invStart = (mergeStart / CACHE_LINE_ELEMS) * CACHE_LINE_ELEMS;
+        for (int64_t i = invStart; i < mergeEnd; i += CACHE_LINE_ELEMS) {
+            AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(srcTensor[i]);
+        }
+
         int64_t leftLen = mergeMid - mergeStart;
         int64_t rightLen = mergeEnd - mergeMid;
         int64_t totalLen = leftLen + rightLen;
