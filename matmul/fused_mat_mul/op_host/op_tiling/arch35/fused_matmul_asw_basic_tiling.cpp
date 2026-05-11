@@ -99,7 +99,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
             CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
-        uint64_t remainSizeForAL1BL1 = 
+        uint64_t remainSizeForAL1BL1 =
             args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
         runInfo_.stepKa =
             remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
