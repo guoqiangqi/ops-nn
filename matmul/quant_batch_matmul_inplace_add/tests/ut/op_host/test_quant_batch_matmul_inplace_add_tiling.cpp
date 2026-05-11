@@ -80,21 +80,29 @@ struct QuantBatchMatmulInplaceAddTilingTestParam {
     uint64_t expectTilingKey;
 };
 
-static vector<QuantBatchMatmulInplaceAddTilingTestParam> GetParams()
-{
+struct QuantBatchMatmulInplaceAddTilingCsvLoadResult {
     vector<QuantBatchMatmulInplaceAddTilingTestParam> params;
+    vector<string> errors;
+};
+
+static QuantBatchMatmulInplaceAddTilingCsvLoadResult LoadParams()
+{
+    QuantBatchMatmulInplaceAddTilingCsvLoadResult result;
     string rootPath(ut_str::GetExeDirPath() + "../../../../");
     string casePath(
         rootPath + "matmul/quant_batch_matmul_inplace_add/tests/ut/op_host/test_quant_batch_matmul_inplace_add_tiling.csv");
     ifstream csvData(casePath, ios::in);
     if (!csvData.is_open()) {
-        return params;
+        result.errors.push_back("cannot open case file: " + casePath);
+        return result;
     }
 
     string line;
     bool skipHeader = true;
     constexpr size_t kExpectedCols = 23UL;
+    size_t lineNo = 0UL;
     while (getline(csvData, line)) {
+        ++lineNo;
         const string trimLine = Trim(line);
         if (trimLine.empty() || trimLine[0] == '#') {
             continue;
@@ -107,7 +115,10 @@ static vector<QuantBatchMatmulInplaceAddTilingTestParam> GetParams()
         vector<string> cols;
         SplitStr2Vec(line, ",", cols);
         if (cols.size() < kExpectedCols) {
-            cols.resize(kExpectedCols);
+            result.errors.push_back("skip invalid csv line " + std::to_string(lineNo) + " in " + casePath +
+                                    ": expected at least " + std::to_string(kExpectedCols) + " columns, got " +
+                                    std::to_string(cols.size()));
+            continue;
         }
 
         size_t idx = 0UL;
@@ -135,9 +146,23 @@ static vector<QuantBatchMatmulInplaceAddTilingTestParam> GetParams()
         param.expectBlockDim = static_cast<uint32_t>(ParseIntOrDefault(cols[idx++], 0));
         param.expectTilingResult = ParseGraphStatus(cols[idx++]);
         param.expectTilingKey = static_cast<uint64_t>(ParseInt64OrDefault(cols[idx++], 0));
-        params.push_back(param);
+        result.params.push_back(param);
     }
-    return params;
+    if (result.params.empty()) {
+        result.errors.push_back("no valid tiling cases loaded from: " + casePath);
+    }
+    return result;
+}
+
+static const QuantBatchMatmulInplaceAddTilingCsvLoadResult &GetParamsLoadResult()
+{
+    static const QuantBatchMatmulInplaceAddTilingCsvLoadResult result = LoadParams();
+    return result;
+}
+
+static vector<QuantBatchMatmulInplaceAddTilingTestParam> GetParams()
+{
+    return GetParamsLoadResult().params;
 }
 
 static string SanitizeCaseName(const testing::TestParamInfo<QuantBatchMatmulInplaceAddTilingTestParam> &info)
@@ -163,6 +188,15 @@ class QuantBatchMatmulInplaceAddTiling : public testing::TestWithParam<QuantBatc
         std::cout << "QuantBatchMatmulInplaceAddTiling TearDown" << std::endl;
     }
 };
+
+TEST(QuantBatchMatmulInplaceAddTilingCsv, ShouldLoadValidCases)
+{
+    const auto &loadResult = GetParamsLoadResult();
+    for (const auto &error : loadResult.errors) {
+        ADD_FAILURE() << error;
+    }
+    EXPECT_FALSE(loadResult.params.empty());
+}
 
 static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &param)
 {
