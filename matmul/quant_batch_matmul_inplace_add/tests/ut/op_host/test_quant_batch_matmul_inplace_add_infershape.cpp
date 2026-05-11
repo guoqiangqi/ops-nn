@@ -43,23 +43,30 @@ struct QuantBatchMatmulInplaceAddInferShapeParam {
     std::vector<int64_t> expectOutShape;
 };
 
-static std::vector<QuantBatchMatmulInplaceAddInferShapeParam> GetParams()
-{
+struct QuantBatchMatmulInplaceAddInferShapeCsvLoadResult {
     std::vector<QuantBatchMatmulInplaceAddInferShapeParam> params;
+    std::vector<std::string> errors;
+};
+
+static QuantBatchMatmulInplaceAddInferShapeCsvLoadResult LoadParams()
+{
+    QuantBatchMatmulInplaceAddInferShapeCsvLoadResult result;
     const std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     const std::string casePath(
         rootPath +
         "matmul/quant_batch_matmul_inplace_add/tests/ut/op_host/test_quant_batch_matmul_inplace_add_infershape.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
-        std::cout << "cannot open case file " << casePath << std::endl;
-        return params;
+        result.errors.push_back("cannot open case file: " + casePath);
+        return result;
     }
 
     std::string line;
     bool skipHeader = true;
     constexpr size_t kExpectedCols = 12UL;
+    size_t lineNo = 0UL;
     while (std::getline(csvData, line)) {
+        ++lineNo;
         line = Trim(line);
         if (line.empty() || line[0] == '#') {
             continue;
@@ -71,7 +78,10 @@ static std::vector<QuantBatchMatmulInplaceAddInferShapeParam> GetParams()
         std::vector<std::string> cols;
         SplitStr2Vec(line, ",", cols);
         if (cols.size() < kExpectedCols) {
-            cols.resize(kExpectedCols);
+            result.errors.push_back("skip invalid csv line " + std::to_string(lineNo) + " in " + casePath +
+                                    ": expected at least " + std::to_string(kExpectedCols) + " columns, got " +
+                                    std::to_string(cols.size()));
+            continue;
         }
 
         size_t idx = 0UL;
@@ -88,9 +98,23 @@ static std::vector<QuantBatchMatmulInplaceAddInferShapeParam> GetParams()
         param.groupSize = ParseInt64OrDefault(cols[idx++], 0);
         param.expectRet = ParseGraphStatus(cols[idx++]);
         param.expectOutShape = ParseInt64Vec(cols[idx++]);
-        params.push_back(param);
+        result.params.push_back(param);
     }
-    return params;
+    if (result.params.empty()) {
+        result.errors.push_back("no valid infershape cases loaded from: " + casePath);
+    }
+    return result;
+}
+
+static const QuantBatchMatmulInplaceAddInferShapeCsvLoadResult &GetParamsLoadResult()
+{
+    static const QuantBatchMatmulInplaceAddInferShapeCsvLoadResult result = LoadParams();
+    return result;
+}
+
+static std::vector<QuantBatchMatmulInplaceAddInferShapeParam> GetParams()
+{
+    return GetParamsLoadResult().params;
 }
 
 static std::string SanitizeCaseName(const testing::TestParamInfo<QuantBatchMatmulInplaceAddInferShapeParam> &info)
@@ -117,6 +141,15 @@ class TestQuantBatchMatmulInplaceAddInferShapeCsv
         std::cout << "TestQuantBatchMatmulInplaceAddInferShapeCsv TearDown" << std::endl;
     }
 };
+
+TEST(QuantBatchMatmulInplaceAddInferShapeCsvLoad, ShouldLoadValidCases)
+{
+    const auto &loadResult = GetParamsLoadResult();
+    for (const auto &error : loadResult.errors) {
+        ADD_FAILURE() << error;
+    }
+    EXPECT_FALSE(loadResult.params.empty());
+}
 
 TEST_P(TestQuantBatchMatmulInplaceAddInferShapeCsv, runCase)
 {
