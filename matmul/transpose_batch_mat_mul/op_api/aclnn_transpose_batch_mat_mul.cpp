@@ -117,7 +117,7 @@ inline static bool CheckScaleValid(const aclTensor* scale, int64_t batch, int64_
         OP_LOGD("scale %s", op::ToString(scale->GetViewShape()).GetString());
         auto dimTensorScale = scale->GetViewShape().GetDimNum();
         int64_t scaleDim = scale->GetViewShape().GetDim(0);
-        if (INT64_MAX / batch < n) {
+        if (ops::FloorDiv(INT64_MAX, batch) < n) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, " batch mul N > INT64_MAX");
             return false;
         }
