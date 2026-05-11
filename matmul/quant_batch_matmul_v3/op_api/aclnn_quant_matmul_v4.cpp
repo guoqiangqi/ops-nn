@@ -129,6 +129,25 @@ static inline bool isMx(const aclTensor* scale)
     return scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
+static inline bool isGbQuant(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
+    const aclTensor* x2Scale)
+{
+    if (x1 == nullptr || x2 == nullptr || x1Scale == nullptr || x2Scale == nullptr) {
+        return false;
+    }
+
+    const bool isInt8Pair = x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8;
+    const bool isFp8Pair =
+        (x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || x1->GetDataType() == op::DataType::DT_FLOAT8_E5M2) &&
+        (x2->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || x2->GetDataType() == op::DataType::DT_FLOAT8_E5M2);
+    const bool isHif8Pair = x1->GetDataType() == op::DataType::DT_HIFLOAT8 &&
+                            x2->GetDataType() == op::DataType::DT_HIFLOAT8;
+
+    return (isInt8Pair || isFp8Pair || isHif8Pair) &&
+           x1Scale->GetDataType() == op::DataType::DT_FLOAT && x1Scale->GetViewShape().GetDimNum() > 1 &&
+           x2Scale->GetDataType() == op::DataType::DT_FLOAT && x2Scale->GetViewShape().GetDimNum() > 1;
+}
+
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
     const aclTensor* pertokenScale)
 {
@@ -1930,6 +1949,16 @@ bool checkNotSupportParam(
     if (yOffset != nullptr && yOffset->GetViewShape().GetShapeSize() != 0
         && !isA8W4Msd(x1, x2, scale, pertokenScale)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support yOffset.");
+        return false;
+    }
+
+    if (isGbQuant(x1, x2, pertokenScale, scale)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "G-B or B-B quantification is not supported when the format of x2 is FRACTAL_NZ. "
+                "The current inputs are classified as G-B or B-B quantification according to the following "
+                "conditions: x1Scale dtype=%s, x1Scale dimNum=%zu, x2Scale dtype=%s, x2Scale dimNum=%zu.",
+                op::ToString(pertokenScale->GetDataType()).GetString(), pertokenScale->GetViewShape().GetDimNum(),
+                op::ToString(scale->GetDataType()).GetString(), scale->GetViewShape().GetDimNum());
         return false;
     }
 
