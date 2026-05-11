@@ -58,7 +58,6 @@ private:
     TBuf<QuePosition::VECCALC> tmpBuf1;   // accumF     (float16/bf16 only)
     TBuf<QuePosition::VECCALC> tmpBuf2;   // gradF      (float16/bf16 only)
     TBuf<QuePosition::VECCALC> tmpBuf3;   // tmpF       (float16/bf16 only)
-    TBuf<QuePosition::VECCALC> lrBuf;     // single 32B block for lr scalar
 
     // Global memory tensors
     GlobalTensor<T> gmVar;
@@ -133,23 +132,51 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
         pipe.InitBuffer(tmpBuf0, this->tileDataNum * sizeof(T));
     }
 
-    // lr scalar: read 32B block from GM (satisfies DMA alignment requirement)
-    // CANN allocates GM memory with 32B alignment, so this does not OOB.
-    pipe.InitBuffer(lrBuf, 32U);
-    LocalTensor<T> lrLocal = lrBuf.Get<T>();
-    DataCopy(lrLocal, gmLrRaw, static_cast<uint32_t>(32 / sizeof(T)));
-    PipeBarrier<PIPE_ALL>();
-
-    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value ||
-                  AscendC::Std::is_same<T, half>::value) {
-        // Cast single element to float using tmpBuf0 as temp
-        LocalTensor<float> lrF = tmpBuf0.Get<float>();
-        Cast(lrF, lrLocal, RoundMode::CAST_NONE, 1);
-        PipeBarrier<PIPE_V>();
-        this->lrScalar = lrF.GetValue(0);
+    // Read lr scalar directly from GM (no DataCopy needed)
+    // CANN 8.5.0 backend does not support scalar cast for bf16/half,
+    // so we manually reconstruct the float32 bit-pattern.
+    if constexpr (AscendC::Std::is_same<T, bfloat16_t>::value) {
+        // bfloat16 → float32: shift 16-bit payload to high 16 bits of fp32
+        GlobalTensor<uint16_t> gmLrU16;
+        gmLrU16.SetGlobalBuffer((__gm__ uint16_t*)lr, 1);
+        uint16_t raw = gmLrU16.GetValue(0);
+        uint32_t u32 = static_cast<uint32_t>(raw) << 16;
+        float f;
+        __builtin_memcpy(&f, &u32, sizeof(f));
+        this->lrScalar = f;
+    } else if constexpr (AscendC::Std::is_same<T, half>::value) {
+        // half → float32: manual IEEE-754 fp16→fp32 bit reconstruction
+        GlobalTensor<uint16_t> gmLrU16;
+        gmLrU16.SetGlobalBuffer((__gm__ uint16_t*)lr, 1);
+        uint16_t raw = gmLrU16.GetValue(0);
+        uint32_t sign = (raw >> 15) & 0x1U;
+        uint32_t exp  = (raw >> 10) & 0x1FU;
+        uint32_t mant = raw & 0x3FFU;
+        uint32_t u32;
+        if (exp == 0) {
+            if (mant == 0) {
+                u32 = sign << 31;                     // zero
+            } else {
+                int k = 9;
+                for (; k >= 0; --k) {
+                    if ((mant >> k) & 1U) break;       // highest set bit
+                }
+                u32 = (sign << 31) |
+                      (static_cast<uint32_t>(k + 103) << 23) |
+                      ((mant << (23 - k)) & 0x7FFFFFU);
+            }
+        } else if (exp == 31) {
+            u32 = (sign << 31) | (0xFFU << 23) | (mant << 13);  // inf / NaN
+        } else {
+            u32 = (sign << 31) |
+                  (static_cast<uint32_t>(exp + 112) << 23) |
+                  (mant << 13);
+        }
+        float f;
+        __builtin_memcpy(&f, &u32, sizeof(f));
+        this->lrScalar = f;
     } else {
-        // T == float: read value directly
-        this->lrScalar = static_cast<float>(lrLocal.GetValue(0));
+        this->lrScalar = gmLrRaw.GetValue(0);
     }
 }
 
