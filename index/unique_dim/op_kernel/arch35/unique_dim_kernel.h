@@ -786,9 +786,58 @@ private:
     // ============================================================
     __aicore__ inline void Phase2_CrossCoreMerge()
     {
-        // DEBUG: skip merge entirely to verify Phase 1 output
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
+        int64_t width = elementsPerCore_;
+        int32_t round = 0;
+
+        while (width < numInp_) {
+            int64_t numPairs = CeilDiv64(numInp_, 2 * width);
+            int64_t myPair = coreId_;
+
+            if (myPair < numPairs) {
+                int64_t mergeStart = myPair * 2 * width;
+                int64_t mergeMid = Min64(mergeStart + width, numInp_);
+                int64_t mergeEnd = Min64(mergeStart + 2 * width, numInp_);
+
+                if (mergeMid < mergeEnd) {
+                    if (round % 2 == 0) {
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
+                    } else {
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
+                    }
+                }
+            }
+            PipeBarrier<PIPE_ALL>();
+            SyncAll();
+            width *= 2;
+            round++;
+        }
+
+        if (round % 2 == 1) {
+            int64_t copyPerCore = CeilDiv64(numInp_, coreNum_);
+            int64_t copyStart = coreId_ * copyPerCore;
+            int64_t copyEnd = Min64(copyStart + copyPerCore, numInp_);
+            if (copyStart < copyEnd) {
+                Simt::VF_CALL<SimtCopyRange>(
+                    Simt::Dim3(blockDimX_),
+                    copyStart, copyEnd,
+                    (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                    (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
+            }
+            PipeBarrier<PIPE_ALL>();
+            SyncAll();
+        }
     }
 
     // ============================================================
@@ -876,12 +925,13 @@ private:
     __aicore__ inline void Phase6_UniqueDetectAndGather()
     {
         int64_t returnCountsFlag = RETURN_COUNTS ? 1 : 0;
+        // Use inverseGm_ (unused workspace) for compactKeys to avoid aliasing with indicesGm_
         Simt::VF_CALL<SimtUniqueDetect>(
             Simt::Dim3(blockDimX_),
             coreStart_, coreLen_,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
-            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+            (__gm__ uint32_t *)inverseGm_.GetPhyAddr(),
             (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
             returnCountsFlag);
 
@@ -899,10 +949,11 @@ private:
         int64_t outEnd = Min64(outStart + outPerCore, numOut);
 
         if (outStart < outEnd) {
+            // Read compactKeys from inverseGm_ (separate buffer, no aliasing)
             Simt::VF_CALL<SimtGatherRows<T>>(
                 Simt::Dim3(blockDimX_),
                 outStart, outEnd,
-                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                (__gm__ uint32_t *)inverseGm_.GetPhyAddr(),
                 (__gm__ T *)inputFlatGm_.GetPhyAddr(),
                 (__gm__ T *)valueOutGm_.GetPhyAddr(),
                 rowLen_);
