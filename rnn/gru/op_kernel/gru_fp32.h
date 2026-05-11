@@ -269,7 +269,7 @@ private:
     }
 
     __aicore__ inline void InitVectorBuf() {
-        auto size = this->tiling->baseM * this->tiling->baseN * FLOAT_BYTES;
+        auto size = this->tiling->baseM * this->Ceil(this->tiling->baseN, this->calBlockSize) * this->calBlockSize * FLOAT_BYTES;
 
         this->pipe.Reset();
         this->pipe.InitBuffer(buf1, size);
@@ -309,7 +309,7 @@ private:
             }
 
             // 执行矩阵乘
-            this->inputMM.IterateAll(this->outputGm.inputMMWorkspace[this->inputOffsets.COffset], true);
+            this->inputMM.IterateAll(this->outputGm.inputMMWorkspace[this->inputOffsets.COffset], false);
         }
     }
 
@@ -322,9 +322,12 @@ private:
                 this->hiddenOffsets.COffset = 
                     this->oriHiddenOffsets.COffset + tIdx * this->allCellSize;
             }
-
+            
             this->hiddenMM.SetTensorA(this->inputGm.initHGm[this->hiddenOffsets.AOffset]);
             this->hiddenMM.SetTensorB(this->inputGm.weightHiddenGm[this->hiddenOffsets.BOffset]);
+            if (this->tiling->isBias == 1) {
+                this->hiddenMM.SetBias(this->inputGm.biasHiddenGm[this->hiddenOffsets.BiasOffset]);
+            }
             if (this->hiddenTail.nCoreIndx == this->hiddenTail.notTailNCoreCount && 
                 this->hiddenTail.mCoreIndx == this->hiddenTail.notTailMCoreCount) {
                 this->hiddenMM.SetTail(this->hiddenTail.tailSingleCoreM, this->hiddenTail.tailSingleCoreN);
@@ -333,11 +336,8 @@ private:
             } else if (this->hiddenTail.mCoreIndx == this->hiddenTail.notTailMCoreCount) {
                 this->hiddenMM.SetTail(this->hiddenTail.tailSingleCoreM, this->hiddenMMTiling.singleCoreN);
             }
-
-            if (this->tiling->isBias == 1) {
-                this->hiddenMM.SetBias(this->inputGm.biasHiddenGm[this->hiddenOffsets.BiasOffset]);
-            }
-            this->hiddenMM.IterateAll(this->outputGm.hiddenMMWorkspace[this->hiddenOffsets.COffset], true);
+            
+            this->hiddenMM.IterateAll(this->outputGm.hiddenMMWorkspace[this->hiddenOffsets.COffset], false);
         }
     }
 
@@ -375,12 +375,57 @@ private:
         }
     }
 
+    __aicore__ inline void CopyGateFromWorkspace(LocalTensor<float> &ub, GlobalTensor<float> &gm, int64_t offset,
+                                                int64_t calcM, int64_t calcN, int64_t rowLen) {
+        DataCopyParams dataCopyParams;
+        dataCopyParams.blockCount = calcM;
+        dataCopyParams.blockLen = calcN * sizeof(float);
+        dataCopyParams.srcStride = (rowLen - calcN) * sizeof(float);
+        dataCopyParams.dstStride = 0;
+
+        DataCopyPadParams padParams;
+        padParams.isPad = true;
+        padParams.leftPadding = 0;
+        padParams.rightPadding = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize - calcN;
+        padParams.paddingValue = 0;
+
+        DataCopyPad(ub, gm[offset], dataCopyParams, padParams);
+    }
+
+    __aicore__ inline void CopyFormHGm(LocalTensor<float> &ub, GlobalTensor<T> &gm, int64_t offset, int64_t calcM,
+                                        int64_t calcN, int64_t rowLen) {
+        DataCopyParams dataCopyParams;
+        dataCopyParams.blockCount = calcM;
+        dataCopyParams.blockLen = calcN * sizeof(T);
+        dataCopyParams.srcStride = (rowLen - calcN) * sizeof(T);
+        dataCopyParams.dstStride = 0;
+
+        DataCopyPadParams padParams;
+        padParams.isPad = true;
+        padParams.leftPadding = 0;
+        padParams.rightPadding = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize - calcN;
+        padParams.paddingValue = 0;
+
+        DataCopyPad(ub, gm[offset], dataCopyParams, padParams);
+    }
+
+    __aicore__ inline void CopyToOutput(GlobalTensor<T> &gm, LocalTensor<float> &ub, int64_t offset,
+                                        int64_t calcM, int64_t calcN, int64_t rowLen) {
+        DataCopyParams dataCopyParams;
+        dataCopyParams.blockCount = calcM;
+        dataCopyParams.blockLen = calcN * sizeof(T);
+        dataCopyParams.srcStride = 0;
+        dataCopyParams.dstStride = (rowLen - calcN) * sizeof(T);
+
+        DataCopyPad(gm[offset], ub, dataCopyParams);
+    }
+    
     __aicore__ inline void ProcessVectorOnce(int64_t tIdx, int64_t mIdx, int64_t nIdx, 
-                                    GlobalTensor<T> &inputOutGm, GlobalTensor<T> &hiddenOutGm) {
-        bool isTailM = (this->inputTail.mCoreIndx == this->inputTail.notTailMCoreCount);
-        bool isTailN = (this->inputTail.nCoreIndx == this->inputTail.notTailNCoreCount);
-        auto curCoreM = isTailM ? this->inputTail.tailSingleCoreM : this->tiling->singleCoreM;
-        auto curCoreN = isTailN ? this->inputTail.tailSingleCoreN : this->tiling->singleCoreN;
+                                    int64_t vecMIndx, int64_t vecNIndx) {
+        bool isTailM = (vecMIndx == this->tiling->mCnt - 1);
+        bool isTailN = (vecNIndx == this->tiling->nCnt - 1);
+        auto curCoreM = isTailM ? this->tiling->singleCoreMTail : this->tiling->singleCoreM;
+        auto curCoreN = isTailN ? this->tiling->singleCoreNTail : this->tiling->singleCoreN;
 
         // 核内，当前UB计算的M、N大小
         int64_t calcM = (mIdx == this->Ceil(curCoreM, this->tiling->baseM) - 1) 
@@ -391,18 +436,19 @@ private:
         int64_t calcSizeAlign = calcM * this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
 
         // 全局偏移计算
-        auto coreStartM = this->inputTail.mCoreIndx * this->tiling->singleCoreM;    //  核起始行
+        auto coreStartM = vecMIndx * this->tiling->singleCoreM;    //  核起始行
         auto blockStartM = mIdx * this->tiling->baseM;  //  UB内起始行
         auto allStartM = coreStartM + blockStartM;      //  总的起始行
 
-        auto coreStartN = this->inputTail.nCoreIndx * this->tiling->singleCoreN;    //  核起始列
+        auto coreStartN = vecNIndx * this->tiling->singleCoreN;    //  核起始列
         auto blockStartN = nIdx * this->tiling->baseN;  //  UB内起始列
         auto allStartN = coreStartN + blockStartN;      //  总的起始列
 
         //  gm里的门偏移
-        auto gateR = allStartM * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN;
-        auto gateZ = allStartM * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN + this->tiling->hiddenSize;
-        auto gateN = allStartM * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN + 2 * this->tiling->hiddenSize;
+        auto mmRow = tIdx * this->tiling->batch + allStartM;
+        auto gateR = mmRow * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN;
+        auto gateZ = mmRow * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN + this->tiling->hiddenSize;
+        auto gateN = mmRow * GRU_GATE_SIZE * this->tiling->hiddenSize + allStartN + 2 * this->tiling->hiddenSize;
         //  h_prev偏移 [B,H]
         auto hPrevAddr = allStartM * this->tiling->hiddenSize + allStartN;
 
@@ -412,6 +458,10 @@ private:
             baseOut = (this->tiling->timeStep - tIdx - 1) * this->tiling->batch * this->tiling->hiddenSize +
                         allStartM * this->tiling->hiddenSize + allStartN;
         }
+
+        auto workspaceRowLen = GRU_GATE_SIZE * this->tiling->hiddenSize;
+        auto outputRowLen = this->tiling->hiddenSize;
+
         PipeBarrier<PIPE_V>();
 
         //  重置门 r
@@ -419,13 +469,14 @@ private:
         auto ubHiddenR = this->ubLocal2;
         auto ubResetGate = this->ubLocal3;
 
-        DataCopy(ubInputR, inputOutGm[gateR], calcSizeAlign);
-        DataCopy(ubHiddenR, hiddenOutGm[gateR], calcSizeAlign);
-        
+        CopyGateFromWorkspace(ubInputR, this->outputGm.inputMMWorkspace, gateR, calcM, calcN, workspaceRowLen);
+        CopyGateFromWorkspace(ubHiddenR, this->outputGm.hiddenMMWorkspace, gateR, calcM, calcN, workspaceRowLen);
+        PipeBarrier<PIPE_ALL>();
+
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);   //  r = sigmoid(i_r + h_r)  Ub3
         if (this->tiling->isTraining == 1) {
-            DataCopy(this->outputGm.outRGm[baseOut], ubResetGate, calcSizeAlign);
+            CopyToOutput(this->outputGm.outRGm, ubResetGate, baseOut, calcM, calcN, outputRowLen);
         }
 
         //  更新门 z
@@ -433,13 +484,14 @@ private:
         auto ubHiddenZ = this->ubLocal2;
         auto ubUpdateGate = this->ubLocal4;
 
-        DataCopy(ubInputZ, inputOutGm[gateZ], calcSizeAlign);
-        DataCopy(ubHiddenZ, hiddenOutGm[gateZ], calcSizeAlign);
+        CopyGateFromWorkspace(ubInputZ, this->outputGm.inputMMWorkspace, gateZ, calcM, calcN, workspaceRowLen);
+        CopyGateFromWorkspace(ubHiddenZ, this->outputGm.hiddenMMWorkspace, gateZ, calcM, calcN, workspaceRowLen);
+        PipeBarrier<PIPE_ALL>();
         
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);   // z = sigmoid(i_z + h_z)  Ub4
         if (this->tiling->isTraining == 1) {
-            DataCopy(this->outputGm.outZGm[baseOut], ubUpdateGate, calcSizeAlign);
+            CopyToOutput(this->outputGm.outZGm, ubUpdateGate, baseOut, calcM, calcN, outputRowLen);
         }
 
         //  new_gate
@@ -447,23 +499,25 @@ private:
         auto ubHiddenN = this->ubLocal2;
         auto ubNewGate = this->ubLocal5;
 
-        DataCopy(ubInputN, inputOutGm[gateN], calcSizeAlign);
-        DataCopy(ubHiddenN, hiddenOutGm[gateN], calcSizeAlign);
+        CopyGateFromWorkspace(ubInputN, this->outputGm.inputMMWorkspace, gateN, calcM, calcN, workspaceRowLen);
+        CopyGateFromWorkspace(ubHiddenN, this->outputGm.hiddenMMWorkspace, gateN, calcM, calcN, workspaceRowLen);
+        PipeBarrier<PIPE_ALL>();
         //  反向输出h_n 存疑？
         if (this->tiling->isTraining == 1) {
-            DataCopy(this->outputGm.outNHGm[baseOut], ubHiddenN, calcSizeAlign);
+            CopyToOutput(this->outputGm.outNHGm, ubHiddenN, baseOut, calcM, calcN, outputRowLen);
         }
 
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
         Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
         Tanh(ubNewGate, ubNewGate, calcSizeAlign);          //  n = tanh(i_n + r * h_n) Ub5
         if (this->tiling->isTraining == 1) {
-            DataCopy(this->outputGm.outNGm[baseOut], ubNewGate, calcSizeAlign);
+            CopyToOutput(this->outputGm.outNGm, ubNewGate, baseOut, calcM, calcN, outputRowLen);
         }
 
         //  h_t
         auto ubHPrev = this->ubLocal3;
-        DataCopy(ubHPrev, this->inputGm.initHGm[hPrevAddr], calcSizeAlign);
+        CopyFormHGm(ubHPrev, this->inputGm.initHGm, hPrevAddr, calcM, calcN, workspaceRowLen);
+        PipeBarrier<PIPE_ALL>();
 
         auto ubHt = this->ubLocal1;
         auto ubBufTemp = this->ubLocal2;
@@ -478,45 +532,37 @@ private:
         //  (1 - z) * new_gate + z * h_t
         Add(ubHt, ubHt, ubBufTemp, calcSizeAlign);
 
-        DataCopy(this->outputGm.outHGm[baseOut], ubHt, calcSizeAlign); 
-        DataCopy(this->outputGm.outYGm[baseOut], ubHt, calcSizeAlign); 
+        CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
+        CopyToOutput(this->outputGm.outYGm, ubHt, baseOut, calcM, calcN, outputRowLen);
     } 
 
     __aicore__ inline void ProcessVectorInitH(int64_t mIdx, int64_t nIdx, GlobalTensor<T> &minGm) {
 
     }
-    
+
     __aicore__ inline void ProcessVector(int64_t tIdx) {
         auto CoreIndex = GetBlockIdx();
-        if (CoreIndex >= this->tiling->usedCoreNum) {
+        int64_t vecMIndx = CoreIndex / this->tiling->nCnt;
+        int64_t vecNIndx = CoreIndex % this->tiling->nCnt;
+        if (vecMIndx >= this->tiling->mCnt || vecNIndx >= this->tiling->nCnt) {
             return;
         }
 
         //  判断是否是M、N方向上的尾块
-        bool isTailM = (this->inputTail.mCoreIndx == this->inputTail.notTailMCoreCount);
-        bool isTailN = (this->inputTail.nCoreIndx == this->inputTail.notTailNCoreCount);
+        bool isTailM = (vecMIndx == this->tiling->mCnt - 1);
+        bool isTailN = (vecNIndx == this->tiling->nCnt - 1);
 
         //  当前核处理的M、N
-        auto curCoreM = isTailM ? this->inputTail.tailSingleCoreM : this->tiling->singleCoreM;
-        auto curCoreN = isTailN ? this->inputTail.tailSingleCoreN : this->tiling->singleCoreN;
+        auto curCoreM = isTailM ? this->tiling->singleCoreMTail : this->tiling->singleCoreM;
+        auto curCoreN = isTailN ? this->tiling->singleCoreNTail : this->tiling->singleCoreN;
 
         //  核内切UB的次数
         int64_t coreLoopM = this->Ceil(curCoreM, this->tiling->baseM);
         int64_t coreLoopN = this->Ceil(curCoreN, this->tiling->baseN);
 
-        int64_t offset;
-        if (this->tiling->direction == 1) {
-            offset = (this->tiling->timeStep - 1 - tIdx) * this->allCellSize;
-        } else {
-            offset = tIdx * this->allCellSize;
-        }
-
-        auto inputOutGm = this->outputGm.inputMMWorkspace[offset];
-        auto hiddenOutGm = this->outputGm.hiddenMMWorkspace[offset];
-
         for (int64_t j = 0; j < coreLoopM; ++j) {
             for (int64_t k = 0; k < coreLoopN; ++k) {
-                this->ProcessVector(tIdx, j, k, inputOutGm, hiddenOutGm);
+                ProcessVectorOnce(tIdx, j, k, vecMIndx, vecNIndx);
             }
         } 
     }

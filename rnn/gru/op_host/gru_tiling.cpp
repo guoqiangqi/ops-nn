@@ -99,7 +99,7 @@ ge::graphStatus GetVectorTiling(GruTiling& gruParams) {
     gruParams.singleCoreM = Ops::Base::CeilDiv(realBatch, usedCore);
     gruParams.mCnt = Ops::Base::CeilDiv(realBatch, gruParams.singleCoreM);
     gruParams.singleCoreMTail = realBatch - (gruParams.mCnt - 1) * gruParams.singleCoreM;
-    gruParams.nCnt = realBatch < gruParams.usedCoreNum > Ops::Base::CeilDiv(gruParams.usedCoreNum, gruParams.mCnt) : 1;
+    gruParams.nCnt = realBatch < gruParams.usedCoreNum ? Ops::Base::CeilDiv(gruParams.usedCoreNum, gruParams.mCnt) : 1;
     // cut N
     gruParams.singleCoreN = Ops::Base::CeilDiv(gruParams.hiddenSize, gruParams.nCnt);
     gruParams.nCnt = Ops::Base::CeilDiv(gruParams.hiddenSize, gruParams.singleCoreN);
@@ -177,6 +177,14 @@ ge::graphStatus GetMMTiling(const gert::TilingContext* context, GruTilingData& t
                                 matmul_tiling::DataType::DT_FLOAT);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetCType fail."),
                     return ge::GRAPH_FAILED); 
+
+    if (gruParams.isBias) {
+        gruMatmul2.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
+        ret = gruMatmul2.SetBias(true);
+        OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetBias fail."),
+                    return ge::GRAPH_FAILED);    
+    }
+
     ret = gruMatmul2.SetDim(gruParams.sysAivCoreNum);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetDim fail."),
                     return ge::GRAPH_FAILED);
@@ -304,7 +312,8 @@ ge::graphStatus TilingForGru(gert::TilingContext* context) {
     SetTilingData(context, tilingData, gruParams);
 
     //  存疑
-    context->SetBlockDim(1);
+    auto launchCore = (gruParams.usedCoreNum + DEFAULT_INDEX_TWO - 1) / DEFAULT_INDEX_TWO;
+    context->SetBlockDim(launchCore);
     context->SetTilingKey(gruParams.tilingKey);
     // tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     // context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
