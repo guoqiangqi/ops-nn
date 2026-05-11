@@ -36,7 +36,8 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "gelu_erf" && opType != "gelu_tanh") {
+    if (opType == "add") {
+        // add 操作应输出 y = x3
         return false;
     }
     return true;
