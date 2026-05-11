@@ -110,8 +110,7 @@ bool UniqueDimTilingHelper::DoBlockTiling()
     }
 
     numTiles_ = CeilDiv(numInp_, TILE_SIZE);
-    usedCoreNum_ = 1; // DEBUG: force single core
-    // usedCoreNum_ = std::min(numTiles_, static_cast<int64_t>(aivCoreNum_));
+    usedCoreNum_ = std::min(numTiles_, static_cast<int64_t>(aivCoreNum_));
     if (usedCoreNum_ <= 0) {
         return false;
     }

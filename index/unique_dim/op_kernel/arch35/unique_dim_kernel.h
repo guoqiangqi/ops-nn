@@ -517,6 +517,10 @@ inline void SimtWriteValue(__gm__ uint32_t *dst, int64_t offset, uint32_t value)
 }
 
 // ============================================================
+// Simt write single uint32_t value
+// ============================================================
+
+// ============================================================
 // Main Kernel Class
 // ============================================================
 template <typename T, bool RETURN_INVERSE, bool RETURN_COUNTS>
@@ -584,6 +588,15 @@ public:
         SyncAll();
 
         Phase1_BlockSort();
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+
+        // DEBUG: scalar print a few indices after Phase 1, before Phase 2
+        if (coreId_ == 0) {
+            __gm__ uint32_t *p = (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
+            AscendC::PRINTF("P1: [0]=%u [499]=%u [500]=%u [999]=%u [1000]=%u [4999]=%u",
+                p[0], p[499], p[500], p[999], p[1000], p[4999]);
+        }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
