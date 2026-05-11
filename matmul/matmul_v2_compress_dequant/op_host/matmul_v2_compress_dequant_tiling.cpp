@@ -141,7 +141,7 @@ ge::graphStatus ExtractMatmulDims(const gert::TilingContext *context, uint32_t &
 }  // namespace
 
 
-static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context, 
+static ge::graphStatus TbmmEinsumTilingFunc (gert::TilingContext* context,
     uint32_t &batchSize, uint32_t &m, uint32_t &k, uint32_t &n,
     uint32_t& tilingK, uint32_t& tilingN)
 {
@@ -173,7 +173,7 @@ static ge::graphStatus TbmmEinsumTilingFunc(gert::TilingContext* context,
 
     uint32_t compressOverlapN = 0;
     (void)ComputeK0(tbmmEinsumTiling.ppMatmulDefaultTilingData_.opShape.n0,
-    tbmmEinsumTiling.ppMatmulDefaultTilingData_.opShape.n, true, tilingN, compressOverlapN);
+                    tbmmEinsumTiling.ppMatmulDefaultTilingData_.opShape.n, true, tilingN, compressOverlapN);
     // PostTiling
     uint32_t blockDim = std::min(tbmmEinsumTiling.ppMatmulDefaultTilingData_.coreLoop, (uint64_t)coreNum);
     context->SetBlockDim(blockDim);
@@ -222,7 +222,7 @@ ge::graphStatus TilingForMatmulV2CompressDequant(gert::TilingContext *context)
     compressInfoData = reinterpret_cast<const int64_t *>(compressInfoVec->GetData());
 
     (void)ExtractMatmulDims(context, batchSize, m, k, n,
-                                 compressInfoData, compressInfoCount);
+                            compressInfoData, compressInfoCount);
 
     uint32_t tilingKVal = 0;
     uint32_t tilingNVal = 0;
