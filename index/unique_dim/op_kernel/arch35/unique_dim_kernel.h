@@ -800,11 +800,23 @@ private:
 
                 if (mergeMid < mergeEnd) {
                     if (round % 2 == 0) {
-                        // Read indices, write sortBuf
-                        TiledMergePair(indicesGm_, sortBufGm_, mergeStart, mergeMid, mergeEnd);
+                        // Read indices, write sortBuf (pure Simt, bypasses DCache)
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
                     } else {
-                        // Read sortBuf, write indices
-                        TiledMergePair(sortBufGm_, indicesGm_, mergeStart, mergeMid, mergeEnd);
+                        // Read sortBuf, write indices (pure Simt, bypasses DCache)
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
                     }
                 }
             }
