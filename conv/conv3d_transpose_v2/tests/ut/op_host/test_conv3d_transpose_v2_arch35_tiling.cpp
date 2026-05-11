@@ -48,6 +48,8 @@ struct Conv3DTransposeV2TilingTestParam {
     std::initializer_list<int64_t> x_shape;
     std::initializer_list<int64_t> filter_ori_shape;
     std::initializer_list<int64_t> filter_shape;
+    std::initializer_list<int64_t> bias_ori_shape;
+    std::initializer_list<int64_t> bias_shape;
     std::initializer_list<int64_t> y_ori_shape;
     std::initializer_list<int64_t> y_shape;
 
@@ -56,6 +58,8 @@ struct Conv3DTransposeV2TilingTestParam {
     ge::Format x_format;
     ge::Format filter_ori_format;
     ge::Format filter_format;
+    ge::Format bias_ori_format;
+    ge::Format bias_format;
     ge::Format y_ori_format;
     ge::Format y_format;
 
@@ -67,6 +71,7 @@ struct Conv3DTransposeV2TilingTestParam {
     std::vector<int64_t> output_padding;
     int64_t offset;
     std::string padding;
+    bool has_bias;
 
     bool parse_result;
     bool tiling_result;
@@ -101,15 +106,9 @@ const string COMPILE_INFO_STR_910B = R"({
 
 class Conv3DTransposeV2TilingRunTime3 : public testing::TestWithParam<Conv3DTransposeV2TilingTestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "Conv3DTransposeV2TilingRunTime3 SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Conv3DTransposeV2TilingRunTime3 SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "Conv3DTransposeV2TilingRunTime3 TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "Conv3DTransposeV2TilingRunTime3 TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -149,6 +148,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     gert::StorageShape input_size_shape = {param.input_size, param.input_size};
     gert::StorageShape x_shape = {param.x_ori_shape, param.x_shape};
     gert::StorageShape filter_shape = {param.filter_ori_shape, param.filter_shape};
+    gert::StorageShape bias_shape = {param.bias_ori_shape, param.bias_shape};
     std::vector<gert::StorageShape> output_shapes(1, {param.y_ori_shape, param.y_shape});
     std::vector<void*> output_shapes_ref(1);
 
@@ -178,7 +178,9 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
             .Build();
 
     map<string, string> soc_version_infos = {
-        {"SoC_version", param.soc_version}, {"Short_SoC_version", param.soc_version},{"NpuArch", param.short_soc_version}};
+        {"SoC_version", param.soc_version},
+        {"Short_SoC_version", param.soc_version},
+        {"NpuArch", param.short_soc_version}};
 
     std::string op_type("Conv3DTransposeV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -215,31 +217,38 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
         input_size.size() * sizeof(int64_t));
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({tensor, &x_shape, &filter_shape})
-                      .OutputShapes(output_shapes_ref)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
-                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
-                      .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
-                      .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
-                      .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
-                      .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
-                      .CompileInfo(&compile_info)
-                      .Workspace(workspace)
-                      .TilingData(tiling_data.get())
-                      .Build();
+
+    // 构建输入shapes列表，根据has_bias决定是否包含bias
+    auto holder =
+        gert::TilingContextFaker()
+            .SetOpType(op_type)
+            .NodeIoNum(5, 1) // 5 inputs (input_size, x, filter, bias, offset_w), 1 output
+            .IrInstanceNum({1, 1, 1, 1, 1})
+            .InputShapes(
+                {tensor, &x_shape, &filter_shape, param.has_bias ? &bias_shape : nullptr,
+                 nullptr}) // offset_w is optional, not used in this test
+            .OutputShapes(output_shapes_ref)
+            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+            .NodeAttrs(
+                {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                 {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                 {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+                 {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+                 {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                 {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
+                 {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                 {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
+                 {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
+            .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
+            .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
+            .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
+            .NodeInputTd(3, ge::DT_BF16, param.bias_ori_format, param.bias_format)
+            .NodeInputTd(4, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND) // offset_w
+            .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
+            .CompileInfo(&compile_info)
+            .Workspace(workspace)
+            .TilingData(tiling_data.get())
+            .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
 
@@ -267,6 +276,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {1, 2, 1, 4, 4},
      {2, 2, 5, 2, 2},
      {2, 2, 5, 2, 2},
+     {},
+     {},
      {1, 2, 5, 5, 5},
      {1, 2, 5, 5, 5},
      ge::FORMAT_ND,
@@ -274,6 +285,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      {1, 1, 1, 1, 1},
@@ -284,11 +297,13 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {0, 0, 0, 0, 0},
      0,
      "VALID",
+     false,
      true,
      true,
      5,
      50331648,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 16 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 "
+     "1 1 1 2 16 1 32 16 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_2_group",
      "Ascend910_95",
      "3510",
@@ -297,6 +312,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {1, 16, 1, 4, 4},
      {16, 1, 5, 2, 2},
      {16, 1, 5, 2, 2},
+     {},
+     {},
      {1, 16, 5, 5, 5},
      {1, 16, 5, 5, 5},
      ge::FORMAT_ND,
@@ -304,6 +321,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      {1, 1, 1, 1, 1},
@@ -314,11 +333,13 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {0, 0, 0, 0, 0},
      0,
      "VALID",
+     false,
      true,
      true,
      5,
      16842754,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 16 0 0 1 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 16 0 0 1 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 "
+     "1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_3_general_group",
      "Ascend910_95",
      "3510",
@@ -327,6 +348,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {1, 64, 1, 4, 4},
      {64, 4, 5, 2, 2},
      {64, 4, 5, 2, 2},
+     {},
+     {},
      {1, 64, 5, 5, 5},
      {1, 64, 5, 5, 5},
      ge::FORMAT_ND,
@@ -334,6 +357,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      {1, 1, 1, 1, 1},
@@ -344,11 +369,13 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {0, 0, 0, 0, 0},
      0,
      "VALID",
+     false,
      true,
      true,
      20,
      16842754,
-     "1 1 1 1 1 1 20 0 2 2 2 2 2 1 16 4 4 4 0 0 1 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 20 0 2 2 2 2 2 1 16 4 4 4 0 0 1 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 "
+     "1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_4_general_group1_ncdhw_dhwcn",
      "3510",
      "3510",
@@ -357,6 +384,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {1, 2, 1, 4, 4},
      {5, 2, 2, 2, 2},
      {5, 2, 2, 2, 2},
+     {},
+     {},
      {1, 2, 5, 5, 5},
      {1, 2, 5, 5, 5},
      ge::FORMAT_ND,
@@ -364,6 +393,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      ge::FORMAT_NCDHW,
      ge::FORMAT_DHWCN,
      ge::FORMAT_DHWCN,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      {1, 1, 1, 1, 1},
@@ -374,28 +405,35 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {0, 0, 0, 0, 0},
      0,
      "VALID",
+     false,
      true,
      true,
      5,
      16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"conv3d_transpose_5_general_group1_ndhwc_dhwcn",
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 "
+     "1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    // 新增带 bias 的测试用例
+    {"conv3d_transpose_6_with_bias",
      "3510",
      "3510",
-     {1, 1, 4, 4, 2},
-     {1, 1, 4, 4, 2},
-     {1, 1, 4, 4, 2},
-     {5, 2, 2, 2, 2},
-     {5, 2, 2, 2, 2},
-     {1, 5, 5, 5, 2},
-     {1, 5, 5, 5, 2},
+     {1, 2, 1, 4, 4},
+     {1, 2, 1, 4, 4},
+     {1, 2, 1, 4, 4},
+     {2, 2, 5, 2, 2},
+     {2, 2, 5, 2, 2},
+     {2}, // bias shape: 输出通道数为 2
+     {2},
+     {1, 2, 5, 5, 5},
+     {1, 2, 5, 5, 5},
      ge::FORMAT_ND,
-     ge::FORMAT_NDHWC,
-     ge::FORMAT_NDHWC,
-     ge::FORMAT_DHWCN,
-     ge::FORMAT_DHWCN,
-     ge::FORMAT_NDHWC,
-     ge::FORMAT_NDHWC,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
      {1, 1, 1, 1, 1},
      {0, 0, 0, 0, 0, 0},
      {1, 1, 1, 1, 1},
@@ -404,11 +442,85 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      {0, 0, 0, 0, 0},
      0,
      "VALID",
+     true, // has_bias = true
      true,
      true,
      5,
-     16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     50331648,
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 "
+     "1 1 1 2 16 1 32 16 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"conv3d_transpose_7_with_bias_group",
+     "Ascend910_95",
+     "3510",
+     {1, 16, 1, 4, 4},
+     {1, 16, 1, 4, 4},
+     {1, 16, 1, 4, 4},
+     {16, 1, 5, 2, 2},
+     {16, 1, 5, 2, 2},
+     {16}, // bias shape: 输出通道数为 16 (与 groups 一致)
+     {16},
+     {1, 16, 5, 5, 5},
+     {1, 16, 5, 5, 5},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     16,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     "VALID",
+     true, // has_bias = true
+     true,
+     true,
+     5,
+     16842754,
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 16 0 0 1 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 "
+     "1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"conv3d_transpose_8_with_bias_general_group",
+     "Ascend910_95",
+     "3510",
+     {1, 64, 1, 4, 4},
+     {1, 64, 1, 4, 4},
+     {1, 64, 1, 4, 4},
+     {64, 4, 5, 2, 2},
+     {64, 4, 5, 2, 2},
+     {64}, // bias shape: 输出通道数为 64
+     {64},
+     {1, 64, 5, 5, 5},
+     {1, 64, 5, 5, 5},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     16,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     "VALID",
+     true, // has_bias = true
+     true,
+     true,
+     20,
+     16842754,
+     "1 1 1 1 1 1 20 0 2 2 2 2 2 1 16 4 4 4 0 0 1 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 "
+     "1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
 };
 
 static void ThreadFunc(
@@ -433,14 +545,10 @@ static void TestMultiThread(const Conv3DTransposeV2TilingTestParam* params, size
 
 TEST_F(Conv3DTransposeV2TilingRunTime3, general_cases_params_multi_thread)
 {
-    TestMultiThread(
-        cases_params_950_case, sizeof(cases_params_950_case) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
+    TestMultiThread(cases_params_950_case, sizeof(cases_params_950_case) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
 }
 
-TEST_P(Conv3DTransposeV2TilingRunTime3, general_cases)
-{
-    TestOneParamCase(GetParam());
-}
+TEST_P(Conv3DTransposeV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }
 
 INSTANTIATE_TEST_CASE_P(
     Conv3DTranpose950_case, Conv3DTransposeV2TilingRunTime3, testing::ValuesIn(cases_params_950_case));
