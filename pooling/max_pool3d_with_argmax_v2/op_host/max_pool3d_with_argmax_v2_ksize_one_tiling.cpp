@@ -290,7 +290,6 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     int64_t alignElems = blockSize / inputBytes_;
     ubFactor_ = (ubFactor_ / alignElems) * alignElems;
 
-    // Multi-core distribution: divide totalElems evenly across cores, aligned to ALIGN_LENGTH
     int64_t alignSize = ALIGN_LENGTH / inputBytes_;
     int64_t coreData = Ops::Base::CeilDiv(totalElems, static_cast<int64_t>(coreNum));
     coreData = Ops::Base::CeilAlign(coreData, alignSize);
@@ -304,7 +303,6 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     tailCoreLoop_ = Ops::Base::CeilDiv(tailBlockFactor_, ubFactor_);
     tailCoreTailUbFactor_ = tailBlockFactor_ - (tailCoreLoop_ - 1) * ubFactor_;
 
-    // Buffer sizes (aligned to blockSize)
     inputBufferSize_ = Ops::Base::CeilAlign(ubFactor_ * inputBytes_, blockSize);
     argmaxBufferSize_ = Ops::Base::CeilAlign(ubFactor_ * indexBytes_, blockSize);
 }

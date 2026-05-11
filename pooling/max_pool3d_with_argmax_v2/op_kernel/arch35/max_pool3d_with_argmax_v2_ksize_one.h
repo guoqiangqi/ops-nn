@@ -46,8 +46,7 @@ private:
 };
 
 template <typename T1, typename T2>
-__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR argmax)
+__aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax)
 {
     blockIdx_ = GetBlockIdx();
     if (blockIdx_ >= tilingData_.usedCoreNum) {
@@ -92,7 +91,6 @@ template <typename T1, typename T2>
 __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::ProcessTile(
     int64_t globalElemOffset, int64_t tileLen)
 {
-    // y[offset] = x[offset], argmax[offset] = offset_within_nc_plane
     DirectCopy(globalElemOffset, globalElemOffset, tileLen);
 
     int64_t outDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
@@ -117,7 +115,6 @@ template <typename T1, typename T2>
 __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::DirectCopy(
     int64_t srcGmOffset, int64_t dstGmOffset, int64_t dataLen)
 {
-    // MTE2: GM -> UB
     LocalTensor<T1> dataLocal = dataQueue_.AllocTensor<T1>();
     DataCopyExtParams extParams;
     extParams.blockCount = 1;
@@ -128,7 +125,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::DirectCopy(
     DataCopyPad(dataLocal, xGm_[srcGmOffset], extParams, padExtParams);
     dataQueue_.EnQue(dataLocal);
 
-    // MTE3: UB -> GM (TQueBind ensures MTE2->Vector->MTE3 sync internally)
     LocalTensor<T1> outLocal = dataQueue_.DeQue<T1>();
     DataCopyExtParams outParams;
     outParams.blockCount = 1;
