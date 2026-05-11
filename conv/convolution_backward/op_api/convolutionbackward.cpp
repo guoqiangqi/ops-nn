@@ -945,14 +945,15 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(
 // fp16输入fp32输出
 const aclTensor* Conv3DBackpropFilterFp162Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor)
 {
     L0_DFX(Conv3DBackpropFilterFp162Fp32, input, weight, outBackprop, stride, padding, dilation, groups);
     int64_t useHf32 = 0x0;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(
         Conv3DBackpropFilterWithFlag(
-            input, weight, outBackprop, stride, padding, dilation, groups, nullptr, useHf32, output, executor) ==
+            input, weight, outBackprop, stride, padding, dilation, groups, outputPadding, useHf32, output, executor) ==
             ACLNN_SUCCESS,
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterFp162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),
@@ -963,14 +964,15 @@ const aclTensor* Conv3DBackpropFilterFp162Fp32(
 // fp16输入fp32输出
 const aclTensor* Conv3DBackpropFilterFp322Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor)
 {
     L0_DFX(Conv3DBackpropFilterFp322Fp32, input, weight, outBackprop, stride, padding, dilation, groups);
     int64_t useHf32 = 0x0;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(
         Conv3DBackpropFilterWithFlag(
-            input, weight, outBackprop, stride, padding, dilation, groups, nullptr, useHf32, output, executor) ==
+            input, weight, outBackprop, stride, padding, dilation, groups, outputPadding, useHf32, output, executor) ==
             ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterWithFlag failed."), return nullptr);
     return output;
@@ -979,14 +981,15 @@ const aclTensor* Conv3DBackpropFilterFp322Fp32(
 // fp32输入fp32输出, 使用HF32计算
 const aclTensor* Conv3DBackpropFilterHf32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor)
 {
     L0_DFX(Conv3DBackpropFilterHf32, input, weight, outBackprop, stride, padding, dilation, groups);
     int64_t useHf32 = 0x40;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(
         Conv3DBackpropFilterWithFlag(
-            input, weight, outBackprop, stride, padding, dilation, groups, nullptr, useHf32, output, executor) ==
+            input, weight, outBackprop, stride, padding, dilation, groups, outputPadding, useHf32, output, executor) ==
             ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterHf32 fail due to Conv3DBackpropFilterWithFlag error."),
         return nullptr);
@@ -996,14 +999,15 @@ const aclTensor* Conv3DBackpropFilterHf32(
 // Bf16输入fp32输出
 const aclTensor* Conv3DBackpropFilterBf162Fp32(
     const aclTensor* input, const aclTensor* weight, const aclTensor* outBackprop, const aclIntArray* stride,
-    const aclIntArray* padding, const aclIntArray* dilation, int groups, aclOpExecutor* executor)
+    const aclIntArray* padding, const aclIntArray* dilation, int groups, const aclIntArray* outputPadding,
+    aclOpExecutor* executor)
 {
     L0_DFX(Conv3DBackpropFilterBf162Fp32, input, weight, outBackprop, stride, padding, dilation, groups);
     int64_t useHf32 = 0x0;
     auto output = executor->AllocTensor(op::DataType::DT_FLOAT, weight->GetStorageFormat(), op::Format::FORMAT_NCDHW);
     OP_CHECK(
         Conv3DBackpropFilterWithFlag(
-            input, weight, outBackprop, stride, padding, dilation, groups, nullptr, useHf32, output, executor) ==
+            input, weight, outBackprop, stride, padding, dilation, groups, outputPadding, useHf32, output, executor) ==
             ACLNN_SUCCESS,
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilterBf162Fp32 fail due to Conv3DBackpropFilterWithFlag error."),

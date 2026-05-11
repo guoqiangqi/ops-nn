@@ -3112,8 +3112,14 @@ static aclnnStatus CalculateConv2DBp(
                 outputTensor.gradWeight != nullptr, OP_LOGD("gradWeight squeeze failed."),
                 return ACLNN_ERR_INNER_NULLPTR);
         }
-        FVector<int64_t> newStrides = {1, (*params.stride)[0], (*params.stride)[1]};
-        FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
+        // 兼容 ConvTranspose1d stride（可能是1维）
+        int64_t stride0 = params.stride->Size() >= 1 ? (*params.stride)[0] : 1;
+        int64_t stride1 = params.stride->Size() >= 2 ? (*params.stride)[1] : stride0; // 1维时复制
+        FVector<int64_t> newStrides = {1, stride0, stride1};
+        // 兼容 ConvTranspose1d dilation（可能是1维）
+        int64_t dilation0 = params.dilation->Size() >= 1 ? (*params.dilation)[0] : 1;
+        int64_t dilation1 = params.dilation->Size() >= 2 ? (*params.dilation)[1] : dilation0; // 1维时复制
+        FVector<int64_t> newDilation = {1, dilation0, dilation1};
         FVector<int64_t> newPad{
             0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
         if (params.padding->Size() == 4) { // padding为4维, [up, down, left, right]
