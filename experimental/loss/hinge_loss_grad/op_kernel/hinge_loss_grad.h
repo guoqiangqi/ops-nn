@@ -19,7 +19,7 @@
 
 /*!
  * \file hinge_loss_grad.h
- * \brief HingeLossGrad算子Kernel实现（向量操作版本）
+ * \brief HingeLossGrad算子Kernel实现（支持float/float16/bfloat16）
  *
  * 公式: margin = 1 - target * predict
  *       grad_input = (margin > 0) ? (-target * grad_output) : 0
@@ -38,7 +38,7 @@ using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 
-template<bool IsExistBigCore>
+template<typename T>
 class HingeLossGrad {
 public:
     __aicore__ inline HingeLossGrad() {}
@@ -61,11 +61,15 @@ private:
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;
+    TBuf<QuePosition::VECCALC> castTmpBuf0;
+    TBuf<QuePosition::VECCALC> castTmpBuf1;
+    TBuf<QuePosition::VECCALC> castTmpBuf2;
+    TBuf<QuePosition::VECCALC> castTmpBuf3;
 
-    GlobalTensor<float> predictGm;
-    GlobalTensor<float> targetGm;
-    GlobalTensor<float> gradOutputGm;
-    GlobalTensor<float> gradInputGm;
+    GlobalTensor<T> predictGm;
+    GlobalTensor<T> targetGm;
+    GlobalTensor<T> gradOutputGm;
+    GlobalTensor<T> gradInputGm;
 
     uint64_t coreDataNum;
     uint64_t tileNum;
@@ -74,8 +78,8 @@ private:
     uint64_t processDataNum;
 };
 
-template<bool IsExistBigCore>
-__aicore__ inline void HingeLossGrad<IsExistBigCore>::Init(
+template<typename T>
+__aicore__ inline void HingeLossGrad<T>::Init(
     GM_ADDR predict, GM_ADDR target, GM_ADDR gradOutput, GM_ADDR gradInput,
     const HingeLossGradTilingData* tilingData)
 {
@@ -84,7 +88,7 @@ __aicore__ inline void HingeLossGrad<IsExistBigCore>::Init(
     uint64_t globalOffset = tilingData->bigCoreDataNum * coreIdx;
     this->ubPartDataNum = tilingData->ubPartDataNum;
 
-    if constexpr (IsExistBigCore) {
+    if (tilingData->tailBlockNum > 0) {
         if (coreIdx < tilingData->tailBlockNum) {
             this->coreDataNum = tilingData->bigCoreDataNum;
             this->tileNum = tilingData->bigCoreLoopNum;
@@ -102,22 +106,29 @@ __aicore__ inline void HingeLossGrad<IsExistBigCore>::Init(
         globalOffset = tilingData->smallCoreDataNum * coreIdx;
     }
 
-    predictGm.SetGlobalBuffer((__gm__ float*)predict + globalOffset, this->coreDataNum);
-    targetGm.SetGlobalBuffer((__gm__ float*)target + globalOffset, this->coreDataNum);
-    gradOutputGm.SetGlobalBuffer((__gm__ float*)gradOutput + globalOffset, this->coreDataNum);
-    gradInputGm.SetGlobalBuffer((__gm__ float*)gradInput + globalOffset, this->coreDataNum);
+    predictGm.SetGlobalBuffer((__gm__ T*)predict + globalOffset, this->coreDataNum);
+    targetGm.SetGlobalBuffer((__gm__ T*)target + globalOffset, this->coreDataNum);
+    gradOutputGm.SetGlobalBuffer((__gm__ T*)gradOutput + globalOffset, this->coreDataNum);
+    gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput + globalOffset, this->coreDataNum);
 
-    pipe.InitBuffer(predictQueue, BUFFER_NUM, this->ubPartDataNum * sizeof(float));
-    pipe.InitBuffer(targetQueue, BUFFER_NUM, this->ubPartDataNum * sizeof(float));
-    pipe.InitBuffer(gradOutputQueue, BUFFER_NUM, this->ubPartDataNum * sizeof(float));
-    pipe.InitBuffer(gradInputQueue, BUFFER_NUM, this->ubPartDataNum * sizeof(float));
+    pipe.InitBuffer(predictQueue, BUFFER_NUM, this->ubPartDataNum * sizeof(T));
+    pipe.InitBuffer(targetQueue, BUFFER_NUM, this->ubPartDataNum * sizeof(T));
+    pipe.InitBuffer(gradOutputQueue, BUFFER_NUM, this->ubPartDataNum * sizeof(T));
+    pipe.InitBuffer(gradInputQueue, BUFFER_NUM, this->ubPartDataNum * sizeof(T));
     pipe.InitBuffer(tmpBuf0, this->ubPartDataNum * sizeof(float));
     pipe.InitBuffer(tmpBuf1, this->ubPartDataNum * sizeof(float));
     pipe.InitBuffer(tmpBuf2, this->ubPartDataNum * sizeof(float));
+
+    if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
+        pipe.InitBuffer(castTmpBuf0, this->ubPartDataNum * sizeof(float));
+        pipe.InitBuffer(castTmpBuf1, this->ubPartDataNum * sizeof(float));
+        pipe.InitBuffer(castTmpBuf2, this->ubPartDataNum * sizeof(float));
+        pipe.InitBuffer(castTmpBuf3, this->ubPartDataNum * sizeof(float));
+    }
 }
 
-template<bool IsExistBigCore>
-__aicore__ inline void HingeLossGrad<IsExistBigCore>::Process()
+template<typename T>
+__aicore__ inline void HingeLossGrad<T>::Process()
 {
     this->processDataNum = this->ubPartDataNum;
     for (uint64_t index = 0; index < this->tileNum; ++index) {
@@ -130,12 +141,12 @@ __aicore__ inline void HingeLossGrad<IsExistBigCore>::Process()
     }
 }
 
-template<bool IsExistBigCore>
-__aicore__ inline void HingeLossGrad<IsExistBigCore>::CopyIn(uint64_t progress)
+template<typename T>
+__aicore__ inline void HingeLossGrad<T>::CopyIn(uint64_t progress)
 {
-    LocalTensor<float> predictLocal = predictQueue.AllocTensor<float>();
-    LocalTensor<float> targetLocal = targetQueue.AllocTensor<float>();
-    LocalTensor<float> gradOutputLocal = gradOutputQueue.AllocTensor<float>();
+    LocalTensor<T> predictLocal = predictQueue.AllocTensor<T>();
+    LocalTensor<T> targetLocal = targetQueue.AllocTensor<T>();
+    LocalTensor<T> gradOutputLocal = gradOutputQueue.AllocTensor<T>();
 
     DataCopy(predictLocal, predictGm[progress * this->ubPartDataNum], this->processDataNum);
     DataCopy(targetLocal, targetGm[progress * this->ubPartDataNum], this->processDataNum);
@@ -146,33 +157,62 @@ __aicore__ inline void HingeLossGrad<IsExistBigCore>::CopyIn(uint64_t progress)
     gradOutputQueue.EnQue(gradOutputLocal);
 }
 
-template<bool IsExistBigCore>
-__aicore__ inline void HingeLossGrad<IsExistBigCore>::Compute()
+template<typename T>
+__aicore__ inline void HingeLossGrad<T>::Compute()
 {
-    LocalTensor<float> predictLocal = predictQueue.DeQue<float>();
-    LocalTensor<float> targetLocal = targetQueue.DeQue<float>();
-    LocalTensor<float> gradOutputLocal = gradOutputQueue.DeQue<float>();
-    LocalTensor<float> gradInputLocal = gradInputQueue.AllocTensor<float>();
+    LocalTensor<T> predictLocal = predictQueue.DeQue<T>();
+    LocalTensor<T> targetLocal = targetQueue.DeQue<T>();
+    LocalTensor<T> gradOutputLocal = gradOutputQueue.DeQue<T>();
+    LocalTensor<T> gradInputLocal = gradInputQueue.AllocTensor<T>();
 
-    for (uint64_t i = 0; i < this->processDataNum; ++i) {
-        float predictVal = predictLocal.GetValue(i);
-        float targetVal = targetLocal.GetValue(i);
-        float gradOutputVal = gradOutputLocal.GetValue(i);
-        float margin = 1.0f - targetVal * predictVal;
-        float gradInputVal = (margin > 0.0f) ? (-targetVal * gradOutputVal) : 0.0f;
-        gradInputLocal.SetValue(i, gradInputVal);
+    if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
+        // 半精度路径：Cast到float计算，再Cast回半精度
+        LocalTensor<float> predictFloat = castTmpBuf0.AllocTensor<float>();
+        LocalTensor<float> targetFloat = castTmpBuf1.AllocTensor<float>();
+        LocalTensor<float> gradOutputFloat = castTmpBuf2.AllocTensor<float>();
+        LocalTensor<float> resultFloat = castTmpBuf3.AllocTensor<float>();
+
+        Cast(predictFloat, predictLocal, RoundMode::CAST_NONE, this->processDataNum);
+        Cast(targetFloat, targetLocal, RoundMode::CAST_NONE, this->processDataNum);
+        Cast(gradOutputFloat, gradOutputLocal, RoundMode::CAST_NONE, this->processDataNum);
+
+        for (uint64_t i = 0; i < this->processDataNum; ++i) {
+            float predictVal = predictFloat.GetValue(i);
+            float targetVal = targetFloat.GetValue(i);
+            float gradOutputVal = gradOutputFloat.GetValue(i);
+            float margin = 1.0f - targetVal * predictVal;
+            float gradInputVal = (margin > 0.0f) ? (-targetVal * gradOutputVal) : 0.0f;
+            resultFloat.SetValue(i, gradInputVal);
+        }
+
+        Cast(gradInputLocal, resultFloat, RoundMode::CAST_RINT, this->processDataNum);
+
+        castTmpBuf0.FreeTensor(predictFloat);
+        castTmpBuf1.FreeTensor(targetFloat);
+        castTmpBuf2.FreeTensor(gradOutputFloat);
+        castTmpBuf3.FreeTensor(resultFloat);
+    } else {
+        // 全精度路径：直接使用float计算
+        for (uint64_t i = 0; i < this->processDataNum; ++i) {
+            float predictVal = predictLocal.GetValue(i);
+            float targetVal = targetLocal.GetValue(i);
+            float gradOutputVal = gradOutputLocal.GetValue(i);
+            float margin = 1.0f - targetVal * predictVal;
+            float gradInputVal = (margin > 0.0f) ? (-targetVal * gradOutputVal) : 0.0f;
+            gradInputLocal.SetValue(i, gradInputVal);
+        }
     }
 
-    gradInputQueue.EnQue<float>(gradInputLocal);
+    gradInputQueue.EnQue<T>(gradInputLocal);
     predictQueue.FreeTensor(predictLocal);
     targetQueue.FreeTensor(targetLocal);
     gradOutputQueue.FreeTensor(gradOutputLocal);
 }
 
-template<bool IsExistBigCore>
-__aicore__ inline void HingeLossGrad<IsExistBigCore>::CopyOut(uint64_t progress)
+template<typename T>
+__aicore__ inline void HingeLossGrad<T>::CopyOut(uint64_t progress)
 {
-    LocalTensor<float> gradInputLocal = gradInputQueue.DeQue<float>();
+    LocalTensor<T> gradInputLocal = gradInputQueue.DeQue<T>();
     DataCopy(gradInputGm[progress * this->ubPartDataNum], gradInputLocal, this->processDataNum);
     gradInputQueue.FreeTensor(gradInputLocal);
 }

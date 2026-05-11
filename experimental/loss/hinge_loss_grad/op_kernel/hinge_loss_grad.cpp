@@ -27,6 +27,7 @@
 enum class HingeLossGradTilingKey : uint32_t
 {
     TILING_KEY_FLOAT = 0,
+    TILING_KEY_FLOAT16 = 1,
 };
 
 template <uint32_t schMode>
@@ -37,7 +38,11 @@ __global__ __aicore__ void hinge_loss_grad(GM_ADDR predict, GM_ADDR target, GM_A
     GET_TILING_DATA_WITH_STRUCT(HingeLossGradTilingData, tilingData, tiling);
 
     if constexpr (schMode == static_cast<uint32_t>(HingeLossGradTilingKey::TILING_KEY_FLOAT)) {
-        NsHingeLossGrad::HingeLossGrad<true> op;
+        NsHingeLossGrad::HingeLossGrad<float> op;
+        op.Init(predict, target, gradOutput, gradInput, &tilingData);
+        op.Process();
+    } else if constexpr (schMode == static_cast<uint32_t>(HingeLossGradTilingKey::TILING_KEY_FLOAT16)) {
+        NsHingeLossGrad::HingeLossGrad<half> op;
         op.Init(predict, target, gradOutput, gradInput, &tilingData);
         op.Process();
     }

@@ -19,7 +19,7 @@
 
 /*!
  * \file hinge_loss_grad_tiling.cpp
- * \brief HingeLossGrad算子的tiling(分块)策略实现，支持多核切分
+ * \brief HingeLossGrad算子的tiling(分块)策略实现，支持多核切分和多数据类型
  */
 
 #include "log/log.h"
@@ -33,8 +33,10 @@
 namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
-constexpr int64_t TYPE_SIZE = 4;
-constexpr int64_t BUFFER_NUM = 8;
+constexpr uint32_t BUFFER_NUM = 2;
+
+#define UB_NUM_FLOAT  15U
+#define UB_NUM_OTHER  25U
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -46,6 +48,13 @@ inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
     return g_vec_1_shape;
   }
   return in_shape;
+}
+
+static int64_t GetTypeSize(ge::DataType dtype) {
+    if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
+        return 2;
+    }
+    return 4;
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
@@ -84,7 +93,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalId
 
     totalIdx = inputShapePredict.GetShapeSize();
 
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
@@ -139,10 +148,14 @@ static ge::graphStatus HingeLossGradTilingFunc(gert::TilingContext* context)
     int64_t totalLength = totalIdx;
     tiling->totalLength = static_cast<uint64_t>(totalLength);
 
-    // 计算每个tile的UB大小（考虑双缓冲，8个队列：3输入+1输出各2个buffer）
-    int64_t ubCanUse = static_cast<int64_t>(ubSize);
+    // 根据数据类型获取元素字节大小
+    int64_t typeSize = GetTypeSize(dataType);
+
+    // 计算每个tile的UB大小（参考soft_margin_loss_grad的UB_NUM模式）
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    int64_t ubPartDataNum = Ops::Base::FloorAlign(Ops::Base::FloorDiv((ubCanUse / TYPE_SIZE), BUFFER_NUM), ubBlockSize);
+    uint64_t ubDataNumber = (dataType == ge::DT_FLOAT) ? UB_NUM_FLOAT : UB_NUM_OTHER;
+    uint64_t tileBlockNum = (static_cast<uint64_t>(ubSize) / static_cast<uint64_t>(ubBlockSize)) / ubDataNumber;
+    int64_t ubPartDataNum = static_cast<int64_t>((tileBlockNum * static_cast<uint64_t>(ubBlockSize)) / static_cast<uint64_t>(typeSize));
     // 确保至少处理一个元素
     if (ubPartDataNum == 0) {
         ubPartDataNum = 1;
@@ -190,11 +203,11 @@ static ge::graphStatus HingeLossGradTilingFunc(gert::TilingContext* context)
     uint64_t tilingKey = 0;
     if (dataType == ge::DT_FLOAT) {
         tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
-        context->SetTilingKey(tilingKey);
     } else {
-        OP_LOGE(context, "get dtype error");
-        return ge::GRAPH_FAILED;
+        // DT_FLOAT16 and DT_BF16 share the same compute path (cast to float)
+        tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_1);
     }
+    context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
 }

@@ -65,7 +65,7 @@ aclnnStatus aclnnHingeLossGrad(
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">模型预测值输入。</td>
         <td class="tg-0pky">shape需与target、gradOutput完全一致。<br>数据类型需为FLOAT。</td>
-        <td class="tg-0pky">FLOAT</td>
+        <td class="tg-0pky">FLOAT / FLOAT16 / BF16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
         <td class="tg-0pky">√</td>
@@ -74,8 +74,8 @@ aclnnStatus aclnnHingeLossGrad(
         <td class="tg-0pky">target（aclTensor*）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">真实标签输入，通常取值为+1或-1。</td>
-        <td class="tg-0pky">shape需与predict、gradOutput完全一致。<br>数据类型需为FLOAT。</td>
-        <td class="tg-0pky">FLOAT</td>
+        <td class="tg-0pky">shape需与predict、gradOutput完全一致。<br>数据类型需为FLOAT / FLOAT16 / BF16。</td>
+        <td class="tg-0pky">FLOAT / FLOAT16 / BF16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
         <td class="tg-0pky">√</td>
@@ -84,8 +84,8 @@ aclnnStatus aclnnHingeLossGrad(
         <td class="tg-0pky">gradOutput（aclTensor*）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">反向传播的梯度输入。</td>
-        <td class="tg-0pky">shape需与predict、target完全一致。<br>数据类型需为FLOAT。</td>
-        <td class="tg-0pky">FLOAT</td>
+        <td class="tg-0pky">shape需与predict、target完全一致。<br>数据类型需为FLOAT / FLOAT16 / BF16。</td>
+        <td class="tg-0pky">FLOAT / FLOAT16 / BF16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
         <td class="tg-0pky">√</td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnHingeLossGrad(
         <td class="tg-0pky">输出</td>
         <td class="tg-0pky">梯度计算结果输出。</td>
         <td class="tg-0pky">shape与predict一致。</td>
-        <td class="tg-0pky">FLOAT</td>
+        <td class="tg-0pky">FLOAT / FLOAT16 / BF16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
         <td class="tg-0pky">√</td>

@@ -44,35 +44,35 @@ $$
       <td>predict</td>
       <td>输入</td>
       <td>前向传播的预测值输入。</td>
-      <td>fp32</td>
+      <td>fp32/fp16/bf16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>target</td>
       <td>输入</td>
       <td>真实标签输入，通常取值为+1或-1。</td>
-      <td>fp32</td>
+      <td>fp32/fp16/bf16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad_output</td>
       <td>输入</td>
       <td>反向传播的梯度输入。</td>
-      <td>fp32</td>
+      <td>fp32/fp16/bf16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad_input</td>
       <td>输出</td>
       <td>梯度计算结果输出，shape与predict一致。</td>
-      <td>fp32</td>
+      <td>fp32/fp16/bf16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
 ## 约束说明
 
-1. 输入 `predict`、`target`、`grad_output` 及输出 `grad_input` 的数据类型必须一致，当前仅支持 fp32。
+1. 输入 `predict`、`target`、`grad_output` 及输出 `grad_input` 的数据类型必须一致，支持 fp32、fp16、bf16。
 2. 输入 `predict`、`target`、`grad_output` 的 shape 必须完全相同。
 3. 输出 `grad_input` 的 shape 与输入 shape 一致。
 
