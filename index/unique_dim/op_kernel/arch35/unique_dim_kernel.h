@@ -720,58 +720,63 @@ private:
     }
 
     // ============================================================
-    // Phase 2: Single-core merge — only core 0 does all merging
+    // Phase 2: Cross-core merge — pure SimtGMMerge (all Simt, no scalar GM access)
     // ============================================================
     __aicore__ inline void Phase2_CrossCoreMerge()
     {
-        if (coreId_ == 0) {
-            int64_t width = elementsPerCore_;
-            int32_t round = 0;
+        int64_t width = elementsPerCore_;
+        int32_t round = 0;
 
-            while (width < numInp_) {
-                int64_t numPairs = CeilDiv64(numInp_, 2 * width);
+        while (width < numInp_) {
+            int64_t numPairs = CeilDiv64(numInp_, 2 * width);
+            int64_t myPair = coreId_;
 
-                for (int64_t p = 0; p < numPairs; p++) {
-                    int64_t mergeStart = p * 2 * width;
-                    int64_t mergeMid = Min64(mergeStart + width, numInp_);
-                    int64_t mergeEnd = Min64(mergeStart + 2 * width, numInp_);
+            if (myPair < numPairs) {
+                int64_t mergeStart = myPair * 2 * width;
+                int64_t mergeMid = Min64(mergeStart + width, numInp_);
+                int64_t mergeEnd = Min64(mergeStart + 2 * width, numInp_);
 
-                    if (mergeMid < mergeEnd) {
-                        if (round % 2 == 0) {
-                            Simt::VF_CALL<SimtGMMerge<T>>(
-                                Simt::Dim3(blockDimX_),
-                                mergeStart, mergeMid, mergeEnd,
-                                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                                (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                                rowLen_);
-                        } else {
-                            Simt::VF_CALL<SimtGMMerge<T>>(
-                                Simt::Dim3(blockDimX_),
-                                mergeStart, mergeMid, mergeEnd,
-                                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                                (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                                rowLen_);
-                        }
+                if (mergeMid < mergeEnd) {
+                    if (round % 2 == 0) {
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
+                    } else {
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
                     }
                 }
-                width *= 2;
-                round++;
             }
+            PipeBarrier<PIPE_ALL>();
+            SyncAll();
+            width *= 2;
+            round++;
+        }
 
-            // If odd rounds, copy sortBuf to indices
-            if (round % 2 == 1) {
+        // If odd rounds, final result is in sortBuf → copy to indices (distributed)
+        if (round % 2 == 1) {
+            int64_t copyPerCore = CeilDiv64(numInp_, coreNum_);
+            int64_t copyStart = coreId_ * copyPerCore;
+            int64_t copyEnd = Min64(copyStart + copyPerCore, numInp_);
+            if (copyStart < copyEnd) {
                 Simt::VF_CALL<SimtCopyRange>(
                     Simt::Dim3(blockDimX_),
-                    0, numInp_,
+                    copyStart, copyEnd,
                     (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                     (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
             }
+            PipeBarrier<PIPE_ALL>();
+            SyncAll();
         }
-
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
     }
 
     // ============================================================
