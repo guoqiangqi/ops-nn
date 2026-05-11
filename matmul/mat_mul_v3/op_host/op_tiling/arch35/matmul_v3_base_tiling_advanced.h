@@ -15,6 +15,9 @@
  */
 #pragma once
 
+#include <cstdlib>
+#include <cstring>
+
 #include "matmul/common/op_host/math_util.h"
 #include "matmul_base_tiling.h"
 #include "matmul_v3_common_advanced.h"
@@ -104,6 +107,12 @@ protected:
     // 针对非全载右矩阵是否进入L2条件
     L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const
     {
+        const char *forceEnableL2Cache = std::getenv("FORCE_ENABLE_L2_CACHE");
+        if (forceEnableL2Cache != nullptr && strcmp(forceEnableL2Cache, "True") == 0) {
+            OP_LOGI("MatMulV3", "FORCE_ENABLE_L2_CACHE=True, skip SetDisableL2cache logic.");
+            return L2CacheMode::L2_CACHE_DEFAULT;
+        }
+
         L2CacheMode cacheMode = L2CacheMode::L2_CACHE_DEFAULT;
         uint64_t innerA = args_.isATrans ? args_.mValue : args_.kValue;
         uint64_t innerB = args_.isBTrans ? args_.kValue : args_.nValue;
@@ -113,24 +122,36 @@ protected:
         bool flagB =
             args_.isBTrans ? (kbL1 * args_.bDtypeSize % ALIGN_128 == 0) : (nL1 * args_.bDtypeSize % ALIGN_128 == 0);
 
-        uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) + 
-                             args_.mValue * args_.kValue * args_.aDtypeSize +
-                             args_.kValue * args_.nValue * args_.bDtypeSize;
-        if (batchInfo_ != nullptr) {
-            totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC + 
-                        args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
-                        args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
-        }
+        // uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) + 
+        //                      args_.mValue * args_.kValue * args_.aDtypeSize +
+        //                      args_.kValue * args_.nValue * args_.bDtypeSize;
+        // if (batchInfo_ != nullptr) {
+        //     totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC + 
+        //                 args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
+        //                 args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
+        // }
 
-        OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
-        if (totalSize < compileInfo_.l2Size) {          
-            return cacheMode;
-        }
+        // OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
+        // if (totalSize < compileInfo_.l2Size) {          
+        //     return cacheMode;
+        // }
         // 左矩阵UNCACHE
         bool leftNotL2Cache = runInfo_.baseN >= args_.nValue && runInfo_.tailInfo.nCnt <= 1 &&
             innerA * args_.aDtypeSize % ALIGN_128 == 0 && flagA;
+
+        uint64_t baseMForL2Check = runInfo_.baseM;
+        const char *baseMEnv = std::getenv("MATMUL_V3_L2_RIGHT_BASEM");
+        if (baseMEnv != nullptr) {
+            char *endptr = nullptr;
+            uint64_t baseMEnvVal = static_cast<uint64_t>(strtoull(baseMEnv, &endptr, 10));
+            if (endptr != baseMEnv && *endptr == '\0') {
+                baseMForL2Check = baseMEnvVal;
+                OP_LOGI("MatMulV3", "MATMUL_V3_L2_RIGHT_BASEM=%lu, override baseM in rightNotL2Cache check.",
+                    baseMForL2Check);
+            }
+        }
         // 右矩阵UNCACHE
-        bool rightNotL2Cache = runInfo_.baseM >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 &&
+        bool rightNotL2Cache = baseMForL2Check >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 &&
             innerB * args_.bDtypeSize % ALIGN_128 == 0 && flagB;
 
         if (leftNotL2Cache && rightNotL2Cache) {
