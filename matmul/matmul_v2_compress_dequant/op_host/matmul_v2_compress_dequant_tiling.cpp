@@ -211,7 +211,9 @@ ge::graphStatus TilingForMatmulV2CompressDequant(gert::TilingContext *context)
     OP_LOGI(context->GetNodeName(), "TbmmEinsum Tiling start.");
 
     uint32_t batchSize = 1;
-    uint32_t m = 0, k = 0, n = 0;
+    uint32_t m = 0;
+    uint32_t k = 0;
+    uint32_t n = 0;
     const int64_t *compressInfoData = nullptr;
     size_t compressInfoCount = 0;
     auto *attrs = context->GetAttrs();
