@@ -786,50 +786,7 @@ private:
     // ============================================================
     __aicore__ inline void Phase2_CrossCoreMerge()
     {
-        // DEBUG: single-core merge to isolate cross-core sync issues
-        // Only core 0 does all merge rounds; other cores just sync
-        if (coreId_ == 0) {
-            int64_t width = elementsPerCore_;
-            int32_t round = 0;
-
-            while (width < numInp_) {
-                for (int64_t pair = 0; pair < CeilDiv64(numInp_, 2 * width); pair++) {
-                    int64_t mergeStart = pair * 2 * width;
-                    int64_t mergeMid = Min64(mergeStart + width, numInp_);
-                    int64_t mergeEnd = Min64(mergeStart + 2 * width, numInp_);
-
-                    if (mergeMid < mergeEnd) {
-                        if (round % 2 == 0) {
-                            Simt::VF_CALL<SimtGMMerge<T>>(
-                                Simt::Dim3(blockDimX_),
-                                mergeStart, mergeMid, mergeEnd,
-                                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                                (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                                rowLen_);
-                        } else {
-                            Simt::VF_CALL<SimtGMMerge<T>>(
-                                Simt::Dim3(blockDimX_),
-                                mergeStart, mergeMid, mergeEnd,
-                                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                                (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                                rowLen_);
-                        }
-                    }
-                }
-                width *= 2;
-                round++;
-            }
-
-            if (round % 2 == 1) {
-                Simt::VF_CALL<SimtCopyRange>(
-                    Simt::Dim3(blockDimX_),
-                    0, numInp_,
-                    (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                    (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
-            }
-        }
+        // DEBUG: skip merge entirely to verify Phase 1 output
         PipeBarrier<PIPE_ALL>();
         SyncAll();
     }
