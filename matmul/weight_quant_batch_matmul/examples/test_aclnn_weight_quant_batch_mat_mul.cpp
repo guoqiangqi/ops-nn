@@ -317,8 +317,14 @@ int main() {
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-  free(diagonalMatrixData);
-  free(deqOffsetData);
-  free(deqScaleData);
+  if (diagonalMatrixData != nullptr) {
+    free(diagonalMatrixData);
+  }
+  if (deqOffsetData != nullptr) {
+    free(deqOffsetData);
+  }
+  if (deqScaleData != nullptr) {
+    free(deqScaleData);
+  }
   return 0;
 }
