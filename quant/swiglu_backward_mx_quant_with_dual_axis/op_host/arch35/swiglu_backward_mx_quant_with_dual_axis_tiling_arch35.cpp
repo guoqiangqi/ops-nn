@@ -33,7 +33,8 @@ constexpr int64_t INDEX_ATTR_ACTIVATE_LEFT = 0;
 
 // Input/Output index constants
 constexpr int64_t INDEX_INPUT_X = 0;
-constexpr int64_t INDEX_INPUT_GROUP_INDEX = 1;
+constexpr int64_t INDEX_INPUT_Y_GRAD = 1;
+constexpr int64_t INDEX_INPUT_GROUP_INDEX = 2;
 constexpr int64_t INDEX_OUTPUT_Y1 = 0;
 constexpr int64_t INDEX_OUTPUT_MX_SCALE1 = 1;
 constexpr int64_t INDEX_OUTPUT_Y2 = 2;
@@ -210,7 +211,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckScaleShape(const g
         return ge::GRAPH_FAILED);
     int64_t mxScaleShapeDim2 = tilingParams_.isGroupIdx == 1 ?
         tilingParams_.dimM / SPLIT_BLOCK_H + tilingParams_.numGroups :
-        Ops::Base::CeilDiv(tilingParams_.dimM, SPLIT_BLOCK_H);
+        tilingParams_.dimM / SPLIT_BLOCK_H + 1;
     std::string reasonScale2MsgDim0 = "x shape is " + Ops::Base::ToString(xShape) + " isGroupIdx is " +
         std::to_string(tilingParams_.isGroupIdx) + " numGroups is " +
         std::to_string(tilingParams_.numGroups) +
@@ -229,16 +230,20 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
 {
     // Last dim must be even (for SwiGLU split)
     int64_t lastDim = xShape.GetDim(1);
+    printf("[DEBUG] CheckYShape: lastDim=%ld, y1=[%ld,%ld], y2=[%ld,%ld]\n",
+        lastDim, y1Shape.GetDim(0), y1Shape.GetDim(1), y2Shape.GetDim(0), y2Shape.GetDim(1));
     OP_CHECK_IF(lastDim % DIGIT_TWO != 0,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
         "input x's last dim must be a multiple of two."),
         return ge::GRAPH_FAILED);
+    printf("[DEBUG] CheckYShape: yDtype=%d, FP4_SET count=%lu\n", tilingParams_.yDtype, Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype));
     OP_CHECK_IF((Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && lastDim % DIGIT_FOUR != 0),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
         "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, lastDim must be divisible by 4"),
         return ge::GRAPH_FAILED);
     tilingParams_.dimM = xShape.GetDim(0);
     tilingParams_.dimN = lastDim / DIGIT_TWO; // SwiGLU halves the last dim
+    printf("[DEBUG] CheckYShape: dimN=%ld, y1.GetDim(1)=%ld\n", tilingParams_.dimN, y1Shape.GetDim(1));
     std::string reasonMsg = "x shape is " + Ops::Base::ToString(xShape) +
         ".The first dimension of y1's shape must be equal to half of the first dimension of x's shape.";
     OP_CHECK_IF(
@@ -279,6 +284,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, y1ShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
     auto y1Shape = y1ShapePtr->GetStorageShape();
+    printf("[DEBUG] CheckShape: x=[%ld,%ld] dim=%lu, y1=[%ld,%ld] dim=%lu\n", xShape.GetDim(0), xShape.GetDim(1), xShape.GetDimNum(), y1Shape.GetDim(0), y1Shape.GetDim(1), y1Shape.GetDimNum());
     auto y2ShapePtr = context_->GetOutputShape(INDEX_OUTPUT_Y2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, y2ShapePtr);
     auto y2Shape = y2ShapePtr->GetStorageShape();
@@ -313,11 +319,15 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckShape()
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x and y1", shapeMsg.c_str(),
         "The 0th dimension of x shape and y1 shape must be the same."),
         return ge::GRAPH_FAILED);
+    printf("[DEBUG] CheckShape: before CheckYShape, dimM will be %ld, dimN will be %ld\n", xShape.GetDim(0), xShape.GetDim(1)/2);
     OP_CHECK_IF(CheckYShape(xShape, y1Shape, y2Shape) != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "CheckYShape failed"), return ge::GRAPH_FAILED);
+    printf("[DEBUG] CheckShape: after CheckYShape, dimM=%ld dimN=%ld numGroups=%ld isGroupIdx=%d\n",
+        tilingParams_.dimM, tilingParams_.dimN, tilingParams_.numGroups, tilingParams_.isGroupIdx);
 
     OP_CHECK_IF(CheckScaleShape(mxScale1Shape, mxScale2Shape, xShape) != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "CheckScaleShape failed"), return ge::GRAPH_FAILED);
+    printf("[DEBUG] CheckShape: after CheckScaleShape\n");
     tilingParams_.blockW = DIGIT_256;
     tilingParams_.splitBlockH = SPLIT_BLOCK_H;
     return ge::GRAPH_SUCCESS;
@@ -327,20 +337,31 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::GetPlatformInfo()
 {
     OP_LOGI(context_->GetNodeName(), "Enter GetPlatformInfo.");
 
-    auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    tilingParams_.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((tilingParams_.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get core num."),
-        return ge::GRAPH_FAILED);
+    // 优先从 compile info 获取硬件参数（UT 环境下 PlatformAscendC API 可能不可用）
+    auto compileInfo = context_->GetCompileInfo<SwigluBackwardMxQuantWithDualAxisCompileInfo>();
+    if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
+        tilingParams_.totalCoreNum = compileInfo->coreNum;
+        tilingParams_.ubSize = compileInfo->ubSize;
+        tilingParams_.workspaceSize = 0;
+    } else {
+        auto platformInfo = context_->GetPlatformInfo();
+        OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        tilingParams_.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+        if (tilingParams_.totalCoreNum <= 0) {
+            tilingParams_.totalCoreNum = ascendcPlatform.GetCoreNum();
+        }
+        OP_CHECK_IF((tilingParams_.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get core num."),
+            return ge::GRAPH_FAILED);
 
-    uint64_t ubSize;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    tilingParams_.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((tilingParams_.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+        uint64_t ubSize;
+        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+        tilingParams_.ubSize = static_cast<int64_t>(ubSize);
+        OP_CHECK_IF((tilingParams_.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
+            return ge::GRAPH_FAILED);
 
-    tilingParams_.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+        tilingParams_.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -444,20 +465,30 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::DoTiling()
 {
     OP_LOGI(context_->GetNodeName(), "Enter SwigluBackwardMxQuantWithDualAxisTiling DoTiling.");
     tilingParams_.isGroupIdx = 0;
+    printf("[DEBUG] Before GetPlatformInfo\n");
     OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed."),
         return ge::GRAPH_FAILED);
+    printf("[DEBUG] After GetPlatformInfo, coreNum=%ld, ubSize=%ld\n", tilingParams_.totalCoreNum, tilingParams_.ubSize);
 
+    printf("[DEBUG] Before CheckDtype\n");
     OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckDtype failed."),
         return ge::GRAPH_FAILED);
+    printf("[DEBUG] After CheckDtype, isGroupIdx=%d\n", tilingParams_.isGroupIdx);
 
+    printf("[DEBUG] Before GetAttr\n");
     OP_CHECK_IF(GetAttr() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "GetAttr failed."),
         return ge::GRAPH_FAILED);
+    printf("[DEBUG] After GetAttr\n");
 
+    printf("[DEBUG] Before CheckShape\n");
     OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckShape failed."),
         return ge::GRAPH_FAILED);
+    printf("[DEBUG] After CheckShape\n");
 
+    printf("[DEBUG] Before ComputeTilingParams\n");
     OP_CHECK_IF(ComputeTilingParams() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "ComputeTilingParams failed."), return ge::GRAPH_FAILED);
+    printf("[DEBUG] After ComputeTilingParams\n");
 
     SetTilingKeyAndCore();
     OP_CHECK_IF(SetTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "SetTilingData failed."),
