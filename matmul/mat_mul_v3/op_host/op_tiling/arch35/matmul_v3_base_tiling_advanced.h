@@ -45,8 +45,8 @@ protected:
             return ge::GRAPH_FAILED;
         }
         if (args_.kValue == 0UL && args_.hasBias) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "hasBias", "true",
-                "When parameter kValue equals zero, parameter hasBias must be false");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "bias", "provided",
+                "When parameter kValue equals zero, parameter bias must not be provided");
             return ge::GRAPH_FAILED;
         }
         auto isValidDimValue = [](int64_t dim) -> bool {
@@ -56,17 +56,13 @@ protected:
             return (dim >= 0) && (dim <= INT32_MAX);
         };
         if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
-            std::string valuesStr = "m: " + std::to_string(args_.mValue) + ", k: " + std::to_string(args_.kValue) +
-                                    ", n: " + std::to_string(args_.nValue);
+            std::string valuesStr = "m: " + std::to_string(args_.mValue) + ", k: " + std::to_string(args_.kValue) + ", n: " + std::to_string(args_.nValue);
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(args_.opName, "m, k, n", valuesStr.c_str(),
-                "The values of parameters must be within the valid ranges: m must be in [1, INT32_MAX], "
-                "k must be in [0, INT32_MAX], n must be in [1, INT32_MAX]");
+                "Parameter m and n must be in range (0, INT32_MAX], parameter k must be in range [0, INT32_MAX]");
             return ge::GRAPH_FAILED;
         }
         if (compileInfo_.aicNum == 0UL) {
-            OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context_->GetNodeName(), "compile_info", "aicNum",
-                std::to_string(compileInfo_.aicNum).c_str(),
-                "Configuration item aicNum is invalid: value must be greater than 0");
+            OP_LOGE(context_->GetNodeName(), "compileInfo.aicNum is 0");
             return ge::GRAPH_FAILED;
         }
         return ge::GRAPH_SUCCESS;
@@ -229,11 +225,12 @@ protected:
                                dtypeMap_.at(args_.biasType));
             }
         } catch (const std::out_of_range &e) {
-            OP_LOGE(args_.opName, "MatMulV3 Set Type Failed! %d, %d, %d, %d",
-                    static_cast<int32_t>(args_.aType),
-                    static_cast<int32_t>(args_.bType),
-                    static_cast<int32_t>(args_.cType),
-                    static_cast<int32_t>(args_.biasType));
+            std::string dtypesStr = "[" + std::to_string(static_cast<int32_t>(args_.aType)) + ", " +
+                                     std::to_string(static_cast<int32_t>(args_.bType)) + ", " +
+                                     std::to_string(static_cast<int32_t>(args_.cType)) + ", " +
+                                     std::to_string(static_cast<int32_t>(args_.biasType)) + "]";
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(args_.opName, "x1, x2, y, bias", dtypesStr.c_str(),
+                "Failed to set dtype for MatMul API");
             return ge::GRAPH_FAILED;
         }
 
