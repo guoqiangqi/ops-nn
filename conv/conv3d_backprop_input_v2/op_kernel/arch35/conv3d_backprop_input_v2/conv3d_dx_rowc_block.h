@@ -21,16 +21,10 @@
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "lib/matmul_intf.h"
 #include "conv3d_backprop_input_v2_tiling_data.h"
-#if (__NPU_ARCH__ == 5102)
+
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS int32_t
 #define FORMAT_BIAS FORMAT_MAX  // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
-#endif
-#else
-#ifndef DTYPE_BIAS
-#define DTYPE_BIAS float
-#define FORMAT_BIAS FORMAT_MAX  // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
-#endif
 #endif
 
 #ifndef DTYPE_SCALE
@@ -86,8 +80,6 @@ public:
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData,
                                 GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
-        constexpr int8_t saturationControlBit = 48; // CTRL 寄存器饱和度控制位为48位
-        AscendC::SetCtrlSpr<saturationControlBit,saturationControlBit>(0); // 0为饱和模式
         InitTilingData(tilingData);
 
         if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
@@ -110,15 +102,15 @@ public:
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
-#if (__NPU_ARCH__ == 5102)
-        if constexpr (biasFormat != FORMAT_MAX) {
+
+        if (bias != nullptr) {
+            this->hasBias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-#endif
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
 #endif
-        this->dedx_.Init(&(tilingData->conv3DDxTiling));
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
     }
 
     __aicore__ inline void Process() {
@@ -179,9 +171,7 @@ protected:
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
-#if (__NPU_ARCH__ == 5102)
     GlobalTensor<biasType> biasGm_;
-#endif
     GlobalTensor<scaleType> scaleGm_;
 
     uint64_t batchStrideA_ = 1;
@@ -196,9 +186,8 @@ protected:
     uint64_t offsetA_ = 0;
     uint64_t offsetB_ = 0;
     uint64_t offsetC_ = 0;
-#if (__NPU_ARCH__ == 5102)
     uint64_t offsetBias_ = 0;
-#endif
+    int64_t preOffsetBias_ = -1;
     uint64_t offsetScale_ = 0;
     uint32_t kSCoreIdx_ = 0;
     uint32_t batchCoreIdx_ = 0;
@@ -215,6 +204,9 @@ protected:
     uint64_t singleShapeK_ = 0;
     uint32_t singleShapeDin_ = 0;
     bool enableVecTrans_ = false;
+    bool hasBias_ = false;
+    bool fullLoadBiasFlag_ = false;
+    bool freeBiasFlag_ = false;
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
 
@@ -449,14 +441,22 @@ protected:
         offsetC_ += groupStrideC_ * groupIdx;
     }
 
-#if (__NPU_ARCH__ == 5102)
     __aicore__ inline void CalcBiasOffset(uint32_t groupIdx)
     {
-        if constexpr (biasFormat != FORMAT_MAX) {
+        if (hasBias_) {
+            // bias需要叠加额外的group偏移
             offsetBias_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
         }
     }
-#endif
+
+    __aicore__ inline void CalcBiasFullLoadFlag()
+    {
+        if (hasBias_ && (offsetBias_ != preOffsetBias_)) {
+            // bias按照group全载
+            fullLoadBiasFlag_ = true;
+        }
+        preOffsetBias_ = offsetBias_;
+    }
 
     __aicore__ inline void CalcScaleOffset()
     {
@@ -475,9 +475,8 @@ protected:
         CalcBlockOffsetB();
         CalcBlockOffsetC(batchIdx);
         CalcGroupBlockOffset(groupIdx);
-#if (__NPU_ARCH__ == 5102)
+
         CalcBiasOffset(groupIdx);
-#endif
         CalcScaleOffset();
     }
 
@@ -542,6 +541,7 @@ protected:
      }
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum) {
+        bool firstloadbias = false;
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(j * blockNum + blockIdx);
             uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
@@ -568,18 +568,24 @@ protected:
 
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-#if (__NPU_ARCH__ == 5102)
-            if constexpr (biasFormat != FORMAT_MAX) {
+
+            if (this->hasBias_) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
             }
-#endif
+
             if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                 this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
             }
             if (j == 0) {
                 this->CrossCoreWaitVecTrans();
             }
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic
+            this->CalcBiasFullLoadFlag();
+            this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);  // 1 means atomic add
+            if (this->fullLoadBiasFlag_) {
+                firstloadbias = true;
+            }
+            this->fullLoadBiasFlag_ = false;
         }
     }
 
@@ -596,6 +602,9 @@ protected:
         if ASCEND_IS_AIC_SCALAR {
             // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放
             this->dedx_.FreeB1Tensor();
+            // Release bias after full load.
+            // Note: Currently only the bias full-load scenario exists.
+            this->dedx_.FreeBiasTensor();
         }
     }
 

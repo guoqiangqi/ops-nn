@@ -60,13 +60,13 @@ ge::graphStatus MseLossTiling::CheckShape()
     if (inputPDesc->GetDataType() != inputLDesc->GetDataType()) {
         std::string dtypeMsg = ToString(inputPDesc->GetDataType()) + " and " + ToString(inputLDesc->GetDataType());
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "predict and label",
-            dtypeMsg.c_str(), "The dtypes of input predict and input label should be the same");
+            dtypeMsg.c_str(), "The dtypes of input predict and input label must be the same");
         return ge::GRAPH_FAILED;
     }
     if (inputPShape != inputLShape) {
         std::string shapeMsg = ToString(inputPShape) + " and " + ToString(inputLShape);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "predict and label",
-            shapeMsg.c_str(), "The shapes of input predict and input label should be the same");
+            shapeMsg.c_str(), "The shapes of input predict and input label must be the same");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -162,7 +162,7 @@ ge::graphStatus MseLossTiling::RunTiling(const MseLossCompileInfo* compileInfo)
     auto iter = STR_2_INT.find(reductionStr);
     OP_CHECK_IF(
         iter == STR_2_INT.end(),
-        OP_LOGE_WITH_INVALID_ATTR(
+        OP_LOGE_FOR_INVALID_VALUE(
             tilingContext->GetNodeName(), "reduction", reductionStr.c_str(),
             "none, sum or mean"),
         return ge::GRAPH_FAILED);
@@ -178,7 +178,7 @@ ge::graphStatus MseLossTiling::RunTiling(const MseLossCompileInfo* compileInfo)
             TilingReduce(compileInfo) != ge::GRAPH_SUCCESS,
             OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for reduce"), return ge::GRAPH_FAILED);
     } else {
-        OP_LOGE_WITH_INVALID_ATTR(
+        OP_LOGE_FOR_INVALID_VALUE(
             tilingContext->GetNodeName(), "reduction", reductionStr.c_str(),
             "none, sum or mean");
         return ge::GRAPH_FAILED;

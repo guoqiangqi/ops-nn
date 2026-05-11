@@ -1,10 +1,10 @@
 # Softshrink
 
-##  产品支持情况
+## 产品支持情况
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+|Atlas A2 训练系列产品/Atlas 800I A2 推理产品|√|
 
 ## 功能说明
 
@@ -38,7 +38,6 @@ $$
       <th>数据格式</th>
     </tr></thead>
   <tbody> 
-    <tr>  
     <tr>
       <td>x</td>
       <td>输入</td>

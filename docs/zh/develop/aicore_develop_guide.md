@@ -25,9 +25,9 @@
 
 3. [算子定义](#算子定义)：确定算子功能与原型定义。
 
-4. [Tiling实现](#Tiling实现)：实现Host侧算子Tiling函数。
+4. [Tiling实现](#tiling实现)：实现Host侧算子Tiling函数。
 
-5. [Kernel实现](#Kernel实现)：实现Device侧算子核函数。
+5. [Kernel实现](#kernel实现)：实现Device侧算子核函数。
 
 6. [aclnn适配](#aclnn适配)：自定义算子推荐aclnn接口调用，需提前完成二进制发布。**如采用图模式调用算子**，请参考[图模式适配指南](./graph_develop_guide.md)。
 
@@ -56,7 +56,7 @@ Create the initial directory for ${op_name} under ${op_class} success
 
 创建完成后，目录结构如下所示：
 
-```
+```text
 ${op_name}                              # 替换为实际算子名的小写下划线形式
 ├── examples                            # 算子调用示例
 │   └── test_aclnn_${op_name}.cpp       # 算子aclnn调用示例
@@ -76,7 +76,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 若`${op_class}`为全新算子分类需额外在`CMakeLists.txt`中添加`add_subdirectory(${op_class})`，否则无法正常编译。
 
-```
+```bash
 if(ENABLE_EXPERIMENTAL)
  	# genop新增experimental算子分类
  	# add_subdirectory(${op_class})
@@ -116,6 +116,7 @@ endif()
 
 Tiling一共需要三个交付件：```${op_name}_tiling.cpp``` ```${op_name}_tiling_key.h``` ```${op_name}_tiling_data.h```
 > 说明：
+>
 > 1. `${op_name}_tiling.cpp`放在`${op_name}/op_host`目录下；
 > 2. `${op_name}_tiling_key.h`和`${op_name}_tiling_data.h`放在`${op_name}/op_kernel`目录下；
 > 3. 如果`${op_name}_tiling.cpp`中需要引用`${op_name}_tiling_data.h`，请使用相对路径的方式，例如：`#incldue "../op_kernel/${op_name}_tiling_data.h"`。
@@ -127,7 +128,7 @@ Tiling主要切分逻辑。
 如需查看详细实现，请参考[add_example_tiling.cpp](../../../examples/add_example/op_host/add_example_tiling.cpp)。
 
 > **样例中函数空实现说明：**
-
+>
 > 1. **TilingParse**：图模式标准交付件，保留函数定义以满足框架调用规范，无实际逻辑时可置空。
 > 2. **CompileInfo**：图模式标准交付件，保留函数定义以满足框架调用规范，无实际逻辑时可置空。
 
@@ -198,6 +199,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context){
 // 3.Tiling注册入口
 IMPL_OP_OPTILING(${op_name}).Tiling(TilingFunc).TilingParse<CompileInfo>(TilingParse);
 ```
+
 **交付件2：${op_name}_tiling_key.h**
 
 TilingKey是一个算子内为了区分不同的实现而将kernel代码进行区分的方法，kernel侧可以通过TilingKey来选择不同的算法逻辑。
@@ -253,6 +255,7 @@ graph LR
 
 Kernel一共需要两个交付件：```${op_name}.cpp``` ```${op_name}.h```
 > 说明：
+>
 > 1. `${op_name}.cpp`为kernel的入口函数只能放在`${op_name}/op_kernel`目录下；
 > 2. `${op_name}.h`文件可以按照不同SoC或模板放在对应目录下，例如：`${op_name}/op_kernel/arch32`、`${op_name}/op_kernel/arch35`或`${op_name}/op_kernel/impl`等目录下；
 
@@ -450,7 +453,7 @@ __aicore__ inline void AddExample<T>::Process()
 
 算子开发过程中，可通过如下方式进行验证：
 
-1. [UT验证](#UT验证): 验证交付件代码能否正常运行。UT验证无需NPU环境。
+1. [UT验证](#ut验证): 验证交付件代码能否正常运行。UT验证无需NPU环境。
 
 2. [aclnn调用验证](#aclnn调用验证): 验证算子在NPU环境上的功能。aclnn调用验证需要NPU环境。
 
@@ -719,7 +722,7 @@ uint32_t blockDim = tilingInfo.blockNum;
 
 - 可使用`tests/ut/op_kernel/data_utils.h`的`ReadFile/WriteFile`读写二进制。
 - 结合`gen_data.py`/`compare_data.py`脚本生成与比对数据，可参考`add_example`的`add_example_data`目录：
-  [gen_data.py](../../../clipped_swiglu/tests/ut/op_kernel/
+  [gen_data.py](../../../activation/clipped_swiglu/tests/ut/op_kernel/
 clipped_swiglu_data/gen_data.py)、
   [compare_data.py](../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data/compare_data.py)。
 - 简单算子可直接在UT中计算期望值并比对。
@@ -1057,7 +1060,7 @@ template<int D_T_X, int D_T_Y, int D_T_Z, int TILE_NUM, int IS_SPLIT>
 
 保留原有op\_kernel/tiling\_key\_{op\_name}.h中算子的模板参数定义，若不存在op\_kernel/tiling\_key\_{op\_name}.h，请参考[add_example_tiling_key.h](../../../examples/add_example/op_kernel/add_example_tiling_key.h)新增定义模板参数和模板参数组合。
 
-###  算子跨平台迁移
+### 算子跨平台迁移
 
 完成算子代码开发后，如需实现多平台间（如Atlas A2/A3等）的算子代码迁移，需考虑硬件结构差异引发的软件实现变更。
 

@@ -181,7 +181,7 @@ ge::graphStatus Conv3dBaseTilingV2::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
     optiling::conv_ops_tiling::InitNumBlocksConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
-    convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, context_);
+    convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, paramInfo_, context_);
     // hf32 judgement should after get dtype
     convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode);
 
@@ -252,7 +252,7 @@ ConvGroupType Conv3dBaseTilingV2::GetGroupsInfo()
         OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: Opt Group.", paramInfo_.nodeType.c_str());
         return ConvGroupType::OPT_GROUP_CONV;
     } else {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: Ori Group.", paramInfo_.nodeType.c_str());
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: original Group.", paramInfo_.nodeType.c_str());
         return ConvGroupType::ORI_GROUP_CONV;
     }
 }

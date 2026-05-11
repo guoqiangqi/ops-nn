@@ -98,12 +98,12 @@ ge::graphStatus NLLLossGradSimtTiling::ProcessShapeInfo() {
         OP_CHECK_IF(
             (height_ <= 0U),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(inShapeVal).c_str(),
-                "The H axis of input x should be positive, where H refers to the 2nd dim"),
+                "The H-dimension of input x must be a positive number, where H is the 2nd axis"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             (width_ <= 0U),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(inShapeVal).c_str(),
-                "The W axis of input x should be positive, where W refers to the 3rd dim"),
+                "The W-dimension of input x must be a positive number, where W is the 3rd axis"),
             return ge::GRAPH_FAILED);
         tilingData_.set_batchNum(batchNum_);
         tilingData_.set_classNum(inShapeVal.GetDim(1));
@@ -130,7 +130,7 @@ ge::graphStatus NLLLossGradSimtTiling::ProcessAttributesInfo() {
     } else if (strcmp(reduction, "sum") == 0) {
         tilingData_.set_reductionMode(SUM_MODE);
     } else {
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "reduction", reduction,
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "reduction", reduction,
             "mean, sum or none");
         return ge::GRAPH_FAILED;
     }

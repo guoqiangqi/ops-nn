@@ -67,16 +67,17 @@ ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext *context)
     auto *bucketSize = attrs->GetAttrPointer<int64_t>(REQUIRED_ATTR_BUCKET_SIZE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, bucketSize);
     OP_CHECK_IF(*bucketSize < 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "bucket_size",
-            std::to_string(static_cast<int64_t>(*bucketSize)).c_str(), "bucketSize must be greater than or equal to 0"),
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "bucket_size",
+            std::to_string(static_cast<int64_t>(*bucketSize)).c_str(), "greater than or equal to 0"),
         return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "InitEmbeddingHashTable bucketSize : %ld", static_cast<int64_t>(*bucketSize));
 
     auto *embeddingDim = attrs->GetAttrPointer<int64_t>(REQUIRED_ATTR_EMBEDDING_DIM_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, embeddingDim);
     OP_CHECK_IF(*embeddingDim < 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "embedding_dim",
-            std::to_string(static_cast<int64_t>(*embeddingDim)).c_str(), "embeddingDim must be greater than or equal to 0"),
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "embedding_dim",
+            std::to_string(static_cast<int64_t>(*embeddingDim)).c_str(),
+            "greater than or equal to 0"),
         return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "InitEmbeddingHashTable embeddingDim : %ld", static_cast<int64_t>(*embeddingDim));
 
@@ -102,8 +103,8 @@ ge::graphStatus Tiling4InitEmbeddingHashTable(gert::TilingContext *context)
         mode = CONSTANT_MODE;
         constValue = static_cast<float>(*constantValue);
     } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "initializer_mode",
-            initializerMode, "only support random and constant");
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "initializer_mode",
+            initializerMode, "random or constant");
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "InitEmbeddingHashTable mode : %ld", static_cast<int64_t>(mode));
@@ -141,12 +142,11 @@ static ge::graphStatus TilingPrepare4InitEmbeddingHashTable(gert::TilingParseCon
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context->GetNodeName(), "The core num is invaild."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context->GetNodeName(), "The core num is invalid."), return ge::GRAPH_FAILED);
     compileInfo->maxThread = GetSimtMaxThreadNum(context);
-    OP_CHECK_IF((compileInfo->maxThread <= 0), OP_LOGE(context->GetNodeName(), "The Thread num is invaild."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->maxThread <= 0), OP_LOGE(context->GetNodeName(), "The Thread num is invalid."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
-
 IMPL_OP_OPTILING(InitEmbeddingHashTable)
     .Tiling(Tiling4InitEmbeddingHashTable)
     .TilingParse<InitEmbeddingHashTableCompileInfo>(TilingPrepare4InitEmbeddingHashTable);

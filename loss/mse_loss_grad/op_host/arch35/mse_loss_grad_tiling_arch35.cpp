@@ -58,21 +58,21 @@ ge::graphStatus MseLossGradTilingClass::GetShapeAttrsInfo()
     if (predictDType != labelDType) {
         std::string dtypeMsg = ToString(predictDType) + " and " + ToString(labelDType);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "predict and label",
-            dtypeMsg.c_str(), "The dtypes of input predict and input label should be the same");
+            dtypeMsg.c_str(), "The dtypes of input predict and input label must be the same");
         return ge::GRAPH_FAILED;
     }
 
     if (predictDType != doutDType) {
         std::string dtypeMsg = ToString(predictDType) + " and " + ToString(doutDType);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "predict and dout",
-            dtypeMsg.c_str(), "The dtypes of input predict and input dout should be the same");
+            dtypeMsg.c_str(), "The dtypes of input predict and input dout must be the same");
         return ge::GRAPH_FAILED;
     }
 
     if (predictDType != outputDType) {
         std::string dtypeMsg = ToString(predictDType) + " and " + ToString(outputDType);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "predict and y",
-            dtypeMsg.c_str(), "The dtypes of input predict and output y should be the same");
+            dtypeMsg.c_str(), "The dtypes of input predict and output y must be the same");
         return ge::GRAPH_FAILED;
     }
     this->inputDtype = predictDType;
@@ -104,7 +104,7 @@ ge::graphStatus MseLossGradTilingClass::CalcReduceMeanCof()
     this->reducationStr = attrs->GetAttrPointer<char>(0);
     auto iter = STR_2_INT.find(this->reducationStr);
     OP_CHECK_IF((iter == STR_2_INT.end()),
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "reduction", this->reducationStr,
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "reduction", this->reducationStr,
             "none, mean or sum"),
         return ge::GRAPH_FAILED);
     this->reduceMeanCof = 2.0f;
@@ -120,7 +120,7 @@ ge::graphStatus MseLossGradTilingClass::CalcReduceMeanCof()
             } else {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "predict",
                     ToString(inputShape).c_str(),
-                    "The shape of input predict can not be an empty tensor when the attr reduction is mean");
+                    "Input predict cannot be an empty tensor when the attribute reduction is mean");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -154,7 +154,7 @@ ge::graphStatus MseLossGradTilingClass::DoScalarDagOpTiling()
             return ge::GRAPH_FAILED);
         this->tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->doutIsScalar);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "predict",
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict",
             ToString(this->inputDtype).c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
@@ -185,7 +185,7 @@ ge::graphStatus MseLossGradTilingClass::DoTensorDagOpTiling()
             return ge::GRAPH_FAILED);
         this->tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), this->doutIsScalar);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "predict",
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "predict",
             ToString(this->inputDtype).c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
