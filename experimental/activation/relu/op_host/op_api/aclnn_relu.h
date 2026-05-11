@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_RELU_H_
-#define OP_API_INC_RELU_H_
+#ifndef ACLNN_RELU_H_
+#define ACLNN_RELU_H_
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_util.h"

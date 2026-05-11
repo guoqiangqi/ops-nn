@@ -67,7 +67,7 @@ aclnnStatus aclnnInplaceRelu(
     const aclrtStream stream);
 ```
 
-详细参数说明见 [docs/aclnnRelu.md](docs/aclnnRelu.md)。
+详细参数说明见 [docs/aclnnRelu&aclnnInplaceRelu.md](docs/aclnnRelu&aclnnInplaceRelu.md)。
 
 ## 参数说明
 
@@ -132,8 +132,9 @@ aclnnStatus aclnnInplaceRelu(
 | 路径 | 说明 |
 | :--- | :--- |
 | [examples/test_aclnn_relu.cpp](examples/test_aclnn_relu.cpp) | `aclnnRelu` 两段式调用示例。 |
+| [examples/test_aclnn_inplace_relu.cpp](examples/test_aclnn_inplace_relu.cpp) | `aclnnInplaceRelu` 两段式调用示例。 |
 | [examples/run.sh](examples/run.sh) | 编译并运行 example 的脚本。 |
-| [docs/aclnnRelu.md](docs/aclnnRelu.md) | `aclnnRelu` / `aclnnInplaceRelu` 接口文档。 |
+| [docs/aclnnRelu&aclnnInplaceRelu.md](docs/aclnnRelu&aclnnInplaceRelu.md) | `aclnnRelu` / `aclnnInplaceRelu` 接口文档。 |
 | [tests/ut/op_api/test_aclnn_relu.cpp](tests/ut/op_api/test_aclnn_relu.cpp) | `op_api` 单元测试。 |
 | [tests/st/aclnnRelu/all_aclnnRelu.json](tests/st/aclnnRelu/all_aclnnRelu.json) | 适用于 ATK 的小规模标准化测试集。 |
 | [tests/st/aclnnRelu/executor_aclnnRelu.py](tests/st/aclnnRelu/executor_aclnnRelu.py) | ATK CPU benchmark 执行器。 |
@@ -148,6 +149,8 @@ export LD_LIBRARY_PATH=/usr/local/Ascend/cann-8.5.0-beta.1/opp/vendors/customize
 cd /root/src/cann/ops-nn/experimental/activation/relu/examples
 bash run.sh
 ```
+
+示例会编译并运行 `test_aclnn_relu.cpp` 与 `test_aclnn_inplace_relu.cpp`。
 
 ## Tests 运行
 

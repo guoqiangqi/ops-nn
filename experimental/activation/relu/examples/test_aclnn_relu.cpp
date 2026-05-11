@@ -162,49 +162,55 @@ int RunRelu(
     aclOpExecutor *executor = nullptr;
     uint64_t workspace_size = 0;
     const size_t bytes = static_cast<size_t>(GetShapeSize(shape)) * config.element_size;
+    bool acl_initialized = false;
+    bool device_set = false;
 
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
+    acl_initialized = true;
     ret = aclrtSetDevice(device_id);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
+    device_set = true;
     ret = aclrtCreateStream(&stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     if (bytes > 0) {
         ret = aclrtMalloc(&input_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
         ret = aclrtMalloc(&output_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
         ret = aclrtMemcpy(input_device, bytes, input_host.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
         std::vector<char> zero_buffer(bytes, 0);
         ret = aclrtMemcpy(output_device, bytes, zero_buffer.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     }
 
     ret = CreateAclTensor(shape, config.acl_dtype, input_device, &input_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     ret = CreateAclTensor(shape, config.acl_dtype, output_device, &output_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = aclnnReluGetWorkspaceSize(input_tensor, output_tensor, &workspace_size, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     if (workspace_size > 0) {
         ret = aclrtMalloc(&workspace, workspace_size, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     }
 
     ret = aclnnRelu(workspace, workspace_size, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     output_host->resize(bytes);
     if (bytes > 0) {
         ret = aclrtMemcpy(output_host->data(), bytes, output_device, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     }
 
+cleanup:
     if (input_tensor != nullptr) {
         aclDestroyTensor(input_tensor);
     }
@@ -223,8 +229,12 @@ int RunRelu(
     if (stream != nullptr) {
         aclrtDestroyStream(stream);
     }
-    aclrtResetDevice(device_id);
-    aclFinalize();
+    if (device_set) {
+        aclrtResetDevice(device_id);
+    }
+    if (acl_initialized) {
+        aclFinalize();
+    }
     return ret;
 }
 

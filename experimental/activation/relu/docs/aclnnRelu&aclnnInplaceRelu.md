@@ -90,7 +90,7 @@ aclnnStatus aclnnInplaceRelu(
       <td>输入</td>
       <td>待进行 ReLU 计算的输入张量。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 out 完全一致。</li><li>数据类型必须与 out 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、INT32、INT64</td>
+      <td>Ascend910B 及同代 SoC：BFLOAT16、FLOAT16、FLOAT32、INT8、INT32、INT64；其他支持产品：FLOAT16、FLOAT32、INT8、INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnInplaceRelu(
       <td>输出</td>
       <td>计算的出参。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 self 完全一致。</li><li>数据类型必须与 self 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32、INT8、INT32、INT64</td>
+      <td>Ascend910B 及同代 SoC：BFLOAT16、FLOAT16、FLOAT32、INT8、INT32、INT64；其他支持产品：FLOAT16、FLOAT32、INT8、INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -367,4 +367,4 @@ aclnnStatus aclnnInplaceRelu(
 
 ## 调用示例
 
-完整示例见 [../examples/test_aclnn_relu.cpp](../examples/test_aclnn_relu.cpp)。
+完整示例见 [../examples/test_aclnn_relu.cpp](../examples/test_aclnn_relu.cpp) 和 [../examples/test_aclnn_inplace_relu.cpp](../examples/test_aclnn_inplace_relu.cpp)。
