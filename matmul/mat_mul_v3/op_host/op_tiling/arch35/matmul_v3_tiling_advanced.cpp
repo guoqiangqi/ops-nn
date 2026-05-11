@@ -140,10 +140,10 @@ ge::graphStatus MatMulV3Tiling::CheckSelfSlice(int64_t (&dims)[TWO_BATCH_DIM])
 {
     auto selfShape = context_->GetInputShape(0)->GetOriginShape();
     if (args_.isATrans) {
-        if (args_.isATrans) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "transA", "true",
-                "When the input is non-contiguous slice, parameter transA must be false");
-            return ge::GRAPH_FAILED;
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "transA", "true",
+            "When the input is non-contiguous slice, parameter transA must be false");
+        return ge::GRAPH_FAILED;
+    }
     dims[0] = selfShape[0] * selfShape[1]; // m = batch * sliceM
     dims[1] = selfShape[2];                    // k = viewShape[2]
     isSelfSlice_ = true;
@@ -265,28 +265,33 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     args_.kValue = static_cast<uint64_t>(k);
     args_.nValue = static_cast<uint64_t>(n);
     if (args_.kValue == 0UL && args_.hasBias) {
-        if (args_.kValue == 0UL && args_.hasBias) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "bias", "provided",
-                "When parameter kValue equals zero, parameter bias must not be provided");
-            return ge::GRAPH_FAILED;
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "bias", "provided",
+            "When parameter kValue equals zero, parameter bias must not be provided");
+        return ge::GRAPH_FAILED;
+    }
     auto isValidDimValue = [](int64_t dim) -> bool {
         return (dim > 0) && (dim <= INT32_MAX);
     };
     auto isValidDimValueK = [](int64_t dim) -> bool {
         return (dim >= 0) && (dim <= INT32_MAX);
     };
-        if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
-            std::string valuesStr = "m: " + std::to_string(args_.mValue) + ", k: " + std::to_string(args_.kValue) +
-                                    ", n: " + std::to_string(args_.nValue);
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(args_.opName, "m, k, n", valuesStr.c_str(),
-                "The values of parameters must be within the valid ranges: m must be in [1, INT32_MAX], "
-                "k must be in [0, INT32_MAX], n must be in [1, INT32_MAX]");
-            return ge::GRAPH_FAILED;
-        if (cDimNum < TWO_BATCH_DIM) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "output", std::to_string(cDimNum).c_str(),
-                "The shape dimension of parameter output must be at least 2");
-            return ge::GRAPH_FAILED;
-        }
+    if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
+        std::string valuesStr = "m: " + std::to_string(args_.mValue) + ", k: " + std::to_string(args_.kValue) +
+                                ", n: " + std::to_string(args_.nValue);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(args_.opName, "m, k, n", valuesStr.c_str(),
+            "The values of parameters must be within the valid ranges: m must be in [1, INT32_MAX], "
+            "k must be in [0, INT32_MAX], n must be in [1, INT32_MAX]");
+        return ge::GRAPH_FAILED;
+    }
+    // check output dim num
+    const gert::Shape &cShape = context_->GetOutputShape(0)->GetOriginShape();
+    const size_t cDimNum = cShape.GetDimNum();
+    if (cDimNum < TWO_BATCH_DIM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "output", std::to_string(cDimNum).c_str(),
+            "The shape dimension of parameter output must be at least 2");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
     }
     return ge::GRAPH_SUCCESS;
 }
