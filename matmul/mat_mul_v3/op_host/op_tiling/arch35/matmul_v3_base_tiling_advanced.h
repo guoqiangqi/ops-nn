@@ -45,7 +45,8 @@ protected:
             return ge::GRAPH_FAILED;
         }
         if (args_.kValue == 0UL && args_.hasBias) {
-            OP_LOGE(args_.opName, "Can not support inputShape hasBias when kValue equals zero.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "hasBias", "true",
+                "When parameter kValue equals zero, parameter hasBias must be false");
             return ge::GRAPH_FAILED;
         }
         auto isValidDimValue = [](int64_t dim) -> bool {
@@ -55,11 +56,17 @@ protected:
             return (dim >= 0) && (dim <= INT32_MAX);
         };
         if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
-            OP_LOGE(args_.opName, "illegal value: m[%lu], k[%lu], n[%lu]", args_.mValue, args_.kValue, args_.nValue);
+            std::string valuesStr = "m: " + std::to_string(args_.mValue) + ", k: " + std::to_string(args_.kValue) +
+                                    ", n: " + std::to_string(args_.nValue);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(args_.opName, "m, k, n", valuesStr.c_str(),
+                "The values of parameters must be within the valid ranges: m must be in [1, INT32_MAX], "
+                "k must be in [0, INT32_MAX], n must be in [1, INT32_MAX]");
             return ge::GRAPH_FAILED;
         }
         if (compileInfo_.aicNum == 0UL) {
-            OP_LOGE(context_->GetNodeName(), "compileInfo.aicNum is 0");
+            OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context_->GetNodeName(), "compile_info", "aicNum",
+                std::to_string(compileInfo_.aicNum).c_str(),
+                "Configuration item aicNum is invalid: value must be greater than 0");
             return ge::GRAPH_FAILED;
         }
         return ge::GRAPH_SUCCESS;
