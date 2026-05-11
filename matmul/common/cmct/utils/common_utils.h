@@ -85,6 +85,21 @@ __host_aicore__ inline int64_t CeilAlign(int64_t a, int64_t b)
     return (a + b - 1) / b * b;
 }
 
+__host_aicore__ inline int64_t CeilDivQuickly(int64_t a, int64_t shift)
+{
+    return (a + (1LL << shift) - 1) >> shift;
+}
+
+__host_aicore__ inline int64_t CeilAlignQuickly(int64_t a, int64_t mask)
+{
+    return (a + mask) & (~mask);
+}
+
+__host_aicore__ inline int64_t AlignQuickly(int64_t a, int64_t mask)
+{
+    return (a + mask) & (~mask);
+}
+
 template <typename T>
 __aicore__ inline T Max(T a, T b)
 {
@@ -111,6 +126,21 @@ __aicore__ inline uint64_t Align(uint64_t a, uint64_t b)
         return a;
     }
     return (a + b - 1) / b * b;
+}
+
+__aicore__ inline uint64_t CeilDivQuickly(uint64_t a, uint64_t shift)
+{
+    return (a + (1ULL << shift) - 1) >> shift;
+}
+
+__aicore__ inline uint64_t CeilAlignQuickly(uint64_t a, uint64_t mask)
+{
+    return (a + mask) & (~mask);
+}
+
+__aicore__ inline uint64_t AlignQuickly(uint64_t a, uint64_t mask)
+{
+    return (a + mask) & (~mask);
 }
 
 /**

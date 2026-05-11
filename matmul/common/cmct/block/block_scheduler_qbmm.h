@@ -76,7 +76,7 @@ public:
         int64_t nTailMain;
     };
 
-    static constexpr int64_t WINDOW_LEN = 4;
+    const int64_t WINDOW_LEN = 4;
 
 public:
     __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape &shape, const Params &params)
@@ -323,3 +323,4 @@ struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::G
 }  // namespace Block
 }  // namespace Gemm
 }  // namespace Cmct
+
