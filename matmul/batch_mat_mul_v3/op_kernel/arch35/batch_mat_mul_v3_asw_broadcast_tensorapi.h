@@ -79,7 +79,10 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
          tilingData.l1BufferNum,
          tilingData.matMulTilingData.tCubeTiling.dbl0C,
          tilingData.ubDB,
-         tilingData.matMulTilingData.l2CacheDisable},
+         tilingData.matMulTilingData.l2CacheDisable,
+         tilingData.sliceM,
+         tilingData.srcNdStride,
+         tilingData.innerBatch},
         {tilingData.aBatchDimAll,                           // batchInfo
          tilingData.bBatchDimAll,
          tilingData.cBatchDimAll,
