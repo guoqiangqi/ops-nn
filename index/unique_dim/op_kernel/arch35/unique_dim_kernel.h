@@ -625,6 +625,7 @@ public:
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
+        Simt::ThreadFence();
 
         Phase2_SingleCoreMerge();
 
