@@ -51,7 +51,7 @@ struct HardwareInfo {
     uint64_t l0bSize{0};
     uint64_t l0cSize{0};
     uint64_t hbmBandWidth{1};
-    uint64_t l2BandWidth{5};// 5x faster than hbm.
+    uint64_t l2BandWidth{5}; // 5x faster than hbm.
     platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     std::string socVersionStr = "";
 };
