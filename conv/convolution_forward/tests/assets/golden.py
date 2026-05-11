@@ -607,10 +607,8 @@ def torch_conv1d_golden(
     """
     Golden for torch.conv1d / torch.nn.functional.conv1d.
     """
-    short_soc_version = kwargs.get("short_soc_version", None)
-    return _compute_conv_forward(input, weight, bias, stride, padding,
-                                 dilation, groups, conv_dim=1,
-                                 short_soc_version=short_soc_version)
+    return aten_convolution_golden(input, weight, bias, stride, padding,
+                                   dilation, groups=groups, **kwargs)
 
 
 def torch_conv2d_golden(
@@ -626,20 +624,17 @@ def torch_conv2d_golden(
     """
     Golden for torch.conv2d / torch.nn.functional.conv2d.
     """
-    import torch.nn.functional as F
-    
     if isinstance(padding, str) and padding == 'same':
+        import torch.nn.functional as F
         input = to_float32(input) if isinstance(input, torch.Tensor) else torch.from_numpy(input.astype(np.float32))
         weight = to_float32(weight) if isinstance(weight, torch.Tensor) else torch.from_numpy(weight.astype(np.float32))
         if bias is not None:
             bias = to_float32(bias) if isinstance(bias, torch.Tensor) else torch.from_numpy(bias.astype(np.float32))
         return F.conv2d(input, weight, bias=bias, stride=stride, 
                        padding='same', dilation=dilation, groups=groups)
-    
-    short_soc_version = kwargs.get("short_soc_version", None)
-    return _compute_conv_forward(input, weight, bias, stride, padding,
-                                 dilation, groups, conv_dim=2,
-                                 short_soc_version=short_soc_version)
+
+    return aten_convolution_golden(input, weight, bias, stride, padding,
+                                   dilation, groups=groups, **kwargs)
 
 
 def torch_conv3d_golden(
@@ -655,20 +650,17 @@ def torch_conv3d_golden(
     """
     Golden for torch.conv3d / torch.nn.functional.conv3d.
     """
-    import torch.nn.functional as F
-    
     if isinstance(padding, str) and padding == 'same':
+        import torch.nn.functional as F
         input = to_float32(input) if isinstance(input, torch.Tensor) else torch.from_numpy(input.astype(np.float32))
         weight = to_float32(weight) if isinstance(weight, torch.Tensor) else torch.from_numpy(weight.astype(np.float32))
         if bias is not None:
             bias = to_float32(bias) if isinstance(bias, torch.Tensor) else torch.from_numpy(bias.astype(np.float32))
         return F.conv3d(input, weight, bias=bias, stride=stride,
                        padding='same', dilation=dilation, groups=groups)
-    
-    short_soc_version = kwargs.get("short_soc_version", None)
-    return _compute_conv_forward(input, weight, bias, stride, padding,
-                                 dilation, groups, conv_dim=3,
-                                 short_soc_version=short_soc_version)
+
+    return aten_convolution_golden(input, weight, bias, stride, padding,
+                                   dilation, groups=groups, **kwargs)
 
 
 def aten_convolution_golden(
