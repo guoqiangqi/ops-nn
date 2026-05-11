@@ -42,7 +42,6 @@ if(TARGET ${OPHOST_NAME}_opapi_obj)
     )
     target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/op_api
-        ${PLATFORM_INC_DIRS}
     )
 endif()
 

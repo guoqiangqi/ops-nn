@@ -17,7 +17,6 @@
  */
 #include "aclnn_masked_scatter.h"
 #include "masked_scatter.h"
-#include "level0/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn/aclnn_base.h"
@@ -122,8 +121,8 @@ aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
     auto maskContiguous = l0op::Contiguous(mask, uniqueExecutor.get());
     CHECK_RET(maskContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // Cast mask to bool
-    auto maskBool = l0op::Cast(maskContiguous, DataType::DT_BOOL, uniqueExecutor.get());
+    /* Mask dtype already validated as BOOL or UINT8, skip cast */
+    auto maskBool = maskContiguous;
     CHECK_RET(maskBool != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // Make updates contiguous
