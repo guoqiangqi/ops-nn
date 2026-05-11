@@ -95,7 +95,7 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
     auto dtypeIter = std::find(NONZERO_DTYPE_SUPPORT_LIST.begin(), NONZERO_DTYPE_SUPPORT_LIST.end(), inputDtype);
 
     if (dtypeIter == NONZERO_DTYPE_SUPPORT_LIST.end()) {
-        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support input dtppe %d.", nodeName.GetString(), inputDtype);
+        OPS_LOG_D(FUSION_PASS_NAME.c_str(), "%s does not support input dtype %d.", nodeName.GetString(), inputDtype);
         return false;
     }
 
