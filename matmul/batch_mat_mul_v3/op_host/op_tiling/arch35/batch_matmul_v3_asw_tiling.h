@@ -43,6 +43,9 @@ protected:
     uint64_t GetNumBlocks() const override;
 
     ge::graphStatus GetTilingData(TilingResult &tiling) const override;
+    
+    bool IsTransposeNonContiguous(uint64_t idx) const;
+    bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
     MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::BASIC_LEVEL};
 };
 }
