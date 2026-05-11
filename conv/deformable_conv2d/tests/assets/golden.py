@@ -59,6 +59,24 @@ def due_fp16_overflow(data):
     return data
 
 
+def simulate_hf32_precision(data, short_soc_version=None):
+    """
+    Simulate HF32 (Half Float 32) precision.
+    Ascend910B: truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
+    Default: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
+    """
+    if data.dtype == np.float32:
+        input_hf32 = data.view(np.int32)
+        if short_soc_version in ("Ascend910B",):
+            input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+            input_hf32 = np.left_shift(input_hf32, 12)
+        else:
+            input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
+            input_hf32 = np.left_shift(input_hf32, 13)
+        return input_hf32.view(np.float32)
+    return data
+
+
 def convert_output_dtype(out, output_dtype):
     dtype_map = {
         "float16": (np.float16, True),
@@ -224,6 +242,7 @@ def deformable_conv2d_golden(
     input_dtypes = kwargs.get("input_dtypes", None)
     tensor_dtypes = kwargs.get("tensor_dtypes", None)
     output_dtypes = kwargs.get("output_dtypes", [FP32_STR, FP32_STR])
+    short_soc_version = kwargs.get("short_soc_version", None)
     
     # Determine original input dtype from kwargs (not numpy array dtype)
     # tensor_dtypes is the original dtype from CSV, e.g., ('bfloat16', 'bfloat16', ...)

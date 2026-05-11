@@ -32,20 +32,25 @@ def due_fp16_overflow(data):
     return data
 
 
-def simulate_hf32_precision(data):
+def simulate_hf32_precision(data, short_soc_version=None):
     """
     Simulate HF32 (Half Float 32) precision.
-    HF32 truncates lower 12 bits of float32 mantissa, keeping 11 bits with rounding.
+    Ascend910B: truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
+    Default: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
     """
     if data.dtype == np.float32:
         input_hf32 = data.view(np.int32)
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 12)
+        if short_soc_version in ("Ascend910B",):
+            input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+            input_hf32 = np.left_shift(input_hf32, 12)
+        else:
+            input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
+            input_hf32 = np.left_shift(input_hf32, 13)
         return input_hf32.view(np.float32)
     return data
 
 
-def convert_output_dtype(out, output_dtype, enable_hf32=False):
+def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version=None):
     """
     Convert output array to target dtype with overflow handling.
     
@@ -53,6 +58,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         out: Output numpy array
         output_dtype: Target dtype - can be str, torch.dtype, int (torch_npu dtype code)
         enable_hf32: Apply HF32 precision simulation for float32
+        short_soc_version: SOC version for HF32 precision
     
     Returns:
         numpy array with target dtype
@@ -102,7 +108,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         out = out.astype(dtype_ref)
 
     if dtype_name == FP32_STR and enable_hf32:
-        out = simulate_hf32_precision(out)
+        out = simulate_hf32_precision(out, short_soc_version)
 
     if is_npu_dtype:
         out = out.view(np.uint8)
@@ -358,8 +364,8 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,
         output_formats = kwargs.get("output_formats", [NCHW_FORMAT, NCHW_FORMAT])
         input_format = input_formats[0]
         
-        out0 = convert_output_dtype(out0, output_dtypes[0])
-        out1 = convert_output_dtype(out1, output_dtypes[1])
+        out0 = convert_output_dtype(out0, output_dtypes[0], short_soc_version=short_soc_version)
+        out1 = convert_output_dtype(out1, output_dtypes[1], short_soc_version=short_soc_version)
         
         out0 = process_output_format(out0, output_formats[0], input_format)
         out1 = process_output_format(out1, output_formats[1], input_format)
@@ -379,7 +385,7 @@ def extend_conv2d_golden(x, filter, bias=None, offset_w=None,
         output_formats = kwargs.get("output_formats", [NCHW_FORMAT])
         input_format = input_formats[0]
         
-        out = convert_output_dtype(out, output_dtypes[0])
+        out = convert_output_dtype(out, output_dtypes[0], short_soc_version=short_soc_version)
         out = process_output_format(out, output_formats[0], input_format)
         
         return out, None

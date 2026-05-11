@@ -58,90 +58,68 @@ def ensure_list(param, num_dims):
     return [int(param)] * num_dims
 
 
+def simulate_hf32_precision(data, short_soc_version=None):
+    """
+    Simulate HF32 (Half Float 32) precision.
+    Ascend910B (default): truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
+    Ascend910_95: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
+    """
+    input_hf32 = data.view(np.int32)
+    if short_soc_version in ("Ascend910B",):
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 12)
+    else:
+        input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
+        input_hf32 = np.left_shift(input_hf32, 13)
+    return input_hf32.view(np.float32)
+
+
 def _compute_conv_backward(gradOutput, input, weight, stride, padding,
                            dilation, groups, conv_dim, transposed=False, outputPadding=0,
-                           outputMask=[True, True, False]):
-    """
-    Compute backward convolution gradients using PyTorch.
-    """
-    import torch.nn.functional as F
-    
+                           outputMask=[True, True, False], biasSizes=None,
+                           cubeMathType=0, short_soc_version=None):
     stride = ensure_list(stride, conv_dim)
     padding = ensure_list(padding, conv_dim)
     dilation = ensure_list(dilation, conv_dim)
     outputPadding = ensure_list(outputPadding, conv_dim)
-    
+
     if isinstance(gradOutput, np.ndarray):
         gradOutput = torch.from_numpy(gradOutput)
     if isinstance(input, np.ndarray):
         input = torch.from_numpy(input)
     if isinstance(weight, np.ndarray):
         weight = torch.from_numpy(weight)
-    
-    gradOutput = gradOutput.float()
-    input = input.float()
-    weight = weight.float()
-    
-    gradInput = None
-    gradWeight = None
-    gradBias = None
-    
-    if outputMask[0]:
-        if transposed:
-            if conv_dim == 1:
-                gradInput = F.conv_transpose1d(gradOutput, weight, None,
-                                               stride=stride[0], padding=padding[0],
-                                               dilation=dilation[0], output_padding=outputPadding[0],
-                                               groups=groups)
-            elif conv_dim == 2:
-                gradInput = F.conv_transpose2d(gradOutput, weight, None,
-                                               stride=stride, padding=padding,
-                                               dilation=dilation, output_padding=outputPadding,
-                                               groups=groups)
-            elif conv_dim == 3:
-                gradInput = F.conv_transpose3d(gradOutput, weight, None,
-                                               stride=stride, padding=padding,
-                                               dilation=dilation, output_padding=outputPadding,
-                                               groups=groups)
-        else:
-            if conv_dim == 1:
-                gradInput = F.conv1d(gradOutput, weight.transpose(0, 1), None,
-                                     stride=stride[0], padding=padding[0],
-                                     dilation=dilation[0], groups=groups)
-            elif conv_dim == 2:
-                weight_t = weight.transpose(0, 1).contiguous()
-                gradInput = F.conv2d(gradOutput, weight_t, None,
-                                     stride=stride, padding=padding,
-                                     dilation=dilation, groups=groups)
-            elif conv_dim == 3:
-                weight_t = weight.transpose(0, 1).contiguous()
-                gradInput = F.conv3d(gradOutput, weight_t, None,
-                                     stride=stride, padding=padding,
-                                     dilation=dilation, groups=groups)
-    
-    if outputMask[1]:
-        if conv_dim == 1:
-            gradWeight = torch.nn.grad.conv1d_weight(input, weight.shape, gradOutput,
-                                                      stride=stride[0], padding=padding[0],
-                                                      dilation=dilation[0], groups=groups)
-        elif conv_dim == 2:
-            gradWeight = torch.nn.grad.conv2d_weight(input, weight.shape, gradOutput,
-                                                      stride=stride, padding=padding,
-                                                      dilation=dilation, groups=groups)
-        elif conv_dim == 3:
-            gradWeight = torch.nn.grad.conv3d_weight(input, weight.shape, gradOutput,
-                                                      stride=stride, padding=padding,
-                                                      dilation=dilation, groups=groups)
-    
-    if outputMask[2] and gradOutput is not None:
-        if conv_dim == 1:
-            gradBias = torch.nn.grad.conv1d_bias(weight.shape[0], gradOutput)
-        elif conv_dim == 2:
-            gradBias = torch.nn.grad.conv2d_bias(weight.shape[0], gradOutput)
-        elif conv_dim == 3:
-            gradBias = torch.nn.grad.conv3d_bias(weight.shape[0], gradOutput)
-    
-    return gradInput, gradWeight, gradBias
+
+    if gradOutput is not None:
+        gradOutput = gradOutput.float()
+    if input is not None:
+        input = input.float()
+    if weight is not None:
+        weight = weight.float()
+
+    input_dtype_str = str(input.dtype).split('.')[-1] if input is not None else 'float32'
+    if input_dtype_str == 'float32' and input is not None and weight is not None:
+        if cubeMathType in [1, 3]:
+            input_np = simulate_hf32_precision(input.numpy().astype(np.float32), short_soc_version)
+            weight_np = simulate_hf32_precision(weight.numpy().astype(np.float32), short_soc_version)
+            gradOutput_np = simulate_hf32_precision(gradOutput.numpy().astype(np.float32), short_soc_version)
+            input = torch.from_numpy(input_np)
+            weight = torch.from_numpy(weight_np)
+            gradOutput = torch.from_numpy(gradOutput_np)
+        elif cubeMathType == 2:
+            gradOutput = gradOutput.to(torch.float16).to(torch.float32)
+            input = input.to(torch.float16).to(torch.float32)
+            weight = weight.to(torch.float16).to(torch.float32)
+
+    if not outputMask[2]:
+        biasSizes = None
+    elif biasSizes is None or (isinstance(biasSizes, (list, torch.Size)) and len(biasSizes) == 0):
+        biasSizes = list(weight.shape[:1])
+
+    return torch.ops.aten.convolution_backward(
+        gradOutput, input, weight, biasSizes,
+        stride, padding, dilation, transposed, outputPadding, groups, outputMask
+    )
 
 
 def aclnn_convolution_backward_golden(
@@ -172,13 +150,15 @@ def aclnn_convolution_backward_golden(
     
     Supports 1D, 2D, 3D convolution backward.
     """
-    input_shape = input.shape if isinstance(input, torch.Tensor) else input.shape
-    weight_shape = weight.shape if isinstance(weight, torch.Tensor) else weight.shape
+    input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
+    weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
-    
+    short_soc_version = kwargs.get("short_soc_version", None)
+
     grad_input, grad_weight, grad_bias = _compute_conv_backward(
         gradOutput, input, weight, stride, padding,
-        dilation, groups, conv_dim, transposed, outputPadding, outputMask
+        dilation, groups, conv_dim, transposed, outputPadding, outputMask, biasSizes,
+        cubeMathType=cubeMathType, short_soc_version=short_soc_version
     )
     
     return (grad_input, grad_weight, grad_bias)
@@ -201,40 +181,58 @@ def aclnn_conv_tbc_backward_golden(
     Parameter names and order follow aclnn_convolution_backward.h:
     aclnnConvTbcBackwardGetWorkspaceSize(self, input, weight, bias, pad, cubeMathType,
                                           gradInput, gradWeight, gradBias)
-    
+
     TBC format: (T, B, C) where T is time/sequence, B is batch, C is channels.
     Equivalent to conv1d with input shape (B, C, T).
     """
-    import torch.nn.functional as F
-    
+    short_soc_version = kwargs.get("short_soc_version", None)
+
     if isinstance(self, np.ndarray):
         self = torch.from_numpy(self)
     if isinstance(input, np.ndarray):
         input = torch.from_numpy(input)
     if isinstance(weight, np.ndarray):
         weight = torch.from_numpy(weight)
-    if bias is not None and isinstance(bias, np.ndarray):
-        bias = torch.from_numpy(bias)
-    
+
     self = self.float()
     input = input.float()
     weight = weight.float()
-    if bias is not None:
-        bias = bias.float()
-    
-    gradInput = None
-    gradWeight = None
-    gradBias = None
-    
-    gradInput = F.conv_transpose1d(self, weight, None, stride=1, padding=pad)
-    
-    gradWeight = torch.nn.grad.conv1d_weight(input, weight.shape, self,
-                                              stride=1, padding=pad)
-    
-    if bias is not None:
-        gradBias = self.sum(dim=[0, 2])
-    
-    return (gradInput, gradWeight, gradBias)
+
+    input_dtype_str = str(input.dtype).split('.')[-1]
+    if input_dtype_str == 'float32':
+        if cubeMathType in [1, 3]:
+            self_np = simulate_hf32_precision(self.numpy().astype(np.float32), short_soc_version)
+            input_np = simulate_hf32_precision(input.numpy().astype(np.float32), short_soc_version)
+            weight_np = simulate_hf32_precision(weight.numpy().astype(np.float32), short_soc_version)
+            self = torch.from_numpy(self_np)
+            input = torch.from_numpy(input_np)
+            weight = torch.from_numpy(weight_np)
+        elif cubeMathType == 2:
+            self = self.to(torch.float16).to(torch.float32)
+            input = input.to(torch.float16).to(torch.float32)
+            weight = weight.to(torch.float16).to(torch.float32)
+
+    output_mask = [True, True, bias is not None]
+    bias_sizes = list(weight.shape[:1]) if bias is not None else None
+
+    grad_input_ncl, grad_weight, grad_bias = torch.ops.aten.convolution_backward(
+        self.permute(1, 2, 0),
+        input.permute(1, 2, 0),
+        weight,
+        bias_sizes,
+        [1],
+        [pad],
+        [1],
+        False,
+        [0],
+        1,
+        output_mask
+    )
+
+    if grad_input_ncl is not None:
+        grad_input_ncl = grad_input_ncl.permute(2, 0, 1)
+
+    return (grad_input_ncl, grad_weight, grad_bias)
 
 
 def aten_convolution_backward_golden(
@@ -255,13 +253,16 @@ def aten_convolution_backward_golden(
     Golden for torch.ops.aten.convolution_backward.
     Supports 1D, 2D, 3D convolution backward.
     """
-    input_shape = input.shape if isinstance(input, torch.Tensor) else input.shape
-    weight_shape = weight.shape if isinstance(weight, torch.Tensor) else weight.shape
+
+    input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
+    weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
-    
+    short_soc_version = kwargs.get("short_soc_version", None)
+
     grad_input, grad_weight, grad_bias = _compute_conv_backward(
         grad_output, input, weight, stride, padding,
-        dilation, groups, conv_dim, transposed, output_padding, output_mask
+        dilation, groups, conv_dim, transposed, output_padding, output_mask, bias_sizes,
+        short_soc_version=short_soc_version
     )
     
     return (grad_input, grad_weight, grad_bias)
