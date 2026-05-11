@@ -34,7 +34,7 @@ PyTorch官方`torch.median`接口支持以下能力：
 不涉及外部组件依赖。
 
 ### 2.2 内部适配模块
-适配Aclnn接口和图模式调用。
+适配Aclnn直调接口，当前阶段暂不支持和图模式调用，后续可扩展。
 
 ### 2.3 需求模块设计
 #### 2.3.1 算子原型
@@ -48,7 +48,7 @@ PyTorch官方`torch.median`接口支持以下能力：
 |output|输出|同input|ND|同输入（keepdim=True）或减少一维（keepdim=False）|输出中位数张量|
 
 2) 相关约束
-Atlas 800I/T A2训练/推理产品支持float16、float32、int32、int64数据类型。
+Atlas 800I/T A2、Atlas 300I A3训练/推理产品支持float16、float32、int32、int64数据类型。
 
 ## 3 需求详细设计
 
@@ -158,6 +158,7 @@ graph TD
 |香橙派OrangePi AIpro|<br/>|
 |Atlas 200I/500 A2推理产品|<br/>|
 |Atlas 800I/T A2|√|
+|Atlas 300I A3|√|
 
 ### 3.4 算子约束限制
 - 不支持空张量输入
