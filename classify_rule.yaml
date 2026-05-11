@@ -923,8 +923,6 @@ matmul@ops-nn:
         - ops/ops-nn/matmul/transpose_batch_mat_mul/op_api/
         - ops/ops-nn/matmul/transpose_batch_mat_mul/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/transpose_batch_mat_mul/op_kernel/arch35/
-        - ops/ops-nn/conversion/matmul_v2_compress_dequant/ 
-        - ops/ops-nn/conversion/matmul_v2_compress_dequant/op_host/op_api/aclnn_matmul_compress_dequant.cpp
       opensource_style: null
       kernel_style: null
     unrelease:
