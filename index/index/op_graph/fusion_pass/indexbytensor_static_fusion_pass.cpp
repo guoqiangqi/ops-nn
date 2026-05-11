@@ -149,6 +149,11 @@ static GraphUniqPtr Replacement(const GNode& matchedNode)
     DataType xDtype = xDesc.GetDataType();
     Format xFormat = xDesc.GetFormat();
 
+    if (matchedNode.GetInputsSize() == 0) {
+        OPS_LOG_E(kPassName.c_str(), "GetInputsSize is 0, invalid for IndexByTensor.");
+        return nullptr;
+    }
+
     size_t indicesCount = matchedNode.GetInputsSize() - 1;
     auto indicesInfo = CollectIndicesDescs(matchedNode, indicesCount);
 

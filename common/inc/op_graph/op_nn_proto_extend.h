@@ -2287,6 +2287,7 @@ REG_OP(Resize)
 * @li indices: Dynamic input. A ND tensor of int64. return the value according to the indices.
 
 * @par Attributes:
+*
 * @li indices_mask: A list int. Indicates which dimensions of input needs to be indexed.
 
 * @par Outputs:
