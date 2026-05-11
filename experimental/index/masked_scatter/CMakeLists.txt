@@ -27,8 +27,14 @@ foreach(SUB_DIR ${CURRENT_DIRS})
     endif()
 endforeach()
 
-# 在所有子目录处理完后，将 op_api 源文件添加到共享 opapi_obj 目标
-# 此时 opapi_obj 应已被稳定版的 add_modules_sources 创建
+# 在 --experimental 模式下，add_category_subdirectory 不会处理稳定版算子目录，
+# 因此 ophost_nn_opapi_obj 目标不会被稳定版的 add_modules_sources 创建。
+# 这里手动创建该目标，然后将 op_api 源文件添加进去。
+
+# 先确保 opapi_obj 目标存在
+add_opapi_modules()
+
+# 添加源文件
 if(TARGET ${OPHOST_NAME}_opapi_obj)
     target_sources(${OPHOST_NAME}_opapi_obj PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.cpp
