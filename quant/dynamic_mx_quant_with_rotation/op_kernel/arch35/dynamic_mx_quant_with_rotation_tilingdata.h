@@ -40,6 +40,7 @@ struct DynamicMxQuantWithRotationTilingData {
     int64_t mxScaleSize{0};        // scale数据大小
     int64_t tilingKey{0};
     int64_t calcMode{0};
+    int64_t isOneBlock{0};
     uint32_t subNumForScale{0};
     uint32_t subNumForFP16Scale{0};
     float dstTypeMax{0.0f};
@@ -74,6 +75,7 @@ struct DynamicMxQuantWithRotation4OptimizeTilingData {
     int64_t ubRowCountTail{0};
     int64_t blockCountPerBatch{0};
     int64_t scaleRowCountPerBatch{0};
+    int64_t isOneBlock{0};
     uint32_t subNumForScale{0};
     float invDstTypeMax{0.0f};
 };
@@ -94,6 +96,7 @@ struct DynamicMxQuantWithRotationTailAxisTilingData {
     int64_t rowNormalBlockNum{0}; // 行方向头核处理的块数 (1 行)
     int64_t rowTailLen{0};        // 行方向尾块长度
     int64_t maxUbBlockNum{0};     // UB最大能放下的处理块数 (1 x 32) (8 的倍数)
+    int64_t isOneBlock{0};
     float dstTypeMax{0.0f};
     float invDstTypeMax{0.0f};
 };

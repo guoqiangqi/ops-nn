@@ -27,7 +27,7 @@ public:
     __aicore__ inline DynamicMxQuantWithRotationTailAxisFP8()
     {}
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, const DynamicMxQuantWithRotationTailAxisTilingData* tilingData);
+        GM_ADDR x, GM_ADDR rotationMatrix, GM_ADDR y, GM_ADDR mxScale, const DynamicMxQuantWithRotationTailAxisTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -48,6 +48,7 @@ private:
     TPipe pipe_;
     TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
     GlobalTensor<T> xGm_;
+    GlobalTensor<T> rotationMatrixGm_;
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue_;
     GlobalTensor<uint8_t> yGm_;
     TQue<QuePosition::VECOUT, DB_BUFFER> mxScaleQueue_;
@@ -70,12 +71,14 @@ private:
     int64_t rowNormalBlockNum_ = 0;         // 行方向头核处理的块数 (1 行)
     int64_t rowTailLen_ = 0;                // 行方向尾块长度
     int64_t maxUbBlockNum_ = 0;             // UB最大能放下的处理块数 (1 x 32) (8 的倍数)
+    int64_t isOneBlock_ = 0;
 
     // GM Params
     int64_t coreIdx_ = 0;                       // Core ID
     int64_t coreColIdx_ = 0;                    // Core 处理的 GM 数据块列方向的核ID数
     int64_t coreRowIdx_ = 0;                    // Core 处理的 GM 数据块行方向的核ID数
     int64_t xGmOffset_ = 0;                     // Core 处理的数据块在 GM 的起始地址偏移
+    int64_t rotationMatrixGmOffset_ = 0;        // Core 处理的旋转矩阵块在 GM 的起始地址偏移
     int64_t scaleGmOffet_ = 0;                  // Core 处理的数据块得到的Scale在 GM 的地址偏移
     int64_t scaleColNum_ = 0;                   // 合轴后数据块在尾轴方向上的 scale 数量大小（偶数对齐）
 
@@ -98,7 +101,7 @@ private:
 
 template <typename T, typename U, int64_t SCALE_ALG>
 __aicore__ inline void DynamicMxQuantWithRotationTailAxisFP8<T, U, SCALE_ALG>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, const DynamicMxQuantWithRotationTailAxisTilingData* tilingData)
+    GM_ADDR x, GM_ADDR rotationMatrix, GM_ADDR y, GM_ADDR mxScale, const DynamicMxQuantWithRotationTailAxisTilingData* tilingData)
 {
 #if (__NPU_ARCH__ == 3510)
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -116,6 +119,7 @@ __aicore__ inline void DynamicMxQuantWithRotationTailAxisFP8<T, U, SCALE_ALG>::I
     pipe_.InitBuffer(recipScaleBuffer_, maxUbBlockNum_ * sizeof(uint16_t));
 
     xGm_.SetGlobalBuffer((__gm__ T*)x + xGmOffset_);
+    rotationMatrixGm_.SetGlobalBuffer((__gm__ T*)rotationMatrix + rotationMatrixGmOffset_);
     yGm_.SetGlobalBuffer((__gm__ uint8_t*)y + xGmOffset_);
     scaleGm_.SetGlobalBuffer((__gm__ uint8_t*)mxScale + scaleGmOffet_);
 
@@ -134,6 +138,7 @@ __aicore__ inline void DynamicMxQuantWithRotationTailAxisFP8<T, U, SCALE_ALG>::G
     coreColIdx_ = coreIdx_ % colTileNum_;
     coreRowIdx_ = coreIdx_ / colTileNum_;
     xGmOffset_ = coreRowIdx_ * rowNormalBlockNum_ * DIGIT_ONE * colNum_ + coreColIdx_ * colNormalBlockNum_ * DIGIT_EIGHT * blockSize_;
+    rotationMatrixGmOffset_ = (isOneBlock_ == 0) ? coreColIdx_ * colNormalBlockNum_ * DIGIT_EIGHT * blockSize_ * blockSize_ : 0;
     scaleColNum_ = ops::CeilDiv(ops::CeilDiv(colNum_, blockSize_), DIGIT_TWO) * DIGIT_TWO;
     scaleGmOffet_ = coreRowIdx_ * rowNormalBlockNum_ * DIGIT_ONE * scaleColNum_ + coreColIdx_ * colNormalBlockNum_ * DIGIT_EIGHT;
 }
@@ -183,6 +188,7 @@ __aicore__ inline void DynamicMxQuantWithRotationTailAxisFP8<T, U, SCALE_ALG>::P
     rowNormalBlockNum_ = tilingData->rowNormalBlockNum;
     rowTailLen_ = tilingData->rowTailLen;
     maxUbBlockNum_ = tilingData->maxUbBlockNum;
+    isOneBlock_ = tilingData->isOneBlock;
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>

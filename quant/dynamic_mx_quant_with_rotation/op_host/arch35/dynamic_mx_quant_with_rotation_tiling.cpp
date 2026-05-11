@@ -310,7 +310,7 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CheckShape(const gert::TilingContext* context, const DynamicMxQuantWithRotationTilingParam& tilingParam)
+static ge::graphStatus CheckShape(const gert::TilingContext* context, DynamicMxQuantWithRotationTilingParam& tilingParam)
 {
     auto xShapePtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
@@ -339,11 +339,13 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Dyna
         OP_LOGE(context->GetNodeName(), "Input rotationMatrix rank[%zu] should be in [2, 3].", rotationMatrixShape.GetDimNum()),
         return ge::GRAPH_FAILED);
     if (rotationMatrixShape.GetDimNum() == 2) {
+        tilingParam.isOneBlock = 1;
         OP_CHECK_IF(
             rotationMatrixShape.GetDim(0) != tilingParam.blockSize || rotationMatrixShape.GetDim(1) != tilingParam.blockSize,
             OP_LOGE(context->GetNodeName(), "Input rotationMatrix shape should be (%d, %d), please check.", tilingParam.blockSize, 
             tilingParam.blockSize), return ge::GRAPH_FAILED);
     } else if (rotationMatrixShape.GetDimNum() == 3) {
+        tilingParam.isOneBlock = 0;
         OP_CHECK_IF(
             rotationMatrixShape.GetDim(0) != blockNum || rotationMatrixShape.GetDim(1) != tilingParam.blockSize || 
             rotationMatrixShape.GetDim(2) != tilingParam.blockSize,
@@ -679,6 +681,7 @@ inline static void SetTilingData(DynamicMxQuantWithRotationTilingData& tilingDat
     tilingData.mxScaleSize = tilingParam.mxScaleSize;
     tilingData.isTailAxis = static_cast<int64_t>(tilingParam.isTailAxis);
     tilingData.calcMode = tilingParam.calcMode;
+    tilingData.isOneBlock = tilingParam.isOneBlock;
     tilingData.subNumForScale = tilingParam.subNumForScale;
     tilingData.subNumForFP16Scale = tilingParam.subNumForFP16Scale;
     tilingData.dstTypeMax = tilingParam.dstTypeMax;
@@ -754,7 +757,7 @@ ge::graphStatus Tiling4DynamicMxQuantWithRotation(gert::TilingContext* context)
         context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动
     }
 
-    context->SetBlockDim(tilingData.usedCoreNum);
+    context->SetBlockDim(Ops::Base::CeilDiv(tilingData.usedCoreNum, NUM_TWO));
     context->SetTilingKey(tilingData.tilingKey);
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);

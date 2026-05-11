@@ -44,6 +44,7 @@ struct DynamicMxQuantWithRotationTilingParam {
     int64_t dstType{0};
     int64_t blockSize{0};
     int64_t scaleAlg{0};
+    int64_t isOneBlock{0};
     bool isTailAxis{false};
     bool isPad{false};
     int64_t tailBlockSize{0};

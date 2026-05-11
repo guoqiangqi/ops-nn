@@ -52,6 +52,7 @@ ge::graphStatus DynamicMxQuantWithRotationTailAxisTiling::SetTilingDataForTailAx
     tilingData_.rowNormalBlockNum = tilingParam_.rowNormalBlockNum;
     tilingData_.rowTailLen = tilingParam_.rowTailLen;
     tilingData_.maxUbBlockNum = tilingParam_.maxUbBlockNum;
+    tilingData_.isOneBlock = tilingParam_.isOneBlock;
     tilingData_.dstTypeMax = tilingParam_.dstTypeMax;
     tilingData_.invDstTypeMax = tilingParam_.invDstTypeMax;
 
@@ -223,7 +224,7 @@ ge::graphStatus DynamicMxQuantWithRotationTailAxisTiling::DoTiling()
         SetTilingDataForTailAxis() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_, "DynamicMxQuantWithRotationTailAxisSetTilingData set tiling data failed."), return ge::GRAPH_FAILED);
 
-    context_->SetBlockDim(tilingData_.usedCoreNum);
+    context_->SetBlockDim(Ops::Base::CeilDiv(tilingData_.usedCoreNum, DIGIT_TWO));
     context_->SetTilingKey(tilingData_.tilingKey);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);

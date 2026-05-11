@@ -133,23 +133,23 @@ __aicore__ inline void RunSmallTailQuantPath(GM_ADDR x, GM_ADDR y, GM_ADDR mxSca
 }
 
 template <typename TX, typename TY, int scaleAlg>
-__aicore__ inline void RunTailAxisBlock32Path(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR tiling)
+__aicore__ inline void RunTailAxisBlock32Path(GM_ADDR x, GM_ADDR rotationMatrix, GM_ADDR y, GM_ADDR mxScale, GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(DynamicMxQuantWithRotationTailAxisTilingData, tilingData, tiling);
     if constexpr (IsFp8Type<TY>()) {
         DynamicMxQuantWithRotation::DynamicMxQuantWithRotationTailAxisFP8<TX, TY, scaleAlg> op;
-        op.Init(x, y, mxScale, &tilingData);
+        op.Init(x, rotationMatrix, y, mxScale, &tilingData);
         op.Process();
     } else {
         DynamicMxQuantWithRotation::DynamicMxQuantWithRotationTailAxis<TX, TY, scaleAlg> op;
-        op.Init(x, y, mxScale, &tilingData);
+        op.Init(x, rotationMatrix, y, mxScale, &tilingData);
         op.Process();
     }
 }
 } // namespace
 
 extern "C" __global__ __aicore__ void dynamic_mx_quant_with_rotation(
-    GM_ADDR x, GM_ADDR rotation_matrix, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR rotationMatrix, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -162,7 +162,7 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant_with_rotation(
     REGISTER_TILING_DEFAULT(DynamicMxQuantWithRotation4OptimizeTilingData);
     REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 100 && TILING_KEY_VAR <= 199", DynamicMxQuantWithRotationTilingData);
     REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR >= 10 && TILING_KEY_VAR <= 12", DynamicMxQuantWithRotationTailAxisTilingData);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
 
 #if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
@@ -308,11 +308,11 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant_with_rotation(
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_TAIL_AXIS_SCALE_ALG_ZERO)) {
-        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 0>(x, y, mxScale, tiling);
+        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 0>(x, rotationMatrix, y, mxScale, tiling);
     } else if (TILING_KEY_IS(TILING_KEY_TAIL_AXIS_SCALE_ALG_ONE)) {
-        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 1>(x, y, mxScale, tiling);
+        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 1>(x, rotationMatrix, y, mxScale, tiling);
     } else if (TILING_KEY_IS(TILING_KEY_TAIL_AXIS_SCALE_ALG_TWO)) {
-        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 2>(x, y, mxScale, tiling);
+        RunTailAxisBlock32Path<DTYPE_X, DTYPE_Y, 2>(x, rotationMatrix, y, mxScale, tiling);
     }
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);

@@ -53,7 +53,7 @@ ge::graphStatus DynamicMxQuantWithRotationOptimzieTiling::DoTiling()
     PrintTilingData();
 
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", tilingParam_.usedCoreNum);
-    context_->SetBlockDim(tilingParam_.usedCoreNum);
+    context_->SetBlockDim(Ops::Base::CeilDiv(tilingParam_.usedCoreNum, NUM_TWO));
     context_->SetTilingKey(tilingParam_.tilingKey);
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
@@ -198,6 +198,7 @@ ge::graphStatus DynamicMxQuantWithRotationOptimzieTiling::SetTilingData()
     tilingData.subNumForScale = tilingParam_.subNumForScale;
     tilingData.blockCountPerBatch = tilingParam_.blockCountPerBatch;
     tilingData.scaleRowCountPerBatch = tilingParam_.scaleRowCountPerBatch;
+    tilingData.isOneBlock = tilingParam_.isOneBlock;
     tilingData.needPadPostAxis = tilingParam_.needPadPostAxis ? 1 : 0;
     tilingData.invDstTypeMax = tilingParam_.invDstTypeMax;
 
