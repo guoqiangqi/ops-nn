@@ -60,7 +60,7 @@ std::vector<PatternUniqPtr> WhereFusionPass::Patterns()
     auto y = es::Where(x);
     auto graph = graphBuilder.BuildAndReset({y});
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*x.GetProducer(), 0});
+    pattern->CaptureTensor({*y.GetProducer(), 0});
 
     patternGraphs.emplace_back(std::move(pattern));
     return patternGraphs;
