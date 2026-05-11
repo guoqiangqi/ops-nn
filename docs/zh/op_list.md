@@ -2988,6 +2988,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/avg_pool_grad/README.md">avg_pool_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>平均池化算子的反向传播，计算平均池化正向传播的输入梯度。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/avg_pool_v2/README.md">avg_pool_v2</a></td>
     <td>✓</td>
     <td>✓</td>
