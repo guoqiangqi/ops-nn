@@ -107,8 +107,17 @@ public:
             // Aiv1需要多偏移aiv0所处理的数据
             offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
-            // Do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_
+            // Do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_,
+            // Do gelu in ub: cLocal_[stageOffset] -> cLocal_
             fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
+            AscendC::LocalTensor<DataTypeOut> outputLocal =
+                cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
+            if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+                outputLocal = cLocalTmp_;
+            } else {
+                Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+                AscendC::PipeBarrier<PIPE_V>();
+            }
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
@@ -117,7 +126,7 @@ public:
                 static_cast<uint16_t>(stageSize / blockShapeNAlign),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
-            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], cLocalTmp_, copyParams);
+            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
             stageOffset += stageSize;
             loop++;
         }
@@ -138,9 +147,9 @@ public:
     }
 
     // static init
-    __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR x3Gm)
+    __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR fusionGm)
     {
-        FusionParams fusionParams = FusionOp::InitParams(args.fusionArgs, x3Gm);
+        FusionParams fusionParams = FusionOp::InitParams(args.fusionArgs, fusionGm);
         Params params = {args.outGmAddr, fusionParams};
         return params;
     }
@@ -163,4 +172,3 @@ public:
 } // namespace Gemm
 } // namespace Cmct
 #endif // EPILOGUE_BLOCK_EPILOGUE_H
-

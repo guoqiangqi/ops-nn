@@ -22,7 +22,6 @@
 #include "./arch35/fused_mat_mul_tiling_data.h"                   // 3510独有,FusedMatMulTilingData的定义
 #include "cmct/kernel/kernel_matmul_mix.h"                        // 3510独有,KernelMatmulMix类
 #include "cmct/kernel/kernel_matmul.h"                            // 3510独有,KernelMatmul类
-#include "cmct/epilogue/block_epilogue_gelu.h"                    // 3510独有,GELU基础API后处理
 #include "cmct/kernel/kernel_matmul_iterbatch.h"                  // 没有用到,确认后可删除
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"            // 没有用到,确认后可删除
 #include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h"      // 3510独有,低阶API实现,MM,streamK模板

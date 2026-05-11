@@ -16,7 +16,7 @@
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
-#include "cmct/epilogue/block_epilogue_gelu.h"
+#include "cmct/epilogue/block_epilogue_elementwise.h"
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"
 #include "cmct/tile/tile_copy.h"
 #include "block_scheduler_aswt.h"
@@ -63,7 +63,7 @@ __aicore__ inline void MatMulGeluMixWithoutQueActKernel(
         AType, LayoutA, BType, LayoutB, MmadOutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape,
         BlockScheduler, DispatchPolicy>;
     using FusionOp = typename GeluFusionOpSelector<GELU_OP_TYPE, MmadOutType>::type;
-    using BlockEpilogue = Block::BlockEpilogueGelu<L0TileShape, OutType, MmadOutType, FusionOp>;
+    using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, MmadOutType, FusionOp>;
     using ProblemShape = MatmulShape;
     using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
