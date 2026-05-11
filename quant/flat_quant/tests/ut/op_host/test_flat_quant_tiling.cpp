@@ -1930,3 +1930,4 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_008)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+}
