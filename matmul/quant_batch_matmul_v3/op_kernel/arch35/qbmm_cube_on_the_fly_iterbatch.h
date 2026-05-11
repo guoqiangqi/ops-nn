@@ -117,6 +117,16 @@ __aicore__ inline void QbmmIterBatchKernel<LOCAL_TEMPLATE_FUNC_PARAMS_V2>::Updat
     // update global buffer
     aGlobal_.SetGlobalBuffer((__gm__ x1Type *)aGM);
     bGlobal_.SetGlobalBuffer((__gm__ x2Type *)bGM);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    if (block_.tilingData_->params.l2CacheDisable == DequantBmm::L2CacheMode::ALL_L2_CACHE_DISABLE ||
+        block_.tilingData_->params.l2CacheDisable == DequantBmm::L2CacheMode::A_L2_CACHE_DISABLE) {
+        aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+    }
+    if (block_.tilingData_->params.l2CacheDisable == DequantBmm::L2CacheMode::ALL_L2_CACHE_DISABLE ||
+        block_.tilingData_->params.l2CacheDisable == DequantBmm::L2CacheMode::B_L2_CACHE_DISABLE) {
+        bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+    }
+#endif
     if (static_cast<bool>(block_.tilingData_->matmulTiling.isBias)) {
         biasGlobal_.SetGlobalBuffer((__gm__ biasType *)bias);
     }
