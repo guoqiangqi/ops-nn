@@ -103,8 +103,7 @@ inline uint64_t GetN0TilingLimit(bool compressFlag, uint64_t tilingN, const plat
 }
 
 template <typename OpShareType>
-inline uint64_t GetN0TilingInit(const OpShareType &opShape, bool compressFlag,
-                                                               uint64_t tilingN)
+inline uint64_t GetN0TilingInit(const OpShareType &opShape, bool compressFlag, uint64_t tilingN)
 {
     const uint64_t RND = 16UL;
     if (compressFlag) {

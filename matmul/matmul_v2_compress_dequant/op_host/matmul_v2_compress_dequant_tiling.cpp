@@ -78,8 +78,8 @@ inline uint32_t CeilDivU32(uint32_t dividend, uint32_t divisor)
 // // Ported from PpTilingData310P::End
 // // ============================================================
 uint32_t ComputeK0(uint32_t n0, uint32_t n,
-                           bool isCompress, uint32_t tilingNVal,
-                           uint32_t &compressOverlapN)
+                   bool isCompress, uint32_t tilingNVal,
+                   uint32_t &compressOverlapN)
 {
     compressOverlapN = 0;
 
