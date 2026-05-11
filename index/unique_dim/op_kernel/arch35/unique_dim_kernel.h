@@ -484,6 +484,39 @@ inline void SimtComputeCounts(int64_t cntStart, int64_t cntEnd,
 }
 
 // ============================================================
+// Simt global prefix scan (Phase 4 Step 2)
+// Thread 0 scans partialSum, writes globalPrefix and totalUnique
+// ============================================================
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtGlobalPrefixScan(int64_t coreNum, int64_t psStride,
+                                  __gm__ uint32_t *partialSum,
+                                  __gm__ uint32_t *globalPrefix)
+{
+    int32_t tid = Simt::GetThreadIdx();
+    if (tid == 0) {
+        int64_t prefix = 0;
+        for (int64_t c = 0; c < coreNum; c++) {
+            int64_t val = static_cast<int64_t>(partialSum[c * psStride]);
+            globalPrefix[c] = static_cast<uint32_t>(prefix);
+            prefix += val;
+        }
+        globalPrefix[coreNum] = static_cast<uint32_t>(prefix);
+    }
+}
+
+// ============================================================
+// Simt write single uint32_t value
+// ============================================================
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtWriteValue(__gm__ uint32_t *dst, int64_t offset, uint32_t value)
+{
+    int32_t tid = Simt::GetThreadIdx();
+    if (tid == 0) {
+        dst[offset] = value;
+    }
+}
+
+// ============================================================
 // Main Kernel Class
 // ============================================================
 template <typename T, bool RETURN_INVERSE, bool RETURN_COUNTS>
@@ -602,83 +635,6 @@ private:
         WaitFlag<ent>(event);
     }
 
-    // Row comparison via __gm__ pointer (bypasses DCache)
-    __aicore__ inline int GmRowCompare(__gm__ T *inputFlat, int64_t rowLen, int64_t a, int64_t b)
-    {
-        for (int64_t j = 0; j < rowLen; j++) {
-            T lhs = inputFlat[a * rowLen + j];
-            T rhs = inputFlat[b * rowLen + j];
-            int cmp = ScalarCompare<T>(lhs, rhs);
-            if (cmp != 0) {
-                return cmp;
-            }
-        }
-        return 0;
-    }
-
-    // merge_path_partition via __gm__ pointer (bypasses DCache)
-    __aicore__ inline int64_t MergePathPartition(__gm__ uint32_t *src, __gm__ T *inputFlat,
-                                                   int64_t rowLen, int64_t mergeStart,
-                                                   int64_t leftLen, int64_t mergeMid,
-                                                   int64_t rightLen, int64_t diag)
-    {
-        int64_t lo = (diag > rightLen) ? (diag - rightLen) : 0;
-        lo = (lo < leftLen) ? lo : leftLen;
-        int64_t hi = (diag < leftLen) ? diag : leftLen;
-
-        while (lo < hi) {
-            int64_t mid = lo + (hi - lo) / 2;
-            int64_t j = diag - mid;
-            if (j > 0 && mid < leftLen) {
-                int64_t a = static_cast<int64_t>(src[mergeStart + mid]);
-                int64_t b = static_cast<int64_t>(src[mergeMid + j - 1]);
-                int cmp = GmRowCompare(inputFlat, rowLen, a, b);
-                if (cmp <= 0) {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
-            } else {
-                hi = mid;
-            }
-        }
-        return lo;
-    }
-
-    // Tiled merge of a single merge pair — __gm__ pointer access (no DCache)
-    __aicore__ inline void TiledMergePair(__gm__ uint32_t *srcPtr, __gm__ uint32_t *dstPtr,
-                                           int64_t mergeStart, int64_t mergeMid, int64_t mergeEnd)
-    {
-        int64_t leftLen = mergeMid - mergeStart;
-        int64_t rightLen = mergeEnd - mergeMid;
-        int64_t totalLen = leftLen + rightLen;
-        int64_t numTiles = CeilDiv64(totalLen, tileSize_);
-
-        __gm__ T *inputFlatPtr = (__gm__ T *)inputFlatGm_.GetPhyAddr();
-
-        for (int64_t tile = 0; tile < numTiles; tile++) {
-            int64_t tileStart = tile * tileSize_;
-            int64_t tileEnd = Min64(tileStart + tileSize_, totalLen);
-            int64_t tileN = tileEnd - tileStart;
-
-            int64_t leftPos = MergePathPartition(srcPtr, inputFlatPtr, rowLen_, mergeStart, leftLen, mergeMid, rightLen, tileStart);
-            int64_t leftNext = MergePathPartition(srcPtr, inputFlatPtr, rowLen_, mergeStart, leftLen, mergeMid, rightLen, tileEnd);
-
-            int64_t rightPos = tileStart - leftPos;
-            int64_t leftCount = leftNext - leftPos;
-            int64_t rightCount = tileN - leftCount;
-
-            Simt::VF_CALL<SimtTileMerge<T>>(
-                Simt::Dim3(blockDimX_),
-                mergeStart, mergeMid,
-                tileStart, tileN,
-                leftPos, leftCount, rightPos, rightCount,
-                srcPtr, dstPtr,
-                inputFlatPtr, rowLen_,
-                ubBufPtr32_);
-        }
-    }
-
     // ============================================================
     // Phase 0: Init indices
     // ============================================================
@@ -764,11 +720,7 @@ private:
     }
 
     // ============================================================
-    // Phase 2: Cross-core tiled merge (matches GPU block_merge_tiled_kernel)
-    //
-    // For each merge width, each active core handles one merge pair.
-    // The merge pair is processed tile-by-tile with UB staging.
-    // Alternates src/dst buffers to avoid copy-back between rounds.
+    // Phase 2: Cross-core merge — pure SimtGMMerge (all Simt, no scalar GM access)
     // ============================================================
     __aicore__ inline void Phase2_CrossCoreMerge()
     {
@@ -786,13 +738,21 @@ private:
 
                 if (mergeMid < mergeEnd) {
                     if (round % 2 == 0) {
-                        TiledMergePair((__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                                       (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                                       mergeStart, mergeMid, mergeEnd);
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
                     } else {
-                        TiledMergePair((__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                                       (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                                       mergeStart, mergeMid, mergeEnd);
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
                     }
                 }
             }
@@ -863,19 +823,20 @@ private:
         SyncAll();
 
         if (coreId_ == 0) {
-            __gm__ uint32_t *partialSumPtr = (__gm__ uint32_t *)partialSumGm_.GetPhyAddr();
-            __gm__ uint32_t *globalPrefixPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
-            int64_t prefix = 0;
-            for (int64_t c = 0; c < coreNum_; c++) {
-                int64_t val = static_cast<int64_t>(partialSumPtr[c * psStride]);
-                globalPrefixPtr[c] = static_cast<uint32_t>(prefix);
-                prefix += val;
-            }
-            totalUnique_ = prefix;
+            Simt::VF_CALL<SimtGlobalPrefixScan>(
+                Simt::Dim3(blockDimX_),
+                coreNum_, psStride,
+                (__gm__ uint32_t *)partialSumGm_.GetPhyAddr(),
+                (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr());
+            SyncEvent<HardEvent::MTE3_S>();
         }
 
         PipeBarrier<PIPE_ALL>();
         SyncAll();
+
+        // Read totalUnique from globalPrefix[coreNum] (written by SimtGlobalPrefixScan, flushed by MTE3_S)
+        __gm__ uint32_t *gpPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
+        totalUnique_ = static_cast<int64_t>(gpPtr[coreNum_]);
 
         Simt::VF_CALL<SimtAddGlobalPrefix>(
             Simt::Dim3(blockDimX_),
@@ -914,14 +875,17 @@ private:
             returnCountsFlag);
 
         if (coreId_ == 0) {
-            __gm__ uint32_t *globalPrefixPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
-            globalPrefixPtr[coreNum_] = static_cast<uint32_t>(totalUnique_);
+            Simt::VF_CALL<SimtWriteValue>(
+                Simt::Dim3(blockDimX_),
+                (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr(),
+                coreNum_, static_cast<uint32_t>(totalUnique_));
+            SyncEvent<HardEvent::MTE3_S>();
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        __gm__ uint32_t *globalPrefixPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
-        int64_t numOut = static_cast<int64_t>(globalPrefixPtr[coreNum_]);
+        __gm__ uint32_t *gpPtr2 = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
+        int64_t numOut = static_cast<int64_t>(gpPtr2[coreNum_]);
 
         int64_t outPerCore = CeilDiv64(numOut, coreNum_);
         int64_t outStart = coreId_ * outPerCore;
@@ -941,8 +905,11 @@ private:
 
         if constexpr (RETURN_COUNTS) {
             if (coreId_ == 0) {
-                __gm__ uint32_t *positionsPtr = (__gm__ uint32_t *)positionsGm_.GetPhyAddr();
-                positionsPtr[numOut] = static_cast<uint32_t>(numInp_);
+                Simt::VF_CALL<SimtWriteValue>(
+                    Simt::Dim3(blockDimX_),
+                    (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
+                    numOut, static_cast<uint32_t>(numInp_));
+                SyncEvent<HardEvent::MTE3_S>();
             }
             PipeBarrier<PIPE_ALL>();
             SyncAll();
