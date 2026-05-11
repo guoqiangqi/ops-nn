@@ -21,7 +21,7 @@ $$
 out = \frac{1}{1 + e^{-input}}
 $$
 
-- 目录 `experimental/activation/sigmoid` 对外导出 `aclnnSigmoid` 和 `aclnnInplaceSigmoid` 两段式 ACLNN 接口。
+- 目录 `experimental/activation/sigmoid_v2` 对外导出 `aclnnSigmoid` 和 `aclnnInplaceSigmoid` 两段式 ACLNN 接口。
 - `op_host/op_api/aclnn_sigmoid.cpp` 是对外 ACLNN 接口入口。
 - `op_host/op_api/sigmoid.h` 和 `op_host/op_api/sigmoid.cpp` 提供内部 `l0op::Sigmoid` 封装，当前由 ACLNN 接口直接调用。
 
@@ -67,7 +67,7 @@ aclnnStatus aclnnInplaceSigmoid(
     const aclrtStream stream);
 ```
 
-详细参数和返回值说明见 [docs/aclnnSigmoid.md](docs/aclnnSigmoid.md)。
+详细参数和返回值说明见 [docs/aclnnSigmoid&aclnnInplaceSigmoid.md](docs/aclnnSigmoid&aclnnInplaceSigmoid.md)。
 
 ## 参数说明
 
@@ -128,8 +128,9 @@ aclnnStatus aclnnInplaceSigmoid(
 | 路径 | 说明 |
 | :--- | :--- |
 | [examples/test_aclnn_sigmoid.cpp](examples/test_aclnn_sigmoid.cpp) | `aclnnSigmoid` 两段式调用示例。 |
+| [examples/test_aclnn_inplace_sigmoid.cpp](examples/test_aclnn_inplace_sigmoid.cpp) | `aclnnInplaceSigmoid` 两段式调用示例。 |
 | [examples/run.sh](examples/run.sh) | 编译并运行 example 的脚本。 |
-| [docs/aclnnSigmoid.md](docs/aclnnSigmoid.md) | `aclnnSigmoid` / `aclnnInplaceSigmoid` 接口文档。 |
+| [docs/aclnnSigmoid&aclnnInplaceSigmoid.md](docs/aclnnSigmoid&aclnnInplaceSigmoid.md) | `aclnnSigmoid` / `aclnnInplaceSigmoid` 接口文档。 |
 | [tests/ut/op_api/test_aclnn_sigmoid.cpp](tests/ut/op_api/test_aclnn_sigmoid.cpp) | `op_api` 单元测试。 |
 | [tests/st/aclnnSigmoid/all_aclnnSigmoid.json](tests/st/aclnnSigmoid/all_aclnnSigmoid.json) | 适用于 ATK 的小规模标准化测试集。 |
 | [tests/st/aclnnSigmoid/executor_aclnnSigmoid.py](tests/st/aclnnSigmoid/executor_aclnnSigmoid.py) | ATK CPU benchmark 执行器。 |
@@ -141,11 +142,11 @@ aclnnStatus aclnnInplaceSigmoid(
 ```bash
 source /usr/local/Ascend/cann-8.5.0-beta.1/set_env.sh
 export LD_LIBRARY_PATH=/usr/local/Ascend/cann-8.5.0-beta.1/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH}
-cd /root/src/cann/ops-nn/experimental/activation/sigmoid/examples
+cd /root/src/cann/ops-nn/experimental/activation/sigmoid_v2/examples
 bash run.sh
 ```
 
-示例会编译 `test_aclnn_sigmoid.cpp` 并直接运行，默认检查输入 `[[0, 1], [2, 3]]` 的输出是否与 CPU 参考值一致。
+示例会编译 `test_aclnn_sigmoid.cpp` 和 `test_aclnn_inplace_sigmoid.cpp` 并直接运行，默认检查输入 `[[0, 1], [2, 3]]` 的输出是否与 CPU 参考值一致。
 
 ## Tests 运行
 
@@ -166,6 +167,6 @@ source /root/src/kernel/ascend-kernel/.venv/bin/activate
 cd /root/src/testcase
 atk node --backend npu --devices 2 \
   node --backend cpu task --task accuracy \
-  -c /root/src/cann/ops-nn/experimental/activation/sigmoid/tests/st/aclnnSigmoid/all_aclnnSigmoid.json \
-  -p /root/src/cann/ops-nn/experimental/activation/sigmoid/tests/st/aclnnSigmoid/executor_aclnnSigmoid.py
+  -c /root/src/cann/ops-nn/experimental/activation/sigmoid_v2/tests/st/aclnnSigmoid/all_aclnnSigmoid.json \
+  -p /root/src/cann/ops-nn/experimental/activation/sigmoid_v2/tests/st/aclnnSigmoid/executor_aclnnSigmoid.py
 ```
