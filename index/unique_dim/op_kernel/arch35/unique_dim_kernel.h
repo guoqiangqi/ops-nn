@@ -190,7 +190,7 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
                     cmp = SimtRowCompare<T>(inputFlat, rowLen,
                         ubBuf[rOff + leftStart + mid], ubBuf[rOff + rightStart + jIdx - 1]);
                 }
-                if (jIdx > 0 && cmp < 0) {
+                if (jIdx > 0 && cmp <= 0) {
                     lo = mid + 1;
                 } else {
                     hi = mid;
@@ -251,7 +251,7 @@ inline void SimtGMMerge(int64_t start, int64_t mid, int64_t end,
                       static_cast<int64_t>(src[start + m]),
                       static_cast<int64_t>(src[mid + j - 1]));
             }
-            if (j > 0 && cmp < 0) {
+            if (j > 0 && cmp <= 0) {
                 lo = m + 1;
             } else {
                 hi = m;
@@ -321,7 +321,7 @@ inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
                       static_cast<int64_t>(ubBuf[mid]),
                       static_cast<int64_t>(ubBuf[HALF + j - 1]));
             }
-            if (j > 0 && cmp < 0) {
+            if (j > 0 && cmp <= 0) {
                 lo = mid + 1;
             } else {
                 hi = mid;
@@ -633,7 +633,7 @@ private:
                 int64_t a = static_cast<int64_t>(src.GetValue(mergeStart + mid));
                 int64_t b = static_cast<int64_t>(src.GetValue(mergeMid + j - 1));
                 int cmp = ScalarRowCompare(a, b);
-                if (cmp < 0) {
+                if (cmp <= 0) {
                     lo = mid + 1;
                 } else {
                     hi = mid;
