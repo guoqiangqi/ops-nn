@@ -517,7 +517,7 @@ const aclTensor* Conv2DBackpropInput(
     auto output = executor->AllocTensor(dataType, outputFormat, input->GetOriginalFormat());
     int64_t useHf32 = useHf32Flag == true ? 0x40 : 0;
     aclnnStatus ret = Conv2DBackpropInputWithFlag(
-        input, weight, outBackprop, stride, padding, dilation, groups, nullptr, useHf32, output, executor);
+        input, weight, outBackprop, stride, padding, dilation, groups, useHf32, output, executor);
     OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Conv2DBackpropInput get aclTensor output failed."), return nullptr);
     return output;
 }
@@ -1392,7 +1392,7 @@ const aclTensor* Conv3DBackpropInput(
     OP_CHECK(
         Conv3DBackpropInputWithFlag(
             inputTensor.input, inputTensor.weight, inputTensor.gradOutput, params.stride, params.padding,
-            params.dilation, params.groups, nullptr, useHf32, output, executor) == ACLNN_SUCCESS,
+            params.dilation, params.groups, useHf32, output, executor) == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropInput fail due to Conv3DBackpropInputWithFlag error."),
         return nullptr);
     return output;
