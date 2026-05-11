@@ -11,7 +11,12 @@
 #include "aclnn_layer_norm_backward.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "level0/broadcast_to.h"
 #include "level0/fill.h"
+#include "level0/mul.h"
+#include "level0/muls.h"
+#include "level0/reduce_sum_op.h"
+#include "level0/sub.h"
 #include "layer_norm_beta_gamma_backprop_v2.h"
 #include "layer_norm_x_backprop_v3.h"
 #include "layer_norm_grad_v3.h"
@@ -44,6 +49,7 @@ constexpr size_t X_OUT_NUM = 2;
 constexpr size_t BETA_GAMMAX_NUM = 2;
 constexpr int64_t MIN_GRAD_REDUCE_AXIS = 1024;
 constexpr int64_t MAX_GRAD_REDUCE_AXIS = 4096;
+constexpr bool USE_L0_SPLICING = true;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
@@ -351,7 +357,107 @@ aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(
     bool gradV3Compute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
                          GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_95;
-    if (gradV3Compute) {
+        // 进行LayerNorm反向计算
+    if (USE_L0_SPLICING) {
+        OP_LOGD("Entering into layer_norm_backward L0 splicing Func.");
+        auto gradOutFp32 = l0op::Cast(gradOutContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(gradOutFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto inputFp32 = l0op::Cast(inputContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(inputFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto meanFp32 = l0op::Cast(meanContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(meanFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto rstdFp32 = l0op::Cast(rstdContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(rstdFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto weightFp32 = l0op::Cast(weightContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(weightFp32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        FVector<int64_t> inputShapeVec(inputDim);
+        for (int64_t i = 0; i < inputDim; i++) {
+            inputShapeVec[i] = inputContiguous->GetViewShape().GetDim(i);
+        }
+        auto inputShapeArray = uniqueExecutor.get()->AllocIntArray(inputShapeVec.data(), inputShapeVec.size());
+        CHECK_RET(inputShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto meanBroadcast = l0op::BroadcastTo(meanFp32, inputShapeArray, uniqueExecutor.get());
+        CHECK_RET(meanBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto rstdBroadcast = l0op::BroadcastTo(rstdFp32, inputShapeArray, uniqueExecutor.get());
+        CHECK_RET(rstdBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto weightBroadcast = l0op::BroadcastTo(weightFp32, inputShapeArray, uniqueExecutor.get());
+        CHECK_RET(weightBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto inputSubMean = l0op::Sub(inputFp32, meanBroadcast, uniqueExecutor.get());
+        CHECK_RET(inputSubMean != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto xHat = l0op::Mul(inputSubMean, rstdBroadcast, uniqueExecutor.get());
+        CHECK_RET(xHat != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto gradNormalized = l0op::Mul(gradOutFp32, weightBroadcast, uniqueExecutor.get());
+        CHECK_RET(gradNormalized != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        FVector<int64_t> normAxesVec(normDim);
+        for (int64_t i = 0; i < normDim; i++) {
+            normAxesVec[i] = beginAxis + i;
+        }
+        auto normAxesArray = uniqueExecutor.get()->AllocIntArray(normAxesVec.data(), normAxesVec.size());
+        CHECK_RET(normAxesArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto sum1 = l0op::ReduceSumOp(gradNormalized, normAxesArray, true, uniqueExecutor.get());
+        CHECK_RET(sum1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto gradNormXhat = l0op::Mul(gradNormalized, xHat, uniqueExecutor.get());
+        CHECK_RET(gradNormXhat != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto sum2 = l0op::ReduceSumOp(gradNormXhat, normAxesArray, true, uniqueExecutor.get());
+        CHECK_RET(sum2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        float invN = 1.0f / static_cast<float>(N);
+        auto mean1 = l0op::Muls(sum1, invN, uniqueExecutor.get());
+        CHECK_RET(mean1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto mean2 = l0op::Muls(sum2, invN, uniqueExecutor.get());
+        CHECK_RET(mean2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto xHatMean2 = l0op::Mul(xHat, mean2, uniqueExecutor.get());
+        CHECK_RET(xHatMean2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto tempSub1 = l0op::Sub(gradNormalized, mean1, uniqueExecutor.get());
+        CHECK_RET(tempSub1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto tempSub2 = l0op::Sub(tempSub1, xHatMean2, uniqueExecutor.get());
+        CHECK_RET(tempSub2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto pdX = l0op::Mul(tempSub2, rstdBroadcast, uniqueExecutor.get());
+        CHECK_RET(pdX != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        const aclTensor* pdGamma = nullptr;
+        const aclTensor* pdBeta = nullptr;
+        if (beginAxis > 0) {
+            FVector<int64_t> reduceAxis0Vec(beginAxis);
+            for (int64_t i = 0; i < beginAxis; i++) {
+                reduceAxis0Vec[i] = i;
+            }
+            auto reduceAxis0Array = uniqueExecutor.get()->AllocIntArray(reduceAxis0Vec.data(), reduceAxis0Vec.size());
+            CHECK_RET(reduceAxis0Array != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
+                auto gradOutXhat = l0op::Mul(gradOutFp32, xHat, uniqueExecutor.get());
+                CHECK_RET(gradOutXhat != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                pdGamma = l0op::ReduceSumOp(gradOutXhat, reduceAxis0Array, false, uniqueExecutor.get());
+                CHECK_RET(pdGamma != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            if ((*outputMask)[GRAD_BIAS_INDEX]) {
+                pdBeta = l0op::ReduceSumOp(gradOutFp32, reduceAxis0Array, false, uniqueExecutor.get());
+                CHECK_RET(pdBeta != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+        } else {
+            if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
+                pdGamma = l0op::Mul(gradOutFp32, xHat, uniqueExecutor.get());
+                CHECK_RET(pdGamma != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            if ((*outputMask)[GRAD_BIAS_INDEX]) {
+                pdBeta = gradOutFp32;
+            }
+        }
+
+        GenOutWithMask(pdX, gradInputOut, (*outputMask)[GRAD_INPUT_INDEX], uniqueExecutor.get());
+        GenOutWithMask(pdGamma, gradWeightOut, (*outputMask)[GRAD_WEIGHT_INDEX], uniqueExecutor.get());
+        GenOutWithMask(pdBeta, gradBiasOut, (*outputMask)[GRAD_BIAS_INDEX], uniqueExecutor.get());
+    } else if (gradV3Compute) {
         OP_LOGD("Entering into layer_norm_grad Func.");
         // LayerNormGradV3只支持fp32 rstd mean输入，如果不是fp32先转fp32
         auto rstdContiguousFp32 = l0op::Cast(rstdContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
@@ -375,57 +481,57 @@ aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(
         GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, (*outputMask)[GRAD_BIAS_INDEX], uniqueExecutor.get());
     } else {
         OP_LOGD("Entering into layer_norm_backward split ops Func.");
-        // 进行layer_norm反向的首个输出计算，调用LayerNormXBackpropV3算子
-        const aclTensor* meanCastTemp = nullptr;
-        const aclTensor* rstdCastTemp = nullptr;
-        if (mean->GetDataType() != rstd->GetDataType()) {
-            meanCastTemp = l0op::Cast(meanContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
-            CHECK_RET(meanCastTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            rstdCastTemp = l0op::Cast(rstdContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
-            CHECK_RET(rstdCastTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        } else {
-            meanCastTemp = meanContiguous;
-            rstdCastTemp = rstdContiguous;
-        }
-        const aclTensor* meanCast = nullptr;
-        const aclTensor* rstdCast = nullptr;
-        bool isMeanCastTempB16 =
-            (meanCastTemp->GetDataType() == DataType::DT_FLOAT16 || meanCastTemp->GetDataType() == DataType::DT_BF16);
-        if (weightContiguous->GetDataType() == DataType::DT_FLOAT && isMeanCastTempB16) {
-            meanCast = l0op::Cast(meanCastTemp, DataType::DT_FLOAT, uniqueExecutor.get());
-            CHECK_RET(meanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            rstdCast = l0op::Cast(rstdCastTemp, DataType::DT_FLOAT, uniqueExecutor.get());
-            CHECK_RET(rstdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        } else {
-            meanCast = meanCastTemp;
-            rstdCast = rstdCastTemp;
-        }
+            // 进行layer_norm反向的首个输出计算，调用LayerNormXBackpropV3算子
+            const aclTensor* meanCastTemp = nullptr;
+            const aclTensor* rstdCastTemp = nullptr;
+            if (mean->GetDataType() != rstd->GetDataType()) {
+                meanCastTemp = l0op::Cast(meanContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+                CHECK_RET(meanCastTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                rstdCastTemp = l0op::Cast(rstdContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+                CHECK_RET(rstdCastTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            } else {
+                meanCastTemp = meanContiguous;
+                rstdCastTemp = rstdContiguous;
+            }
+            const aclTensor* meanCast = nullptr;
+            const aclTensor* rstdCast = nullptr;
+            bool isMeanCastTempB16 =
+                (meanCastTemp->GetDataType() == DataType::DT_FLOAT16 || meanCastTemp->GetDataType() == DataType::DT_BF16);
+            if (weightContiguous->GetDataType() == DataType::DT_FLOAT && isMeanCastTempB16) {
+                meanCast = l0op::Cast(meanCastTemp, DataType::DT_FLOAT, uniqueExecutor.get());
+                CHECK_RET(meanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                rstdCast = l0op::Cast(rstdCastTemp, DataType::DT_FLOAT, uniqueExecutor.get());
+                CHECK_RET(rstdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            } else {
+                meanCast = meanCastTemp;
+                rstdCast = rstdCastTemp;
+            }
 
-        std::array<aclTensor*, X_OUT_NUM> xBackpropV3Res = l0op::LayerNormXBackpropV3(
-            gradOutContiguous, inputContiguous, rstdCast, meanCast, weightContiguous, uniqueExecutor.get());
-        auto TempWeightRes = xBackpropV3Res[1];
-        CHECK_RET(TempWeightRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 调用layer_norm_beta_gamma_backprop_v2算子进行计算
-        std::array<aclTensor*, BETA_GAMMAX_NUM> betaGammaBackpropV2Res =
-            l0op::LayerNormBetaGammaBackpropV2(gradOutContiguous, TempWeightRes, normalizedShape, uniqueExecutor.get());
-        CHECK_RET(betaGammaBackpropV2Res[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(betaGammaBackpropV2Res[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 调用SqueezeNd将reduce的输出shape前面的1轴删除
-        FVector<int64_t> dim(beginAxis);
-        for (int64_t index = 0; index < beginAxis; index++) {
-            dim[index] = index;
-        }
-        aclIntArray* resArray = uniqueExecutor.get()->AllocIntArray(dim.data(), dim.size());
-        // 根据BeginAxis决定是否进行squeeze操作
-        auto dWeightTemp = beginAxis != 0 ? l0op::SqueezeNd(betaGammaBackpropV2Res[0], resArray, uniqueExecutor.get()) :
-                                            betaGammaBackpropV2Res[0];
-        auto dBiasTemp = beginAxis != 0 ? l0op::SqueezeNd(betaGammaBackpropV2Res[1], resArray, uniqueExecutor.get()) :
-                                          betaGammaBackpropV2Res[1];
+            std::array<aclTensor*, X_OUT_NUM> xBackpropV3Res = l0op::LayerNormXBackpropV3(
+                gradOutContiguous, inputContiguous, rstdCast, meanCast, weightContiguous, uniqueExecutor.get());
+            auto TempWeightRes = xBackpropV3Res[1];
+            CHECK_RET(TempWeightRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            // 调用layer_norm_beta_gamma_backprop_v2算子进行计算
+            std::array<aclTensor*, BETA_GAMMAX_NUM> betaGammaBackpropV2Res =
+                l0op::LayerNormBetaGammaBackpropV2(gradOutContiguous, TempWeightRes, normalizedShape, uniqueExecutor.get());
+            CHECK_RET(betaGammaBackpropV2Res[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(betaGammaBackpropV2Res[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            // 调用SqueezeNd将reduce的输出shape前面的1轴删除
+            FVector<int64_t> dim(beginAxis);
+            for (int64_t index = 0; index < beginAxis; index++) {
+                dim[index] = index;
+            }
+            aclIntArray* resArray = uniqueExecutor.get()->AllocIntArray(dim.data(), dim.size());
+            // 根据BeginAxis决定是否进行squeeze操作
+            auto dWeightTemp = beginAxis != 0 ? l0op::SqueezeNd(betaGammaBackpropV2Res[0], resArray, uniqueExecutor.get()) :
+                                                betaGammaBackpropV2Res[0];
+            auto dBiasTemp = beginAxis != 0 ? l0op::SqueezeNd(betaGammaBackpropV2Res[1], resArray, uniqueExecutor.get()) :
+                                              betaGammaBackpropV2Res[1];
 
-        // 根据mask处理输出
-        GenOutWithMask(xBackpropV3Res[0], gradInputOut, (*outputMask)[GRAD_INPUT_INDEX], uniqueExecutor.get());
-        GenOutWithMask(dWeightTemp, gradWeightOut, (*outputMask)[GRAD_WEIGHT_INDEX], uniqueExecutor.get());
-        GenOutWithMask(dBiasTemp, gradBiasOut, (*outputMask)[GRAD_BIAS_INDEX], uniqueExecutor.get());
+            // 根据mask处理输出
+            GenOutWithMask(xBackpropV3Res[0], gradInputOut, (*outputMask)[GRAD_INPUT_INDEX], uniqueExecutor.get());
+            GenOutWithMask(dWeightTemp, gradWeightOut, (*outputMask)[GRAD_WEIGHT_INDEX], uniqueExecutor.get());
+            GenOutWithMask(dBiasTemp, gradBiasOut, (*outputMask)[GRAD_BIAS_INDEX], uniqueExecutor.get());
     }
 
     // 固定写法，获取计算过程中需要使用的workspace大小
