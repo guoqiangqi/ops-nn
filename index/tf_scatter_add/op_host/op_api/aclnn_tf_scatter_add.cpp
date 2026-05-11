@@ -211,7 +211,7 @@ static const aclTensor* DoScatterAddWithSortedForTfScatterAdd(
         auto posIdx = std::get<1>(sortResult);
         CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, nullptr);
         // 临时修改：返回 posIdx 用于验证 Sort 结果的一致性
-        scatterAddRes = posIdx;
+        scatterAddRes = updates;
         // scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, sortIdxOut, posIdx, "add", executor);
     } else {
         // indexSize == 1 时，不需要 Sort，直接使用原始 indices
@@ -296,7 +296,7 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
     }
 
     // 将计算结果拷贝到输出data上
-    auto viewCopyResult = l0op::ViewCopy(scatterAddRes, indices, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(scatterAddRes, updates, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 获取计算过程中需要使用的workspace大小
