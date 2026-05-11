@@ -34,7 +34,7 @@ using namespace AscendC;
 #define CONV3D_DX_TRANSPOSE_RUN_OP(...)        \
     do {                                                \
         __VA_ARGS__ op;                                     \
-        op.Init(filter, x, y, usrWsp, &tilingData);     \
+        op.Init(filter, x, y, usrWsp, &tilingData, bias);     \
         op.Process();                                   \
     } while (0)
 
@@ -62,7 +62,7 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
     if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
         opInitOutput.Init(y, &tilingData);
-        opInitOutput.Process();
+        opInitOutput.Process(y);
         opInitOutput.Destroy();
     }
 

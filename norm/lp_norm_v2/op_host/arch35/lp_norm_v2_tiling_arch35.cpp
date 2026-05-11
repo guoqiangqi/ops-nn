@@ -24,8 +24,6 @@
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_dag.h"
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_tiling_key.h"
 
-using namespace Ops::Base;
-
 namespace optiling
 {
 using namespace LpNormV2;
@@ -350,9 +348,7 @@ ge::graphStatus LpNormV2Tiling::GetAndCheckReduceAxis()
         int64_t dim = axisListPtr->GetData()[i];
         if (dim < -xShapeDimNum || dim > xShapeDimNum) {
             std::string reasonMsg = 
-                "Each axis in attr axes should be in the range of [-" +
-                std::to_string(xShapeDimNum) + ", " + std::to_string(xShapeDimNum) +
-                "] for the shape of input x";
+                "Each value of attr axes depends on the number of shape axes of input x";
             std::string axesMsg = getAxesVector(axisListPtr);
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "axes",
                 axesMsg.c_str(), reasonMsg.c_str());
@@ -423,7 +419,7 @@ ge::graphStatus Tiling4LpNormV2Func(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4LpNormV2Func running begin");
 
-    auto compileInfo = reinterpret_cast<const ReduceOpCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<ReduceOpCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     OP_LOGD(context->GetNodeName(), "Tiling4LpNormV2Func enter LpNormV2 tiling.");
