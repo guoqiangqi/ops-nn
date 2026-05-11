@@ -34,15 +34,20 @@ def due_fp16_overflow(data):
     return data
 
 
-def simulate_hf32_precision(data):
+def simulate_hf32_precision(data, short_soc_version=None):
     """
     Simulate HF32 (Half Float 32) precision.
-    HF32 truncates lower 12 bits of float32 mantissa (keeping 11 bits with rounding).
+    Ascend910B: truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
+    Default: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
     """
     if data.dtype == np.float32:
         input_hf32 = data.view(np.int32)
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 12)
+        if short_soc_version in ("Ascend910B",):
+            input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
+            input_hf32 = np.left_shift(input_hf32, 12)
+        else:
+            input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
+            input_hf32 = np.left_shift(input_hf32, 13)
         return input_hf32.view(np.float32)
     return data
 
@@ -90,7 +95,7 @@ def process_output_format(out, output_format, input_format):
     return out
 
 
-def convert_output_dtype(out, output_dtype, enable_hf32=False):
+def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version=None):
     dtype_map = {
         "float16": (np.float16, True),
         "float32": (np.float32, False),
@@ -121,7 +126,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         out = out.astype(dtype_ref)
 
     if output_dtype == FP32_STR and enable_hf32:
-        out = simulate_hf32_precision(out)
+        out = simulate_hf32_precision(out, short_soc_version)
 
     return out
 
@@ -390,7 +395,7 @@ def quant_conv3d_golden(x, filter, scale, bias=None, offset_w=None,
     out = torch.multiply(out, scale_tensor)
     out = out.numpy()
     
-    out = convert_output_dtype(out, output_dtype)
+    out = convert_output_dtype(out, output_dtype, short_soc_version=short_soc_version)
     
     out = process_output_format(out, output_format, input_format)
     
