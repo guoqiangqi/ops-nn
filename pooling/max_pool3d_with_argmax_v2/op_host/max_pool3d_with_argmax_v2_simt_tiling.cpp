@@ -198,7 +198,8 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
     tilingData_->dilationW = inputData.dilation[W_IDX_];
     tilingData_->ceilMode = inputData.ceilMode;
     outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
-    int64_t threads = std::min(outputDataCount, MAX_THREAD_NUM);
+    chosenThreadDim_ = ChooseThreadDim();
+    int64_t threads = std::min(outputDataCount, static_cast<int64_t>(chosenThreadDim_));
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
     context_->SetBlockDim(blockNum);
@@ -207,18 +208,65 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+uint32_t MaxPool3DWithArgmaxV2TilingSIMT::ChooseThreadDim() const
+{
+    const int64_t kernelVolume = static_cast<int64_t>(tilingData_->kSizeD) *
+                                 static_cast<int64_t>(tilingData_->kSizeH) *
+                                 static_cast<int64_t>(tilingData_->kSizeW);
+    const bool heavyIndex = (outputDataCount > MAX_INT32);
+    const bool heavyDtype = (dtype == ge::DataType::DT_FLOAT);
+    const bool heavyPerThread = (kernelVolume >= 64) || (heavyIndex && heavyDtype);
+
+    // 寄存器压力大 -> 降档以让寄存器使用
+    if (heavyPerThread) {
+        return THREAD_DIM_TIER_128;
+    }
+
+    // 问题规模小 -> 降档以填满 core
+    const int64_t smallScaleThreshold = static_cast<int64_t>(coreNum) * THREAD_DIM_TIER_64;
+    const int64_t midScaleThreshold = static_cast<int64_t>(coreNum) * THREAD_DIM_TIER_128;
+    if (outputDataCount <= smallScaleThreshold) {
+        return THREAD_DIM_TIER_64;
+    }
+    if (outputDataCount <= midScaleThreshold) {
+        return THREAD_DIM_TIER_128;
+    }
+
+    // 超大规模且 kernel 很小 -> 提档降低 grid-stride 循环开销
+    const int64_t largeScaleThreshold = static_cast<int64_t>(coreNum) * 1024;
+    if (outputDataCount >= largeScaleThreshold && kernelVolume <= 8) {
+        return THREAD_DIM_TIER_512;
+    }
+
+    return THREAD_DIM_TIER_256;
+}
+
 uint64_t MaxPool3DWithArgmaxV2TilingSIMT::GetTilingKey() const
 {
-    if (inputData.data_format == "ncdhw" && outputDataCount <= MAX_INT32) {
-        return SIMT_NCDHW_TILING_KEY_INT32;
-    } else if (inputData.data_format == "ndhwc" && outputDataCount <= MAX_INT32) {
-        return SIMT_NDHWC_TILING_KEY_INT32;
-    } else if (inputData.data_format == "ncdhw" && outputDataCount > MAX_INT32) {
-        return SIMT_NCDHW_TILING_KEY_INT64;
-    } else if (inputData.data_format == "ndhwc" && outputDataCount > MAX_INT32) {
-        return SIMT_NDHWC_TILING_KEY_INT64;
+    const bool isNcdhw = (inputData.data_format == "ncdhw");
+    const bool isInt64 = (outputDataCount > MAX_INT32);
+    const uint64_t fmtCode = isNcdhw ? 1ULL : 2ULL;
+    const uint64_t idxCode = isInt64 ? 10ULL : 0ULL;
+
+    // tier=256 走兼容旧键值 (600001/600002/600011/600012)
+    // 其他档位用新段：tier=64 -> 600300, tier=128 -> 600400, tier=512 -> 600500
+    uint64_t tierBase = 600000ULL;
+    switch (chosenThreadDim_) {
+        case THREAD_DIM_TIER_64:
+            tierBase = 600300ULL;
+            break;
+        case THREAD_DIM_TIER_128:
+            tierBase = 600400ULL;
+            break;
+        case THREAD_DIM_TIER_512:
+            tierBase = 600500ULL;
+            break;
+        case THREAD_DIM_TIER_256:
+        default:
+            tierBase = 600000ULL;
+            break;
     }
-    return SIMT_NCDHW_TILING_KEY_INT32;
+    return tierBase + idxCode + fmtCode;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetWorkspaceSize()
@@ -240,6 +288,7 @@ void MaxPool3DWithArgmaxV2TilingSIMT::DumpTilingInfo()
     std::string str;
     str += " threadNums:" + std::to_string(tilingData_->threadNums);
     str += " blockNums:" + std::to_string(tilingData_->blockNums);
+    str += " chosenThreadDim:" + std::to_string(chosenThreadDim_);
     str += " nDim:" + std::to_string(tilingData_->nDim);
     str += " cDim:" + std::to_string(tilingData_->cDim);
     str += " dInDim:" + std::to_string(tilingData_->dInDim);
