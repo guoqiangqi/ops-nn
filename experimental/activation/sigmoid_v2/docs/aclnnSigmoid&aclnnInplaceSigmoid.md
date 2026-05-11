@@ -15,7 +15,7 @@
 
 - `aclnnSigmoid`：对输入 Tensor 执行 Sigmoid 计算，并将结果写入独立输出 Tensor。
 - `aclnnInplaceSigmoid`：对输入 Tensor 原地执行 Sigmoid 计算，结果直接覆盖输入内存。
-- `experimental/activation/sigmoid` 目录对外导出的 ACLNN 接口名与原实现保持一致。
+- `experimental/activation/sigmoid_v2` 目录对外导出的 ACLNN 接口名与原实现保持一致。
 
 计算公式：
 
