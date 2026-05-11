@@ -52,10 +52,11 @@ public:
     void AddTiling(int32_t priority)
     {
         OPS_ERR_IF(cases_.find(priority) != cases_.end(),
-            OPS_REPORT_VECTOR_INNER_ERR(opType_, "There are duplicate registrations."), return );
+            OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType_, "Duplicate tiling registration for priority=" + std::to_string(priority)),
+            return );
         cases_[priority] = MM_TILING_CLASS<T>;
         OPS_ERR_IF(cases_[priority] == nullptr,
-            OPS_REPORT_VECTOR_INNER_ERR(opType_, "Register op tiling func failed, please check the class name."),
+            OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType_, "Register op tiling func failed, please check the class name"),
             return );
     }
 
@@ -97,7 +98,7 @@ public:
         }
 
         OPS_ERR_IF(registryMap_[npuArch][opType] == nullptr,
-            OPS_REPORT_VECTOR_INNER_ERR(opType, "Register tiling func failed, please check the class name."),
+            OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType, "Register tiling func failed, please check the class name"),
             return nullptr);
         return registryMap_[npuArch][opType];
     }
@@ -106,14 +107,15 @@ public:
         const MMRegisterCfg &registerCfg)
     {
         if (context == nullptr || tilingCfg.compileInfo == nullptr || tilingCfg.args == nullptr) {
-            OPS_LOG_E(context, "DoTilingImpl failed, context or tilingCfg or args is null.");
+            OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR("MMTilingRegistry", "context/tilingCfg/args", "DoTilingImpl input pointer");
             return ge::GRAPH_FAILED;
         }
         const char *opType = registerCfg.opType == nullptr ? context->GetNodeType() : registerCfg.opType;
         auto tilingTemplateRegistryMap = GetTilingTemplates(opType, registerCfg.npuArch);
         OPS_LOG_D(context, "registry map find by opType %s, npu arch %d", opType, static_cast<int32_t>(registerCfg.npuArch));
         if (tilingTemplateRegistryMap.empty()) {
-            OPS_LOG_E(context, "no registry map find by opType %s, npu arch %d", opType, static_cast<int32_t>(registerCfg.npuArch));
+            OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType, "No registry map found for opType=" + std::string(opType) +
+                ", npuArch=" + std::to_string(static_cast<int32_t>(registerCfg.npuArch)));
             return ge::GRAPH_FAILED;
         }
         std::vector<int32_t> priorities{ registerCfg.priorities };
@@ -124,7 +126,7 @@ public:
         }
         for (auto priorityId : priorities) {
             if (tilingTemplateRegistryMap.find(priorityId) == tilingTemplateRegistryMap.end()) {
-                OPS_LOG_E(context, "no registry map find by priority %d", priorityId);
+                OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType, "No registry map found for priority=" + std::to_string(priorityId));
                 return ge::GRAPH_FAILED;
             }
             auto templateFunc = tilingTemplateRegistryMap[priorityId](context, tilingCfg);
@@ -137,7 +139,7 @@ public:
                 OPS_LOG_D(context, "Ignore general op tiling priority=%d", priorityId);
             }
         }
-        OPS_LOG_E(context, "no general op tiling.");
+        OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType, "No general op tiling found after trying all priorities");
         return ge::GRAPH_FAILED;
     }
 
@@ -145,12 +147,12 @@ public:
     {
         auto socIter = registryMap_.find(npuArch);
         OPS_ERR_IF(socIter == registryMap_.end(),
-            OPS_REPORT_VECTOR_INNER_ERR(opType, "Get op tiling func failed, please check the npu arch %d",
-            static_cast<int32_t>(npuArch)),
+            OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType, "Get op tiling func failed, npuArch=" +
+                std::to_string(static_cast<int32_t>(npuArch))),
             return emptyTilingCase_);
         auto opIter = socIter->second.find(opType);
         OPS_ERR_IF(opIter == socIter->second.end(),
-            OPS_REPORT_VECTOR_INNER_ERR(opType, "Get op tiling func failed, please check the op name."),
+            OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType, "Get op tiling func failed, please check the op name"),
             return emptyTilingCase_);
         return opIter->second->GetTilingCases();
     }
@@ -169,7 +171,8 @@ public:
     {
         auto tilingCases = MMTilingRegistry::GetInstance().RegisterOp(opType_, npuArch);
         OPS_ERR_IF(tilingCases == nullptr,
-            OPS_REPORT_VECTOR_INNER_ERR(opType_, "Register op tiling failed, please the op name."), return *this);
+            OP_LOGE_FOR_INTERNAL_REGISTRY_ERROR(opType_, "Register op tiling failed, please check the op name"),
+            return *this);
         tilingCases->AddTiling<T>(priority);
         return *this;
     }

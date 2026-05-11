@@ -53,7 +53,9 @@ bool BatchMatMulV3AswBasicTiling::IsCapable()
                          (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                          (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(args_.opName, "NZ format is not supported when the input data type is FP32");
+        std::string dtypesStr = "[" + Ops::Base::ToString(args_.aType) + ", " + Ops::Base::ToString(args_.bType) + "]";
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(args_.opName, "x1, x2", dtypesStr.c_str(),
+            "Input dtype must be FLOAT16 or BF16 when parameter format is FORMAT_FRACTAL_NZ");
         return false;
     }
     return true;

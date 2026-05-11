@@ -78,12 +78,9 @@ ge::graphStatus IsValidDtype(const MatMulV3Args& args)
             return ge::GRAPH_SUCCESS;
         }
     }
-    OP_LOGE(
-        args.opName,
-        "Unsupported data type: a[%s], b[%s], y[%s], input dtype of a and b must be same and only support "
-        "[DT_FLOAT16, DT_FLOAT, DT_BF16] and output dtype must be DT_FLOAT ",
-        Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
-        Ops::Base::ToString(args.cType).c_str());
+    std::string dtypesStr = "[" + Ops::Base::ToString(args.aType) + ", " + Ops::Base::ToString(args.bType) + ", " + Ops::Base::ToString(args.cType) + "]";
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(args.opName, "a, b, y", dtypesStr.c_str(),
+        "The dtypes of parameters a, b and y must meet the condition: input dtype must be same and in [DT_FLOAT16, DT_FLOAT, DT_BF16], output dtype must be DT_FLOAT");
     return ge::GRAPH_FAILED;
 }
 
@@ -98,7 +95,9 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
     int64_t ka = aShape[args.isATrans ? 0 : 1];
     int64_t kb = bShape[args.isBTrans ? 1 : 0];
     if (ka != kb) {
-        OP_LOGE(args.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", ka, kb);
+        std::string shapesStr = "k_left: " + std::to_string(ka) + ", k_right: " + std::to_string(kb);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args.opName, "a, b", shapesStr.c_str(),
+            "Shape[k-axis] of parameter a must be equal to Shape[k-axis] of parameter b");
         return ge::GRAPH_FAILED;
     }
     int64_t m = aShape[args.isATrans ? 1 : 0];
@@ -111,7 +110,9 @@ ge::graphStatus GetGemmV3ShapeMKN(const gert::Shape& aShape, const gert::Shape& 
         return (dim > 0) && (dim <= INT32_MAX);
     };
     if (!isValidDimValue(args.mValue) || !isValidDimValue(args.kValue) || !isValidDimValue(args.nValue)) {
-        OP_LOGE(args.opName, "illegal dim value: m[%lu], k[%lu], n[%lu]", args.mValue, args.kValue, args.nValue);
+        std::string sizesStr = "m: " + std::to_string(args.mValue) + ", k: " + std::to_string(args.kValue) + ", n: " + std::to_string(args.nValue);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args.opName, "m, k, n", sizesStr.c_str(),
+            "Shape size of parameters m, k and n must be in range (0, INT32_MAX]");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -155,26 +156,39 @@ ge::graphStatus GemmV3Tiling::GetShape()
     const size_t yDimNum = yShape.GetDimNum();
     // 输入a&b维度校验
     OP_TILING_CHECK((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid dim num for input a or b"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args_.opName, "aDimNum, bDimNum",
+                        ("aDimNum=" + std::to_string(aDimNum) + ", bDimNum=" + std::to_string(bDimNum) +
+                         ", expected=" + std::to_string(ALLOW_DIM)).c_str(),
+                        "Invalid dimension number for input a or b"),
+                    return ge::GRAPH_FAILED);
     // 输出y维度校验
-    OP_TILING_CHECK(yDimNum != ALLOW_DIM, CUBE_INNER_ERR_REPORT(args_.opName, "invalid dim num for output y"),
+    OP_TILING_CHECK(yDimNum != ALLOW_DIM,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args_.opName, "yDimNum",
+                        ("yDimNum=" + std::to_string(yDimNum) + ", expected=" + std::to_string(ALLOW_DIM)).c_str(),
+                        "Invalid dimension number for output y"),
                     return ge::GRAPH_FAILED);
     // get transpose
     args_.isATrans = *context_->GetAttrs()->GetAttrPointer<bool>(TRANSA_ATTR_INDEX);
     args_.isBTrans = *context_->GetAttrs()->GetAttrPointer<bool>(TRANSB_ATTR_INDEX);
     // 校验mnk
     OP_TILING_CHECK(GetGemmV3ShapeMKN(aShape, bShape, args_) != ge::GRAPH_SUCCESS,
-                    CUBE_INNER_ERR_REPORT(args_.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args_.opName, "GetGemmV3ShapeMKN", "Failed to get m/k/n dimensions"),
+                    return ge::GRAPH_FAILED);
     // 输入c维度校验
     if (context_->GetInputDesc(C_IDX) != nullptr) {
         const gert::Shape& cShape = context_->GetInputShape(C_IDX)->GetOriginShape();
         const size_t cDimNum = cShape.GetDimNum();
-        OP_TILING_CHECK(cDimNum != ALLOW_DIM, CUBE_INNER_ERR_REPORT(args_.opName, "invalid dim num for input c"),
+        OP_TILING_CHECK(cDimNum != ALLOW_DIM,
+                        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args_.opName, "cDimNum",
+                            ("cDimNum=" + std::to_string(cDimNum) + ", expected=" + std::to_string(ALLOW_DIM)).c_str(),
+                            "Invalid dimension number for input c"),
                         return ge::GRAPH_FAILED);
         // c和y相同shape
         if (cShape[0] != yShape[0] || cShape[1] != yShape[1]) {
-            OP_LOGE(args_.opName, "unequal shape for input c and output y: m_c[%ld], n_c[%ld], m_y[%ld], n_y[%ld]",
-                    cShape[0], cShape[1], yShape[0], yShape[1]);
+            std::string shapesStr = "c: [" + std::to_string(cShape[0]) + ", " + std::to_string(cShape[1]) + "], " +
+                                     "y: [" + std::to_string(yShape[0]) + ", " + std::to_string(yShape[1]) + "]";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(args_.opName, "c, y", shapesStr.c_str(),
+                "Shape of parameter c must be equal to Shape of parameter y");
             return ge::GRAPH_FAILED;
         }
     }
@@ -209,7 +223,10 @@ ge::graphStatus GemmV3Tiling::CheckArgs()
     // alpha和beta必须为1，默认1.0
     OP_TILING_CHECK(
         std::abs(*alphaValue - 1.0f) > epsilon || std::abs(*betaValue - 1.0f) > epsilon,
-        CUBE_INNER_ERR_REPORT(args_.opName, "alpha and beta must be 1.0"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "alpha, beta",
+            ("alpha=" + std::to_string(*alphaValue) + ", beta=" + std::to_string(*betaValue)).c_str(),
+            "alpha and beta must be 1.0"),
+        return ge::GRAPH_FAILED);
     // transA和transB必须有bool值，默认false
     OPS_CHECK_NULL_WITH_CONTEXT(context_, transAValue);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, transBValue);
@@ -226,11 +243,14 @@ ge::graphStatus GemmV3Tiling::GetShapeAttrsInfo()
 {
     args_.opName = context_->GetNodeName();
     OP_TILING_CHECK(
-        args_.opName == nullptr, CUBE_INNER_ERR_REPORT("GemmV3", "get op name invalid"), return ge::GRAPH_FAILED);
+        args_.opName == nullptr,
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR("GemmV3", "opName", "GetNodeName returned null"),
+        return ge::GRAPH_FAILED);
     OP_LOGI(args_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
     OP_TILING_CHECK(
         (CheckArgs() != ge::GRAPH_SUCCESS) || (GetArgs() != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_CONTEXT_ERROR(args_.opName, "CheckArgs or GetArgs validation failed"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

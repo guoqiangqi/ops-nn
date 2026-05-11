@@ -83,9 +83,10 @@ bool CheckFormat(const gert::TilingContext& context, bool hasX3Input)
                                        ge::FORMAT_ND;
 
     OP_TILING_CHECK(
-        (formatA == ge::FORMAT_FRACTAL_NZ || formatB == ge::FORMAT_FRACTAL_NZ || formatOut == ge::FORMAT_FRACTAL_NZ ||
-         formatX3 == ge::FORMAT_FRACTAL_NZ),
-        CUBE_INNER_ERR_REPORT("FusedMatMul", "invalid context"), return false);
+(formatA == ge::FORMAT_FRACTAL_NZ || formatB == ge::FORMAT_FRACTAL_NZ || formatOut == ge::FORMAT_FRACTAL_NZ ||
+          formatX3 == ge::FORMAT_FRACTAL_NZ),
+        OP_LOGE_FOR_INTERNAL_CONTEXT_ERROR("FusedMatMul", "Format check failed in context"), 
+        return false);
     return true;
 }
 
@@ -120,11 +121,11 @@ bool CheckDtype(const gert::TilingContext& context, bool hasX3Input, bool hasBia
         return true;
     }
 
-    OP_LOGE(
-        "FusedMatMul", "Unsupported data type: x1[%s], x2[%s], bias[%s], x3[%s], y[%s]",
-        Ops::Base::ToString(dtype[INPUT_X1_IDX]).c_str(), Ops::Base::ToString(dtype[INPUT_X2_IDX]).c_str(),
-        Ops::Base::ToString(dtype[INPUT_BIAS_IDX]).c_str(), Ops::Base::ToString(dtype[INPUT_X3_IDX]).c_str(),
-        Ops::Base::ToString(dtype[OUTPUT_Y_IDX]).c_str());
+    std::string dtypesStr = "[" + Ops::Base::ToString(dtype[INPUT_X1_IDX]) + ", " + Ops::Base::ToString(dtype[INPUT_X2_IDX]) + ", " +
+                             Ops::Base::ToString(dtype[INPUT_BIAS_IDX]) + ", " + Ops::Base::ToString(dtype[INPUT_X3_IDX]) + ", " +
+                             Ops::Base::ToString(dtype[OUTPUT_Y_IDX]) + "]";
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON("FusedMatMul", "x1, x2, bias, x3, y", dtypesStr.c_str(),
+        "The dtypes of parameters must meet the condition");
     return false;
 }
 
@@ -152,7 +153,8 @@ bool OpSpecificCheck(const gert::TilingContext& context, int64_t m, int64_t n, b
     auto isMatrix = [](const gert::Shape& oriShape) { return oriShape.GetDimNum() == TWO_BATCH_DIM; };
     if (!isMatrix(context.GetInputShape(0)->GetOriginShape()) ||
         !isMatrix(context.GetInputShape(1)->GetOriginShape())) {
-        OP_LOGE("FusedMatMul", "invalid input dim num");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("FusedMatMul", "x1, x2", "unknown",
+            "Shape dimension of parameters must be correct");
         return false;
     }
 
@@ -160,13 +162,16 @@ bool OpSpecificCheck(const gert::TilingContext& context, int64_t m, int64_t n, b
         const gert::Shape& x3Shape = context.GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
         const size_t x3DimNum = x3Shape.GetDimNum();
         if (x3DimNum < TWO_BATCH_DIM) {
-            OP_LOGE("FusedMatMul", "illegal value: output dim num (%zu)", x3DimNum);
+            std::string dimStr = std::to_string(x3DimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("FusedMatMul", "x3", dimStr.c_str(),
+                "Shape dimension of parameter output must be correct");
             return false;
         }
         if (x3Shape[0] != m || x3Shape[1] != n) {
-            OP_LOGE(
-                "FusedMatMul", "illegal value: shape x3Shape[0]:%ld, x3Shape[1]:%ld, m:%ld, n:%ld", x3Shape[0],
-                x3Shape[1], m, n);
+            std::string shapesStr = "x3Shape: [" + std::to_string(x3Shape[0]) + ", " + std::to_string(x3Shape[1]) + "], " +
+                                     "expected: [m=" + std::to_string(m) + ", n=" + std::to_string(n) + "]";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMatMul", "x3", shapesStr.c_str(),
+                "Shape of parameters must meet the relationship");
             return false;
         }
     }
@@ -175,7 +180,9 @@ bool OpSpecificCheck(const gert::TilingContext& context, int64_t m, int64_t n, b
         const gert::Shape& biasShape = context.GetOptionalInputShape(INPUT_BIAS_IDX)->GetOriginShape();
         const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
         if (biasValue != n) {
-            OP_LOGE("FusedMatMul", "illegal value: bias[%ld], n[%ld]", biasValue, n);
+            std::string shapesStr = "bias[last-axis]: " + std::to_string(biasValue) + ", output[last-axis]: " + std::to_string(n);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMatMul", "bias, output", shapesStr.c_str(),
+                "Shape[last-axis] of parameter bias must be equal to Shape[last-axis] of parameter output");
             return false;
         }
     }
@@ -193,14 +200,17 @@ bool GetShape(const gert::TilingContext& context, int64_t& m, int64_t& n, int64_
     int64_t knDims[TWO_BATCH_DIM];
     if ((GetInputDims(context.GetInputShape(0)->GetStorageShape(), ge::FORMAT_ND, mkDims) != ge::GRAPH_SUCCESS) ||
         (GetInputDims(context.GetInputShape(1)->GetStorageShape(), ge::FORMAT_ND, knDims) != ge::GRAPH_SUCCESS)) {
-        OP_LOGE("FusedMatMul", "invalid input dim num");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("FusedMatMul", "x1, x2", "unknown",
+            "Shape dimension of parameters must be correct");
         return false;
     }
     uint64_t kIdxA = isATrans ? 0ULL : 1ULL;
     uint64_t kIdxB = isBTrans ? 1ULL : 0ULL;
     k = mkDims[kIdxA];
     if (k != knDims[kIdxB]) {
-        OP_LOGE("FusedMatMul", "unequal input kDim values: k_left[%ld], k_right[%ld]", k, knDims[kIdxB]);
+        std::string shapesStr = "k_left: " + std::to_string(k) + ", k_right: " + std::to_string(knDims[kIdxB]);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("FusedMatMul", "x1, x2", shapesStr.c_str(),
+            "Shape[k-axis] of parameter x1 must be equal to Shape[k-axis] of parameter x2");
         return false;
     }
     uint64_t mIdx = isATrans ? 1ULL : 0ULL;
@@ -221,14 +231,18 @@ bool CheckShape(const gert::TilingContext& context, bool hasX3Input, bool hasBia
 
     auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
     if (!isValidDimValue(m) || !isValidDimValue(k) || !isValidDimValue(n)) {
-        OP_LOGE("FusedMatMul", "illegal value: m[%ld], k[%ld], n[%ld]", m, k, n);
+        std::string sizesStr = "m: " + std::to_string(m) + ", k: " + std::to_string(k) + ", n: " + std::to_string(n);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON("FusedMatMul", "m, k, n", sizesStr.c_str(),
+            "Shape size of parameters m, k and n must be in valid range");
         return false;
     }
     // check output dim num
     const gert::Shape& cShape = context.GetOutputShape(0)->GetOriginShape();
     const size_t cDimNum = cShape.GetDimNum();
     if (cDimNum < TWO_BATCH_DIM) {
-        OP_LOGE("FusedMatMul", "illegal value: output dim num (%zu)", cDimNum);
+        std::string dimStr = std::to_string(cDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("FusedMatMul", "output", dimStr.c_str(),
+            "Shape dimension of parameter output must be correct");
         return false;
     }
     return OpSpecificCheck(context, m, n, hasX3Input, hasBias);
@@ -245,11 +259,13 @@ bool CheckFusedOpType(const gert::TilingContext& context)
     NpuArch npuArch;
     OP_TILING_CHECK(
         GetSocVersion(&context, npuArch) == ge::GRAPH_FAILED,
-        CUBE_INNER_ERR_REPORT(context.GetNodeName(), "fail to get npu arch"), return false);
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(context.GetNodeName(), "GetSocVersion failed"), 
+        return false);
     auto it = NpuArchFusedOpSupport.find(npuArch);
     OP_TILING_CHECK(
         it == NpuArchFusedOpSupport.end(),
-        CUBE_INNER_ERR_REPORT(context.GetNodeName(), "unsupported platform(impossible situation)"), return false);
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(context.GetNodeName(), "Unsupported platform architecture"), 
+        return false);
 
     // check op type support
     const auto& builtInSupportedOps = (it->second)[1];
@@ -270,11 +286,12 @@ ge::graphStatus BuiltInTilingCheck(gert::TilingContext* context, bool& useBuiltI
     NpuArch npuArch;
     OP_TILING_CHECK(
         GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fail to get npu arch"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(context->GetNodeName(), "GetSocVersion failed"), 
+        return ge::GRAPH_FAILED);
     auto it = NpuArchFusedOpSupport.find(npuArch);
     OP_TILING_CHECK(
         it == NpuArchFusedOpSupport.end(),
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported platform(impossible situation)"),
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(context->GetNodeName(), "Unsupported platform architecture"),
         return ge::GRAPH_FAILED);
 
     // check op type support
@@ -287,15 +304,19 @@ ge::graphStatus BuiltInTilingCheck(gert::TilingContext* context, bool& useBuiltI
 ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(
-        context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatMul", "context is null"), return ge::GRAPH_FAILED);
+        context == nullptr, 
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR("FusedMatMul", "context", "Tiling context pointer"), 
+        return ge::GRAPH_FAILED);
     if (!IsAdvancedSocVersion(context)) {
-        OP_LOGE("FusedMatMul", "not support npu arch");
-        return ge::GRAPH_FAILED;
+OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON("FusedMatMul", "npu arch", "invalid",
+        "NPU arch configuration is invalid");
+    return ge::GRAPH_FAILED;
     }
     bool useBuiltInTiling = false;
     OP_TILING_CHECK(
         BuiltInTilingCheck(context, useBuiltInTiling) != ge::GRAPH_SUCCESS,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to check built-in tiling"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(context->GetNodeName(), "BuiltInTilingCheck", "Built-in tiling check"), 
+        return ge::GRAPH_FAILED);
     // 继承BMM Tiling（基础API）
     if (useBuiltInTiling) {
         return fused_matmul::FusedMatMulBuiltInTiling(context).DoTiling();
@@ -357,10 +378,13 @@ bool FusedMatMulTiling::GetShapeAttrsInfo() // 检查输入属性是否支持
 {
     opName_ = context_->GetNodeName();
     OP_TILING_CHECK(
-        opName_ == nullptr, CUBE_INNER_ERR_REPORT("fusedMatmul", "get op name invalid context"), return false);
+        opName_ == nullptr, 
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR("fusedMatmul", "opName", "GetNodeName returned null"), 
+        return false);
     OP_LOGI(opName_, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
     OP_TILING_CHECK(
-        (CheckArgsPtr() == ge::GRAPH_FAILED || !CheckArgs()), CUBE_INNER_ERR_REPORT(opName_, "invalid context"),
+        (CheckArgsPtr() == ge::GRAPH_FAILED || !CheckArgs()), 
+        OP_LOGE_FOR_INTERNAL_CONTEXT_ERROR(opName_, "CheckArgsPtr or CheckArgs failed"),
         return false);
     return true;
 }
@@ -372,7 +396,8 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     }
     OP_TILING_CHECK(
         (FUSED_OP_TYPE_MAP.find(opType_) == FUSED_OP_TYPE_MAP.end()),
-        CUBE_INNER_ERR_REPORT(opName_, "invalid opType_ %s", opType_.c_str()), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_CONTEXT_ERROR(opName_, "Invalid opType: " + opType_), 
+        return ge::GRAPH_FAILED);
 
     bool isATrans = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
     bool isBTrans = *(context_->GetAttrs()->GetAttrPointer<bool>(1));
@@ -391,12 +416,15 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
         static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k), static_cast<uint32_t>(hasBias_)};
     OP_TILING_CHECK(
         context_->GetRawTilingData() == nullptr,
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "context rawtilingData is nullptr"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR(context_->GetNodeName(), "rawTilingData", "Tiling context raw data pointer"), 
+        return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(
         context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), &tilingData,
         sizeof(tilingData));
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        std::string reasonStr = "ret=" + std::to_string(ret);
+        OP_LOGE_FOR_PARSE_ERROR_WITH_REASON(context_->GetNodeName(), "memcpy_s operation", reasonStr.c_str(),
+            "memcpy_s operation failed");
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(sizeof(tilingData));
@@ -408,7 +436,8 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     OP_LOGI(opName_, "TilingKey: %lu", tilingKey);
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workapce
     OP_TILING_CHECK(
-        workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"),
+        workspaces == nullptr, 
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR(context_->GetNodeName(), "workspaces", "Workspace pointer"),
         return ge::GRAPH_FAILED);
     workspaces[0] = static_cast<size_t>(ALIGN_NUM * WORKSPACE_SIZE * WORKSPACE_SIZE);
     return ge::GRAPH_SUCCESS;
