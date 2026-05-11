@@ -584,29 +584,25 @@ public:
         }
 
         Phase0_InitIndices();
+        SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
         Phase1_BlockSort();
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
-
-        // DEBUG: scalar print a few indices after Phase 1, before Phase 2
-        if (coreId_ == 0) {
-            __gm__ uint32_t *p = (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
-            AscendC::PRINTF("P1: [0]=%u [499]=%u [500]=%u [999]=%u [1000]=%u [4999]=%u",
-                p[0], p[499], p[500], p[999], p[1000], p[4999]);
-        }
+        SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
         Phase2_CrossCoreMerge();
+        // Phase 2 already has internal PipeBarrier+SyncAll per round + MTE3_S below suffices
 
         Phase2b_BackupSortedIndices();
+        SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
         Phase3_AdjacentDiff();
+        SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
@@ -614,6 +610,7 @@ public:
 
         if constexpr (RETURN_INVERSE) {
             Phase5_ScatterInverse();
+            SyncEvent<HardEvent::MTE3_S>();
             PipeBarrier<PIPE_ALL>();
             SyncAll();
         }
@@ -767,6 +764,7 @@ private:
                             (__gm__ T *)inputFlatGm_.GetPhyAddr(),
                             rowLen_);
                     }
+                    SyncEvent<HardEvent::MTE3_S>();
                 }
             }
             PipeBarrier<PIPE_ALL>();
@@ -786,6 +784,7 @@ private:
                     copyStart, copyEnd,
                     (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                     (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
+                SyncEvent<HardEvent::MTE3_S>();
             }
             PipeBarrier<PIPE_ALL>();
             SyncAll();
@@ -831,6 +830,7 @@ private:
             coreId_,
             (__gm__ uint32_t *)partialSumGm_.GetPhyAddr(),
             psStride);
+        SyncEvent<HardEvent::MTE3_S>();
 
         PipeBarrier<PIPE_ALL>();
         SyncAll();
@@ -857,6 +857,7 @@ private:
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
             coreId_,
             (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr());
+        SyncEvent<HardEvent::MTE3_S>();
     }
 
     // ============================================================
@@ -886,6 +887,7 @@ private:
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
             returnCountsFlag);
+        SyncEvent<HardEvent::MTE3_S>();
 
         if (coreId_ == 0) {
             Simt::VF_CALL<SimtWriteValue>(
