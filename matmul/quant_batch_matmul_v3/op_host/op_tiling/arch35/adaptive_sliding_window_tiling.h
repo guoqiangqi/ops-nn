@@ -116,6 +116,7 @@ protected:
     virtual uint64_t GetKernelType() const;
     virtual bool IsCalL1TilingDepth4MmadS8S4() const;
     virtual void CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size);
+    DequantBmm::L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const;
 
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
 
