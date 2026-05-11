@@ -19,7 +19,7 @@ __golden__ = {
         "aclnnConvolution": "aclnn_convolution_golden",
         "aclnnConvTbc": "aclnn_conv_tbc_golden",
         "aclnnConvDepthwise2d": "aclnn_conv_depthwise2d_golden",
-        "aclnnQuantConvolution": "aclnn_quant_conv2d_golden",
+        "aclnnQuantConvolution": "aclnn_quant_conv_golden",
     },
     "e2e": {
         "torch.conv1d": "torch_conv1d_golden",
@@ -400,7 +400,7 @@ def aclnn_conv_depthwise2d_golden(
     return out
 
 
-def aclnn_quant_conv2d_golden(
+def aclnn_quant_conv_golden(
     x,
     weight,
     scale,
@@ -419,16 +419,17 @@ def aclnn_quant_conv2d_golden(
 ):
     """
     ACLNN API golden for aclnnQuantConvolution (quantized convolution).
-    
+    Supports 2D and 3D convolution.
+
     Compute formula: output = [input * weight] * scale + bias
-    
+
     Args:
-        x: Input feature map (N, C, H, W) - int8, float8_e4m3fn, hifloat8
-        weight: Weight tensor (OutC, InC/groups, kH, kW) - int8, float8_e4m3fn, hifloat8
-        scale: Per-channel scale (OutC) - stored as int64 (float32 binary)
-        strides: Convolution stride [strideH, strideW]
-        pads: Padding [padH, padW] or [padTop, padBottom, padLeft, padRight]
-        dilations: Dilation [dilationH, dilationW]
+        x: Input feature map (N, C, H, W) or (N, C, D, H, W)
+        weight: Weight tensor (OutC, InC/groups, kH, kW) or (OutC, InC/groups, kD, kH, kW)
+        scale: Per-channel scale (OutC) - stored as int64/uint64 (float32 binary)
+        strides: Convolution stride list
+        pads: Padding list
+        dilations: Dilation list
         groups: Number of groups
         offset_x: Padding offset value
         round_mode: Rounding mode
@@ -438,75 +439,108 @@ def aclnn_quant_conv2d_golden(
         input_dtype: Input dtype (for reference)
         weight_dtype: Weight dtype (for reference)
         **kwargs: Additional parameters
-    
+
     Returns:
         numpy array: Quantized convolution output
     """
     import torch.nn.functional as F
-    
-    x_np = to_float32(x)
-    w_np = to_float32(weight)
-    
+
+    x_shape = x.shape if isinstance(x, torch.Tensor) else x.shape
+    w_shape = weight.shape if isinstance(weight, torch.Tensor) else weight.shape
+    conv_dim = get_conv_dim(x_shape, w_shape)
+
+    x_dtype = str(x.dtype).split('.')[-1] if isinstance(x, torch.Tensor) else x.dtype.name
+    w_dtype = str(weight.dtype).split('.')[-1] if isinstance(weight, torch.Tensor) else weight.dtype.name
+    is_int8 = ('int8' in x_dtype or 'int8' in w_dtype)
+
+    if is_int8:
+        x_calc = x.numpy().astype(np.int32) if isinstance(x, torch.Tensor) else x.astype(np.int32)
+        w_calc = weight.numpy().astype(np.int32) if isinstance(weight, torch.Tensor) else weight.astype(np.int32)
+    else:
+        x_np = to_float32(x)
+        w_np = to_float32(weight)
+        x_calc = x_np.numpy() if isinstance(x_np, torch.Tensor) else x_np
+        w_calc = w_np.numpy() if isinstance(w_np, torch.Tensor) else w_np
 
     scale_np = decode_scale_tensor(scale)
-    
+
     bias_np = None
     if bias is not None:
         bias_np = to_float32(bias)
     if bias_np is not None and isinstance(bias_np, torch.Tensor):
         bias_np = bias_np.numpy()
 
-    x_calc = x_np.numpy() if isinstance(x_np, torch.Tensor) else x_np
-    w_calc = w_np.numpy() if isinstance(w_np, torch.Tensor) else w_np
-    
-    if isinstance(strides, (list, tuple)):
-        stride_h, stride_w = strides[0], strides[1]
-    else:
-        stride_h = stride_w = int(strides)
+    strides = ensure_list(strides, conv_dim)
+    dilations = ensure_list(dilations, conv_dim)
 
-    if isinstance(dilations, (list, tuple)):
-        dilation_h, dilation_w = dilations[0], dilations[1]
-    else:
-        dilation_h = dilation_w = int(dilations)
-    
-    if isinstance(pads, (list, tuple)):
-        if len(pads) == 4:
-            pad_top, pad_bottom, pad_left, pad_right = pads[0], pads[1], pads[2], pads[3]
-        elif len(pads) == 2:
-            pad_top, pad_bottom = pads[0], pads[0]
-            pad_left, pad_right = pads[1], pads[1]
+    if conv_dim == 3:
+        if isinstance(pads, (list, tuple)):
+            if len(pads) == 6:
+                pad_front, pad_back = pads[0], pads[1]
+                pad_top, pad_bottom = pads[2], pads[3]
+                pad_left, pad_right = pads[4], pads[5]
+            elif len(pads) == 3:
+                pad_front = pad_back = pads[0]
+                pad_top = pad_bottom = pads[1]
+                pad_left = pad_right = pads[2]
+            else:
+                pad_val = int(pads[0])
+                pad_front = pad_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
         else:
-            pad_val = int(pads[0])
-            pad_top = pad_bottom = pad_left = pad_right = pad_val
+            pad_val = int(pads)
+            pad_front = pad_back = pad_top = pad_bottom = pad_left = pad_right = pad_val
     else:
-        pad_val = int(pads)
-        pad_top = pad_bottom = pad_left = pad_right = pad_val
-    
-    x_torch = torch.from_numpy(x_calc)
-    w_torch = torch.from_numpy(w_calc)
-    
-    if any(pad > 0 for pad in (pad_top, pad_bottom, pad_left, pad_right)):
+        if isinstance(pads, (list, tuple)):
+            if len(pads) == 4:
+                pad_top, pad_bottom = pads[0], pads[1]
+                pad_left, pad_right = pads[2], pads[3]
+            elif len(pads) == 2:
+                pad_top = pad_bottom = pads[0]
+                pad_left = pad_right = pads[1]
+            else:
+                pad_val = int(pads[0])
+                pad_top = pad_bottom = pad_left = pad_right = pad_val
+        else:
+            pad_val = int(pads)
+            pad_top = pad_bottom = pad_left = pad_right = pad_val
+
+    if is_int8:
+        x_torch = torch.from_numpy(x_calc)
+        w_torch = torch.from_numpy(w_calc)
+    else:
+        x_torch = torch.from_numpy(x_calc.astype(np.float32)) if x_calc.dtype != np.float32 else torch.from_numpy(x_calc)
+        w_torch = torch.from_numpy(w_calc.astype(np.float32)) if w_calc.dtype != np.float32 else torch.from_numpy(w_calc)
+
+    if conv_dim == 3:
+        pad_needed = any(p > 0 for p in (pad_front, pad_back, pad_top, pad_bottom, pad_left, pad_right))
+    else:
+        pad_needed = any(p > 0 for p in (pad_top, pad_bottom, pad_left, pad_right))
+
+    if pad_needed:
         pad_value = float(offset_x) if offset_x != 0 else 0.0
-        x_torch = F.pad(x_torch, (pad_left, pad_right, pad_top, pad_bottom), "constant", pad_value)
-    
-    out = F.conv2d(
-        x_torch,
-        w_torch,
-        bias=None,
-        stride=(stride_h, stride_w),
-        padding=0,
-        dilation=(dilation_h, dilation_w),
-        groups=groups,
+        if conv_dim == 3:
+            x_torch = F.pad(x_torch, (pad_left, pad_right, pad_top, pad_bottom, pad_front, pad_back),
+                           "constant", pad_value)
+        else:
+            x_torch = F.pad(x_torch, (pad_left, pad_right, pad_top, pad_bottom),
+                           "constant", pad_value)
+
+    out = torch.ops.aten.convolution(
+        x_torch, w_torch, None,
+        strides, [0] * conv_dim, dilations,
+        False, [0] * conv_dim, groups
     )
-    
+
     if scale_np is not None:
-        scale_tensor = torch.from_numpy(scale_np.reshape(1, scale_np.shape[0], 1, 1))
+        scale_shape = (1, scale_np.shape[0]) + (1,) * conv_dim
+        scale_tensor = torch.from_numpy(scale_np.reshape(scale_shape)).to(out.dtype)
         out = torch.multiply(out, scale_tensor)
-    
+
     out_np = out.numpy()
-    
+
     if bias_np is not None:
-        out_np = out_np + bias_np.reshape(1, bias_np.shape[0], 1, 1)
+        bias_shape = (1, bias_np.shape[0]) + (1,) * conv_dim
+        out_np = out_np + bias_np.reshape(bias_shape)
 
     if round_mode in ["rint", "round"]:
         out_np = np.rint(out_np)
@@ -516,7 +550,7 @@ def aclnn_quant_conv2d_golden(
         out_np = np.ceil(out_np)
     elif round_mode == "case":
         pass
-    
+
     return convert_output_dtype(out_np, output_dtype)
 
 
@@ -539,9 +573,9 @@ def torch_npu_quant_conv2d_golden(
 ):
     """
     E2E golden for torch_npu.npu_quant_conv2d.
-    Wrapper that adapts torch_npu API to aclnn_quant_conv2d_golden.
+    Wrapper that adapts torch_npu API to aclnn_quant_conv_golden.
     """
-    return aclnn_quant_conv2d_golden(
+    return aclnn_quant_conv_golden(
         x=x,
         weight=weight,
         scale=scale,
