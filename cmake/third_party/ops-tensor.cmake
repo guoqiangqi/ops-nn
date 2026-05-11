@@ -9,9 +9,9 @@
 # ----------------------------------------------------------------------------
 set(OPTENSOR_TAG_ID fae5091b53c68d35458c0d75190d4123e863fc74)
 
-if(EXISTS "${PROJECT_SOURCE_DIR}/../../ops-tensor")
+if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
-                         ${PROJECT_SOURCE_DIR}/../../ops-tensor REALPATH)
+                         ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
   message(STATUS "Find opbase source dir: ${OPBASE_SOURCE_PATH}")
 elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
