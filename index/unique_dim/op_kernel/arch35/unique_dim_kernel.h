@@ -868,8 +868,10 @@ private:
         if (coreId_ == 0) {
             int64_t prefix = 0;
             for (int64_t c = 0; c < coreNum_; c++) {
+                AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(partialSumGm_[c * psStride]);
                 int64_t val = static_cast<int64_t>(partialSumGm_.GetValue(c * psStride));
                 globalPrefixGm_.SetValue(c, static_cast<uint32_t>(prefix));
+                AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(globalPrefixGm_[c]);
                 prefix += val;
             }
             totalUnique_ = prefix;
@@ -916,6 +918,7 @@ private:
 
         if (coreId_ == 0) {
             globalPrefixGm_.SetValue(coreNum_, static_cast<uint32_t>(totalUnique_));
+            AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(globalPrefixGm_[coreNum_]);
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
