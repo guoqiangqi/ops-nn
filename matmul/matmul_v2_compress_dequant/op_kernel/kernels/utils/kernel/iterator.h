@@ -109,8 +109,8 @@ struct l1_to_fb {
                         uint16_t srcGap,
                         uint16_t dstGap) {};
 };
-#include "../../../transpose_batch_mat_mul/utils/iterators/gm_to_l1_iterator.h"
-#include "../../../transpose_batch_mat_mul/utils/iterators/gm_to_ub_iterator.h"
-#include "../../../transpose_batch_mat_mul/utils/iterators/l0c_to_ub_iterator.h"
-#include "../../../transpose_batch_mat_mul/utils/iterators/l1_to_l0_iterator.h"
+#include "../../../../transpose_batch_mat_mul/utils/iterators/gm_to_l1_iterator.h"
+#include "../../../../transpose_batch_mat_mul/utils/iterators/gm_to_ub_iterator.h"
+#include "../../../../transpose_batch_mat_mul/utils/iterators/l0c_to_ub_iterator.h"
+#include "../../../../transpose_batch_mat_mul/utils/iterators/l1_to_l0_iterator.h"
 #endif
