@@ -40,7 +40,10 @@ if(TARGET ${OPHOST_NAME}_opapi_obj)
         ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.cpp
     )
-    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/op_api)
+    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api
+        ${PLATFORM_INC_DIRS}
+    )
 endif()
 
 # 安装头文件
