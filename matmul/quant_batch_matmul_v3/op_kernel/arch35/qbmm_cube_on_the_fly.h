@@ -73,6 +73,7 @@ protected:
     __aicore__ inline void ComputeBmmOptiLoop();
     __aicore__ inline void ComputeBasicOptiLoop();
     __aicore__ inline void SetMMParaAndCompute();
+    __aicore__ inline void SetL2Cache(uint64_t curBaseM, uint64_t baseN);
     GlobalTensor<uint64_t> x2TableGlobal_;
 
     uint32_t blockIdx_;
@@ -249,8 +250,42 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::ComputeBmmOp
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
+__aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetL2Cache(uint64_t curBaseM, uint64_t baseN)
+{
+    auto& mTiling = quantBmmTilingData_->matmulTiling;
+    if constexpr (formatX2 != CubeFormat::ND) {
+        if (curBaseM >= mTiling.M) {
+            bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+            scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        } else {
+            bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+            scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+        }
+    } else {
+        if constexpr (bTrans) {
+            if (curBaseM >= mTiling.M && (mTiling.Ka & 0xff) == 0) {
+                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+                scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+            } else {
+                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+                scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+            }
+        } else {
+            if (curBaseM >= mTiling.M && (mTiling.N & 0xff) == 0 && (baseN & 0xff) == 0) {
+                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+                scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+            } else {
+                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+                scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+            }
+        }
+    }
+}
+
+LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::ComputeBasicOptiLoop()
 {
+    SetL2Cache(block_.params_.baseM, block_.params_.baseN);
     for (uint64_t roundIndex = 0; roundIndex < block_.params_.round; ++roundIndex) {
         block_.UpdateBasicIndex(roundIndex);
         // 1. Set single core param
