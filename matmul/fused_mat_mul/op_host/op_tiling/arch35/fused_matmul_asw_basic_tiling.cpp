@@ -34,7 +34,9 @@ bool CheckBatchDefault(const MatMulV3Args& args)
 bool CheckBatchDav3510(const MatMulV3Args& args)
 {
     if (args.batchInfo->batchC > 1) {
-        OP_LOGE(args.opName, "bmm only support IterBatch shape");
+        std::string dimStr = std::to_string(args.batchInfo->batchC);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args.opName, "output", dimStr.c_str(),
+            "Shape dimension must meet the condition for IterBatch");
         return false;
     }
     return true;

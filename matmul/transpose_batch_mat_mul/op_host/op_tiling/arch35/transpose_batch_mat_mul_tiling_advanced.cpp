@@ -73,10 +73,9 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
             return ge::GRAPH_SUCCESS;
         }
     }
-    OP_LOGE(args.opName,
-        "Unsupported data type: x1[%s], x2[%s], y[%s], input dtype of x1 and x2 and output dtype must be same, "
-        "only support[DT_FLOAT16, DT_FLOAT, DT_BF16]",
-        Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(), Ops::Base::ToString(args.cType).c_str());
+    std::string dtypesStr = "[" + Ops::Base::ToString(args.aType) + ", " + Ops::Base::ToString(args.bType) + ", " + Ops::Base::ToString(args.cType) + "]";
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(args.opName, "x1, x2, y", dtypesStr.c_str(),
+        "The dtypes of parameters x1, x2 and y must be same and in [DT_FLOAT16, DT_FLOAT, DT_BF16]");
     return ge::GRAPH_FAILED;
 }
 
@@ -117,7 +116,9 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
     OP_TILING_CHECK(kA != kB, CUBE_INNER_ERR_REPORT(args.opName, "unequal input kDim values"), return ge::GRAPH_FAILED);
 
     if ((m <= 0) || (kA <= 0) || (n <= 0)) {
-        OP_LOGE(args.opName, "illegal value: m[%ld], k[%ld], n[%ld]", m, kA, n);
+        std::string sizesStr = "m: " + std::to_string(m) + ", k: " + std::to_string(kA) + ", n: " + std::to_string(n);
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args.opName, "m, k, n", sizesStr.c_str(),
+            "Shape size of parameters m, k and n must be greater than 0");
         return ge::GRAPH_FAILED;
     }
     args.mValue = static_cast<uint64_t>(m);
@@ -238,7 +239,8 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(idx));
     idx++;
     if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr) {
-        OP_LOGE(args_.opName, "bias is not supported now");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "bias", "provided",
+            "Parameter bias must not be provided for TransposeBatchMatMul operator");
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* storageShape_scale = context_->GetOptionalInputShape(SCALE_IDX);
