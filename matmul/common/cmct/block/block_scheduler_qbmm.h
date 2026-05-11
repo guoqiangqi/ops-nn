@@ -51,8 +51,6 @@ public:
     int64_t mTailTile_{1}; // init value must be 1
     int64_t nTailTile_{1}; // init value must be 1
     int64_t totalTailTile_{1}; // init value must be 1
-    int64_t mSplitAddrOffset_{0};
-    int64_t nSplitAddrOffset_{0};
     int64_t mainRow_{0};
 
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -120,8 +118,8 @@ public:
         mTailTile_ = mTailTile;
         nTailTile_ = nTailTile;
         totalTailTile_ = mTailTile * nTailTile;
-        uint64_t tailOriCnt = AscendC::Std::min(totalCnt_, endBlockIdx_ + 1);
-        int64_t newEndBlockIdx = endBlockIdx_ + tailOriCnt * (totalTailTile_ - 1);
+        int64_t newEndBlockIdx =
+            endBlockIdx_ + AscendC::Std::min(totalCnt_, endBlockIdx_ + 1) * (totalTailTile_ - 1);
         if (blockIdx_ > endBlockIdx_ && blockIdx_ <= newEndBlockIdx) {
             round_ += 1;
         }
@@ -133,12 +131,12 @@ public:
         endBlockIdx_ = newEndBlockIdx;
     }
 
-    __aicore__ inline int64_t GetTotalCnt()
+    __aicore__ inline int64_t GetTotalCnt() const
     {
         return totalCnt_;
     }
 
-    __aicore__ inline int64_t GetEndBlockIdx()
+    __aicore__ inline int64_t GetEndBlockIdx() const
     {
         return endBlockIdx_;
     }
@@ -153,7 +151,7 @@ public:
      *
      * @param inputValue  Input value to be rounded up.
      */
-    __aicore__ inline void CeilPowerOfTwo(int64_t& inputValue)
+    __aicore__ inline static void CeilPowerOfTwo(int64_t& inputValue)
     {
         inputValue--;
         inputValue |= inputValue >> 1; // Propagate the highest set bit to the right by 1 position,ensuring the most
@@ -166,7 +164,7 @@ public:
     }
 
     __aicore__ inline void CalSingleCoreShapeByCoord(
-        int64_t& singleCoreM, int64_t& singleCoreN, const BlockCoord& blockCoord)
+        int64_t& singleCoreM, int64_t& singleCoreN, const BlockCoord& blockCoord) const
     {
         if constexpr (!TransA_) {
             if (Get<MNK_M>(blockCoord) >= mBaseNormCnt_) {
@@ -190,7 +188,7 @@ public:
 
     template <QuantBatchMatmul::QuantMode aQuantMode, QuantBatchMatmul::QuantMode bQuantMode,
               CubeFormat formatB = CubeFormat::ND>
-    __aicore__ inline BlockShape GetBlockShape(BlockCoord blockCoord)
+    __aicore__ inline BlockShape GetBlockShape(const BlockCoord& blockCoord)
     {
         int64_t singleCoreM = baseM_;
         int64_t singleCoreN = baseN_;
@@ -232,24 +230,22 @@ public:
             }
         }
 
-        int64_t mSplitIdx = (blockIdx_ % totalTailTile_) % mTailTile_;
-        int64_t nSplitIdx = 0;
+        int64_t mSplitAddrOffset = ((blockIdx_ % totalTailTile_) % mTailTile_) * singleCoreMSplit;
+        int64_t nSplitAddrOffset = 0;
         if constexpr (FullLoadMode_ == A_FULL_LOAD_MODE) {
-            nSplitIdx = blockIdx_ / mCnt_ % nTailTile_;
+            nSplitAddrOffset = (blockIdx_ / mCnt_ % nTailTile_) * singleCoreNSplit;
         } else {
-            nSplitIdx = (blockIdx_ % totalTailTile_) / mTailTile_;
+            nSplitAddrOffset = ((blockIdx_ % totalTailTile_) / mTailTile_) * singleCoreNSplit;
         }
-        mSplitAddrOffset_ = mSplitIdx * singleCoreMSplit;
-        nSplitAddrOffset_ = nSplitIdx * singleCoreNSplit;
-        if (mSplitAddrOffset_ >= singleCoreM || nSplitAddrOffset_ >= singleCoreN) {
+        if (mSplitAddrOffset >= singleCoreM || nSplitAddrOffset >= singleCoreN) {
             return {0, 0, 0, 0};
         }
-        singleCoreM = Cmct::Gemm::Min(singleCoreM - mSplitAddrOffset_, singleCoreMSplit);
-        singleCoreN = Cmct::Gemm::Min(singleCoreN - nSplitAddrOffset_, singleCoreNSplit);
-        return {singleCoreM, singleCoreN, mSplitAddrOffset_, nSplitAddrOffset_};
+        singleCoreM = Cmct::Gemm::Min(singleCoreM - mSplitAddrOffset, singleCoreMSplit);
+        singleCoreN = Cmct::Gemm::Min(singleCoreN - nSplitAddrOffset, singleCoreNSplit);
+        return {singleCoreM, singleCoreN, mSplitAddrOffset, nSplitAddrOffset};
     }
 
-    __aicore__ inline AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> GetLoadBalanceInfo()
+    __aicore__ inline AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> GetLoadBalanceInfo() const
     {
         return {static_cast<uint32_t>(mBaseNormCnt_), static_cast<uint32_t>(mBaseTailMain_),
                 static_cast<uint32_t>(nBaseNormCnt_), static_cast<uint32_t>(nBaseTailMain_)};
@@ -275,12 +271,12 @@ public:
             return false;
         }
 
-        int64_t newBlockIdx = (roundIdx_ == round_ - 1) ? blockIdx_ / totalTailTile_ : blockIdx_;
-        int64_t tileIdx = newBlockIdx + roundIdx_ * blockNum_;
+        int64_t tileIdx =
+            ((roundIdx_ == round_ - 1) ? blockIdx_ / totalTailTile_ : blockIdx_) + roundIdx_ * blockNum_;
         if constexpr (FullLoadMode_ == A_FULL_LOAD_MODE) {
             Get<MNK_M>(blockCoord) = blockIdx_ % mCnt_;
-            int64_t curNTailTile = (roundIdx_ == round_ - 1) ? nTailTile_ : 1;
-            Get<MNK_N>(blockCoord) = roundIdx_ * blockNum_ / mCnt_ % nCnt_ + blockIdx_ / mCnt_ / curNTailTile;
+            Get<MNK_N>(blockCoord) = roundIdx_ * blockNum_ / mCnt_ % nCnt_ + blockIdx_ / mCnt_ /
+                                     ((roundIdx_ == round_ - 1) ? nTailTile_ : 1);
             roundIdx_++;
             return true;
         }
