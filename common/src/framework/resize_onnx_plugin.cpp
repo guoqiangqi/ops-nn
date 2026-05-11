@@ -60,7 +60,7 @@ static Status ParseParamsResize(const Message *op_src, Operator &op_dst) {
   }
 
   if(node->input_size()<3){
-    OP_LOGE(GetOpName(op_dst).c_str(), "、Input size is less than 3,cannot access input_roi and input_scales.");
+    OP_LOGE(GetOpName(op_dst).c_str(), "Input size is less than 3, cannot access input_roi and input_scales.");
     return FAILED;
   }
 
