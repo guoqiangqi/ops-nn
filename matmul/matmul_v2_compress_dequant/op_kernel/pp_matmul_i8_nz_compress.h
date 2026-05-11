@@ -164,7 +164,8 @@ public:
                 continue;
             }
             uint64_t b_idx = loop_idx / (m_loop_ * n_loop_);
-            uint32_t m_idx = 0, n_idx = 0;
+            uint32_t m_idx = 0;
+            uint32_t n_idx = 0;
             GetIdx(loop_idx, m_idx, n_idx);
             uint32_t m_actual = (m_idx == (m_loop_ - 1)) ? (m_ - m_idx * m0_) : m0_;
             uint32_t n_actual = (n_idx == (n_loop_ - 1)) ? (n_ - n_idx * n0_) : n0_;
@@ -172,8 +173,10 @@ public:
             uint32_t n_round = RoundUpKernel(n_actual, 16);
             uint32_t k_actual = (k_loop_ == 1) ? k_ : k0_;
             uint32_t k_round = RoundUpKernel(k_actual, BLOCK_SIZE_32);
-            uint64_t src_offset = 0, dst_offset = 0;
-            uint64_t src_offset_index = 0, src_offset_compress_L1_size = 0;
+            uint64_t src_offset = 0;
+            uint64_t dst_offset = 0;
+            uint64_t src_offset_index = 0;
+            uint64_t src_offset_compress_L1_size = 0;
             uint32_t mn_max = m_round > n_round ? m_round : n_round;
             uint32_t k_part_len = L0AB_PINGPONG_BUFFER_LEN / mn_max / 32 * 32;
             uint32_t repeat_n = copress_tiling_n_;
