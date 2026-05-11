@@ -19,50 +19,66 @@ namespace conv_ops_tiling {
 
 ge::graphStatus Conv2dBaseTiling::CheckLoad3DLimits()
 {
-    // LOAD3D limits
+    auto LogHelper = [this](const std::string& message) {
+        if (apiInputPlatformInfo.npuArch == NpuArch::DAV_5102) {
+            OP_LOGE(context_->GetNodeName(), "%s AscendC: %s", paramInfo_.nodeType.c_str(), message.c_str());
+        } else {
+            OP_LOGD(context_->GetNodeName(), "%s AscendC: %s", paramInfo_.nodeType.c_str(), message.c_str());
+        }
+    };
+
+    // check strideH and strideW
     if (attrInfo_.strideH > LOAD3D_MAX_STRIDE_H_W || attrInfo_.strideW > LOAD3D_MAX_STRIDE_H_W) {
-        OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: Attrs does not satisfy Load3D's limits: strideH=%u, strideW=%u, which must <= %u.",
-                paramInfo_.nodeType.c_str(), attrInfo_.strideH, attrInfo_.strideW, LOAD3D_MAX_STRIDE_H_W);
+        std::string message = "Attrs does not satisfy Load3D's limits: strideH=" + std::to_string(attrInfo_.strideH) +
+                             ", strideW=" + std::to_string(attrInfo_.strideW) + ", which must <= " +
+                             std::to_string(LOAD3D_MAX_STRIDE_H_W);
+        LogHelper(message);
         return ge::GRAPH_FAILED;
     }
 
+    // check padding
     if (attrInfo_.padTop > LOAD3D_MAX_PAD || attrInfo_.padBottom > LOAD3D_MAX_PAD ||
         attrInfo_.padLeft > LOAD3D_MAX_PAD || attrInfo_.padRight > LOAD3D_MAX_PAD) {
-        OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: Attrs does not satisfy Load3D's limit: pads=[%u, %u, %u, %u], each dim must <= %u.",
-                paramInfo_.nodeType.c_str(), attrInfo_.padTop, attrInfo_.padBottom, attrInfo_.padLeft,
-                attrInfo_.padRight, LOAD3D_MAX_PAD);
+        std::string message = "Attrs does not satisfy Load3D's limit: pads=[" + std::to_string(attrInfo_.padTop) +
+                             ", " + std::to_string(attrInfo_.padBottom) + ", " + std::to_string(attrInfo_.padLeft) +
+                             ", " + std::to_string(attrInfo_.padRight) + "], each dim must <= " +
+                             std::to_string(LOAD3D_MAX_PAD);
+        LogHelper(message);
         return ge::GRAPH_FAILED;
     }
 
+    // check dilation
     if (attrInfo_.dilationH > LOAD3D_MAX_DILATION_H_W || attrInfo_.dilationW > LOAD3D_MAX_DILATION_H_W) {
-        OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: Attrs does not satisfy Load3D's limits: dilationH=%u, dilationW=%u, which must <= %u.",
-                paramInfo_.nodeType.c_str(), attrInfo_.dilationH, attrInfo_.dilationW, LOAD3D_MAX_DILATION_H_W);
+        std::string message = "Attrs does not satisfy Load3D's limits: dilationH=" +
+                             std::to_string(attrInfo_.dilationH) +
+                             ", dilationW=" + std::to_string(attrInfo_.dilationW) + ", which must <= " +
+                             std::to_string(LOAD3D_MAX_DILATION_H_W);
+        LogHelper(message);
         return ge::GRAPH_FAILED;
     }
 
+    // check filter size
     if (shapeInfo_.kh > LOAD3D_MAX_FILTER_H_W || shapeInfo_.kw > LOAD3D_MAX_FILTER_H_W) {
-        OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: Weight shape does not satisfy Load3D's limits: kh=%lu, kw=%lu, which must <= %lu.",
-                paramInfo_.nodeType.c_str(), shapeInfo_.kh, shapeInfo_.kw, LOAD3D_MAX_FILTER_H_W);
+        std::string message = "Weight shape does not satisfy Load3D's limits: kh=" + std::to_string(shapeInfo_.kh) +
+                             ", kw=" + std::to_string(shapeInfo_.kw) + ", which must <= " +
+                             std::to_string(LOAD3D_MAX_FILTER_H_W);
+        LogHelper(message);
         return ge::GRAPH_FAILED;
     }
 
+    // check load3dPosk
     auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
-    uint64_t load3dPoskLimit = MAX_16_BIT_NUM;
     uint64_t load3dPosk = shapeInfo_.kh * shapeInfo_.kw * k0;
-    if (load3dPosk >= load3dPoskLimit) {
-        OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: Weight shape does not satisfy Load3D's limits: kH(%lu)*kW(%lu)*k0(%u)=%lu, which must <= %lu.",
-            paramInfo_.nodeType.c_str(), shapeInfo_.kh, shapeInfo_.kw, k0, load3dPosk, load3dPoskLimit);
+    if (load3dPosk >= MAX_16_BIT_NUM) {
+        std::string message = "Weight shape does not satisfy Load3D's limits: kH(" + std::to_string(shapeInfo_.kh) +
+                             ")*kW(" + std::to_string(shapeInfo_.kw) + ")*k0(" + std::to_string(k0) + ")=" +
+                             std::to_string(load3dPosk) + ", which must <= " + std::to_string(MAX_16_BIT_NUM);
+        LogHelper(message);
         return ge::GRAPH_FAILED;
     }
 
     return ge::GRAPH_SUCCESS;
 }
-
 
 ge::graphStatus Conv2dBaseTiling::CheckL1SizeLimitsKernelFullLoad(bool isC04)
 {
