@@ -36,3 +36,21 @@ if(TARGET ${OPHOST_NAME}_opapi_obj)
     )
     target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/op_api)
 endif()
+
+# 安装头文件
+if(DEFINED ACLNN_INC_INSTALL_DIR)
+    install(FILES
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.h
+        DESTINATION ${ACLNN_INC_INSTALL_DIR}
+        OPTIONAL
+    )
+endif()
+if(DEFINED ACLNN_OP_INC_INSTALL_DIR)
+    install(FILES
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.h
+        DESTINATION ${ACLNN_OP_INC_INSTALL_DIR}
+        OPTIONAL
+    )
+endif()
