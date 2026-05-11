@@ -15,13 +15,41 @@
 #ifndef MATMUL_COMPRESS_H
 #define MATMUL_COMPRESS_H
 
-#include "matmul_compress_common.h"
+#include "matmul_compress_tiling_data.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "kernel_operator.h"
+#include "../transpose_batch_mat_mul/utils/common.h"
+#include "../transpose_batch_mat_mul/utils/common_func.h"
+#include "../transpose_batch_mat_mul/utils/hardware.h"
+#include "../transpose_batch_mat_mul/utils/iterator.h"
+#include "../transpose_batch_mat_mul/utils/mma.h"
+#include "../transpose_batch_mat_mul/utils/mem.h"
+#include "../transpose_batch_mat_mul/utils/simd.h"
+#include "../transpose_batch_mat_mul/utils/utils.h"
 
-namespace PpMatmulW8A8NS {
+using namespace PpMatMulNS;
+namespace MatmulCompressSpace {
+
+constexpr uint64_t CONST_4 = 4;
+constexpr uint64_t CONST_8 = 8;
+constexpr uint32_t CONST_16 = 16;
+constexpr uint64_t CONST_32 = 32;
+constexpr uint64_t CONST_62 = 62;
+constexpr uint32_t CONST_256 = 256;
+constexpr uint32_t CONST_512 = 512;
+constexpr uint32_t CONST_768 = 768;
+constexpr uint32_t CONST_1024 = 1024;
+constexpr uint32_t L1_DOUBLE_BUFFER_SIZE = 131072;
+constexpr uint32_t L0AB_DOUBLE_BUFFER_LEN_INT8 = 32768; 
+constexpr uint32_t BLOCK_SIZE_16 = 16;
+constexpr uint32_t BLOCK_SIZE_32 = 32;
+constexpr uint32_t CUBE_BLOCK_SIZE_INT8 = 512;
+constexpr uint32_t BLOCK_SIZE_K = 32;
+constexpr uint32_t L0AB_PINGPONG_BUFFER_LEN = 32 * 1024;
 
 #if defined(__DAV_C100__) || defined(__DAV_M200__)
 
-template <uint32_t SWIZZL_DIR, bool TRANSPOSE_A, bool TRANSPOSE_B, bool SPLIT_K = false, typename IN_DTYPE = int8_t,
+template <uint32_t SWIZZLE_DIR, bool TRANSPOSE_A, bool TRANSPOSE_B, bool SPLIT_K = false, typename IN_DTYPE = int8_t,
           typename DESCALE_TYPE = uint64_t, typename BIAS_TYPE = int32_t, typename MMAD_TYPE = int32_t,
           bool ENABLE_BIAS = true, bool ENABLE_SCALE = false>
 class MatmulCompress {
@@ -36,7 +64,7 @@ public:
 
     __aicore__ FORCE_INLINE void Init(GM_ADDR A, GM_ADDR B,
                         GM_ADDR bias, GM_ADDR compress_index, GM_ADDR C,
-                        const PpMatmulW8A8TilingData* tilingData)
+                        const MatmulCompressTilingDataArch20* tilingData)
     {
         gm_a.SetGlobalBuffer(reinterpret_cast<__gm__ IN_DTYPE *>(A));
         gm_b.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(B));
@@ -54,7 +82,7 @@ public:
         k_loop_ = tilingData->kLoop;
         n_loop_ = tilingData->nLoop;
         core_loop_ = tilingData->coreLoop;
-        swizzl_cnt_ = tilingData->swizzlCount;
+        swizzle_cnt_ = tilingData->swizzleCount;
         copress_tiling_k_ = tilingData->tilingK;
         copress_tiling_n_ = tilingData->tilingN;
         compress_overlap_n_ = tilingData->compressOverlapN;
@@ -71,49 +99,49 @@ public:
         n_compress_num = CeilDiv(n_, copress_tiling_n_ * CONST_16);
         k_compress_num = CeilDiv<uint32_t>(k_, copress_tiling_k_ * align_k);
         compress_size = copress_tiling_k_ * copress_tiling_n_ * CUBE_BLOCK_SIZE_INT8;
-        l1_a_ping = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
-        l1_a_pong = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(CONST_256 * CONST_1024);
-        l1_b_ping = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(CONST_512 * CONST_1024);
-        l1_b_pong = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(CONST_768 * CONST_1024);
-        l0_a_ping = buf.GetBuffer<BufferType::ASCEND_L0A, IN_DTYPE>(0);
-        l0_a_pong = buf.GetBuffer<BufferType::ASCEND_L0A, IN_DTYPE>(L0AB_DOUBLE_BUFFER_LEN_INT8);
-        l0_b_ping = buf.GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(0);
-        l0_b_pong = buf.GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(L0AB_DOUBLE_BUFFER_LEN_INT8);
-        ub_c = buf.GetBuffer<BufferType::ASCEND_UB, half>(0 + scale_space);
+        l1_a_ping = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
+        l1_a_pong = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(CONST_256 * CONST_1024);
+        l1_b_ping = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(CONST_512 * CONST_1024);
+        l1_b_pong = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(CONST_768 * CONST_1024);
+        l0_a_ping = buf.template GetBuffer<BufferType::ASCEND_L0A, IN_DTYPE>(0);
+        l0_a_pong = buf.template GetBuffer<BufferType::ASCEND_L0A, IN_DTYPE>(L0AB_DOUBLE_BUFFER_LEN_INT8);
+        l0_b_ping = buf.template GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(0);
+        l0_b_pong = buf.template GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(L0AB_DOUBLE_BUFFER_LEN_INT8);
+        ub_c = buf.template GetBuffer<BufferType::ASCEND_UB, half>(0 + scale_space);
         if constexpr (ENABLE_BIAS) {
             gm_bias.SetGlobalBuffer(reinterpret_cast<__gm__ BIAS_TYPE *>(bias));
-            ub_bias = buf.GetBuffer<BufferType::ASCEND_UB, BIAS_TYPE>(L1_DOUBLE_BUFFER_SIZE + scale_space);
+            ub_bias = buf.template GetBuffer<BufferType::ASCEND_UB, BIAS_TYPE>(L1_DOUBLE_BUFFER_SIZE + scale_space);
         }
     }
 
     __aicore__ FORCE_INLINE void GetIdx(uint32_t loop_idx, uint32_t &m_idx, uint32_t &n_idx)
     {
         uint32_t in_batch_idx = loop_idx % (m_loop_ * n_loop_);
-        if constexpr (SWIZZL_DIR == 0) { // Zn
-            int32_t tile_block_loop = (m_loop_ + swizzl_cnt_ - 1) / swizzl_cnt_;
-            int32_t tile_block_idx = in_batch_idx / (swizzl_cnt_ * n_loop_);
-            int32_t in_tile_block_idx = in_batch_idx % (swizzl_cnt_ * n_loop_);
+        if constexpr (SWIZZLE_DIR == 0) { // Zn
+            int32_t tile_block_loop = (m_loop_ + swizzle_cnt_ - 1) / swizzle_cnt_;
+            int32_t tile_block_idx = in_batch_idx / (swizzle_cnt_ * n_loop_);
+            int32_t in_tile_block_idx = in_batch_idx % (swizzle_cnt_ * n_loop_);
 
-            int32_t n_row = swizzl_cnt_;
+            int32_t n_row = swizzle_cnt_;
             if (tile_block_idx == tile_block_loop - 1) {
-                n_row = m_loop_ - swizzl_cnt_ * tile_block_idx;
+                n_row = m_loop_ - swizzle_cnt_ * tile_block_idx;
             }
-            m_idx = tile_block_idx * swizzl_cnt_ + in_tile_block_idx % n_row;
+            m_idx = tile_block_idx * swizzle_cnt_ + in_tile_block_idx % n_row;
             n_idx = in_tile_block_idx / n_row;
             if (tile_block_idx % CONST_2 != 0) {
                 n_idx = n_loop_ - n_idx - 1;
             }
-        } else if constexpr (SWIZZL_DIR == 1) { // Nz
-            int32_t tile_block_loop = (n_loop_ + swizzl_cnt_ - 1) / swizzl_cnt_;
-            int32_t tile_block_idx = in_batch_idx / (swizzl_cnt_ * m_loop_);
-            int32_t in_tile_block_idx = in_batch_idx % (swizzl_cnt_ * m_loop_);
+        } else if constexpr (SWIZZLE_DIR == 1) { // Nz
+            int32_t tile_block_loop = (n_loop_ + swizzle_cnt_ - 1) / swizzle_cnt_;
+            int32_t tile_block_idx = in_batch_idx / (swizzle_cnt_ * m_loop_);
+            int32_t in_tile_block_idx = in_batch_idx % (swizzle_cnt_ * m_loop_);
 
-            int32_t n_col = swizzl_cnt_;
+            int32_t n_col = swizzle_cnt_;
             if (tile_block_idx == tile_block_loop - 1) {
-                n_col = n_loop_ - swizzl_cnt_ * tile_block_idx;
+                n_col = n_loop_ - swizzle_cnt_ * tile_block_idx;
             }
             m_idx = in_tile_block_idx / n_col;
-            n_idx = tile_block_idx * swizzl_cnt_ + in_tile_block_idx % n_col;
+            n_idx = tile_block_idx * swizzle_cnt_ + in_tile_block_idx % n_col;
             if (tile_block_idx % CONST_2 != 0) {
                 m_idx = m_loop_ - m_idx - 1;
             }
@@ -141,8 +169,8 @@ public:
             GetIdx(loop_idx, m_idx, n_idx);
             uint32_t m_actual = (m_idx == (m_loop_ - 1)) ? (m_ - m_idx * m0_) : m0_;
             uint32_t n_actual = (n_idx == (n_loop_ - 1)) ? (n_ - n_idx * n0_) : n0_;
-            uint32_t m_round = RoundUp(m_actual, BLOCK_SIZE_16);
-            uint32_t n_round = RoundUp(n_actual, BLOCK_SIZE_16);
+            uint32_t m_round = RoundUp<BLOCK_SIZE_16>(m_actual);
+            uint32_t n_round = RoundUp<BLOCK_SIZE_16>(n_actual);
             uint32_t k_actual = (k_loop_ == 1) ? k_ : k0_;
             uint32_t k_round = RoundUp(k_actual, block_size_k);
             uint64_t src_offset = 0, dst_offset = 0;
@@ -150,8 +178,8 @@ public:
             uint32_t mn_max = m_round > n_round ? m_round : n_round;
             uint32_t k_part_len = l0ab_pingpong_buffer_len / mn_max / align_k * align_k;
             uint32_t repeat_n = copress_tiling_n_;
-            uint32_t m_org_up = RoundUp(m_, BLOCK_SIZE_16);
-            uint32_t n_org_up = RoundUp(n_, BLOCK_SIZE_16);
+            uint32_t m_org_up = RoundUp<BLOCK_SIZE_16>(m_);
+            uint32_t n_org_up = RoundUp<BLOCK_SIZE_16>(n_);
             uint32_t k_org_up = RoundUp(k_, block_size_k);
 
             uint32_t index_k_all = CeilDiv(k_, copress_tiling_k_ * block_size_k);
@@ -350,7 +378,7 @@ public:
     }
 
 public:
-    AsdopsBuffer<ArchType::ASCEND_V200> buf;
+    OnChipBuffer<ArchType::ASCEND_V200> buf;
 
 protected:
     AscendC::GlobalTensor<IN_DTYPE> gm_a;
@@ -359,18 +387,18 @@ protected:
     AscendC::GlobalTensor<BIAS_TYPE> gm_bias;
     AscendC::GlobalTensor<DESCALE_TYPE> gm_scale;
     AscendC::GlobalTensor<int8_t> gm_compress_index;
-    AscendC::LocalTensor<IN_DTYPE> l1_a_ping = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
-    AscendC::LocalTensor<IN_DTYPE> l1_a_pong = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
-    AscendC::LocalTensor<IN_DTYPE> l1_b_ping = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
-    AscendC::LocalTensor<IN_DTYPE> l1_b_pong = buf.GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
-    AscendC::LocalTensor<IN_DTYPE> l0_a_ping = buf.GetBuffer<BufferType::ASCEND_L0A, IN_DTYPE>(0);
-    AscendC::LocalTensor<IN_DTYPE> l0_a_pong = buf.GetBuffer<BufferType::ASCEND_L0A, IN_DTYPE>(0);
-    AscendC::LocalTensor<IN_DTYPE> l0_b_ping = buf.GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(0);
-    AscendC::LocalTensor<IN_DTYPE> l0_b_pong = buf.GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(0);
-    AscendC::LocalTensor<MMAD_TYPE> l0c = buf.GetBuffer<BufferType::ASCEND_L0C, MMAD_TYPE>(0);
-    AscendC::LocalTensor<half> ub_c = buf.GetBuffer<BufferType::ASCEND_UB, half>(0);
-    AscendC::LocalTensor<DESCALE_TYPE> ub_scale = buf.GetBuffer<BufferType::ASCEND_UB, DESCALE_TYPE>(0);
-    AscendC::LocalTensor<BIAS_TYPE> ub_bias = buf.GetBuffer<BufferType::ASCEND_UB, BIAS_TYPE>(0);
+    AscendC::LocalTensor<IN_DTYPE> l1_a_ping = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
+    AscendC::LocalTensor<IN_DTYPE> l1_a_pong = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
+    AscendC::LocalTensor<IN_DTYPE> l1_b_ping = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
+    AscendC::LocalTensor<IN_DTYPE> l1_b_pong = buf.template GetBuffer<BufferType::ASCEND_CB, IN_DTYPE>(0);
+    AscendC::LocalTensor<IN_DTYPE> l0_a_ping = buf.template GetBuffer<BufferType::ASCEND_L0A, IN_DTYPE>(0);
+    AscendC::LocalTensor<IN_DTYPE> l0_a_pong = buf.template GetBuffer<BufferType::ASCEND_L0A, IN_DTYPE>(0);
+    AscendC::LocalTensor<IN_DTYPE> l0_b_ping = buf.template GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(0);
+    AscendC::LocalTensor<IN_DTYPE> l0_b_pong = buf.template GetBuffer<BufferType::ASCEND_L0B, IN_DTYPE>(0);
+    AscendC::LocalTensor<MMAD_TYPE> l0c = buf.template GetBuffer<BufferType::ASCEND_L0C, MMAD_TYPE>(0);
+    AscendC::LocalTensor<half> ub_c = buf.template GetBuffer<BufferType::ASCEND_UB, half>(0);
+    AscendC::LocalTensor<DESCALE_TYPE> ub_scale = buf.template GetBuffer<BufferType::ASCEND_UB, DESCALE_TYPE>(0);
+    AscendC::LocalTensor<BIAS_TYPE> ub_bias = buf.template GetBuffer<BufferType::ASCEND_UB, BIAS_TYPE>(0);
 
     uint32_t b_{0};
     uint32_t m_{0};
@@ -385,7 +413,7 @@ protected:
     uint32_t m_org_{0};
     uint32_t n_org_{0};
     uint32_t core_loop_{0};
-    uint32_t swizzl_cnt_{0};
+    uint32_t swizzle_cnt_{0};
     uint32_t copress_tiling_k_{0};
     uint32_t copress_tiling_n_{0};
     uint32_t compress_size{0};
