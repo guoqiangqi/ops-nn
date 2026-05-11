@@ -28,7 +28,7 @@ public:
             .AutoContiguous();
         this->Input("B")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
+            .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_FRACTAL_NZ})
             .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ})
             .AutoContiguous();

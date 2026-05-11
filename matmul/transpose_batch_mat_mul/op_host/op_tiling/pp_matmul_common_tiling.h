@@ -104,8 +104,7 @@ inline uint64_t GetN0TilingLimit(bool compressFlag, uint64_t tilingN, const plat
 }
 
 template <typename OpShareType>
-inline uint64_t GetN0TilingInit(const OpShareType &opShape, bool compressFlag,
-                                                               uint64_t tilingN)
+inline uint64_t GetN0TilingInit(const OpShareType &opShape, bool compressFlag, uint64_t tilingN)
 {
     const uint64_t RND = 16UL;
     if (compressFlag) {
@@ -189,7 +188,7 @@ void TilingFunc(OpShareType &opShape, TilingType &tilingParam, const HardwareTyp
             if (basicBlockSize > hwInfor.l0cSize) {
                 continue;
             }
-            if (mmInfo.isInt8 &&
+            if ((mmInfo.isInt8 || mmInfo.isCompress) &&
                 IsExceedTilingLimit<PRI_FLAG>(axes0, priAxes0, n0TilingLimit, platformType, basicBlockSize, mmInfo.isPertokenArch20)) {
                 continue;
             }

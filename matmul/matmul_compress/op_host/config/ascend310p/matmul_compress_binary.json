@@ -17,7 +17,7 @@
         {
           "name": "B",
           "index": 1,
-          "dtype": "float16",
+          "dtype": "int8",
           "format": "FRACTAL_NZ",
           "paramType": "required",
           "shape": [
