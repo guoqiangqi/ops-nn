@@ -602,12 +602,12 @@ private:
         WaitFlag<ent>(event);
     }
 
-    // Scalar row comparison for merge_path_partition (reads from GM via GlobalTensor)
-    __aicore__ inline int ScalarRowCompare(int64_t a, int64_t b)
+    // Row comparison via __gm__ pointer (bypasses DCache)
+    __aicore__ inline int GmRowCompare(__gm__ T *inputFlat, int64_t rowLen, int64_t a, int64_t b)
     {
-        for (int64_t j = 0; j < rowLen_; j++) {
-            T lhs = inputFlatGm_.GetValue(a * rowLen_ + j);
-            T rhs = inputFlatGm_.GetValue(b * rowLen_ + j);
+        for (int64_t j = 0; j < rowLen; j++) {
+            T lhs = inputFlat[a * rowLen + j];
+            T rhs = inputFlat[b * rowLen + j];
             int cmp = ScalarCompare<T>(lhs, rhs);
             if (cmp != 0) {
                 return cmp;
@@ -616,9 +616,9 @@ private:
         return 0;
     }
 
-    // merge_path_partition: binary search in the merge matrix
-    // Finds the number of elements taken from the left half at diagonal `diag`
-    __aicore__ inline int64_t MergePathPartition(GlobalTensor<uint32_t> &src, int64_t mergeStart,
+    // merge_path_partition via __gm__ pointer (bypasses DCache)
+    __aicore__ inline int64_t MergePathPartition(__gm__ uint32_t *src, __gm__ T *inputFlat,
+                                                   int64_t rowLen, int64_t mergeStart,
                                                    int64_t leftLen, int64_t mergeMid,
                                                    int64_t rightLen, int64_t diag)
     {
@@ -630,9 +630,9 @@ private:
             int64_t mid = lo + (hi - lo) / 2;
             int64_t j = diag - mid;
             if (j > 0 && mid < leftLen) {
-                int64_t a = static_cast<int64_t>(src.GetValue(mergeStart + mid));
-                int64_t b = static_cast<int64_t>(src.GetValue(mergeMid + j - 1));
-                int cmp = ScalarRowCompare(a, b);
+                int64_t a = static_cast<int64_t>(src[mergeStart + mid]);
+                int64_t b = static_cast<int64_t>(src[mergeMid + j - 1]);
+                int cmp = GmRowCompare(inputFlat, rowLen, a, b);
                 if (cmp <= 0) {
                     lo = mid + 1;
                 } else {
@@ -645,28 +645,15 @@ private:
         return lo;
     }
 
-    // Tiled merge of a single merge pair (matches GPU block_merge_tiled_kernel)
-    // Processes the merge in tiles of tileSize_, using UB staging
-    __aicore__ inline void TiledMergePair(GlobalTensor<uint32_t> &srcTensor,
-                                           GlobalTensor<uint32_t> &dstTensor,
+    // Tiled merge of a single merge pair — __gm__ pointer access (no DCache)
+    __aicore__ inline void TiledMergePair(__gm__ uint32_t *srcPtr, __gm__ uint32_t *dstPtr,
                                            int64_t mergeStart, int64_t mergeMid, int64_t mergeEnd)
     {
-        // Invalidate DCache for source range — MergePathPartition reads via GetValue (DCache),
-        // but the source data was written by Simt (direct GM write). Without invalidation,
-        // GetValue returns stale DCache data and the merge partition is wrong.
-        constexpr int64_t CACHE_LINE_ELEMS = 64 / sizeof(uint32_t); // 16 uint32_t per cache line
-        int64_t invStart = (mergeStart / CACHE_LINE_ELEMS) * CACHE_LINE_ELEMS;
-        for (int64_t i = invStart; i < mergeEnd; i += CACHE_LINE_ELEMS) {
-            AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(srcTensor[i]);
-        }
-
         int64_t leftLen = mergeMid - mergeStart;
         int64_t rightLen = mergeEnd - mergeMid;
         int64_t totalLen = leftLen + rightLen;
         int64_t numTiles = CeilDiv64(totalLen, tileSize_);
 
-        __gm__ uint32_t *srcPtr = (__gm__ uint32_t *)srcTensor.GetPhyAddr();
-        __gm__ uint32_t *dstPtr = (__gm__ uint32_t *)dstTensor.GetPhyAddr();
         __gm__ T *inputFlatPtr = (__gm__ T *)inputFlatGm_.GetPhyAddr();
 
         for (int64_t tile = 0; tile < numTiles; tile++) {
@@ -674,9 +661,8 @@ private:
             int64_t tileEnd = Min64(tileStart + tileSize_, totalLen);
             int64_t tileN = tileEnd - tileStart;
 
-            // merge_path_partition for tile boundaries (scalar, O(log(L)) row compares each)
-            int64_t leftPos = MergePathPartition(srcTensor, mergeStart, leftLen, mergeMid, rightLen, tileStart);
-            int64_t leftNext = MergePathPartition(srcTensor, mergeStart, leftLen, mergeMid, rightLen, tileEnd);
+            int64_t leftPos = MergePathPartition(srcPtr, inputFlatPtr, rowLen_, mergeStart, leftLen, mergeMid, rightLen, tileStart);
+            int64_t leftNext = MergePathPartition(srcPtr, inputFlatPtr, rowLen_, mergeStart, leftLen, mergeMid, rightLen, tileEnd);
 
             int64_t rightPos = tileStart - leftPos;
             int64_t leftCount = leftNext - leftPos;
@@ -800,11 +786,13 @@ private:
 
                 if (mergeMid < mergeEnd) {
                     if (round % 2 == 0) {
-                        // Read indices, write sortBuf
-                        TiledMergePair(indicesGm_, sortBufGm_, mergeStart, mergeMid, mergeEnd);
+                        TiledMergePair((__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                                       (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                                       mergeStart, mergeMid, mergeEnd);
                     } else {
-                        // Read sortBuf, write indices
-                        TiledMergePair(sortBufGm_, indicesGm_, mergeStart, mergeMid, mergeEnd);
+                        TiledMergePair((__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                                       (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                                       mergeStart, mergeMid, mergeEnd);
                     }
                 }
             }
@@ -875,12 +863,12 @@ private:
         SyncAll();
 
         if (coreId_ == 0) {
+            __gm__ uint32_t *partialSumPtr = (__gm__ uint32_t *)partialSumGm_.GetPhyAddr();
+            __gm__ uint32_t *globalPrefixPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
             int64_t prefix = 0;
             for (int64_t c = 0; c < coreNum_; c++) {
-                AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(partialSumGm_[c * psStride]);
-                int64_t val = static_cast<int64_t>(partialSumGm_.GetValue(c * psStride));
-                globalPrefixGm_.SetValue(c, static_cast<uint32_t>(prefix));
-                AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(globalPrefixGm_[c]);
+                int64_t val = static_cast<int64_t>(partialSumPtr[c * psStride]);
+                globalPrefixPtr[c] = static_cast<uint32_t>(prefix);
                 prefix += val;
             }
             totalUnique_ = prefix;
@@ -926,13 +914,14 @@ private:
             returnCountsFlag);
 
         if (coreId_ == 0) {
-            globalPrefixGm_.SetValue(coreNum_, static_cast<uint32_t>(totalUnique_));
-            AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(globalPrefixGm_[coreNum_]);
+            __gm__ uint32_t *globalPrefixPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
+            globalPrefixPtr[coreNum_] = static_cast<uint32_t>(totalUnique_);
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        int64_t numOut = static_cast<int64_t>(globalPrefixGm_.GetValue(coreNum_));
+        __gm__ uint32_t *globalPrefixPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
+        int64_t numOut = static_cast<int64_t>(globalPrefixPtr[coreNum_]);
 
         int64_t outPerCore = CeilDiv64(numOut, coreNum_);
         int64_t outStart = coreId_ * outPerCore;
@@ -952,8 +941,8 @@ private:
 
         if constexpr (RETURN_COUNTS) {
             if (coreId_ == 0) {
-                positionsGm_.SetValue(numOut, static_cast<uint32_t>(numInp_));
-                AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(positionsGm_[numOut]);
+                __gm__ uint32_t *positionsPtr = (__gm__ uint32_t *)positionsGm_.GetPhyAddr();
+                positionsPtr[numOut] = static_cast<uint32_t>(numInp_);
             }
             PipeBarrier<PIPE_ALL>();
             SyncAll();
