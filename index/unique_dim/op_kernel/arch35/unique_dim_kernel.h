@@ -616,20 +616,17 @@ public:
             return;
         }
 
-        // === BYPASS SORT: directly init sorted indices ===
-        if (coreId_ == 0) {
-            Simt::VF_CALL<SimtInitSortedBypass>(
-                Simt::Dim3(blockDimX_),
-                numInp_,
-                (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
-            SyncEvent<HardEvent::MTE3_S>();
-        }
+        Phase0_InitIndices();
+        SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        // Phase0_InitIndices();
-        // Phase1_BlockSort();
-        // Phase2_CrossCoreMerge();
+        Phase1_BlockSort();
+        SyncEvent<HardEvent::MTE3_S>();
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+
+        Phase2_SingleCoreMerge();
 
         Phase2b_BackupSortedIndices();
         SyncEvent<HardEvent::MTE3_S>();
@@ -765,7 +762,59 @@ private:
     }
 
     // ============================================================
-    // Phase 2: Cross-core merge — pure SimtGMMerge (all Simt, no scalar GM access)
+    // Phase 2: Single-core merge — only core 0 merges all pairs
+    // ============================================================
+    __aicore__ inline void Phase2_SingleCoreMerge()
+    {
+        if (coreId_ == 0) {
+            int64_t width = elementsPerCore_;
+            int32_t round = 0;
+
+            while (width < numInp_) {
+                for (int64_t start = 0; start < numInp_; start += 2 * width) {
+                    int64_t mid = Min64(start + width, numInp_);
+                    int64_t end = Min64(start + 2 * width, numInp_);
+                    if (mid >= end) continue;
+
+                    if (round % 2 == 0) {
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            start, mid, end,
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
+                    } else {
+                        Simt::VF_CALL<SimtGMMerge<T>>(
+                            Simt::Dim3(blockDimX_),
+                            start, mid, end,
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
+                    }
+                }
+                SyncEvent<HardEvent::MTE3_S>();
+                width *= 2;
+                round++;
+            }
+
+            // If odd rounds, copy sortBuf → indices
+            if (round % 2 == 1) {
+                Simt::VF_CALL<SimtCopyRange>(
+                    Simt::Dim3(blockDimX_),
+                    0, numInp_,
+                    (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                    (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
+                SyncEvent<HardEvent::MTE3_S>();
+            }
+        }
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+    }
+
+    // ============================================================
+    // Phase 2 (orig): Cross-core merge — multi-core SimtGMMerge
     // ============================================================
     __aicore__ inline void Phase2_CrossCoreMerge()
     {
