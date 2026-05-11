@@ -238,6 +238,12 @@ __aicore__ inline void ScatterAddWithSortedDetermSIMT<T, U, ADDR_T, withPos>::Pr
     ADDR_T magic = 0;
     ADDR_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, totalCol);
+    
+    if(blockIdx == 0) {
+        for (int i =0; i<64; i++) {
+            AscendC::printf("xxxxxxxxxxxxxx indices = %d   pos =%d \n",indicesGm_(i),posGm_(i));
+        }
+    }    
 
     if (isStartRowCore_ && isEndRowCore_) {
         asc_vf_call<ScatterAddWithSortedSimtDetermStep1<T, U, ADDR_T, true, true, withPos>>(dim3(THREAD_NUM_DETERM),
