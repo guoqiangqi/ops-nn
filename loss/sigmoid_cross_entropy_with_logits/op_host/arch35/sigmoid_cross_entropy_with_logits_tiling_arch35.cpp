@@ -162,7 +162,8 @@ ge::graphStatus SigmoidCrossEntropyWithLogitsTiling::SetTilingData() {
     tilingData_->ubTailT = tilingParams_.ubTailT;
     
     // Set tiling key and workspace size
-    int64_t tilingKey = GET_TPL_TILING_KEY(0);
+    uint64_t schId = 0;
+    int64_t tilingKey = GET_TPL_TILING_KEY(schId);
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(tilingParams_.usedCoreNum);
   //  size_t workspaceSize = 0;
