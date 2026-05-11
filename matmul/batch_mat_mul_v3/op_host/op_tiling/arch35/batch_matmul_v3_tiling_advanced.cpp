@@ -35,7 +35,7 @@ ge::graphStatus BatchMatMulV3Tiling::DoTiling()
     }
     MatMulV3BatchInfo tempBatchInfo;
     OP_TILING_CHECK((GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
-       CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"),
+       OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args_.opName, "GetBatchInfo", "Batch info retrieval failed"),
        return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
     MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void *>(&args_));
@@ -166,7 +166,8 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK((GetBmmBiasInfo(context, args, batchInfo) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "GetBmmBiasInfo failed"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args_.opName, "GetBmmBiasInfo", "Bias info retrieval failed"),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -83,9 +83,10 @@ bool CheckFormat(const gert::TilingContext& context, bool hasX3Input)
                                        ge::FORMAT_ND;
 
     OP_TILING_CHECK(
-        (formatA == ge::FORMAT_FRACTAL_NZ || formatB == ge::FORMAT_FRACTAL_NZ || formatOut == ge::FORMAT_FRACTAL_NZ ||
-         formatX3 == ge::FORMAT_FRACTAL_NZ),
-        CUBE_INNER_ERR_REPORT("FusedMatMul", "invalid context"), return false);
+(formatA == ge::FORMAT_FRACTAL_NZ || formatB == ge::FORMAT_FRACTAL_NZ || formatOut == ge::FORMAT_FRACTAL_NZ ||
+          formatX3 == ge::FORMAT_FRACTAL_NZ),
+        OP_LOGE_FOR_INTERNAL_CONTEXT_ERROR("FusedMatMul", "Format check failed in context"), 
+        return false);
     return true;
 }
 
@@ -258,11 +259,13 @@ bool CheckFusedOpType(const gert::TilingContext& context)
     NpuArch npuArch;
     OP_TILING_CHECK(
         GetSocVersion(&context, npuArch) == ge::GRAPH_FAILED,
-        CUBE_INNER_ERR_REPORT(context.GetNodeName(), "fail to get npu arch"), return false);
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(context.GetNodeName(), "GetSocVersion failed"), 
+        return false);
     auto it = NpuArchFusedOpSupport.find(npuArch);
     OP_TILING_CHECK(
         it == NpuArchFusedOpSupport.end(),
-        CUBE_INNER_ERR_REPORT(context.GetNodeName(), "unsupported platform(impossible situation)"), return false);
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(context.GetNodeName(), "Unsupported platform architecture"), 
+        return false);
 
     // check op type support
     const auto& builtInSupportedOps = (it->second)[1];
@@ -283,11 +286,12 @@ ge::graphStatus BuiltInTilingCheck(gert::TilingContext* context, bool& useBuiltI
     NpuArch npuArch;
     OP_TILING_CHECK(
         GetSocVersion(context, npuArch) == ge::GRAPH_FAILED,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fail to get npu arch"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(context->GetNodeName(), "GetSocVersion failed"), 
+        return ge::GRAPH_FAILED);
     auto it = NpuArchFusedOpSupport.find(npuArch);
     OP_TILING_CHECK(
         it == NpuArchFusedOpSupport.end(),
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "unsupported platform(impossible situation)"),
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(context->GetNodeName(), "Unsupported platform architecture"),
         return ge::GRAPH_FAILED);
 
     // check op type support
@@ -300,7 +304,9 @@ ge::graphStatus BuiltInTilingCheck(gert::TilingContext* context, bool& useBuiltI
 ge::graphStatus FusedMatMulTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(
-        context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatMul", "context is null"), return ge::GRAPH_FAILED);
+        context == nullptr, 
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR("FusedMatMul", "context", "Tiling context pointer"), 
+        return ge::GRAPH_FAILED);
     if (!IsAdvancedSocVersion(context)) {
 OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON("FusedMatMul", "npu arch", "invalid",
         "NPU arch configuration is invalid");
@@ -309,7 +315,8 @@ OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON("FusedMatMul", "npu arch", "invalid",
     bool useBuiltInTiling = false;
     OP_TILING_CHECK(
         BuiltInTilingCheck(context, useBuiltInTiling) != ge::GRAPH_SUCCESS,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to check built-in tiling"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(context->GetNodeName(), "BuiltInTilingCheck", "Built-in tiling check"), 
+        return ge::GRAPH_FAILED);
     // 继承BMM Tiling（基础API）
     if (useBuiltInTiling) {
         return fused_matmul::FusedMatMulBuiltInTiling(context).DoTiling();
@@ -371,10 +378,13 @@ bool FusedMatMulTiling::GetShapeAttrsInfo() // 检查输入属性是否支持
 {
     opName_ = context_->GetNodeName();
     OP_TILING_CHECK(
-        opName_ == nullptr, CUBE_INNER_ERR_REPORT("fusedMatmul", "get op name invalid context"), return false);
+        opName_ == nullptr, 
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR("fusedMatmul", "opName", "GetNodeName returned null"), 
+        return false);
     OP_LOGI(opName_, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
     OP_TILING_CHECK(
-        (CheckArgsPtr() == ge::GRAPH_FAILED || !CheckArgs()), CUBE_INNER_ERR_REPORT(opName_, "invalid context"),
+        (CheckArgsPtr() == ge::GRAPH_FAILED || !CheckArgs()), 
+        OP_LOGE_FOR_INTERNAL_CONTEXT_ERROR(opName_, "CheckArgsPtr or CheckArgs failed"),
         return false);
     return true;
 }
@@ -386,7 +396,8 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     }
     OP_TILING_CHECK(
         (FUSED_OP_TYPE_MAP.find(opType_) == FUSED_OP_TYPE_MAP.end()),
-        CUBE_INNER_ERR_REPORT(opName_, "invalid opType_ %s", opType_.c_str()), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_CONTEXT_ERROR(opName_, "Invalid opType: " + opType_), 
+        return ge::GRAPH_FAILED);
 
     bool isATrans = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
     bool isBTrans = *(context_->GetAttrs()->GetAttrPointer<bool>(1));
@@ -405,7 +416,8 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
         static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k), static_cast<uint32_t>(hasBias_)};
     OP_TILING_CHECK(
         context_->GetRawTilingData() == nullptr,
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "context rawtilingData is nullptr"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR(context_->GetNodeName(), "rawTilingData", "Tiling context raw data pointer"), 
+        return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(
         context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), &tilingData,
         sizeof(tilingData));
@@ -424,7 +436,8 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     OP_LOGI(opName_, "TilingKey: %lu", tilingKey);
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workapce
     OP_TILING_CHECK(
-        workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspace is nullptr"),
+        workspaces == nullptr, 
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR(context_->GetNodeName(), "workspaces", "Workspace pointer"),
         return ge::GRAPH_FAILED);
     workspaces[0] = static_cast<size_t>(ALIGN_NUM * WORKSPACE_SIZE * WORKSPACE_SIZE);
     return ge::GRAPH_SUCCESS;

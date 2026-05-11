@@ -395,7 +395,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     // 获取规格，计算相关性能指标
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        OP_LOGE(context->GetNodeName(), "platformInfo is null");
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR(context->GetNodeName(), "platformInfo", "Platform info pointer");
         return;
     }
     double hbmBW = GetHbmBW(compileInfo, args, platformInfo);

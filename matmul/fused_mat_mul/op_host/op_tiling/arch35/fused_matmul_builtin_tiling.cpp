@@ -144,9 +144,8 @@ ge::graphStatus OpSpecificCheck(
         if (x3DimNum == NUM_THREE) {
             OP_TILING_CHECK(
                 x3Shape[0] != 1 && x3Shape[0] != static_cast<int>(args.batchInfo->batchC),
-                CUBE_INNER_ERR_REPORT(
-                    args.opName, "illegal value: batchX3 %ld cannot broadcast to batchC %lu", x3Shape[0],
-                    args.batchInfo->batchC),
+                OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args.opName, "GetBatchX3", 
+                    "batchX3 broadcast check: batchX3=" + std::to_string(x3Shape[0]) + ", batchC=" + std::to_string(args.batchInfo->batchC)),
                 return ge::GRAPH_FAILED);
             args.batchX3 = x3Shape[0];
         }
@@ -274,7 +273,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     }
     OP_TILING_CHECK(
         (GetBmmBiasInfo(context, args, batchInfo) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "GetBmmBiasInfo failed"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args_.opName, "GetBmmBiasInfo", "Tiling context bias info retrieval"), 
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -284,7 +284,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
     MatMulV3BatchInfo tempBatchInfo;
     OP_TILING_CHECK(
         (GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args_.opName, "GetBatchInfo", "Tiling context batch info retrieval"), 
+        return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
     // 需要先获取batchInfo再做shape校验
     if (GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
@@ -346,7 +347,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetShapeAttrsInfo()
 {
     OP_TILING_CHECK(
         GetSocVersion(context_, npuArch_) == ge::GRAPH_FAILED,
-        CUBE_INNER_ERR_REPORT("FusedMatMul", "fail to get npu arch"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR("FusedMatMul", "GetSocVersion failed"), 
+        return ge::GRAPH_FAILED);
     return MatMulV3Tiling::GetShapeAttrsInfo();
 }
 } // namespace fused_matmul

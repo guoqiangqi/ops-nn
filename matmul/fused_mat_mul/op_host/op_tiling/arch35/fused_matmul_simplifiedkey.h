@@ -30,7 +30,8 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
     static constexpr int32_t INPUT_X3 = 3;
     OP_LOGI(context->GetNodeName(), "Enter genSimplifiedKey.");
     OP_TILING_CHECK(
-        simplifiedKey == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "simplifiedKey is null"),
+        simplifiedKey == nullptr,
+        OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR(context->GetNodeName(), "simplifiedKey", "Simplified key pointer"),
         return ge::GRAPH_FAILED);
 
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(INPUT_X1));
@@ -84,7 +85,9 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
 
     OP_TILING_CHECK(
         strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "len of simplifiedKey exceeds max length."),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "simplifiedKey length",
+            std::to_string(strlen(simplifiedKey)).c_str(),
+            "Length of simplifiedKey exceeds max limit " + std::to_string(MAX_LEN_SIMPLIFIED_KEY)),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

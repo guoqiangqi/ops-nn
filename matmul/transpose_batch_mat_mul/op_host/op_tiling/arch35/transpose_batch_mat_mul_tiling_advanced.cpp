@@ -84,9 +84,14 @@ ge::graphStatus TBMMOpSpecificCheck(MatMulV3Args &args)
     // format check
     OP_TILING_CHECK(
         (args.aFormat == ge::FORMAT_FRACTAL_NZ) || (args.outFormat == ge::FORMAT_FRACTAL_NZ),
-        CUBE_INNER_ERR_REPORT(args.opName, "invalid input/output format"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(args.opName, "input/output", "FRACTAL_NZ",
+            "FRACTAL_NZ format is not supported for input/output in TransposeBatchMatMul"),
+        return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(args.hasBias, CUBE_INNER_ERR_REPORT(args.opName, "Not support bias."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(args.hasBias, 
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "bias", "provided",
+            "Bias is not supported in TransposeBatchMatMul operator"), 
+        return ge::GRAPH_FAILED);
 
     // dtype check
     return IsValidDtype(args);
@@ -113,7 +118,11 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
         n = bShape[bPerm[N_IDX]];
         args.isBTrans = bPerm[KB_IDX] > bPerm[N_IDX];
     }
-    OP_TILING_CHECK(kA != kB, CUBE_INNER_ERR_REPORT(args.opName, "unequal input kDim values"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(kA != kB, 
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args.opName, "kA, kB",
+            ("kA=" + std::to_string(kA) + ", kB=" + std::to_string(kB)).c_str(),
+            "Input k dimension values must be equal"),
+        return ge::GRAPH_FAILED);
 
     if ((m <= 0) || (kA <= 0) || (n <= 0)) {
         std::string sizesStr = "m: " + std::to_string(m) + ", k: " + std::to_string(kA) + ", n: " + std::to_string(n);
@@ -138,7 +147,11 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
     const size_t bDimNum = bShape.GetDimNum();
     const size_t cDimNum = cShape.GetDimNum();
     OP_TILING_CHECK((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM),
-                    CUBE_INNER_ERR_REPORT(args.opName, "invalid input/output dim num"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args.opName, "aDimNum, bDimNum, cDimNum",
+                        ("aDimNum=" + std::to_string(aDimNum) + ", bDimNum=" + std::to_string(bDimNum) + 
+                         ", cDimNum=" + std::to_string(cDimNum) + ", expected=" + std::to_string(ALLOW_DIM)).c_str(),
+                        "Input/output dimension number must be " + std::to_string(ALLOW_DIM)),
+                    return ge::GRAPH_FAILED);
 
     auto attrs = context.GetAttrs();
     size_t idx = 0;
@@ -151,31 +164,40 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &a
             ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)) ||
             ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)); // aPerm is [1,0,2] or [0,1,2]
         OP_TILING_CHECK(!aPermCheck,
-            CUBE_INNER_ERR_REPORT(args.opName, "unsupport aPerm value"), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "aPerm", "invalid",
+                "aPerm must be [1,0,2] or [0,1,2]"),
+            return ge::GRAPH_FAILED);
     }
     if(bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
         const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
         bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)) || // bPerm 012 or
                           ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L)); // bPerm 021
         OP_TILING_CHECK(!bPermCheck,
-            CUBE_INNER_ERR_REPORT(args.opName, "unsupport bPerm value"), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "bPerm", "invalid",
+                "bPerm must be [0,1,2] or [0,2,1]"),
+            return ge::GRAPH_FAILED);
     }
     if(yPermList != nullptr && yPermList->GetSize() == ALLOW_DIM) {
         const int64_t *yPerm = static_cast<const int64_t *>(yPermList->GetData());
         bool yPermCheck = (yPerm[BATCH_IDX] == 1L) && (yPerm[M_IDX] == 0L) && (yPerm[N_IDX] == 2L); // yPerm is [1,0,2]
         OP_TILING_CHECK(!yPermCheck,
-            CUBE_INNER_ERR_REPORT(args.opName, "unsupport yPerm value"), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "yPerm", "invalid",
+                "yPerm must be [1,0,2]"),
+            return ge::GRAPH_FAILED);
     }
 
     OP_TILING_CHECK((TBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args.opName, "TBMMGetShapeMKN", "Failed to get m/k/n dimensions"),
+                    return ge::GRAPH_FAILED);
 
     if (aPermList != nullptr && attrs->GetAttrNum() >= ATTR_NUM) {
         uint32_t batchSplitFactor = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
         bool batchSplitFactorPermCheck =
             aShape[static_cast<const int64_t*>(aPermList->GetData())[0]] % batchSplitFactor == 0;
         OP_TILING_CHECK(!batchSplitFactorPermCheck,
-                        CUBE_INNER_ERR_REPORT(args.opName, "batch_split_factor is not supported."),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args.opName, "batchSplitFactor",
+                            std::to_string(batchSplitFactor).c_str(),
+                            "batch_split_factor is not supported for current permutation"),
                         return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -203,7 +225,9 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         uint32_t batchSplitFactor = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
         OP_TILING_CHECK(batchSplitFactor != 1,
-                        CUBE_INNER_ERR_REPORT(args_.opName, "batchSplitFactor should be 1 when the scale is not null."),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(args_.opName, "batchSplitFactor",
+                            std::to_string(batchSplitFactor).c_str(),
+                            "batchSplitFactor should be 1 when the scale is not null"),
                         return ge::GRAPH_FAILED);
     }
     if (bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
@@ -211,9 +235,9 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
         int64_t n = bShape[bPerm[N_IDX]];
         int64_t b = bShape[bPerm[BATCH_IDX]];
         OP_TILING_CHECK(shape_scale.GetDim(0) != b * n,
-                        CUBE_INNER_ERR_REPORT(args_.opName,
-                                              "The dimension of n mul b [%ld] and scale [%ld] tensors must be the same",
-                                              b * n, shape_scale.GetDim(0)),
+                        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args_.opName, "scale",
+                            ("expected=" + std::to_string(b * n) + ", actual=" + std::to_string(shape_scale.GetDim(0))).c_str(),
+                            "The dimension of n mul b and scale tensors must be the same"),
                         return ge::GRAPH_FAILED);
     }
     auto tensor_x1 = context_->GetInputDesc(0);
@@ -221,8 +245,9 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shape_
     ge::DataType dtype_x1 = tensor_x1->GetDataType();
     ge::DataType dtype_x2 = tensor_x2->GetDataType();
     OP_TILING_CHECK(dtype_x2 != ge::DT_FLOAT16 || dtype_x1 != ge::DT_FLOAT16,
-                    CUBE_INNER_ERR_REPORT(args_.opName,
-                                          "the dtype of input is only supported FLOAT16 when the scale takes effect."),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(args_.opName, "input x1, x2",
+                        ("dtype_x1=" + std::to_string(dtype_x1) + ", dtype_x2=" + std::to_string(dtype_x2)).c_str(),
+                        "The dtype of input is only supported FLOAT16 when the scale takes effect"),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -247,7 +272,8 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
     if (storageShape_scale != nullptr) {
         const gert::Shape shape_scale = storageShape_scale->GetOriginShape();
         OP_TILING_CHECK((CheckScale(shape_scale) != ge::GRAPH_SUCCESS),
-                        CUBE_INNER_ERR_REPORT(args_.opName, "scale condition not satisfied"), return ge::GRAPH_FAILED);
+                        OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args_.opName, "CheckScale", "Scale condition validation failed"),
+                        return ge::GRAPH_FAILED);
     }
     if (attrs->GetAttrNum() >= HF32_ATTR_NUM) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(HF32_ATTR_INDEX));
@@ -262,11 +288,13 @@ ge::graphStatus TransposeBatchMatMulTiling::CheckArgs()
 ge::graphStatus TransposeBatchMatMulTiling::GetShapeAttrsInfo() // TBMM manages shape attrs itself
 {
     args_.opName = context_->GetNodeName();
-    OP_TILING_CHECK(args_.opName == nullptr, CUBE_INNER_ERR_REPORT("TransposeBatchMatMul", "get op name invalid"),
+    OP_TILING_CHECK(args_.opName == nullptr,
+                    OP_LOGE_FOR_INTERNAL_NULLPTR_ERROR("TransposeBatchMatMul", "opName", "GetNodeName returned null"),
                     return ge::GRAPH_FAILED);
     OP_LOGI(args_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
     OP_TILING_CHECK((CheckArgs() != ge::GRAPH_SUCCESS) || (GetArgs() != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INTERNAL_CONTEXT_ERROR(args_.opName, "CheckArgs or GetArgs validation failed"),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -277,7 +305,8 @@ ge::graphStatus TransposeBatchMatMulTiling::DoTiling()
     }
     MatMulV3BatchInfo tempBatchInfo;
     OP_TILING_CHECK((GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(args_.opName, "GetBatchInfo", "Batch info retrieval failed"),
+                    return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
     if (context_->GetOptionalInputShape(SCALE_IDX) != nullptr) {
         args_.hasScale = true;
@@ -313,7 +342,10 @@ ge::graphStatus TransposeBatchMatMulTiling::GetBatchInfo(const gert::TilingConte
         const int64_t *bPerm = static_cast<const int64_t *>(bPermList->GetData());
         batchB = bShape[bPerm[BATCH_IDX]];
     }
-    OP_TILING_CHECK(batchA != batchB, CUBE_INNER_ERR_REPORT(args.opName, "unequal input batch values"),
+    OP_TILING_CHECK(batchA != batchB,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(args.opName, "batchA, batchB",
+                        ("batchA=" + std::to_string(batchA) + ", batchB=" + std::to_string(batchB)).c_str(),
+                        "Input batch dimension values must be equal"),
                     return ge::GRAPH_FAILED);
     batchInfo.batchA3 = batchA;
     batchInfo.batchB3 = batchA;
