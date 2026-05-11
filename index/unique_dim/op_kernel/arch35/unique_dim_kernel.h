@@ -617,24 +617,24 @@ public:
         }
 
         Phase0_InitIndices();
-        SyncEvent<HardEvent::MTE3_S>();
+        SyncEvent<HardEvent::V_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
         Phase1_BlockSort();
-        SyncEvent<HardEvent::MTE3_S>();
+        SyncEvent<HardEvent::V_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
         Phase2_SingleCoreMerge();
 
         Phase2b_BackupSortedIndices();
-        SyncEvent<HardEvent::MTE3_S>();
+        SyncEvent<HardEvent::V_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
         Phase3_AdjacentDiff();
-        SyncEvent<HardEvent::MTE3_S>();
+        SyncEvent<HardEvent::V_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
@@ -642,7 +642,7 @@ public:
 
         if constexpr (RETURN_INVERSE) {
             Phase5_ScatterInverse();
-            SyncEvent<HardEvent::MTE3_S>();
+            SyncEvent<HardEvent::V_S>();
             PipeBarrier<PIPE_ALL>();
             SyncAll();
         }
@@ -794,7 +794,7 @@ private:
                             rowLen_);
                     }
                 }
-                SyncEvent<HardEvent::MTE3_S>();
+                SyncEvent<HardEvent::V_S>();
                 width *= 2;
                 round++;
             }
@@ -806,7 +806,7 @@ private:
                     0, numInp_,
                     (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                     (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
-                SyncEvent<HardEvent::MTE3_S>();
+                SyncEvent<HardEvent::V_S>();
             }
         }
         PipeBarrier<PIPE_ALL>();
@@ -848,7 +848,7 @@ private:
                             (__gm__ T *)inputFlatGm_.GetPhyAddr(),
                             rowLen_);
                     }
-                    SyncEvent<HardEvent::MTE3_S>();
+                    SyncEvent<HardEvent::V_S>();
                 }
             }
             PipeBarrier<PIPE_ALL>();
@@ -868,7 +868,7 @@ private:
                     copyStart, copyEnd,
                     (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                     (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
-                SyncEvent<HardEvent::MTE3_S>();
+                SyncEvent<HardEvent::V_S>();
             }
             PipeBarrier<PIPE_ALL>();
             SyncAll();
@@ -914,7 +914,7 @@ private:
             coreId_,
             (__gm__ uint32_t *)partialSumGm_.GetPhyAddr(),
             psStride);
-        SyncEvent<HardEvent::MTE3_S>();
+        SyncEvent<HardEvent::V_S>();
 
         PipeBarrier<PIPE_ALL>();
         SyncAll();
@@ -925,7 +925,7 @@ private:
                 coreNum_, psStride,
                 (__gm__ uint32_t *)partialSumGm_.GetPhyAddr(),
                 (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr());
-            SyncEvent<HardEvent::MTE3_S>();
+            SyncEvent<HardEvent::V_S>();
         }
 
         PipeBarrier<PIPE_ALL>();
@@ -941,7 +941,7 @@ private:
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
             coreId_,
             (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr());
-        SyncEvent<HardEvent::MTE3_S>();
+        SyncEvent<HardEvent::V_S>();
     }
 
     // ============================================================
@@ -971,14 +971,14 @@ private:
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
             returnCountsFlag);
-        SyncEvent<HardEvent::MTE3_S>();
+        SyncEvent<HardEvent::V_S>();
 
         if (coreId_ == 0) {
             Simt::VF_CALL<SimtWriteValue>(
                 Simt::Dim3(blockDimX_),
                 (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr(),
                 coreNum_, static_cast<uint32_t>(totalUnique_));
-            SyncEvent<HardEvent::MTE3_S>();
+            SyncEvent<HardEvent::V_S>();
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
@@ -1008,7 +1008,7 @@ private:
                     Simt::Dim3(blockDimX_),
                     (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
                     numOut, static_cast<uint32_t>(numInp_));
-                SyncEvent<HardEvent::MTE3_S>();
+                SyncEvent<HardEvent::V_S>();
             }
             PipeBarrier<PIPE_ALL>();
             SyncAll();
