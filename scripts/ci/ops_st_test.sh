@@ -11,8 +11,8 @@
 
 set -euo pipefail
 
-declare -A SOC_TO_ARCH
-SOC_TO_ARCH=(["ascend910b"]="arch22" ["ascend950"]="arch35")
+declare -A SOC_TO_ST_ARCH
+SOC_TO_ST_ARCH=(["ascend910b"]="arch22" ["ascend950"]="arch35")
 
 dotted_line="----------------------------------------------------------------"
 print_msg() {
@@ -404,7 +404,7 @@ run_single_op_test() {
     local op_type=$(get_op_type "${code_path}")
     print_msg "op_type: ${op_type}, op_name: ${op_name}"
     
-    local arch="${SOC_TO_ARCH[${soc_version}]:-}"
+    local arch="${SOC_TO_ST_ARCH[${soc_version}]:-}"
     if [[ -n "${arch}" ]]; then
         print_msg "soc_version: ${soc_version}, arch: ${arch}"
     fi
