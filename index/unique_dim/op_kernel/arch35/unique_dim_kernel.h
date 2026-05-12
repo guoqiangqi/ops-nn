@@ -331,8 +331,8 @@ inline void SimtMultiRoundMerge(int64_t rangeStart, int64_t rangeLen,
     while (width < totalLen) {
         for (int64_t s = 0; s < totalLen; s += 2 * width) {
             int64_t start = rangeStart + s;
-            int64_t mid = rangeStart + Min64(s + width, totalLen);
-            int64_t end = rangeStart + Min64(s + 2 * width, totalLen);
+            int64_t mid = rangeStart + ((s + width < totalLen) ? s + width : totalLen);
+            int64_t end = rangeStart + ((s + 2 * width < totalLen) ? s + 2 * width : totalLen);
             if (mid >= end) continue;
 
             __gm__ uint32_t *src = (round % 2 == 0) ? idx : buf;
