@@ -46,7 +46,8 @@ static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t MAX_SHAPE_SIZE_A8W4_INT = 29576;
 static const int64_t SUPPORTED_GROUP_SIZE_A8W4_INT = 256;
 static const int64_t SUPPORTED_K_ALIGN_NUM = 64;
-static const int64_t SUPPORTED_A8W4_K_ALIGN_NUM = 32;
+static const int64_t SUPPORTED_TCG_A8W4_K_ALIGN_NUM = 32;
+static const int64_t SUPPORTED_MX_A8W4_K_ALIGN_NUM = 8;
 static const int64_t SUPPORTED_N_ALIGN_NUM = 8;
 static const uint64_t GROUP_M_OFFSET = 32;
 static const uint64_t GROUP_N_OFFSET = 16;
@@ -630,12 +631,18 @@ static inline bool CheckKDimAndBasicShape(
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", kAlign, x1KDim);
             return false;
         }
-    } else if (isA8W4TCG || isA8W4Mx) {
-        if (x1KDim % SUPPORTED_A8W4_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_A8W4_K_ALIGN_NUM) {
+    } else if (isA8W4TCG) {
+        if (x1KDim % SUPPORTED_TCG_A8W4_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_TCG_A8W4_K_ALIGN_NUM) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,"the k dim must to be aligned to %ld and more than %ld, which is %ld",
-                    SUPPORTED_A8W4_K_ALIGN_NUM, SUPPORTED_A8W4_K_ALIGN_NUM, x1KDim);
+                    SUPPORTED_TCG_A8W4_K_ALIGN_NUM, SUPPORTED_TCG_A8W4_K_ALIGN_NUM, x1KDim);
             return false;
         }
+    } else if (isA8W4Mx) {
+        if (x1KDim % SUPPORTED_MX_A8W4_K_ALIGN_NUM != 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,"the k dim must to be aligned to %ld, which is %ld",
+                    SUPPORTED_MX_A8W4_K_ALIGN_NUM, SUPPORTED_MX_A8W4_K_ALIGN_NUM, x1KDim);
+            return false;
+        }    
     } else {
         if (x1KDim % SUPPORTED_K_ALIGN_NUM != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", SUPPORTED_K_ALIGN_NUM, x1KDim);
