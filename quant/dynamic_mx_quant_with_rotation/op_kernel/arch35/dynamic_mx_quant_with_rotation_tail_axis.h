@@ -17,7 +17,6 @@
 #define DYNAMIC_MX_QUANT_WITH_ROTATION_TAIL_AXIS_H
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 #include "kernel_operator.h"
-#include "lib/matmul_intf.h"
 #include "dynamic_mx_quant_with_rotation_common.h"
 namespace DynamicMxQuantWithRotation {
 using namespace AscendC;
@@ -36,7 +35,7 @@ private:
     __aicore__ inline void GetGmParams();
     __aicore__ inline void GetUbParams();
 
-    __aicore__ inline void CopyIn(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum, int64_t ubFactorColBlockNum);
+    __aicore__ inline void Matmul(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum, int64_t ubFactorColBlockNum);
     __aicore__ inline void Compute(int64_t ubFactorRowBlockNum, int64_t ubFactorColBlockNum);
     __aicore__ inline void CopyOut(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum, int64_t ubFactorColBlockNum);
 
@@ -54,13 +53,15 @@ private:
     template <RoundMode toBf16RoundMode, RoundMode roundMode>
     __aicore__ inline void ComputeFP4FromHalf(Reg::RegTensor<float>& Reg);
 
-private:
+public:
     TPipe pipe_;
     matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, T, false>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, T, false>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>,
+                   matmul::MatmulType<TPosition::VECIN, CubeFormat::ND, T>,
                    matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>, MDL_CFG>
         matmulObj;
+    
+private:
     TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
     GlobalTensor<T> xGm_;
     GlobalTensor<T> rotationMatrixGm_;
@@ -252,6 +253,7 @@ __aicore__ inline void DynamicMxQuantWithRotationTailAxis<T, U, SCALE_ALG>::Matm
     if (scaleIsNotOdd != 0) {
         nTotalLen += blockSize_;
     }
+    int64_t tailLen = ubFactorColNum - (ubFactorColBlockNum - DIGIT_ONE) * blockSize_;
     matmulObj.SetOrgShape(ubFactorRowNum, blockSize_, colNum_, blockSize_, nTotalLen);
     matmulObj.SetSingleShape(ubFactorRowNum, blockSize_, blockSize_);
 
@@ -259,45 +261,20 @@ __aicore__ inline void DynamicMxQuantWithRotationTailAxis<T, U, SCALE_ALG>::Matm
     int64_t bOffset = 0;
     int64_t cOffset = 0;
     for (int64_t blockIdx = 0; blockIdx < ubFactorColBlockNum; blockIdx++) {
+        if (blockIdx == ubFactorColBlockNum - DIGIT_ONE && tailLen < blockSize_) {
+            matmulObj.SetTail(ubFactorRowNum, tailLen, tailLen);
+        }
         matmulObj.SetTensorA(xGm_[aOffset], false);
         matmulObj.SetTensorB(rotationMatrixGm_[bOffset], true);
-        matmulObj.IterateAll(xLocal[cOffset], 0);
+        matmulObj.Iterate();
+        matmulObj.GetTensorC(xLocal[cOffset]);
         aOffset += blockSize_;
         if (isOneBlock_ == 0) {
             bOffset += blockSize_ * blockSize_;
         }
         cOffset += blockSize_;
     }
-
     inQueue_.EnQue(xLocal);
-    // int64_t scaleIsNotOdd = ubFactorColBlockNum % DIGIT_TWO;
-
-    // LocalTensor<T> xLocal = inQueue_.AllocTensor<T>();
-    // if (scaleIsNotOdd != 0) {                               // 当前 UB 块一行的scale数不是偶数时，需要将X的Buffer空间预先填充为0
-    //     // 非偶数scale时，提前填充0
-    //     Duplicate<T>(xLocal, static_cast<T>(0), maxUbBlockNum_ * blockSize_);
-    //     event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    //     SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-    //     WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-    // }
-
-    // DataCopyExtParams copyInParamX = {
-    //     static_cast<uint16_t>(ubFactorRowNum), static_cast<uint32_t>(ubFactorColNum * sizeof(T)),
-    //     static_cast<uint32_t>((colNum_ - ubFactorColNum) * sizeof(T)), static_cast<uint32_t>(scaleIsNotOdd * DIGIT_TWO), static_cast<uint32_t>(0)}; // 一个BlockSize=32，输入x为2Bytes，搬入UB需要跳64Bytes，即2个数据块
-
-    // // 搬运X，补Pad示例
-    // // Eg1: dataLen = 1  => leftPad = [0 * sizeof(T)] Bytes , rightPad = [16 * sizeof(T)] Bytes  , dummy = [15 * sizeof(T) + 2 * 16 * sizeof(T)] Bytes
-    // // Eg2: dataLen = 17 => leftPad = [0 * sizeof(T)] Bytes , rightPad = [15 * sizeof(T)] Bytes  , dummy = [ 0 * sizeof(T) + 2 * 16 * sizeof(T)] Bytes
-    // // Eg3: dataLen = 32 => leftPad = [0 * sizeof(T)] Bytes , rightPad = [ 0 * sizeof(T)] Bytes  , dummy = [ 0 * sizeof(T) + 2 * 16 * sizeof(T)] Bytes
-    // // Eg4: dataLen = 35 => leftPad = [0 * sizeof(T)] Bytes , rightPad = [16 * sizeof(T)] Bytes  , dummy = [13 * sizeof(T) + 0 * 16 * sizeof(T)] Bytes
-    // // 当补的数(rightPad)是16时，一定能补到UB的下一个DataBlock，实现补到32个数对齐的功能
-    // int64_t padRightNumTmp = (ubFactorColNum % 32 > 16) ? (32 - ubFactorColNum % 32) : 16;
-    // int64_t padRightNum = (ubFactorColNum % 32 == 0) ? 0 : padRightNumTmp;
-    // DataCopyPadExtParams<T> padParams_ = {true, static_cast<uint8_t>(0), static_cast<uint8_t>(padRightNum), static_cast<T>(0)};
-    // int64_t offset = dim0LoopIdx * ubFactorRowNormalBlockNum_ * colNum_ + dim1LoopIdx * ubFactorColNormalBlockLen_;
-
-    // DataCopyPad(xLocal, xGm_[offset], copyInParamX, padParams_);
-    // inQueue_.EnQue(xLocal);
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>

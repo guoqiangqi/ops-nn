@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
+#include "lib/matmul_intf.h"
 #include "../inc/platform.h"
 #include "dynamic_mx_quant_with_rotation_tilingdata.h"
 
