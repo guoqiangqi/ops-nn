@@ -48,6 +48,31 @@ ACLNN_API aclnnStatus aclnnMaskedScatterGetWorkspaceSize(
 ACLNN_API aclnnStatus
 aclnnMaskedScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
+/**
+ * @brief aclnnInplaceMaskedScatter的第一段接口，Inplace版本：计算workspace大小。
+ * @param [in] self: npu device侧的aclTensor，作为输入且作为输出（Inplace修改）。
+ * @param [in] mask: npu device侧的aclTensor，数据类型支持BOOL、UINT8。shape需要与self保持一致。
+ * @param [in] source: npu device侧的aclTensor，数据类型需要与self相同。
+ * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
+ * @param [out] executor: 返回op执行器，包含算子计算流程。
+ * @return aclnnStatus: 返回状态码。
+ */
+ACLNN_API aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
+    const aclTensor* self, const aclTensor* mask, const aclTensor* source,
+    uint64_t* workspaceSize, aclOpExecutor** executor);
+
+/**
+ * @brief aclnnInplaceMaskedScatter的第二段接口，用于执行计算（Inplace版本）。
+ *
+ * @param [in] workspace: 在npu device侧申请的workspace内存起址。
+ * @param [in] workspaceSize: 在npu device侧申请的workspace大小。
+ * @param [in] stream: acl stream流。
+ * @param [in] executor: op执行器，包含了算子计算流程。
+ * @return aclnnStatus: 返回状态码。
+ */
+ACLNN_API aclnnStatus
+aclnnInplaceMaskedScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+
 #ifdef __cplusplus
 }
 #endif

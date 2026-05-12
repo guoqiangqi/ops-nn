@@ -87,4 +87,18 @@ const aclTensor* MaskedScatter(
     }
 }
 
+const aclTensor* InplaceMaskedScatter(
+    const aclTensor* self, const aclTensor* mask, const aclTensor* updates, aclOpExecutor* executor)
+{
+    L0_DFX(InplaceMaskedScatter, self, mask, updates);
+    // Use self's buffer as output for true inplace semantics.
+    // const_cast is safe: the kernel writes to self's device-side buffer.
+    aclTensor* output = const_cast<aclTensor*>(self);
+    if (IsAiCoreSupport(self, mask)) {
+        return MaskedScatterAiCore(self, mask, updates, output, executor);
+    } else {
+        return MaskedScatterAiCpu(self, mask, updates, output, executor);
+    }
+}
+
 } // namespace l0op

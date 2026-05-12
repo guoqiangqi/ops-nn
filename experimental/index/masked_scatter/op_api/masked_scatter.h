@@ -19,6 +19,9 @@
 namespace l0op {
 const aclTensor* MaskedScatter(
     const aclTensor* x, const aclTensor* mask, const aclTensor* updates, aclOpExecutor* executor);
+
+const aclTensor* InplaceMaskedScatter(
+    const aclTensor* self, const aclTensor* mask, const aclTensor* updates, aclOpExecutor* executor);
 }
 
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_EXPERIMENTAL_MASKED_SCATTER_OP_H_

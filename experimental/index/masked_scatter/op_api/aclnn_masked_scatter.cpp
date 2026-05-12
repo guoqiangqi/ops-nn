@@ -147,6 +147,57 @@ aclnnMaskedScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* execu
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
+aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
+    const aclTensor* self, const aclTensor* mask, const aclTensor* source,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnInplaceMaskedScatter, DFX_IN(self, mask, source), DFX_OUT());
+
+    // Create executor
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // Parameter validation (same as out-of-place, using self as x)
+    auto ret = CheckParams(self, mask, source);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    if (self->IsEmpty() || mask->IsEmpty()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // Make tensors contiguous
+    auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto maskContiguous = l0op::Contiguous(mask, uniqueExecutor.get());
+    CHECK_RET(maskContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto maskBool = maskContiguous;
+    CHECK_RET(maskBool != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // Make source contiguous
+    auto sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());
+    CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // Inplace: use selfContiguous as both input and output
+    auto opOut = l0op::InplaceMaskedScatter(selfContiguous, maskBool, sourceContiguous, uniqueExecutor.get());
+    CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // Get workspace size
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus
+aclnnInplaceMaskedScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnInplaceMaskedScatter);
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
 #ifdef __cplusplus
 }
 #endif
