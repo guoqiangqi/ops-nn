@@ -30,8 +30,8 @@ static ge::graphStatus InferShapeL2Loss(gert::InferShapeContext* context)
     // get output shapes
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-    
-    // L2Loss 对全部元素求平方和再除以2，输出标量
+
+    // L2Loss output is a scalar: sum(x * x) / 2
     yShape->SetDimNum(1);
     yShape->SetDim(0, 1);
 

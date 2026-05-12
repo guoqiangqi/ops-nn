@@ -12,8 +12,8 @@
  * \brief tiling data struct
  */
 
-#ifndef _L2_LOSS_TILING_DATA_H_
-#define _L2_LOSS_TILING_DATA_H_
+#ifndef L2_LOSS_TILING_DATA_H
+#define L2_LOSS_TILING_DATA_H
 
 struct L2LossTilingData {
     uint32_t smallCoreDataNum;
@@ -24,8 +24,7 @@ struct L2LossTilingData {
     uint32_t smallTailDataNum;
     uint32_t bigTailDataNum;
     uint32_t tailBlockNum;
-    
     uint32_t inputNum;
-    uint32_t blockNum;   // 实际使用的核数，供 core 0 归约循环使用
+    uint32_t blockNum;   // actual number of cores used for reduction in core 0
 };
-#endif
+#endif // L2_LOSS_TILING_DATA_H

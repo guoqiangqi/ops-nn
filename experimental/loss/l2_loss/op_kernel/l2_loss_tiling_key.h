@@ -9,11 +9,11 @@
  */
 /*!
  * \file l2_loss_tiling_key.h
- * \brief reduce sum v2 tiling key declare
+ * \brief l2_loss tiling key declarations
 */
 
-#ifndef _L2_LOSS_TILING_KEY_H__
-#define _L2_LOSS_TILING_KEY_H__
+#ifndef L2_LOSS_TILING_KEY_H
+#define L2_LOSS_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -38,4 +38,4 @@ ASCENDC_TPL_SEL(
     ASCENDC_TPL_UI_LIST,
     ELEMENTWISE_TPL_SCH_MODE_1)));
 
-#endif
+#endif // L2_LOSS_TILING_KEY_H

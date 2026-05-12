@@ -27,13 +27,13 @@
 namespace optiling {
 
     using namespace Ops::NN::OpTiling;
-    const uint32_t BUFFER_NUM = 2;
-    const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U; // 16MB
-    // 与 kernel 中一致：固定 UB buffer 大小（不随 tile 规模变化）
-    const uint64_t K_DATA_CACHE_CLEAN_NEED = 64;                               // cache line bytes
-    const uint64_t K_SLOT_STRIDE = K_DATA_CACHE_CLEAN_NEED / sizeof(float);    // = 16 floats
+    constexpr uint32_t BUFFER_NUM = 2;
+    constexpr uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U; // 16MB
+    // 与 kernel 中保持一致：固定 UB buffer 大小（不随 tile 规模变化）
+    constexpr uint64_t K_DATA_CACHE_CLEAN_NEED = 64;                               // cache line bytes
+    constexpr uint64_t K_SLOT_STRIDE = K_DATA_CACHE_CLEAN_NEED / sizeof(float);    // = 16 floats
     // tmpBuffer(16 floats) + tileSumBuf(16 floats)
-    const uint64_t FIXED_UB_BYTES = 2 * K_SLOT_STRIDE * sizeof(float); // 128 B
+    constexpr uint64_t FIXED_UB_BYTES = 2 * K_SLOT_STRIDE * sizeof(float); // 128 B
     struct L2LossCompileInfo {};
     struct L2LossShapeInfo {
         uint64_t inputNum{0};
@@ -55,15 +55,14 @@ namespace optiling {
     static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
     {
         OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-        // 获取ubsize coreNum
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
         coreNum = ascendcPlatform.GetCoreNumAiv();
         if (coreNum == 0) {
             coreNum = ascendcPlatform.GetCoreNum();
         }
-        OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(ubSize <= 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -101,7 +100,6 @@ namespace optiling {
         // 扣除固定 buffer 后的可用 UB（tmpBuffer + tileSumBuf 共 128B）
         uint64_t effectiveUbSize = (ubSize > FIXED_UB_BYTES) ? (ubSize - FIXED_UB_BYTES) : 0;
         // per-element UB：双缓冲输入队列 + half/bf16 专用的 Cast 上行 buffer（tmpFloat）
-        // 不再有 accumBuf；localSum/kahan_c 为寄存器变量，不占 UB
         // float:    2×4 + 0 = 8 B/elem
         // half/bf16: 2×2 + 4 = 8 B/elem  （两者恰好相同）
         uint64_t tmpFloatPerElem = (info.inputBytes == sizeof(float)) ? 0ULL : sizeof(float);
@@ -140,29 +138,29 @@ namespace optiling {
     }
 
     // 根据元素数量直接查表得到最优启动核数。
-    // fp32 和 fp16/bf16 分别扫描得到不同拐点：fp16 大数据需要更多核。
-    // 详见 experimental/loss/l2_loss/output/CORE_SCAN.md。
     static int64_t PickCoresFromElems(uint64_t numElems, int64_t maxAvailableCores, bool isFloat32) {
         struct Bucket { uint64_t upperElems; int64_t cores; };
+        constexpr uint64_t K = 1024ULL;
+        constexpr uint64_t M = 1024ULL * K;
         // fp32 扫描结果：32K→2, 1M→12, 2M→16, 4M→24, 8M→28, 32M→32
         static constexpr std::array<Bucket, 7> kTableFp32 = {{
-            {    32768ULL,        2 },
-            {  1048576ULL,       12 },
-            {  2097152ULL,       16 },
-            {  4194304ULL,       24 },
-            {  8388608ULL,       28 },
-            { 33554432ULL,       32 },
-            { UINT64_MAX,        32 },
+            {  32ULL * K,   2 },
+            {   1ULL * M,  12 },
+            {   2ULL * M,  16 },
+            {   4ULL * M,  24 },
+            {   8ULL * M,  28 },
+            {  32ULL * M,  32 },
+            { UINT64_MAX,  32 },
         }};
         // fp16 扫描结果：32K→4, 1M→12, 4M→20, 8M→24, 16M→32, 32M→40
         static constexpr std::array<Bucket, 7> kTableFp16 = {{
-            {    32768ULL,        4 },
-            {  1048576ULL,       12 },
-            {  4194304ULL,       20 },
-            {  8388608ULL,       24 },
-            { 16777216ULL,       32 },
-            { 33554432ULL,       40 },
-            { UINT64_MAX,        40 },
+            {  32ULL * K,   4 },
+            {   1ULL * M,  12 },
+            {   4ULL * M,  20 },
+            {   8ULL * M,  24 },
+            {  16ULL * M,  32 },
+            {  32ULL * M,  40 },
+            { UINT64_MAX,  40 },
         }};
         const auto& table = isFloat32 ? kTableFp32 : kTableFp16;
         for (const auto& b : table) {
@@ -188,6 +186,7 @@ namespace optiling {
     // tiling 分发入口
     static ge::graphStatus L2LossTilingFunc(gert::TilingContext* context)
     {
+        OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
         L2LossTilingData* tiling = context->GetTilingData<L2LossTilingData>();
         L2LossShapeInfo shapeInfo;
         OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -212,7 +211,7 @@ namespace optiling {
         }
         ret = CalculateCoreBlockNums(coreNum, shapeInfo);
         if (ret != ge::GRAPH_SUCCESS) {
-            OP_LOGE(context, "coreNum or tileBlockNum is 0,vaild number");
+            OP_LOGE(context, "coreNum or tileBlockNum is 0, invalid number");
             return ret;
         }
         tiling->smallCoreDataNum = static_cast<uint32_t>(shapeInfo.smallCoreDataNum);
@@ -226,7 +225,7 @@ namespace optiling {
         tiling->inputNum = static_cast<uint32_t>(shapeInfo.inputNum);
         tiling->blockNum = static_cast<uint32_t>(coreNum);
         OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-        context->SetTilingKey(coreNum == 1 ? 0 : 1);
+        context->SetTilingKey(coreNum == 1 ? ELEMENTWISE_TPL_SCH_MODE_0 : ELEMENTWISE_TPL_SCH_MODE_1);
         context->SetBlockDim(coreNum);
         return ge::GRAPH_SUCCESS;
     }

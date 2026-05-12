@@ -32,11 +32,10 @@ class L2Loss {
 public:
     __aicore__ inline L2Loss(){};
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR z,GM_ADDR workspace,const L2LossTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, const L2LossTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
-    
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void L2LossAxesAll();
 
@@ -61,8 +60,6 @@ private:
     // ReduceSum 的输出目标，存放当前核对 accum 向量的标量归约结果
     AscendC::TBuf<AscendC::TPosition::VECCALC> tileSumBuf;
 
-
-
     uint32_t blockIdx;
     uint32_t blockNum;
     uint32_t globalOffset;
@@ -75,63 +72,61 @@ private:
 };
 
 template <typename T, uint32_t schMode>
-__aicore__ inline void L2Loss<T, schMode>::Init(GM_ADDR x, GM_ADDR z,GM_ADDR workspace, const L2LossTilingData* tilingData)
+__aicore__ inline void L2Loss<T, schMode>::Init(GM_ADDR x, GM_ADDR z, GM_ADDR workspace, const L2LossTilingData* tilingData)
 {
-        ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
-        this->blockIdx = AscendC::GetBlockIdx();
-        this->blockNum = AscendC::GetBlockNum();
-        uint32_t globalBufferIndex = tilingData->bigCoreDataNum * this->blockIdx;
-        this->tileDataNum = tilingData->tileDataNum;
-        
-        if(this->blockIdx < tilingData->tailBlockNum){
-            this->coreDataNum = tilingData->bigCoreDataNum;
-            this->tileNum = tilingData->finalBigTileNum;
-            this->tailDataNum = tilingData->bigTailDataNum;
-        }else{
-            this->coreDataNum = tilingData->smallCoreDataNum;
-            this->tileNum = tilingData->finalSmallTileNum;
-            this->tailDataNum = tilingData->smallTailDataNum;
-            globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (this->blockIdx - tilingData->tailBlockNum);
-        }
+    ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
+    this->blockIdx = AscendC::GetBlockIdx();
+    this->blockNum = AscendC::GetBlockNum();
+    uint32_t globalBufferIndex = tilingData->bigCoreDataNum * this->blockIdx;
+    this->tileDataNum = tilingData->tileDataNum;
 
-        // 计算当前核的真实有效数据量，避免尾部补齐出来的脏数据被算入 reduce_sum
-        this->validCoreDataNum = tilingData->inputNum > globalBufferIndex ? 
-                                 (tilingData->inputNum - globalBufferIndex) : 0;
-        if (this->validCoreDataNum > this->coreDataNum) {
-            this->validCoreDataNum = this->coreDataNum;
-        }
-
-        // tiling 层已保证 coreDataNum/tailDataNum 是 BLOCK_SIZE/inputBytes 的整数倍，
-        // 直接用即可，无需在 kernel 内重算或裁剪。
-        // （做法加 sqrt 算子一致）
-        xGm.SetGlobalBuffer((__gm__ T*)x + globalBufferIndex, this->coreDataNum);
-        zGm.SetGlobalBuffer((__gm__ T*)z, 1);
-        // float：workGm 直接指向 z，原子加结果落在 z 中，省去最后的拷贝
-        // half/bf16：z 不是 float，仍需 workspace 做 float 中转
-        // 注意：DataCopy 写 SLOT_STRIDE(16) 个 float，依赖框架对 z 有 cache line 对齐 padding
-        uint32_t workGmSize = SLOT_STRIDE;
-        if constexpr (std::is_same_v<T, float>) {
-            workGm.SetGlobalBuffer((__gm__ float*)z, workGmSize);
-        } else {
-            workGm.SetGlobalBuffer((__gm__ float*)workspace, workGmSize);
-        }
-        if constexpr (schMode != ELEMENTWISE_TPL_SCH_MODE_0) {
-            if (AscendC::GetBlockIdx() == 0) {
-                AscendC::InitGlobalMemory(workGm, workGmSize, (float)0.0f);
-            }
-            AscendC::SyncAll<true>();
-        }
-        pipe.InitBuffer(inQueueInput, BUFFER_NUM, this->tileDataNum * sizeof(T));
-        // float 输入直接原地操作（ReinterpretCast），无需 Cast 中转 buffer
-        // half/bf16 需要将输入 Cast 升精度到 float，才需要 tmpFloat
-        if constexpr (!std::is_same_v<T, float>) {
-            pipe.InitBuffer(tmpFloat, tileDataNum * sizeof(float));
-        }
-        pipe.InitBuffer(tmpBuffer, workGmSize * sizeof(float));
-        pipe.InitBuffer(tileSumBuf, SLOT_STRIDE * sizeof(float)); // ReduceSum 输出，32B 对齐
-
-        this->globalOffset = globalBufferIndex;
+    if (this->blockIdx < tilingData->tailBlockNum) {
+        this->coreDataNum = tilingData->bigCoreDataNum;
+        this->tileNum = tilingData->finalBigTileNum;
+        this->tailDataNum = tilingData->bigTailDataNum;
+    } else {
+        this->coreDataNum = tilingData->smallCoreDataNum;
+        this->tileNum = tilingData->finalSmallTileNum;
+        this->tailDataNum = tilingData->smallTailDataNum;
+        globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (this->blockIdx - tilingData->tailBlockNum);
     }
+
+    // Compute the valid data count for this core to exclude padding added at tail.
+    this->validCoreDataNum = tilingData->inputNum > globalBufferIndex ?
+                             (tilingData->inputNum - globalBufferIndex) : 0;
+    if (this->validCoreDataNum > this->coreDataNum) {
+        this->validCoreDataNum = this->coreDataNum;
+    }
+
+    // tiling 层已保证 coreDataNum/tailDataNum 是 BLOCK_SIZE/inputBytes 的整数倍，
+    // 内核可直接使用，无需重算或裁剪。
+    xGm.SetGlobalBuffer((__gm__ T*)x + globalBufferIndex, this->coreDataNum);
+    zGm.SetGlobalBuffer((__gm__ T*)z, 1);
+    // float 输入通过 ReinterpretCast 原地操作，无需额外 workspace
+    // half/bf16 将结果写入 workspace 做 float 中转
+    uint32_t workGmSize = SLOT_STRIDE;
+    if constexpr (std::is_same_v<T, float>) {
+        workGm.SetGlobalBuffer((__gm__ float*)z, workGmSize);
+    } else {
+        workGm.SetGlobalBuffer((__gm__ float*)workspace, workGmSize);
+    }
+    if constexpr (schMode != ELEMENTWISE_TPL_SCH_MODE_0) {
+        if (AscendC::GetBlockIdx() == 0) {
+            AscendC::InitGlobalMemory(workGm, workGmSize, (float)0.0f);
+        }
+        AscendC::SyncAll<true>();
+    }
+    pipe.InitBuffer(inQueueInput, BUFFER_NUM, this->tileDataNum * sizeof(T));
+    // float 输入直接原地操作（ReinterpretCast），无需 Cast 中转 buffer
+    // half/bf16 需要将输入 Cast 升精度到 float，才需要 tmpFloat
+    if constexpr (!std::is_same_v<T, float>) {
+        pipe.InitBuffer(tmpFloat, tileDataNum * sizeof(float));
+    }
+    pipe.InitBuffer(tmpBuffer, workGmSize * sizeof(float));
+    pipe.InitBuffer(tileSumBuf, SLOT_STRIDE * sizeof(float)); // ReduceSum output, 32B aligned
+
+    this->globalOffset = globalBufferIndex;
+}
 
 template <typename T, uint32_t schMode>
 __aicore__ inline void L2Loss<T, schMode>::CopyIn(int32_t progress)
@@ -144,14 +139,12 @@ __aicore__ inline void L2Loss<T, schMode>::CopyIn(int32_t progress)
 template <typename T, uint32_t schMode>
 __aicore__ inline void L2Loss<T, schMode>::Process()
 {
-   
     L2LossAxesAll();
-    
 }
 
-
 template <typename T, uint32_t schMode>
-__aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll(){
+__aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll()
+{
     const uint32_t loopCount = this->tileNum;
     const uint32_t tileLen   = this->tileDataNum;
     const uint32_t lastTileLen = this->tailDataNum;
@@ -177,7 +170,7 @@ __aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll(){
     CopyIn(0);
 
     // 前 loopCount-1 个完整 tile，无需判断是否为最后一个
-    for(uint32_t t = 0; t + 1 < loopCount; ++t){
+    for (uint32_t t = 0; t + 1 < loopCount; ++t) {
         CopyIn(t + 1);
 
         AscendC::LocalTensor<T> tileLocal = inQueueInput.DeQue<T>();
@@ -259,4 +252,4 @@ __aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll(){
     }
 }
 } // namespace NsL2Loss
-#endif // L2Loss_H
+#endif // _L2_LOSS_H
