@@ -84,8 +84,7 @@ void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, ui
     mLoop = CeilDiv(opShape.m, opShape.m0);
     nLoop = CeilDiv(opShape.n, opShape.n0);
     coreLoop = opShape.batchSize * mLoop * nLoop;
-    if (!isAscend310P && mLoop == 1UL && mmInfo.transB && static_cast<uint64_t>(coreLoop % coreNum) <
-        static_cast<uint64_t>(coreNum / CONST_4) * CONST_3) {
+    if (!isAscend310P && mLoop == 1UL && mmInfo.transB) {
         mBase = RoundUp(opShape.m, CONST_16);
         opShape.m0 = mBase;
         uint64_t maxN0 = l0cSize / (mBase * sizeof(float));
