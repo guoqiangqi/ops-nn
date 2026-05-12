@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -85,7 +85,8 @@ static const int64_t M_RANGE1_RIGHT = 512;
 static const int32_t CORE_NUM_20 = 20;
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static constexpr uint64_t B4_PER_B32 = 8UL;
-static const int64_t SUPPORTED_K_ALIGN_NUM = 32;
+static const int64_t SUPPORTED_TCG_A8W4_K_ALIGN_NUM = 32;
+static const int64_t SUPPORTED_MX_A8W4_K_ALIGN_NUM = 8;
 static const int64_t SUPPORTED_N_ALIGN_NUM = 8;
 static const size_t MAX_DIM_VALUE = 2;
 static const size_t MX_SCALE_DIM_VALUE = 3;
@@ -1001,7 +1002,6 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
             return false;
         }
     }
-
     if (out->GetViewShape().GetDim(0) != x1MDim || out->GetViewShape().GetDim(1) != x2NDim) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "out",
@@ -1009,7 +1009,6 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
             FormatString("the shape of out must be [%ld, %ld]", x1MDim, x2NDim).c_str());
         return false;
     }
-
     if (yScale != nullptr) {
         if (yScale->GetViewShape().GetDim(1) != x2NDim || yScale->GetViewShape().GetDim(0) != 1) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -1022,8 +1021,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
     }
     return true;
 }
-
-static inline bool CheckA8W4X1X2Shape(int64_t x1KDim, int64_t x2KDim, int64_t x2NDim) {
+static inline bool CheckA8W4X1X2Shape(int64_t x1KDim, int64_t x2KDim, int64_t x2NDim, bool isMx) {
     // CHECK x1KDim
     if (x1KDim <= 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -1037,21 +1035,26 @@ static inline bool CheckA8W4X1X2Shape(int64_t x1KDim, int64_t x2KDim, int64_t x2
             "the n dimension of x2 must be greater than 0");
         return false;
     }
-
     if (x1KDim != x2KDim) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1 K, x2 K",
-            FormatString("%ld, %ld", x1KDim, x2KDim).c_str(),
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1 K, x2 K", FormatString("%ld, %ld", x1KDim, x2KDim).c_str(),
             "the k dimension of x1 and x2 must be equal");
         return false;
     }
-    if (x1KDim % SUPPORTED_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_K_ALIGN_NUM) {
+    if (isMx && (x1KDim % SUPPORTED_MX_A8W4_K_ALIGN_NUM != 0)) { // Mx量化k方向8对齐
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1KDim).c_str(),
+            FormatString("the k dimension of x1 must be aligned to %ld for MX quantization", 
+                SUPPORTED_MX_A8W4_K_ALIGN_NUM).c_str());
+        return false;
+    }
+    if (!isMx && (x1KDim % SUPPORTED_TCG_A8W4_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_TCG_A8W4_K_ALIGN_NUM)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", std::to_string(x1KDim).c_str(),
             FormatString("the k dimension of x1 must be aligned to %ld and greater than %ld",
-                SUPPORTED_K_ALIGN_NUM, SUPPORTED_K_ALIGN_NUM).c_str());
+                SUPPORTED_TCG_A8W4_K_ALIGN_NUM, SUPPORTED_TCG_A8W4_K_ALIGN_NUM).c_str());
         return false;
-    }
+    }        
     if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", std::to_string(x2NDim).c_str(),
@@ -1084,7 +1087,9 @@ static inline bool CheckA8W4Shape(const TupleTensor &mandatoryTensors, const Tup
             "the m dimension of x1 must be greater than 0");
         return false;
     }
-    CHECK_RET(CheckA8W4X1X2Shape(x1KDim, x2KDim, x2NDim), false);
+    auto x1Scale = std::get<INDEX_PERTOKEN_IN_OPTIONAL_TUPLE>(optionalTensors);
+    auto x2Scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
+    CHECK_RET(CheckA8W4X1X2Shape(x1KDim, x2KDim, x2NDim, IsMicroScaling(x1Scale, x2Scale)), false);
     int64_t groupDimK = (x2KDim + SUPPORTED_GROUP_SIZE - 1) / SUPPORTED_GROUP_SIZE;
     int64_t groupDimM = x1MDim;
     int64_t groupDimN = x2NDim;
@@ -1152,7 +1157,6 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return ACLNN_SUCCESS;
     }
-
     if (x1 == nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1", "null", "x1 can not be null");
@@ -1163,7 +1167,6 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", "null", "x2 can not be null");
         return ACLNN_ERR_PARAM_INVALID;
     }
-
     if (isA8W4Float(x1, x2)) {
         if (!IsFormatNZ(x2)) {
             OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
@@ -1180,14 +1183,12 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
         }
         return ACLNN_SUCCESS;
     }
-
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) != Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2->GetStorageFormat()).GetString(),
             "the format of x2 must be FRACTAL_NZ");
         return ACLNN_ERR_PARAM_INVALID;
     }
-
     // 对于torch的场景，NZ情况下，x2的k和n不能为1
     int64_t dim1 = x2->GetViewShape().GetDimNum() - 1;
     int64_t dim2 = x2->GetViewShape().GetDimNum() - PENULTIMATE_DIM;
@@ -1198,7 +1199,6 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
             "when the format of x2 is FRACTAL_NZ, the k dimension and n dimension of x2 can not be 1");
         return ACLNN_ERR_PARAM_INVALID;
     }
-
     OP_LOGD("QuantMatmulWeightNz check params success.");
     return ACLNN_SUCCESS;
 }
