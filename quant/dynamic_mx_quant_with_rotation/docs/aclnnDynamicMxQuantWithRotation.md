@@ -18,27 +18,29 @@
 - 接口功能：对输入x进行旋转变换，再对旋转后的结果执行MX量化。
 
 - 旋转变换计算公式：
+  
   $$
   x\_r = \begin{cases}
   x.reshape(-1, blocknum, 1, blocksize) @ rotationMatrix & axis = -1 || axis = x.dim - 1\\
   rotationMatrix.transpose(-1, -2) @ x.reshape(-1, blocknum, blocksize, -1) & otherwise
   \end{cases}
   $$
-  其中blocknum = ceil(x.shape[axis] / blocksize)，axis表示量化发生的轴。
+
+  其中$blocknum = ceil(x.shape[axis] / blocksize)$，axis表示量化发生的轴。
   
 - MX量化计算公式：
   - 场景1，当scaleAlg为0时：
-    - 将x_r在axis维度上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize
+    - 将x_r在axis维度上按k=blocksize个数分组，一组k个数$\{\{V_i\}_{i=1}^{k}\}$动态量化为$\{mxscale1, \{P_i\}_{i=1}^{k}\}$，其中k=blocksize。
 
-    $$
-    shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
-    mxscale = 2^{shared\_exp}\\
-    P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
-    $$
+      $$
+      shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
+      mxscale = 2^{shared\_exp}\\
+      P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
+      $$
 
     - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
-    - emax: 对应数据类型的最大正则数的指数位。
+    - emax对应数据类型的最大正则数的指数位。
 
         |   DataType    | emax |
         | :-----------: | :--: |
@@ -50,48 +52,63 @@
   - 场景2，当scaleAlg为1时，只涉及FP8类型：
     - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
     - 找到该块中数值的最大绝对值:
+
       $$
       Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
       $$
+
     - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值
+
       $$
       S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
       $$
+
     - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
     - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
     - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+
       $$
       E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
       $$
+
     - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
     - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
     - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
   - 场景3，当scaleAlg为2时，只涉及FP4_E2M1类型：
     - 当dstTypeMax = 0.0/6.0/7.0时：
       - 将x_r在axis维度上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
-      $$
-      shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
-      $$
-      $$
-      P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
-      $$
+
+        $$
+        shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
+        $$
+
+        $$
+        P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
+        $$
+
       - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
     - 当dstTypeMax != 0.0/6.0/7.0时：
       - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
       - 找到该块中数值的最大绝对值:
-      $$
-      Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
-      $$
+
+        $$
+        Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+        $$
+
       - 将FP32映射到目标数据类型FP8可表示的范围内，其中当dst_max_value=0时，$Amax(DType)$是目标精度能表示的最大值；当dst_max_value!=0时，$Amax(DType)$是dst_max_value传入值。
-      $$
-      S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
-      $$
+
+        $$
+        S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+        $$
+
       - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$。
       - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
       - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+
         $$
         E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b, & \text{否则} \end{cases}
         $$
+
       - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
       - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
       - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
@@ -101,7 +118,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDynamicMxQuantWithRotationGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicMxQuantWithRotation”接口执行计算。
 
-```cpp
+```Cpp
 aclnnStatus aclnnDynamicMxQuantWithRotationGetWorkspaceSize(
   const aclTensor *x,
   const aclTensor *rotationMatrix,
@@ -117,7 +134,7 @@ aclnnStatus aclnnDynamicMxQuantWithRotationGetWorkspaceSize(
   aclOpExecutor   **executor)
 ```
 
-```cpp
+```Cpp
 aclnnStatus aclnnDynamicMxQuantWithRotation(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -154,8 +171,8 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入x，对应公式中Vi和di。</td>
-      <td><ul><li>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</li></ul></td>
+      <td>表示输入x，对应公式中V<sub>i</sub>和d<sub>i</sub>。</td>
+      <td><ul><li>不支持空Tensort。</li><li>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
@@ -165,7 +182,7 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
       <td>rotationMatrix（aclTensor*）</td>
       <td>输入</td>
       <td>表示旋转矩阵，对应公式中rotationMatrix。</td>
-      <td><ul><li>数据类型和输入x保持一致。shape为(blocksize, blocksize)或(blocknum, blocksize, blocksize), 其中blocknum = ceil(x.shape[axis] / blocksize)。</li></ul></td>
+      <td><ul><li>不支持空Tensort。</li><li>数据类型和输入x保持一致。shape为(blocksize, blocksize)或(blocknum, blocksize, blocksize), 其中blocknum = ceil(x.shape[axis] / blocksize)。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
@@ -175,9 +192,9 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
       <td>axis（int64_t）</td>
       <td>输入</td>
       <td>表示量化发生的轴，对应公式中的axis。</td>
-      <td><ul><li>取值范围为[-D, D-1]，D为x的shape的维数。</li></ul></td>
-      <td>INT64</td>
-      <td>ND</td>
+      <td>取值范围为[-D, D-1]，D为x的shape的维数。</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
@@ -186,8 +203,8 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
       <td>输入</td>
       <td>表示数据转换的模式，对应公式中的round_mode。</td>
       <td><ul><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li><li>当dstType为36/35时，仅支持{"rint"}。</li><li>传入空指针时，采用"rint"模式。</li></ul></td>
-      <td>STRING</td>
-      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
@@ -195,9 +212,9 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
       <td>dstType（int64_t）</td>
       <td>输入</td>
       <td>表示指定数据转换后yOut的类型，对应公式中的DType。</td>
-      <td><ul><li>输入范围为{35, 36, 40, 41}，分别对应输出yOut的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</li></ul></td>
-      <td>INT64</td>
-      <td>ND</td>
+      <td>输入范围为{35, 36, 40, 41}，分别对应输出yOut的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2}。</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
@@ -205,9 +222,9 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
       <td>blocksize（int64_t）</td>
       <td>输入</td>
       <td>表示指定每次量化的元素个数，对应公式中的blocksize。</td>
-      <td><ul><li>仅支持32的倍数，不能为0，且不能超过1024。scaleAlg为2时，blocksize只能为32。</li></ul></td>
-      <td>INT64</td>
-      <td>ND</td>
+      <td>仅支持32的倍数，不能为0，且不能超过1024。scaleAlg为2时，blocksize只能为32。</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
@@ -215,9 +232,9 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
       <td>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</td>
-      <td><ul><li>支持取值0、1和2，取值为0代表场景1，为1代表场景2，为2代表场景3。</li><li>当dstType为FLOAT4_E1M2时仅支持取值为0；当dstType为FLOAT4_E2M1时仅支持取值为0和2；当dstType为FLOAT8时仅支持取值为0和1。</li></ul></td>
-      <td>INT64</td>
-      <td>ND</td>
+      <td><ul><li>支持取值0、1和2，取值为0代表场景1，为1代表场景2，为2代表场景3。</li><li>当dstType为FLOAT4_E1M2时，仅支持取值为0；当dstType为FLOAT4_E2M1时，仅支持取值为0和2；当dstType为FLOAT8，时仅支持取值为0和1。</li></ul></td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
@@ -225,17 +242,17 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
       <td>dstTypeMax（double）</td>
       <td>输入</td>
       <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
-      <td><ul><li>支持取值0.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值。仅支持在FP4E2M1和blocksize取32时设置该值</li></ul></td>
-      <td>DOUBLE</td>
-      <td>ND</td>
+      <td><ul><li>支持取值0.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值。</li><li>仅支持dstType为FLOAT4_E2M1和blocksize取32时设置该值。</li></ul></td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示输入x量化后的对应结果，对应公式中的Pi和di。</td>
-      <td><ul><li>shape和输入x一致。</li></ul></td>
+      <td>表示输入x量化后的对应结果，对应公式中的P<sub>i</sub>和d<sup>i</sup>。</td>
+      <td>shape和输入x一致。</td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>1-7</td>
@@ -244,7 +261,7 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
     <tr>
       <td>mxscaleOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb。</td>
+      <td>表示每个分组对应的量化尺度，对应公式中的mxscale和S<sup>b</sup>。</td>
       <td><ul><li>shape在axis轴上为x对应轴的值除以blocksize向上取整，并对其进行偶数pad，pad填充值为0。</li><li>当axis为非尾轴时，mxscaleOut输出需要对每两行数据进行交织处理。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
@@ -301,7 +318,7 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td> x、rotationMatrix、axis、roundModeOptional、dstType、blocksize、scaleAlg、dstTypeMax、yOut、mxscaleOut的数据类型和数据格式不在支持的范围之内。</td>
+      <td> x、rotationMatrix、axis、roundModeOptional、dstType、blocksize、scaleAlg、dstTypeMax、yOut、mxscaleOut的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x、rotationMatrix、yOut或mxscaleOut的shape不满足校验条件。</td>
@@ -312,7 +329,7 @@ aclnnStatus aclnnDynamicMxQuantWithRotation(
     <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
       <td>361001</td>
-      <td>当前平台不在支持的平台范围内。</td>
+      <td>硬件平台不在支持的产品范围内。</td>
     </tr>
   </tbody></table>
 
