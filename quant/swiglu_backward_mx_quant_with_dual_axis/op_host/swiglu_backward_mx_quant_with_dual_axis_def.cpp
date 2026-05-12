@@ -92,19 +92,19 @@ public:
                 {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Attr("activateLeft")
+        this->Attr("activate_left")
             .AttrType(OPTIONAL)
             .Bool(true);
-        this->Attr("roundModeOptional")
+        this->Attr("round_mode")
             .AttrType(OPTIONAL)
             .String("rint");
-        this->Attr("scaleAlg")
+        this->Attr("scale_alg")
             .AttrType(OPTIONAL)
             .Int(DEFAULT_SCALE_ALG);
-        this->Attr("dstType")
+        this->Attr("dst_type")
             .AttrType(OPTIONAL)
             .Int(DEFAULT_DST_TYPE);
-        this->Attr("maxDtypeValue")
+        this->Attr("max_dtype_value")
             .AttrType(OPTIONAL)
             .Float(0.0f);
 
