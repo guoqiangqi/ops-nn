@@ -824,7 +824,7 @@ static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *o
 static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const aclTensor *weight,
                                                 const aclTensor *outBackprop, const aclIntArray *stride,
                                                 const aclIntArray *padding, const aclIntArray *dilation, int groups,
-                                                int64_t useHf32, aclTensor *&output, aclOpExecutor *executor) {
+                                                const aclIntArray *outputPadding, int64_t useHf32, aclTensor *&output, aclOpExecutor *executor) {
   AdaptParam adptParams = {0};
   GetConv3DBackpropAdapterParam(input, stride, padding, dilation, executor, &adptParams);
   aclIntArray *stride5 = adptParams.adaptStride;
@@ -885,13 +885,13 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor *input, const ac
     bool enableHf32 = (outBackprop->GetDataType() == DataType::DT_FLOAT) && (useHf32 == 0x40);
  	  OP_LOGD("conv3ddw: enableHf32 is: %d, useHf32 is %ld", enableHf32, useHf32);
     ret = ADD_TO_LAUNCHER_LIST_AICORE(Conv3DBackpropFilterV2, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-    OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, enableHf32, paddingString, useHf32), OP_MODE(execMode));
+    OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, enableHf32, paddingString, useHf32, outputPadding), OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                        "Conv3DBackpropFilterV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
   } else {
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
       Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
-      OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32),
+      OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32, outputPadding),
       OP_MODE(execMode));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return ACLNN_ERR_INNER_NULLPTR,
                                        "Conv3DBackpropFilter ADD_TO_LAUNCHER_LIST_AICORE failed.");
