@@ -43,8 +43,10 @@ using namespace AscendC;
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 class QuantMmBatchMX {
 public:
-    __aicore__ inline QuantMmBatchMX() {}
-    __aicore__ inline ~QuantMmBatchMX() {}
+    __aicore__ inline QuantMmBatchMX()
+    {}
+    __aicore__ inline ~QuantMmBatchMX()
+    {}
 
     static constexpr bool transA = BlockMmad::transA;
     static constexpr bool transB = BlockMmad::transB;
@@ -52,9 +54,10 @@ public:
     using BlockMmadParams = typename BlockMmad::Params;
     using L1Params = typename BlockMmad::L1Params;
     using AType = typename BlockMmad::AType;
+    static constexpr bool isFp4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
-        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, transA, transB,
-        AType>::SchedulerOp;
+        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, transA,
+        transB, AType>::SchedulerOp;
     using BType = typename BlockMmad::BType;
     using CType = typename BlockMmad::CType;
     using BiasType = typename BlockMmad::BiasType;
@@ -68,8 +71,6 @@ public:
     using BlockOffset = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using CoordClass = Coordinate<transA, transB, CubeFormat::ND, FormatB, CubeFormat::ND>;
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
-    static constexpr bool IS_FP4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
-    static constexpr int64_t C0_SIZE_BY_TYPE = IS_FP4 ? C0_SIZE_B4 : C0_SIZE_B8;
 
     struct QBMMTiling {
         uint32_t batchA1;
@@ -102,18 +103,22 @@ public:
 
 public:
     __aicore__ inline void Init(const Params& params);
-    __aicore__ inline void operator()(const Params& params);
+    __aicore__ inline void Run(const Params& params);
+    __aicore__ inline void operator()(const Params& params)
+    {
+        Run(params);
+    }
 
 private:
     __aicore__ inline void ProcessSingleBatch(
-        const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound);
+        const Params& params, BlockSchedulerOp& bs, uint64_t batchCnt, bool isTailRound);
     __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs);
     __aicore__ inline TupleShape ToShapeTuple(const ProblemShape& problemShape)
     {
         return {problemShape.m, problemShape.n, problemShape.k};
     }
     __aicore__ inline void UpdateOffset(uint64_t batchA4Offset, uint64_t batchB4Offset, uint64_t batchC4Offset);
-    __aicore__ inline void UpdateMMGlobalAddr();
+    __aicore__ inline void UpdateMMGlobalAddr(const Params& params);
     __aicore__ inline void SetL2Cache(const ProblemShape& problemShape, uint64_t curBaseM, uint64_t baseN);
 
 private:
@@ -127,19 +132,14 @@ private:
     AscendC::GlobalTensor<BiasType> biasGlobal_;
     AscendC::GlobalTensor<fp8_e8m0_t> x1scaleGlobal_;
     AscendC::GlobalTensor<fp8_e8m0_t> x2scaleGlobal_;
-    GM_ADDR aGmAddr_{nullptr};
-    GM_ADDR bGmAddr_{nullptr};
-    GM_ADDR cGmAddr_{nullptr};
-    GM_ADDR biasGmAddr_{nullptr};
-    GM_ADDR x1scaleGmAddr_{nullptr};
-    GM_ADDR x2scaleGmAddr_{nullptr};
+    uint64_t blockIdx_;
     bool isBiasThreeDim_{false};
     bool isBias_{false};
     bool needUpdateTail_{false};
 };
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::operator()(const Params& params)
+__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Run(const Params& params)
 {
     if constexpr (isAtomicAdd) {
         AscendC::SetAtomicAdd<float>();
@@ -147,14 +147,15 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::operator()
     Init(params);
     BlockSchedulerOp bs(params.problemShape, params.schParams);
     problemShape_ = ToShapeTuple(params.problemShape);
-    mmadOp_.Init(problemShape_, BlockShape{params.qbmmParams.baseM, params.qbmmParams.baseN, params.qbmmParams.baseK, 0},
-                 params.l1Params, isBias_, params.qbmmParams.dbL0C > 1);
 
+    BlockShape l0TileShape{params.qbmmParams.baseM, params.qbmmParams.baseN, params.qbmmParams.baseK, 0};
+    bool enableL0CPingPong = (params.qbmmParams.dbL0C > 1);
+    mmadOp_.Init(problemShape_, l0TileShape, params.l1Params, isBias_, enableL0CPingPong);
     if (params.problemShape.b == 1) {
         ProcessSingleBatch(params, bs, 0, true);
         if constexpr (isAtomicAdd) {
-            AscendC::SetAtomicNone();
-        }
+ 	        AscendC::SetAtomicNone();
+ 	    }
         return;
     }
 
@@ -162,34 +163,41 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::operator()
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::SetL2Cache(
-    const ProblemShape& problemShape, uint64_t curBaseM, uint64_t baseN)
+__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::SetL2Cache(const ProblemShape& problemShape,
+                                                                                 uint64_t curBaseM, uint64_t baseN)
 {
     if constexpr (FormatB != CubeFormat::ND) {
         if (curBaseM >= problemShape.m) {
             bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-            x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
         } else {
             bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+        }
+    } else {
+        if constexpr(transB) {
+            if (curBaseM >= problemShape.m && (problemShape.k & 0x7f) == 0) {
+                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+            } else {
+                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+            }
+        } else {
+            if (curBaseM >= problemShape.m && (problemShape.n & 0x7f) == 0 && (baseN & 0x7f) == 0) {
+                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+            } else {
+                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+            }
+        }
+    }
+    if constexpr (transB) {
+        if (curBaseM >= problemShape.m && (ceil(K / 64) 是 64 的倍数) && (ceil(scaleKL1_ / 64) 是 64 的倍数)) {
+            x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        } else {
             x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
         }
     } else {
-        if constexpr (transB) {
-            if (curBaseM >= problemShape.m && (problemShape.k & 0xff) == 0) {
-                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-                x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-            } else {
-                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-                x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-            }
+        if (curBaseM >= problemShape.m && (problemShape.n & 0x7f) == 0 && (baseN & 0x7f) == 0) {
+            x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
         } else {
-            if (curBaseM >= problemShape.m && (problemShape.n & 0xff) == 0 && (baseN & 0xff) == 0) {
-                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-                x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-            } else {
-                bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-                x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-            }
+            x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
         }
     }
 }
@@ -200,20 +208,11 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::Init(const
     if ASCEND_IS_AIV {
         return;
     }
-    aGmAddr_ = params.mmadParams.aGmAddr;
-    bGmAddr_ = params.mmadParams.bGmAddr;
-    cGmAddr_ = params.mmadParams.cGmAddr;
-    x1scaleGmAddr_ = params.mmadParams.pertokenScaleGmAddr;
-    x2scaleGmAddr_ = params.mmadParams.scaleGmAddr;
     if (params.qbmmParams.isBias == 1) {
         if (params.qbmmParams.biasThreeDim == 1) {
             isBiasThreeDim_ = true;
         }
         isBias_ = true;
-        biasGmAddr_ = params.mmadParams.biasGmAddr;
-    }
-    if constexpr (isAtomicAdd) {
-        cGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
     }
 }
 
@@ -242,22 +241,23 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessWit
     uint64_t curBatchC = 1UL;
     uint64_t totalCnt = bs.GetTotalCnt() * params.problemShape.b;
     uint64_t nonTailRoundCnt = (totalCnt / AscendC::GetBlockNum()) * AscendC::GetBlockNum();
-    for (uint32_t b1Index = 0; b1Index < params.qbmmParams.batchC1; ++b1Index) {
+    for (uint64_t b1Index = 0; b1Index < params.qbmmParams.batchC1; ++b1Index) {
         uint64_t batchC2Offset = batchC1Offset;
         uint64_t batchA2Offset = batchA1Offset;
         uint64_t batchB2Offset = batchB1Offset;
-        for (uint32_t b2Index = 0; b2Index < params.qbmmParams.batchC2; ++b2Index) {
+        for (uint64_t b2Index = 0; b2Index < params.qbmmParams.batchC2; ++b2Index) {
             uint64_t batchC3Offset = batchC2Offset;
             uint64_t batchA3Offset = batchA2Offset;
             uint64_t batchB3Offset = batchB2Offset;
-            for (uint32_t b3Index = 0; b3Index < params.qbmmParams.batchC3; ++b3Index) {
+            for (uint64_t b3Index = 0; b3Index < params.qbmmParams.batchC3; ++b3Index) {
                 uint64_t batchC4Offset = batchC3Offset;
                 uint64_t batchA4Offset = batchA3Offset;
                 uint64_t batchB4Offset = batchB3Offset;
-                for (uint32_t b4Index = 0; b4Index < params.qbmmParams.batchC4; ++b4Index) {
+                for (uint64_t b4Index = 0; b4Index < params.qbmmParams.batchC4; ++b4Index) {
+                    bool isTailRound = curBatchC * bs.GetTotalCnt() > nonTailRoundCnt;
                     UpdateOffset(batchA4Offset, batchB4Offset, batchC4Offset);
-                    ProcessSingleBatch(params, bs, params.problemShape.b - curBatchC,
-                                       curBatchC * bs.GetTotalCnt() > nonTailRoundCnt);
+                    ProcessSingleBatch(params, bs, (params.problemShape.b - curBatchC), isTailRound);
+                    bs.UpdateNextBatchBlockRoundParams();
                     curBatchC++;
                     batchC4Offset += 1;
                     batchA4Offset += multiA4C4;
@@ -286,14 +286,12 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::UpdateOffs
     if constexpr (FormatB == CubeFormat::NZ) {
         if constexpr (transB) {
             Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_) =
-                batchB4Offset * Cmct::Gemm::CeilDiv(Get<MNK_K>(problemShape_), C0_SIZE_BY_TYPE) *
-                Cmct::Gemm::CeilDiv(Get<MNK_N>(problemShape_), AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE *
-                C0_SIZE_BY_TYPE;
+                batchB4Offset * (isFp4 ? Align64(Get<MNK_K>(problemShape_)) : Align32(Get<MNK_K>(problemShape_))) *
+                Align16(Get<MNK_N>(problemShape_));
         } else {
             Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_) =
-                batchB4Offset * Cmct::Gemm::CeilDiv(Get<MNK_N>(problemShape_), C0_SIZE_BY_TYPE) *
-                Cmct::Gemm::CeilDiv(Get<MNK_K>(problemShape_), AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE *
-                C0_SIZE_BY_TYPE;
+                batchB4Offset * (isFp4 ? Align64(Get<MNK_N>(problemShape_)) : Align32(Get<MNK_N>(problemShape_))) *
+                Align16(Get<MNK_K>(problemShape_));
         }
     } else {
         Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_) =
@@ -303,23 +301,28 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::UpdateOffs
     Get<QuantBatchMatmul::IDX_C_OFFSET>(baseOffset_) =
         batchC4Offset * Get<MNK_M>(problemShape_) * Get<MNK_N>(problemShape_);
     if (isBiasThreeDim_) {
+        // bias set 0 by default
         Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(baseOffset_) = batchC4Offset * Get<MNK_N>(problemShape_);
     }
 }
 
 QBMM_MX_KERNEL_CLASS_TEM_PARAMS
-__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::UpdateMMGlobalAddr()
+__aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::UpdateMMGlobalAddr(const Params& params)
 {
-    aGlobal_.SetGlobalBuffer((__gm__ AType*)aGmAddr_ + Get<QuantBatchMatmul::IDX_A_OFFSET>(baseOffset_));
-    bGlobal_.SetGlobalBuffer((__gm__ BType*)bGmAddr_ + Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_));
-    cGlobal_.SetGlobalBuffer((__gm__ CType*)cGmAddr_ + Get<QuantBatchMatmul::IDX_C_OFFSET>(baseOffset_));
+    const auto& mmParams = params.mmadParams;
+    aGlobal_.SetGlobalBuffer((__gm__ AType*)mmParams.aGmAddr + Get<QuantBatchMatmul::IDX_A_OFFSET>(baseOffset_));
+    bGlobal_.SetGlobalBuffer((__gm__ BType*)mmParams.bGmAddr + Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_));
+    cGlobal_.SetGlobalBuffer((__gm__ CType*)mmParams.cGmAddr + Get<QuantBatchMatmul::IDX_C_OFFSET>(baseOffset_));
     x1scaleGlobal_.SetGlobalBuffer(
-        (__gm__ fp8_e8m0_t*)x1scaleGmAddr_ + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(baseOffset_));
+        (__gm__ fp8_e8m0_t*)mmParams.pertokenScaleGmAddr + Get<QuantBatchMatmul::IDX_X1SCALE_OFFSET>(baseOffset_));
     x2scaleGlobal_.SetGlobalBuffer(
-        (__gm__ fp8_e8m0_t*)x2scaleGmAddr_ + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(baseOffset_));
+        (__gm__ fp8_e8m0_t*)mmParams.scaleGmAddr + Get<QuantBatchMatmul::IDX_X2SCALE_OFFSET>(baseOffset_));
     if (isBias_) {
         biasGlobal_.SetGlobalBuffer(
-            (__gm__ BiasType*)biasGmAddr_ + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(baseOffset_));
+            (__gm__ BiasType*)mmParams.biasGmAddr + Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(baseOffset_));
+    }
+    if constexpr (isAtomicAdd) {
+        cGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
     }
 }
 
@@ -327,14 +330,14 @@ QBMM_MX_KERNEL_CLASS_TEM_PARAMS
 __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSingleBatch(
     const Params& params, BlockSchedulerOp& bs, uint64_t restBatch, bool isTailRound)
 {
-    UpdateMMGlobalAddr();
+    UpdateMMGlobalAddr(params);
     CoordClass coord(
         params.problemShape.m, params.problemShape.n, params.problemShape.k, params.qbmmParams.baseM,
         params.qbmmParams.baseN, params.qbmmParams.baseK);
     BlockCoord blockIdx;
-    // both tail of current batch and rest batch are tail round
     uint32_t mTailTile = params.schParams.mTailTile;
     uint32_t nTailTile = params.schParams.nTailTile;
+    // both tail of current batch and rest batch are tail round
     if (needUpdateTail_ ||
         (isTailRound && ((bs.GetEndBlockIdx() + 1) + (restBatch * bs.GetTotalCnt())) * mTailTile * nTailTile <=
                             AscendC::GetBlockNum())) {
@@ -342,7 +345,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
         bs.UpdateTailTile(mTailTile, nTailTile);
     }
     SetL2Cache(params.problemShape, params.qbmmParams.baseM, params.qbmmParams.baseN);
-    const AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();
+    AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> loadBalanceInfo = bs.GetLoadBalanceInfo();
     while (bs.GetTileIdx(blockIdx)) {
         BlockShape singleShape =
             bs.template GetBlockShape<QuantBatchMatmul::QuantMode::MX_PERGROUP_MODE,
@@ -354,6 +357,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             Get<QuantBatchMatmul::IDX_M_TILEIDX>(blockIdx), Get<QuantBatchMatmul::IDX_N_TILEIDX>(blockIdx),
             Get<QuantBatchMatmul::IDX_M_TAIL_SPLIT_TILEIDX>(singleShape),
             Get<QuantBatchMatmul::IDX_N_TAIL_SPLIT_TILEIDX>(singleShape), loadBalanceInfo);
+
         mmadOp_(
             aGlobal_[Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_)],
             bGlobal_[Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_)],
@@ -362,7 +366,6 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::ProcessSin
             biasGlobal_[Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_)],
             cGlobal_[Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_)], singleShape);
     }
-    bs.UpdateNextBatchBlockRoundParams();
 }
 
 } // namespace Kernel
