@@ -1,0 +1,122 @@
+[
+    {
+        "id": 0,
+        "name": "torch.nn.functional.quantize",
+        "aclnn_name": "aclnnQuantizeV1",
+        "triton_name": null,
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_quantize",
+        "aclnn_api_type": "aclnn_function",
+        "triton_api_type": "triton_function",
+        "fusion_api_type": "fusion_function",
+        "fusion_mode": null,
+        "dist_api_type": "dist_function",
+        "backward": false,
+        "standard": {
+            "acc": "standard_quantize",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "x",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    20
+                ],
+                "range_values": {
+                    "name": "nd",
+                    "mean": [
+                        -100,
+                        100
+                    ],
+                    "std": [
+                        1,
+                        25
+                    ]
+                },
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "scales",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [
+                    1
+                ],
+                "range_values": {
+                    "name": "nd",
+                    "mean": [
+                        -100,
+                        100
+                    ],
+                    "std": [
+                        1,
+                        25
+                    ]
+                },
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "zeroPoints",
+                "type": "tensor",
+                "required": true,
+                "dtype": "uint8",
+                "shape": [
+                    1
+                ],
+                "range_values": [
+                    0,
+                    5
+                ],
+                "backward": true,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "dtype",
+                "type": "attr",
+                "required": true,
+                "dtype": "torch_dtype",
+                "shape": null,
+                "range_values": [
+                    "uint8"
+                ],
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            },
+            {
+                "name": "axis",
+                "type": "attr",
+                "required": true,
+                "dtype": "int",
+                "shape": null,
+                "range_values": [
+                    -1
+                ],
+                "backward": false,
+                "align_32B": null,
+                "outlier_values": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    }
+]
