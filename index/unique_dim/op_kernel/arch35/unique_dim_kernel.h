@@ -244,6 +244,193 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
 }
 
 // ============================================================
+// Simt Phase 1 All-in-One: Sort tiles in UB + multi-round GM merge
+// in a single VF_CALL to avoid cross-VF_CALL GM cache visibility issues.
+// Uses identity indices (no Phase0 dependency).
+// ============================================================
+template <typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtPhase1AllInOne(int64_t coreStart, int64_t coreLen,
+                                int64_t tileSize, int64_t numLocalTiles,
+                                __gm__ uint32_t *indices, __gm__ uint32_t *sortBuf,
+                                __gm__ T *inputFlat, int64_t rowLen,
+                                __local_mem__ int64_t *ubBuf)
+{
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
+
+    int32_t tid = Simt::GetThreadIdx();
+    int32_t threadNum = Simt::GetThreadNum();
+    constexpr int32_t HALF = SIMT_TILE_SIZE;
+
+    // ===== Step 1: Sort each tile cooperatively in UB =====
+    for (int64_t t = 0; t < numLocalTiles; t++) {
+        int64_t tileOff = t * tileSize;
+        int64_t tileLen = (tileOff + tileSize <= coreLen) ? tileSize : (coreLen - tileOff);
+        int64_t tileGlobalStart = coreStart + tileOff;
+
+        // Each thread computes identity indices directly (no GM read)
+        int64_t items[ITEMS_PER_THREAD];
+        for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
+            int64_t idx = tid * ITEMS_PER_THREAD + j;
+            items[j] = (idx < tileLen) ? (tileGlobalStart + idx) : -1;
+        }
+
+        // Sorting network for 2 elements (1 compare-and-swap)
+        {
+            int c = SimtRowCompare<T>(inputFlat, rowLen, items[0], items[1]);
+            if (c > 0) { int64_t tmp = items[0]; items[0] = items[1]; items[1] = tmp; }
+        }
+
+        // Write sorted items to first half of UB
+        for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
+            ubBuf[tid * ITEMS_PER_THREAD + j] = items[j];
+        }
+        Simt::ThreadBarrier();
+
+        // Cooperative merge rounds (log2(SIMT_TILE_SIZE/ITEMS_PER_THREAD) = 8 rounds)
+        bool readFirst = true;
+        for (int32_t mergeWidth = ITEMS_PER_THREAD; mergeWidth < SIMT_TILE_SIZE; mergeWidth *= 2) {
+            int32_t pairSize = 2 * mergeWidth;
+            int32_t rOff = readFirst ? 0 : HALF;
+            int32_t wOff = readFirst ? HALF : 0;
+
+            for (int32_t outIdx = tid; outIdx < SIMT_TILE_SIZE; outIdx += threadNum) {
+                int32_t pairIdx = outIdx / pairSize;
+                int32_t leftStart = pairIdx * pairSize;
+                int32_t rightStart = leftStart + mergeWidth;
+                int32_t localOut = outIdx - leftStart;
+
+                int64_t leftLen = (mergeWidth < (tileLen - leftStart)) ? mergeWidth :
+                                  ((tileLen > leftStart) ? (tileLen - leftStart) : 0);
+                int64_t rightLen = (mergeWidth < (tileLen - rightStart)) ? mergeWidth :
+                                   ((tileLen > rightStart) ? (tileLen - rightStart) : 0);
+
+                if (localOut >= leftLen + rightLen) {
+                    ubBuf[wOff + outIdx] = -1;
+                    continue;
+                }
+
+                int64_t lo = (localOut > rightLen) ? (localOut - rightLen) : 0;
+                lo = (lo < leftLen) ? lo : leftLen;
+                int64_t hi = (localOut < leftLen) ? localOut : leftLen;
+
+                while (lo < hi) {
+                    int64_t mid = lo + (hi - lo) / 2;
+                    int64_t jIdx = localOut - mid;
+                    int cmp = 0;
+                    if (jIdx > 0 && (rightStart + jIdx - 1) < tileLen) {
+                        cmp = SimtRowCompare<T>(inputFlat, rowLen,
+                            ubBuf[rOff + leftStart + mid], ubBuf[rOff + rightStart + jIdx - 1]);
+                    }
+                    if (jIdx > 0 && cmp <= 0) {
+                        lo = mid + 1;
+                    } else {
+                        hi = mid;
+                    }
+                }
+
+                int64_t iIdx = lo;
+                int64_t jIdx2 = localOut - lo;
+
+                if (iIdx < leftLen && (jIdx2 >= rightLen ||
+                    SimtRowCompare<T>(inputFlat, rowLen,
+                        ubBuf[rOff + rightStart + jIdx2], ubBuf[rOff + leftStart + iIdx]) >= 0)) {
+                    ubBuf[wOff + outIdx] = ubBuf[rOff + leftStart + iIdx];
+                } else {
+                    ubBuf[wOff + outIdx] = ubBuf[rOff + rightStart + jIdx2];
+                }
+            }
+            Simt::ThreadBarrier();
+            readFirst = !readFirst;
+        }
+
+        // Write sorted result to GM
+        int32_t finalOff = readFirst ? 0 : HALF;
+        for (int32_t i = tid; i < tileLen; i += threadNum) {
+            indices[tileGlobalStart + i] = static_cast<uint32_t>(ubBuf[finalOff + i]);
+        }
+    }
+
+    // Ensure all tiles written to GM before merge reads them
+    Simt::ThreadBarrier();
+
+    // ===== Step 2: Multi-round merge from GM =====
+    if (numLocalTiles > 1) {
+        int64_t width = tileSize;
+        int32_t round = 0;
+
+        while (width < coreLen) {
+            for (int64_t s = 0; s < coreLen; s += 2 * width) {
+                int64_t start = coreStart + s;
+                int64_t mid = coreStart + ((s + width < coreLen) ? s + width : coreLen);
+                int64_t end = coreStart + ((s + 2 * width < coreLen) ? s + 2 * width : coreLen);
+                if (mid >= end) continue;
+
+                __gm__ uint32_t *src = (round % 2 == 0) ? indices : sortBuf;
+                __gm__ uint32_t *dst = (round % 2 == 0) ? sortBuf : indices;
+
+                int64_t leftLen = mid - start;
+                int64_t rightLen = end - mid;
+                int64_t mergeLen = end - start;
+
+                for (int64_t outIdx = tid; outIdx < mergeLen; outIdx += threadNum) {
+                    int64_t lo = (outIdx > rightLen) ? (outIdx - rightLen) : 0;
+                    lo = (lo < leftLen) ? lo : leftLen;
+                    int64_t hi = (outIdx < leftLen) ? outIdx : leftLen;
+
+                    while (lo < hi) {
+                        int64_t m = lo + (hi - lo) / 2;
+                        int64_t j = outIdx - m;
+                        int cmp = 0;
+                        if (j > 0) {
+                            cmp = SimtRowCompare<T>(inputFlat, rowLen,
+                                  static_cast<int64_t>(src[start + m]),
+                                  static_cast<int64_t>(src[mid + j - 1]));
+                        }
+                        if (j > 0 && cmp <= 0) {
+                            lo = m + 1;
+                        } else {
+                            hi = m;
+                        }
+                    }
+
+                    int64_t iIdx = lo;
+                    int64_t jIdx = outIdx - lo;
+
+                    if (iIdx < leftLen && (jIdx >= rightLen ||
+                        SimtRowCompare<T>(inputFlat, rowLen,
+                            static_cast<int64_t>(src[mid + jIdx]),
+                            static_cast<int64_t>(src[start + iIdx])) >= 0)) {
+                        dst[start + outIdx] = src[start + iIdx];
+                    } else {
+                        dst[start + outIdx] = src[mid + jIdx];
+                    }
+                }
+            }
+            Simt::ThreadBarrier();
+            width *= 2;
+            round++;
+        }
+
+        // Copy back if odd rounds
+        if (round % 2 == 1) {
+            for (int64_t i = tid; i < coreLen; i += threadNum) {
+                indices[coreStart + i] = sortBuf[coreStart + i];
+            }
+            Simt::ThreadBarrier();
+        }
+    }
+
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+}
+
+// ============================================================
 // Simt Phase 1 intra-core: Direct GM merge (for small ranges)
 //
 // 256 threads cooperatively merge two sorted GM ranges.
@@ -867,10 +1054,7 @@ public:
         SyncAll();
 
         // BYPASS Phase1 only: write per-core sorted indices, then Phase2 merges
-        Simt::VF_CALL<SimtInitPhase1Bypass>(
-            Simt::Dim3(blockDimX_),
-            numInp_, elementsPerCore_,
-            (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
+        Phase1_BlockSort();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
@@ -952,30 +1136,15 @@ private:
 
         int64_t numLocalTiles = CeilDiv64(coreLen_, tileSize_);
 
-        // Step 1: Sort each tile using Simt cooperative merge sort
-        for (int64_t t = 0; t < numLocalTiles; t++) {
-            int64_t tileOff = t * tileSize_;
-            int64_t tileLen = Min64(tileSize_, coreLen_ - tileOff);
-
-            Simt::VF_CALL<SimtBlockSort<T>>(
-                Simt::Dim3(blockDimX_),
-                coreStart_ + tileOff, tileLen,
-                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                rowLen_,
-                ubBufPtr64_);
-        }
-
-        // Step 2: Merge sorted tiles within core — single VF_CALL
-        if (numLocalTiles > 1) {
-            Simt::VF_CALL<SimtMultiRoundMerge<T>>(
-                Simt::Dim3(blockDimX_),
-                coreStart_, coreLen_, (int64_t)tileSize_, coreLen_,
-                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                rowLen_);
-        }
+        // Single VF_CALL: sort tiles in UB + multi-round merge on GM
+        Simt::VF_CALL<SimtPhase1AllInOne<T>>(
+            Simt::Dim3(blockDimX_),
+            coreStart_, coreLen_, tileSize_, numLocalTiles,
+            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+            rowLen_,
+            ubBufPtr64_);
     }
 
     // ============================================================
