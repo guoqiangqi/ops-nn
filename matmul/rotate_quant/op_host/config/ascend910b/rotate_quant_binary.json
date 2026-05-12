@@ -1,6 +1,5 @@
 {
     "op_type": "RotateQuant",
-    "optional_input_mode": "gen_placeholder",
     "op_list": [
       {
         "bin_filename": "RotateQuant_bf16_int4",
@@ -182,7 +181,7 @@
           {
             "name": "alpha",
             "index": 2,
-            "dtype": "bfloat16",
+            "dtype": "float16",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
@@ -261,7 +260,7 @@
           {
             "name": "alpha",
             "index": 2,
-            "dtype": "bfloat16",
+            "dtype": "float16",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
