@@ -1,7 +1,5 @@
 # aclnnTransposeQuantBatchMatMulWeightNz
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/transpose_quant_batch_mat_mul)
-
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -18,11 +16,11 @@
 - 接口功能：完成张量x1与张量x2量化的矩阵乘计算，仅支持x1为ND格式，x2为NZ格式，只支持x1为3维，x2为5维。支持MX[量化模式](../../../docs/zh/context/量化介绍.md)。Tensor支持转置，转置序列根据传入的数列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
 
 - 示例：（x2的NZ转换为ND对应的viewshape视角）
-  假设x1的shape是(M, B, K)，x2的shape是(B, K, N)，x1Scale和x2Scale不为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
+  - 假设x1的shape是(M, B, K)，x2的shape是(B, K, N)，x1Scale和x2Scale不为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 `aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize` 获取 workspace 大小，再调用 `aclnnTransposeQuantBatchMatMulWeightNz` 执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 “aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize” 获取 workspace 大小，再调用 “aclnnTransposeQuantBatchMatMulWeightNz” 执行计算。
 
 ```cpp
 aclnnStatus aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
@@ -82,13 +80,13 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>
           <ul>
             <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>数据类型当前仅支持FLOAT8_E5M2、FLOAT8_E4M3FN。</li>
+            <li>数据类型当前仅支持FLOAT8_E4M3FN。</li>
           </ul>
         </td>
-        <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
+        <td>FLOAT8_E4M3FN</td>
         <td>ND</td>
         <td>3</td>
-        <td>√</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>x2（aclTensor*）</td>
@@ -98,13 +96,13 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <ul>
             <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>x2的k维度需要与x1的k维度大小相等。</li>
-            <li>数据类型当前仅支持FLOAT8_E5M2、FLOAT8_E4M3FN。</li>
+            <li>数据类型当前仅支持FLOAT8_E4M3FN。</li>
         </ul>
         </td>
-        <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
-        <td>ND</td>
-        <td>3</td>
-        <td>√</td>
+        <td>FLOAT8_E4M3FN</td>
+        <td>NZ</td>
+        <td>5</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>bias（aclTensor*）</td>
@@ -123,10 +121,10 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>        
           shape支持四维。
         </td>
-        <td>FLOAT32、FLOAT8_E8M0</td>
+        <td>FLOAT8_E8M0</td>
         <td>ND</td>
-        <td>1</td>
-        <td>√</td>
+        <td>4</td>
+        <td>-</td>
       </tr>
       <tr>
       <td>x2Scale（aclTensor*）</td>
@@ -135,10 +133,10 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>        
           shape支持四维。
         </td>
-        <td>FLOAT32、FLOAT8_E8M0</td>
+        <td>FLOAT8_E8M0</td>
         <td>ND</td>
-        <td>1</td>
-        <td>√</td>
+        <td>4</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>dtype（int32_t）</td>
