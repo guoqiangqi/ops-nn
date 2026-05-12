@@ -86,29 +86,29 @@
       ],
       "attrs": [
         {
-          "name": "activateLeft",
+          "name": "activate_left",
           "dtype": "bool",
-          "value": true
+          "value": null
         },
         {
-          "name": "roundModeOptional",
+          "name": "round_mode",
           "dtype": "string",
-          "value": "rint"
+          "value": null
         },
         {
-          "name": "scaleAlg",
+          "name": "scale_alg",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
-          "name": "dstType",
+          "name": "dst_type",
           "dtype": "int",
-          "value": 36
+          "value": null
         },
         {
-          "name": "maxDtypeValue",
+          "name": "max_dtype_value",
           "dtype": "float",
-          "value": 0
+          "value": null
         }
       ]
     },
@@ -197,29 +197,29 @@
       ],
       "attrs": [
         {
-          "name": "activateLeft",
+          "name": "activate_left",
           "dtype": "bool",
-          "value": true
+          "value": null
         },
         {
-          "name": "roundModeOptional",
+          "name": "round_mode",
           "dtype": "string",
-          "value": "rint"
+          "value": null
         },
         {
-          "name": "scaleAlg",
+          "name": "scale_alg",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
-          "name": "dstType",
+          "name": "dst_type",
           "dtype": "int",
-          "value": 36
+          "value": null
         },
         {
-          "name": "maxDtypeValue",
+          "name": "max_dtype_value",
           "dtype": "float",
-          "value": 0
+          "value": null
         }
       ]
     },
@@ -308,29 +308,29 @@
       ],
       "attrs": [
         {
-          "name": "activateLeft",
+          "name": "activate_left",
           "dtype": "bool",
-          "value": true
+          "value": null
         },
         {
-          "name": "roundModeOptional",
+          "name": "round_mode",
           "dtype": "string",
-          "value": "rint"
+          "value": null
         },
         {
-          "name": "scaleAlg",
+          "name": "scale_alg",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
-          "name": "dstType",
+          "name": "dst_type",
           "dtype": "int",
-          "value": 36
+          "value": null
         },
         {
-          "name": "maxDtypeValue",
+          "name": "max_dtype_value",
           "dtype": "float",
-          "value": 0
+          "value": null
         }
       ]
     },
@@ -419,29 +419,29 @@
       ],
       "attrs": [
         {
-          "name": "activateLeft",
+          "name": "activate_left",
           "dtype": "bool",
-          "value": true
+          "value": null
         },
         {
-          "name": "roundModeOptional",
+          "name": "round_mode",
           "dtype": "string",
-          "value": "rint"
+          "value": null
         },
         {
-          "name": "scaleAlg",
+          "name": "scale_alg",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
-          "name": "dstType",
+          "name": "dst_type",
           "dtype": "int",
-          "value": 36
+          "value": null
         },
         {
-          "name": "maxDtypeValue",
+          "name": "max_dtype_value",
           "dtype": "float",
-          "value": 0
+          "value": null
         }
       ]
     },
@@ -530,29 +530,29 @@
       ],
       "attrs": [
         {
-          "name": "activateLeft",
+          "name": "activate_left",
           "dtype": "bool",
-          "value": true
+          "value": null
         },
         {
-          "name": "roundModeOptional",
+          "name": "round_mode",
           "dtype": "string",
-          "value": "rint"
+          "value": null
         },
         {
-          "name": "scaleAlg",
+          "name": "scale_alg",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
-          "name": "dstType",
+          "name": "dst_type",
           "dtype": "int",
-          "value": 36
+          "value": null
         },
         {
-          "name": "maxDtypeValue",
+          "name": "max_dtype_value",
           "dtype": "float",
-          "value": 0
+          "value": null
         }
       ]
     },
@@ -641,29 +641,29 @@
       ],
       "attrs": [
         {
-          "name": "activateLeft",
+          "name": "activate_left",
           "dtype": "bool",
-          "value": true
+          "value": null
         },
         {
-          "name": "roundModeOptional",
+          "name": "round_mode",
           "dtype": "string",
-          "value": "rint"
+          "value": null
         },
         {
-          "name": "scaleAlg",
+          "name": "scale_alg",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
-          "name": "dstType",
+          "name": "dst_type",
           "dtype": "int",
-          "value": 36
+          "value": null
         },
         {
-          "name": "maxDtypeValue",
+          "name": "max_dtype_value",
           "dtype": "float",
-          "value": 0
+          "value": null
         }
       ]
     },
@@ -752,29 +752,29 @@
       ],
       "attrs": [
         {
-          "name": "activateLeft",
+          "name": "activate_left",
           "dtype": "bool",
-          "value": true
+          "value": null
         },
         {
-          "name": "roundModeOptional",
+          "name": "round_mode",
           "dtype": "string",
-          "value": "rint"
+          "value": null
         },
         {
-          "name": "scaleAlg",
+          "name": "scale_alg",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
-          "name": "dstType",
+          "name": "dst_type",
           "dtype": "int",
-          "value": 36
+          "value": null
         },
         {
-          "name": "maxDtypeValue",
+          "name": "max_dtype_value",
           "dtype": "float",
-          "value": 0
+          "value": null
         }
       ]
     },
@@ -863,29 +863,29 @@
       ],
       "attrs": [
         {
-          "name": "activateLeft",
+          "name": "activate_left",
           "dtype": "bool",
-          "value": true
+          "value": null
         },
         {
-          "name": "roundModeOptional",
+          "name": "round_mode",
           "dtype": "string",
-          "value": "rint"
+          "value": null
         },
         {
-          "name": "scaleAlg",
+          "name": "scale_alg",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
-          "name": "dstType",
+          "name": "dst_type",
           "dtype": "int",
-          "value": 36
+          "value": null
         },
         {
-          "name": "maxDtypeValue",
+          "name": "max_dtype_value",
           "dtype": "float",
-          "value": 0
+          "value": null
         }
       ]
     }
