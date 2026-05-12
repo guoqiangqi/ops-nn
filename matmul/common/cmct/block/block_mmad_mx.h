@@ -433,38 +433,62 @@ public:
                                         const LocalTensor<fp8_e8m0_t> &bScaleL1Local, uint64_t curNL1,
                                         uint64_t kL1Offset)
     {
-        uint64_t curScaleKL1 = scaleKL1_;
-        if (kL1Offset + curScaleKL1 > k_) {
-            curScaleKL1 = k_ - kL1Offset;
+        const uint64_t curScaleKL1 = (kL1Offset + scaleKL1_ > k_) ? (k_ - kL1Offset) : scaleKL1_;
+        if constexpr (formatB == CubeFormat::NZ) {
+            AscendC::DataCopyExtParams dataCopyParams;
+            AscendC::DataCopyPadExtParams<half> padParams;
+            const uint64_t curScaleGroupKL1 = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
+            dataCopyParams.dstStride = 0;
+            if constexpr (transB) {
+                dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(curNL1, BLOCK_CUBE);
+                dataCopyParams.blockLen = curScaleGroupKL1 * BLOCK_CUBE;
+                dataCopyParams.srcStride = (Cmct::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE) - curScaleGroupKL1) * BLOCK_CUBE;
+                AscendC::DataCopyPad(
+                    bScaleL1Local.template ReinterpretCast<half>(),
+                    bScaleGlobal.template ReinterpretCast<half>()[kL1Offset / MXFP_DIVISOR_SIZE * BLOCK_CUBE],
+                    dataCopyParams, padParams);
+            } else {
+                const uint64_t curAlignN = Cmct::Gemm::CeilAlign(curNL1, BLOCK_CUBE);
+                const uint64_t alignN = Cmct::Gemm::CeilAlign(n_, BLOCK_CUBE);
+                dataCopyParams.blockCount = curScaleGroupKL1;
+                dataCopyParams.blockLen = curAlignN;
+                dataCopyParams.srcStride = alignN - curAlignN;
+                AscendC::DataCopyPad(
+                    bScaleL1Local.template ReinterpretCast<half>(),
+                    bScaleGlobal.template ReinterpretCast<half>()[kL1Offset / MXFP_DIVISOR_SIZE * alignN],
+                    dataCopyParams, padParams);
+            }
+            return;
         }
-        if constexpr (transB) {
-            AscendC::Dn2NzParams dn2nzParams;
-            dn2nzParams.dnNum = 1;
-            dn2nzParams.dValue = curNL1;
-            dn2nzParams.nValue = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
-            dn2nzParams.srcDnMatrixStride = 0;
-            dn2nzParams.srcDValue = Cmct::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE);
-            dn2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
-            dn2nzParams.dstNzNStride = 1;
-            dn2nzParams.dstNzMatrixStride = 0;
-            AscendC::DataCopy(bScaleL1Local.template ReinterpretCast<half>(),
-                              bScaleGlobal.template ReinterpretCast<half>()[kL1Offset / MXFP_DIVISOR_SIZE],
-                              dn2nzParams);
-        } else {
-            AscendC::Nd2NzParams nd2nzParams;
-            nd2nzParams.ndNum = 1;
-            nd2nzParams.nValue = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
-            nd2nzParams.dValue = curNL1;
-            nd2nzParams.srcNdMatrixStride = 0;
-            nd2nzParams.srcDValue = n_;
-            nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
-            nd2nzParams.dstNzNStride = 1;
-            nd2nzParams.dstNzMatrixStride = 0;
-            AscendC::DataCopy(bScaleL1Local.template ReinterpretCast<half>(),
-                              bScaleGlobal.template ReinterpretCast<half>()[
-                                  (kL1Offset / MXFP_DIVISOR_SIZE) * n_],
-                              nd2nzParams);
-        }
+
+        // ND path kept for later rollback if needed.
+        // if constexpr (transB) {
+        //     AscendC::Dn2NzParams dn2nzParams;
+        //     dn2nzParams.dnNum = 1;
+        //     dn2nzParams.dValue = curNL1;
+        //     dn2nzParams.nValue = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
+        //     dn2nzParams.srcDnMatrixStride = 0;
+        //     dn2nzParams.srcDValue = Cmct::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE);
+        //     dn2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
+        //     dn2nzParams.dstNzNStride = 1;
+        //     dn2nzParams.dstNzMatrixStride = 0;
+        //     AscendC::DataCopy(bScaleL1Local.template ReinterpretCast<half>(),
+        //                       bScaleGlobal.template ReinterpretCast<half>()[kL1Offset / MXFP_DIVISOR_SIZE],
+        //                       dn2nzParams);
+        // } else {
+        //     AscendC::Nd2NzParams nd2nzParams;
+        //     nd2nzParams.ndNum = 1;
+        //     nd2nzParams.nValue = Cmct::Gemm::CeilDiv(curScaleKL1, MXFP_DIVISOR_SIZE);
+        //     nd2nzParams.dValue = curNL1;
+        //     nd2nzParams.srcNdMatrixStride = 0;
+        //     nd2nzParams.srcDValue = n_;
+        //     nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
+        //     nd2nzParams.dstNzNStride = 1;
+        //     nd2nzParams.dstNzMatrixStride = 0;
+        //     AscendC::DataCopy(bScaleL1Local.template ReinterpretCast<half>(),
+        //                       bScaleGlobal.template ReinterpretCast<half>()[kL1Offset / MXFP_DIVISOR_SIZE * n_],
+        //                       nd2nzParams);
+        // }
     }
 
     __aicore__ inline void CopyInC2(const AscendC::LocalTensor<BiasType> &biasL1Local,
