@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file add_rms_norm_grad_quant_proto.h
+ * \file rms_norm_grad_quant_proto.h
  * \brief
  */
 #ifndef RMS_NORM_GRAD_QUANT_PROTO_H
@@ -32,10 +32,10 @@ namespace ge {
 *     A Tensor. Support dtype: [float32], support format: [ND].
 * @li gamma: The input of the forward operator.
 *     A Tensor. Support dtype: [float32, float16, bfloat16], support format: [ND].
-* @li scales_x: A scalar. Describing the weight of the first quant operation.
+* @li scales_x: An optional input tensor. Describing the weight of the quant operation.
 *              Support dtype: float32/float16/bfloat16, support format: ND.
-* @li zero_points_x: An optional input tensor. Describing the bias of the first quant operation.
-*                   Support dtype: int32/int8/float32/float16/bfloat16, support format: ND.
+* @li zero_points_x: An optional input tensor. Describing the bias of the quant operation.
+*                   Support dtype: int32, support format: ND.
 
 * @par Outputs
 * @li dx: The gradient of input "x", Has the same type and shape as "x".
@@ -48,14 +48,13 @@ REG_OP(RmsNormGradQuant)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(rstd, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
     .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OPTIONAL_INPUT(zero_points_x, TensorType({DT_INT32, DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OPTIONAL_INPUT(scales_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OPTIONAL_INPUT(zero_points_x, TensorType({DT_INT32}))
     .OUTPUT(dx, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(dgamma, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
-    .ATTR(epsilon, Float, 1e-6f)
     .ATTR(div_mode, Bool, true)
     .ATTR(dst_type, Int, DT_INT8)
     .OP_END_FACTORY_REG(RmsNormGradQuant)
 
 } // namespace ge
-#endif // OPS_BUILT_IN_OP_PROTO_INC_NN_NORM1_OPS_H_
+#endif // RMS_NORM_GRAD_QUANT_PROTO_H

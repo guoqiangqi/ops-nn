@@ -27,7 +27,7 @@ struct RmsNormGradRegbaseDxTilingData {
     uint64_t divMode;
 };
 
-struct RmsNormGradRegbaseDgammaTilingData{
+struct RmsNormGradRegbaseDgammaTilingData {
     uint64_t tailCoreNumDG;
     uint64_t colsPerCoreDG;
     uint64_t colsLastCoreDG;
