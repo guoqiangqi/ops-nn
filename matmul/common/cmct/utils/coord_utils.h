@@ -331,11 +331,11 @@ public:
     {
         if constexpr (layoutB == CubeFormat::NZ) {
             if constexpr (isTransB) {
-                int64_t c0Size = 
-                    AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ? C0_SIZE_B4 : C0_SIZE_B8;
+                constexpr int64_t c0Size = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ? C0_SIZE_B4 : C0_SIZE_B8;
                 Get<1>(offset) = nOffset * c0Size;
             } else {
-                Get<1>(offset) = nOffset * CeilDiv(k, AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE;
+                constexpr int64_t mask = AscendC::BLOCK_CUBE - 1;
+                Get<1>(offset) = nOffset * ((k + mask) & ~mask);
             }
         } else {
             if constexpr (isTransB) {
@@ -410,4 +410,3 @@ public:
 };
 } // namespace Gemm
 } // namespace Cmct
-
