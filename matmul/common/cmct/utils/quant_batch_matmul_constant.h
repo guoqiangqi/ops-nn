@@ -59,6 +59,8 @@ constexpr uint16_t INPUT_BUFFER_FLAG_0 = 0;
 constexpr uint16_t INPUT_BUFFER_FLAG_1 = 1;
 constexpr uint16_t INPUT_BUFFER_FLAG_2 = 2;
 constexpr uint16_t INPUT_BUFFER_FLAG_3 = 3;
+constexpr uint16_t SCALE_BUFFER_FLAG_0 = 4;
+constexpr uint16_t SCALE_BUFFER_FLAG_1 = 5;
 
 enum class QuantMode : uint32_t {
     DEFAULT = 0x0U,
@@ -72,4 +74,3 @@ enum class QuantMode : uint32_t {
 } // namespace QuantBatchMatmul
 } // namespace Gemm
 } // namespace Cmct
-

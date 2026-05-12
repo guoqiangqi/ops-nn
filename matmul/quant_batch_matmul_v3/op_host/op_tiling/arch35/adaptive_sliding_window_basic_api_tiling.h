@@ -51,9 +51,11 @@ protected:
     void CalculateNBufferNum4Perblock();
     void CalculateNBufferNum4Cube();
     void CalculateNBufferNum4MX();
+    uint64_t GetSingleCoreMaxRound(uint64_t baseM, uint64_t baseN) const;
+    double GetBalanceRate(uint64_t baseM, uint64_t baseN) const;
+    void AdjustBaseBlockSize();
     
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;
 };
 }
-
