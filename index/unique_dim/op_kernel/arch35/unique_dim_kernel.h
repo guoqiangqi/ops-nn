@@ -102,6 +102,17 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 }
 
 // ============================================================
+// Simt DCache flush: single thread executes __builtin_cce_dcci
+// ============================================================
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtFlushDCache()
+{
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+}
+
+// ============================================================
 // Simt copy utility: dst[i] = src[i] for i in [start, end)
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
@@ -622,35 +633,43 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
+        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase1_BlockSort();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
+        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase2_SingleCoreMerge();
 
+        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase2b_BackupSortedIndices();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
+        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase3_AdjacentDiff();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
+        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase4_PrefixSum();
 
         if constexpr (RETURN_INVERSE) {
+            Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
             Phase5_ScatterInverse();
             SyncEvent<HardEvent::MTE3_S>();
             PipeBarrier<PIPE_ALL>();
             SyncAll();
         }
 
+        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase6_UniqueDetectAndGather();
 
         if constexpr (RETURN_COUNTS) {
+            Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
             Phase7_ComputeCounts();
         }
 
