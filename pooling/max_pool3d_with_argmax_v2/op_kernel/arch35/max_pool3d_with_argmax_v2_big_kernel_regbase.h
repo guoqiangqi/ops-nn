@@ -519,7 +519,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
     }
 
     DataCopyPadExtParams<T1> padExtParams;
-    padExtParams.isPad = true;
+    padExtParams.isPad = false;
     padExtParams.leftPadding = 0;
     padExtParams.rightPadding = curkHWAlign - curkHW;
     padExtParams.paddingValue = minValue.f;
@@ -574,9 +574,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::NoSpli
     int64_t inputOffset = curInOffset;
     int64_t kernelOffset = curOriginIndex_;
     int64_t curkHW = curkH * curkW;
+    int64_t curkHWAlign = ops::CeilAlign(curkHW, ubAlignNum);
 
-    CopyInTestCubeV2(inputOffset, curkW, curkHW, curkHW, curkH, 1);
-    ComputeSingleBlock<true, false, true, false>(localCurIdx, curkHW, kernelOffset, curkW, curkH, curkHW);
+    CopyInTestCubeV2(inputOffset, curkW, curkHWAlign, curkHW, curkH, curkD);
+    ComputeSingleBlock<false, false, false, true>(localCurIdx, curkD * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
 }
 
 template <typename T1, typename TINDEX>
@@ -605,7 +606,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
                 inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
                 kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
                 CopyInTestCubeV2(inputOffset, curkW, curkHWAlign, curkHW, curkH, curdFactor);
-                ComputeSingleBlock<true, false, true, false>(localCurIdx, curdFactor * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
+                ComputeSingleBlock<false, false, false, true>(localCurIdx, curdFactor * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
             }
         } else {
             for (int64_t dLoop = 0; dLoop < curkD; dLoop++) {
