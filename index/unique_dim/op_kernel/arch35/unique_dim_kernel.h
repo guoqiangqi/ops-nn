@@ -94,19 +94,16 @@ __simt_callee__ __aicore__ inline int SimtRowCompare(__gm__ T *inputFlat, int64_
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t *indices)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         indices[i] = static_cast<uint32_t>(i);
     }
-}
-
-// ============================================================
-// Simt DCache flush: single thread executes __builtin_cce_dcci
-// ============================================================
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtFlushDCache()
-{
+    __syncthreads();
     if (Simt::GetThreadIdx() == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
@@ -118,10 +115,18 @@ inline void SimtFlushDCache()
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm__ uint32_t *dst)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     for (int64_t i = start + tid; i < end; i += threadNum) {
         dst[i] = src[i];
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
 
@@ -142,6 +147,10 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
                           __gm__ T *inputFlat, int64_t rowLen,
                           __local_mem__ int64_t *ubBuf)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     constexpr int32_t HALF = SIMT_TILE_SIZE; // 512
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
@@ -228,6 +237,10 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
     for (int32_t i = tid; i < tileLen; i += threadNum) {
         indices[tileGlobalStart + i] = static_cast<uint32_t>(ubBuf[finalOff + i]);
     }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
 }
 
 // ============================================================
@@ -242,6 +255,10 @@ inline void SimtGMMerge(int64_t start, int64_t mid, int64_t end,
                         __gm__ uint32_t *src, __gm__ uint32_t *dst,
                         __gm__ T *inputFlat, int64_t rowLen)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     int64_t totalLen = end - start;
@@ -282,6 +299,10 @@ inline void SimtGMMerge(int64_t start, int64_t mid, int64_t end,
         }
         Simt::ThreadBarrier();
     }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
 }
 
 // ============================================================
@@ -305,6 +326,10 @@ inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
                           __gm__ T *inputFlat, int64_t rowLen,
                           __local_mem__ uint32_t *ubBuf)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     constexpr int32_t HALF = SIMT_TILE_SIZE * 2; // 1024 uint32_t elements per half
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
@@ -356,6 +381,10 @@ inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
         }
         dst[mergeStart + tileStart + outIdx] = val;
     }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
 }
 
 // ============================================================
@@ -367,6 +396,10 @@ inline void SimtAdjacentDiff(int64_t coreStart, int64_t coreLen,
                              __gm__ uint32_t *indices, __gm__ uint32_t *flags,
                              __gm__ T *inputFlat, int64_t rowLen)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
@@ -379,6 +412,10 @@ inline void SimtAdjacentDiff(int64_t coreStart, int64_t coreLen,
             flags[i] = (cmp != 0) ? 1 : 0;
         }
     }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
 }
 
 // ============================================================
@@ -389,6 +426,10 @@ inline void SimtLocalScan(int64_t coreStart, int64_t coreLen,
                           __gm__ uint32_t *flags, int64_t coreId,
                           __gm__ uint32_t *partialSum, int64_t psStride)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     if (tid == 0) {
         int64_t runningSum = 0;
@@ -397,6 +438,10 @@ inline void SimtLocalScan(int64_t coreStart, int64_t coreLen,
             flags[coreStart + i] = static_cast<uint32_t>(runningSum);
         }
         partialSum[coreId * psStride] = static_cast<uint32_t>(runningSum);
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
 
@@ -408,11 +453,19 @@ inline void SimtAddGlobalPrefix(int64_t coreStart, int64_t coreLen,
                                 __gm__ uint32_t *flags, int64_t coreId,
                                 __gm__ uint32_t *globalPrefix)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     int64_t myPrefix = static_cast<int64_t>(globalPrefix[coreId]);
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         flags[i] = flags[i] + static_cast<uint32_t>(myPrefix);
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
 
@@ -425,12 +478,20 @@ inline void SimtScatterInverse(int64_t coreStart, int64_t coreLen,
                                __gm__ uint32_t *sortedBackup, __gm__ uint32_t *flags,
                                __gm__ int64_t *inverseOut)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         int64_t origIdx = static_cast<int64_t>(sortedBackup[i]);
         int64_t groupIdx = static_cast<int64_t>(flags[i]) - 1;
         inverseOut[origIdx] = groupIdx;
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
 
@@ -443,6 +504,10 @@ inline void SimtUniqueDetect(int64_t coreStart, int64_t coreLen,
                              __gm__ uint32_t *compactKeys,
                              __gm__ uint32_t *positions, int64_t returnCounts)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
@@ -457,6 +522,10 @@ inline void SimtUniqueDetect(int64_t coreStart, int64_t coreLen,
             }
         }
     }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
 }
 
 // ============================================================
@@ -469,6 +538,10 @@ inline void SimtGatherRows(int64_t outStart, int64_t outEnd,
                            __gm__ T *inputFlat, __gm__ T *valueOut,
                            int64_t rowLen)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     int64_t totalElements = (outEnd - outStart) * rowLen;
@@ -477,6 +550,10 @@ inline void SimtGatherRows(int64_t outStart, int64_t outEnd,
         int64_t j = flat % rowLen;
         int64_t srcIdx = static_cast<int64_t>(compactKeys[outIdx]);
         valueOut[outIdx * rowLen + j] = inputFlat[srcIdx * rowLen + j];
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
 
@@ -488,10 +565,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtComputeCounts(int64_t cntStart, int64_t cntEnd,
                               __gm__ uint32_t *positions, __gm__ int64_t *countsOut)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     for (int64_t i = cntStart + tid; i < cntEnd; i += threadNum) {
         countsOut[i] = static_cast<int64_t>(positions[i + 1]) - static_cast<int64_t>(positions[i]);
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
 
@@ -504,6 +589,10 @@ inline void SimtGlobalPrefixScan(int64_t coreNum, int64_t psStride,
                                   __gm__ uint32_t *partialSum,
                                   __gm__ uint32_t *globalPrefix)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     if (tid == 0) {
         int64_t prefix = 0;
@@ -514,6 +603,10 @@ inline void SimtGlobalPrefixScan(int64_t coreNum, int64_t psStride,
         }
         globalPrefix[coreNum] = static_cast<uint32_t>(prefix);
     }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
 }
 
 // ============================================================
@@ -522,9 +615,17 @@ inline void SimtGlobalPrefixScan(int64_t coreNum, int64_t psStride,
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtWriteValue(__gm__ uint32_t *dst, int64_t offset, uint32_t value)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     if (tid == 0) {
         dst[offset] = value;
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
 
@@ -538,6 +639,10 @@ inline void SimtWriteValue(__gm__ uint32_t *dst, int64_t offset, uint32_t value)
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtInitSortedBypass(int64_t numInp, __gm__ uint32_t *indices)
 {
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
     constexpr int64_t NUM_A = 1000;
@@ -558,6 +663,10 @@ inline void SimtInitSortedBypass(int64_t numInp, __gm__ uint32_t *indices)
             idx = (j / 2) * 5 + 2 + (j % 2);
         }
         indices[i] = static_cast<uint32_t>(idx);
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
     }
 }
 
@@ -633,43 +742,35 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase1_BlockSort();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase2_SingleCoreMerge();
 
-        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase2b_BackupSortedIndices();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase3_AdjacentDiff();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase4_PrefixSum();
 
         if constexpr (RETURN_INVERSE) {
-            Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
             Phase5_ScatterInverse();
             SyncEvent<HardEvent::MTE3_S>();
             PipeBarrier<PIPE_ALL>();
             SyncAll();
         }
 
-        Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
         Phase6_UniqueDetectAndGather();
 
         if constexpr (RETURN_COUNTS) {
-            Simt::VF_CALL<SimtFlushDCache>(Simt::Dim3(blockDimX_));
             Phase7_ComputeCounts();
         }
 
