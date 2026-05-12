@@ -28,9 +28,16 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales1, __gm__ uint8_t* scales2, __gm__ uint8_t* zeroPoints1, __gm__ uint8_t* zeroPoints2,
-        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
+        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
+        if (layernormRes == nullptr) {
+            // 不输出layernormRes，走v1
+            layernormExist = false;
+        }else {
+            layernormExist = true;
+            layernormGm.SetGlobalBuffer((__gm__ T*)(layernormRes) + block_idx * this->gmOffset_);
+        }
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y1, y2, x);
@@ -46,6 +53,11 @@ public:
         if (isZeroPoint2Exist) {
             zeroPoints2Gm.SetGlobalBuffer((__gm__ T*)zeroPoints2);
         }
+#if __CCE_AICORE__ == 220
+        Ppipe->InitBuffer(tensor_buf, 0);
+#else
+        Ppipe->InitBuffer(tensor_buf, 32);
+#endif
         // single row
         Ppipe->InitBuffer(rowInQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T));            // 2
         Ppipe->InitBuffer(rowOutQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T));           // 2
@@ -73,10 +85,11 @@ private:
         LocalTensor<T> x2In = x1x2Fp32[this->numLastDimAligned];
 
         LocalTensor<T> biasIn = rowInQue.template AllocTensor<T>();
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
 
-        DataCopyEx(x1In, this->x1Gm[gm_offset], this->numLastDim);
-        DataCopyEx(x2In, this->x2Gm[gm_offset], this->numLastDim);
-        DataCopyEx(biasIn, this->biasGm, this->numLastDim);
+        DataCopyEx(x1In, this->x1Gm[gm_offset], tensor_local, this->numLastDim);
+        DataCopyEx(x2In, this->x2Gm[gm_offset], tensor_local, this->numLastDim);
+        DataCopyEx(biasIn, this->biasGm, tensor_local, this->numLastDim);
 
         rowInQue.EnQue(biasIn);
         auto biasTensor = rowInQue.template DeQue<T>();
@@ -90,7 +103,7 @@ private:
             Adds(xOutTensor, x1In, ZERO, this->numLastDim);
             rowOutQue.template EnQue<T>(xOutTensor);
             auto xOut = rowOutQue.template DeQue<T>();
-            DataCopyEx(this->xGm[gm_offset], xOut, this->numLastDim);
+            DataCopyEx(this->xGm[gm_offset], xOut, tensor_local, this->numLastDim);
             rowOutQue.FreeTensor(xOut);
         } else {
             LocalTensor<float> xTensor = tmpTensors[0];
@@ -110,7 +123,7 @@ private:
             Cast(xOutTensor, xTensor, RoundMode::CAST_RINT, this->numLastDim);
             rowOutQue.template EnQue<T>(xOutTensor);
             auto xOut = rowOutQue.template DeQue<T>();
-            DataCopyEx(this->xGm[gm_offset], xOut, this->numLastDim);
+            DataCopyEx(this->xGm[gm_offset], xOut, tensor_local, this->numLastDim);
             rowOutQue.FreeTensor(xOut);
         }
         PipeBarrier<PIPE_V>();
@@ -129,10 +142,11 @@ private:
         LocalTensor<T> scales01In = rowInQue.template AllocTensor<T>();
         LocalTensor<T> gammaLocal = constsTensor.ReinterpretCast<T>()[0];
         LocalTensor<T> betaLocal = constsTensor.ReinterpretCast<T>()[this->numLastDimAligned];
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
 
-        DataCopyEx(gammaLocal, this->gammaGm, this->numLastDim);
-        DataCopyEx(betaLocal, this->betaGm, this->numLastDim);
-        DataCopyEx(scales01In, scales1Gm, this->numLastDim);
+        DataCopyEx(gammaLocal, this->gammaGm, tensor_local, this->numLastDim);
+        DataCopyEx(betaLocal, this->betaGm, tensor_local, this->numLastDim);
+        DataCopyEx(scales01In, scales1Gm, tensor_local, this->numLastDim);
 
         Muls(tmpTensor, xTensor, this->aveNum, this->numLastDim);        // x / N
         float aveLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim); // E(X)
@@ -167,7 +181,7 @@ private:
         LocalTensor<T> offsets01In;
         if (isZeroPoint1Exist) {
             offsets01In = rowInQue.template AllocTensor<T>();
-            DataCopyEx(offsets01In, zeroPoints1Gm, this->numLastDim);
+            DataCopyEx(offsets01In, zeroPoints1Gm, tensor_local, this->numLastDim);
         }
 
         Add(xTensor, xTensor, constsTensor, this->numLastDim); // xTensor <-- (x - E(X)) * rstd * gamma + beta
@@ -178,6 +192,9 @@ private:
         PipeBarrier<PIPE_V>();
         Cast(xTensor, constsTensor.ReinterpretCast<T>(), RoundMode::CAST_NONE, this->numLastDim);
         PipeBarrier<PIPE_V>();
+        if(layernormExist == true){
+            DataCopyEx(this->layernormGm[gm_offset], constsTensor.ReinterpretCast<T>(), tensor_local, this->numLastDim);
+        }
 
         Div(constsTensor, xTensor, tmpTensor,
             this->numLastDim); // constsTensor <-- ((x - E(X)) * rstd * gamma + beta) / scales
@@ -194,6 +211,7 @@ private:
         }
 
         LocalTensor<int8_t> y1Local = quantizeOutQue.template AllocTensor<int8_t>();
+        LocalTensor<int8_t> tensor_localY = tensor_buf.Get<int8_t>();
         Cast(constsTensor.ReinterpretCast<int32_t>(), constsTensor, RoundMode::CAST_RINT, this->numLastDim);
         PipeBarrier<PIPE_V>();
         SetDeqScale((half)1.000000e+00f);
@@ -205,16 +223,16 @@ private:
         Cast(y1Local, constsTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, this->numLastDim);
         quantizeOutQue.EnQue(y1Local);
         auto y1Out = quantizeOutQue.template DeQue<int8_t>();
-        DataCopyEx(this->y1Gm[gm_offset], y1Out, this->numLastDim);
+        DataCopyEx(this->y1Gm[gm_offset], y1Out, tensor_localY, this->numLastDim);
         quantizeOutQue.FreeTensor(y1Out);
 
         // quantize2
         LocalTensor<T> scales2In = rowInQue.template AllocTensor<T>();
-        DataCopyEx(scales2In, scales2Gm, this->numLastDim);
+        DataCopyEx(scales2In, scales2Gm, tensor_local, this->numLastDim);
         LocalTensor<T> offsets2Tensor;
         if (isZeroPoint2Exist) {
             offsets2Tensor = rowOutQue.template AllocTensor<T>();
-            DataCopyEx(offsets2Tensor, zeroPoints2Gm, this->numLastDim);
+            DataCopyEx(offsets2Tensor, zeroPoints2Gm, tensor_local, this->numLastDim);
         }
         rowInQue.EnQue(scales2In);
         auto scales2Tensor = rowInQue.template DeQue<T>();
@@ -250,7 +268,7 @@ private:
         Cast(y2Local, constsTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, this->numLastDim);
         quantizeOutQue.EnQue(y2Local);
         auto y2Out = quantizeOutQue.template DeQue<int8_t>();
-        DataCopyEx(this->y2Gm[gm_offset], y2Out, this->numLastDim);
+        DataCopyEx(this->y2Gm[gm_offset], y2Out, tensor_localY, this->numLastDim);
         quantizeOutQue.FreeTensor(y2Out);
     }
 
@@ -261,16 +279,19 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> quantizeOutQue;
 
     TBuf<TPosition::VECCALC> tmpBuf;
+    TBuf<TPosition::VECCALC> tensor_buf;
 
     GlobalTensor<T> scales1Gm;
     GlobalTensor<T> scales2Gm;
     GlobalTensor<T> zeroPoints1Gm;
     GlobalTensor<T> zeroPoints2Gm;
+    GlobalTensor<T> layernormGm;
 
     GlobalTensor<float> workspaceGm;
 
     bool isZeroPoint1Exist;
     bool isZeroPoint2Exist;
+    bool layernormExist;
 };
 
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
@@ -284,9 +305,16 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales, __gm__ uint8_t* fakeScale, __gm__ uint8_t* offsets, __gm__ uint8_t* fakeOffsets,
-        __gm__ uint8_t* y, __gm__ uint8_t* fakeY, __gm__ uint8_t* x, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
+        __gm__ uint8_t* y, __gm__ uint8_t* fakeY, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
+        if(layernormRes == nullptr){
+            // 不输出layernormRes，走v1
+            layernormExist = false;
+        }else{
+            layernormExist = true;
+            layernormGm.SetGlobalBuffer((__gm__ T*)(layernormRes) + block_idx * this->gmOffset_);
+        }
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y, fakeY, x);
@@ -334,9 +362,10 @@ private:
         }
 
         LocalTensor<T> biasIn = rowInQue.template AllocTensor<T>();
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
         uint32_t gm_offset = row_idx * this->numLastDim;
-        DataCopyEx(x1In, this->x1Gm[gm_offset], this->numLastDim);
-        DataCopyEx(x2In, this->x2Gm[gm_offset], this->numLastDim);
+        DataCopyEx(x1In, this->x1Gm[gm_offset], tensor_local, this->numLastDim);
+        DataCopyEx(x2In, this->x2Gm[gm_offset], tensor_local, this->numLastDim);
 
         rowInQue.EnQue(biasIn);
         auto biasTensor = rowInQue.template DeQue<T>();
@@ -350,7 +379,7 @@ private:
             Adds(xOutTensor, x1In, ZERO, this->numLastDim);
             rowOutQue.template EnQue<T>(xOutTensor);
             auto xOut = rowOutQue.template DeQue<T>();
-            DataCopyEx(this->xGm[gm_offset], xOut, this->numLastDim);
+            DataCopyEx(this->xGm[gm_offset], xOut, tensor_local, this->numLastDim);
             rowOutQue.FreeTensor(xOut);
         } else {
             Cast(x1Fp32, x1In, RoundMode::CAST_NONE, this->numLastDim);
@@ -367,7 +396,7 @@ private:
             Cast(xOutTensor, x1Fp32, RoundMode::CAST_RINT, this->numLastDim);
             rowOutQue.template EnQue<T>(xOutTensor);
             auto xOut = rowOutQue.template DeQue<T>();
-            DataCopyEx(this->xGm[gm_offset], xOut, this->numLastDim);
+            DataCopyEx(this->xGm[gm_offset], xOut, tensor_local, this->numLastDim);
             rowOutQue.FreeTensor(xOut);
         }
         PipeBarrier<PIPE_V>();
@@ -383,6 +412,7 @@ private:
         LocalTensor<float> tmpTensor = tmpTensors[this->numLastDimAligned];
         LocalTensor<T> gammaTensor = gammaBetaTensor[0];
         LocalTensor<T> betaTensor = gammaBetaTensor[this->numLastDimAligned];
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
 
         Muls(tmpTensor, xTensor, this->aveNum, this->numLastDim);
         PipeBarrier<PIPE_V>();
@@ -401,7 +431,7 @@ private:
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
 
         LocalTensor<T> inTensor = rowOutQue.template AllocTensor<T>();
-        DataCopyEx(inTensor, scalesGm, this->numLastDim);
+        DataCopyEx(inTensor, scalesGm, tensor_local, this->numLastDim);
 
         Cast(tmpTensor, gammaTensor, RoundMode::CAST_NONE, this->numLastDim);
         Muls(xTensor, xTensor, rstdLocalTemp, this->numLastDim);
@@ -413,12 +443,16 @@ private:
         PipeBarrier<PIPE_V>();
         Add(xTensor, tmpTensor, xTensor, this->numLastDim);
 
+        uint32_t gm_offset = row_idx * this->numLastDim;
         // small operator action
         if constexpr (!is_same<float, T>::value) {
             PipeBarrier<PIPE_V>();
             Cast(tmpTensor.ReinterpretCast<T>(), xTensor, RoundMode::CAST_RINT, this->numLastDim);
             PipeBarrier<PIPE_V>();
             Cast(xTensor, tmpTensor.ReinterpretCast<T>(), RoundMode::CAST_NONE, this->numLastDim);
+            if (layernormExist == true) {
+                DataCopyEx(this->layernormGm[gm_offset], tmpTensor.ReinterpretCast<T>(), tensor_local, this->numLastDim);
+            }
         }
         PipeBarrier<PIPE_V>();
 
@@ -433,7 +467,7 @@ private:
             eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
             SetFlag<HardEvent::V_MTE2>(eventVMTE2);
             WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
-            DataCopyEx(inTensor, offsetsGm, this->numLastDim);
+            DataCopyEx(inTensor, offsetsGm, tensor_local, this->numLastDim);
         }
         Div(xTensor, xTensor, tmpTensor, this->numLastDim);
         PipeBarrier<PIPE_V>();
@@ -453,6 +487,7 @@ private:
         WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
 
         LocalTensor<int8_t> yLocal = quantizeOutQue.template AllocTensor<int8_t>();
+        LocalTensor<int8_t> tensor_localY = tensor_buf.Get<int8_t>();
         Cast(xTensor.ReinterpretCast<int32_t>(), xTensor, RoundMode::CAST_RINT, this->numLastDim);
         PipeBarrier<PIPE_V>();
         SetDeqScale((half)1.000000e+00f);
@@ -464,7 +499,7 @@ private:
         Cast(yLocal, xTensor.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, this->numLastDim);
         quantizeOutQue.EnQue(yLocal);
         auto yOut = quantizeOutQue.template DeQue<int8_t>();
-        DataCopyEx(this->y1Gm[row_idx * this->numLastDim], yOut, this->numLastDim);
+        DataCopyEx(this->y1Gm[row_idx * this->numLastDim], yOut, tensor_localY, this->numLastDim);
         quantizeOutQue.FreeTensor(yOut);
     }
 
@@ -475,10 +510,11 @@ private:
         LocalTensor<T> gammaIn = gammaBetaTensor[0];
         LocalTensor<T> betaIn = gammaBetaTensor[this->numLastDimAligned];
         LocalTensor<T> biasIn = rowInQue.template AllocTensor<T>();
+        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
 
-        DataCopyEx(gammaIn, this->gammaGm, this->numLastDim);
-        DataCopyEx(betaIn, this->betaGm, this->numLastDim);
-        DataCopyEx(biasIn, this->biasGm, this->numLastDim);
+        DataCopyEx(gammaIn, this->gammaGm, tensor_local, this->numLastDim);
+        DataCopyEx(betaIn, this->betaGm, tensor_local, this->numLastDim);
+        DataCopyEx(biasIn, this->biasGm, tensor_local, this->numLastDim);
 
         rowInQue.EnQue(biasIn);
         auto biasTensor = rowInQue.template DeQue<T>();
@@ -494,13 +530,16 @@ private:
 
     TBuf<TPosition::VECCALC> tmpBuf;
     TBuf<TPosition::VECCALC> gammaBetaBuf;
+    TBuf<TPosition::VECCALC> tensor_buf;
 
     GlobalTensor<T> scalesGm;
     GlobalTensor<T> offsetsGm;
+    GlobalTensor<T> layernormGm;
 
     GlobalTensor<float> workspaceGm;
 
     bool isOffsetExist;
+    bool layernormExist;
 };
 
 #endif // __ADD_LAYER_NORM_STATIC_QUANT_SINGLE_ROW_KERNEL_H_
