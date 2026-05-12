@@ -125,7 +125,7 @@ const aclTensor *Conv3DBackpropFilterHf32(const aclTensor *input, const aclTenso
 const aclTensor *Conv3DBackpropInputFp162Fp16(const aclTensor *input, const aclTensor *weight,
                                               const aclTensor *outBackprop, const aclIntArray *stride,
                                               const aclIntArray *padding, const aclIntArray *dilation, int groups,
-                                              const aclIntArray *outputPadding, aclOpExecutor *executor);
+                                              aclOpExecutor *executor);
 
 // Ascend950: adapt Tensor between 3D and 2D. Other platform will return directly.
 const aclTensor *AdapterTensor(const aclTensor *tensor, aclOpExecutor *executor, size_t inputDim, size_t targetDim);
