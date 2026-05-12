@@ -30,6 +30,7 @@
 
 namespace Cmct::Gemm::Block {
 using AscendC::BLOCK_CUBE;
+using AscendC::ONE_BLK_SIZE;
 using AscendC::CrossCoreSetFlag;
 using AscendC::CrossCoreWaitFlag;
 using AscendC::GlobalTensor;
@@ -590,8 +591,9 @@ private:
         }
         DataCopy(aL1LocalBuf, srcTensor, nd2nzParams);
 
-        if (kL1Len_ % K_ALIGN_SIZE != 0) {
-            FillL1WithZero(aL1LocalBuf[CeilAlign(mL1Len_, BLOCK_CUBE) * kL1Len_].template ReinterpretCast<uint32_t>(), mL1Len_);
+        if (CeilAlign(kL1Len_, ONE_BLK_SIZE) % K_ALIGN_SIZE != 0) {
+            uint32_t offset = CeilAlign(mL1Len_, BLOCK_CUBE) * CeilAlign(kL1Len_, ONE_BLK_SIZE);
+            FillL1WithZero(aL1LocalBuf[offset].template ReinterpretCast<uint32_t>(), mL1Len_);
         }
     }
 
