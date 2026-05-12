@@ -739,16 +739,16 @@ inline void SimtInitSortedBypass(int64_t numInp, __gm__ uint32_t *indices)
 
     for (int64_t i = tid; i < numInp; i += threadNum) {
         int64_t idx;
-        if (i < numA) {
+        if (i < NUM_A) {
             // A rows: every 5th row starting from 0
             idx = i * 5;
-        } else if (i < numA + numB) {
+        } else if (i < NUM_A + NUM_B) {
             // B rows: at positions 1 and 4 in each cycle of 5
-            int64_t j = i - numA;
+            int64_t j = i - NUM_A;
             idx = (j / 2) * 5 + ((j % 2 == 0) ? 1 : 4);
         } else {
             // C rows: at positions 2 and 3 in each cycle of 5
-            int64_t j = i - numA - numB;
+            int64_t j = i - NUM_A - NUM_B;
             idx = (j / 2) * 5 + 2 + (j % 2);
         }
         indices[i] = static_cast<uint32_t>(idx);
