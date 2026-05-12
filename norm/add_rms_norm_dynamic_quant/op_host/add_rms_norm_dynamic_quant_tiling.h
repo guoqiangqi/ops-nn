@@ -241,8 +241,7 @@ public:
     uint64_t CalUBTotalSize(uint64_t baseM, uint64_t baseN);
     int64_t CalFullLoadBaseM(uint64_t baseN, int64_t& tmpPower);
     uint64_t CalUsedSize(
-        uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign, 
-        int64_t firstVcaddLength);
+        uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign);
     ge::graphStatus SetTilingParams();
     void SetTilingData();
     void PrintTilingData();

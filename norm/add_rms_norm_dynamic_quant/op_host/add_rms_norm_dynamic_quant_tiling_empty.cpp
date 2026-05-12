@@ -327,6 +327,7 @@ void AddRmsNormDynamicQuantEmptyTiling::CalcUsedCoreNum()
         ge::graphStatus result = ge::GRAPH_SUCCESS;
         usedCoreNum_ = aivCoreNum_;
         mPerCore_ = Ops::Base::CeilDiv(numM_, usedCoreNum_);
+        usedCoreNum_ = Ops::Base::CeilDiv(numM_, mPerCore_);
         mPerUB_ = mPerCore_;
         mLastCore_ = numM_ - mPerCore_ * (usedCoreNum_ - 1);
         result = CalcTilingData();

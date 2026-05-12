@@ -33,7 +33,6 @@ constexpr uint64_t SCALE2_INDEX = 4;
 constexpr uint64_t EPS_ATTR_INDEX = 0;
 constexpr uint64_t DST_TYPE__ATTR_INDEX = 2;
 
-constexpr uint32_t LOG_2 = 2;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t MAX_DIM_CNT = 8;
 constexpr uint32_t WORKSPACE_COUNT = 3;
@@ -363,12 +362,9 @@ int64_t AddRmsNormDynamicQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, in
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
     uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseN, tilingParams.xReduceAlignNum);
 
-    // powerSplit for ReduceSum
-    tmpPower = std::floor(std::log(baseNDtypeAlign - 1) / std::log(LOG_2));
-    tmpPower = std::pow(LOG_2, tmpPower);
-    int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
-    int64_t vectorLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
-    int64_t firstVcaddUnit = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tmpPower, vectorLength), blockSize) * blockSize;
+    // powerSplit: largest power of 2 strictly less than baseNDtypeAlign (integer, no FP)
+    tmpPower = 1;
+    while (tmpPower * 2 < static_cast<int64_t>(baseNDtypeAlign)) { tmpPower *= 2; }
 
     // === Fixed part (does NOT scale with baseM) ===
     int64_t fixedPart = 0;
@@ -392,26 +388,24 @@ int64_t AddRmsNormDynamicQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, in
 
     // === baseM-dependent part ===
     // xoutTmpBuf: baseM * baseNDtypeAlign * sizeof(float)
-    // xTmpBuf: baseM * firstVcaddUnit * sizeof(float)
     // rstdBuf + xReduceTmpBuf + scale1Buf: 3 * CeilAlign(baseM, 8) * sizeof(float)
     // scale2Buf: CeilAlign(baseM, 8) * sizeof(float) if has Y2
     int64_t rstdCount = 3 + (tilingParams.hasY2Scale2 ? 1 : 0);
     // Approximate CeilAlign(baseM, 8) ≈ baseM for initial estimate
-    int64_t perBaseMCost = baseNDtypeAlign * sizeof(float) + firstVcaddUnit * sizeof(float) + rstdCount * sizeof(float);
+    int64_t perBaseMCost = baseNDtypeAlign * sizeof(float) + rstdCount * sizeof(float);
 
     int64_t fullLoadBaseM = remainingUb / perBaseMCost;
     // Verify with exact calculation (CeilAlign(baseM, 8) for rstd/scale buffers)
-    uint64_t usedUb = CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddUnit);
+    uint64_t usedUb = CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign);
     while (usedUb > tilingParams.maxUbSize && fullLoadBaseM > 0) {
         fullLoadBaseM--;
-        usedUb = CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddUnit);
+        usedUb = CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign);
     }
     return fullLoadBaseM;
 }
 
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(
-    uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign,
-    int64_t firstVcaddUnit)
+    uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign)
 {
     uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseNDtypeAlign, tilingParams.xReduceAlignNum);
     uint64_t ubFactorRstd = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
@@ -430,7 +424,6 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(
 
     // === baseM-dependent ===
     totalSize += baseM * baseNDtypeAlign * sizeof(float); // xoutTmpBuf
-    totalSize += baseM * firstVcaddUnit * sizeof(float);  // xTmpBuf
     totalSize += rstdCount * ubFactorRstd * sizeof(float); // rstd + xReduceTmp + scale1 + [scale2]
 
     return totalSize;
@@ -484,6 +477,14 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     }
 
+    if (tilingParams.numM == 0) {
+        tilingParams.mPerCore = 0;
+        tilingParams.usedCoreNum = 0;
+        tilingParams.mLastCore = 0;
+        SetTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
+
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
     tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.mPerCore);
     tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
@@ -527,7 +528,7 @@ void AddRmsNormDynamicQuantRegbaseTiling::PrintTilingData()
         nodeName.c_str(),
         "TilingData numM: %lu, numN: %lu, baseM: %lu, baseN: %lu, "
         "baseNDtypeAlign: %lu, baseNReduceAlign: %lu, powerSplit: %lu, powerLoop: %lu, "
-        "mPerCore: %lu, mLastCore: %lu"
+        "mPerCore: %lu, mLastCore: %lu, "
         "epsilon: %f, avgFactor: %f.",
         tilingData.get_numM(), tilingData.get_numN(), tilingData.get_baseM(), tilingData.get_baseN(),
         tilingData.get_baseNDtypeAlign(), tilingData.get_baseNReduceAlign(), tilingData.get_powerSplit(),

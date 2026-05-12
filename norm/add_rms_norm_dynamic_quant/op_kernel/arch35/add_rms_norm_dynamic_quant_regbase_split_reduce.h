@@ -449,6 +449,10 @@ private:
             RegTensor<float> scaleReg, qMaxReg;
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr);
+            // Clamp maxAbs to epsilon to prevent quantMax/0 = NaN when all inputs are zero
+            RegTensor<float> epsReg;
+            Duplicate(epsReg, 1e-6f, pregOne);
+            Max(scaleReg, scaleReg, epsReg, pregOne);
             Duplicate(qMaxReg, quantMaxVal, pregOne);
             Div(scaleReg, qMaxReg, scaleReg, pregOne); // scale = quantMax / maxAbs
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr, scaleReg, pregOne);
