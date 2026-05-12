@@ -99,6 +99,7 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
     for (int64_t i = coreStart + tid; i < coreStart + coreLen; i += threadNum) {
         indices[i] = static_cast<uint32_t>(i);
     }
+    Simt::ThreadBarrier();
 }
 
 // ============================================================
