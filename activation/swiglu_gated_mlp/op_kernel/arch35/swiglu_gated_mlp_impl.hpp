@@ -1,0 +1,6 @@
+#ifndef OP_KERNEL_ARCH35_SWIGLU_GATED_MLP_IMPL_HPP_
+#define OP_KERNEL_ARCH35_SWIGLU_GATED_MLP_IMPL_HPP_
+
+#include "../swiglu_gated_mlp_impl.hpp"
+
+#endif  // OP_KERNEL_ARCH35_SWIGLU_GATED_MLP_IMPL_HPP_
