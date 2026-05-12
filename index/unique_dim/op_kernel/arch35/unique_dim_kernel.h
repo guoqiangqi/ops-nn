@@ -112,6 +112,7 @@ inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm
     for (int64_t i = start + tid; i < end; i += threadNum) {
         dst[i] = src[i];
     }
+    Simt::ThreadBarrier();
 }
 
 // ============================================================
@@ -217,6 +218,7 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
     for (int32_t i = tid; i < tileLen; i += threadNum) {
         indices[tileGlobalStart + i] = static_cast<uint32_t>(ubBuf[finalOff + i]);
     }
+    Simt::ThreadBarrier();
 }
 
 // ============================================================
@@ -270,10 +272,8 @@ inline void SimtGMMerge(int64_t start, int64_t mid, int64_t end,
             dst[start + outIdx] = src[mid + jIdx];
         }
     }
-}
-
-// ============================================================
-// Simt Phase 2: Tiled Merge (matches GPU block_merge_tiled_kernel)
+    Simt::ThreadBarrier();
+} (matches GPU block_merge_tiled_kernel)
 //
 // For a single output tile:
 //   1. All threads cooperatively load left/right index segments into UB
