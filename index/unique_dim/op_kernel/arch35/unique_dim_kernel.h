@@ -105,7 +105,7 @@ inline void SimtInitIndices(int64_t coreStart, int64_t coreLen, __gm__ uint32_t 
 // Simt copy utility: dst[i] = src[i] for i in [start, end)
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm__ uint32_t *dst)
+inline void SimtCopyRange(int64_t start, int64_t end, __gm__ volatile uint32_t *src, __gm__ volatile uint32_t *dst)
 {
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
@@ -228,8 +228,8 @@ inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtGMMerge(int64_t start, int64_t mid, int64_t end,
-                        __gm__ uint32_t *src, __gm__ uint32_t *dst,
-                        __gm__ T *inputFlat, int64_t rowLen)
+                        __gm__ volatile uint32_t *src, __gm__ volatile uint32_t *dst,
+                        __gm__ volatile T *inputFlat, int64_t rowLen)
 {
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
