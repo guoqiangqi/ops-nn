@@ -227,11 +227,11 @@ double WeightQuantBatchMatmulV2BasicBlockTiling::GetMte2BW(
 {
     // 估算V100平台当前分核条件下的综合MTE2带宽
     if (platformParam_.hbmBW <= 0.0 || platformParam_.l2BW <= 0.0 || platformParam_.blockNum <= 0L) {
-        OP_LOGE(
-            opName_,
-            "Invalid platformParam_, hbmBW/l2BW/blockNum must be greater than 0, in fact they are hbmBW: %lf, l2BW: "
-            "%lf, blockNum: %ld",
-            platformParam_.hbmBW, platformParam_.l2BW, platformParam_.blockNum);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            opName_, "hbmBW, l2BW, blockNum",
+            (std::to_string(platformParam_.hbmBW) + ", " + std::to_string(platformParam_.l2BW) + ", " +
+             std::to_string(platformParam_.blockNum)).c_str(),
+            "values must be greater than 0");
         return 0;
     }
     double denominator =
@@ -241,9 +241,8 @@ double WeightQuantBatchMatmulV2BasicBlockTiling::GetMte2BW(
          static_cast<double>(baseN) * static_cast<double>(mDim * nDim - nDim) * bByteSize_) /
             platformParam_.l2BW;
     if (denominator <= 0.0) {
-        OP_LOGE(
-            opName_, "Invalid denominator, denominator must be greater than 0, in fact it is denominator: %lf",
-            denominator);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            opName_, "denominator", std::to_string(denominator).c_str(), "value must be greater than 0");
         return 0;
     }
     double res = (static_cast<double>(mDim * nDim) *
