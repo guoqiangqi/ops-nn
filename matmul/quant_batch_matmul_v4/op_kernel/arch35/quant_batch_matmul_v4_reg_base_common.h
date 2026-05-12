@@ -628,13 +628,21 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             ubOffset = ubBufIdx_ * (vecScaleOffsetLen_ / sizeof(scaleType) / tiling_->BL1Pingpong);
         }
     } else {  // B 矩阵非转置
-        intriParams.blockLen = bubNLen * sizeof(scaleType);
-        intriParams.srcStride = (tiling_->nSize - bubNLen) * sizeof(scaleType);
+        // intriParams.blockLen = bubNLen * sizeof(scaleType);
+        int32_t bubNLen_tmp = (bubNOffset + bubNLen) > tiling_->nSize ? tiling_->nSize - bubNOffset : bubNLen;
+        intriParams.blockLen = bubNLen_tmp * sizeof(scaleType);
+        intriParams.srcStride = (tiling_->nSize - bubNLen_tmp) * sizeof(scaleType);
         if constexpr (antiQuantType == QuantType::PER_GROUP) {
             // k_offset + n_offset
             gmOffset = bubKOffset / tiling_->groupSize * tiling_->nSize + bubNOffset;
             ubOffset = ubBufIdx_ * (vecScaleOffsetLen_ / sizeof(scaleType) / tiling_->BL1Pingpong);
             intriParams.blockCount = groupNumBub_;
+            PRINTF("ysysys scale copy in parameters:\n");
+            PRINTF("ysysys     bubNLen: %d \n", bubNLen);
+            PRINTF("ysysys     blockLen: %d \n", intriParams.blockLen);
+            PRINTF("ysysys     srcStride: %d \n", intriParams.srcStride);
+            PRINTF("ysysys     blockCount: %d \n", intriParams.blockCount);
+            PRINTF("ysysys     gmOffset: %d \n", gmOffset);
         } else {
             intriParams.blockCount = 1;
         }
