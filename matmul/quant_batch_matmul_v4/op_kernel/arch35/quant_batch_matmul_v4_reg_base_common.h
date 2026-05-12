@@ -628,8 +628,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             ubOffset = ubBufIdx_ * (vecScaleOffsetLen_ / sizeof(scaleType) / tiling_->BL1Pingpong);
         }
     } else {  // B 矩阵非转置
-        intriParams.blockLen = bubNLen * sizeof(scaleType);
-        intriParams.srcStride = (tiling_->nSize - bubNLen) * sizeof(scaleType);
+        // 当n方向非32对齐时，尾块不能按照32粒度搬运，会有oom问题，需要用实际的长度
+        int32_t bubNLenReal = (bubNOffset + bubNLen) > tiling_->nSize ? tiling_->nSize - bubNOffset : bubNLen;
+        intriParams.blockLen = bubNLenReal * sizeof(scaleType);
+        intriParams.srcStride = (tiling_->nSize - bubNLenReal) * sizeof(scaleType);
+        intriParams.dstStride = (bubNLen * sizeof(scaleType) - CeilAlign(intriParams.blockLen, ALIGNED_32_SIZE))
+                                 / ALIGNED_32_SIZE;
         if constexpr (antiQuantType == QuantType::PER_GROUP) {
             // k_offset + n_offset
             gmOffset = bubKOffset / tiling_->groupSize * tiling_->nSize + bubNOffset;
