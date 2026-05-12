@@ -57,7 +57,7 @@ usage() {
     echo "    --ops           (Optional) Specify operators to test (comma-separated). If not specified, extract from git diff."
     echo "    --test_type     (Optional) Specify test types to run (comma-separated). Supported: kernel, aclnn, e2e. Default: all types."
     echo "    --pr_filelist   (Optional) Path to file containing list of changed files (one per line). If not specified, extract from git diff."
-    echo "    --case_path     (Optional) Custom base path for test cases. If specified, st_path will be {case_path}/${op_type}/${op_name}/tests/st"
+    echo "    --case_path     (Optional) Custom base path for test cases. If specified, st_path will be {case_path}/${op_type}/${op_name}"
     echo "Examples:"
     echo "    bash ops_st_test.sh"
     echo "    bash ops_st_test.sh pr_filelist.txt"
@@ -195,7 +195,7 @@ find_test_cases() {
     
     local st_path
     if [[ -n "${case_path}" ]]; then
-        st_path="${case_path}/${op_type}/${op_name}/tests/st"
+        st_path="${case_path}/${op_type}/${op_name}/"
     else
         st_path="${framework_path}/${op_type}/${op_name}/tests/st"
     fi
