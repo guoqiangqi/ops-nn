@@ -15,6 +15,7 @@
 
 - `aclnnSwish`：对输入 Tensor 执行 Swish 激活计算，并将结果写入独立输出 Tensor。
 - `experimental/activation/swish_v2` 目录对外导出的 ACLNN 接口名与当前实现保持一致。
+- 当前仅导出普通接口，未导出任何 inplace 接口。
 - `betaOptional` 为空时使用默认缩放系数 `1.0`。
 
 计算公式：
@@ -76,7 +77,7 @@ aclnnStatus aclnnSwish(
       <td>输入</td>
       <td>待进行 Swish 计算的输入张量，公式中的 `x`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 out 完全一致。</li><li>数据类型必须与 out 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -96,7 +97,7 @@ aclnnStatus aclnnSwish(
       <td>输出</td>
       <td>计算的出参。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 self 完全一致。</li><li>数据类型必须与 self 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>

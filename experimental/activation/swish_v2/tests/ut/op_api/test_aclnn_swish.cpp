@@ -69,6 +69,7 @@ TEST_F(swish_test, case_003_bf16)
   uint64_t workspaceSize = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
   EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  ut.TestPrecision();
 }
 
 TEST_F(swish_test, case_004_nullptr_beta)

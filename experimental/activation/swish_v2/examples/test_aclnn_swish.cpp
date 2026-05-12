@@ -82,77 +82,151 @@ int main()
     aclScalar *betaOptional = nullptr;
     aclOpExecutor *executor = nullptr;
     uint64_t workspaceSize = 0;
+    int finalRet = 0;
+    bool aclInitialized = false;
+    bool deviceSet = false;
 
     int32_t deviceId = 0;
     if (const char *deviceIdEnv = std::getenv("ASCEND_DEVICE_ID")) {
         deviceId = std::atoi(deviceIdEnv);
     }
 
+    auto cleanup = [&]() -> int {
+        if (betaOptional != nullptr) {
+            aclDestroyScalar(betaOptional);
+        }
+        if (self != nullptr) {
+            aclDestroyTensor(self);
+        }
+        if (out != nullptr) {
+            aclDestroyTensor(out);
+        }
+        if (workspaceAddr != nullptr) {
+            aclrtFree(workspaceAddr);
+        }
+        if (selfDeviceAddr != nullptr) {
+            aclrtFree(selfDeviceAddr);
+        }
+        if (outDeviceAddr != nullptr) {
+            aclrtFree(outDeviceAddr);
+        }
+        if (stream != nullptr) {
+            aclrtDestroyStream(stream);
+        }
+        if (deviceSet) {
+            aclrtResetDevice(deviceId);
+        }
+        if (aclInitialized) {
+            aclFinalize();
+        }
+        return finalRet;
+    };
+
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclInit failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
+    aclInitialized = true;
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice(%d) failed: %d\n", deviceId, ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtSetDevice(%d) failed: %d\n", deviceId, ret);
+        finalRet = ret;
+        return cleanup();
+    }
+    deviceSet = true;
     ret = aclrtCreateStream(&stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtCreateStream failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
 
     ret = aclrtMalloc(&selfDeviceAddr, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc(self) failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtMalloc(self) failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
     ret = aclrtMalloc(&outDeviceAddr, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc(out) failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtMalloc(out) failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
 
     ret = aclrtMemcpy(selfDeviceAddr, bytes, selfHostData.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy(self) failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtMemcpy(self) failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
     ret = aclrtMemcpy(outDeviceAddr, bytes, outHostData.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy(out) failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtMemcpy(out) failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
 
     ret = CreateAclTensor(shape, ACL_FLOAT, selfDeviceAddr, &self);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensor(self) failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("CreateAclTensor(self) failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
     ret = CreateAclTensor(shape, ACL_FLOAT, outDeviceAddr, &out);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensor(out) failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("CreateAclTensor(out) failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
     betaOptional = aclCreateScalar(&betaValue, ACL_FLOAT);
-    CHECK_RET(betaOptional != nullptr, LOG_PRINT("aclCreateScalar failed\n"); return ACL_ERROR_FAILURE);
+    if (betaOptional == nullptr) {
+        LOG_PRINT("aclCreateScalar failed\n");
+        finalRet = ACL_ERROR_FAILURE;
+        return cleanup();
+    }
 
     ret = aclnnSwishGetWorkspaceSize(self, betaOptional, out, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwishGetWorkspaceSize failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclnnSwishGetWorkspaceSize failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc(workspace) failed: %d\n", ret); return ret);
+        if (ret != ACL_SUCCESS) {
+            LOG_PRINT("aclrtMalloc(workspace) failed: %d\n", ret);
+            finalRet = ret;
+            return cleanup();
+        }
     }
 
     ret = aclnnSwish(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwish failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclnnSwish failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtSynchronizeStream failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
 
     ret = aclrtMemcpy(outHostData.data(), bytes, outDeviceAddr, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy(result) failed: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtMemcpy(result) failed: %d\n", ret);
+        finalRet = ret;
+        return cleanup();
+    }
 
     for (size_t i = 0; i < outHostData.size(); ++i) {
         std::printf("result[%zu] = %f\n", i, outHostData[i]);
     }
 
-    if (betaOptional != nullptr) {
-        aclDestroyScalar(betaOptional);
-    }
-    if (self != nullptr) {
-        aclDestroyTensor(self);
-    }
-    if (out != nullptr) {
-        aclDestroyTensor(out);
-    }
-    if (workspaceAddr != nullptr) {
-        aclrtFree(workspaceAddr);
-    }
-    if (selfDeviceAddr != nullptr) {
-        aclrtFree(selfDeviceAddr);
-    }
-    if (outDeviceAddr != nullptr) {
-        aclrtFree(outDeviceAddr);
-    }
-    if (stream != nullptr) {
-        aclrtDestroyStream(stream);
-    }
-    aclrtResetDevice(deviceId);
-    aclFinalize();
-    return 0;
+    finalRet = 0;
+    return cleanup();
 }

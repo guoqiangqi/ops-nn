@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_LEVEL2_ACLNN_SWISH_H_
-#define OP_API_INC_LEVEL2_ACLNN_SWISH_H_
+#ifndef ACLNN_SWISH_H_
+#define ACLNN_SWISH_H_
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_util.h"

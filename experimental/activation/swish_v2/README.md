@@ -22,6 +22,7 @@ y = \frac{x}{1 + e^{-\text{scale} \times x}}
 $$
 
 - 目录 `experimental/activation/swish_v2` 对外导出 `aclnnSwish` 两段式 ACLNN 接口。
+- 当前仅导出普通接口，未导出任何 inplace 接口。
 - `op_host/op_api/aclnn_swish.cpp` 是对外 ACLNN 接口入口。
 - `op_host/op_api/swish.h` 和 `op_host/op_api/swish.cpp` 提供内部 `l0op::SwishV2` 封装，当前由 ACLNN 接口直接调用。
 - `betaOptional` 为空时按 `scale = 1.0f` 执行。
@@ -79,7 +80,7 @@ aclnnStatus aclnnSwish(
     <td>self</td>
     <td>输入</td>
     <td>待进行 Swish 计算的输入张量，公式中的 `x`。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -93,7 +94,7 @@ aclnnStatus aclnnSwish(
     <td>out</td>
     <td>输出</td>
     <td>Swish 计算结果张量。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）</td>
     <td>ND</td>
   </tr>
 </tbody>
@@ -127,9 +128,9 @@ aclnnStatus aclnnSwish(
 先确保 custom run 包已经安装，并加载 CANN 环境：
 
 ```bash
-source /usr/local/Ascend/cann-8.5.0-beta.1/set_env.sh
-export LD_LIBRARY_PATH=/usr/local/Ascend/cann-8.5.0-beta.1/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH}
-cd /root/src/cann/ops-nn/experimental/activation/swish_v2/examples
+source /usr/local/Ascend/cann/set_env.sh
+export LD_LIBRARY_PATH=/usr/local/Ascend/cann/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH}
+cd <ops-nn-repo>/experimental/activation/swish_v2/examples
 bash run.sh
 ```
 
@@ -139,7 +140,7 @@ bash run.sh
 
 ```bash
 source /usr/local/Ascend/cann/set_env.sh
-cd /root/src/cann/ops-nn
+cd <ops-nn-repo>
 bash build.sh --experimental --ops=swish_v2 -u --opapi -j8 -O2
 ```
 
@@ -152,6 +153,6 @@ source /root/src/kernel/ascend-kernel/.venv/bin/activate
 cd /root/src/testcase
 atk node --backend npu --devices 2 \
   node --backend cpu task --task accuracy \
-  -c /root/src/cann/ops-nn/experimental/activation/swish_v2/tests/st/aclnnSwish/all_aclnnSwish.json \
-  -p /root/src/cann/ops-nn/experimental/activation/swish_v2/tests/st/aclnnSwish/executor_aclnnSwish.py
+  -c <ops-nn-repo>/experimental/activation/swish_v2/tests/st/aclnnSwish/all_aclnnSwish.json \
+  -p <ops-nn-repo>/experimental/activation/swish_v2/tests/st/aclnnSwish/executor_aclnnSwish.py
 ```
