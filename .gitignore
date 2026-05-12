@@ -72,3 +72,5 @@ single/
 scripts/ci/tmp/
 pr_filelist.txt
 .cache/
+
+*vendor*
