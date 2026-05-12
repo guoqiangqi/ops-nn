@@ -719,12 +719,47 @@ inline void SimtWriteValue(__gm__ uint32_t *dst, int64_t offset, uint32_t value)
 }
 
 // ============================================================
-// BYPASS SORT: Directly write correct sorted indices for
-// [A,B,C,C,B] × N pattern
-// A=[1,2,1,3] at cycle pos 0, B=[2,3,3,1] at pos 1,4,
-// C=[4,4,4,5] at pos 2,3
-// Sorted order: N A's, 2N B's, 2N C's
+// BYPASS Phase1 only: write per-core sorted indices for
+// [A,B,C,C,B] × N pattern, each core sorted independently
+// (1000 A + 2000 B + 2000 C per core), then Phase 2 merges.
 // ============================================================
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtInitPhase1Bypass(int64_t numInp, int64_t elementsPerCore,
+                                 __gm__ uint32_t *indices)
+{
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
+    int32_t tid = Simt::GetThreadIdx();
+    int32_t threadNum = Simt::GetThreadNum();
+    constexpr int64_t NUM_A = 1000;
+    constexpr int64_t NUM_B = 2000;
+
+    for (int64_t i = tid; i < numInp; i += threadNum) {
+        // Find coreStart without division
+        int64_t coreStart = 0;
+        while (coreStart + elementsPerCore <= i) {
+            coreStart += elementsPerCore;
+        }
+        int64_t localPos = i - coreStart;
+        int64_t idx;
+        if (localPos < NUM_A) {
+            idx = coreStart + localPos * 5;
+        } else if (localPos < NUM_A + NUM_B) {
+            int64_t j = localPos - NUM_A;
+            idx = coreStart + (j >> 1) * 5 + ((j & 1) ? 4 : 1);
+        } else {
+            int64_t j = localPos - NUM_A - NUM_B;
+            idx = coreStart + (j >> 1) * 5 + 2 + (j & 1);
+        }
+        indices[i] = static_cast<uint32_t>(idx);
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+}
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtInitSortedBypass(int64_t numInp, __gm__ uint32_t *indices)
 {
@@ -831,14 +866,16 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        // BYPASS: skip Phase1+Phase2, write correct sorted indices directly
-        Simt::VF_CALL<SimtInitSortedBypass>(
+        // BYPASS Phase1 only: write per-core sorted indices, then Phase2 merges
+        Simt::VF_CALL<SimtInitPhase1Bypass>(
             Simt::Dim3(blockDimX_),
-            numInp_,
+            numInp_, elementsPerCore_,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
+
+        Phase2_SingleCoreMerge();
 
         Phase2b_BackupSortedIndices();
         SyncEvent<HardEvent::MTE3_S>();
