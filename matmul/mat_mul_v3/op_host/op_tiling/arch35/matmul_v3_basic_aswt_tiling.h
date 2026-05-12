@@ -37,7 +37,8 @@ protected:
     MatMulV3L0C2Out l0C2Out_ {MatMulV3L0C2Out::ON_THE_FLY};
 
 private:
-    uint64_t GetAFullLoadBasicNL1() const;
+    void ResetFullLoadLoadBalance();
+
     void CalcTailBasicBlockBL1Full();
     void CalcTailBasicBlockAL1Full();
     bool CheckBL1FullLoad() const;
