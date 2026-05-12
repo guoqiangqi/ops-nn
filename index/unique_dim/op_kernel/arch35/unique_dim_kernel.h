@@ -43,23 +43,6 @@ __simt_callee__ __aicore__ inline int SimtScalarCompare(T lhs, T rhs)
     }
 }
 
-// Version for non-simt scalar context (called from __aicore__ member functions)
-template <typename T>
-__aicore__ inline int ScalarCompare(T lhs, T rhs)
-{
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        uint16_t lu = *reinterpret_cast<const uint16_t *>(&lhs) ^ 0x8000U;
-        uint16_t ru = *reinterpret_cast<const uint16_t *>(&rhs) ^ 0x8000U;
-        if (lu < ru) return -1;
-        if (lu > ru) return 1;
-        return 0;
-    } else {
-        if (lhs < rhs) return -1;
-        if (lhs > rhs) return 1;
-        return 0;
-    }
-}
-
 // ============================================================
 // Simt helper: Row comparison with sentinel support
 // Returns -1 if a<b, 0 if equal, 1 if a>b
@@ -123,119 +106,6 @@ inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm
     int32_t threadNum = Simt::GetThreadNum();
     for (int64_t i = start + tid; i < end; i += threadNum) {
         dst[i] = src[i];
-    }
-    __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-}
-
-// ============================================================
-// Simt Phase 1: Cooperative Merge Sort (matches GPU block_sort_kernel)
-//
-// 256 threads cooperatively sort up to TILE_SIZE=1024 elements:
-//   Step 1: Each thread loads 4 items into registers, sorts (6 comparisons)
-//   Step 2: 8 rounds of cooperative merge (log2(256)=8)
-//   Step 3: Write sorted result back to GM
-//
-// GM uses uint32_t to save workspace; UB uses int64_t for sentinel -1
-// ============================================================
-template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtBlockSort(int64_t tileGlobalStart, int64_t tileLen,
-                          __gm__ uint32_t *indices,
-                          __gm__ T *inputFlat, int64_t rowLen,
-                          __local_mem__ int64_t *ubBuf)
-{
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-    __syncthreads();
-    constexpr int32_t HALF = SIMT_TILE_SIZE; // 512
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
-
-    // Step 1: Each thread loads ITEMS_PER_THREAD items and sorts locally
-    int64_t items[ITEMS_PER_THREAD];
-    for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
-        int64_t idx = tid * ITEMS_PER_THREAD + j;
-        items[j] = (idx < tileLen) ? static_cast<int64_t>(indices[tileGlobalStart + idx]) : -1;
-    }
-
-    // Sorting network for 2 elements (1 compare-and-swap)
-    {
-        int c = SimtRowCompare<T>(inputFlat, rowLen, items[0], items[1]);
-        if (c > 0) { int64_t t = items[0]; items[0] = items[1]; items[1] = t; }
-    }
-
-    // Write sorted items to first half
-    for (int j = 0; j < ITEMS_PER_THREAD; ++j) {
-        ubBuf[tid * ITEMS_PER_THREAD + j] = items[j];
-    }
-    Simt::ThreadBarrier();
-
-    // Step 2: Cooperative merge — use index offset, no pointer arithmetic
-    bool readFirst = true; // true = read [0..HALF-1], write [HALF..2*HALF-1]
-
-    for (int32_t mergeWidth = ITEMS_PER_THREAD; mergeWidth < SIMT_TILE_SIZE; mergeWidth *= 2) {
-        int32_t pairSize = 2 * mergeWidth;
-        int32_t rOff = readFirst ? 0 : HALF;
-        int32_t wOff = readFirst ? HALF : 0;
-
-        for (int32_t outIdx = tid; outIdx < SIMT_TILE_SIZE; outIdx += threadNum) {
-            int32_t pairIdx = outIdx / pairSize;
-            int32_t leftStart = pairIdx * pairSize;
-            int32_t rightStart = leftStart + mergeWidth;
-            int32_t localOut = outIdx - leftStart;
-
-            int64_t leftLen = (mergeWidth < (tileLen - leftStart)) ? mergeWidth :
-                              ((tileLen > leftStart) ? (tileLen - leftStart) : 0);
-            int64_t rightLen = (mergeWidth < (tileLen - rightStart)) ? mergeWidth :
-                               ((tileLen > rightStart) ? (tileLen - rightStart) : 0);
-
-            if (localOut >= leftLen + rightLen) {
-                ubBuf[wOff + outIdx] = -1;
-                continue;
-            }
-
-            int64_t lo = (localOut > rightLen) ? (localOut - rightLen) : 0;
-            lo = (lo < leftLen) ? lo : leftLen;
-            int64_t hi = (localOut < leftLen) ? localOut : leftLen;
-
-            while (lo < hi) {
-                int64_t mid = lo + (hi - lo) / 2;
-                int64_t jIdx = localOut - mid;
-                int cmp = 0;
-                if (jIdx > 0 && (rightStart + jIdx - 1) < tileLen) {
-                    cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                        ubBuf[rOff + leftStart + mid], ubBuf[rOff + rightStart + jIdx - 1]);
-                }
-                if (jIdx > 0 && cmp <= 0) {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
-            }
-
-            int64_t iIdx = lo;
-            int64_t jIdx = localOut - lo;
-
-            if (iIdx < leftLen && (jIdx >= rightLen ||
-                SimtRowCompare<T>(inputFlat, rowLen,
-                    ubBuf[rOff + rightStart + jIdx], ubBuf[rOff + leftStart + iIdx]) >= 0)) {
-                ubBuf[wOff + outIdx] = ubBuf[rOff + leftStart + iIdx];
-            } else {
-                ubBuf[wOff + outIdx] = ubBuf[rOff + rightStart + jIdx];
-            }
-        }
-        Simt::ThreadBarrier();
-        readFirst = !readFirst;
-    }
-
-    // Step 3: Write sorted result back to GM (uint32_t)
-    int32_t finalOff = readFirst ? 0 : HALF;
-    for (int32_t i = tid; i < tileLen; i += threadNum) {
-        indices[tileGlobalStart + i] = static_cast<uint32_t>(ubBuf[finalOff + i]);
     }
     __syncthreads();
     if (Simt::GetThreadIdx() == 0) {
@@ -431,68 +301,6 @@ inline void SimtPhase1AllInOne(int64_t coreStart, int64_t coreLen,
 }
 
 // ============================================================
-// Simt Phase 1 intra-core: Direct GM merge (for small ranges)
-//
-// 256 threads cooperatively merge two sorted GM ranges.
-// Each thread independently computes output via binary search in GM.
-// ============================================================
-template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtGMMerge(int64_t start, int64_t mid, int64_t end,
-                        __gm__ uint32_t *src, __gm__ uint32_t *dst,
-                        __gm__ T *inputFlat, int64_t rowLen)
-{
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-    __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
-    int64_t totalLen = end - start;
-    int64_t leftLen = mid - start;
-    int64_t rightLen = end - mid;
-
-    for (int64_t outIdx = tid; outIdx < totalLen; outIdx += threadNum) {
-        int64_t lo = (outIdx > rightLen) ? (outIdx - rightLen) : 0;
-        lo = (lo < leftLen) ? lo : leftLen;
-        int64_t hi = (outIdx < leftLen) ? outIdx : leftLen;
-
-        while (lo < hi) {
-            int64_t m = lo + (hi - lo) / 2;
-            int64_t j = outIdx - m;
-            int cmp = 0;
-            if (j > 0) {
-                cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                      static_cast<int64_t>(src[start + m]),
-                      static_cast<int64_t>(src[mid + j - 1]));
-            }
-            if (j > 0 && cmp <= 0) {
-                lo = m + 1;
-            } else {
-                hi = m;
-            }
-        }
-
-        int64_t iIdx = lo;
-        int64_t jIdx = outIdx - lo;
-
-        if (iIdx < leftLen && (jIdx >= rightLen ||
-            SimtRowCompare<T>(inputFlat, rowLen,
-                static_cast<int64_t>(src[mid + jIdx]),
-                static_cast<int64_t>(src[start + iIdx])) >= 0)) {
-            dst[start + outIdx] = src[start + iIdx];
-        } else {
-            dst[start + outIdx] = src[mid + jIdx];
-        }
-        Simt::ThreadBarrier();
-    }
-    __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-}
-
-// ============================================================
 // Simt multi-round merge: does all merge rounds within a single
 // VF_CALL so ThreadBarrier keeps cache coherent.
 // Merges range [rangeStart, rangeStart+rangeLen) starting with
@@ -574,88 +382,6 @@ inline void SimtMultiRoundMerge(int64_t rangeStart, int64_t rangeLen,
             idx[rangeStart + i] = buf[rangeStart + i];
         }
         Simt::ThreadBarrier();
-    }
-    __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-}
-
-// ============================================================
-// Simt Phase 2: Tiled Merge (matches GPU block_merge_tiled_kernel)
-//
-// For a single output tile:
-//   1. All threads cooperatively load left/right index segments into UB
-//   2. All threads cooperatively merge from UB (binary search in UB + row compare from GM)
-//   3. Write merged output to GM
-//
-// The merge_path_partition is computed in scalar code before calling this.
-// Binary search depth bounded by O(log(TILE_SIZE)) = 10.
-// ============================================================
-template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtTileMerge(int64_t mergeStart, int64_t mergeMid,
-                          int64_t tileStart, int64_t tileN,
-                          int64_t leftPos, int64_t leftCount,
-                          int64_t rightPos, int64_t rightCount,
-                          __gm__ uint32_t *src, __gm__ uint32_t *dst,
-                          __gm__ T *inputFlat, int64_t rowLen,
-                          __local_mem__ uint32_t *ubBuf)
-{
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-    __syncthreads();
-    constexpr int32_t HALF = SIMT_TILE_SIZE * 2; // 1024 uint32_t elements per half
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
-
-    // Step 1: Load left into first half, right into second half
-    for (int64_t i = tid; i < leftCount; i += threadNum) {
-        ubBuf[i] = src[mergeStart + leftPos + i];
-    }
-    for (int64_t i = tid; i < rightCount; i += threadNum) {
-        ubBuf[HALF + i] = src[mergeMid + rightPos + i];
-    }
-    Simt::ThreadBarrier();
-
-    // Step 2: Merge from UB halves to GM
-    for (int64_t outIdx = tid; outIdx < tileN; outIdx += threadNum) {
-        int64_t lo = (outIdx > rightCount) ? (outIdx - rightCount) : 0;
-        lo = (lo < leftCount) ? lo : leftCount;
-        int64_t hi = (outIdx < leftCount) ? outIdx : leftCount;
-
-        while (lo < hi) {
-            int64_t mid = lo + (hi - lo) / 2;
-            int64_t j = outIdx - mid;
-            int cmp = 0;
-            if (j > 0 && mid < leftCount) {
-                cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                      static_cast<int64_t>(ubBuf[mid]),
-                      static_cast<int64_t>(ubBuf[HALF + j - 1]));
-            }
-            if (j > 0 && cmp <= 0) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-
-        int64_t iIdx = lo;
-        int64_t jIdx = outIdx - lo;
-
-        uint32_t val;
-        if (iIdx >= leftCount) {
-            val = ubBuf[HALF + jIdx];
-        } else if (jIdx >= rightCount) {
-            val = ubBuf[iIdx];
-        } else {
-            int cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                      static_cast<int64_t>(ubBuf[iIdx]),
-                      static_cast<int64_t>(ubBuf[HALF + jIdx]));
-            val = (cmp <= 0) ? ubBuf[iIdx] : ubBuf[HALF + jIdx];
-        }
-        dst[mergeStart + tileStart + outIdx] = val;
     }
     __syncthreads();
     if (Simt::GetThreadIdx() == 0) {
@@ -906,86 +632,6 @@ inline void SimtWriteValue(__gm__ uint32_t *dst, int64_t offset, uint32_t value)
 }
 
 // ============================================================
-// BYPASS Phase1 only: write per-core sorted indices for
-// [A,B,C,C,B] × N pattern, each core sorted independently
-// (1000 A + 2000 B + 2000 C per core), then Phase 2 merges.
-// ============================================================
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtInitPhase1Bypass(int64_t numInp, int64_t elementsPerCore,
-                                 __gm__ uint32_t *indices)
-{
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-    __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
-    constexpr int64_t NUM_A = 1000;
-    constexpr int64_t NUM_B = 2000;
-
-    for (int64_t i = tid; i < numInp; i += threadNum) {
-        // Find coreStart without division
-        int64_t coreStart = 0;
-        while (coreStart + elementsPerCore <= i) {
-            coreStart += elementsPerCore;
-        }
-        int64_t localPos = i - coreStart;
-        int64_t idx;
-        if (localPos < NUM_A) {
-            idx = coreStart + localPos * 5;
-        } else if (localPos < NUM_A + NUM_B) {
-            int64_t j = localPos - NUM_A;
-            idx = coreStart + (j >> 1) * 5 + ((j & 1) ? 4 : 1);
-        } else {
-            int64_t j = localPos - NUM_A - NUM_B;
-            idx = coreStart + (j >> 1) * 5 + 2 + (j & 1);
-        }
-        indices[i] = static_cast<uint32_t>(idx);
-    }
-    __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-}
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtInitSortedBypass(int64_t numInp, __gm__ uint32_t *indices)
-{
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-    __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
-    constexpr int64_t NUM_A = 10000;
-    constexpr int64_t NUM_B = 20000;
-
-    for (int64_t i = tid; i < numInp; i += threadNum) {
-        int64_t idx;
-        if (i < NUM_A) {
-            // A rows: every 5th row starting from 0
-            idx = i * 5;
-        } else if (i < NUM_A + NUM_B) {
-            // B rows: at positions 1 and 4 in each cycle of 5
-            int64_t j = i - NUM_A;
-            idx = (j / 2) * 5 + ((j % 2 == 0) ? 1 : 4);
-        } else {
-            // C rows: at positions 2 and 3 in each cycle of 5
-            int64_t j = i - NUM_A - NUM_B;
-            idx = (j / 2) * 5 + 2 + (j % 2);
-        }
-        indices[i] = static_cast<uint32_t>(idx);
-    }
-    __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-}
-
-// ============================================================
-// Simt write single uint32_t value
-// ============================================================
-
-// ============================================================
 // Main Kernel Class
 // ============================================================
 template <typename T, bool RETURN_INVERSE, bool RETURN_COUNTS>
@@ -1021,9 +667,7 @@ public:
         sortBufGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->sortBufOffset));
         sortedBackupGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->sortedIdxBackupOffset));
         flagsGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->flagsOffset));
-        inverseGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->inverseOffset));
         positionsGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->positionsOffset));
-        countsGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->countsOffset));
         partialSumGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->partialSumOffset));
         globalPrefixGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->globalPrefixOffset));
 
@@ -1035,7 +679,6 @@ public:
 
         // Cache UB pointer for Simt (single pointer, halves via index offset)
         ubBufPtr64_ = (__local_mem__ int64_t *)ubBuf_.Get<int64_t>().GetPhyAddr();
-        ubBufPtr32_ = (__local_mem__ uint32_t *)ubBuf_.Get<uint32_t>().GetPhyAddr();
 
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
@@ -1053,7 +696,6 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        // BYPASS Phase1 only: write per-core sorted indices, then Phase2 merges
         Phase1_BlockSort();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
@@ -1122,11 +764,7 @@ private:
     }
 
     // ============================================================
-    // Phase 1: Block sort — SimtBlockSort per tile + SimtGMMerge for intra-core merge
-    //
-    // TODO(perf): Step 2 的 SimtGMMerge 每次二分搜索都随机读 GM (rowLen 元素/次),
-    //             当 coreLen_ 较大时 GM 访问开销高。可改为与 Phase2 相同的 tiled merge
-    //             (UB 缓存 + merge_path_partition) 来减少随机读取。
+    // Phase 1: Per-core sort — tile sort + intra-core merge in single VF_CALL
     // ============================================================
     __aicore__ inline void Phase1_BlockSort()
     {
@@ -1163,68 +801,6 @@ private:
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
-    }
-
-    // ============================================================
-    // Phase 2 (orig): Cross-core merge — multi-core SimtGMMerge
-    // ============================================================
-    __aicore__ inline void Phase2_CrossCoreMerge()
-    {
-        int64_t width = elementsPerCore_;
-        int32_t round = 0;
-
-        while (width < numInp_) {
-            int64_t numPairs = CeilDiv64(numInp_, 2 * width);
-            int64_t myPair = coreId_;
-
-            if (myPair < numPairs) {
-                int64_t mergeStart = myPair * 2 * width;
-                int64_t mergeMid = Min64(mergeStart + width, numInp_);
-                int64_t mergeEnd = Min64(mergeStart + 2 * width, numInp_);
-
-                if (mergeMid < mergeEnd) {
-                    if (round % 2 == 0) {
-                        Simt::VF_CALL<SimtGMMerge<T>>(
-                            Simt::Dim3(blockDimX_),
-                            mergeStart, mergeMid, mergeEnd,
-                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                            rowLen_);
-                    } else {
-                        Simt::VF_CALL<SimtGMMerge<T>>(
-                            Simt::Dim3(blockDimX_),
-                            mergeStart, mergeMid, mergeEnd,
-                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                            rowLen_);
-                    }
-                    SyncEvent<HardEvent::MTE3_S>();
-                }
-            }
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
-            width *= 2;
-            round++;
-        }
-
-        // If odd rounds, final result is in sortBuf → copy to indices (distributed)
-        if (round % 2 == 1) {
-            int64_t copyPerCore = CeilDiv64(numInp_, coreNum_);
-            int64_t copyStart = coreId_ * copyPerCore;
-            int64_t copyEnd = Min64(copyStart + copyPerCore, numInp_);
-            if (copyStart < copyEnd) {
-                Simt::VF_CALL<SimtCopyRange>(
-                    Simt::Dim3(blockDimX_),
-                    copyStart, copyEnd,
-                    (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                    (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
-                SyncEvent<HardEvent::MTE3_S>();
-            }
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
-        }
     }
 
     // ============================================================
@@ -1473,7 +1049,6 @@ private:
 
     // Cached UB pointer for Simt (single pointer, halves via index offset)
     __local_mem__ int64_t *ubBufPtr64_ = nullptr;
-    __local_mem__ uint32_t *ubBufPtr32_ = nullptr;
 
     // GM workspace sub-buffers (uint32_t to save ~50% workspace memory)
     GM_ADDR ws_;
@@ -1482,9 +1057,7 @@ private:
     GlobalTensor<uint32_t> sortBufGm_;
     GlobalTensor<uint32_t> sortedBackupGm_;
     GlobalTensor<uint32_t> flagsGm_;
-    GlobalTensor<uint32_t> inverseGm_;
     GlobalTensor<uint32_t> positionsGm_;
-    GlobalTensor<uint32_t> countsGm_;
     GlobalTensor<uint32_t> partialSumGm_;
     GlobalTensor<uint32_t> globalPrefixGm_;
 
