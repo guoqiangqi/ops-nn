@@ -404,6 +404,65 @@ inline void SimtMultiRoundMerge(int64_t rangeStart, int64_t rangeLen,
 }
 
 // ============================================================
+// Simt single-pair GM merge: merge [start, mid) + [mid, end)
+// via binary search, reading/writing directly from/to GM.
+// ============================================================
+template <typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtMergePair(int64_t start, int64_t mid, int64_t end,
+                           __gm__ uint32_t *src, __gm__ uint32_t *dst,
+                           __gm__ T *inputFlat, int64_t rowLen)
+{
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
+    int32_t tid = Simt::GetThreadIdx();
+    int32_t threadNum = Simt::GetThreadNum();
+    int64_t totalLen = end - start;
+    int64_t leftLen = mid - start;
+    int64_t rightLen = end - mid;
+
+    for (int64_t outIdx = tid; outIdx < totalLen; outIdx += threadNum) {
+        int64_t lo = (outIdx > rightLen) ? (outIdx - rightLen) : 0;
+        lo = (lo < leftLen) ? lo : leftLen;
+        int64_t hi = (outIdx < leftLen) ? outIdx : leftLen;
+
+        while (lo < hi) {
+            int64_t m = lo + (hi - lo) / 2;
+            int64_t j = outIdx - m;
+            int cmp = 0;
+            if (j > 0) {
+                cmp = SimtRowCompare<T>(inputFlat, rowLen,
+                      static_cast<int64_t>(src[start + m]),
+                      static_cast<int64_t>(src[mid + j - 1]));
+            }
+            if (j > 0 && cmp <= 0) {
+                lo = m + 1;
+            } else {
+                hi = m;
+            }
+        }
+
+        int64_t iIdx = lo;
+        int64_t jIdx = outIdx - lo;
+
+        if (iIdx < leftLen && (jIdx >= rightLen ||
+            SimtRowCompare<T>(inputFlat, rowLen,
+                static_cast<int64_t>(src[mid + jIdx]),
+                static_cast<int64_t>(src[start + iIdx])) >= 0)) {
+            dst[start + outIdx] = src[start + iIdx];
+        } else {
+            dst[start + outIdx] = src[mid + jIdx];
+        }
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+}
+
+// ============================================================
 // Simt Phase 3: Adjacent diff
 // ============================================================
 template <typename T>
@@ -715,7 +774,7 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        Phase2_SingleCoreMerge();
+        Phase2_CrossCoreMerge();
 
         Phase2b_BackupSortedIndices();
         SyncEvent<HardEvent::MTE3_S>();
@@ -800,21 +859,63 @@ private:
     }
 
     // ============================================================
-    // Phase 2: Single-core merge — only core 0 merges all pairs
+    // Phase 2: Cross-core merge — multi-core cooperative
     // ============================================================
-    __aicore__ inline void Phase2_SingleCoreMerge()
+    __aicore__ inline void Phase2_CrossCoreMerge()
     {
-        if (coreId_ == 0) {
-            Simt::VF_CALL<SimtMultiRoundMerge<T>>(
-                Simt::Dim3(blockDimX_),
-                (int64_t)0, numInp_, elementsPerCore_, numInp_,
-                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                rowLen_);
+        int64_t width = elementsPerCore_;
+        int32_t round = 0;
+
+        while (width < numInp_) {
+            int64_t numPairs = CeilDiv64(numInp_, 2 * width);
+            int64_t myPair = coreId_;
+
+            if (myPair < numPairs) {
+                int64_t mergeStart = myPair * 2 * width;
+                int64_t mergeMid = Min64(mergeStart + width, numInp_);
+                int64_t mergeEnd = Min64(mergeStart + 2 * width, numInp_);
+
+                if (mergeMid < mergeEnd) {
+                    if (round % 2 == 0) {
+                        Simt::VF_CALL<SimtMergePair<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
+                    } else {
+                        Simt::VF_CALL<SimtMergePair<T>>(
+                            Simt::Dim3(blockDimX_),
+                            mergeStart, mergeMid, mergeEnd,
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            rowLen_);
+                    }
+                }
+            }
+            PipeBarrier<PIPE_ALL>();
+            SyncAll();
+            width *= 2;
+            round++;
         }
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
+
+        // If odd rounds, copy sortBuf → indices (distributed)
+        if (round % 2 == 1) {
+            int64_t copyPerCore = CeilDiv64(numInp_, coreNum_);
+            int64_t copyStart = coreId_ * copyPerCore;
+            int64_t copyEnd = Min64(copyStart + copyPerCore, numInp_);
+            if (copyStart < copyEnd) {
+                Simt::VF_CALL<SimtCopyRange>(
+                    Simt::Dim3(blockDimX_),
+                    copyStart, copyEnd,
+                    (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
+                    (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
+            }
+            PipeBarrier<PIPE_ALL>();
+            SyncAll();
+        }
     }
 
     // ============================================================
