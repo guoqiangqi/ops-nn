@@ -506,7 +506,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_USED) inline void SimtComputeDim1(
     __gm__ IDX_T* indices, __gm__ DATA_T* updates, __gm__ DATA_T* y, __gm__ CAST_T* updatesWorkspaceGm,
     __gm__ CAST_T* xWorkspaceGm, COMP_T allAxis)
 {
-    for (COMP_T i = blockIdx * blockDim.x + threadIdx.x; i < allAxis;
+    for (COMP_T i = blockidx.x * blockDim.x + threadIdx.x; i < allAxis;
          i += gridDim.x * blockDim.x) {
         COMP_T yOffset = static_cast<COMP_T>(indices[i]);
         ReplaceOut<DATA_T, COMP_T, CAST_T, REDU>(updates, y, updatesWorkspaceGm, xWorkspaceGm, yOffset, i);
@@ -531,7 +531,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_USED) inline void SimtComputeDim2(
         }
     }
 
-    for (COMP_T i = blockIdx * blockDim.x + threadIdx.x; i < allAxis;
+    for (COMP_T i = blockidx.x * blockDim.x + threadIdx.x; i < allAxis;
          i += gridDim.x * blockDim.x) {
         COMP_T dim0Idx = Simt::UintDiv(i, m0, shift0);
         COMP_T dim1Idx = i - dim0Idx * indicesStride[0];
@@ -566,7 +566,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_USED) inline void SimtComputeDim3(
         }
     }
 
-    for (COMP_T i = blockIdx * blockDim.x + threadIdx.x; i < allAxis;
+    for (COMP_T i = blockidx.x * blockDim.x + threadIdx.x; i < allAxis;
          i += gridDim.x * blockDim.x) {
         COMP_T dim0Idx = Simt::UintDiv(i, m0, shift0);
         COMP_T dim0Rem = i - dim0Idx * indicesStride[0];
@@ -609,7 +609,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void SimtComputeDim4(
         }
     }
 
-    for (COMP_T i = blockIdx * blockDim.x + threadIdx.x; i < allAxis;
+    for (COMP_T i = blockidx.x * blockDim.x + threadIdx.x; i < allAxis;
          i += gridDim.x * blockDim.x) {
         COMP_T dim0Idx = Simt::UintDiv(i, m0, shift0);
         COMP_T dim0Rem = i - dim0Idx * indicesStride[0];
@@ -667,7 +667,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void SimtComputeDim5(
     COMP_T shift2 = params[6];
     COMP_T shift3 = params[7];
 
-    for (COMP_T i = blockIdx * blockDim.x + threadIdx.x; i < allAxis;
+    for (COMP_T i = blockidx.x * blockDim.x + threadIdx.x; i < allAxis;
          i += gridDim.x * blockDim.x) {
         COMP_T dim0Idx = Simt::UintDiv(i, m0, shift0);
         COMP_T dim0Rem = i - dim0Idx * indicesStride[0];
@@ -737,7 +737,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void SimtComputeDim6(
     COMP_T shift3 = params[8];
     COMP_T shift4 = params[9];
 
-    for (COMP_T i = blockIdx * blockDim.x + threadIdx.x; i < allAxis;
+    for (COMP_T i = blockidx.x * blockDim.x + threadIdx.x; i < allAxis;
          i += gridDim.x * blockDim.x) {
         COMP_T dim0Idx = Simt::UintDiv(i, m0, shift0);
         COMP_T dim0Rem = i - dim0Idx * indicesStride[0];
@@ -819,7 +819,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void SimtComputeDim7(
     COMP_T shift4 = params[10];
     COMP_T shift5 = params[11];
 
-    for (COMP_T i = blockIdx * blockDim.x + threadIdx.x; i < allAxis;
+    for (COMP_T i = blockidx.x * blockDim.x + threadIdx.x; i < allAxis;
          i += gridDim.x * blockDim.x) {
         COMP_T dim0Idx = Simt::UintDiv(i, m0, shift0);
         COMP_T dim0Rem = i - dim0Idx * indicesStride[0];
@@ -915,7 +915,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD) inline void SimtComputeDim8(
     COMP_T shift5 = params[12];
     COMP_T shift6 = params[13];
 
-    for (COMP_T i = blockIdx * blockDim.x + threadIdx.x; i < allAxis;
+    for (COMP_T i = blockidx.x * blockDim.x + threadIdx.x; i < allAxis;
          i += gridDim.x * blockDim.x) {
         COMP_T dim0Idx = Simt::UintDiv(i, m0, shift0);
         COMP_T dim0Rem = i - dim0Idx * indicesStride[0];
