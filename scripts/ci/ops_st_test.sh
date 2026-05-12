@@ -57,6 +57,7 @@ usage() {
     echo "    --ops           (Optional) Specify operators to test (comma-separated). If not specified, extract from git diff."
     echo "    --test_type     (Optional) Specify test types to run (comma-separated). Supported: kernel, aclnn, e2e. Default: all types."
     echo "    --pr_filelist   (Optional) Path to file containing list of changed files (one per line). If not specified, extract from git diff."
+    echo "    --case_path     (Optional) Custom base path for test cases. If specified, st_path will be {case_path}/${op_type}/${op_name}/tests/st"
     echo "Examples:"
     echo "    bash ops_st_test.sh"
     echo "    bash ops_st_test.sh pr_filelist.txt"
@@ -192,7 +193,12 @@ find_test_cases() {
     local arch="$3"
     local test_case_files=()
     
-    local st_path="${framework_path}/${op_type}/${op_name}/tests/st"
+    local st_path
+    if [[ -n "${case_path}" ]]; then
+        st_path="${case_path}/${op_type}/${op_name}/tests/st"
+    else
+        st_path="${framework_path}/${op_type}/${op_name}/tests/st"
+    fi
     
     if [[ ! -d "${st_path}" ]]; then
         [[ "${DEBUG_DEPENDENCIES:-}" == "TRUE" ]] && print_msg "No st test directory found for ${op_name} at ${st_path}"
@@ -297,7 +303,7 @@ run_kernel_test() {
     
     cd "${ttk_path}"
     
-    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} --pc=8 --warmup=false"
+    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} -c -b=release --pc=8 --warmup=false"
     print_msg "Executing: ${cmd}"
     
     local start_time=$(date +%s)
@@ -491,6 +497,7 @@ parse_args() {
     soc_version=""
     test_type_list=""
     pr_filelist=""
+    case_path=""
     
     for arg in "$@"; do
         case "${arg}" in
@@ -505,6 +512,9 @@ parse_args() {
                 ;;
             --pr_filelist=*)
                 pr_filelist="${arg#*=}"
+                ;;
+            --case_path=*)
+                case_path="${arg#*=}"
                 ;;
             -h|--help)
                 usage
@@ -582,6 +592,9 @@ parse_args() {
     print_msg "test_type_list: ${test_type_list:-'all types'}"
     if [[ -n "${pr_filelist}" ]]; then
         print_msg "pr_filelist: ${pr_filelist}"
+    fi
+    if [[ -n "${case_path}" ]]; then
+        print_msg "case_path: ${case_path}"
     fi
 }
 
