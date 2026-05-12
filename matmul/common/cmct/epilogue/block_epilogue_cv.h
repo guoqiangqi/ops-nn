@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef EPILOGUE_BLOCK_EPILOGUE_CV_H
-#define EPILOGUE_BLOCK_EPILOGUE_CV_H
+#pragma once
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -109,14 +108,14 @@ public:
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
             // Do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_  in stage 1
             fusionOp_(offset, stageSize / blockShapeNAlign, blockShapeN, N, M, blockShapeNAlign,
-                stageSize, stageOffset, 1);
+                stageSize, stageOffset, CUBE_OUT_VECTOR_IN);
             if (stageOffset + stageSize >= inputSize) {
                 // Notify aic
                 AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(flagId);
             }
             // CopyOut in stage 2
             fusionOp_(offset, stageSize / blockShapeNAlign, blockShapeN, N, M, blockShapeNAlign,
-                stageSize, stageOffset, 2);
+                stageSize, stageOffset, ONLY_VECTOR_IN);
             stageOffset += stageSize;
             loop++;
         }
@@ -160,4 +159,4 @@ public:
 } // namespace Gemm
 } // namespace Cmct
 #endif // EPILOGUE_BLOCK_EPILOGUE_H
-#endif
+

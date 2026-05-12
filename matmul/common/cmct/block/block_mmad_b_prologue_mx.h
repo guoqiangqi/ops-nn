@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef CMCT_BLOCK_BLOCK_MMAD_B_PROLOGUE_MX_H
-#define CMCT_BLOCK_BLOCK_MMAD_B_PROLOGUE_MX_H
+#pragma once
 
 #include "../utils/common_utils.h"
 #include "../utils/gemm_type.h"
@@ -111,7 +110,7 @@ public:
         nL1Len_ = Get<1>(actualShape);
         mL0Len_ = mL1Len_;
         nL0Len_ = nL1Len_;
-        for (uint64_t kLoopIdx = 0; kLoopIdx < kTileCount_; kLoopIdx++) {
+        for (uint64_t kLoopIdx = 0UL; kLoopIdx < kTileCount_; kLoopIdx++) {
             kL1Offset_ = kLoopIdx * kL1Size_;
             kL1Len_ = Cmct::Gemm::Min(kSize_ - kL1Offset_, kL1Size_);
             WaitFlag<HardEvent::MTE1_MTE2>(eventIdsMte1ToMte2_[l1BufIdx_]);
@@ -435,7 +434,7 @@ private:
             if (kFractalIdx == 0) {
                 WaitFlag<HardEvent::FIX_M>(eventIdsFixToM_[madLoopIdx_ & 1]);
             }
-            mmadParams.k = CeilAlign(baseK, 64);
+            mmadParams.k = CeilAlign(baseK, K_ALIGN_SIZE);
             if (kL0Idx > 0) {
                 mmadParams.cmatrixInitVal = false;
             }
@@ -699,4 +698,4 @@ private:
     static constexpr TEventID eventIdsFixToM_[2] = {0, 1};
 };
 } // namespace Cmct::Gemm::Block
-#endif
+

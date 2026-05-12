@@ -21,19 +21,23 @@
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
 
+#ifndef FLOAT_OVERFLOW_MODE_CTRL
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+#endif
+
 namespace AddRmsNormDynamicQuant {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using namespace AscendC::MicroAPI;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
+using RmsNorm::GetOverflowMode;
+using RmsNorm::SetOverflowMode;
+using RmsNorm::castTraitFp322Fp8;
+using RmsNorm::castTraitFp322Hifp8;
+using RmsNorm::CopyInX;
+using RmsNorm::CopyOutX;
+using RmsNorm::CopyOutY;
+using RmsNorm::YCopyOutImpl;
 
 constexpr uint64_t ALIGN_512_FACTOR = 512;
 constexpr uint64_t ALIGN_32_FACTOR = 32;
@@ -65,66 +69,25 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_TRUNC,
 };
-constexpr static AscendC::MicroAPI::CastTrait castTraitFp322Fp8 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    RoundMode::CAST_RINT,
-};
-constexpr static AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    RoundMode::CAST_ROUND,
-};
 
-template <typename T_X>
-__aicore__ inline void CopyInX(
-    TQue<QuePosition::VECIN, 1>& inQueueX, GlobalTensor<T_X>& srcGm, uint64_t gmOffset, uint32_t blockLen,
-    uint32_t left = 0, uint32_t right = 0)
+template <typename TilingData>
+__aicore__ inline void InitTiling(
+    uint64_t& numM, uint64_t& numN, uint64_t& baseM, uint64_t& baseN,
+    uint64_t& baseNDtypeAlign, uint64_t& baseNReduceAlign, uint64_t& powerSplit,
+    uint64_t& mPerCore, uint64_t& mLastCore, float& epsilon, float& avgFactor,
+    const TilingData* tilingData)
 {
-    LocalTensor<T_X> xLocal = inQueueX.AllocTensor<T_X>();
-    DataCopyPadExtParams<T_X> padParams{
-        true,                        // isPad
-        static_cast<uint8_t>(left),  // leftPadding
-        static_cast<uint8_t>(right), // rightPadding
-        static_cast<T_X>(0.0)        // paddingValue
-    };
-    RmsNorm::DataCopyImpl<T_X>(xLocal, srcGm[gmOffset], 1, blockLen, 0, 0, padParams);
-    inQueueX.EnQue(xLocal);
-}
-
-template <typename T_X>
-__aicore__ inline void CopyOutX(
-    GlobalTensor<T_X>& xGm, TQue<QuePosition::VECOUT, 1>& outQueueX, uint64_t gmOffset, uint32_t blockLen)
-{
-    LocalTensor<T_X> xLocal = outQueueX.DeQue<T_X>();
-    RmsNorm::DataCopyImpl<T_X>(xGm[gmOffset], xLocal, 1, blockLen);
-    outQueueX.FreeTensor(xLocal);
-}
-
-template <typename T, typename U, typename R>
-__aicore__ inline void YCopyOutImpl(
-    const U& dstTensor, const R& srcTensor, uint32_t blockCount, uint32_t blockLen, uint32_t srcStride = 0,
-    uint32_t dstStride = 0)
-{
-    DataCopyExtParams extParams{
-        static_cast<uint16_t>(blockCount),           // blockCount
-        static_cast<uint32_t>(blockLen * sizeof(T)), // blockLen
-        srcStride,                                   // srcStride
-        dstStride,                                   // dstStride
-        0                                            // rsv
-    };
-    DataCopyPad(dstTensor, srcTensor, extParams);
-}
-
-template <typename T_Y>
-__aicore__ inline void CopyOutY(
-    GlobalTensor<T_Y>& yGm, TQue<QuePosition::VECOUT, 1>& outQueueY, uint64_t gmOffset, uint32_t blockLen)
-{
-    LocalTensor<T_Y> yLocal = outQueueY.DeQue<T_Y>();
-    YCopyOutImpl<T_Y>(yGm[gmOffset], yLocal, 1, blockLen);
-    outQueueY.FreeTensor(yLocal);
+    numM = tilingData->numM;
+    numN = tilingData->numN;
+    baseM = tilingData->baseM;
+    baseN = tilingData->baseN;
+    baseNDtypeAlign = tilingData->baseNDtypeAlign;
+    baseNReduceAlign = tilingData->baseNReduceAlign;
+    powerSplit = tilingData->powerSplit;
+    mPerCore = tilingData->mPerCore;
+    mLastCore = tilingData->mLastCore;
+    epsilon = tilingData->epsilon;
+    avgFactor = tilingData->avgFactor;
 }
 
 __aicore__ inline void CopyOutScale(
@@ -135,10 +98,12 @@ __aicore__ inline void CopyOutScale(
     outQueueScale.FreeTensor(scaleLocal);
 }
 
-template <typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true, typename T_Y>
+template <
+    typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true,
+    bool HAS_BETA = false, typename T_Y>
 __aicore__ inline void ComputeYScale(
     LocalTensor<T_Y>& yLocal, LocalTensor<float>& scaleLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal,
-    LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal, LocalTensor<float>& yTmpLocal,
+    LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal, LocalTensor<float>& yTmpLocal,
     uint32_t rstdScaleOffset, uint32_t calCount)
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
@@ -150,6 +115,10 @@ __aicore__ inline void ComputeYScale(
     if constexpr (HAS_SMOOTH_SCALE) {
         smoothScaleAddr = (__ubuf__ T_SMOOTH_SCALE*)smoothScaleLocal.GetPhyAddr();
     }
+    __local_mem__ T_GAMMA* betaAddr;
+    if constexpr (HAS_BETA) {
+        betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
+    }
     __local_mem__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
     __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
     __local_mem__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
@@ -158,7 +127,7 @@ __aicore__ inline void ComputeYScale(
     {
         // VF0. Calc scale
         RegTensor<float> rstdReg, scaleReg;
-        RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, smoothScaleRegFp32;
+        RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
         MaskReg maskRegFull = CreateMask<float, MaskPattern::ALL>();
         MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
         MaskReg maskReg;
@@ -172,8 +141,14 @@ __aicore__ inline void ComputeYScale(
             if constexpr (HAS_SMOOTH_SCALE) {
                 NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
             }
+            if constexpr (HAS_BETA) {
+                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+            }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+            if constexpr (HAS_BETA) {
+                Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+            }
             if constexpr (HAS_SMOOTH_SCALE) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                 DataCopy<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);
@@ -228,17 +203,21 @@ __aicore__ inline void ComputeYScale(
     }
 }
 
-template <typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true, typename T_Y>
+template <typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true, bool HAS_BETA = false, typename T_Y>
 __aicore__ inline void ComputeReduceMax(
     LocalTensor<float>& scaleLocal, LocalTensor<float>& yTmpLocal, LocalTensor<T_X>& xLocal,
-    LocalTensor<float>& rstdLocal, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal,
-    uint32_t rstdScaleOffset, uint32_t calCount)
+    LocalTensor<float>& rstdLocal, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal,
+    LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal, uint32_t rstdScaleOffset, uint32_t calCount)
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
 
     __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
     __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
     __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+    __local_mem__ T_GAMMA* betaAddr;
+    if constexpr (HAS_BETA) {
+        betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
+    }
     __local_mem__ T_SMOOTH_SCALE* smoothScaleAddr;
     if constexpr (HAS_SMOOTH_SCALE) {
         smoothScaleAddr = (__ubuf__ T_SMOOTH_SCALE*)smoothScaleLocal.GetPhyAddr();
@@ -249,7 +228,7 @@ __aicore__ inline void ComputeReduceMax(
     __VEC_SCOPE__
     {
         RegTensor<float> rstdReg, scaleReg, scaleLastReg;
-        RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, smoothScaleRegFp32;
+        RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
         MaskReg maskRegFull = CreateMask<float, MaskPattern::ALL>();
         MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
         MaskReg maskReg;
@@ -261,11 +240,17 @@ __aicore__ inline void ComputeReduceMax(
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
             NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
+            if constexpr (HAS_BETA) {
+                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, idx, maskReg);
+            }
             if constexpr (HAS_SMOOTH_SCALE) {
                 NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
             }
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+            if constexpr (HAS_BETA) {
+                Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+            }
             if constexpr (HAS_SMOOTH_SCALE) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                 DataCopy<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);

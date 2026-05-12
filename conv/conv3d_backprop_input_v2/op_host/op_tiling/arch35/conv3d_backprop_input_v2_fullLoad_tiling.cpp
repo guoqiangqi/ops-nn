@@ -35,12 +35,21 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
         !IsSocVersionFuse(context_)) {
         return false;
     }
+
+    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+        isGetTilingFromRepo = true;
+    }
+
     // 暂不支持fp16/bfp16以外类型
  	if (tilingRunInfo_.tilingHkWkMode != 0) {
         return false;
     }
     // 8bit时只在filter_format=NDHWC放开基本块tiling，否则理论建模对8bit容易失效。
-    const auto filter_desc = context_->GetInputDesc(FILTER_INDEX);
+    auto filter_index = FILTER_INDEX;
+    if (IsSocVersionFuse(context_)) {
+        filter_index = OUTPUT_BP_INDEX;
+    }
+    const auto filter_desc = context_->GetInputDesc(filter_index);
     auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
     bool is8bit = static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8);
     if (is8bit && filter_format != ge::FORMAT_NDHWC) {
@@ -76,6 +85,11 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
 ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable full load tiling");
+    if (isGetTilingFromRepo) {
+        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: FullLoad get tiling from knowledge_tiling success.");
+        PrintTilingSummary();
+        return ge::GRAPH_SUCCESS;
+    }
 
     // 更新并设置L0基本块
     L0TilingParams l0Params;
@@ -83,7 +97,7 @@ ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    Conv3DDXV2InnerProductTiling::InitL1Params(l1Params);
+    Conv3DDXV2InnerProductTiling::InitL1Params(l1Params, l0Params);
 
     // 设置MN和循环轴的核间切分策略
     CoreTilingParams coreParams;
@@ -103,7 +117,7 @@ ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
     }
     Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
-    Conv3DDXV2InnerProductTiling::PrintTilingData();
+    PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
 

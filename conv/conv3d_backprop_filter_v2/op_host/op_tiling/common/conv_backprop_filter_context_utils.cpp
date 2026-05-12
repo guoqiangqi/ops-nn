@@ -84,7 +84,7 @@ static bool GetNCDHWShape(const T &origin_shape, int64_t *ncdhw_shape, ge::Forma
         ncdhw_shape[idx++] = origin_shape[2];  // 2: W
         return true;
     } else {
-        OP_LOGE("Conv3DBackpropFilterV2", "this foramt %s is not supported.", ge::TypeUtils::FormatToSerialString(origin_format).c_str());
+        OP_LOGE("Conv3DBackpropFilterV2", "this format %s is not supported.", ge::TypeUtils::FormatToSerialString(origin_format).c_str());
         return false;
     }
 }
@@ -96,6 +96,11 @@ static inline bool CheckRange(T val, T lower, T upper)
 }
 
 namespace {
+static bool IsArchAfter35(const gert::TilingContext* context)
+{
+    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
+}
+
 bool SetStridesAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -141,7 +146,7 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     const auto attrs = context->GetAttrs();
     OP_CHECK_IF(attrs == nullptr, OP_LOGE(op_name, "failed to get attrs from context."), return false);
     const auto dilations = attrs->GetAttrPointer<gert::ContinuousVector>(DIALTIONS_INDEX);
-    OP_CHECK_IF(dilations == nullptr, OP_LOGE(op_name, "get dilations from context fail."), return false);
+    OP_CHECK_IF(dilations == nullptr, OP_LOGE(op_name, "failed to get dilations from context."), return false);
     OP_CHECK_IF(dilations->GetSize() != CONV_BACKPROP_SHAPE_DIM, 
                 OP_LOGE(op_name, "dilations length = %zu must be 5.", dilations->GetSize()), return false);
     const int64_t *dilations_data = static_cast<const int64_t *>(dilations->GetData());
@@ -158,8 +163,7 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
                 static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(SHAPE_UPPER)),
         OP_LOGE(op_name, "dilation_d is invalid, current is %ld, dilation_d support range [%d, %d]",
         normalized_dilations[NCDHW_D_INDEX], DILATION_LOWWER, SHAPE_UPPER), return false);
-    int32_t dilation_limit =
-        context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ? SHAPE_UPPER : DILATION_UPPER;
+    int32_t dilation_limit = IsArchAfter35(context) ? SHAPE_UPPER : DILATION_UPPER;
     OP_CHECK_IF(!CheckRange<int64_t>(normalized_dilations[NCDHW_H_INDEX],
                 static_cast<int64_t>(DILATION_LOWWER), static_cast<int64_t>(dilation_limit)),
         OP_LOGE(op_name, "dilation_h is invalid, current is %ld, dilation_h support range [%d, %d]",
@@ -186,6 +190,21 @@ bool SetDilationsAttr(const gert::TilingContext *context, Conv3dBpFilterV2RunInf
     return true;
 }
 
+void SetHf32Flag(const char* op_name, const gert::RuntimeAttrs *attrs, Conv3dBpFilterV2RunInfo &runInfoV2)
+{
+    runInfoV2.hf32Flag = 0;
+    if (runInfoV2.a_dtype == ge::DT_FLOAT && (attrs->GetAttrNum() > ENABLE_HF32_INDEX)) {
+        auto enableHf32Ptr = attrs->GetBool(ENABLE_HF32_INDEX);
+        if (enableHf32Ptr == nullptr) {
+            OP_LOGE(op_name, "get enable_hf32 attr is null");
+            return;
+        }
+        bool enableHf32 = *enableHf32Ptr;
+        OP_LOGD(op_name, "attr idx[%zu] enable_hf32 = %d", ENABLE_HF32_INDEX, enableHf32);
+        runInfoV2.hf32Flag = static_cast<uint32_t>(enableHf32 ? 1 : 0);
+    }
+}
+
 bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2, int32_t filter_shape_c)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
@@ -204,10 +223,17 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         OP_LOGE(op_name, "x_channel(%d) / filter_channel(%d) != groups(%d)", runInfoV2.ci, filter_shape_c, groups);
         return false;
     }
-    if (runInfoV2.co % groups != 0) {
-        OP_LOGE(op_name, "out_channels(%d) %% groups(%d) != 0", runInfoV2.co , groups);
-        return false;
-    }
+
+    OP_CHECK_IF((runInfoV2.co % groups) != 0, OP_LOGE(op_name, "out_channels(%d) %% groups(%d) != 0", runInfoV2.co , groups), return false);
+    OP_CHECK_IF(groups < 1 || groups > UINT16_MAX, OP_LOGE(
+        op_name, "Groups [%d] is invalid, it should be in range: [1, %d]", groups, UINT16_MAX), return false);
+
+    runInfoV2.groups = groups;
+    SetHf32Flag(op_name, attrs, runInfoV2);
+
+    // 分组卷积在arch35的tiling阶段会计算扩维系数，此处跳过
+    OP_CHECK_IF(IsArchAfter35(context), OP_LOGD(op_name, "DAV_3510 does not need to calculate factor in utils."), return true);
+
     // groups attrs
     int32_t mag_factor = 1;
     if (groups == 1) {
@@ -219,9 +245,6 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
         OP_CHECK_IF(mag_factor <= 0, OP_LOGE(op_name, "mag_factor [%d] should be greater than 0.", mag_factor), return false);
         runInfoV2.real_g = (groups + mag_factor - 1) / mag_factor;
     }
-
-    OP_CHECK_IF(groups < 1 || groups > UINT16_MAX, OP_LOGE(op_name, "Groups [%d] is invalid, it should be in range: [1, %d]", groups, UINT16_MAX), return false);
-    runInfoV2.groups = groups;
     runInfoV2.mag_factor = mag_factor;
 
     if (runInfoV2.a_dtype == ge::DT_FLOAT) {
@@ -230,14 +253,6 @@ bool SetGroupsAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo 
     } else {
         runInfoV2.cin1_g = (mag_factor * runInfoV2.ci / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
         runInfoV2.cout1_g = (mag_factor * runInfoV2.co / groups + runInfoV2.k0 - 1) / runInfoV2.k0;
-    }
-    runInfoV2.hf32Flag = 0;
-    if (runInfoV2.a_dtype == ge::DT_FLOAT && (attrs->GetAttrNum() > ENABLE_HF32_INDEX)) {
-        auto enableHf32Ptr = attrs->GetBool(ENABLE_HF32_INDEX);
-        OP_CHECK_IF(enableHf32Ptr == nullptr, OP_LOGE(op_name, "get enable_hf32 attr is null"), return false);
-        bool enableHf32 = *enableHf32Ptr;
-        OP_LOGD(op_name, "attr idx[%zu] enable_hf32 = %d", ENABLE_HF32_INDEX, enableHf32);
-        runInfoV2.hf32Flag = static_cast<uint32_t>(enableHf32 ? 1 : 0);
     }
     return true;
 }
@@ -445,20 +460,14 @@ bool CheckGradOutputShape(const gert::TilingContext* context, Conv3dBpFilterV2Ru
         runInfoV2.stride_w + 1;
     OP_CHECK_IF(
         do_expect != runInfoV2.dout, OP_LOGE(op_name,
-            "out_backprop's D = %d is not equal with inferred D = %ld", runInfoV2.dout, do_expect), return false);
+            "out_backprop's D = %d is not equal to inferred D = %ld", runInfoV2.dout, do_expect), return false);
     OP_CHECK_IF(
         ho_expect != runInfoV2.ho, OP_LOGE(op_name,
-            "out_backprop's H = %d is not equal with inferred H = %ld", runInfoV2.ho, ho_expect), return false);
+            "out_backprop's H = %d is not equal to inferred H = %ld", runInfoV2.ho, ho_expect), return false);
     OP_CHECK_IF(
         wo_expect != runInfoV2.wo, OP_LOGE(op_name,
-            "out_backprop's W = %d is not equal with inferred W = %ld", runInfoV2.wo, wo_expect), return false);
+            "out_backprop's W = %d is not equal to inferred W = %ld", runInfoV2.wo, wo_expect), return false);
     return true;
-}
-
-static bool IsArchAfter35(const gert::TilingContext* context)
-{
-    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == 
-                NpuArch::DAV_3510;
 }
 
 bool SetConvBackpropFilterAttrs(const gert::TilingContext *context, Conv3dBpFilterV2RunInfo &runInfoV2)

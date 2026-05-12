@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入张量列表的每个张量进行n次方运算。
+- 接口功能：对输入张量列表x中的每个张量进行指数运算，指数为张量scale，对应公式中的`exponent`。
 
 - 计算公式：
 
@@ -375,7 +375,7 @@ int main() {
     LOG_PRINT("out2 result[%ld] is: %f\n", i, out2Data[i]);
   }
 
-  // 6. 释放aclTensor和aclTensor，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensorList(tensorListInput);
   aclDestroyTensorList(tensorListOutput);
   aclDestroyTensor(alpha);

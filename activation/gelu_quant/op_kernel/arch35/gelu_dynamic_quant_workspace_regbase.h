@@ -30,8 +30,7 @@ constexpr float HIFLOAT8_MAX = 32768.0f;
 constexpr float MAX_VALUE_INT8 = 127.0f;
 
 template <typename T1, typename T2>
-class GeluDynamicQuantWorkspace : public GeluQuantBase
-{
+class GeluDynamicQuantWorkspace : public GeluQuantBase {
 public:
     __aicore__ inline GeluDynamicQuantWorkspace(){};
     __aicore__ inline void Init(
@@ -78,6 +77,8 @@ private:
     TBuf<TPosition::VECCALC> castBuf_;
     TBuf<TPosition::VECCALC> geluBuf_;
     TBuf<TPosition::VECCALC> maxValueBuf_;
+    TBuf<TPosition::VECCALC> castInputFp32Queue_;
+    TBuf<TPosition::VECCALC> efrQueue_;
 
     /* global memory address */
     GlobalTensor<T1> xGm_;
@@ -126,6 +127,8 @@ __aicore__ inline void GeluDynamicQuantWorkspace<T1, T2>::Init(
     pipe.InitBuffer(inQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(geluBuf_, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(castBuf_, coexistentNodeElementNum_ * sizeof(float));
+    pipe.InitBuffer(castInputFp32Queue_, coexistentNodeElementNum_ * sizeof(float));
+    pipe.InitBuffer(efrQueue_, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(maxValueBuf_, FP32_VECTOR_CAPACITY_ONE_CYCLE * sizeof(float));
     pipe.InitBuffer(workspaceQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(scaleQueue_, BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
@@ -304,9 +307,19 @@ template <typename T1, typename T2>
 __aicore__ inline void GeluDynamicQuantWorkspace<T1, T2>::ComputeGelu(LocalTensor<float>& geluRes, int32_t calCount)
 {
     LocalTensor<T1> xLocal = inQueue_.DeQue<T1>();
-
+    LocalTensor<float> erfFp32 = efrQueue_.Get<float>();
     if (approximate_ == APPROXIMATE_NONE) {
-        ComputeGeluErf<T1>(xLocal, geluRes, calCount);
+        if constexpr (IsSameType<T1, float>::value) {
+            Muls(erfFp32, xLocal, ONE_OVER_SQRT_TWO, calCount);
+            Vec::Erf(geluRes, erfFp32, calCount);
+            GeluV2ErfPost(geluRes, xLocal, geluRes, calCount);
+        } else {
+            LocalTensor<float> castInputFp32 = castInputFp32Queue_.Get<float>();
+            Cast(castInputFp32, xLocal, RoundMode::CAST_NONE, calCount);
+            Muls(erfFp32, castInputFp32, ONE_OVER_SQRT_TWO, calCount);
+            Vec::Erf(geluRes, erfFp32, calCount);
+            GeluV2ErfPost(geluRes, castInputFp32, geluRes, calCount);
+        }
     } else {
         ComputeGeluTanh<T1>(xLocal, geluRes, calCount);
     }
@@ -322,17 +335,15 @@ __aicore__ inline void GeluDynamicQuantWorkspace<T1, T2>::ComputeDynamicQuant(
     LocalTensor<int8_t> outLocal = workspaceQueue_.AllocTensor<int8_t>();
 
     if (dstType_ == DT_INT8) {
-        LocalTensor<half> castFp16 = castBuf_.Get<half>();
-        Cast<half, float>(castFp16, geluRes, AscendC::RoundMode::CAST_ODD, calCount);
-        Cast<int8_t, half>(outLocal, castFp16, AscendC::RoundMode::CAST_RINT, calCount);
-    } else if (dstType_ == DT_FLOAT8_E5M2) {
-        Cast<fp8_e5m2_t, float>(
-            outLocal.ReinterpretCast<fp8_e5m2_t>(), geluRes, AscendC::RoundMode::CAST_RINT, calCount);
+        CastOutLocal<int8_t, AscendC::RoundMode::CAST_RINT>(geluRes, outLocal, calCount);
     } else if (dstType_ == DT_FLOAT8_E4M3FN) {
-        Cast<fp8_e4m3fn_t, float>(
-            outLocal.ReinterpretCast<fp8_e4m3fn_t>(), geluRes, AscendC::RoundMode::CAST_RINT, calCount);
-    } else if (dstType_ == DT_HIFLOAT8) {
-        Cast<hifloat8_t, float>(outLocal.ReinterpretCast<hifloat8_t>(), geluRes, roundMode_, calCount);
+        CastOutLocal<fp8_e4m3fn_t, AscendC::RoundMode::CAST_RINT>(geluRes, outLocal, calCount);
+    } else if (dstType_ == DT_FLOAT8_E5M2) {
+        CastOutLocal<fp8_e5m2_t, AscendC::RoundMode::CAST_RINT>(geluRes, outLocal, calCount);
+    } else if (roundMode_ == AscendC::RoundMode::CAST_ROUND) { // hifloat8 roundMode hi8_round
+        CastOutLocal<hifloat8_t, AscendC::RoundMode::CAST_ROUND>(geluRes, outLocal, calCount);
+    } else { // hifloat8 roundMode hi8_hybrid
+        CastOutLocal<hifloat8_t, AscendC::RoundMode::CAST_HYBRID>(geluRes, outLocal, calCount);
     }
 
     inQueue_.FreeTensor(geluRes);

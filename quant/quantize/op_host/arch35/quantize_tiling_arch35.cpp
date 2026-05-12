@@ -86,13 +86,17 @@ ge::graphStatus Quantize::DoQuantizeTiling()
     CalcTiling();
     CalTilingKey();
     WriteTilingData();
+
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = SYNC_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Quantize::GetCompileInfo()
 {
     OP_LOGD(context_->GetNodeName(), "GetCompileInfo begin");
-    auto compileInfo = reinterpret_cast<const Ops::Base::BroadcastCompileInfo*>(context_->GetCompileInfo());
+    auto compileInfo = context_->GetCompileInfo<Ops::Base::BroadcastCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     coreNum_ = compileInfo->coreNum;
     ubSize_ = compileInfo->ubSize;
@@ -720,9 +724,6 @@ void Quantize::WriteTilingData()
     tilingData_->dim1 = xInputShape_.GetDim(SECOND_SHAPE_DIM);
     tilingData_->dim2 = xInputShape_.GetDim(THIRD_SHAPE_DIM);
     tilingData_->hasZeroPoint = static_cast<int64_t>(hasZeroPoint_);
-
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    currentWorkspace[0] = SYNC_WORKSPACE_SIZE;
 }
 }  // namespace quantize
 
@@ -734,7 +735,7 @@ static ge::graphStatus Tiling4Quantize(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    auto compileInfo = reinterpret_cast<const Ops::Base::BroadcastCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = context->GetCompileInfo<Ops::Base::BroadcastCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     // 走新的模板tiling
     OP_LOGD("QuantizeTiling", "Enter new QuantizeTiling");

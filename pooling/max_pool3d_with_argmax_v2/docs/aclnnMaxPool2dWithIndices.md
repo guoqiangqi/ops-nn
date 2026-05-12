@@ -33,6 +33,8 @@
     [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times {padding[0] - dilation[0] \times(kernelSize[0] - 1) - 1}}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times {padding[1] - dilation[1] \times(kernelSize[1] - 1) - 1}}{stride[1]}}\rfloor + 1]
     $$
 
+    当 $ceilMode$ 为True 且 $(H_{out}-1) \times stride[0] \ge H_{in} + padding[0]$，则 $H_{out} = H_{out} - 1$；W维度同理。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaxPool2dWithIndicesGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool2dWithIndices”接口执行计算。
@@ -148,7 +150,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     <td>out</td>
     <td>输出</td>
     <td>输出的tensor，池化后的结果。</td>
-    <td>shape由上述公式推导出。</td>
+    <td>shape由上述公式推导出。数据格式和数据类型与self保持一致</td>
     <td>BFLOAT16、FLOAT16、FLOAT32</td>
     <td>NCHW，NHWC、ND</td>
     <td>3-4</td>
@@ -185,6 +187,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     <td>-</td>
   </tr>
   </tbody></table>
+  
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持NHWC，dilation中的元素值仅支持1。
 
 - **返回值：**
@@ -210,8 +213,8 @@ aclnnStatus aclnnMaxPool2dWithIndices(
       <td>传入的self、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="14">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="14">161002</td>
+      <td rowspan="16">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="16">161002</td>
       <td>self的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -239,7 +242,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
       <td>padding的长度不等于1或2。</td>
     </tr>
     <tr>
-      <td>padding的数值中存在小于0或者大于kernelSize</td>
+      <td>padding的数值中存在小于0或者大于kernelSize/2</td>
     </tr>
     <tr>
       <td>dilation的长度不等于1或2。</td>
@@ -252,6 +255,12 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     </tr>
     <tr>
       <td>out或indices的shape和推导的输出shape不一致。</td>
+    </tr>
+    <tr>
+      <td>out的数据类型和self的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>out的数据格式和self的数据格式不一致。</td>
     </tr>
   </tbody>
   </table>

@@ -77,6 +77,13 @@ void Conv3DBackpropFilterV2StreamKTiling::InitSplitWOI()
 
 ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
 {
+    if (Conv3DDWV2BasicBlockTilingArch35::GetTilingFromRepo()) {
+        OP_LOGD(opName_, "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling success.");
+        PrintBasickBlockTilingData();
+        blockTiling_.usedCoreNum = platformInfo_.core_num;
+        isGetTilingFromRepo = true;
+        return ge::GRAPH_SUCCESS;
+    }
     InitSplitWOI();
     if (!MultiCoreSplitMN()) {
         std::stringstream ss;
@@ -97,9 +104,6 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
     }
     AdjustSmallCaseBaseBlock();
     DoStreamKTiling();
-    OP_LOGD(
-        opName_, "Finish doing basic block stream k tiling, total blockCnt[%ld], coreStreamK[%d].",
-        blockTiling_.totalCnt, blockTiling_.coreStreamK);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -125,7 +129,7 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uin
         }
 
         if (singleShapeM * blockTiling_.blockBaseN * L0C_DTYPE_BYTE > platformInfo_.l0c_size) {
-            OP_LOGD(opName_, "base block after adjust exceed loC size,stop adjust block baseM");
+            OP_LOGD(opName_, "base block after adjust exceed L0C size,stop adjust block baseM");
             break;
         }
 
@@ -162,7 +166,7 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForSingleCoreN
 
         uint64_t blockBaseK = GetBaseK(blockTiling_.blockBaseM, singleCoreN);
         if (singleCoreN * blockTiling_.blockBaseM * L0C_DTYPE_BYTE > platformInfo_.l0c_size) {
-            OP_LOGD(opName_, "base block after adjust exceed loC size, singleCoreN[%lu].", singleCoreN);
+            OP_LOGD(opName_, "base block after adjust exceed L0C size, singleCoreN[%lu].", singleCoreN);
             continue;
         }
 
@@ -300,11 +304,11 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
 {
     uint64_t mCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
     uint64_t nCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
-    blockTiling_.totalCnt = mCnt * nCnt * runInfo_.kd * runInfo_.real_g;
-    blockTiling_.coreBindDirection = blockTiling_.totalCnt < platformInfo_.core_num ? STREAM_K : MN_STREAM_K;
+    uint64_t totalCnt = mCnt * nCnt * runInfo_.kd * runInfo_.real_g;
+    blockTiling_.coreBindDirection = totalCnt < platformInfo_.core_num ? STREAM_K : MN_STREAM_K;
     blockTiling_.singleCoreBatchDout = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout;
     blockTiling_.usedCoreNum = platformInfo_.core_num;
-    uint64_t streamkCnt = blockTiling_.totalCnt % platformInfo_.core_num;
+    uint64_t streamkCnt = totalCnt % platformInfo_.core_num;
     if (streamkCnt == CONST_ZERO) {
         // 没有尾轮基本块
         blockTiling_.streamkType = NO_STREAMK_CALC;
@@ -315,7 +319,7 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
         OP_LOGD(opName_, "The basic block streamk template does not process the tail block.");
     } else if (deterNotSupportFormat_) {
         blockTiling_.streamkType = NO_STREAMK_CALC;
-        OP_LOGD(opName_, "The basic block streamk template only process the format of NCDHW.");
+        OP_LOGD(opName_, "The basic block streamk template only processes the format of NCDHW.");
     } else {
         blockTiling_.coreStreamK = platformInfo_.core_num / streamkCnt;
 
@@ -337,6 +341,7 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
         blockTiling_.coreStreamK = 0;
         blockTiling_.coreBindDirection = MN_STREAM_K;
     }
+    OP_LOGD(opName_, "Finish doing basic block stream k tiling, totalCnt[%lu], coreStreamK[%u].", totalCnt, blockTiling_.coreStreamK);
 }
 
 ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()

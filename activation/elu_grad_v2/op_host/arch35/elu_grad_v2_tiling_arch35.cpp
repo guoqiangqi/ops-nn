@@ -198,6 +198,7 @@ ge::graphStatus EluGradV2Tiling::RunTiling()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tilingContext->GetRawTilingData());
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = static_cast<uint64_t>(ASCEND_WORKSPACE);
 
     return ge::GRAPH_SUCCESS;
@@ -206,7 +207,7 @@ ge::graphStatus EluGradV2Tiling::RunTiling()
 static ge::graphStatus Tiling4EluGradV2(gert::TilingContext *tilingContextSelf)
 {
     OP_LOGD(tilingContextSelf->GetNodeName(), "Tiling4EluGradV2 rt2.0 is running.");
-    auto compileInfo = static_cast<const EluGradV2CompileInfo*>(tilingContextSelf->GetCompileInfo());
+    auto compileInfo = tilingContextSelf->GetCompileInfo<EluGradV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextSelf, compileInfo);
     OP_LOGD("EluGradV2Tiling", "Enter new EluGradV2Tiling");
     EluGradV2Tiling eluGradV2Tiling(tilingContextSelf);

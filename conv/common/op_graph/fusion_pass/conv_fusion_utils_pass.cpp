@@ -99,8 +99,8 @@ bool ConvFusionUtilsPass::GetConvBaseAttr(const GNode &convNode, ConvBaseAttrs &
     AscendString attrAutoPad = "";
     convNode.GetAttr(AUTO_PAD, attrAutoPad);
 
-    AscendString tmpPadMode = !attrPadding.GetLength() == 0 ? attrPadding :
-        (!attrAutoPad.GetLength() == 0 ? attrAutoPad : "NOTSET");
+    AscendString tmpPadMode = attrPadding.GetLength() != 0 ? attrPadding :
+        (attrAutoPad.GetLength() != 0 ? attrAutoPad : "NOTSET");
     baseAttrs.padMode = SPECIFIC_PAD_LIST.count(tmpPadMode) != 0 ? "SPECIFIC" : tmpPadMode;
 
     convNode.GetAttr(OP_IMPL_MODE_ENUM, baseAttrs.opImplModeEnum);
@@ -202,7 +202,7 @@ GNodePtr ConvFusionUtilsPass::GetNodePtr(const GNode &node, const ConvDescInfo &
 AscendString ConvFusionUtilsPass::ListToAscendString(const std::vector<AscendString> &strList)
 {
     std::string res = "";
-    for (uint32_t index = 0; index < strList.size(); ++index) {
+    for (auto index = 0; index < strList.size(); ++index) {
         res += strList[index].GetString();
         if (index != strList.size() - 1) {
             res += ", ";

@@ -120,7 +120,8 @@ ge::graphStatus Conv3dBaseTilingV2::CheckNullPtr()
 
     auto scaleDescPtr = context_->GetOptionalInputDesc(INPUT_SCALE_INDEX);
     auto scaleShapePtr = context_->GetOptionalInputShape(INPUT_SCALE_INDEX);
-    if ((scaleDescPtr == nullptr && scaleShapePtr != nullptr) || (scaleDescPtr != nullptr && scaleShapePtr == nullptr)) {
+    if ((scaleDescPtr == nullptr && scaleShapePtr != nullptr) ||
+        (scaleDescPtr != nullptr && scaleShapePtr == nullptr)) {
         OP_LOGE(context_->GetNodeName(), "%s AscendC: scaleDescPtr and scaleShapePtr are not consistent.",
                 paramInfo_.nodeType.c_str());
         return ge::GRAPH_FAILED;
@@ -172,16 +173,18 @@ ge::graphStatus Conv3dBaseTilingV2::GetShapeAttrsInfo()
     if (CheckQuantScaleDesc() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (ParseQuantDtypeLegal() !=ge::GRAPH_SUCCESS || ParseStrideLegal() != ge::GRAPH_SUCCESS || ParseDilationLegal() != ge::GRAPH_SUCCESS ||
-        ParsePadLegal() != ge::GRAPH_SUCCESS || ParseGroupLegal() != ge::GRAPH_SUCCESS || ParseQuantDataFormatLegal() !=ge::GRAPH_SUCCESS ||
-        ParseQuantOffsetXLegal() !=ge::GRAPH_SUCCESS || ParseQuantRoundModeLegal() !=ge::GRAPH_SUCCESS) {
+    if (ParseQuantDtypeLegal() != ge::GRAPH_SUCCESS || ParseStrideLegal() != ge::GRAPH_SUCCESS ||
+        ParseDilationLegal() != ge::GRAPH_SUCCESS ||
+        ParsePadLegal() != ge::GRAPH_SUCCESS || ParseGroupLegal() != ge::GRAPH_SUCCESS ||
+        ParseQuantDataFormatLegal() != ge::GRAPH_SUCCESS ||
+        ParseQuantOffsetXLegal() != ge::GRAPH_SUCCESS ||
+        ParseQuantRoundModeLegal() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     optiling::conv_ops_tiling::InitNumBlocksConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
-    convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, context_);
+    convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, paramInfo_, context_);
     // hf32 judgement should after get dtype
-    OP_LOGE_IF(!convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode), ge::GRAPH_FAILED,
-        context_->GetNodeName(), "%s AscendC: Update Hf32Mode failed.",paramInfo_.nodeType.c_str());
+    convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -250,7 +253,7 @@ ConvGroupType Conv3dBaseTilingV2::GetGroupsInfo()
         OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: Opt Group.", paramInfo_.nodeType.c_str());
         return ConvGroupType::OPT_GROUP_CONV;
     } else {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: Ori Group.", paramInfo_.nodeType.c_str());
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: original Group.", paramInfo_.nodeType.c_str());
         return ConvGroupType::ORI_GROUP_CONV;
     }
 }
@@ -289,16 +292,17 @@ ge::graphStatus Conv3dBaseTilingV2::DoOpTiling()
         OP_LOGD(context_->GetNodeName(), "%s AscendC: get tiling from knowledge_tiling.", paramInfo_.nodeType.c_str());
         flagInfo_.useTilingRepo = true;
         if (AddTilingToCache()) {
-            OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add repo tiling to cache", paramInfo_.nodeType.c_str());
+            OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add repo tiling to cache",
+                    paramInfo_.nodeType.c_str());
         }
     }
     if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
-        numBlocksRes.batchDim = tilingData_.conv3dRunInfo.batchDim;
-        numBlocksRes.nDim = tilingData_.conv3dRunInfo.nDim;
-        numBlocksRes.mDim = tilingData_.conv3dRunInfo.hoDim;
-        numBlocksRes.hoDim = tilingData_.conv3dRunInfo.hoDim;
-        numBlocksRes.doDim = tilingData_.conv3dRunInfo.doDim;
-        numBlocksRes.groupDim = tilingData_.conv3dRunInfo.groupDim;
+        numBlocksRes.batchDim = tilingData_.convRunInfo.batchDim;
+        numBlocksRes.nDim = tilingData_.convRunInfo.nDim;
+        numBlocksRes.mDim = tilingData_.convRunInfo.hoDim;
+        numBlocksRes.hoDim = tilingData_.convRunInfo.hoDim;
+        numBlocksRes.doDim = tilingData_.convRunInfo.doDim;
+        numBlocksRes.groupDim = tilingData_.convRunInfo.groupDim;
         if (SetTilingKey() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
