@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file softmax_cross_entropy_with_logits_apt.cpp
- * \brief softmax_cross_entropy_with_logits_apt
+ * \file softmax_cross_entropy_with_logits.cpp
+ * \brief softmax_cross_entropy_with_logits kernel implementation
  */
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
