@@ -34,7 +34,8 @@
 namespace SwigluBackwardMxQuantWithDualAxis {
 using namespace AscendC;
 
-constexpr int64_t DB_BUFFER = 2;
+constexpr int64_t DB_BUFFER = 1;
+constexpr int64_t DB_OUT_BUFFER = 2; // outQueue 开 DB=2，实现 Round1 CopyOut 和 Round2 Compute 流水
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
@@ -109,9 +110,10 @@ private:
     __aicore__ inline void ComputeSwiglu(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr,
         __ubuf__ xDtype *gateAddr, __ubuf__ xDtype *swigluOutAddr, uint32_t alignDim1Out);
     __aicore__ inline void ComputeSwigluBackwardGradB(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr,
-        __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, uint32_t alignDim1Out);
+        __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, __ubuf__ xDtype *sigmoidOutAddr, uint32_t alignDim1Out);
     __aicore__ inline void ComputeSwigluBackwardGradA(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr,
-        __ubuf__ xDtype *gateAddr, __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, uint32_t alignDim1Out);
+        __ubuf__ xDtype *gateAddr, __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr,
+        __ubuf__ xDtype *sigmoidInAddr, uint32_t alignDim1Out);
     __aicore__ inline void PadZeroM(__ubuf__ xDtype *swigluOutAddr, uint32_t num);
     __aicore__ inline void ComputeScaleOcp(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
         __ubuf__ uint8_t *mxScale1Addr, __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *mxScale2Addr,
@@ -150,6 +152,7 @@ private:
     TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
     TBuf<TPosition::VECCALC> swigluBuf_;
     TBuf<TPosition::VECCALC> yGradBuf_;
+    TBuf<TPosition::VECCALC> sigmoidBuf_; // 暂存 sigmoid(A) 结果，GradB 计算后 GradA 复用
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue1_;
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue2_;
     TQue<QuePosition::VECOUT, DB_BUFFER> mxScaleQueue1_;
@@ -256,10 +259,11 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
     pipe_->InitBuffer(inQueue_, DB_BUFFER, inBufferSize * DIGIT_TWO);
     pipe_->InitBuffer(swigluBuf_, inBufferSize);
     pipe_->InitBuffer(yGradBuf_, inBufferSize); // 反向新增: 存放 yGrad 块 [splitBlockH × blockW/2]
-    pipe_->InitBuffer(outQueue1_, DB_BUFFER, inHalfSize_);
-    pipe_->InitBuffer(outQueue2_, DB_BUFFER, inHalfSize_);
-    pipe_->InitBuffer(mxScaleQueue1_, DB_BUFFER, mxScale1BufferSize);
-    pipe_->InitBuffer(mxScaleQueue2_, DB_BUFFER, mxScale2BufferSize);
+    pipe_->InitBuffer(sigmoidBuf_, inBufferSize); // 暂存 sigmoid(A)，GradA 复用
+    pipe_->InitBuffer(outQueue1_, DB_OUT_BUFFER, inHalfSize_);
+    pipe_->InitBuffer(outQueue2_, DB_OUT_BUFFER, inHalfSize_);
+    pipe_->InitBuffer(mxScaleQueue1_, DB_OUT_BUFFER, mxScale1BufferSize);
+    pipe_->InitBuffer(mxScaleQueue2_, DB_OUT_BUFFER, mxScale2BufferSize);
     pipe_->InitBuffer(mxScale1ReciprocalBuf_, mxScale1BufferSize);
     pipe_->InitBuffer(mxScale2ReciprocalBuf_, tmpScale2BufferSize); // 后续检查下这些ub大小是否正确
 }
@@ -385,12 +389,14 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             }
             auto swigluAddr = (__ubuf__ xDtype *)swigluLocal.GetPhyAddr();
             auto dyAddr = (__ubuf__ xDtype *)yGradLocal.GetPhyAddr();
+            LocalTensor<xDtype> sigmoidLocal = sigmoidBuf_.template Get<xDtype>();
+            auto sigmoidAddr = (__ubuf__ xDtype *)sigmoidLocal.GetPhyAddr();
             uint32_t alignDim1OutAlgin = ops::CeilDiv(calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
             uint32_t calcPadRowAlgin = ops::CeilDiv(calcRow, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
 
             // ======== Round 1: grad_B = dy * SiLU(A) → xGrad2 ========
             ComputeSwigluBackwardGradB(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
-                actAddr, dyAddr, swigluAddr, alignDim1OutAlgin);
+                actAddr, dyAddr, swigluAddr, sigmoidAddr, alignDim1OutAlgin);
             if (calcRow % DOUBLE_BLOCK_SIZE != 0) {
                 uint32_t calcPadRow = calcPadRowAlgin - calcRow;
                 uint32_t allNumZero = calcPadRow * ubRowLen_;
@@ -463,7 +469,7 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
 
             // ======== Round 2: grad_A = dy * B * swish_deriv → xGrad1 ========
             ComputeSwigluBackwardGradA(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
-                actAddr, gateAddr, dyAddr, swigluAddr, alignDim1OutAlgin);
+                actAddr, gateAddr, dyAddr, swigluAddr, sigmoidAddr, alignDim1OutAlgin);
             inQueue_.template FreeTensor(xLocal);
             if (calcRow % DOUBLE_BLOCK_SIZE != 0) {
                 uint32_t calcPadRow = calcPadRowAlgin - calcRow;
@@ -752,7 +758,7 @@ template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode r
 __aicore__ inline void
 SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeSwigluBackwardGradB(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr, __ubuf__ xDtype *dyAddr,
-    __ubuf__ xDtype *outAddr, uint32_t alignDim1Out)
+    __ubuf__ xDtype *outAddr, __ubuf__ xDtype *sigmoidOutAddr, uint32_t alignDim1Out)
 {
     uint32_t localOneBlockNum = oneBlockCountB16_;
     uint32_t outAllNum = ubRowLen_;
@@ -802,9 +808,11 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::RegTensor<float> negReg;
         MicroAPI::RegTensor<float> expReg;
         MicroAPI::RegTensor<float> addsReg;
+        MicroAPI::RegTensor<float> sigmoidFReg;
         MicroAPI::RegTensor<float> siluReg;
         MicroAPI::RegTensor<float> outFReg;
         MicroAPI::RegTensor<xDtype> outTReg;
+        MicroAPI::RegTensor<xDtype> sigmoidTReg;
 
         MicroAPI::MaskReg mask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg mask1 = MicroAPI::UpdateMask<float>(mask1Num);
@@ -821,11 +829,22 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregDyF, vregDy, mask);
 
-                // SiLU(A) = A * sigmoid(A) = A / (1 + exp(-A))
+                // sigmoid(A) = 1 / (1 + exp(-A))
                 MicroAPI::Muls(negReg, vregActF, negScalarOne, mask);
                 MicroAPI::Exp(expReg, negReg, mask);
                 MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                MicroAPI::Div(siluReg, vregActF, addsReg, mask);
+                MicroAPI::Div(sigmoidFReg, negReg, addsReg, mask); // placeholder, need 1/addsReg
+                // Fix: sigmoidFReg = 1 / addsReg
+                MicroAPI::Muls(sigmoidFReg, vregActF, 0.0f, mask);
+                MicroAPI::Adds(sigmoidFReg, sigmoidFReg, scalarOne, mask);
+                MicroAPI::Div(sigmoidFReg, sigmoidFReg, addsReg, mask); // sigmoid = 1/(1+exp(-A))
+                // Store sigmoid to sigmoidBuf_ for GradA reuse
+                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(sigmoidTReg, sigmoidFReg, mask);
+                MicroAPI::AddrReg sigOffset =
+                    MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx, 64);
+                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(sigmoidOutAddr, sigmoidTReg, sigOffset, mask);
+                // SiLU(A) = A * sigmoid(A)
+                MicroAPI::Mul(siluReg, vregActF, sigmoidFReg, mask);
                 // grad_B = dy * SiLU(A)
                 MicroAPI::Mul(outFReg, vregDyF, siluReg, mask);
 
@@ -866,7 +885,7 @@ template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode r
 __aicore__ inline void
 SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeSwigluBackwardGradA(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr, __ubuf__ xDtype *gateAddr,
-    __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, uint32_t alignDim1Out)
+    __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, __ubuf__ xDtype *sigmoidInAddr, uint32_t alignDim1Out)
 {
     uint32_t localOneBlockNum = oneBlockCountB16_;
     uint32_t outAllNum = ubRowLen_;
@@ -914,12 +933,10 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::RegTensor<xDtype> vregAct;
         MicroAPI::RegTensor<xDtype> vregGate;
         MicroAPI::RegTensor<xDtype> vregDy;
+        MicroAPI::RegTensor<xDtype> vregSigmoid;
         MicroAPI::RegTensor<float> vregActF;
         MicroAPI::RegTensor<float> vregGateF;
         MicroAPI::RegTensor<float> vregDyF;
-        MicroAPI::RegTensor<float> negReg;
-        MicroAPI::RegTensor<float> expReg;
-        MicroAPI::RegTensor<float> addsReg;
         MicroAPI::RegTensor<float> sigmoidReg;
         MicroAPI::RegTensor<float> tmpReg;
         MicroAPI::RegTensor<float> outFReg;
@@ -937,29 +954,12 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr, srcIdxOffset);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr, srcIdxOffset);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregDy, dyAddr, srcIdxOffset);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregSigmoid, sigmoidInAddr, srcIdxOffset);
 
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregDyF, vregDy, mask);
-
-                // sigmoid(A) = 1 / (1 + exp(-A))
-                MicroAPI::Muls(negReg, vregActF, negScalarOne, mask);
-                MicroAPI::Exp(expReg, negReg, mask);
-                MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                MicroAPI::Div(sigmoidReg, addsReg, addsReg, mask); // 1/(1+exp(-A))
-                // Fix: sigmoidReg = 1 / addsReg — but Div(a,b,c) = b/c, so need:
-                // Actually we need: Div(sigmoidReg, oneReg, addsReg) but no oneReg
-                // Use: Adds(tmpReg, expReg, 0) to get a "1" reg, then Div
-                // Simpler: sigmoid = 1 - exp(-A)/(1+exp(-A)) = 1 - expReg/addsReg
-                // Or just: Div(sigmoidReg, vregActF, addsReg) gives SiLU, then sigmoid = SiLU/A
-                // Cleanest: compute sigmoid directly
-                MicroAPI::Adds(sigmoidReg, negReg, 0.0f, mask); // sigmoidReg = placeholder
-                // Recompute properly:
-                // addsReg = 1 + exp(-A), we need 1/addsReg
-                // Use Reciprocal or just Muls(1) then Div
-                MicroAPI::Muls(tmpReg, vregActF, 0.0f, mask); // tmpReg = 0
-                MicroAPI::Adds(tmpReg, tmpReg, scalarOne, mask); // tmpReg = 1
-                MicroAPI::Div(sigmoidReg, tmpReg, addsReg, mask); // sigmoid = 1/(1+exp(-A))
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(sigmoidReg, vregSigmoid, mask);
 
                 // swish_deriv = sigmoid * (1 + A * (1 - sigmoid))
                 MicroAPI::Muls(tmpReg, sigmoidReg, negScalarOne, mask); // -sigmoid
@@ -984,15 +984,11 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr1, srcIdxOffset1);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr1, srcIdxOffset1);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregDy, dyAddr1, srcIdxOffset1);
+                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregSigmoid, sigmoidInAddr + dim1VfTimes * localVfLenFp32, srcIdxOffset1);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask1);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask1);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregDyF, vregDy, mask1);
-                MicroAPI::Muls(negReg, vregActF, negScalarOne, mask1);
-                MicroAPI::Exp(expReg, negReg, mask1);
-                MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
-                MicroAPI::Muls(tmpReg, vregActF, 0.0f, mask1);
-                MicroAPI::Adds(tmpReg, tmpReg, scalarOne, mask1);
-                MicroAPI::Div(sigmoidReg, tmpReg, addsReg, mask1);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(sigmoidReg, vregSigmoid, mask1);
                 MicroAPI::Muls(tmpReg, sigmoidReg, negScalarOne, mask1);
                 MicroAPI::Adds(tmpReg, tmpReg, scalarOne, mask1);
                 MicroAPI::Mul(tmpReg, vregActF, tmpReg, mask1);

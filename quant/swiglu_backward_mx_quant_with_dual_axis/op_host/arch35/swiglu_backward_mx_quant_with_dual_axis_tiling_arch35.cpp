@@ -43,7 +43,7 @@ constexpr int64_t INDEX_OUTPUT_MX_SCALE2 = 3;
 // Numeric constants
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t DIGIT_HTREE = 3;
-constexpr int64_t DB = 2; // 开db
+constexpr int64_t DB = 1; // 反向不开db，节省UB空间给yGradBuf
 constexpr int64_t DIGIT_FOUR = 4;
 constexpr int64_t DIGIT_256 = 256;
 constexpr int64_t BLOCK_SIZE = 32;
@@ -383,17 +383,20 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::ComputeTilingParams()
     tilingParams_.dimNTail = tilingParams_.dimN % tilingParams_.blockW == 0 ? tilingParams_.blockW :
                                                                               tilingParams_.dimN % tilingParams_.blockW;
     // 检查下64， 256基本块是否可以放的下，如果放不下就报错，此处是做ub越界的保护
+    // inQueue DB=1, outQueue DB=2 (Round1 CopyOut 和 Round2 Compute 流水)
+    constexpr int64_t DB_OUT = 2;
     int64_t inHalfSize = tilingParams_.blockW * tilingParams_.splitBlockH;
     int64_t swigluUb = inHalfSize * tilingParams_.dtypeSize;
     int64_t yGradUb = swigluUb; // 反向新增: yGrad buffer 与 swigluBuf 同大小
-    int64_t xUb = swigluUb * DIGIT_TWO * DB;
-    int64_t y1Ub = inHalfSize * DB;
+    int64_t sigmoidUb = swigluUb; // 反向新增: 暂存 sigmoid(A)，GradA 复用
+    int64_t xUb = swigluUb * DIGIT_TWO * DB;  // inQueue DB=1
+    int64_t y1Ub = inHalfSize * DB_OUT;
     int64_t y2Ub = y1Ub;
-    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB;
-    int64_t scale2Ub = tilingParams_.blockW * DIGIT_TWO * DB;
+    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB_OUT;
+    int64_t scale2Ub = tilingParams_.blockW * DIGIT_TWO * DB_OUT;
     int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE;
     int64_t tmpScale2Ub = tilingParams_.blockW * DIGIT_TWO * tilingParams_.dtypeSize;
-    int64_t allNeedUb = xUb + swigluUb + yGradUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
+    int64_t allNeedUb = xUb + swigluUb + yGradUb + sigmoidUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
     OP_CHECK_IF((allNeedUb > tilingParams_.ubSize),
         OP_LOGE(context_->GetNodeName(), "The basic split block (64, 256) cannot fit, allNeedUb is %ld, ubSize is %ld",
         allNeedUb, tilingParams_.ubSize),
