@@ -103,6 +103,7 @@ set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
+include(cmake/third_party/ops-tensor.cmake)
 if(DOWNLOAD_OPS_TEST_KIT)
   include(cmake/third_party/ops_test_kit.cmake)
 endif()
@@ -206,7 +207,3 @@ if(ENABLE_PACKAGE)
     pack_built_in()
   endif()
 endif()
-
-install(DIRECTORY ${OPS_CMCT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
-)
