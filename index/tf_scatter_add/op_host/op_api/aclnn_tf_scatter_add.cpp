@@ -61,7 +61,6 @@ static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
     if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
     }
-    deterministicValue = 1;
     bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
 
     if (!(isAscend950 && deterministicValue != 0)) {
@@ -230,6 +229,7 @@ static const aclTensor* DoScatterAddWithSortedForTfScatterAdd(
     }
     return scatterAddRes;
 }
+
 
 aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
     aclTensor* varRef, const aclTensor* indices, const aclTensor* updates, uint64_t* workspaceSize,
