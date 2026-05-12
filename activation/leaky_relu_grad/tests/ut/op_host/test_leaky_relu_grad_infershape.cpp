@@ -22,15 +22,9 @@
 
 class LeakyReluGradTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LeakyReluGradTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LeakyReluGradTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LeakyReluGradTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LeakyReluGradTest TearDown" << std::endl; }
 };
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_test)

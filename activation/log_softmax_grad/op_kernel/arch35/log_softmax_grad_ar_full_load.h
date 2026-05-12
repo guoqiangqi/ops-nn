@@ -26,8 +26,7 @@
 #include "../inc/platform.h"
 #include "log_softmax_grad_base.h"
 
-namespace LogSoftmaxGradOps
-{
+namespace LogSoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
@@ -38,17 +37,13 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 
 constexpr static uint32_t DOUBLE_BUFFER = 2;
-constexpr static uint32_t BLOCK_SIZE = 32;  // 32B
+constexpr static uint32_t BLOCK_SIZE = 32; // 32B
 constexpr static uint32_t AR_FULL_LOAD_BINARY_TMP_BYTES = 512;
 
 template <typename T>
-class LogSoftmaxGradAR : public LogSoftmaxGradOpsBase
-{
+class LogSoftmaxGradAR : public LogSoftmaxGradOpsBase {
 public:
-    __aicore__ inline LogSoftmaxGradAR(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline LogSoftmaxGradAR(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(GM_ADDR grad, GM_ADDR x, GM_ADDR y, const SoftmaxGradARTilingData* tilingData);
 
@@ -57,27 +52,28 @@ public:
 private:
     __aicore__ inline void ProcessUB(int64_t ubA, int64_t aOffset);
 
-    __aicore__ inline void NormCompute(const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor,
-                                       const LocalTensor<T>& xTensor, const LocalTensor<float>& reduceSumTempTensor,
-                                       const int64_t aSize);
+    __aicore__ inline void NormCompute(
+        const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor, const LocalTensor<T>& xTensor,
+        const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize);
 
-    __aicore__ inline void NormComputePost(const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor,
-                                           const LocalTensor<T>& xTensor, const LocalTensor<float>& binAddTmpTensor,
-                                           const int64_t aSize, const int64_t rSize, const int64_t stride);
+    __aicore__ inline void NormComputePost(
+        const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor, const LocalTensor<T>& xTensor,
+        const LocalTensor<float>& binAddTmpTensor, const int64_t aSize, const int64_t rSize, const int64_t stride);
 
-    __aicore__ inline void NormComputePostWithMul(const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor,
-                                                  const LocalTensor<T>& xTensor, const int64_t aSize);
+    __aicore__ inline void NormComputePostWithMul(
+        const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor, const LocalTensor<T>& xTensor,
+        const int64_t aSize);
 
-    __aicore__ inline void CopyInX(const LocalTensor<T>& xInUb, const GlobalTensor<T>& xInGm, int64_t ubA,
-                                   int64_t offset);
+    __aicore__ inline void CopyInX(
+        const LocalTensor<T>& xInUb, const GlobalTensor<T>& xInGm, int64_t ubA, int64_t offset);
 
     __aicore__ inline void CopyOutY(const LocalTensor<T>& yOutUb, int64_t ubA, int64_t offset);
 
-    __aicore__ inline void StoreTensorForDtypeTOut(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg,
-                                                   uint32_t offset);
+    __aicore__ inline void StoreTensorForDtypeTOut(
+        __local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset);
 
-    __aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
-                                                 uint32_t offset);
+    __aicore__ inline void LoadTensorForDtypeTIn(
+        __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset);
 
 private:
     /* global memory address */
@@ -92,20 +88,20 @@ private:
     TQue<QuePosition::VECOUT, 1> yQueue_;
     TBuf<> binaryTmpLocalBuffer_;
 
-    int64_t blockA_ = 0;  // 获取分块操作中的单个块的大小
+    int64_t blockA_ = 0; // 获取分块操作中的单个块的大小
     const SoftmaxGradARTilingData* tl_ = nullptr;
 };
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradAR<T>::Init(GM_ADDR grad, GM_ADDR x, GM_ADDR y,
-                                              const SoftmaxGradARTilingData* tilingData)
+__aicore__ inline void LogSoftmaxGradAR<T>::Init(
+    GM_ADDR grad, GM_ADDR x, GM_ADDR y, const SoftmaxGradARTilingData* tilingData)
 {
     this->tl_ = tilingData;
 
     // 获取分块操作中的单个块的大小。判断是否是最后一块，是最后一块，则等于剩余元素的数量，否则等于固定的单核处理的行数
-    this->blockA_ = (AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1)
-                        ? (tl_->a - tl_->aBlockFactor * (AscendC::GetBlockNum() - 1))
-                        : tl_->aBlockFactor;
+    this->blockA_ = (AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1) ?
+                        (tl_->a - tl_->aBlockFactor * (AscendC::GetBlockNum() - 1)) :
+                        tl_->aBlockFactor;
 
     // 初始化GM Tensor
     int64_t aGmOffset = tl_->aBlockFactor * AscendC::GetBlockIdx() * tl_->r;
@@ -165,9 +161,9 @@ __aicore__ inline void LogSoftmaxGradAR<T>::ProcessUB(int64_t ubA, int64_t aOffs
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradAR<T>::NormCompute(const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor,
-                                                     const LocalTensor<T>& xTensor,
-                                                     const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize)
+__aicore__ inline void LogSoftmaxGradAR<T>::NormCompute(
+    const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor, const LocalTensor<T>& xTensor,
+    const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize)
 {
     if (aSize <= 0) {
         return;
@@ -251,9 +247,9 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormCompute(const LocalTensor<T>& ds
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradAR<T>::NormComputePostWithMul(const LocalTensor<T>& dstTensor,
-                                                                const LocalTensor<T>& gradTensor,
-                                                                const LocalTensor<T>& xTensor, const int64_t aSize)
+__aicore__ inline void LogSoftmaxGradAR<T>::NormComputePostWithMul(
+    const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor, const LocalTensor<T>& xTensor,
+    const int64_t aSize)
 {
     uint32_t rSize = tl_->r;
     uint32_t rAligned = tl_->rAligned;
@@ -338,10 +334,9 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormComputePostWithMul(const LocalTe
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradAR<T>::NormComputePost(const LocalTensor<T>& dstTensor,
-                                                         const LocalTensor<T>& gradTensor, const LocalTensor<T>& xTensor,
-                                                         const LocalTensor<float>& binAddTmpTensor, const int64_t aSize,
-                                                         const int64_t rSize, const int64_t stride)
+__aicore__ inline void LogSoftmaxGradAR<T>::NormComputePost(
+    const LocalTensor<T>& dstTensor, const LocalTensor<T>& gradTensor, const LocalTensor<T>& xTensor,
+    const LocalTensor<float>& binAddTmpTensor, const int64_t aSize, const int64_t rSize, const int64_t stride)
 {
     if (aSize <= 0) {
         return;
@@ -432,12 +427,12 @@ __aicore__ inline void LogSoftmaxGradAR<T>::NormComputePost(const LocalTensor<T>
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradAR<T>::LoadTensorForDtypeTIn(__local_mem__ T* src, RegTensor<float>& dst,
-                                                               MaskReg& preg, uint32_t offset)
+__aicore__ inline void LogSoftmaxGradAR<T>::LoadTensorForDtypeTIn(
+    __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-    } else {  // fp16、bf16
+    } else { // fp16、bf16
         RegTensor<T> xFp16;
         DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
         Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
@@ -445,8 +440,8 @@ __aicore__ inline void LogSoftmaxGradAR<T>::LoadTensorForDtypeTIn(__local_mem__ 
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradAR<T>::CopyInX(const LocalTensor<T>& xInUb, const GlobalTensor<T>& xInGm, int64_t ubA,
-                                                 int64_t offset)
+__aicore__ inline void LogSoftmaxGradAR<T>::CopyInX(
+    const LocalTensor<T>& xInUb, const GlobalTensor<T>& xInGm, int64_t ubA, int64_t offset)
 {
     DataCopyPadParams padParams{false, 0, 0, 0};
     DataCopyParams copyInParams;
@@ -458,9 +453,8 @@ __aicore__ inline void LogSoftmaxGradAR<T>::CopyInX(const LocalTensor<T>& xInUb,
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradAR<T>::StoreTensorForDtypeTOut(__local_mem__ T* dst,
-                                                                 AscendC::MicroAPI::RegTensor<float>& src,
-                                                                 AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void LogSoftmaxGradAR<T>::StoreTensorForDtypeTOut(
+    __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
@@ -482,5 +476,5 @@ __aicore__ inline void LogSoftmaxGradAR<T>::CopyOutY(const LocalTensor<T>& yOutU
     DataCopyPad(yGm_[offset], yOutUb, copyOutParams);
 }
 
-}  // namespace LogSoftmaxGradOps
+} // namespace LogSoftmaxGradOps
 #endif // LOG_SOFTMAX_GRAD_AR_FULL_LOAD_H

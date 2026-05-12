@@ -85,7 +85,7 @@ private:
     int64_t colLoopBlockCount_ = 0; // 行循环次数
     int64_t colLoopBlockSize_ = 0;  // 行循环块大小
 
-    uint16_t rowPerLoop_ = 0; // 计算单次能放下的完整行数
+    uint16_t rowPerLoop_ = 0;       // 计算单次能放下的完整行数
     int64_t nonTailAxisTemplate = 0;
 };
 
@@ -122,11 +122,11 @@ __aicore__ inline void DynamicMxQuantPost::Init(
             rowLoopBlockCount_ =
                 (firstSize_ / DIGIT_TWO + rowPerLoop_ - 1) / rowPerLoop_; // ceil(preAxisSize_ / rowPerLoop_)
             colLoopBlockCount_ = 1;
-            colLoopBlockSize_ = lastSize_; // 每次处理完整行，无需列分块
+            colLoopBlockSize_ = lastSize_;                                // 每次处理完整行，无需列分块
         } else {
             // 无法放下完整的一行，需要按列分块
-            rowPerLoop_ = 1;                       // 每次只能处理1行的部分
-            colLoopBlockSize_ = SCALE_BUFFER_SIZE; // 每次处理的列数
+            rowPerLoop_ = 1;                                             // 每次只能处理1行的部分
+            colLoopBlockSize_ = SCALE_BUFFER_SIZE;                       // 每次处理的列数
             colLoopBlockCount_ =
                 (lastSize_ + colLoopBlockSize_ - 1) / colLoopBlockSize_; // ceil(lastSizeAlign_ / colLoopBlockSize_)
             rowLoopBlockCount_ = firstSize_ / DIGIT_TWO;                 // 每行需要分多次处理
@@ -158,8 +158,8 @@ __aicore__ inline void DynamicMxQuantPost::Init(
             colLoopBlockSize_ = lastSize_; // 每次处理完整行，无需列分块
         } else {
             // 无法放下完整的一行，需要按列分块
-            rowPerLoop_ = 1;                       // 每次只能处理1行的部分
-            colLoopBlockSize_ = SCALE_BUFFER_SIZE; // 每次处理的列数
+            rowPerLoop_ = 1;                        // 每次只能处理1行的部分
+            colLoopBlockSize_ = SCALE_BUFFER_SIZE;  // 每次处理的列数
             colLoopBlockCount_ = (lastSizeAlign_ + colLoopBlockSize_ - 1) /
                                  colLoopBlockSize_; // ceil(lastSizeAlign_ / colLoopBlockSize_)
             rowLoopBlockCount_ = preAxisSize_;
@@ -317,7 +317,7 @@ __aicore__ inline void DynamicMxQuantPost::NonTailAxisZeroMediumCompute()
     int64_t rowTailLoop_ = ((axisSize_ + 1) - (LoopNum - 1) * DIGIT_TWO * rowPerLoop_) / DIGIT_TWO;
 
     for (int64_t i = 0; i < preAxisSize_; ++i) {
-        for (int64_t j = 0; j < LoopNum-1; ++j) {
+        for (int64_t j = 0; j < LoopNum - 1; ++j) {
             int64_t colSize = colLoopBlockSize_;
             int64_t wsGmOffset1 = i * axisSize_ * lastSize_ + 2 * j * rowPerLoop_ * lastSize_;
             int64_t wsGmOffset2 = wsGmOffset1 + lastSize_;
@@ -329,10 +329,10 @@ __aicore__ inline void DynamicMxQuantPost::NonTailAxisZeroMediumCompute()
             CopyOut(scaleGmOffset, colSize * rowPerLoop_, DIGIT_TWO);
         }
         int64_t colSize = colLoopBlockSize_;
-        int64_t wsGmOffset1 = i * axisSize_ * lastSize_ + 2 * (LoopNum-1) * rowPerLoop_ * lastSize_;
+        int64_t wsGmOffset1 = i * axisSize_ * lastSize_ + 2 * (LoopNum - 1) * rowPerLoop_ * lastSize_;
         int64_t wsGmOffset2 = wsGmOffset1 + lastSize_;
-        int64_t scaleGmOffset = i * (axisSize_ + 1) * lastSize_ + 2 * (LoopNum-1) * rowPerLoop_ * lastSize_;      
-        CopyInPaddingZero(wsGmOffset1, wsGmOffset2, colSize, rowTailLoop_, 1);       
+        int64_t scaleGmOffset = i * (axisSize_ + 1) * lastSize_ + 2 * (LoopNum - 1) * rowPerLoop_ * lastSize_;
+        CopyInPaddingZero(wsGmOffset1, wsGmOffset2, colSize, rowTailLoop_, 1);
         auto scaleOut = scaleQueue.AllocTensor<uint8_t>();
         scaleQueue.EnQue(scaleOut);
         ComputeInterleave(colSize * rowPerLoop_);

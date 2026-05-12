@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file foreach_mul_scalar.cpp
  * \brief
@@ -16,8 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class ForeachMulScalar : public OpDef
-{
+class ForeachMulScalar : public OpDef {
 public:
     explicit ForeachMulScalar(const char* name) : OpDef(name)
     {

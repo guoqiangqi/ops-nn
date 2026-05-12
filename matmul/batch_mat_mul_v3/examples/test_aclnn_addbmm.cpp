@@ -169,8 +169,8 @@ int main()
     LOG_PRINT("\ntest aclnnInplaceAddbmm\n");
     // 调用aclnnInplaceAddbmm第一段接口
     uint64_t workspaceSizeForInplace = 0;
-    ret =
-        aclnnInplaceAddbmmGetWorkspaceSize(self, batch1, batch2, beta, alpha, cubeMathType, &workspaceSizeForInplace, &executor);
+    ret = aclnnInplaceAddbmmGetWorkspaceSize(
+        self, batch1, batch2, beta, alpha, cubeMathType, &workspaceSizeForInplace, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceAddbmmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddrForInplace = nullptr;

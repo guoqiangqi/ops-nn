@@ -14,8 +14,7 @@
 #include "tensor_traits.h"
 
 namespace Cmct::Gemm {
-enum class QuantType
-{
+enum class QuantType {
     NONE = 0,
     PER_TENSOR = 1,
     PER_CHANNEL = 2,
@@ -200,4 +199,3 @@ constexpr uint64_t BLK_ELEM = 32 / sizeof(T);
 template <typename T>
 inline constexpr uint32_t C0 = 32 / sizeof(T);
 } // namespace Cmct::Gemm
-

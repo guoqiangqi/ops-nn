@@ -21,8 +21,7 @@
 namespace AscendC {
 class Sparse4to2QuantMatmulBlock {
 public:
-    __aicore__ inline Sparse4to2QuantMatmulBlock()
-    {}
+    __aicore__ inline Sparse4to2QuantMatmulBlock() {}
     __aicore__ inline void Init(const SparseQmm::Sparse4to2QuantMatmulTilingData* tilingData);
     __aicore__ inline void Init(const SparseQmm::L2cacheTileParams* tilingL2, const TCubeTiling* matmulTilingData);
     __aicore__ inline void UpdateBlockCnt(uint64_t mTileIndex, uint64_t nTileIndex);
@@ -63,9 +62,9 @@ __aicore__ inline void Sparse4to2QuantMatmulBlock::Init(
     params_.mTileCntL2 = static_cast<uint64_t>(tilingL2->mTileCntL2); // M方向的Tile份数
     params_.nTileCntL2 = static_cast<uint64_t>(tilingL2->nTileCntL2); // N方向的Tile份数
     params_.mTotalCnt = (static_cast<uint64_t>(matmulTilingData_->M) + matmulTilingData_->singleCoreM - 1) /
-                        matmulTilingData_->singleCoreM; // 总的m方向base块个数
+                        matmulTilingData_->singleCoreM;               // 总的m方向base块个数
     params_.nTotalCnt = (static_cast<uint64_t>(matmulTilingData_->N) + matmulTilingData_->singleCoreN - 1) /
-                        matmulTilingData_->singleCoreN; // 总的n方向base块个数
+                        matmulTilingData_->singleCoreN;               // 总的n方向base块个数
     // 当前tiling保证mTileCntL2和nTileCntL2合法性
     // 需要保证mTileCntL2和nTileCntL2的切分策略正好满足整块+尾块的处理
     mCnt_ = tilingL2->mTileBlock; // 每一份mTile包含的base块个数
@@ -148,7 +147,7 @@ __aicore__ inline void Sparse4to2QuantMatmulBlock::InitBlockIndex()
     if (indexInit_) {
         blockIdxStart_ = blockIdxEnd_; // 开始运算时，首核的索引
     } else {
-        blockIdxStart_ = 0; // 开始运算时，首核的索引; 最开始计算从0核开始
+        blockIdxStart_ = 0;            // 开始运算时，首核的索引; 最开始计算从0核开始
         indexInit_ = true;
     }
     blockIdxEnd_ = (blockIdxStart_ + preCoreNum_) % matmulTilingData_->usedCoreNum; // 结束运算时，尾核的索引

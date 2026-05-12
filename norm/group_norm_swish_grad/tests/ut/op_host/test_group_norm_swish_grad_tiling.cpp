@@ -26,18 +26,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class GroupNormSwishGradTiling : public testing::Test
-{
+class GroupNormSwishGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GroupNormSwishGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GroupNormSwishGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GroupNormSwishGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GroupNormSwishGradTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

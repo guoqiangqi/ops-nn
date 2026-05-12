@@ -38,14 +38,8 @@ extern "C" __global__ __aicore__ void log_softmax_v2(
 
 class log_softmax_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "log_softmax_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "log_softmax_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "log_softmax_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "log_softmax_v2_test TearDown\n" << endl; }
 };
 
 std::string Shape2Str(const std::vector<int64_t>& shape)

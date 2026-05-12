@@ -1,12 +1,12 @@
 /**
-  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
-  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-  * CANN Open Software License Agreement Version 2.0 (the "License").
-  * Please refer to the License for details. You may not use this file except in compliance with the License.
-  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-  * See LICENSE in the root of the software repository for the full text of the License.
-  */
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 /*!
  * \file avg_pool_grad_infershape.cpp
@@ -41,14 +41,15 @@ static constexpr size_t ATTR_FORMAT_POS = 3;
 static constexpr size_t ONE = 1;
 static constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
 
-inline bool IsConstTensor(const gert::Tensor* inputTensor) {
-  if (inputTensor != nullptr) {
-    if (inputTensor->GetAddr() == nullptr) {
-      return inputTensor->GetShapeSize() == 0;
+inline bool IsConstTensor(const gert::Tensor* inputTensor)
+{
+    if (inputTensor != nullptr) {
+        if (inputTensor->GetAddr() == nullptr) {
+            return inputTensor->GetShapeSize() == 0;
+        }
+        return true;
     }
-    return true;
-  }
-  return false;
+    return false;
 }
 
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
@@ -75,21 +76,25 @@ ge::graphStatus CheckKernelAndStrides(gert::InferShapeContext* context, const st
     auto ksize_data = reinterpret_cast<const int64_t*>(ksize->GetData());
 
     if (dataFormatStr == "NCHW") {
-        OP_CHECK_IF(ksize_data[IDX_ZERO] != ONE,
-                OP_LOGE(context->GetNodeName(), "Pooling ksize[0] %ld must be 1.", ksize_data[IDX_ZERO]),
-                return GRAPH_FAILED);
-        OP_CHECK_IF(ksize_data[IDX_ONE] != ONE,
-                OP_LOGE(context->GetNodeName(), "Pooling ksize[1] %ld must be 1.", ksize_data[IDX_ONE]),
-                return GRAPH_FAILED);
+        OP_CHECK_IF(
+            ksize_data[IDX_ZERO] != ONE,
+            OP_LOGE(context->GetNodeName(), "Pooling ksize[0] %ld must be 1.", ksize_data[IDX_ZERO]),
+            return GRAPH_FAILED);
+        OP_CHECK_IF(
+            ksize_data[IDX_ONE] != ONE,
+            OP_LOGE(context->GetNodeName(), "Pooling ksize[1] %ld must be 1.", ksize_data[IDX_ONE]),
+            return GRAPH_FAILED);
     } else if (dataFormatStr == "NHWC") {
-        OP_CHECK_IF(ksize_data[IDX_ZERO] != ONE,
-                OP_LOGE(context->GetNodeName(), "Pooling ksize[0] %ld must be 1.", ksize_data[IDX_ZERO]),
-                return GRAPH_FAILED);
-        OP_CHECK_IF(ksize_data[IDX_THREE] != ONE,
-                OP_LOGE(context->GetNodeName(), "Pooling ksize[3] %ld must be 1.", ksize_data[IDX_THREE]),
-                return GRAPH_FAILED);
+        OP_CHECK_IF(
+            ksize_data[IDX_ZERO] != ONE,
+            OP_LOGE(context->GetNodeName(), "Pooling ksize[0] %ld must be 1.", ksize_data[IDX_ZERO]),
+            return GRAPH_FAILED);
+        OP_CHECK_IF(
+            ksize_data[IDX_THREE] != ONE,
+            OP_LOGE(context->GetNodeName(), "Pooling ksize[3] %ld must be 1.", ksize_data[IDX_THREE]),
+            return GRAPH_FAILED);
     }
-    
+
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_STRIDE_POS);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
     OP_CHECK_IF(
@@ -98,19 +103,23 @@ ge::graphStatus CheckKernelAndStrides(gert::InferShapeContext* context, const st
     auto strides_data = reinterpret_cast<const int64_t*>(strides->GetData());
 
     if (dataFormatStr == "NCHW") {
-        OP_CHECK_IF(strides_data[IDX_ZERO] != ONE,
-                OP_LOGE(context->GetNodeName(), "Pooling stride size[0] %ld must be 1.", strides_data[IDX_ZERO]),
-                return GRAPH_FAILED);
-        OP_CHECK_IF(strides_data[IDX_ONE] != ONE,
-                OP_LOGE(context->GetNodeName(), "Pooling stride size[1] %ld must be 1.", strides_data[IDX_ONE]),
-                return GRAPH_FAILED);
+        OP_CHECK_IF(
+            strides_data[IDX_ZERO] != ONE,
+            OP_LOGE(context->GetNodeName(), "Pooling stride size[0] %ld must be 1.", strides_data[IDX_ZERO]),
+            return GRAPH_FAILED);
+        OP_CHECK_IF(
+            strides_data[IDX_ONE] != ONE,
+            OP_LOGE(context->GetNodeName(), "Pooling stride size[1] %ld must be 1.", strides_data[IDX_ONE]),
+            return GRAPH_FAILED);
     } else if (dataFormatStr == "NHWC") {
-        OP_CHECK_IF(strides_data[IDX_ZERO] != ONE,
-                OP_LOGE(context->GetNodeName(), "Pooling stride size[0] %ld must be 1.", strides_data[IDX_ZERO]),
-                return GRAPH_FAILED);
-        OP_CHECK_IF(strides_data[IDX_THREE] != ONE,
-                OP_LOGE(context->GetNodeName(), "Pooling stride size[3] %ld must be 1.", strides_data[IDX_THREE]),
-                return GRAPH_FAILED);
+        OP_CHECK_IF(
+            strides_data[IDX_ZERO] != ONE,
+            OP_LOGE(context->GetNodeName(), "Pooling stride size[0] %ld must be 1.", strides_data[IDX_ZERO]),
+            return GRAPH_FAILED);
+        OP_CHECK_IF(
+            strides_data[IDX_THREE] != ONE,
+            OP_LOGE(context->GetNodeName(), "Pooling stride size[3] %ld must be 1.", strides_data[IDX_THREE]),
+            return GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -141,10 +150,11 @@ ge::graphStatus InferShape4AvgPoolGrad(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, padding);
     OP_CHECK_IF(
         strcmp(padding, "SAME") != 0 && strcmp(padding, "VALID") != 0,
-        OP_LOGE(context->GetNodeName(),"attr padding(%s) only support SAME、 VALID", padding), return GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "attr padding(%s) only support SAME、 VALID", padding), return GRAPH_FAILED);
 
     ge::graphStatus checkStatus = CheckKernelAndStrides(context, dataFormatStr);
-    OP_CHECK_IF(checkStatus != ge::GRAPH_SUCCESS, OP_LOGD(context->GetNodeName(), "CheckKernelAndStrides failed"),
+    OP_CHECK_IF(
+        checkStatus != ge::GRAPH_SUCCESS, OP_LOGD(context->GetNodeName(), "CheckKernelAndStrides failed"),
         return checkStatus);
 
     const gert::Tensor* inputShape0 = context->GetInputTensor(IDX_ORIGIN_INPUT);
@@ -157,7 +167,7 @@ ge::graphStatus InferShape4AvgPoolGrad(gert::InferShapeContext* context)
         return GRAPH_FAILED);
     const gert::Shape* inputShape1 = context->GetInputShape(IDX_ORIGIN_INPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape1);
-    
+
     gert::Shape* OutShape = context->GetOutputShape(IDX_OUTPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, OutShape);
 

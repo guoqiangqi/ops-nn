@@ -15,16 +15,16 @@
 #define LAYER_NORM_QUANT_TILING_BASE_H
 
 namespace optiling {
-#define UINT_MAX  (__INT_MAX__  *2U +1U)
+#define UINT_MAX (__INT_MAX__ * 2U + 1U)
 
 constexpr int64_t EPSILON_ATTR_INDEX = 0;
-constexpr int64_t NORM_MODE_ATTR_INDEX = 0;     // 预留
+constexpr int64_t NORM_MODE_ATTR_INDEX = 0; // 预留
 
 struct Tiling4LayerNormQuantCompileInfo {
-  uint32_t coreNum;
-  uint64_t ubSize;
-  uint32_t sysWorkspaceSize;
-  bool isRegbase = false;
+    uint32_t coreNum;
+    uint64_t ubSize;
+    uint32_t sysWorkspaceSize;
+    bool isRegbase = false;
 };
 
 template <typename T>
@@ -34,13 +34,12 @@ auto CeilDiv(T dividend, T divisor) -> T
 }
 
 template <typename T>
-inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(T* tilingDataPtr,
-                                                                           NormTilingDataPtrCon& ptrCon,
-                                                                           gert::TilingContext* context)
+inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(
+    T* tilingDataPtr, NormTilingDataPtrCon& ptrCon, gert::TilingContext* context)
 {
-    OP_CHECK_IF(tilingDataPtr == nullptr,
-                    OP_LOGE(context->GetNodeName(), "tilingDataPtr should not be empty"),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingDataPtr == nullptr, OP_LOGE(context->GetNodeName(), "tilingDataPtr should not be empty"),
+        return ge::GRAPH_FAILED);
 
     auto platformInfoPtr = context->GetPlatformInfo();
     if (platformInfoPtr == nullptr) {
@@ -54,15 +53,16 @@ inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(T* ti
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ptrCon.maxUbSize);
     }
 
-    ptrCon.maxEleFp16 = ptrCon.maxUbSize / 2;  // buffer * 2
+    ptrCon.maxEleFp16 = ptrCon.maxUbSize / 2; // buffer * 2
     int64_t tmpNumRow = 1;
     auto x_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
     auto dimsSize = x_shape->GetStorageShape().GetDimNum();
 
-    OP_CHECK_IF(dimsSize <= 0 || dimsSize > 8,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(dimsSize).c_str(),
-            "in the range of [1, 8]"),
+    OP_CHECK_IF(
+        dimsSize <= 0 || dimsSize > 8,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context->GetNodeName(), "x", std::to_string(dimsSize).c_str(), "in the range of [1, 8]"),
         return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < dimsSize - 1; i++) {
@@ -74,10 +74,10 @@ inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(T* ti
 
     ptrCon.numRow = static_cast<uint32_t>(tmpNumRow);
     tilingDataPtr->set_numFirstDim(ptrCon.numRow);
-    OP_CHECK_IF(x_shape->GetStorageShape().GetDim(dimsSize - 1) <= 0 ||
-                        x_shape->GetStorageShape().GetDim(dimsSize - 1) > UINT_MAX,
-                    OP_LOGE(context->GetNodeName(), "numCol is invalid!"),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        x_shape->GetStorageShape().GetDim(dimsSize - 1) <= 0 ||
+            x_shape->GetStorageShape().GetDim(dimsSize - 1) > UINT_MAX,
+        OP_LOGE(context->GetNodeName(), "numCol is invalid!"), return ge::GRAPH_FAILED);
     ptrCon.numCol = static_cast<uint32_t>(x_shape->GetStorageShape().GetDim(dimsSize - 1));
 
     tilingDataPtr->set_numLastDim(ptrCon.numCol);
@@ -92,27 +92,25 @@ inline __attribute__((always_inline)) ge::graphStatus PostLayerNormPtrFunc(T* ti
 }
 
 template <typename T>
-inline __attribute__((always_inline)) ge::graphStatus CheckSplit(T* tilingDataPtr, const uint64_t& totalMemNeed,
-                                                                 const uint64_t& sumData,
-                                                                 const NormTilingDataPtrCon& ptrCon,
-                                                                 gert::TilingContext* context)
+inline __attribute__((always_inline)) ge::graphStatus CheckSplit(
+    T* tilingDataPtr, const uint64_t& totalMemNeed, const uint64_t& sumData, const NormTilingDataPtrCon& ptrCon,
+    gert::TilingContext* context)
 {
-    OP_CHECK_IF(tilingDataPtr == nullptr,
-                    OP_LOGE(context->GetNodeName(), "tilingDataPtr should not be empty"),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingDataPtr == nullptr, OP_LOGE(context->GetNodeName(), "tilingDataPtr should not be empty"),
+        return ge::GRAPH_FAILED);
     if (totalMemNeed > sumData) {
-        OP_CHECK_IF(sumData <= 0, OP_LOGE(context->GetNodeName(), "sumData is invalid!"),
-                        return ge::GRAPH_FAILED);
+        OP_CHECK_IF(sumData <= 0, OP_LOGE(context->GetNodeName(), "sumData is invalid!"), return ge::GRAPH_FAILED);
         uint32_t timeCopyIn = static_cast<uint32_t>(CeilDiv(totalMemNeed, sumData));
         tilingDataPtr->set_firstDimPerTimes(
             (ptrCon.nlFirstdimPerCoreNum / timeCopyIn == 0) ? 1 : ptrCon.nlFirstdimPerCoreNum / timeCopyIn);
     } else {
         tilingDataPtr->set_firstDimPerTimes(ptrCon.nlFirstdimPerCoreNum);
     }
-    OP_CHECK_IF(tilingDataPtr->get_firstDimPerTimes() >= UINT_MAX - tilingDataPtr->get_nlFirstdimPerCore(),
-                    OP_LOGE(context->GetNodeName(), "row_work + row_step is invalid!"),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingDataPtr->get_firstDimPerTimes() >= UINT_MAX - tilingDataPtr->get_nlFirstdimPerCore(),
+        OP_LOGE(context->GetNodeName(), "row_work + row_step is invalid!"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
-}
-#endif  // LAYER_NORM_QUANT_TILING_BASE_H
+} // namespace optiling
+#endif // LAYER_NORM_QUANT_TILING_BASE_H

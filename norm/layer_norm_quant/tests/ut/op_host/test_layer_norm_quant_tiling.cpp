@@ -31,23 +31,23 @@ using namespace ge;
 
 class LayerNormQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LayerNormQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LayerNormQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LayerNormQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LayerNormQuantTiling TearDown" << std::endl; }
 };
 
 TEST_F(LayerNormQuantTiling, layer_norm_qaunt_tiling_regbase_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 11264}, {24, 1, 11264}};
     gert::StorageShape gamma_shape = {{1, 11264}, {1, 11264}};
-    gert::StorageShape scale_shape = {{1,}, {1, }};
+    gert::StorageShape scale_shape = {
+        {
+            1,
+        },
+        {
+            1,
+        }};
     gert::StorageShape out_shape = {{24, 1, 11264}, {24, 1, 11264}};
     gert::StorageShape reduce_shape = {{24, 1}, {24, 1}};
 
@@ -112,8 +112,7 @@ TEST_F(LayerNormQuantTiling, layer_norm_qaunt_tiling_regbase_001)
                       .SetOpType(op_type)
                       .NodeIoNum(5, 2)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&input_shape, &gamma_shape, &gamma_shape, &scale_shape, &scale_shape})
+                      .InputShapes({&input_shape, &gamma_shape, &gamma_shape, &scale_shape, &scale_shape})
                       .OutputShapes({&out_shape, &reduce_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -144,15 +143,21 @@ TEST_F(LayerNormQuantTiling, layer_norm_qaunt_tiling_regbase_001)
     ASSERT_EQ(tiling_key, 2400000000);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 24);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(LayerNormQuantTiling, layer_norm_qaunt_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 11264}, {24, 1, 11264}};
     gert::StorageShape gamma_shape = {{1, 11264}, {1, 11264}};
-    gert::StorageShape scale_shape = {{1,}, {1, }};
+    gert::StorageShape scale_shape = {
+        {
+            1,
+        },
+        {
+            1,
+        }};
     gert::StorageShape out_shape = {{24, 1, 11264}, {24, 1, 11264}};
     gert::StorageShape reduce_shape = {{24, 1}, {24, 1}};
 
@@ -213,8 +218,7 @@ TEST_F(LayerNormQuantTiling, layer_norm_qaunt_tiling_001)
                       .SetOpType(op_type)
                       .NodeIoNum(5, 2)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&input_shape, &gamma_shape, &gamma_shape, &scale_shape, &scale_shape})
+                      .InputShapes({&input_shape, &gamma_shape, &gamma_shape, &scale_shape, &scale_shape})
                       .OutputShapes({&out_shape, &reduce_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -244,5 +248,5 @@ TEST_F(LayerNormQuantTiling, layer_norm_qaunt_tiling_001)
     ASSERT_EQ(tiling_key, 2010000000);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 24);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }

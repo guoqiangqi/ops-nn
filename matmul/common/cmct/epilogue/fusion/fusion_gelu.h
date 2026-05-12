@@ -56,8 +56,9 @@ public:
     AscendC::LocalTensor<DataTypeIn> inputLocal_;
 
     template <class LocalTensor>
-    __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,
-                                int64_t& ubOffset, int64_t& stageSize)
+    __aicore__ inline void Init(
+        Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN, int64_t& ubOffset,
+        int64_t& stageSize)
     {
         static constexpr int64_t stageNum = (approxiMate == GeluApproxiMate::ERF) ? 2 : 1;
         int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(DataTypeIn);
@@ -71,9 +72,9 @@ public:
         stageSize = stageSize_;
     }
 
-    __aicore__ inline void operator()(const AscendC::LocalTensor<DataTypeIn>& srcLocal,
-                                      AscendC::LocalTensor<DataTypeIn>& outputLocal, int64_t offset, int64_t curAivM,
-                                      int64_t curAivN, int64_t strideN, int64_t stageSize)
+    __aicore__ inline void operator()(
+        const AscendC::LocalTensor<DataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeIn>& outputLocal, int64_t offset,
+        int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize)
     {
         TPipeSetWaitFlag<AscendC::HardEvent::MTE3_V>();
         if constexpr (approxiMate == GeluApproxiMate::ERF) {
@@ -107,12 +108,8 @@ public:
         }
     }
 
-    __host_aicore__ static Params InitParams(Arguments const /* &args */, GM_ADDR /* workspaceGm */)
-    {
-        return {};
-    }
+    __host_aicore__ static Params InitParams(Arguments const /* &args */, GM_ADDR /* workspaceGm */) { return {}; }
 };
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

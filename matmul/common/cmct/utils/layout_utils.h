@@ -133,10 +133,12 @@ struct LayoutToFormat<T, AscendC::Layout<AscendC::Shape<IntType, IntType>, Ascen
 
 template <typename IntType>
 struct LayoutToFormat<
-    half, AscendC::Layout<AscendC::Shape<AscendC::Shape<Int<C0_NUM_PER_FRACTAL>, IntType>,
-                                         AscendC::Shape<Int<C0_SIZE_FP16>, IntType>>,
-                          AscendC::Stride<AscendC::Stride<Int<C0_SIZE_FP16>, Int<C0_NUM_PER_FRACTAL * C0_SIZE_FP16>>,
-                                          AscendC::Stride<_1, IntType>>>> {
+    half,
+    AscendC::Layout<
+        AscendC::Shape<AscendC::Shape<Int<C0_NUM_PER_FRACTAL>, IntType>, AscendC::Shape<Int<C0_SIZE_FP16>, IntType>>,
+        AscendC::Stride<
+            AscendC::Stride<Int<C0_SIZE_FP16>, Int<C0_NUM_PER_FRACTAL * C0_SIZE_FP16>>,
+            AscendC::Stride<_1, IntType>>>> {
     static_assert(AscendC::Std::is_integral_v<IntType>, "Layout element type must be integral.");
     static constexpr CubeFormat format = CubeFormat::NZ;
 };
@@ -146,18 +148,21 @@ struct LayoutToFormat<
     bfloat16_t,
     AscendC::Layout<
         AscendC::Shape<AscendC::Shape<Int<C0_NUM_PER_FRACTAL>, IntType>, AscendC::Shape<Int<C0_SIZE_BF16>, IntType>>,
-        AscendC::Stride<AscendC::Stride<Int<C0_SIZE_BF16>, Int<C0_NUM_PER_FRACTAL * C0_SIZE_BF16>>,
-                        AscendC::Stride<_1, IntType>>>> {
+        AscendC::Stride<
+            AscendC::Stride<Int<C0_SIZE_BF16>, Int<C0_NUM_PER_FRACTAL * C0_SIZE_BF16>>,
+            AscendC::Stride<_1, IntType>>>> {
     static_assert(AscendC::Std::is_integral_v<IntType>, "Layout element type must be integral.");
     static constexpr CubeFormat format = CubeFormat::NZ;
 };
 
 template <typename IntType>
 struct LayoutToFormat<
-    float, AscendC::Layout<AscendC::Shape<AscendC::Shape<Int<C0_NUM_PER_FRACTAL>, IntType>,
-                                          AscendC::Shape<Int<C0_SIZE_FP32>, IntType>>,
-                           AscendC::Stride<AscendC::Stride<Int<C0_SIZE_FP32>, Int<C0_NUM_PER_FRACTAL * C0_SIZE_FP32>>,
-                                           AscendC::Stride<_1, IntType>>>> {
+    float,
+    AscendC::Layout<
+        AscendC::Shape<AscendC::Shape<Int<C0_NUM_PER_FRACTAL>, IntType>, AscendC::Shape<Int<C0_SIZE_FP32>, IntType>>,
+        AscendC::Stride<
+            AscendC::Stride<Int<C0_SIZE_FP32>, Int<C0_NUM_PER_FRACTAL * C0_SIZE_FP32>>,
+            AscendC::Stride<_1, IntType>>>> {
     static_assert(AscendC::Std::is_integral_v<IntType>, "Layout element type must be integral.");
     static constexpr CubeFormat format = CubeFormat::NZ;
 };
@@ -185,9 +190,10 @@ template <typename T>
 struct FormatToLayout<T, CubeFormat::NZ> {
     static constexpr int C0_SIZE = C0_BYTE_SIZE / sizeof(T);
     using type = AscendC::Layout<
-        AscendC::Shape<AscendC::Shape<Int<C0_NUM_PER_FRACTAL>, int>, // Single fractal row dimension: 16 elements
-                       AscendC::Shape<Int<C0_SIZE>, int>             // Column-wise size of a single fractal: C0_SIZE
-                       >,
+        AscendC::Shape<
+            AscendC::Shape<Int<C0_NUM_PER_FRACTAL>, int>, // Single fractal row dimension: 16 elements
+            AscendC::Shape<Int<C0_SIZE>, int>             // Column-wise size of a single fractal: C0_SIZE
+            >,
         AscendC::Stride<AscendC::Stride<Int<C0_SIZE>, Int<C0_NUM_PER_FRACTAL * C0_SIZE>>, AscendC::Stride<_1, int>>>;
 };
 
@@ -213,33 +219,39 @@ using FormatToLayoutT = typename FormatToLayout<T, format>::type;
 template <typename T, CubeFormat format>
 __aicore__ constexpr inline decltype(auto) MakeLayoutByFormat(int row, int col)
 {
-    static_assert(format == CubeFormat::ND || format == CubeFormat::ND_ALIGN || format == CubeFormat::NZ ||
-                      format == CubeFormat::ZN || format == CubeFormat::ZZ,
-                  "Unsupport format");
+    static_assert(
+        format == CubeFormat::ND || format == CubeFormat::ND_ALIGN || format == CubeFormat::NZ ||
+            format == CubeFormat::ZN || format == CubeFormat::ZZ,
+        "Unsupport format");
 
     constexpr int c0Size = C0_BYTE_SIZE / sizeof(T);
     if constexpr (format == CubeFormat::ND || format == CubeFormat::ND_ALIGN) {
         return AscendC::MakeLayout(AscendC::MakeShape(row, col), AscendC::MakeStride(col, _1{}));
     } else if constexpr (format == CubeFormat::NZ) {
         return AscendC::MakeLayout(
-            AscendC::MakeShape(AscendC::MakeShape(_16{}, AscendC::Ceil(row, C0_NUM_PER_FRACTAL)),
-                               AscendC::MakeShape(Int<c0Size>{}, AscendC::Ceil(col, c0Size))),
-            AscendC::MakeStride(AscendC::MakeStride(Int<c0Size>{}, Int<C0_NUM_PER_FRACTAL * c0Size>{}),
-                                AscendC::MakeStride(_1{}, AscendC::CeilAlign(row, C0_NUM_PER_FRACTAL) * c0Size)));
+            AscendC::MakeShape(
+                AscendC::MakeShape(_16{}, AscendC::Ceil(row, C0_NUM_PER_FRACTAL)),
+                AscendC::MakeShape(Int<c0Size>{}, AscendC::Ceil(col, c0Size))),
+            AscendC::MakeStride(
+                AscendC::MakeStride(Int<c0Size>{}, Int<C0_NUM_PER_FRACTAL * c0Size>{}),
+                AscendC::MakeStride(_1{}, AscendC::CeilAlign(row, C0_NUM_PER_FRACTAL) * c0Size)));
     } else if constexpr (format == CubeFormat::ZN) {
         return AscendC::MakeLayout(
-            AscendC::MakeShape(AscendC::MakeShape(Int<c0Size>{}, AscendC::Ceil(row, c0Size)),
-                               AscendC::MakeShape(_16{}, AscendC::Ceil(col, C0_NUM_PER_FRACTAL))),
-            AscendC::MakeStride(AscendC::MakeStride(_1{}, AscendC::CeilAlign(col, C0_NUM_PER_FRACTAL) * c0Size),
-                                AscendC::MakeStride(Int<c0Size>{}, Int<C0_NUM_PER_FRACTAL * c0Size>{})));
+            AscendC::MakeShape(
+                AscendC::MakeShape(Int<c0Size>{}, AscendC::Ceil(row, c0Size)),
+                AscendC::MakeShape(_16{}, AscendC::Ceil(col, C0_NUM_PER_FRACTAL))),
+            AscendC::MakeStride(
+                AscendC::MakeStride(_1{}, AscendC::CeilAlign(col, C0_NUM_PER_FRACTAL) * c0Size),
+                AscendC::MakeStride(Int<c0Size>{}, Int<C0_NUM_PER_FRACTAL * c0Size>{})));
     } else { // CubeFormat:ZZ
-        return AscendC::MakeLayout(AscendC::MakeShape(AscendC::MakeShape(_16{}, AscendC::Ceil(row, C0_NUM_PER_FRACTAL)),
-                                                   AscendC::MakeShape(Int<c0Size>{}, AscendC::Ceil(col, c0Size))),
-                                AscendC::MakeStride(AscendC::MakeStride(Int<c0Size>{}, AscendC::CeilAlign(col, c0Size) *
-                                                                                           C0_NUM_PER_FRACTAL),
-                                                    AscendC::MakeStride(_1{}, Int<C0_NUM_PER_FRACTAL * c0Size>{})));
+        return AscendC::MakeLayout(
+            AscendC::MakeShape(
+                AscendC::MakeShape(_16{}, AscendC::Ceil(row, C0_NUM_PER_FRACTAL)),
+                AscendC::MakeShape(Int<c0Size>{}, AscendC::Ceil(col, c0Size))),
+            AscendC::MakeStride(
+                AscendC::MakeStride(Int<c0Size>{}, AscendC::CeilAlign(col, c0Size) * C0_NUM_PER_FRACTAL),
+                AscendC::MakeStride(_1{}, Int<C0_NUM_PER_FRACTAL * c0Size>{})));
     }
 }
 } // namespace Gemm
 } // namespace Cmct
-

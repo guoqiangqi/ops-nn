@@ -25,18 +25,11 @@
 using namespace std;
 using namespace ge;
 
-class MseLossGradV2Tiling : public testing::Test
-{
+class MseLossGradV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MseLossGradV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MseLossGradV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MseLossGradV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MseLossGradV2Tiling TearDown" << std::endl; }
 };
 
 TEST_F(MseLossGradV2Tiling, test_tiling_mean_fp16_001)
@@ -64,8 +57,7 @@ TEST_F(MseLossGradV2Tiling, test_tiling_mean_fp16_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct MseLossGradV2CompileInfo {
-    };
+    struct MseLossGradV2CompileInfo {};
     MseLossGradV2CompileInfo compile_info;
 
     // tilingParseFunc simulate
@@ -151,8 +143,7 @@ TEST_F(MseLossGradV2Tiling, test_tiling_mean_bp16_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct MseLossGradV2CompileInfo {
-    };
+    struct MseLossGradV2CompileInfo {};
     MseLossGradV2CompileInfo compile_info;
 
     // tilingParseFunc simulate

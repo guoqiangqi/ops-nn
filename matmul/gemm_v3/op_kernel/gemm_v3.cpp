@@ -69,125 +69,124 @@ constexpr CubeFormat format_y = CubeFormat::NZ;
 constexpr CubeFormat format_y = CubeFormat::ND;
 #endif
 
-#define MMV3_IMPL_ACCU(templateFunc, cFormat, ...)                                                                   \
-    do {                                                                                                             \
-        using cType = MatmulType<AscendC::TPosition::GM, cFormat, DTYPE_Y>;                                          \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                             \
-        if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 0) {                          \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_A, false>;                             \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                             \
-            templateFunc<aType, bType, cType, biasType, __VA_ARGS__>(aGM, bGM, cGM, biasGM, tilingData, user, 1);    \
-        } else if (tilingData.matmulRunInfo.transA == 1 && tilingData.matmulRunInfo.transB == 0) {                   \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_A, true>;                              \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                             \
-            templateFunc<aType, bType, cType, biasType, __VA_ARGS__>(aGM, bGM, cGM, biasGM, tilingData, user, 1);    \
-        } else if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 1) {                   \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_A, false>;                             \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                              \
-            templateFunc<aType, bType, cType, biasType, __VA_ARGS__>(aGM, bGM, cGM, biasGM, tilingData, user, 1);    \
-        } else {                                                                                                     \
-            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_A, true>;                              \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                              \
-            templateFunc<aType, bType, cType, biasType, __VA_ARGS__>(aGM, bGM, cGM, biasGM, tilingData, user, 1);    \
-        }                                                                                                            \
-    } while(0)
-
-#define MMV3_IMPL_CLASS_0_1_ACCU(templateClass, aFormat, ...)                                                        \
-    do {                                                                                                             \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                                         \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                             \
-        TPipe pipe;                                                                                                  \
-        if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 0) {                          \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;                               \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                             \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(0, 1);                                                                                        \
-        } else if (tilingData.matmulRunInfo.transA == 1 && tilingData.matmulRunInfo.transB == 0) {                   \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;                                \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                             \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(0, 1);                                                                                        \
-        } else if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 1) {                   \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;                               \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                              \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(0, 1);                                                                                        \
-        } else {                                                                                                     \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;                                \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                              \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(0, 1);                                                                                        \
-        }                                                                                                            \
+#define MMV3_IMPL_ACCU(templateFunc, cFormat, ...)                                                                \
+    do {                                                                                                          \
+        using cType = MatmulType<AscendC::TPosition::GM, cFormat, DTYPE_Y>;                                       \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                          \
+        if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 0) {                       \
+            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_A, false>;                          \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                          \
+            templateFunc<aType, bType, cType, biasType, __VA_ARGS__>(aGM, bGM, cGM, biasGM, tilingData, user, 1); \
+        } else if (tilingData.matmulRunInfo.transA == 1 && tilingData.matmulRunInfo.transB == 0) {                \
+            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_A, true>;                           \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                          \
+            templateFunc<aType, bType, cType, biasType, __VA_ARGS__>(aGM, bGM, cGM, biasGM, tilingData, user, 1); \
+        } else if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 1) {                \
+            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_A, false>;                          \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                           \
+            templateFunc<aType, bType, cType, biasType, __VA_ARGS__>(aGM, bGM, cGM, biasGM, tilingData, user, 1); \
+        } else {                                                                                                  \
+            using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_A, true>;                           \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                           \
+            templateFunc<aType, bType, cType, biasType, __VA_ARGS__>(aGM, bGM, cGM, biasGM, tilingData, user, 1); \
+        }                                                                                                         \
     } while (0)
 
-#define MMV3_IMPL_CLASS_1_ACCU(templateClass, aFormat, ...)                                                          \
-    do {                                                                                                             \
-        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                                         \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                             \
-        TPipe pipe;                                                                                                  \
-        if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 0) {                          \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;                               \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                             \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(1);                                                                                           \
-        } else if (tilingData.matmulRunInfo.transA == 1 && tilingData.matmulRunInfo.transB == 0) {                   \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;                                \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                             \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(1);                                                                                           \
-        } else if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 1) {                   \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;                               \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                              \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(1);                                                                                           \
-        } else {                                                                                                     \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;                                \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                              \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(1);                                                                                           \
-        }                                                                                                            \
+#define MMV3_IMPL_CLASS_0_1_ACCU(templateClass, aFormat, ...)                                      \
+    do {                                                                                           \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                       \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;           \
+        TPipe pipe;                                                                                \
+        if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 0) {        \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;             \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;           \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(0, 1);                                                                      \
+        } else if (tilingData.matmulRunInfo.transA == 1 && tilingData.matmulRunInfo.transB == 0) { \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;              \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;           \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(0, 1);                                                                      \
+        } else if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 1) { \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;             \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;            \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(0, 1);                                                                      \
+        } else {                                                                                   \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;              \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;            \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(0, 1);                                                                      \
+        }                                                                                          \
     } while (0)
 
+#define MMV3_IMPL_CLASS_1_ACCU(templateClass, aFormat, ...)                                        \
+    do {                                                                                           \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y>;                       \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;           \
+        TPipe pipe;                                                                                \
+        if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 0) {        \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;             \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;           \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(1);                                                                         \
+        } else if (tilingData.matmulRunInfo.transA == 1 && tilingData.matmulRunInfo.transB == 0) { \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;              \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;           \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(1);                                                                         \
+        } else if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 1) { \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;             \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;            \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(1);                                                                         \
+        } else {                                                                                   \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;              \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;            \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(1);                                                                         \
+        }                                                                                          \
+    } while (0)
 
 // cFormat is for tempCGlobal Nz out, not cTensor out
-#define MMV3_IMPL_C_CLASS_ACCU(templateClass, aFormat, cFormat, ...)                                                 \
-    do {                                                                                                             \
-        using cType = MatmulType<AscendC::TPosition::GM, cFormat, DTYPE_Y>;                                          \
-        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;                             \
-        TPipe pipe;                                                                                                  \
-        if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 0) {                          \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;                               \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                             \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(0, 1);                                                                                        \
-        } else if (tilingData.matmulRunInfo.transA == 1 && tilingData.matmulRunInfo.transB == 0) {                   \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;                                \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;                             \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(0, 1);                                                                                        \
-        } else if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 1) {                   \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;                               \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                              \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(0, 1);                                                                                        \
-        } else {                                                                                                     \
-            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;                                \
-            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;                              \
-            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                                            \
-            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                                     \
-            op.Process(0, 1);                                                                                        \
-        }                                                                                                            \
+#define MMV3_IMPL_C_CLASS_ACCU(templateClass, aFormat, cFormat, ...)                               \
+    do {                                                                                           \
+        using cType = MatmulType<AscendC::TPosition::GM, cFormat, DTYPE_Y>;                        \
+        using biasType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_BIAS>;           \
+        TPipe pipe;                                                                                \
+        if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 0) {        \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;             \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;           \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(0, 1);                                                                      \
+        } else if (tilingData.matmulRunInfo.transA == 1 && tilingData.matmulRunInfo.transB == 0) { \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;              \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, false>;           \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(0, 1);                                                                      \
+        } else if (tilingData.matmulRunInfo.transA == 0 && tilingData.matmulRunInfo.transB == 1) { \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, false>;             \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;            \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(0, 1);                                                                      \
+        } else {                                                                                   \
+            using aType = MatmulType<AscendC::TPosition::GM, aFormat, DTYPE_A, true>;              \
+            using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_B, true>;            \
+            templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                          \
+            op.Init(aGM, bGM, cGM, biasGM, offsetWGM, user, &tilingData, &pipe);                   \
+            op.Process(0, 1);                                                                      \
+        }                                                                                          \
     } while (0)
 
 #define INVOKE_GEMM_V3_BASE_KERNEL(transA, transB, swizzleDirect...)           \
@@ -265,7 +264,7 @@ __global__ __aicore__ void gemm_v3(
 {
 #if (defined(ORIG_DTYPE_C) && (ORIG_DTYPE_C == DT_FLOAT))
     REGISTER_TILING_DEFAULT(MatmulTilingData);
-    __gm__ uint8_t *user = GetUserWorkspace(workspaceGM);
+    __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
     GM_ADDR biasGM = nullptr;
     GM_ADDR offsetWGM = nullptr;
     GET_TILING_DATA(tilingData, tilingGM);
@@ -273,134 +272,105 @@ __global__ __aicore__ void gemm_v3(
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
         SPECIALOPT == MAT_MUL_V3_K_SHIFT) {
-        MMV3_IMPL_CLASS_0_1_ACCU(
-            MatmulBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_K_SHIFT
-        );
-    } else if constexpr (LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
+        MMV3_IMPL_CLASS_0_1_ACCU(MatmulBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_K_SHIFT);
+    } else if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
-        MMV3_IMPL_CLASS_0_1_ACCU(
-            MatmulBaseUnAlignedKernel, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD
-        );
+        MMV3_IMPL_CLASS_0_1_ACCU(MatmulBaseUnAlignedKernel, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
         MMV3_IMPL_CLASS_1_ACCU(
-            MatMulSingleCoreSplitKKernel, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK
-        );
+            MatMulSingleCoreSplitKKernel, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_NKM_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
         MMV3_IMPL_CLASS_1_ACCU(
-            MatMulSingleCoreSplitKKernel, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_NK, true
-        );
+            MatMulSingleCoreSplitKKernel, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_NK, true);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_SPLIT_K_GM_TO_L1 &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
         MMV3_IMPL_CLASS_1_ACCU(
-            MatMulSingleCoreSplitKKernelGmToL1, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK
-        );
+            MatMulSingleCoreSplitKKernelGmToL1, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
         MMV3_IMPL_CLASS_1_ACCU(
-            MatMulUnAlignedSingleCoreSplitKKernel, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK
-        );
+            MatMulUnAlignedSingleCoreSplitKKernel, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_SPLIT_K_GM_TO_L1 &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
         MMV3_IMPL_CLASS_1_ACCU(
-            MatMulUnAlignedSingleCoreSplitKKernelGmToL1, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK
-        );
+            MatMulUnAlignedSingleCoreSplitKKernelGmToL1, format_x1, MatmulSingleCoreSplitKBaseBlock, MM_CFG_PRELOAD_MK);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_ACCU(
-            MatMulKernelDeterministicSplitK, format_x1, FIXPIPE_OPT_SELECT::BASE
-        );
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK, format_x1, FIXPIPE_OPT_SELECT::BASE);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
-        MMV3_IMPL_ACCU(
-            MatMulUnAlignedKernelDeterministicSplitK, format_x1, FIXPIPE_OPT_SELECT::BASE
-        );
+        MMV3_IMPL_ACCU(MatMulUnAlignedKernelDeterministicSplitK, format_x1, FIXPIPE_OPT_SELECT::BASE);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_MULTI_CORE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_ACCU(
-            MatMulMultiCoreSplitK, format_x1, FIXPIPE_OPT_SELECT::BASE
-        );
+        MMV3_IMPL_ACCU(MatMulMultiCoreSplitK, format_x1, FIXPIPE_OPT_SELECT::BASE);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_CLASS_0_1_ACCU(
-            MatmulBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD
-        );
+        MMV3_IMPL_CLASS_0_1_ACCU(MatmulBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_AL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_CLASS_0_1_ACCU(
-            MatmulBaseKernelAL1FullLoad, format_x1, MatmulBaseBlock, MM_CFG_MDL
-        );
+        MMV3_IMPL_CLASS_0_1_ACCU(MatmulBaseKernelAL1FullLoad, format_x1, MatmulBaseBlock, MM_CFG_MDL);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_CLASS_0_1_ACCU(
-            MatmulBaseKernelBL1FullLoad, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD
-        );
+        MMV3_IMPL_CLASS_0_1_ACCU(MatmulBaseKernelBL1FullLoad, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_ENABLE_ALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
         MMV3_IMPL_CLASS_0_1_ACCU(
             MatmulBaseUnalignedNKernel, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD,
-            MatmulCallBackFunc<nullptr, nullptr, CopyBL1>
-        );
+            MatmulCallBackFunc<nullptr, nullptr, CopyBL1>);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
         MMV3_IMPL_CLASS_0_1_ACCU(
             MatmulBaseUnAlignedKernelBL1FullLoad, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD,
-            MatmulCallBackFunc<nullptr, nullptr, CopyBL1>
-        );
+            MatmulCallBackFunc<nullptr, nullptr, CopyBL1>);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE_PARALLEL) {
-        MMV3_IMPL_CLASS_0_1_ACCU(
-            MatmulCvpBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD
-        );
+        MMV3_IMPL_CLASS_0_1_ACCU(MatmulCvpBaseKernel, format_x1, MatmulBaseBlock, MM_CFG_NO_PRELOAD);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_ENABLE_ALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
         MMV3_IMPL_CLASS_0_1_ACCU(
             MatmulBaseAToNZWithBL1FixpipeKernel, CubeFormat::NZ, MatmulBaseBlock, MM_CFG_NO_PRELOAD,
-            MatmulCallBackFunc<nullptr, nullptr, CopyBL1>
-        );
+            MatmulCallBackFunc<nullptr, nullptr, CopyBL1>);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
         MMV3_IMPL_C_CLASS_ACCU(
             MatmulBaseUnalignedNKernel, format_x1, CubeFormat::NZ, MatmulBaseBlock, MM_CFG_NO_PRELOAD,
-            MatmulCallBackFunc<nullptr, nullptr, CopyBL1>, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT
-        );
+            MatmulCallBackFunc<nullptr, nullptr, CopyBL1>, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_ACCU(
-            MatMulKernelDeterministicSplitK, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT
-        );
+        MMV3_IMPL_ACCU(MatMulKernelDeterministicSplitK, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT);
     } else if constexpr (
         LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_DETERMINISTIC_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_VEC_NZ2ND_UNALIGNOUT && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_TRUE) {
         MMV3_IMPL_ACCU(
-            MatMulUnAlignedKernelDeterministicSplitK, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT
-        );
+            MatMulUnAlignedKernelDeterministicSplitK, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT);
     }
 #else
     REGISTER_TILING_DEFAULT(GemmV3TilingData);
     GET_TILING_DATA(tilingData, tilingGM);
     GM_ADDR gmUserWorkspace = GetUserWorkspace(workspaceGM);
-    if constexpr (LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
-                  FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE &&
-                  FP32ADDMM == FP32_ADDMM_ENABLE) {
+    if constexpr (
+        LOADMODE == MAT_MUL_V3_BASE_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_BASE_SPLIT_K &&
+        FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE && FP32ADDMM == FP32_ADDMM_ENABLE) {
         INVOKE_GEMM_V3_BASE_KERNEL(tilingData.transA, tilingData.transB, tilingData.swizzleDirect);
     }
 #endif

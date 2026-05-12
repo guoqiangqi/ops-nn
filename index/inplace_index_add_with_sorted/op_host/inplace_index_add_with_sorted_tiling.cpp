@@ -69,8 +69,7 @@ static const std::map<int32_t, int32_t> DTYPE_BUF_CNT_MAP = {
 } // namespace
 
 namespace optiling {
-class InplaceIndexAddWithSortedTiling
-{
+class InplaceIndexAddWithSortedTiling {
 public:
     explicit InplaceIndexAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus Init();

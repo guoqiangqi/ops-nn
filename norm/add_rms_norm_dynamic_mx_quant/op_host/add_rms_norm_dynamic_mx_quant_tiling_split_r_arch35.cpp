@@ -163,21 +163,18 @@ void AddRmsNormDynamicMxQuantSplitRTiling::PrintTilingData()
         "blockFactor: %lu, mLastCore: %lu, baseN: %lu, baseM: %lu, "
         "nUbLoops: %lu, binAddQuotient: %lu, powerSplit: %lu, "
         "mainFoldCount: %lu, foldTail: %lu, epsilon: %f, avgFactor: %f.",
-        tilingData.numCol, tilingData.numColAlign, tilingData.blockFactor, tilingData.mLastCore,
-        tilingData.baseN, tilingData.baseM, tilingData.nUbLoops, tilingData.binAddQuotient, tilingData.powerSplit,
+        tilingData.numCol, tilingData.numColAlign, tilingData.blockFactor, tilingData.mLastCore, tilingData.baseN,
+        tilingData.baseM, tilingData.nUbLoops, tilingData.binAddQuotient, tilingData.powerSplit,
         tilingData.mainFoldCount, tilingData.foldTail, tilingData.epsilon, tilingData.avgFactor);
     OP_LOGI(
         context_->GetNodeName(),
         "TilingData roundMode: %lu, mxBlockSize: %lu, scaleAlg: %ld, "
         "mxScaleSize: %lu, betaFlag: %u, rstdFlag: %u.",
-        tilingData.roundMode, tilingData.mxBlockSize, tilingData.scaleAlg,
-        tilingData.mxScaleSize, tilingData.betaFlag, tilingData.rstdFlag);
+        tilingData.roundMode, tilingData.mxBlockSize, tilingData.scaleAlg, tilingData.mxScaleSize, tilingData.betaFlag,
+        tilingData.rstdFlag);
 }
 
-ge::graphStatus AddRmsNormDynamicMxQuantSplitRTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AddRmsNormDynamicMxQuantSplitRTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AddRmsNormDynamicMxQuantSplitRTiling::PostTiling()
 {

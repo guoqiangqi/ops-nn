@@ -24,10 +24,7 @@ namespace AddLayerNormQuantRegbase {
 template <typename X1_TYPE, typename SCALE_TYPE, int32_t TILING_KEY, int32_t OPT_CODE, int32_t BUFFER_NUM = 1>
 class KernelAddLayerNormStaticQuantRegbaseWelford {
 public:
-    __aicore__ inline KernelAddLayerNormStaticQuantRegbaseWelford(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormStaticQuantRegbaseWelford(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scale1, GM_ADDR scale2,

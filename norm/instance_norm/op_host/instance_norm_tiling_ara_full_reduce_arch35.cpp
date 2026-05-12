@@ -143,10 +143,7 @@ ge::graphStatus InstanceNormARAFullReduceTiling::DoOpTiling()
     return BinaryAddTiling();
 }
 
-uint64_t InstanceNormARAFullReduceTiling::GetTilingKey() const
-{
-    return TILINGKEY_ARA_FULL_REDUCE;
-}
+uint64_t InstanceNormARAFullReduceTiling::GetTilingKey() const { return TILINGKEY_ARA_FULL_REDUCE; }
 
 ge::graphStatus InstanceNormARAFullReduceTiling::PostTiling()
 {

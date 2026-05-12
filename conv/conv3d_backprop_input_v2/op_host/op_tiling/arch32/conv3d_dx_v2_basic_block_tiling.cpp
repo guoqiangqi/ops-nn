@@ -57,8 +57,7 @@ namespace Conv {
 
 ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch ==
-            NpuArch::DAV_3510) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -97,8 +96,7 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2BasicBlockTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch ==
-            NpuArch::DAV_3510) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
         return false;
     }
     enableKernelSplit_ = CheckKernelSplitEnable();
@@ -106,10 +104,7 @@ bool Conv3DDXV2BasicBlockTiling::IsCapable()
            static_cast<int32_t>(dtypeByte_) == ge::GetSizeByDataType(ge::DT_BF16);
 }
 
-ge::graphStatus Conv3DDXV2BasicBlockTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus Conv3DDXV2BasicBlockTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
 void Conv3DDXV2BasicBlockTiling::SetTilingData(const BasicBlockTilingParams& tilingParams)
 {

@@ -42,7 +42,7 @@ using std::vector;
 
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                         \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                          \
-    auto placeholder##intputIndex = op::Data("placeholder" + (intputIndex)).set_attr_index(0);                \
+    auto placeholder##intputIndex = op::Data("placeholder" + (intputIndex)).set_attr_index(0);              \
     TensorDesc placeholder##intputIndex##_desc =                                                            \
         TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);                    \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                       \
@@ -58,7 +58,7 @@ using std::vector;
     placeholder##intputIndex.update_input_desc_x(placeholder##intputIndex##_desc);                          \
     input.push_back(tensor_placeholder##intputIndex);                                                       \
     graph.AddOp(placeholder##intputIndex);                                                                  \
-    instance_norm_op.set_input_##intputName(placeholder##intputIndex);                   \
+    instance_norm_op.set_input_##intputName(placeholder##intputIndex);                                      \
     inputs.push_back(placeholder##intputIndex)
 
 #define ADD_INPUT_ATTR(attrName, attrValue) instance_norm_op.set_attr_##attrName(attrValue)
@@ -81,8 +81,8 @@ using std::vector;
     placeholder##intputIndex.SetAttr("value", tensor_placeholder##intputIndex);                             \
     placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                         \
     graph.AddOp(placeholder##intputIndex);                                                                  \
-    instance_norm_op.set_input_##intputName(placeholder##intputIndex);                   \
-    instance_norm_op.update_input_desc_##intputName(placeholder##intputIndex##_desc);    \
+    instance_norm_op.set_input_##intputName(placeholder##intputIndex);                                      \
+    instance_norm_op.update_input_desc_##intputName(placeholder##intputIndex##_desc);                       \
     inputs.push_back(placeholder##intputIndex);
 
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                       \

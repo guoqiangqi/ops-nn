@@ -30,24 +30,16 @@ extern "C" __global__ __aicore__ void cross_entropy_loss(
     GM_ADDR input, GM_ADDR target, GM_ADDR weight, GM_ADDR loss, GM_ADDR log_prob, GM_ADDR zloss, GM_ADDR lse_for_zloss,
     GM_ADDR workspace, GM_ADDR tiling);
 
-class cross_entropy_loss_test : public testing::Test
-{
+class cross_entropy_loss_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "cross_entropy_loss_test SetUp\n" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "cross_entropy_loss_test TearDown\n" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "cross_entropy_loss_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "cross_entropy_loss_test TearDown\n" << std::endl; }
 };
 
 TEST_F(cross_entropy_loss_test, test_case_bf16_mean)
 {
-    system(
-        "cp -rf "
-        "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
+    system("cp -rf "
+           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
     system("chmod -R 755 ./cross_entropy_loss_data/");
     system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'bf16' '48' '4096' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -110,9 +102,8 @@ TEST_F(cross_entropy_loss_test, test_case_bf16_mean)
 
 TEST_F(cross_entropy_loss_test, test_case_fp32_mean)
 {
-    system(
-        "cp -rf "
-        "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
+    system("cp -rf "
+           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
     system("chmod -R 755 ./cross_entropy_loss_data/");
     system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -143,7 +134,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean)
     tilingData->castTmpBufByte = 32;
     tilingData->lnTmpBufSize = 8;
     tilingData->weightTmpBufSize = 8;
-    tilingData->totalTmpBufByte = 4224+32;
+    tilingData->totalTmpBufByte = 4224 + 32;
     tilingData->ubLoopNum = 0;
     tilingData->ubTailNum = 4096;
     tilingData->vecLoopNum = 0;
@@ -175,9 +166,8 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean)
 
 TEST_F(cross_entropy_loss_test, test_case_fp16_mean)
 {
-    system(
-        "cp -rf "
-        "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
+    system("cp -rf "
+           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
     system("chmod -R 755 ./cross_entropy_loss_data/");
     system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp16' '48' '4096' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -241,9 +231,8 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean)
 
 TEST_F(cross_entropy_loss_test, test_case_fp16_mean_ignore_index)
 {
-    system(
-        "cp -rf "
-        "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
+    system("cp -rf "
+           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
     system("chmod -R 755 ./cross_entropy_loss_data/");
     system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp16' '48' '4096' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -307,9 +296,8 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean_ignore_index)
 
 TEST_F(cross_entropy_loss_test, test_case_fp32_mean_ignore_index)
 {
-    system(
-        "cp -rf "
-        "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
+    system("cp -rf "
+           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
     system("chmod -R 755 ./cross_entropy_loss_data/");
     system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -340,7 +328,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_ignore_index)
     tilingData->castTmpBufByte = 32;
     tilingData->lnTmpBufSize = 8;
     tilingData->weightTmpBufSize = 8;
-    tilingData->totalTmpBufByte = 4224+32;
+    tilingData->totalTmpBufByte = 4224 + 32;
     tilingData->ubLoopNum = 0;
     tilingData->ubTailNum = 4096;
     tilingData->vecLoopNum = 0;
@@ -372,9 +360,8 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_ignore_index)
 
 TEST_F(cross_entropy_loss_test, test_case_bf16_mean_no_weight)
 {
-    system(
-        "cp -rf "
-        "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
+    system("cp -rf "
+           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
     system("chmod -R 755 ./cross_entropy_loss_data/");
     system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'bf16' '48' '4096' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -436,9 +423,8 @@ TEST_F(cross_entropy_loss_test, test_case_bf16_mean_no_weight)
 
 TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight)
 {
-    system(
-        "cp -rf "
-        "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
+    system("cp -rf "
+           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
     system("chmod -R 755 ./cross_entropy_loss_data/");
     system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -469,7 +455,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight)
     tilingData->castTmpBufByte = 32;
     tilingData->lnTmpBufSize = 8;
     tilingData->weightTmpBufSize = 8;
-    tilingData->totalTmpBufByte = 4224+32;
+    tilingData->totalTmpBufByte = 4224 + 32;
     tilingData->ubLoopNum = 0;
     tilingData->ubTailNum = 4096;
     tilingData->vecLoopNum = 0;
@@ -502,7 +488,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean_no_weight_big_shape)
 {
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 2 * 40960 * sizeof(half);
-    size_t targetSize =  2 * sizeof(int64_t);
+    size_t targetSize = 2 * sizeof(int64_t);
     size_t weightSize = 0 * sizeof(float);
     size_t logProbOutSize = 2 * 40960 * sizeof(half);
     size_t lossOutSize = 1 * sizeof(half);
@@ -558,7 +544,7 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight_big_shape)
 {
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 2 * 81920 * sizeof(float);
-    size_t targetSize =  2 * sizeof(int64_t);
+    size_t targetSize = 2 * sizeof(int64_t);
     size_t weightSize = 0 * sizeof(float);
     size_t logProbOutSize = 2 * 81920 * sizeof(float);
     size_t lossOutSize = 1 * sizeof(float);

@@ -23,21 +23,13 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class DeepNormGradTiling : public testing::Test
-{
+class DeepNormGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DeepNormGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DeepNormGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DeepNormGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DeepNormGradTiling TearDown" << std::endl; }
 };
-struct DeepNormGradCompileInfo {
-};
+struct DeepNormGradCompileInfo {};
 
 inline void runTest(
     gert::StorageShape& input_shape, gert::StorageShape& input1_shape, gert::StorageShape& input2_shape,
@@ -45,7 +37,7 @@ inline void runTest(
     gert::StorageShape& out_shape, gert::StorageShape& out1_shape, gert::StorageShape& out2_shape,
     gert::StorageShape& out3_shape, ge::DataType data_type, uint32_t tiling_key_expect)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -64,8 +56,7 @@ inline void runTest(
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct DeepNormCompileInfo {
-    };
+    struct DeepNormCompileInfo {};
     DeepNormGradCompileInfo compile_info;
 
     std::string op_type("DeepNormGrad");
@@ -131,7 +122,7 @@ inline void runTest(
     // check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, tiling_key_expect);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(DeepNormGradTiling, deep_norm_grad_tiling_0)

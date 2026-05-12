@@ -26,8 +26,7 @@ const int32_t BLOCK_UB = platform::GetUbBlockSize(); // 一个block的ub大小
 const int32_t ONE_FP32 = BLOCK_UB / FP32_DTYPE;
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-class CrossEntropyLossFullLoad
-{
+class CrossEntropyLossFullLoad {
 public:
     __aicore__ inline CrossEntropyLossFullLoad(){};
     __aicore__ inline void Init(
@@ -553,9 +552,9 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     }
 
     __VEC_SCOPE__
-	{
-		AscendC::MicroAPI::RegTensor<T1> inputReg1;
-		AscendC::MicroAPI::RegTensor<float> maxReg;
+    {
+        AscendC::MicroAPI::RegTensor<T1> inputReg1;
+        AscendC::MicroAPI::RegTensor<float> maxReg;
         AscendC::MicroAPI::RegTensor<T1> inputReg;
         AscendC::MicroAPI::RegTensor<T1> inputRegLowest;
         AscendC::MicroAPI::RegTensor<T1> inputRegHighest;
@@ -563,18 +562,19 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         AscendC::MicroAPI::RegTensor<float> inputRegHighest32;
         AscendC::MicroAPI::RegTensor<float> maxRegTemp;
 
-		AscendC::MicroAPI::MaskReg pregMain = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
-		AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(tailNum);
-		AscendC::MicroAPI::MaskReg pregReduce = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg pregMain = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(tailNum);
+        AscendC::MicroAPI::MaskReg pregReduce =
+            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg mergePreg = AscendC::MicroAPI::CreateMask<float, MaskPattern::VL1>();
-		AscendC::MicroAPI::MaskReg comparePreg;
+        AscendC::MicroAPI::MaskReg comparePreg;
 
-		for(uint16_t i = 0; i < aTimes; i++) {
-			AscendC::MicroAPI::Duplicate(inputReg, minValue);
+        for (uint16_t i = 0; i < aTimes; i++) {
+            AscendC::MicroAPI::Duplicate(inputReg, minValue);
             AscendC::MicroAPI::DataCopy(inputReg1, inputAddr + i * AlignC + repeatTimes * vfLen);
             AscendC::MicroAPI::Max(inputReg1, inputReg, inputReg1, preg);
             AscendC::MicroAPI::Copy<T1, AscendC::MicroAPI::MaskMergeMode::MERGING>(inputReg, inputReg1, preg);
-            for(uint16_t j = 0; j < repeatTimes; j++) {
+            for (uint16_t j = 0; j < repeatTimes; j++) {
                 AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<T1>(i, AlignC, j, vfLen);
                 AscendC::MicroAPI::DataCopy(inputReg1, inputAddr1, offset);
                 AscendC::MicroAPI::Max(inputReg, inputReg1, inputReg, pregMain);
@@ -586,16 +586,16 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                 AscendC::MicroAPI::UnPack<int32_t, int16_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
                     (AscendC::MicroAPI::RegTensor<int32_t>&)inputRegHighest,
                     (AscendC::MicroAPI::RegTensor<int16_t>&)inputReg);
-				AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(inputRegLowest32, inputRegLowest, pregReduce);
-				AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(inputRegHighest32, inputRegHighest, pregReduce);
+                AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(inputRegLowest32, inputRegLowest, pregReduce);
+                AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(inputRegHighest32, inputRegHighest, pregReduce);
                 AscendC::MicroAPI::Max(maxRegTemp, inputRegLowest32, inputRegHighest32, pregReduce);
-			    AscendC::MicroAPI::ReduceMax(maxReg, maxRegTemp, pregReduce);
-		    } else {
-			    AscendC::MicroAPI::ReduceMax(maxReg, inputReg, pregReduce);
-		    }
+                AscendC::MicroAPI::ReduceMax(maxReg, maxRegTemp, pregReduce);
+            } else {
+                AscendC::MicroAPI::ReduceMax(maxReg, inputReg, pregReduce);
+            }
             DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + i, maxReg, mergePreg);
-		}
-	}
+        }
+    }
 }
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>

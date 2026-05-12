@@ -115,7 +115,8 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
     OP_CHECK_IF(
         *epsilon < 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon", std::to_string(*epsilon).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "epsilon", std::to_string(*epsilon).c_str(),
             "epsilon should not be less than zero"),
         return ge::GRAPH_FAILED);
     uint64_t numCol = gammaShape.GetShapeSize();
@@ -173,8 +174,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     uint64_t binAddBufferOneline = Ops::Base::CeilAlign((binAddQuotient + vlfp32 - 1) / vlfp32, ubfp32);
 
     // 可以全载的行数
-    int64_t tmpSize = static_cast<int64_t>(ubSize) - UB_RESERVE_FOR_RSTDALIGN -
-                      (numColAlign * curElementByte);
+    int64_t tmpSize = static_cast<int64_t>(ubSize) - UB_RESERVE_FOR_RSTDALIGN - (numColAlign * curElementByte);
     if (tmpSize > 0 && numColAlign <= binaryAddElemtMaxLen) {
         rowFactor = tmpSize / (numColAlign * curElementByte * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM +
                                numColAlign * sizeof(float) + sizeof(float) * (DOUBLE_BUFFER_NUM + 1) +
@@ -182,7 +182,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     }
     if (rowFactor >= 1) {
         // R能够全载
-        rowFactor = std::min(rowFactor, blockFactor);   // 实际需要全载的行数
+        rowFactor = std::min(rowFactor, blockFactor); // 实际需要全载的行数
         AddRMSNormRegbaseRFullLoadTilingData tiling;
         tiling.set_numRow(numRow);
         tiling.set_numCol(numCol);
@@ -197,9 +197,9 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
             "TilingData numCore: %u, ubSize: %lu, numRow: %u, numCol: %u, numColAlign: %u, "
             "blockFactor: %u, rowFactor: %u, binAddQuotient: %u, "
             "epsilon: %f, avgFactor: %f",
-            numCore, ubSize, tiling.get_numRow(), tiling.get_numCol(), tiling.get_numColAlign(), 
-            tiling.get_blockFactor(), tiling.get_rowFactor(), tiling.get_binAddQuotient(),
-            tiling.get_epsilon(), tiling.get_avgFactor());
+            numCore, ubSize, tiling.get_numRow(), tiling.get_numCol(), tiling.get_numColAlign(),
+            tiling.get_blockFactor(), tiling.get_rowFactor(), tiling.get_binAddQuotient(), tiling.get_epsilon(),
+            tiling.get_avgFactor());
 
         tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
         context->SetTilingKey(MODE_NORMAL);

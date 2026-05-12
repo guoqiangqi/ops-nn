@@ -65,8 +65,8 @@ __aicore__ inline void DuplicateNegInf(LocalTensor<T>& localTensor, int32_t data
 }
 
 template <typename T>
-__aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTensor<T> sumLocal,
-        float val, int64_t rowNum, int64_t colNum, int64_t colNumAlign)
+__aicore__ inline void ComputeSumWithWeight(
+    LocalTensor<T> weightLocal, LocalTensor<T> sumLocal, float val, int64_t rowNum, int64_t colNum, int64_t colNumAlign)
 {
     __local_mem__ T* sumLocalAddr = (__ubuf__ T*)sumLocal.GetPhyAddr();
     __local_mem__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
@@ -75,7 +75,7 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTe
     uint16_t loopCnt = (uint16_t)((colNum + vfLen) / vfLen);
     uint32_t counter = colNum;
     uint16_t numRows = static_cast<uint16_t>(rowNum);
-    
+
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::MaskReg maskRegUpdate;
@@ -98,8 +98,8 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal,  LocalTe
 }
 
 template <typename T>
-__aicore__ inline void ComputeSum(LocalTensor<T> weightLocal,  LocalTensor<T> sumLocal,
-            int64_t rowNum, int64_t colNum, int64_t colNumAlign)
+__aicore__ inline void ComputeSum(
+    LocalTensor<T> weightLocal, LocalTensor<T> sumLocal, int64_t rowNum, int64_t colNum, int64_t colNumAlign)
 {
     __local_mem__ T* weightLocalAddr = (__ubuf__ T*)weightLocal.GetPhyAddr();
     __local_mem__ T* sumLocalAddr = (__ubuf__ T*)sumLocal.GetPhyAddr();
@@ -336,7 +336,7 @@ public:
                 if constexpr (sizeof(I) / sizeof(E) == DIGIT_2) {
                     AscendC::MicroAPI::MaskPack(maskERegUpdate, maskIRegUpdate);
                 } else {
-                     maskERegUpdate = AscendC::MicroAPI::UpdateMask<E>(counter);
+                    maskERegUpdate = AscendC::MicroAPI::UpdateMask<E>(counter);
                 }
                 auto offsetsLocalAddrUpdate = offsetsLocalAddr + i * vfISizeNum_;
                 auto bagSizeLocalAddrUpdate = bagSizeLocalAddr + i * vfISizeNum_;
@@ -353,7 +353,7 @@ public:
                     AscendC::MicroAPI::Cast<I, E, castTraitInt32Int64>(bagSizeReg, offsetsShiftOneReg, maskIRegUpdate);
                     AscendC::MicroAPI::DataCopy(bagSizeLocalAddrUpdate, bagSizeReg, maskIRegUpdate);
                 } else {
-                    AscendC::MicroAPI::DataCopy(bagSizeLocalAddrUpdate,  offsetsShiftOneReg, maskERegUpdate);
+                    AscendC::MicroAPI::DataCopy(bagSizeLocalAddrUpdate, offsetsShiftOneReg, maskERegUpdate);
                 }
             }
         }
@@ -561,7 +561,7 @@ public:
 
     __aicore__ inline void DisposalBagSize(GlobalTensor<I> globalTensor, int64_t inclueLastOfst)
     {
-        if (inclueLastOfst){
+        if (inclueLastOfst) {
             LocalTensor<I> dataDupLocal = maxIndicesCalcBuf_.Get<I>();
             Duplicate(dataDupLocal, (I)0, 1);
             DataCopyExtParams copyParam{1, static_cast<uint32_t>(1 * sizeof(I)), 0, 0, 0};
@@ -571,4 +571,3 @@ public:
 };
 
 #endif // EMBEDDING_BAG_H_REGBASE_COMMON_H
-

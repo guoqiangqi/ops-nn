@@ -27,7 +27,7 @@ __aicore__ inline constexpr bool IsDataCopyPadSupport()
     return false;
 #endif
 }
-}
+} // namespace platform
 
 namespace GroupNormSilu {
 using namespace AscendC;
@@ -35,8 +35,7 @@ using namespace AscendC;
 constexpr int32_t BLOCK_SIZE = 32;
 
 template <typename T>
-class GroupNormSiluBase
-{
+class GroupNormSiluBase {
 public:
     __aicore__ inline GroupNormSiluBase(){};
 

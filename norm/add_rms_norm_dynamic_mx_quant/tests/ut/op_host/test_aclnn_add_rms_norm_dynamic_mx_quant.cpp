@@ -24,15 +24,9 @@ using namespace std;
 
 class l2_add_rms_norm_dynamic_mx_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "add_rms_norm_dynamic_mx_quant_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "add_rms_norm_dynamic_mx_quant_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "add_rms_norm_dynamic_mx_quant_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "add_rms_norm_dynamic_mx_quant_test TearDown" << endl; }
 };
 
 TEST_F(l2_add_rms_norm_dynamic_mx_quant_test, ascend950_case_001)

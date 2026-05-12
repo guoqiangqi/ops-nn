@@ -52,15 +52,9 @@ void SetConstInput(
 
 class SwishGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SwishGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SwishGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SwishGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SwishGradTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

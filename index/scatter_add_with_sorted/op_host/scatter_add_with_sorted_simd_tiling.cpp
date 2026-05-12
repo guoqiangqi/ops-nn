@@ -46,12 +46,13 @@ std::set<int64_t> FindFactor(int64_t usedCoreNum)
     return result;
 }
 
-void ScatterAddWithSortedSimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTileNum, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum)
+void ScatterAddWithSortedSimdTiling::AutoTilingRowCol(
+    int64_t& rowTileNum, int64_t& colTileNum, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum)
 {
     int64_t tmpEleNum = BASE_BLOCK_ALIGN / updatesDtypeSize_;
     int64_t colBlockTotalNum = (colTotalNum + tmpEleNum - 1) / tmpEleNum;
-    usedCoreNum = std::min(usedCoreNum, std::max<int64_t>(1, rowTotalNum * colBlockTotalNum * tmpEleNum / (SINGLE_CORE_THRESHOLD)));
-
+    usedCoreNum = std::min(
+        usedCoreNum, std::max<int64_t>(1, rowTotalNum * colBlockTotalNum * tmpEleNum / (SINGLE_CORE_THRESHOLD)));
 
     std::set<int64_t> cutSet = FindFactor(usedCoreNum);
     std::vector<std::vector<int64_t>> allTiling;
@@ -88,7 +89,8 @@ void ScatterAddWithSortedSimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64
     });
 
     int64_t allTilingSize = static_cast<int64_t>(allTiling.size());
-    while (allTilingSize > 1 && static_cast<int64_t>(indicesNum_) / allTiling[0][0] < std::min<int64_t>(NUM_FOUR, indicesNum_)) {
+    while (allTilingSize > 1 &&
+           static_cast<int64_t>(indicesNum_) / allTiling[0][0] < std::min<int64_t>(NUM_FOUR, indicesNum_)) {
         allTiling.erase(allTiling.begin());
         allTilingSize = static_cast<int64_t>(allTiling.size());
     }
@@ -101,9 +103,9 @@ void ScatterAddWithSortedSimdTiling::DoBlockTiling()
     ubBlock_ = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
     availableUbsize = ubSize_;
     availableUbsize = Ops::Base::FloorAlign(static_cast<int64_t>(availableUbsize / BUFFER_NUM), ubBlock_);
-    FrontAndBackIndex = Ops::Base::CeilAlign(
-        static_cast<int64_t>(2 * indicesDtypeSize_), ubBlock_);
-    resUb = availableUbsize - 3 * static_cast<int64_t>(Ops::Base::CeilAlign(static_cast<int64_t>(varShape_[1] * updatesDtypeSize_), ubBlock_));
+    FrontAndBackIndex = Ops::Base::CeilAlign(static_cast<int64_t>(2 * indicesDtypeSize_), ubBlock_);
+    resUb = availableUbsize - 3 * static_cast<int64_t>(Ops::Base::CeilAlign(
+                                      static_cast<int64_t>(varShape_[1] * updatesDtypeSize_), ubBlock_));
     resUb = isDeterminTemplate_ ? std::max<int64_t>(0, resUb - FrontAndBackIndex) : resUb;
     if (resUb >= COL_TILING_THRES) {
         coreNumInCol_ = 1;
@@ -133,8 +135,8 @@ void ScatterAddWithSortedSimdTiling::DoUBTiling()
 {
     int64_t rowNumInUb = 0;
     if (resUb >= COL_TILING_THRES) {
-        int64_t colSizeAlign = Ops::Base::CeilAlign(
-            static_cast<int64_t>(normalCoreColNum_ * updatesDtypeSize_), ubBlock_);
+        int64_t colSizeAlign =
+            Ops::Base::CeilAlign(static_cast<int64_t>(normalCoreColNum_ * updatesDtypeSize_), ubBlock_);
         int64_t tmpRowNum = Ops::Base::FloorAlign(resUb / 2, ubBlock_) / indicesDtypeSize_;
         rowNumInUb = std::min(tmpRowNum, normalCoreRowNum_);
         rowNumInUb = std::max<int64_t>(1, rowNumInUb);
@@ -177,8 +179,7 @@ void ScatterAddWithSortedSimdTiling::DeterminTemplateUbTiling()
     int64_t resUbForDetermin = ubSize_ - 3 * static_cast<int64_t>(Ops::Base::CeilAlign(
                                                  static_cast<int64_t>(varShape_[1] * updatesDtypeSize_), ubBlock_));
     // do UBTILING
-    if (resUbForDetermin >=
-        (coreNumInRow_ * CACHE_ALIGN_SIZE)) {
+    if (resUbForDetermin >= (coreNumInRow_ * CACHE_ALIGN_SIZE)) {
         int64_t colSizeAlignDetermin =
             Ops::Base::CeilAlign(static_cast<int64_t>(varShape_[1] * updatesDtypeSize_), ubBlock_);
         updatesDeterminBufferSize_ = colSizeAlignDetermin;

@@ -19,8 +19,7 @@
 template <typename T1>
 class RmsNormGradSplitD {
 public:
-    __aicore__ inline RmsNormGradSplitD()
-    {}
+    __aicore__ inline RmsNormGradSplitD() {}
 
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma,

@@ -15,8 +15,8 @@
 
 namespace l0op {
 const aclTensor* AvgPool3D(
-    const aclTensor* input, const aclIntArray *kernelSize, const aclIntArray *stride, const aclIntArray *pad,
-    const bool ceilMode, const bool countIncludePad, const int64_t divisorOverride, const std::string &dataFormat,
+    const aclTensor* input, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* pad,
+    const bool ceilMode, const bool countIncludePad, const int64_t divisorOverride, const std::string& dataFormat,
     aclOpExecutor* executor);
 }
 

@@ -164,10 +164,7 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool EmbeddingDenseGradV2ForRegBase::IsCapable()
-{
-    return true;
-}
+bool EmbeddingDenseGradV2ForRegBase::IsCapable() { return true; }
 
 void EmbeddingDenseGradV2ForRegBase::SetTilingData(
     int64_t scatterDimLoopNum, int64_t elewiseDimLoopNum, int64_t elewiseDimOuterLoopNum, int64_t normalBlockLoopNum,
@@ -302,10 +299,7 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::DoOpTiling()
 }
 
 // 4、计算高阶API的TilingData
-ge::graphStatus EmbeddingDenseGradV2ForRegBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus EmbeddingDenseGradV2ForRegBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 // 5、计算TilingKey
 uint64_t EmbeddingDenseGradV2ForRegBase::GetTilingKey() const

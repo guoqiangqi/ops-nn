@@ -58,8 +58,10 @@ using matmul::MatmulType;
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
-#define TEMPLATE_CLASS_PARAMS template<typename xType, typename wType, typename biasType, typename yType, bool aTrans, \
-                                       bool bTrans, bool hasAntiQuantOffset, QuantType antiQuantType, bool weightNz>
+#define TEMPLATE_CLASS_PARAMS                                                                        \
+    template <                                                                                       \
+        typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans, \
+        bool hasAntiQuantOffset, QuantType antiQuantType, bool weightNz>
 
 template <typename DtypeWeight>
 constexpr bool Is4BitWeight()
@@ -157,8 +159,7 @@ __aicore__ inline int64_t GetVecGn(int32_t bubKLen, uint64_t groupSize)
 template <
     typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
     bool hasAntiQuantOffset, QuantType antiQuantType, bool weightNz = false>
-class WeightQuantBatchMatmulV2RegBaseCommonKernel
-{
+class WeightQuantBatchMatmulV2RegBaseCommonKernel {
     using VregType = typename TypeGet<xType>::T;
 
 public:
@@ -225,10 +226,7 @@ public:
         int32_t kFactorIdx, AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM],
         AscendC::TEventID biasEventIdsMte1ToMte2[DOUBLE_BUFFER]);
 
-    __aicore__ inline void NotifyCube()
-    {
-        CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(1);
-    }
+    __aicore__ inline void NotifyCube() { CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(1); }
 
     __aicore__ inline void WaitForVector(uint64_t bL1BufIdx)
     {
@@ -289,10 +287,7 @@ public:
         }
     }
 
-    __aicore__ inline void WaitForCube()
-    {
-        CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
-    }
+    __aicore__ inline void WaitForCube() { CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG); }
 
     __aicore__ inline void EndWaitForCube()
     {
@@ -462,12 +457,7 @@ protected:
     static constexpr int8_t ONE_BLK_W_NUM = ElemsInBlock<wType>();
 };
 
-enum class IterateOrder
-{
-    ORDER_M = 0,
-    ORDER_N,
-    UNDEF
-};
+enum class IterateOrder { ORDER_M = 0, ORDER_N, UNDEF };
 
 /*
  *  功能：申请各输入的 global buffer，A 矩阵与 B 矩阵在 L1 上的空间，B 矩阵、scale、offset 在 UB 上的空间
@@ -509,8 +499,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     uint64_t singleN = CeilAlign(CeilDiv(tiling_->nSize, tiling_->cubeNumBlocksN), 16);
     kSingleCoreIterNum_ = CeilDiv(tiling_->kSize, Min(kAL1Size_, kBL1Size_));
 
-    int64_t mTailCoreSize_ = tiling_->mSize - (tiling_->cubeNumBlocksM - 1) * singleM; // 尾核 m 大小
-    int64_t nTailCoreSize_ = tiling_->nSize - (tiling_->cubeNumBlocksN - 1) * singleN; // 尾核 n 大小
+    int64_t mTailCoreSize_ = tiling_->mSize - (tiling_->cubeNumBlocksM - 1) * singleM;     // 尾核 m 大小
+    int64_t nTailCoreSize_ = tiling_->nSize - (tiling_->cubeNumBlocksN - 1) * singleN;     // 尾核 n 大小
 
     mSingleCoreSize_ = mDimIdx_ == tiling_->cubeNumBlocksM - 1 ? mTailCoreSize_ : singleM; // 单核内 m 方向大小
     nSingleCoreSize_ = nDimIdx_ == tiling_->cubeNumBlocksN - 1 ? nTailCoreSize_ : singleN; // 单核内 n 方向大小
@@ -609,7 +599,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, weightNz>::InitL1Buffer()
 {
     // 申请 L1 Buffer 以及 B 矩阵在 UB 上的输入与输出 buffer 空间
-    l1Local_ = LocalTensor<xType>(TPosition::TSCM, 0, (L1_BUFFER_SIZE - tiling_->matmulTiling.isBias * tiling_->matmulTiling.baseN * sizeof(biasType)) / sizeof(xType));
+    l1Local_ = LocalTensor<xType>(
+        TPosition::TSCM, 0,
+        (L1_BUFFER_SIZE - tiling_->matmulTiling.isBias * tiling_->matmulTiling.baseN * sizeof(biasType)) /
+            sizeof(xType));
 
     if ASCEND_IS_NOT_AIC {
         return;
@@ -633,24 +626,31 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             if (al1pingpong_ == QUADRUPLE_BUFFER) {
                 bL1LocalBuf0_ = LocalTensor<xType>(TPosition::TSCM, 0, bL1DataSize_);
                 bL1LocalBuf2_ = LocalTensor<xType>(TPosition::TSCM, bL1DataSize_ * sizeof(xType), bL1DataSize_);
-                aL1LocalBuf0_ = LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSizeTotal, aL1DataSize_);
-                aL1LocalBuf2_ = LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSizeTotal + aL1DataSize_ * sizeof(xType), aL1DataSize_);
+                aL1LocalBuf0_ =
+                    LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSizeTotal, aL1DataSize_);
+                aL1LocalBuf2_ = LocalTensor<xType>(
+                    TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSizeTotal + aL1DataSize_ * sizeof(xType),
+                    aL1DataSize_);
                 aL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, aL1DataSize_);
-                aL1LocalBuf3_ = LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal + aL1DataSize_ * sizeof(xType), aL1DataSize_);
+                aL1LocalBuf3_ =
+                    LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal + aL1DataSize_ * sizeof(xType), aL1DataSize_);
 
                 bL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE, bL1DataSize_);
-                bL1LocalBuf3_ = LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSize_ * sizeof(xType), bL1DataSize_);
+                bL1LocalBuf3_ = LocalTensor<xType>(
+                    TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSize_ * sizeof(xType), bL1DataSize_);
                 InitBiasL1Buffer(
                     L1_BUFFER_HALF_SIZE + bL1DataSizeTotal + DOUBLE_BUFFER * aL1DataSize_ * sizeof(xType),
                     bL1DataSizeTotal + DOUBLE_BUFFER * aL1DataSize_ * sizeof(xType));
             } else if (al1pingpong_ == 2) {
                 bL1LocalBuf0_ = LocalTensor<xType>(TPosition::TSCM, 0, bL1DataSize_);
                 bL1LocalBuf2_ = LocalTensor<xType>(TPosition::TSCM, bL1DataSize_ * sizeof(xType), bL1DataSize_);
-                aL1LocalBuf0_ = LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSizeTotal, aL1DataSize_);
+                aL1LocalBuf0_ =
+                    LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSizeTotal, aL1DataSize_);
                 aL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, aL1DataSize_);
 
                 bL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE, bL1DataSize_);
-                bL1LocalBuf3_ = LocalTensor<xType>(TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSize_ * sizeof(xType), bL1DataSize_);
+                bL1LocalBuf3_ = LocalTensor<xType>(
+                    TPosition::TSCM, L1_BUFFER_HALF_SIZE + bL1DataSize_ * sizeof(xType), bL1DataSize_);
                 InitBiasL1Buffer(
                     L1_BUFFER_HALF_SIZE + bL1DataSizeTotal + aL1DataSize_ * sizeof(xType),
                     bL1DataSizeTotal + aL1DataSize_ * sizeof(xType));
@@ -658,9 +658,14 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                 bL1LocalBuf0_ = LocalTensor<xType>(TPosition::TSCM, 0, bL1DataSize_);
                 bL1LocalBuf2_ = LocalTensor<xType>(TPosition::TSCM, bL1DataSize_ * sizeof(xType), bL1DataSize_);
                 aL1LocalBuf0_ = LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, aL1DataSize_);
-                bL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, Max(L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + aL1DataSize_ * sizeof(xType)), bL1DataSize_);
-                bL1LocalBuf3_ = LocalTensor<xType>(TPosition::TSCM, Max(L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + aL1DataSize_ * sizeof(xType)) +
-                    bL1DataSize_ * sizeof(xType), bL1DataSize_);
+                bL1LocalBuf1_ = LocalTensor<xType>(
+                    TPosition::TSCM, Max(L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + aL1DataSize_ * sizeof(xType)),
+                    bL1DataSize_);
+                bL1LocalBuf3_ = LocalTensor<xType>(
+                    TPosition::TSCM,
+                    Max(L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + aL1DataSize_ * sizeof(xType)) +
+                        bL1DataSize_ * sizeof(xType),
+                    bL1DataSize_);
                 InitBiasL1Buffer(
                     Max(L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + aL1DataSize_ * sizeof(xType)) + bL1DataSizeTotal,
                     Max(L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + aL1DataSize_ * sizeof(xType)) + bL1DataSizeTotal +
@@ -673,13 +678,18 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                 bL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, bL1DataSize_ * sizeof(xType), bL1DataSize_);
             }
 
-            aL1LocalBuf0_ = LocalTensor<xType>(TPosition::TSCM, bl1pingpong_ * bL1DataSize_ * sizeof(xType), aL1DataSize_);
+            aL1LocalBuf0_ =
+                LocalTensor<xType>(TPosition::TSCM, bl1pingpong_ * bL1DataSize_ * sizeof(xType), aL1DataSize_);
             if (al1pingpong_ == 4) {
-                aL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, (aL1DataSize_ + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
-                aL1LocalBuf2_ = LocalTensor<xType>(TPosition::TSCM, (aL1DataSize_ * 2 + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
-                aL1LocalBuf3_ = LocalTensor<xType>(TPosition::TSCM, (aL1DataSize_ * 3 + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
+                aL1LocalBuf1_ = LocalTensor<xType>(
+                    TPosition::TSCM, (aL1DataSize_ + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
+                aL1LocalBuf2_ = LocalTensor<xType>(
+                    TPosition::TSCM, (aL1DataSize_ * 2 + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
+                aL1LocalBuf3_ = LocalTensor<xType>(
+                    TPosition::TSCM, (aL1DataSize_ * 3 + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
             } else if (al1pingpong_ == 2) {
-                aL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, (aL1DataSize_ + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
+                aL1LocalBuf1_ = LocalTensor<xType>(
+                    TPosition::TSCM, (aL1DataSize_ + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
             }
             InitBiasL1Buffer(
                 (al1pingpong_ * aL1DataSize_ + bl1pingpong_ * bL1DataSize_) * sizeof(xType),
@@ -698,7 +708,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
 
         aL1LocalBuf0_ = LocalTensor<xType>(TPosition::TSCM, bl1pingpong_ * bL1DataSize_ * sizeof(xType), aL1DataSize_);
         if (al1pingpong_ != 1) {
-            aL1LocalBuf1_ = LocalTensor<xType>(TPosition::TSCM, (aL1DataSize_ + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
+            aL1LocalBuf1_ = LocalTensor<xType>(
+                TPosition::TSCM, (aL1DataSize_ + bl1pingpong_ * bL1DataSize_) * sizeof(xType), aL1DataSize_);
         }
         InitBiasL1Buffer(
             (al1pingpong_ * aL1DataSize_ + bl1pingpong_ * bL1DataSize_) * sizeof(xType),
@@ -727,8 +738,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             vecWeightInSize_ = CeilAlign(tiling_->nBubSize, BLOCK_CUBE) * CeilAlign(tiling_->kBubSize, BLOCK_CUBE);
             vecWeightOutSize_ = vecWeightInSize_;
             weightOutUb_ = LocalTensor<xType>(TPosition::VECOUT, 0, bubpingpong_ * vecWeightOutSize_);
-            weightInUb_ = LocalTensor<wType>(TPosition::VECIN, bubpingpong_ * vecWeightOutSize_ * sizeof(xType), bubpingpong_ * vecWeightInSize_);
-            offset += bubpingpong_ * vecWeightOutSize_ * sizeof(xType) + (bubpingpong_ * vecWeightInSize_ >> INT4_DTYPE_PARAM);
+            weightInUb_ = LocalTensor<wType>(
+                TPosition::VECIN, bubpingpong_ * vecWeightOutSize_ * sizeof(xType), bubpingpong_ * vecWeightInSize_);
+            offset += bubpingpong_ * vecWeightOutSize_ * sizeof(xType) +
+                      (bubpingpong_ * vecWeightInSize_ >> INT4_DTYPE_PARAM);
         }
     } else if constexpr (IsSameType<wType, int4b_t>::value && !weightNz) {
         if constexpr (bTrans) {
@@ -739,8 +752,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             vecWeightOutSize_ = (CeilAlign(tiling_->kBubSize, BLOCK_CUBE) + 1) * tiling_->nBubSize;
         }
         weightOutUb_ = LocalTensor<xType>(TPosition::VECOUT, 0, bl1pingpong_ * vecWeightOutSize_);
-        weightInUb_ = LocalTensor<wType>(TPosition::VECIN, bl1pingpong_ * vecWeightOutSize_ * sizeof(xType), bubpingpong_ * vecWeightInSize_);
-        offset += bl1pingpong_ * vecWeightOutSize_ * sizeof(xType) + (bubpingpong_ * vecWeightInSize_ >> INT4_DTYPE_PARAM);
+        weightInUb_ = LocalTensor<wType>(
+            TPosition::VECIN, bl1pingpong_ * vecWeightOutSize_ * sizeof(xType), bubpingpong_ * vecWeightInSize_);
+        offset +=
+            bl1pingpong_ * vecWeightOutSize_ * sizeof(xType) + (bubpingpong_ * vecWeightInSize_ >> INT4_DTYPE_PARAM);
     } else if constexpr (IsSameType<wType, int8_t>::value && !weightNz && antiQuantType == QuantType::PER_GROUP) {
         vecWeightInSize_ = tiling_->kBubSize * tiling_->nBubSize;
         if constexpr (bTrans) {
@@ -749,7 +764,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             vecWeightOutSize_ = (CeilAlign(tiling_->kBubSize, BLOCK_CUBE) + 1) * tiling_->nBubSize;
         }
         weightOutUb_ = LocalTensor<xType>(TPosition::VECOUT, 0, bl1pingpong_ * vecWeightOutSize_);
-        weightInUb_ = LocalTensor<wType>(TPosition::VECIN, bl1pingpong_ * vecWeightOutSize_ * sizeof(xType), bubpingpong_ * vecWeightInSize_);
+        weightInUb_ = LocalTensor<wType>(
+            TPosition::VECIN, bl1pingpong_ * vecWeightOutSize_ * sizeof(xType), bubpingpong_ * vecWeightInSize_);
         offset += bl1pingpong_ * vecWeightOutSize_ * sizeof(xType) + bubpingpong_ * vecWeightInSize_;
     } else { // A16W8
         if constexpr (bTrans) {
@@ -761,16 +777,20 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             vecWeightOutSize_ =
                 (CeilAlign(tiling_->nBubSize, BLOCK_CUBE) + 1) * CeilAlign(tiling_->kBubSize, ONE_BLK_X_NUM);
             weightOutUb_ = LocalTensor<xType>(TPosition::VECOUT, 0, vecPingpong_ * vecWeightOutSize_);
-            weightInUb_ = LocalTensor<wType>(TPosition::VECIN, vecPingpong_ * vecWeightOutSize_ * sizeof(xType),  vecPingpong_ * vecWeightInSize_);
-            offset += vecPingpong_ * vecWeightOutSize_ * sizeof(xType) + vecPingpong_ * vecWeightInSize_ * sizeof(wType);
+            weightInUb_ = LocalTensor<wType>(
+                TPosition::VECIN, vecPingpong_ * vecWeightOutSize_ * sizeof(xType), vecPingpong_ * vecWeightInSize_);
+            offset +=
+                vecPingpong_ * vecWeightOutSize_ * sizeof(xType) + vecPingpong_ * vecWeightInSize_ * sizeof(wType);
         } else {
             vecWeightInSize_ = tiling_->kBubSize * CeilAlign(tiling_->nBubSize, ONE_BLK_W_NUM);
             // (n1, k1, k0, n0) 由于vsstb指令每次处理32B数据，为了保证下一个32B不在同一个bank,需要多移动一个32B
             vecWeightOutSize_ =
                 (CeilAlign(tiling_->kBubSize, BLOCK_CUBE) + 1) * CeilAlign(tiling_->nBubSize, ONE_BLK_X_NUM);
             weightOutUb_ = LocalTensor<xType>(TPosition::VECOUT, 0, bubpingpong_ * vecWeightOutSize_);
-            weightInUb_ = LocalTensor<wType>(TPosition::VECIN, bubpingpong_ * vecWeightOutSize_ * sizeof(xType), bubpingpong_ * vecWeightInSize_);
-            offset += bubpingpong_ * vecWeightOutSize_ * sizeof(xType) + bubpingpong_ * vecWeightInSize_ * sizeof(wType);
+            weightInUb_ = LocalTensor<wType>(
+                TPosition::VECIN, bubpingpong_ * vecWeightOutSize_ * sizeof(xType), bubpingpong_ * vecWeightInSize_);
+            offset +=
+                bubpingpong_ * vecWeightOutSize_ * sizeof(xType) + bubpingpong_ * vecWeightInSize_ * sizeof(wType);
         }
     }
 
@@ -867,11 +887,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             intriParams.blockLen = bubNLen * sizeof(int8_t);
             intriParams.srcStride = (tiling_->nSize - bubNLen) * sizeof(int8_t);
             gmOffset = bubKOffset * tiling_->nSize + bubNOffset;
-        } else if constexpr (IS_4BIT_WEIGHT && weightNz) {    // (n1, k1, k0, n0)
+        } else if constexpr (IS_4BIT_WEIGHT && weightNz) { // (n1, k1, k0, n0)
             auto bubKLenAlign = CeilAlign(bubKLen, BLOCK_CUBE);
             intriParams.blockCount = CeilDiv(bubNLen, BLOCK_CUBE);
-            intriParams.blockLen = bubKLenAlign * BLOCK_CUBE_INT4;//k1 * k0 * n0
-            int64_t kAlignSize = CeilAlign(tiling_ -> kSize,BLOCK_CUBE);
+            intriParams.blockLen = bubKLenAlign * BLOCK_CUBE_INT4; // k1 * k0 * n0
+            int64_t kAlignSize = CeilAlign(tiling_->kSize, BLOCK_CUBE);
             intriParams.srcStride = (kAlignSize - bubKLenAlign) * BLOCK_CUBE_INT4;
             gmOffset = (bubNOffset * kAlignSize + bubKOffset * BLOCK_CUBE);
         } else if constexpr (IsSameType<wType, int4b_t>::value && !weightNz) {
@@ -899,8 +919,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     DataCopyExtParams intriParams;
     intriParams.dstStride = 0;
     DataCopyPadExtParams<xType> padParams;
-    int64_t gmOffset; // GM 上 scale 和 offset 的地址偏移（以元素个数为单位）
-    int64_t ubOffset; // UB 上 scale 和 offset 的地址偏移（以元素个数为单位）
+    int64_t gmOffset;       // GM 上 scale 和 offset 的地址偏移（以元素个数为单位）
+    int64_t ubOffset;       // UB 上 scale 和 offset 的地址偏移（以元素个数为单位）
 
     if constexpr (bTrans) { // (n, k)
         if (bubKLoopIdx != 0) {
@@ -995,7 +1015,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             for (uint16_t n1Idx = 0; n1Idx < (uint16_t)nbub1; ++n1Idx) { // 对 nBub1 迭代
                 // 对一个 kBubSize 中 group 的个数迭代
                 for (uint16_t groupIdx = 0; groupIdx < (uint16_t)mainGroupNum; ++groupIdx) {
-                    MicroAPI::AddrReg aregScale = MicroAPI::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx, nbubAlign);
+                    MicroAPI::AddrReg aregScale =
+                        MicroAPI::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx, nbubAlign);
                     // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
                     MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BLK>(scale, scaleBaseAddr, aregScale);
 
@@ -1012,8 +1033,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                                                                                  n1Idx * n1SrcExtend +
                                                                                  groupIdx * mainGroupNumSrcExtend +
                                                                                  innerIdx * innerSrcExtend));
-                        if constexpr (
-                            IsSameType<wType, fp4x2_e2m1_t>::value) {
+                        if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
                             if constexpr (!IsSameType<xType, half>::value) {
                                 MicroAPI::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16Part0, wNz4BitPart0, preg);
                             } else {
@@ -1090,7 +1110,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             for (uint16_t n1Idx = 0; n1Idx < (uint16_t)nbub1; ++n1Idx) { // 对 nBub1 迭代
                 // 对一个 kBubSize 中 group 的个数迭代
                 for (uint16_t groupIdx = 0; groupIdx < (uint16_t)mainGroupNum; ++groupIdx) {
-                    MicroAPI::AddrReg aregScale = MicroAPI::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx, nbubAlign);
+                    MicroAPI::AddrReg aregScale =
+                        MicroAPI::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx, nbubAlign);
                     // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
                     MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BLK>(scale, scaleBaseAddr, aregScale);
                     if constexpr (hasAntiQuantOffset) {
@@ -1211,7 +1232,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
         params.maskWeight1 =
             Max(bubKLen - FloorAlign(bubKLen, 2 * VEC_MAX_ELEM_B16) - VEC_MAX_ELEM_B16, static_cast<int64_t>(0)) +
             bubKLen / (2 * VEC_MAX_ELEM_B16) * VEC_MAX_ELEM_B16;
-            AscendC::VF_CALL<AntiquantW4Pergroup32NK<xType, wType, hasAntiQuantOffset, true>>(params);
+        AscendC::VF_CALL<AntiquantW4Pergroup32NK<xType, wType, hasAntiQuantOffset, true>>(params);
     } else if (tiling_->groupSize == 64) {
         ParamsGroupSize64<xType, wType> params;
         params.outerExtend = bubNLen;
@@ -1348,8 +1369,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                     params);
             }
         } else {
-            AscendC::VF_CALL<AntiquantW4Pergroup32OddNK<xType, wType, hasAntiQuantOffset, false, false, true>>(
-                params);
+            AscendC::VF_CALL<AntiquantW4Pergroup32OddNK<xType, wType, hasAntiQuantOffset, false, false, true>>(params);
         }
     } else { // group size > 128 && group size != 256，功能模板
         ParamsGroupSizeGt128<xType, wType> params;
@@ -1375,7 +1395,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
 
             params.tailKLen = bubKLen % tiling_->groupSize; // bubKLen 相对于 group size 的尾块大小
             params.numVLInRemainGroup =
-                params.tailKLen / VEC_MAX_ELEM_B16; // bubKLen 相对于 group_size 的尾块中 VL 的数量
+                params.tailKLen / VEC_MAX_ELEM_B16;         // bubKLen 相对于 group_size 的尾块中 VL 的数量
             params.resRemainGrpMod128 = params.tailKLen % VEC_MAX_ELEM_B16; // 一个不完整的 group 相对于 128 的尾块大小
             params.tailGroupInBubKLen = params.tailKLen == 0 ? 0 : 1;
             params.tailVLInTailGroup = params.resRemainGrpMod128 == 0 ? 0 : 1;
@@ -1400,7 +1420,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                 AscendC::VF_CALL<AntiquantW4PergroupGt128NKCase1<xType, wType, hasAntiQuantOffset, false, false>>(
                     params);
             }
-        } else { // tiling_->kBubSize < params.groupSize
+        } else {                                          // tiling_->kBubSize < params.groupSize
             params.numVLInKLen = bubKLen / VEC_MAX_ELEM_B16;
             params.tailKLen = bubKLen % VEC_MAX_ELEM_B16; // bubKLen 相对于 128 的尾块大小
             params.tailVLInKLen = params.tailKLen == 0 ? 0 : 1;
@@ -1517,7 +1537,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
             params.blockLen = bubKLen;
             params.blockCount = CeilDiv(bubNLen, BLOCK_CUBE);
             params.srcStride = 1 + CeilAlign(bubKLen, BLOCK_CUBE) - bubKLen; // solve bank confilict
-            params.dstStride = twoVectorCoreSplitK_ ? (CeilAlign(kBL1Len_, BLOCK_CUBE) - bubKLen) : (CeilAlign(bubKLen, BLOCK_CUBE) - bubKLen);
+            params.dstStride = twoVectorCoreSplitK_ ? (CeilAlign(kBL1Len_, BLOCK_CUBE) - bubKLen) :
+                                                      (CeilAlign(bubKLen, BLOCK_CUBE) - bubKLen);
             DataCopy(l1Local_[l1Offset], ubLocal, params);
         } else { // A16W4, NZ 格式输入, (n1, k1, k0, n0)
             params.blockLen = BLOCK_NUM_REG;
@@ -1527,9 +1548,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                 // v1 (n1, k1, k0, n0)
                 if (bubKLen < bubNLen) {
                     params.blockCount = CeilDiv(bubNLen, BLOCK_CUBE);
-                    params.srcStride = (CeilDiv(bubKLen, BLOCK_CUBE) * 2 * bubpingpong_- 1) * BLOCK_NUM_REG;
+                    params.srcStride = (CeilDiv(bubKLen, BLOCK_CUBE) * 2 * bubpingpong_ - 1) * BLOCK_NUM_REG;
                     params.dstStride = CeilAlign(kBL1Len_, BLOCK_CUBE) - BLOCK_NUM_REG;
-                                    // (CeilAlign(kBL1Len_, BLOCK_CUBE) * BLOCK_CUBE - VEC_MAX_ELEM_B16) / BLOCK_CUBE
+                    // (CeilAlign(kBL1Len_, BLOCK_CUBE) * BLOCK_CUBE - VEC_MAX_ELEM_B16) / BLOCK_CUBE
                     uint64_t ubOffset = bubpingpong_ * VEC_MAX_ELEM_B16;
                     for (int32_t idxK = 0; idxK < CeilDiv(bubKLen, BLOCK_CUBE) * 2; idxK++) {
                         DataCopy(l1Local_[l1Offset], ubLocal[idxK * ubOffset], params);
@@ -1547,7 +1568,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                 }
             } else {
                 // 一块 bubNLen * bubKLen一共有多少256B
-                params.blockCount = CeilAlign(bubNLen, BLOCK_CUBE) * CeilAlign(bubKLen, BLOCK_CUBE) * sizeof(xType) / VECTOR_REG_WIDTH;
+                params.blockCount =
+                    CeilAlign(bubNLen, BLOCK_CUBE) * CeilAlign(bubKLen, BLOCK_CUBE) * sizeof(xType) / VECTOR_REG_WIDTH;
                 // 每256B跳1024B(4buffer) / 512B(2buffer)
                 params.srcStride = (bubpingpong_ - 1) * BLOCK_NUM_REG;
                 params.dstStride = 0; // dst地址连续
@@ -1671,7 +1693,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     if constexpr (!weightNz && antiQuantType == QuantType::PER_GROUP) {
         // A16W4-ND-perGroup, A16W8-ND-perGroup
         BL1ProcessNK1Vs1(curBL1BufIdx, nBL1Offset, kBL1Offset, kL1Len, nL0Len);
-    } 
+    }
 }
 
 TEMPLATE_CLASS_PARAMS
@@ -1865,8 +1887,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
 
 TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
-    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-    weightNz>::GetBL1(int64_t kFactorIdx)
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, weightNz>::GetBL1(int64_t
+                                                                                                            kFactorIdx)
 {
     GetBL1KNotFullloadNoReuse(kFactorIdx);
 }
@@ -2259,4 +2281,3 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     }
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

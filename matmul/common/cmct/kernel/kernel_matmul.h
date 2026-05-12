@@ -42,16 +42,17 @@ namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 
-template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_,
-          typename Enable_ = void>
+template <
+    class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_, typename Enable_ = void>
 class KernelMatmul {
-    static_assert(AscendC::Std::always_false_v<BlockEpilogue_>,
-                  "KernelMatmul is not implemented for this BlockEpilogue");
+    static_assert(
+        AscendC::Std::always_false_v<BlockEpilogue_>, "KernelMatmul is not implemented for this BlockEpilogue");
 };
 
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
-class KernelMatmul<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
-                   AscendC::Std::enable_if_t<AscendC::Std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
+class KernelMatmul<
+    ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
+    AscendC::Std::enable_if_t<AscendC::Std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
 public:
     __aicore__ inline KernelMatmul() {}
     __aicore__ inline ~KernelMatmul() {}
@@ -67,10 +68,9 @@ public:
     static constexpr int64_t l1N = BlockMmadBuilder::l1N;
     static constexpr int64_t l1K = BlockMmadBuilder::l1K;
     // schedulerOp
-    using BlockSchedulerOp =
-        typename Block::BlockSchedulerSelector<ProblemShape, typename BlockMmadBuilder::L1TileShape,
-                                               typename BlockMmadBuilder::L0TileShape, BlockScheduler, transA,
-                                               transB>::SchedulerOp;
+    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
+        ProblemShape, typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler,
+        transA, transB>::SchedulerOp;
     // mmadOp
     using BlockMmadOp = typename BlockMmadBuilder::BlockMmadOp;
     using BlockMmadArguments = typename BlockMmadBuilder::Arguments;
@@ -128,10 +128,10 @@ public:
         int64_t n = Get<MNK_N>(problemShape_);
         int64_t k = Get<MNK_K>(problemShape_);
         // Init Tensor
-        InitGlobalTensorA<NDLayout, AGlobalTensorType, ATensorTrait, AType>(aGlobal_, blockMmadParams_.aGmAddr, transA,
-                                                                            m, k);
-        InitGlobalTensorB<NDLayout, BGlobalTensorType, BTensorTrait, BType>(bGlobal_, blockMmadParams_.bGmAddr, transB,
-                                                                            n, k);
+        InitGlobalTensorA<NDLayout, AGlobalTensorType, ATensorTrait, AType>(
+            aGlobal_, blockMmadParams_.aGmAddr, transA, m, k);
+        InitGlobalTensorB<NDLayout, BGlobalTensorType, BTensorTrait, BType>(
+            bGlobal_, blockMmadParams_.bGmAddr, transB, n, k);
         InitGlobalTensorC<NDLayout, CGlobalTensorType, CTensorTrait, CType>(cGlobal_, blockMmadParams_.cGmAddr, m, n);
     }
 
@@ -195,10 +195,7 @@ public:
         return params;
     }
 
-    static int64_t GetBlockNum(ProblemShape shape)
-    {
-        return BlockSchedulerOp::GetBlockNum(shape);
-    }
+    static int64_t GetBlockNum(ProblemShape shape) { return BlockSchedulerOp::GetBlockNum(shape); }
 
     __aicore__ inline void operator()(Params const& params)
     {
@@ -244,4 +241,3 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-

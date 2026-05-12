@@ -27,8 +27,7 @@ constexpr uint32_t FP32_PER_REPEAT = 64;
 /** @brief intenal computation class
  */
 template <class mmType, bool sync = false>
-class QuantMatmulReduceSumQuantMixCoreCompute : public QbmmRSCompute<mmType, sync>
-{
+class QuantMatmulReduceSumQuantMixCoreCompute : public QbmmRSCompute<mmType, sync> {
 public:
     using AT = typename mmType::AT::T;
     using BT = typename mmType::BT::T;

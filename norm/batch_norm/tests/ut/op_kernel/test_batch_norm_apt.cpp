@@ -40,14 +40,8 @@ extern "C" __global__ __aicore__ void batch_norm(
 
 class batch_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "batch_norm_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "batch_norm_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "batch_norm_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "batch_norm_test TearDown\n" << endl; }
 };
 
 std::string Shape2Str(const std::vector<int64_t>& shape)

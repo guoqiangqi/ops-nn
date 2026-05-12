@@ -111,9 +111,7 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* epsilon = attrs->GetFloat(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
-    OP_CHECK_IF(
-        *epsilon < 0, OP_LOGE(context, "Epsilon less than zero, please check."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*epsilon < 0, OP_LOGE(context, "Epsilon less than zero, please check."), return ge::GRAPH_FAILED);
     uint32_t numCol = gammaShape.GetShapeSize();
     float avgFactor = (numCol == 0U) ? 0.0f : 1.0f / static_cast<float>(numCol);
     size_t xDimNum = xShape.GetDimNum();

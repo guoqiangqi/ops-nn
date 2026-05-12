@@ -35,7 +35,7 @@
 #include "../op_graph/masked_softmax_with_rel_pos_bias_proto.h"
 
 #define FAILED -1
-#define SUCCESS 0  
+#define SUCCESS 0
 using namespace ge;
 using std::map;
 using std::string;
@@ -49,7 +49,7 @@ const int S2 = 16;
 
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                         \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                          \
-    auto placeholder##intputIndex = op::Data("placeholder" + (intputIndex)).set_attr_index(0);                \
+    auto placeholder##intputIndex = op::Data("placeholder" + (intputIndex)).set_attr_index(0);              \
     TensorDesc placeholder##intputIndex##_desc =                                                            \
         TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, intputDtype);                    \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                       \

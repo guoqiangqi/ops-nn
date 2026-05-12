@@ -80,8 +80,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (Ops::NN::AclnnUtil::IsRegbase(curArch) ||
-        socVersion == SocVersion::ASCEND910 ||
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch) || socVersion == SocVersion::ASCEND910 ||
         (socVersion >= SocVersion::ASCEND910B && socVersion <= SocVersion::ASCEND910E)) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     }
@@ -262,7 +261,7 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
         auto updatesContiguousFloat = l0op::Cast(updatesContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(updatesContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-         const aclTensor* scatterAddResFloat = nullptr;
+        const aclTensor* scatterAddResFloat = nullptr;
         if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguousFloat)) {
             scatterAddResFloat = DoScatterAddWithSortedForTfScatterAdd(
                 varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, uniqueExecutor.get());
@@ -287,7 +286,8 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
                 useScatterNd ?
                     l0op::ScatterNdAdd(
                         varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get()) :
-                    l0op::ScatterAdd(varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
+                    l0op::ScatterAdd(
+                        varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
         }
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }

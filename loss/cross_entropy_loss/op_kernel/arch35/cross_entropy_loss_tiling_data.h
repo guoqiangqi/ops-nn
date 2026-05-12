@@ -30,11 +30,11 @@ struct CrossEntropyLossRegBaseTilingData {
     int64_t cOnceNum;     // c循环主块的一次可以有多少个数
     int64_t cOnceNumTail; // c循环尾块
     int64_t C;
-    int64_t kTimesTail; // 二分累加时的尾块的循环次数
-    int64_t kTimes;     // 二分累加2的k次方内循环次数
-    int64_t cacheStart; // 缓存更新时最大的位置
+    int64_t kTimesTail;   // 二分累加时的尾块的循环次数
+    int64_t kTimes;       // 二分累加2的k次方内循环次数
+    int64_t cacheStart;   // 缓存更新时最大的位置
     int64_t db;
-    float labelSmooth1; // 1.0f -labelsmoothing
-    float labelSmoothC; // labelsmoothing / C
+    float labelSmooth1;   // 1.0f -labelsmoothing
+    float labelSmoothC;   // labelsmoothing / C
 };
 #endif

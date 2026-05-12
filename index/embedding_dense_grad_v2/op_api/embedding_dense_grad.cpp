@@ -26,8 +26,8 @@ OP_TYPE_REGISTER(EmbeddingDenseGrad);
 OP_TYPE_REGISTER(EmbeddingDenseGradV2);
 
 const aclTensor* EmbeddingDenseGradV2AiCore4David(
-    const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* posIdx, const aclTensor* out, uint64_t numWeights,
-    uint64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor* executor)
+    const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* posIdx, const aclTensor* out,
+    uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor* executor)
 {
     L0_DFX(EmbeddingDenseGradV2AiCore4David, grad, sortIndices, posIdx, numWeights, paddingIdx, scaleGradByFreq);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
@@ -41,8 +41,8 @@ const aclTensor* EmbeddingDenseGradV2AiCore4David(
 }
 
 const aclTensor* EmbeddingDenseGradV2AiCore(
-    const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* posIdx, const aclTensor* out, uint64_t numWeights,
-    uint64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor* executor)
+    const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* posIdx, const aclTensor* out,
+    uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor* executor)
 {
     L0_DFX(EmbeddingDenseGradV2AiCore, grad, sortIndices, posIdx, numWeights, paddingIdx, scaleGradByFreq);
 
@@ -58,15 +58,17 @@ const aclTensor* EmbeddingDenseGradV2AiCore(
 }
 
 const aclTensor* EmbeddingDenseGradV2(
-    const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* posIdx, const aclTensor* out, uint64_t numWeights,
-    uint64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor* executor)
+    const aclTensor* grad, const aclTensor* sortIndices, const aclTensor* posIdx, const aclTensor* out,
+    uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq, aclOpExecutor* executor)
 {
     L0_DFX(EmbeddingDenseGradV2, grad, sortIndices, posIdx, numWeights, paddingIdx, scaleGradByFreq);
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return EmbeddingDenseGradV2AiCore4David(grad, sortIndices, posIdx, out, numWeights, paddingIdx, scaleGradByFreq, executor);
+        return EmbeddingDenseGradV2AiCore4David(
+            grad, sortIndices, posIdx, out, numWeights, paddingIdx, scaleGradByFreq, executor);
     } else {
-        return EmbeddingDenseGradV2AiCore(grad, sortIndices, posIdx, out, numWeights, paddingIdx, scaleGradByFreq, executor);
+        return EmbeddingDenseGradV2AiCore(
+            grad, sortIndices, posIdx, out, numWeights, paddingIdx, scaleGradByFreq, executor);
     }
 }
 

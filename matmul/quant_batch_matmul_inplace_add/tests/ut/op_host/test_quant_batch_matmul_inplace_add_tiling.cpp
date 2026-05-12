@@ -57,7 +57,7 @@ struct QuantBatchMatmulInplaceAddTilingTestParam {
     uint64_t tilingKey;
 };
 
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output)
+static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
 {
     auto delimiterLen = delimiter.size();
     std::string::size_type currPos = 0;
@@ -74,26 +74,18 @@ static void SplitStr2Vec(const string &input, const string &delimiter, vector<st
 }
 
 class QuantBatchMatmulInplaceAddTiling : public testing::TestWithParam<QuantBatchMatmulInplaceAddTilingTestParam> {
-    virtual void SetUp()
-    {}
+    virtual void SetUp() {}
 
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "QuantBatchMatmulInplaceAddTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "QuantBatchMatmulInplaceAddTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "QuantBatchMatmulInplaceAddTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "QuantBatchMatmulInplaceAddTiling TearDown" << std::endl; }
 };
 
 class QuantBatchMatmulInplaceAddTilingRegbase
     : public testing::TestWithParam<QuantBatchMatmulInplaceAddTilingTestParam> {};
 
-
-static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &param)
+static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam& param)
 {
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
@@ -109,13 +101,9 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
         {"FP8-E4M3", ge::DT_FLOAT8_E4M3FN},
         {"FP8-E5M2", ge::DT_FLOAT8_E5M2},
         {"FP4-E2M1", ge::DT_FLOAT4_E2M1},
-        {"FP4-E1M2", ge::DT_FLOAT4_E1M2}
-    };
+        {"FP4-E1M2", ge::DT_FLOAT4_E1M2}};
 
-    map<string, ge::Format> formatMap = {
-        {"ND", ge::FORMAT_ND},
-        {"NZ", ge::FORMAT_FRACTAL_NZ}
-    };
+    map<string, ge::Format> formatMap = {{"ND", ge::FORMAT_ND}, {"NZ", ge::FORMAT_FRACTAL_NZ}};
 
     size_t idx = 0;
     string socVersion = testParam[idx++];
@@ -237,23 +225,24 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
     QuantBatchMatmulInplaceAddCompileInfo compileInfo;
 
     auto kernelHold = gert::KernelRunContextFaker()
-                            .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
-                            .Outputs({&compileInfo})
-                            .Build();
+                          .KernelIONum(2, 1)
+                          .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                          .Outputs({&compileInfo})
+                          .Build();
 
     std::string opType("QuantBatchMatmulInplaceAdd");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto rawTilingData = gert::TilingData::CreateCap(4096);
     ASSERT_NE(rawTilingData, nullptr);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&x1Shape, &x2Shape, hasX2Scale ? &x2ScaleShape : nullptr,
-                                    &yInputShape, hasX1Scale ? &x1ScaleShape : nullptr})
+                      .InputShapes(
+                          {&x1Shape, &x2Shape, hasX2Scale ? &x2ScaleShape : nullptr, &yInputShape,
+                           hasX1Scale ? &x1ScaleShape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -263,15 +252,16 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
                       .NodeInputTd(3, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(4, x1ScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
-                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .NodeAttrs(
+                          {{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                           {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
                       .Build();
 
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -305,13 +295,18 @@ TEST_P(QuantBatchMatmulInplaceAddTiling, generalTest)
 static QuantBatchMatmulInplaceAddTilingTestParam casesParams[] = {
 
     // MX ND
-    {"mx-test1_Ascend950_128_512_128_1_0_32_ND_ND_FP8-E4M3_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 16, ge::GRAPH_SUCCESS, 1UL},
-    {"mx-2_Ascend950_1024_512_1024_1_0_32_ND_ND_FP8-E5M2_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 32, ge::GRAPH_SUCCESS, 1UL},
-    {"mx-3_Ascend950_128_512_128_1_0_32_ND_ND_FP8-E5M2_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 16, ge::GRAPH_SUCCESS, 1UL},
-    {"mx-4_Ascend950_1024_512_1024_1_0_32_ND_ND_FP8-E4M3_FP8-E4M3_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 32, ge::GRAPH_SUCCESS, 1UL},
+    {"mx-test1_Ascend950_128_512_128_1_0_32_ND_ND_FP8-E4M3_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 16,
+     ge::GRAPH_SUCCESS, 1UL},
+    {"mx-2_Ascend950_1024_512_1024_1_0_32_ND_ND_FP8-E5M2_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 32,
+     ge::GRAPH_SUCCESS, 1UL},
+    {"mx-3_Ascend950_128_512_128_1_0_32_ND_ND_FP8-E5M2_FP8-E5M2_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 16,
+     ge::GRAPH_SUCCESS, 1UL},
+    {"mx-4_Ascend950_1024_512_1024_1_0_32_ND_ND_FP8-E4M3_FP8-E4M3_FP8-E8M0_FP8-E8M0_UINT64_NULL_FP32_32_64", 32,
+     ge::GRAPH_SUCCESS, 1UL},
 
- };
+};
 
-INSTANTIATE_TEST_CASE_P(QuantBatchMatmulInplaceAdd950, QuantBatchMatmulInplaceAddTiling, testing::ValuesIn(casesParams));
+INSTANTIATE_TEST_CASE_P(
+    QuantBatchMatmulInplaceAdd950, QuantBatchMatmulInplaceAddTiling, testing::ValuesIn(casesParams));
 
-} // using namespace
+} // namespace

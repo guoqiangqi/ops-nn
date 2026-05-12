@@ -26,15 +26,9 @@ using namespace ut_util;
 
 class AscendQuantV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AscendQuantV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AscendQuantV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AscendQuantV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AscendQuantV2Tiling TearDown" << std::endl; }
 };
 
 struct AscendQuantV2CompileInfo {
@@ -868,7 +862,6 @@ TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling_950_1)
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-
 }
 
 TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling_per_head_950_2)
@@ -958,7 +951,6 @@ TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling_per_head_950_2)
     tiling_context->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     // EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-
 }
 
 TEST_F(AscendQuantV2Tiling, ascend_quant_v2_tiling_per_tensor_950_3)

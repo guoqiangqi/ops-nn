@@ -23,7 +23,7 @@
         if (!(cond)) {               \
             return_expr;             \
         }                            \
-    } while (0)                      \
+    } while (0)
 
 #define LOG_PRINT(message, ...)         \
     do {                                \
@@ -46,7 +46,7 @@ int Init(int32_t deviceId, aclrtStream* stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateStream(stream);                           \
+    ret = aclrtCreateStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
     return 0;
 }
@@ -71,8 +71,9 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                                  shape.data(), shape.size(), *deviceAddr);
+    *tensor = aclCreateTensor(
+        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
+        *deviceAddr);
     return 0;
 }
 
@@ -114,8 +115,8 @@ int CreateAclTensorX2(
 void Finalize(int32_t deviceId, aclrtStream stream)
 {
     aclrtDestroyStream(stream);
-     aclrtResetDevice(deviceId);
-     aclFinalize();
+    aclrtResetDevice(deviceId);
+    aclFinalize();
 }
 int aclnnQuantMatmulV3Test(int32_t deviceId, aclrtStream& stream)
 {
@@ -158,8 +159,9 @@ int aclnnQuantMatmulV3Test(int32_t deviceId, aclrtStream& stream)
     std::vector<uint16_t> outHostData(m * n, 1);
     // 创建x1 aclTensor
     ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_INT8, &x1);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);;
-    std::unique_ptr<void, aclError (*)(void *)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);
+    ;
+    std::unique_ptr<void, aclError (*)(void*)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建昇腾亲和数据排布格式的x2 aclTensor
     ret = CreateAclTensorX2(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_INT8, &x2);

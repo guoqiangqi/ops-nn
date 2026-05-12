@@ -469,8 +469,9 @@ __aicore__ inline void RepeatInterleaveSmall<T, U, V>::CopyInRepeats(int64_t rep
 }
 
 template <typename U, typename V>
-__aicore__ inline void LoadData(AscendC::MicroAPI::RegTensor<V>& dstReg, __local_mem__ U* srcAddr,
-                                    uint16_t offset, AscendC::MicroAPI::MaskReg& maskReg)
+__aicore__ inline void LoadData(
+    AscendC::MicroAPI::RegTensor<V>& dstReg, __local_mem__ U* srcAddr, uint16_t offset,
+    AscendC::MicroAPI::MaskReg& maskReg)
 {
     if constexpr (std::is_same_v<U, V>) {
         AscendC::MicroAPI::DataCopy(dstReg, srcAddr + offset);
@@ -478,7 +479,7 @@ __aicore__ inline void LoadData(AscendC::MicroAPI::RegTensor<V>& dstReg, __local
         AscendC::MicroAPI::RegTensor<U> dstRegB32;
         AscendC::MicroAPI::DataCopy<U, MicroAPI::LoadDist::DIST_UNPACK_B32>(dstRegB32, srcAddr + offset);
         AscendC::MicroAPI::Cast<V, U, castTraitB322B64>(dstReg, dstRegB32, maskReg);
-    } 
+    }
 }
 
 template <typename T, typename U, typename V>

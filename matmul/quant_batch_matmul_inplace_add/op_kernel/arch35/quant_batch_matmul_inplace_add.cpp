@@ -26,7 +26,7 @@ using namespace AscendC;
 using namespace matmul;
 
 #if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2)
-#define QBMMIA_IS_MX \
+#define QBMMIA_IS_MX                                                           \
     ((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2) && \
      (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2))
 #define QBMMIA_IS_HIF8 (ORIG_DTYPE_X1 == DT_HIFLOAT8 && ORIG_DTYPE_X2 == DT_HIFLOAT8)
@@ -35,27 +35,27 @@ using namespace matmul;
 #define QBMMIA_IS_HIF8 false
 #endif
 
-#define QBMMIA_MX_DISPATCH(aLayout, bLayout, fullLoadMode)                                                           \
-    QbmmiaMxBasicApiKernel<                                                                                          \
-        DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, Cmct::Gemm::layout::RowMajorAlign, fullLoadMode>(            \
+#define QBMMIA_MX_DISPATCH(aLayout, bLayout, fullLoadMode)                                               \
+    QbmmiaMxBasicApiKernel<                                                                              \
+        DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, Cmct::Gemm::layout::RowMajorAlign, fullLoadMode>( \
         x1, x2, x2_scale, x1_scale, y, &tilingData)
 
-#define QBMMIA_CUBE_DISPATCH(aLayout, bLayout, fullLoadMode)                                                         \
-    QbmmiaCubeBasicApiKernel<                                                                                        \
-        DTYPE_X1, DTYPE_X2, float, DTYPE_Y, float, aLayout, bLayout, Cmct::Gemm::layout::RowMajorAlign,             \
-        fullLoadMode>(x1, x2, x2_scale, x1_scale, y, &tilingData)
+#define QBMMIA_CUBE_DISPATCH(aLayout, bLayout, fullLoadMode)                                                           \
+    QbmmiaCubeBasicApiKernel<                                                                                          \
+        DTYPE_X1, DTYPE_X2, float, DTYPE_Y, float, aLayout, bLayout, Cmct::Gemm::layout::RowMajorAlign, fullLoadMode>( \
+        x1, x2, x2_scale, x1_scale, y, &tilingData)
 
-#define QBMMIA_LAYOUT_DISPATCH(dispatchMacro, fullLoadMode)                                                          \
-    do {                                                                                                             \
-        if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {                                                         \
-            dispatchMacro(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, fullLoadMode);                \
-        } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {                                                  \
-            dispatchMacro(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, fullLoadMode);             \
-        } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {                                                  \
-            dispatchMacro(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, fullLoadMode);             \
-        } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {                                                  \
-            dispatchMacro(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor, fullLoadMode);          \
-        }                                                                                                            \
+#define QBMMIA_LAYOUT_DISPATCH(dispatchMacro, fullLoadMode)                                                \
+    do {                                                                                                   \
+        if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {                                                \
+            dispatchMacro(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, fullLoadMode);       \
+        } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {                                         \
+            dispatchMacro(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, fullLoadMode);    \
+        } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {                                         \
+            dispatchMacro(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, fullLoadMode);    \
+        } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {                                         \
+            dispatchMacro(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor, fullLoadMode); \
+        }                                                                                                  \
     } while (0)
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_KERNEL_TYPE>

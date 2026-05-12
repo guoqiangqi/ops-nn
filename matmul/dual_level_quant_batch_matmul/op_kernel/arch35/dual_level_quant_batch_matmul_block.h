@@ -46,7 +46,7 @@ struct DualLevelQbmmBaseBlockArgs {
     uint64_t round;    // 总的轮数
 
     // 尾块切分参数
-    uint64_t mBaseNormCnt; // 使用主轮基本块大小的基本块个数
+    uint64_t mBaseNormCnt;  // 使用主轮基本块大小的基本块个数
     uint64_t nBaseNormCnt;
     uint64_t mBaseTailMain; // 尾块重切分后的基本块大小和尾块大小
     uint64_t mBaseTailLast;
@@ -240,4 +240,3 @@ __aicore__ inline void DualLevelQuantBatchMatmulBaseBlock::CalcGMOffset()
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

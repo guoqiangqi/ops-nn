@@ -42,7 +42,8 @@ __aicore__ inline void GenGatterIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate
 }
 
 template <typename T>
-__aicore__ inline void GenGatterIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void GenGatterIndex3D(
+    MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
@@ -68,7 +69,8 @@ __aicore__ inline void GenGatterIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate
 }
 
 template <typename T>
-__aicore__ inline void GenGatterIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void GenGatterIndex4D(
+    MicroAPI::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
@@ -104,15 +106,15 @@ __aicore__ inline void GenGatterIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate
 template <typename T>
 __aicore__ inline void DuplicateNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
 {
-     // -inf
+    // -inf
     constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
     constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
     constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
     using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
 
-    if constexpr(std::is_same<T, float>::value) {
+    if constexpr (std::is_same<T, float>::value) {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr(std::is_same<T, half>::value) {
+    } else if constexpr (std::is_same<T, half>::value) {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
     } else {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
@@ -128,13 +130,13 @@ __aicore__ inline void DuplicateLowestReg(MicroAPI::RegTensor<T>& negInfReg)
     constexpr uint16_t BFLOAT16_MIN = 0xFF7F;
     using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
 
-    if constexpr(std::is_same<T, float>::value) {
+    if constexpr (std::is_same<T, float>::value) {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_MIN));
-    } else if constexpr(std::is_same<T, half>::value) {
+    } else if constexpr (std::is_same<T, half>::value) {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_MIN));
     } else {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_MIN));
     }
 }
 
-#endif  // MAX_POOL_WITH_ARGMAX_BASE_H_
+#endif // MAX_POOL_WITH_ARGMAX_BASE_H_

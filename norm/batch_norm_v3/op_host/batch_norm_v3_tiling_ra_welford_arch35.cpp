@@ -36,8 +36,7 @@ constexpr int64_t DOUBLE_BUFFER_NUM = 2;
 namespace optiling {
 class BatchNormV3RAWelfordTilingBase : public BatchNormV3RegbaseTilingBase {
 public:
-    explicit BatchNormV3RAWelfordTilingBase(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context)
-    {}
+    explicit BatchNormV3RAWelfordTilingBase(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context) {}
     ~BatchNormV3RAWelfordTilingBase() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -83,7 +82,8 @@ void BatchNormV3RAWelfordTilingBase::SetInputInfo()
 }
 
 // aFactor must be aligned
-ge::graphStatus BatchNormV3RAWelfordTilingBase::BinaryAddTiling(int64_t elemSize, int64_t weightElemSize, int64_t aFactor)
+ge::graphStatus BatchNormV3RAWelfordTilingBase::BinaryAddTiling(
+    int64_t elemSize, int64_t weightElemSize, int64_t aFactor)
 {
     // rFactor
     int64_t runningMeanVarSize = aFactor * static_cast<int64_t>(sizeof(float)) * RUNNING_MEAN_VAR_BUFFER_NUM;
@@ -175,10 +175,7 @@ ge::graphStatus BatchNormV3RAWelfordTilingBase::DoOpTiling()
     return BinaryAddTiling(elemSize, weightElemSize, aFactor);
 }
 
-uint64_t BatchNormV3RAWelfordTilingBase::GetTilingKey() const
-{
-    return TILINGKEY_RA_WELFORD;
-}
+uint64_t BatchNormV3RAWelfordTilingBase::GetTilingKey() const { return TILINGKEY_RA_WELFORD; }
 
 ge::graphStatus BatchNormV3RAWelfordTilingBase::PostTiling()
 {

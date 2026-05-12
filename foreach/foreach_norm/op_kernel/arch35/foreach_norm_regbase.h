@@ -57,8 +57,7 @@ __aicore__ inline void SetValueAdapter<bfloat16_t>(LocalTensor<bfloat16_t>& outL
 };
 
 template <typename T, uint8_t modelCode, typename Tiling>
-class ForeachNormNDRegbase
-{
+class ForeachNormNDRegbase {
 public:
     __aicore__ inline ForeachNormNDRegbase(){};
     __aicore__ inline void Init(

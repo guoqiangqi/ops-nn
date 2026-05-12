@@ -22,15 +22,9 @@ using namespace std;
 
 class l2_nll_loss_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "nll_loss_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "nll_loss_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "nll_loss_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "nll_loss_test TearDown" << endl; }
 };
 
 TEST_F(l2_nll_loss_test, case_001)

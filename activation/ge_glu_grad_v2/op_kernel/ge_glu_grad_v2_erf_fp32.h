@@ -20,8 +20,7 @@
 namespace GeGluGradV2Erf {
 using namespace AscendC;
 
-class GeGluGradV2ErfFP32 : public GeGluGradV2ErfBase<float>
-{
+class GeGluGradV2ErfFP32 : public GeGluGradV2ErfBase<float> {
 public:
     __aicore__ inline GeGluGradV2ErfFP32(
         GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, const GeGluGradV2TilingData* tilingDataPtr)

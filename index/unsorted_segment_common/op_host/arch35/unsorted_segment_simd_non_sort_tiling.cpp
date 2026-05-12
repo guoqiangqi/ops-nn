@@ -41,7 +41,7 @@ uint64_t UnsortedSegmentSimdNonSortTiling::GetTilingKey() const
 
 void UnsortedSegmentSimdNonSortTiling::SetTilingData()
 {
-    UnsortedSegment::UnsortedSegmentSimdNonSortTilingData *tilingData = 
+    UnsortedSegment::UnsortedSegmentSimdNonSortTilingData* tilingData =
         context_->GetTilingData<UnsortedSegment::UnsortedSegmentSimdNonSortTilingData>();
 
     tilingData->outputOuterDim = outputOuterDim_;
@@ -104,7 +104,7 @@ ge::graphStatus UnsortedSegmentSimdNonSortTiling::PostTiling()
 
 void UnsortedSegmentSimdNonSortTiling::DumpTilingInfo()
 {
-    UnsortedSegment::UnsortedSegmentSimdNonSortTilingData *tilingData = 
+    UnsortedSegment::UnsortedSegmentSimdNonSortTilingData* tilingData =
         context_->GetTilingData<UnsortedSegment::UnsortedSegmentSimdNonSortTilingData>();
 
     std::ostringstream info;

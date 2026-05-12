@@ -21,18 +21,11 @@
 using namespace op;
 using namespace std;
 
-class l2BnBackwardReduceTest : public testing::Test
-{
+class l2BnBackwardReduceTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "bn_backward_reduce_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "bn_backward_reduce_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "bn_backward_reduce_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "bn_backward_reduce_test TearDown" << std::endl; }
 };
 
 // *** tensor dtype test ***

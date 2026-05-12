@@ -68,7 +68,8 @@ ge::graphStatus SparseSegmentMeanBaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SparseSegmentMeanBaseTiling::GetXAndYInfoAndCheck() {
+ge::graphStatus SparseSegmentMeanBaseTiling::GetXAndYInfoAndCheck()
+{
     auto inputX = context_->GetInputShape(INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputX);
     auto xShape = Ops::Base::EnsureNotScalar(inputX->GetStorageShape());
@@ -87,7 +88,7 @@ ge::graphStatus SparseSegmentMeanBaseTiling::GetXAndYInfoAndCheck() {
             context_->GetNodeName(), "SparseSegmentMean: dim0 of input x is %ld, cannot less than or equal to zero",
             xShape.GetDim(0)),
         return ge::GRAPH_FAILED);
-        
+
     OP_TILING_CHECK(
         xShape.GetShapeSize() <= 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
@@ -115,7 +116,8 @@ ge::graphStatus SparseSegmentMeanBaseTiling::GetXAndYInfoAndCheck() {
     auto outputDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     if (outputDesc->GetDataType() != inputData.inputDtype) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "SparseSegmentMean: input dtype should be same as output");
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "SparseSegmentMean: input dtype should be same as output");
         return ge::GRAPH_FAILED;
     }
 
@@ -223,33 +225,15 @@ void SparseSegmentMeanBaseTiling::PrintInputData() const
     OP_LOGI("SparseSegmentMean", "%s", info.str().c_str());
 }
 
-bool SparseSegmentMeanBaseTiling::IsCapable()
-{
-    return true;
-}
+bool SparseSegmentMeanBaseTiling::IsCapable() { return true; }
 
-ge::graphStatus SparseSegmentMeanBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SparseSegmentMeanBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus SparseSegmentMeanBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SparseSegmentMeanBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t SparseSegmentMeanBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t SparseSegmentMeanBaseTiling::GetTilingKey() const { return 0; }
 
-ge::graphStatus SparseSegmentMeanBaseTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SparseSegmentMeanBaseTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus SparseSegmentMeanBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SparseSegmentMeanBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

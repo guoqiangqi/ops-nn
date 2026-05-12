@@ -24,8 +24,7 @@ using namespace AscendC;
 template <typename T>
 class KernelAvgPool3DGradTCast : public KernelAvgPool3DGradBaseT<T> {
 public:
-    __aicore__ inline KernelAvgPool3DGradTCast()
-    {}
+    __aicore__ inline KernelAvgPool3DGradTCast() {}
     __aicore__ inline void Init(
         GM_ADDR grads, GM_ADDR output, const AvgPool3dGradTilingParam& tilingData, GM_ADDR workspace);
     __aicore__ inline void Process();

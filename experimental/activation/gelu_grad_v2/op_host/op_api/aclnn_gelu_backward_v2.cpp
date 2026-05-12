@@ -61,7 +61,7 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
 static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
     op::DataType promoteType;
-    if (!CheckPromoteTypeGeluBackward(gradOutput, self, promoteType, DTYPE_SUPPORT_LIST)){
+    if (!CheckPromoteTypeGeluBackward(gradOutput, self, promoteType, DTYPE_SUPPORT_LIST)) {
         return false;
     }
 
@@ -75,8 +75,7 @@ static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self,
     return true;
 }
 
-namespace
-{
+namespace {
 static bool CheckAttrValue(const char* approximate)
 {
     std::string approximate_mode(approximate);
@@ -88,7 +87,7 @@ static bool CheckAttrValue(const char* approximate)
     }
     return true;
 }
-}
+} // namespace
 
 static aclnnStatus CheckParams(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, const char* approximate)

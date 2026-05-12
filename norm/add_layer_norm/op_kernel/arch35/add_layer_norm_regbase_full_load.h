@@ -30,8 +30,7 @@ public:
         !(IsSameType<X1_TYPE, X2_TYPE>::value && IsSameType<X1_TYPE, GAMMA_TYPE>::value &&
           IsSameType<X1_TYPE, BETA_TYPE>::value && IsSameType<X1_TYPE, BIAS_TYPE>::value);
 
-    __aicore__ inline RegbaseFullLoad(const AddLayerNormRegbaseTilingData* tilingData) : tiling_(tilingData)
-    {}
+    __aicore__ inline RegbaseFullLoad(const AddLayerNormRegbaseTilingData* tilingData) : tiling_(tilingData) {}
 
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,

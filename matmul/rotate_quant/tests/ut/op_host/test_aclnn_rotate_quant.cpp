@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #include <cfloat>
 
 #include <array>
@@ -21,18 +21,11 @@
 using namespace op;
 using namespace std;
 
-class l2_rotate_quant_test : public testing::Test
-{
+class l2_rotate_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_rotate_quant_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_rotate_quant_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_rotate_quant_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_rotate_quant_test TearDown" << endl; }
 };
 
 // x 为 nullptr
@@ -42,8 +35,7 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_x_nullptr_fail)
     float alpha = 1.0f;
     TensorDesc y_desc = TensorDesc({4, 64}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnRotateQuant, INPUT((aclTensor*)nullptr, rot_desc, alpha), OUTPUT(y_desc, scale_desc));
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT((aclTensor*)nullptr, rot_desc, alpha), OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -56,8 +48,7 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_rot_nullptr_fail)
     float alpha = 1.0f;
     TensorDesc y_desc = TensorDesc({4, 64}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnRotateQuant, INPUT(x_desc, (aclTensor*)nullptr, alpha), OUTPUT(y_desc, scale_desc));
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, (aclTensor*)nullptr, alpha), OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -70,8 +61,7 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_y_nullptr_fail)
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
     float alpha = 1.0f;
     TensorDesc scale_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha), OUTPUT((aclTensor*)nullptr, scale_desc));
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha), OUTPUT((aclTensor*)nullptr, scale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
@@ -84,8 +74,7 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_scale_nullptr_fail)
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
     float alpha = 1.0f;
     TensorDesc y_desc = TensorDesc({4, 64}, ACL_INT8, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(
-        aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha), OUTPUT(y_desc, (aclTensor*)nullptr));
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, alpha), OUTPUT(y_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_NE(aclRet, ACLNN_SUCCESS);

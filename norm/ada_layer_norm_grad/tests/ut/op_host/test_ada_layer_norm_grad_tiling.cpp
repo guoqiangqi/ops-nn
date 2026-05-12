@@ -33,15 +33,9 @@ struct AdaLayerNormGradCompileInfo {
 
 class AdaLayerNormGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AdaLayerNormGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AdaLayerNormGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AdaLayerNormGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AdaLayerNormGradTiling TearDown" << std::endl; }
 };
 
 TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_000)
@@ -109,7 +103,9 @@ TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_000)
                       .SetOpType("AdaLayerNormGrad")
                       .NodeIoNum(7, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&input0_shape, &input1_shape, &input2_shape, &input3_shape, &input4_shape, &input5_shape, &input6_shape})
+                      .InputShapes(
+                          {&input0_shape, &input1_shape, &input2_shape, &input3_shape, &input4_shape, &input5_shape,
+                           &input6_shape})
                       .OutputShapes({&output0_shape, &output1_shape, &output2_shape, &output3_shape, &output4_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -210,7 +206,9 @@ TEST_F(AdaLayerNormGradTiling, ada_layer_norm_grad_tiling_001)
                       .SetOpType("AdaLayerNormGrad")
                       .NodeIoNum(7, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&input0_shape, &input1_shape, &input2_shape, &input3_shape, &input4_shape, &input5_shape, &input6_shape})
+                      .InputShapes(
+                          {&input0_shape, &input1_shape, &input2_shape, &input3_shape, &input4_shape, &input5_shape,
+                           &input6_shape})
                       .OutputShapes({&output0_shape, &output1_shape, &output2_shape, &output3_shape, &output4_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))

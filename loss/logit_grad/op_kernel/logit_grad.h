@@ -29,8 +29,7 @@ constexpr int64_t ONE_REPEAT_ELE_NUM_FP32 = 64;
 constexpr int64_t ALIGN = 16;
 
 template <typename T>
-class LogitGradND
-{
+class LogitGradND {
 public:
     TPipe pipe;
     __aicore__ inline LogitGradND(){};

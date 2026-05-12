@@ -28,15 +28,9 @@ using namespace ut_util;
 
 class LogSigmoidGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LogSigmoidGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LogSigmoidGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LogSigmoidGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LogSigmoidGradTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

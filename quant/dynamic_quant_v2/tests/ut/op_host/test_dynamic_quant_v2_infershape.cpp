@@ -15,18 +15,11 @@
 #include "error_util.h"
 #include "../../../op_graph/dynamic_quant_v2_proto.h"
 
-class DynamicQuantV2 : public testing::Test
-{
+class DynamicQuantV2 : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DynamicQuantV2 SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicQuantV2 SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DynamicQuantV2 TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicQuantV2 TearDown" << std::endl; }
 };
 
 TEST_F(DynamicQuantV2, DynamicQuantV2_infershape_case_0)

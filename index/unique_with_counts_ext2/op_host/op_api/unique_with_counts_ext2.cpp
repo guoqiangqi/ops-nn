@@ -27,17 +27,19 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(UniqueWithCountsExt2);
 
-aclnnStatus UniqueWithCountsExt2(const aclTensor* self, bool sorted, bool returnInverse, int64_t dim, aclTensor* valueOut,
-                                 aclTensor* inverseOut, aclTensor* countsOut, aclOpExecutor* executor) {
-  L0_DFX(UniqueWithCountsExt2, self, sorted, returnInverse, dim, valueOut, inverseOut, countsOut);
+aclnnStatus UniqueWithCountsExt2(
+    const aclTensor* self, bool sorted, bool returnInverse, int64_t dim, aclTensor* valueOut, aclTensor* inverseOut,
+    aclTensor* countsOut, aclOpExecutor* executor)
+{
+    L0_DFX(UniqueWithCountsExt2, self, sorted, returnInverse, dim, valueOut, inverseOut, countsOut);
 
-  const aclScalar *dimScalar = executor->AllocScalar(dim);
-  const aclTensor *dimTensor = executor->ConvertToTensor(dimScalar, op::DataType::DT_INT64);
-  aclTensor* idxOut = executor->AllocTensor(inverseOut->GetViewShape(), inverseOut->GetDataType());
-  static internal::AicpuTaskSpace space("UniqueWithCountsExt2", ge::DEPEND_SHAPE_RANGE, false);
-  auto ret = ADD_TO_LAUNCHER_LIST_AICPU(UniqueWithCountsExt2, OP_ATTR_NAMES({"sorted", "return_inverse"}),
-                                        OP_INPUT(self, dimTensor), OP_OUTPUT(valueOut, idxOut, countsOut, inverseOut),
-                                        OP_ATTR(sorted, returnInverse));
-  return ret;
+    const aclScalar* dimScalar = executor->AllocScalar(dim);
+    const aclTensor* dimTensor = executor->ConvertToTensor(dimScalar, op::DataType::DT_INT64);
+    aclTensor* idxOut = executor->AllocTensor(inverseOut->GetViewShape(), inverseOut->GetDataType());
+    static internal::AicpuTaskSpace space("UniqueWithCountsExt2", ge::DEPEND_SHAPE_RANGE, false);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(
+        UniqueWithCountsExt2, OP_ATTR_NAMES({"sorted", "return_inverse"}), OP_INPUT(self, dimTensor),
+        OP_OUTPUT(valueOut, idxOut, countsOut, inverseOut), OP_ATTR(sorted, returnInverse));
+    return ret;
 }
-}  // namespace l0op
+} // namespace l0op

@@ -30,18 +30,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class ScatterListTiling : public testing::Test
-{
+class ScatterListTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ScatterListTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ScatterListTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ScatterListTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ScatterListTiling TearDown" << std::endl; }
 };
 
 struct ScatterListCompileInfo {

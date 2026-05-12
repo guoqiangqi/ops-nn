@@ -49,7 +49,7 @@ constexpr int64_t KEY_FP32 = 103;
 
 class ApplyAdamTiling {
 public:
-    explicit ApplyAdamTiling(gert::TilingContext* context) : tilingContext_(context) {};
+    explicit ApplyAdamTiling(gert::TilingContext* context) : tilingContext_(context){};
 
     ge::graphStatus RunTiling();
     ApplyAdamTilingData* tiling_ = nullptr;
@@ -130,8 +130,7 @@ ge::graphStatus ApplyAdamTiling::CheckDtype()
         if (curDtype != ge::DT_FLOAT) {
             std::string paramName = kInputNames[inputIdx];
             OP_LOGE_FOR_INVALID_DTYPE(
-                tilingContext_->GetNodeName(), paramName.c_str(), Ops::Base::ToString(curDtype).c_str(),
-                "float32");
+                tilingContext_->GetNodeName(), paramName.c_str(), Ops::Base::ToString(curDtype).c_str(), "float32");
             return ge::GRAPH_FAILED;
         }
     }

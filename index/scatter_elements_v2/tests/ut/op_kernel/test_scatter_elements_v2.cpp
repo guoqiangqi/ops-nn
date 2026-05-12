@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /*!
@@ -31,17 +32,10 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void scatter_elements_v2(
     GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
-class scatter_elements_v2_test : public testing::Test
-{
+class scatter_elements_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "scatter_elements_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "scatter_elements_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "scatter_elements_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "scatter_elements_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(scatter_elements_v2_test, test_case_fp32)
@@ -62,9 +56,8 @@ TEST_F(scatter_elements_v2_test, test_case_fp32)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 32;
 
-    system(
-        "cp -r ../../../../index/scatter_elements_v2/tests/ut/op_kernel/scatter_elements_v2_data "
-        "./");
+    system("cp -r ../../../../index/scatter_elements_v2/tests/ut/op_kernel/scatter_elements_v2_data "
+           "./");
     system("chmod -R 755 ./scatter_elements_v2_data/");
     system("cd ./scatter_elements_v2_data/ && rm -rf ./*bin");
     system("cd ./scatter_elements_v2_data/ && python3 gen_data.py float32");

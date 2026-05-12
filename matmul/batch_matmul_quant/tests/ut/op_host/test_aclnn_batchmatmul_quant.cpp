@@ -22,14 +22,8 @@ using namespace std;
 
 class l2_batchmatmul_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_batchmatmul_quant_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "l2_batchmatmul_quant_test TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_batchmatmul_quant_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "l2_batchmatmul_quant_test TearDown" << endl; }
 };
 // bmm quantParamN
 TEST_F(l2_batchmatmul_quant_test, ascend910B2_test_bmm_quantParamN)

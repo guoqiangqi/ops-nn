@@ -52,15 +52,9 @@ void SetConstInput(
 
 class CTCLossV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "CTCLossV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "CTCLossV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "CTCLossV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "CTCLossV2Tiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

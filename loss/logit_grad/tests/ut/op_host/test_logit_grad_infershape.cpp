@@ -7,24 +7,17 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include <gtest/gtest.h> // NOLINT
+#include <gtest/gtest.h>          // NOLINT
 #include <iostream>
 #include "infershape_test_util.h" // NOLINT
 #include "ut_op_common.h"
 #include "../../../op_graph/logit_grad_proto.h"
 
-class LogitGrad : public testing::Test
-{
+class LogitGrad : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LogitGrad SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LogitGrad SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LogitGrad TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LogitGrad TearDown" << std::endl; }
 };
 
 TEST_F(LogitGrad, LogitGrad_infershape_case_0)

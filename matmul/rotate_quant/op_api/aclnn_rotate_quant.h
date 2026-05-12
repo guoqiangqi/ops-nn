@@ -49,8 +49,8 @@ __attribute__((visibility("default"))) aclnnStatus aclnnRotateQuantGetWorkspaceS
  * @param [in] executor: op执行器，包含了算子计算流程。调用该接口后，executor不再可用
  * @return aclnnStatus: 返回状态码。
  */
-__attribute__((visibility("default"))) aclnnStatus
-aclnnRotateQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+__attribute__((visibility("default"))) aclnnStatus aclnnRotateQuant(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }

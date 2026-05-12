@@ -26,8 +26,7 @@ constexpr uint8_t DTYPE_SIZE_HALF = 2;
 constexpr uint32_t COEFFICIENT_OF_FLOAT = 2;
 constexpr uint32_t COEFFICIENT_OF_NON_FLOAT = COEFFICIENT_OF_FLOAT * 3;
 
-class ForeachNonFiniteCheckAndUnscaleTiling
-{
+class ForeachNonFiniteCheckAndUnscaleTiling {
 public:
     ForeachNonFiniteCheckAndUnscaleTiling() = default;
     void Init(const std::vector<std::vector<uint64_t>>& shapeInfos, const int32_t dTypeSize = 4);

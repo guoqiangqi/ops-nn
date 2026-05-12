@@ -51,28 +51,33 @@ ge::graphStatus Conv2dBaseTiling::GetTilingFromFastTiling()
     if (flagInfo_.mSplitModeFlag) { // M split mode
         if (flagInfo_.mBasicBlockFlag) {
             BasicBlock();
-            OP_LOGD(context_->GetNodeName(),
+            OP_LOGD(
+                context_->GetNodeName(),
                 "%s AscendC: get tiling from Mmode basic block algorithm, belongs to fast_tiling.",
                 paramInfo_.nodeType.c_str());
-            OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: batchDim / mDim / nDim / groupDim: %u, %u, %u, %u.", paramInfo_.nodeType.c_str(),
-                numBlocksRes.batchDim, numBlocksRes.mDim, numBlocksRes.nDim, numBlocksRes.groupDim);
+            OP_LOGD(
+                context_->GetNodeName(), "%s AscendC: batchDim / mDim / nDim / groupDim: %u, %u, %u, %u.",
+                paramInfo_.nodeType.c_str(), numBlocksRes.batchDim, numBlocksRes.mDim, numBlocksRes.nDim,
+                numBlocksRes.groupDim);
         } else {
             numBlocksRes = convBase_.NumBlocksDecisionMsplitMode();
-            OP_LOGD(context_->GetNodeName(),
+            OP_LOGD(
+                context_->GetNodeName(),
                 "%s AscendC: get tiling from Mmode formulaic algorithm, belongs to fast_tiling.",
                 paramInfo_.nodeType.c_str());
-            OP_LOGD(context_->GetNodeName(),
+            OP_LOGD(
+                context_->GetNodeName(),
                 "%s AscendC: batchDim / mDim / nDim / doDim / groupDim / minCost: %u, %u, %u, %u, %u, %lu.",
                 paramInfo_.nodeType.c_str(), numBlocksRes.batchDim, numBlocksRes.mDim, numBlocksRes.nDim,
                 numBlocksRes.doDim, numBlocksRes.groupDim, numBlocksRes.minCost);
         }
     } else { // HW split mode
         numBlocksRes = convBase_.NumBlocksDecisionHWsplitMode();
-        OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: get tiling from HWmode formulaic algorithm, belongs to fast_tiling.",
+        OP_LOGD(
+            context_->GetNodeName(), "%s AscendC: get tiling from HWmode formulaic algorithm, belongs to fast_tiling.",
             paramInfo_.nodeType.c_str());
-        OP_LOGD(context_->GetNodeName(),
+        OP_LOGD(
+            context_->GetNodeName(),
             "%s AscendC: batchDim / hoDim / woDim / nDim / groupDim / minCost: %u, %u, %u, %u, %u, %lu.",
             paramInfo_.nodeType.c_str(), numBlocksRes.batchDim, numBlocksRes.hoDim, numBlocksRes.woDim,
             numBlocksRes.nDim, numBlocksRes.groupDim, numBlocksRes.minCost);
@@ -106,8 +111,8 @@ ge::graphStatus Conv2dBaseTiling::Conv2DInfoInitAndCheck()
 ge::graphStatus Conv2dBaseTiling::GetC04TilingSplitMode()
 {
     flagInfo_.mSplitModeFlag = false;
-    bool forceHWSplitModeFlag = featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG &&
-                                shapeInfo_.wo > ENABLE_MMODE_CONV1D_WO_LIMIT_128;
+    bool forceHWSplitModeFlag =
+        featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG && shapeInfo_.wo > ENABLE_MMODE_CONV1D_WO_LIMIT_128;
     if (!forceHWSplitModeFlag && convBase_.CheckC04L1SizeLimitsInMsplitMode() == ge::GRAPH_SUCCESS) {
         flagInfo_.mSplitModeFlag = true;
         return ge::GRAPH_SUCCESS;
@@ -129,20 +134,24 @@ ge::graphStatus Conv2dBaseTiling::GetTilingSplitMode()
     bool flagHWCheckFirst = false;
     uint64_t basicBlockM = 0;
     uint64_t basicBlockN = 0;
-    uint64_t orgWo = (shapeInfo_.wi + attrInfo_.padLeft + attrInfo_.padRight - attrInfo_.dilationW *
-                     (shapeInfo_.kw - 1) - 1) / attrInfo_.strideW + 1;
+    uint64_t orgWo =
+        (shapeInfo_.wi + attrInfo_.padLeft + attrInfo_.padRight - attrInfo_.dilationW * (shapeInfo_.kw - 1) - 1) /
+            attrInfo_.strideW +
+        1;
     GetInitBasicBlockMN(basicBlockM, basicBlockN);
     if ((orgWo > BASICBLOCK_INIT_VALUE_1024) ||
         ((orgWo > CONST_VALUE_2 * basicBlockM) && ((orgWo % basicBlockM) * CONST_VALUE_2 > basicBlockM))) {
-            flagHWCheckFirst = true;
-            OP_LOGD(context_->GetNodeName(),
-                "%s AscendC: get tiling by check HWMode first with orgWo %lu, basicBlockM %lu, basicBlockN %lu.",
-                paramInfo_.nodeType.c_str(), orgWo, basicBlockM, basicBlockN);
+        flagHWCheckFirst = true;
+        OP_LOGD(
+            context_->GetNodeName(),
+            "%s AscendC: get tiling by check HWMode first with orgWo %lu, basicBlockM %lu, basicBlockN %lu.",
+            paramInfo_.nodeType.c_str(), orgWo, basicBlockM, basicBlockN);
     }
 
     flagInfo_.mSplitModeFlag = false;
-    if (!flagHWCheckFirst && (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_LOAD3D_FLAG || (featureFlagInfo_ ==
-        ConvAscendcFeatureFlag::IS_CONV1D_FLAG && orgWo <= ENABLE_MMODE_CONV1D_WO_LIMIT_128)) &&
+    if (!flagHWCheckFirst &&
+        (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_LOAD3D_FLAG ||
+         (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG && orgWo <= ENABLE_MMODE_CONV1D_WO_LIMIT_128)) &&
         convBase_.CheckL1SizeLimitsInMSplitMode() == ge::GRAPH_SUCCESS) { // M split mode check, conv1d/dma skip M split
         flagInfo_.mSplitModeFlag = true;
         SelectMModeAlgorithm();
@@ -166,8 +175,9 @@ void Conv2dBaseTiling::SelectMModeAlgorithm()
     GetInitBasicBlockMN(basicBlockM, basicBlockN);
 
     uint64_t orgCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
-        (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ?
-        oriGroupInfo_.coPerGroup : optGroupInfo_.coutOpt) : shapeInfo_.co;
+                         (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.coPerGroup :
+                                                                                     optGroupInfo_.coutOpt) :
+                         shapeInfo_.co;
     uint64_t mCut = ConvCeilDiv(shapeInfo_.wo * shapeInfo_.ho, basicBlockM);
     uint64_t nCut = ConvCeilDiv(orgCo, basicBlockN);
     uint64_t group = attrInfo_.groups;
@@ -192,8 +202,7 @@ void Conv2dBaseTiling::SelectMModeAlgorithm()
     flagInfo_.mBasicBlockFlag = true;
     conv2dBasicBlockInfo_.mTile = static_cast<uint32_t>(mTile);
     conv2dBasicBlockInfo_.nTile = static_cast<uint32_t>(nTile);
-    OP_LOGD(context_->GetNodeName(),
-            "mTile %u, nTile %u", conv2dBasicBlockInfo_.mTile, conv2dBasicBlockInfo_.nTile);
+    OP_LOGD(context_->GetNodeName(), "mTile %u, nTile %u", conv2dBasicBlockInfo_.mTile, conv2dBasicBlockInfo_.nTile);
     EnableInnerBatchBasicBlock(availableL1Size);
     return;
 }
@@ -201,25 +210,28 @@ void Conv2dBaseTiling::SelectMModeAlgorithm()
 void Conv2dBaseTiling::Conv2dApiTilingSetShape()
 {
     uint64_t curCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
-        (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ?
-         oriGroupInfo_.coPerGroup : optGroupInfo_.coutOpt) : shapeInfo_.co;
-    uint64_t singleCoreCo = ConvAlignB(ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams_.n0), numBlocksRes.nDim),
-                            convOpsConstParams_.n0);
+                         (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.coPerGroup :
+                                                                                     optGroupInfo_.coutOpt) :
+                         shapeInfo_.co;
+    uint64_t singleCoreCo =
+        ConvAlignB(ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams_.n0), numBlocksRes.nDim), convOpsConstParams_.n0);
     uint64_t singleCoreHo = ConvCeilDiv(shapeInfo_.ho, numBlocksRes.hoDim);
     uint64_t singleCoreWo = ConvCeilDiv(shapeInfo_.wo, numBlocksRes.woDim);
     uint64_t singleCoreBatch = ConvCeilDiv(shapeInfo_.batch, numBlocksRes.batchDim);
-    uint64_t singleCoreM = ConvCeilDiv(ConvAlignB(shapeInfo_.ho * shapeInfo_.wo, convOpsConstParams_.m0),
-                           numBlocksRes.mDim);
+    uint64_t singleCoreM =
+        ConvCeilDiv(ConvAlignB(shapeInfo_.ho * shapeInfo_.wo, convOpsConstParams_.m0), numBlocksRes.mDim);
     if (flagInfo_.mSplitModeFlag) {
-        conv2dApiTiling_.SetSingleOutputShape(static_cast<int64_t>(singleCoreCo), static_cast<int64_t>(singleCoreM),
-                                              static_cast<int64_t>(singleCoreBatch));
+        conv2dApiTiling_.SetSingleOutputShape(
+            static_cast<int64_t>(singleCoreCo), static_cast<int64_t>(singleCoreM),
+            static_cast<int64_t>(singleCoreBatch));
     } else {
-        conv2dApiTiling_.SetSingleOutputShape(static_cast<int64_t>(singleCoreCo), static_cast<int64_t>(singleCoreHo),
-            static_cast<int64_t>(singleCoreWo), static_cast<int64_t>(singleCoreBatch));
+        conv2dApiTiling_.SetSingleOutputShape(
+            static_cast<int64_t>(singleCoreCo), static_cast<int64_t>(singleCoreHo), static_cast<int64_t>(singleCoreWo),
+            static_cast<int64_t>(singleCoreBatch));
     }
 
-    conv2dApiTiling_.SetOrgWeightShape(static_cast<int64_t>(shapeInfo_.co), static_cast<int64_t>(shapeInfo_.kh),
-                                       static_cast<int64_t>(shapeInfo_.kw));
+    conv2dApiTiling_.SetOrgWeightShape(
+        static_cast<int64_t>(shapeInfo_.co), static_cast<int64_t>(shapeInfo_.kh), static_cast<int64_t>(shapeInfo_.kw));
     uint64_t singleGroups = 0;
     uint64_t singleGroupOpt = 0;
     uint64_t enlarge = 0;
@@ -227,8 +239,8 @@ void Conv2dBaseTiling::Conv2dApiTilingSetShape()
         singleGroups = optGroupInfo_.enlarge;
         singleGroupOpt = ConvCeilDiv(optGroupInfo_.groupOpt, numBlocksRes.groupDim);
         enlarge = optGroupInfo_.enlarge;
-        conv2dApiTiling_.SetOptGroupParams(static_cast<int32_t>(enlarge), static_cast<int64_t>(singleGroups),
-                                           static_cast<int64_t>(singleGroupOpt));
+        conv2dApiTiling_.SetOptGroupParams(
+            static_cast<int32_t>(enlarge), static_cast<int64_t>(singleGroups), static_cast<int64_t>(singleGroupOpt));
     }
     std::stringstream ss;
     ss << "orgCo: " << shapeInfo_.co << ", orgkH: " << shapeInfo_.kh << ", orgkW: " << shapeInfo_.kw
@@ -260,34 +272,37 @@ ge::graphStatus Conv2dBaseTiling::GetConv2dApiTiling()
 void Conv2dBaseTiling::Conv2dOpTilingSetShape()
 {
     uint64_t orgCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV && flagInfo_.mBasicBlockFlag ?
-        (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ?
-        oriGroupInfo_.coPerGroup : optGroupInfo_.coutOpt) : shapeInfo_.co;
-    conv2dApiTiling_.SetOrgWeightShape(static_cast<int64_t>(orgCo), static_cast<int64_t>(shapeInfo_.kh),
-                                       static_cast<int64_t>(shapeInfo_.kw));
-    conv2dApiTiling_.SetOrgFmapShape(static_cast<int64_t>(shapeInfo_.ci), static_cast<int64_t>(shapeInfo_.hi),
-                                     static_cast<int64_t>(shapeInfo_.wi));
-    conv2dApiTiling_.SetPadding(static_cast<int32_t>(attrInfo_.padTop), static_cast<int32_t>(attrInfo_.padBottom),
-                                static_cast<int32_t>(attrInfo_.padLeft), static_cast<int32_t>(attrInfo_.padRight));
+                         (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.coPerGroup :
+                                                                                     optGroupInfo_.coutOpt) :
+                         shapeInfo_.co;
+    conv2dApiTiling_.SetOrgWeightShape(
+        static_cast<int64_t>(orgCo), static_cast<int64_t>(shapeInfo_.kh), static_cast<int64_t>(shapeInfo_.kw));
+    conv2dApiTiling_.SetOrgFmapShape(
+        static_cast<int64_t>(shapeInfo_.ci), static_cast<int64_t>(shapeInfo_.hi), static_cast<int64_t>(shapeInfo_.wi));
+    conv2dApiTiling_.SetPadding(
+        static_cast<int32_t>(attrInfo_.padTop), static_cast<int32_t>(attrInfo_.padBottom),
+        static_cast<int32_t>(attrInfo_.padLeft), static_cast<int32_t>(attrInfo_.padRight));
     conv2dApiTiling_.SetDilation(static_cast<int32_t>(attrInfo_.dilationH), static_cast<int32_t>(attrInfo_.dilationW));
     conv2dApiTiling_.SetStride(static_cast<int32_t>(attrInfo_.strideH), static_cast<int32_t>(attrInfo_.strideW));
 
-    conv2dApiTiling_.SetWeightType(TPosition::GM, formatMap.at(descInfo_.weightFormat),
-                                   dtypeMap.at(descInfo_.weightDtype));
+    conv2dApiTiling_.SetWeightType(
+        TPosition::GM, formatMap.at(descInfo_.weightFormat), dtypeMap.at(descInfo_.weightDtype));
     conv2dApiTiling_.SetFmapType(TPosition::GM, formatMap.at(descInfo_.fMapFormat), dtypeMap.at(descInfo_.fMapDtype));
     conv2dApiTiling_.SetOutputType(TPosition::CO1, formatMap.at(descInfo_.outFormat), dtypeMap.at(descInfo_.outDtype));
 
     if (flagInfo_.hasBias) {
-        conv2dApiTiling_.SetBiasType(TPosition::GM, formatMap.at(descInfo_.biasFormat),
-                                     dtypeMap.at(descInfo_.biasDtype));
+        conv2dApiTiling_.SetBiasType(
+            TPosition::GM, formatMap.at(descInfo_.biasFormat), dtypeMap.at(descInfo_.biasDtype));
     }
 
     Conv2dOpTilingSetAttr();
 
     uint64_t singleCoreCi = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
-        (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ?
-         oriGroupInfo_.ciPerGroup : optGroupInfo_.cinOpt) : shapeInfo_.ci;
-    conv2dApiTiling_.SetSingleWeightShape(static_cast<int64_t>(singleCoreCi), static_cast<int64_t>(shapeInfo_.kh),
-        static_cast<int64_t>(shapeInfo_.kw));
+                                (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.ciPerGroup :
+                                                                                            optGroupInfo_.cinOpt) :
+                                shapeInfo_.ci;
+    conv2dApiTiling_.SetSingleWeightShape(
+        static_cast<int64_t>(singleCoreCi), static_cast<int64_t>(shapeInfo_.kh), static_cast<int64_t>(shapeInfo_.kw));
     stringstream ss;
     ss << "singleCoreCi: " << static_cast<int64_t>(singleCoreCi)
        << ", singleCorekh: " << static_cast<int64_t>(shapeInfo_.kh)
@@ -296,18 +311,19 @@ void Conv2dBaseTiling::Conv2dOpTilingSetShape()
 
     if (flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV) {
         // set enlarge for BasicBlock
-        conv2dApiTiling_.SetOptGroupParams(static_cast<int32_t>(optGroupInfo_.enlarge), attrInfo_.groups,
-            optGroupInfo_.groupOpt);
+        conv2dApiTiling_.SetOptGroupParams(
+            static_cast<int32_t>(optGroupInfo_.enlarge), attrInfo_.groups, optGroupInfo_.groupOpt);
     }
     convBase_.SetAiCoreNum(opInfo_->aicoreNum);
-    convBase_.SetMKN(CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_M_IDX),
-                     CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_K_IDX),
-                     CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_N_IDX));
+    convBase_.SetMKN(
+        CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_M_IDX),
+        CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_K_IDX),
+        CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_N_IDX));
 }
 
 void Conv2dBaseTiling::Conv2dOpTilingSetAttr()
 {
-    int8_t outputOrder = flagInfo_.mSplitModeFlag ? 1: 0;
+    int8_t outputOrder = flagInfo_.mSplitModeFlag ? 1 : 0;
     conv2dApiTiling_.SetOutputOrder(outputOrder);
     conv2dApiTiling_.SetQuantScale(flagInfo_.quantFlag || fixpipeInfo_.channelWiseCoeff > 0);
     conv2dApiTiling_.SetFixpipeParams(fixpipeInfo_);
@@ -320,7 +336,7 @@ void Conv2dBaseTiling::Conv2dOpTilingSetAttr()
         bool hf32TransMode = false;
         conv2dApiTiling_.SetHF32(isHF32, hf32TransMode);
     }
- 
+
     conv2dApiTiling_.SetGroups(static_cast<int32_t>(attrInfo_.groups));
 }
 
@@ -362,5 +378,5 @@ ge::graphStatus Conv2dBaseTiling::GetConv2dOpsTiling()
     }
     return ge::GRAPH_SUCCESS;
 }
-}
-}
+} // namespace conv_ops_tiling
+} // namespace optiling

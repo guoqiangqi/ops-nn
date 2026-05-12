@@ -220,8 +220,7 @@ aclnnStatus aclnnInplaceRenormGetWorkspaceSize(
     aclOpExecutor** executor)
 {
     aclTensor* out = selfRef;
-    return aclnnRenormGetWorkspaceSize(
-        selfRef, p, dim, maxNorm, out, workspaceSize, executor);
+    return aclnnRenormGetWorkspaceSize(selfRef, p, dim, maxNorm, out, workspaceSize, executor);
 }
 
 aclnnStatus aclnnInplaceRenorm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)

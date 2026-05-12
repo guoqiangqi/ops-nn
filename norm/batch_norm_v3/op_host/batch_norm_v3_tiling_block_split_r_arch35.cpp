@@ -55,8 +55,7 @@ static int64_t FindBinaryQuotient(int64_t len)
 namespace optiling {
 class BatchNormV3BlockSplitRTiling : public BatchNormV3RegbaseTilingBase {
 public:
-    explicit BatchNormV3BlockSplitRTiling(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context)
-    {}
+    explicit BatchNormV3BlockSplitRTiling(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context) {}
     ~BatchNormV3BlockSplitRTiling() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -223,10 +222,7 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormV3BlockSplitRTiling::GetTilingKey() const
-{
-    return TILINGKEY_BLOCK_SPLIT_R;
-}
+uint64_t BatchNormV3BlockSplitRTiling::GetTilingKey() const { return TILINGKEY_BLOCK_SPLIT_R; }
 
 ge::graphStatus BatchNormV3BlockSplitRTiling::PostTiling()
 {

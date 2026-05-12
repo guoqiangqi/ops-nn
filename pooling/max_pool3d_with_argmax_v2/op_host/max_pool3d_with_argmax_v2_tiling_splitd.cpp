@@ -23,7 +23,6 @@ constexpr uint64_t TILING_KEY_SPLITD_HALF = 110001;
 // 1, splitD=1, splitH=0, splitW=0, splitKernel = 0, dtype=bfloat16
 constexpr uint64_t TILING_KEY_SPLITD_BF16 = 110002;
 
-
 namespace optiling {
 
 bool MaxPool3DWithArgmaxV2SplitDTiling::IsCapable()
@@ -31,9 +30,9 @@ bool MaxPool3DWithArgmaxV2SplitDTiling::IsCapable()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)){
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return false;
-    } 
+    }
     array<uint64_t, DHW_DIMS> parts{
         padInputData.padInputShape[D_DIM], padInputData.padInputShape[H_DIM], padInputData.padInputShape[W_DIM]};
     array<uint64_t, DHW_DIMS> partOuts{inputData.outShape[D_DIM], inputData.outShape[H_DIM], inputData.outShape[W_DIM]};

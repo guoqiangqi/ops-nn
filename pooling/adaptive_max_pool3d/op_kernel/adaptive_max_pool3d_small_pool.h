@@ -23,8 +23,7 @@
 using namespace AscendC;
 
 template <typename T>
-class AdaptiveMaxPool3dSmallPool
-{
+class AdaptiveMaxPool3dSmallPool {
 public:
     __aicore__ inline AdaptiveMaxPool3dSmallPool(){};
     __aicore__ inline void Init(
@@ -149,7 +148,9 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CalReset(const uint8_t diF
     }
     PipeBarrier<PIPE_V>();
     for (int i = 1; i < diFactor; i++) {
-        Adds(resetIdx[poolVars.VL_NUM * hiFactor * i], resetIdx, (int32_t)(poolVars.Wi * poolVars.Hi * i), poolVars.VL_NUM * hiFactor);
+        Adds(
+            resetIdx[poolVars.VL_NUM * hiFactor * i], resetIdx, (int32_t)(poolVars.Wi * poolVars.Hi * i),
+            poolVars.VL_NUM * hiFactor);
     }
     PipeBarrier<PIPE_V>();
 }
@@ -162,16 +163,19 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyIn(int64_t curIdx)
     int32_t kerDStartIdxTotal = ((blockVar.curDoIdx * poolVars.doFactor) * poolVars.Di) / poolVars.Do;
     int32_t kerHStartIdxTotal = ((blockVar.curHoIdx * poolVars.hoFactor) * poolVars.Hi) / poolVars.Ho;
     int32_t kerWStartIdxTotal = ((blockVar.curWoIdx * poolVars.woFactor) * poolVars.Wi) / poolVars.Wo;
-    int32_t kerDEndIdxTotal = Ceil((blockVar.curDoFactor + blockVar.curDoIdx * poolVars.doFactor) * poolVars.Di, poolVars.Do);
-    int32_t kerHEndIdxTotal = Ceil((blockVar.curHoFactor + blockVar.curHoIdx * poolVars.hoFactor) * poolVars.Hi, poolVars.Ho);
-    int32_t kerWEndIdxTotal = Ceil((blockVar.curWoFactor + blockVar.curWoIdx * poolVars.woFactor) * poolVars.Wi, poolVars.Wo);
+    int32_t kerDEndIdxTotal =
+        Ceil((blockVar.curDoFactor + blockVar.curDoIdx * poolVars.doFactor) * poolVars.Di, poolVars.Do);
+    int32_t kerHEndIdxTotal =
+        Ceil((blockVar.curHoFactor + blockVar.curHoIdx * poolVars.hoFactor) * poolVars.Hi, poolVars.Ho);
+    int32_t kerWEndIdxTotal =
+        Ceil((blockVar.curWoFactor + blockVar.curWoIdx * poolVars.woFactor) * poolVars.Wi, poolVars.Wo);
 
     const uint8_t diFactor = kerDEndIdxTotal - kerDStartIdxTotal;
     const uint8_t hiFactor = kerHEndIdxTotal - kerHStartIdxTotal;
     const uint8_t wiFactor = kerWEndIdxTotal - kerWStartIdxTotal;
 
-    auto xGmOffset = 
-        blockVar.curNcIdx * poolVars.ncFactor * poolVars.DiHiWi + kerDStartIdxTotal * poolVars.HiWi + kerHStartIdxTotal * poolVars.Wi + kerWStartIdxTotal;
+    auto xGmOffset = blockVar.curNcIdx * poolVars.ncFactor * poolVars.DiHiWi + kerDStartIdxTotal * poolVars.HiWi +
+                     kerHStartIdxTotal * poolVars.Wi + kerWStartIdxTotal;
 
     CopyInput(blockVar.curNcFactor, diFactor, hiFactor, wiFactor, xGmOffset);
 }
@@ -190,7 +194,8 @@ template <typename T>
 __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::TransInput(
     int64_t curNcFactor, const uint8_t diFactor, const uint8_t hiFactor, const uint8_t wiFactor)
 {
-    Pool3dMemCommon::TransposeInput<T, 1>(inputQue, inputTransBuffer, mulWBuffer, curNcFactor, diFactor, hiFactor, wiFactor, poolVars);
+    Pool3dMemCommon::TransposeInput<T, 1>(
+        inputQue, inputTransBuffer, mulWBuffer, curNcFactor, diFactor, hiFactor, wiFactor, poolVars);
 }
 
 template <typename T>
@@ -244,7 +249,9 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::MaxPoolW(
             Select(
                 mulWUb[mulWOffset], cmpMask, xLocalTransVL[nexCmpOffset], mulWUb[mulWOffset], selMode, mask, repeat,
                 repeatParams);
-            Select(mulWIdxCastUb[mulWOffset], cmpMask, cmpIdxTmp, mulWIdxCastUb[mulWOffset], selMode, poolVars.VL_NUM * repeat);
+            Select(
+                mulWIdxCastUb[mulWOffset], cmpMask, cmpIdxTmp, mulWIdxCastUb[mulWOffset], selMode,
+                poolVars.VL_NUM * repeat);
             PipeBarrier<PIPE_V>();
         }
     }
@@ -369,7 +376,9 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::TransOutAndIdx(
     auto curWoFactorAlign16 = Ceil(curWoFactor, 32 / sizeof(T)) * 32 / sizeof(T);
     LocalTensor<int32_t> mulDIdxUb = mulWIdxBuffer.Get<int32_t>();
     auto mulDIdxCastUb = mulDIdxUb.ReinterpretCast<float>();
-    Adds(mulDIdxUb, mulDIdxUb, (int32_t)UbIdxOffset, poolVars.hoFactor * curWoFactorAlign * poolVars.doFactor * poolVars.VL_NUM);
+    Adds(
+        mulDIdxUb, mulDIdxUb, (int32_t)UbIdxOffset,
+        poolVars.hoFactor * curWoFactorAlign * poolVars.doFactor * poolVars.VL_NUM);
     LocalTensor<int32_t> indexLocal = indexQue.AllocTensor<int32_t>();
     LocalTensor<float> indexLocalTmp = indexLocal.ReinterpretCast<float>();
 
@@ -378,21 +387,24 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::TransOutAndIdx(
     LocalTensor<float> mulDUb = mulWBuffer.Get<float>();
     LocalTensor<float> mulHUb = inputTransBuffer.Get<float>();
     if constexpr (IsSameType<T, float>::value) {
-        Pool3dMemCommon::OutTranspose<T>(yLocal, mulDUb, Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16, poolVars.VL_NUM);
+        Pool3dMemCommon::OutTranspose<T>(
+            yLocal, mulDUb, Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16, poolVars.VL_NUM);
     } else {
         if (curWoFactorAlign == curWoFactorAlign16) {
-            Pool3dMemCommon::OutTranspose<T>(mulHUb, mulDUb, Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16, poolVars.VL_NUM);
+            Pool3dMemCommon::OutTranspose<T>(
+                mulHUb, mulDUb, Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16, poolVars.VL_NUM);
         } else {
             UnaryRepeatParams repeatCastParams2{
                 (uint16_t)(curWoFactorAlign16 / 8), (uint16_t)(curWoFactorAlign / 8),
                 (uint8_t)(Ceil(curDoFactor * curHoFactor * curWoFactorAlign16, 16) * 2),
                 (uint8_t)(Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 2)};
-            Pool3dMemCommon::OutTranspose<T>(mulHUb[4096], mulDUb, Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16, poolVars.VL_NUM);
+            Pool3dMemCommon::OutTranspose<T>(
+                mulHUb[4096], mulDUb, Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16, poolVars.VL_NUM);
             PipeBarrier<PIPE_V>();
 
             Adds(
-                mulHUb, mulHUb[4096], (float)0.0, (uint8_t)(curWoFactorAlign * curDoFactor * curHoFactor), poolVars.VL_NUM,
-                repeatCastParams2);
+                mulHUb, mulHUb[4096], (float)0.0, (uint8_t)(curWoFactorAlign * curDoFactor * curHoFactor),
+                poolVars.VL_NUM, repeatCastParams2);
         }
         PipeBarrier<PIPE_V>();
 
@@ -400,7 +412,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::TransOutAndIdx(
     }
     maxQue.EnQue(yLocal);
 
-    Pool3dMemCommon::OutTranspose<T>(indexLocalTmp, mulDIdxCastUb, Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16, poolVars.VL_NUM);
+    Pool3dMemCommon::OutTranspose<T>(
+        indexLocalTmp, mulDIdxCastUb, Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16, poolVars.VL_NUM);
     indexQue.EnQue(indexLocal);
 }
 
@@ -421,7 +434,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyOutAndIdx(
         static_cast<uint32_t>((poolVars.Wo - curWoFactor) * sizeof(T)), static_cast<uint32_t>(0)};
     for (int64_t ncCopyi = 0; ncCopyi < curNcFactor; ncCopyi++) {
         for (int64_t dCopyi = 0; dCopyi < curDoFactor; dCopyi++) {
-            auto dstAddr = yGmOffset + ncCopyi * poolVars.Do * poolVars.Ho * poolVars.Wo + dCopyi * poolVars.Ho * poolVars.Wo;
+            auto dstAddr =
+                yGmOffset + ncCopyi * poolVars.Do * poolVars.Ho * poolVars.Wo + dCopyi * poolVars.Ho * poolVars.Wo;
             auto srcAddr = ncCopyi * Ceil(curDoFactor * curHoFactor * curWoFactorAlign16, 16) * 16 +
                            dCopyi * curHoFactor * curWoFactorAlign16;
             DataCopyPad(maxGm[dstAddr], yLocal[srcAddr], paramsOut2);
@@ -434,7 +448,8 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::CopyOutAndIdx(
     LocalTensor<int32_t> indexLocal = indexQue.DeQue<int32_t>();
     for (int64_t ncCopyi = 0; ncCopyi < curNcFactor; ncCopyi++) {
         for (int64_t dCopyi = 0; dCopyi < curDoFactor; dCopyi++) {
-            auto dstAddr = yGmOffset + ncCopyi * poolVars.Do * poolVars.Ho * poolVars.Wo + dCopyi * poolVars.Ho * poolVars.Wo;
+            auto dstAddr =
+                yGmOffset + ncCopyi * poolVars.Do * poolVars.Ho * poolVars.Wo + dCopyi * poolVars.Ho * poolVars.Wo;
             auto srcAddr = ncCopyi * Ceil(curDoFactor * curHoFactor * curWoFactorAlign, 16) * 16 +
                            dCopyi * curHoFactor * curWoFactorAlign;
             DataCopyPad(indicesGm[dstAddr], indexLocal[srcAddr], paramsOut2);
@@ -456,22 +471,25 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::Process()
         auto blockVar = Pool3dMemCommon::CalcBlockVar(curIdx, poolVars);
         // 按照inner切分，计算当前起始和终止位置
         int32_t kerDStartIdxTotal = ((blockVar.curDoIdx * poolVars.doFactor) * poolVars.Di) / poolVars.Do;
-        int32_t kerDEndIdxTotal = Ceil((blockVar.curDoFactor + blockVar.curDoIdx * poolVars.doFactor) * poolVars.Di, poolVars.Do);
+        int32_t kerDEndIdxTotal =
+            Ceil((blockVar.curDoFactor + blockVar.curDoIdx * poolVars.doFactor) * poolVars.Di, poolVars.Do);
         int32_t kerHStartIdxTotal = ((blockVar.curHoIdx * poolVars.hoFactor) * poolVars.Hi) / poolVars.Ho;
-        int32_t kerHEndIdxTotal = Ceil((blockVar.curHoFactor + blockVar.curHoIdx * poolVars.hoFactor) * poolVars.Hi, poolVars.Ho);
+        int32_t kerHEndIdxTotal =
+            Ceil((blockVar.curHoFactor + blockVar.curHoIdx * poolVars.hoFactor) * poolVars.Hi, poolVars.Ho);
         int32_t kerWStartIdxTotal = ((blockVar.curWoIdx * poolVars.woFactor) * poolVars.Wi) / poolVars.Wo;
-        int32_t kerWEndIdxTotal = Ceil((blockVar.curWoFactor + blockVar.curWoIdx * poolVars.woFactor) * poolVars.Wi, poolVars.Wo);
+        int32_t kerWEndIdxTotal =
+            Ceil((blockVar.curWoFactor + blockVar.curWoIdx * poolVars.woFactor) * poolVars.Wi, poolVars.Wo);
 
         const uint8_t diFactor = kerDEndIdxTotal - kerDStartIdxTotal;
         const uint8_t hiFactor = kerHEndIdxTotal - kerHStartIdxTotal;
         const uint8_t wiFactor = kerWEndIdxTotal - kerWStartIdxTotal;
 
         // 搬入搬出和ub内index相对gm的偏移
-        auto xGmOffset = blockVar.curNcIdx * poolVars.ncFactor * poolVars.DiHiWi + kerDStartIdxTotal * poolVars.HiWi + 
-                        kerHStartIdxTotal * poolVars.Wi + kerWStartIdxTotal;
-        auto yGmOffset = blockVar.curNcIdx * poolVars.ncFactor * poolVars.Do * poolVars.Ho * poolVars.Wo + 
-                    blockVar.curDoIdx * poolVars.doFactor * poolVars.Ho * poolVars.Wo + 
-                    blockVar.curHoIdx * poolVars.hoFactor * poolVars.Wo + blockVar.curWoIdx * poolVars.woFactor;
+        auto xGmOffset = blockVar.curNcIdx * poolVars.ncFactor * poolVars.DiHiWi + kerDStartIdxTotal * poolVars.HiWi +
+                         kerHStartIdxTotal * poolVars.Wi + kerWStartIdxTotal;
+        auto yGmOffset = blockVar.curNcIdx * poolVars.ncFactor * poolVars.Do * poolVars.Ho * poolVars.Wo +
+                         blockVar.curDoIdx * poolVars.doFactor * poolVars.Ho * poolVars.Wo +
+                         blockVar.curHoIdx * poolVars.hoFactor * poolVars.Wo + blockVar.curWoIdx * poolVars.woFactor;
         int64_t UbIdxOffset = kerDStartIdxTotal * poolVars.HiWi + kerHStartIdxTotal * poolVars.Wi + kerWStartIdxTotal;
         if (curIdx == poolVars.beginIdx) {
             CopyInput(blockVar.curNcFactor, diFactor, hiFactor, wiFactor, xGmOffset);
@@ -488,11 +506,14 @@ __aicore__ inline void AdaptiveMaxPool3dSmallPool<T>::Process()
         MaxPoolW(diFactor, hiFactor, wiFactor, blockVar.curWoIdx, blockVar.curWoFactor);
         // [woFactorAlign, diFactor, hiFactor, VL_NUM] => [hoFactor, woFactorAlign, diFactor, VL_NUM]
         MaxPoolH(diFactor, hiFactor, blockVar.curWoFactor, blockVar.curHoIdx, blockVar.curHoFactor);
-        // [hoFactor, woFactorAlign, diFactor, hiFactor, VL_NUM] => [doFactor, hoFactor, woFactorAlign, diFactor, VL_NUM]
+        // [hoFactor, woFactorAlign, diFactor, hiFactor, VL_NUM] => [doFactor, hoFactor, woFactorAlign, diFactor,
+        // VL_NUM]
         MaxPoolD(diFactor, hiFactor, blockVar.curWoFactor, blockVar.curDoIdx, blockVar.curDoFactor);
-        // [doFactor, hoFactor, woFactorAlign, diFactor, VL_NUM] => [VL_NUM, doFactor, hoFactor, woFactorAlign, diFactor]
+        // [doFactor, hoFactor, woFactorAlign, diFactor, VL_NUM] => [VL_NUM, doFactor, hoFactor, woFactorAlign,
+        // diFactor]
         TransOutAndIdx(blockVar.curDoFactor, blockVar.curHoFactor, blockVar.curWoFactor, UbIdxOffset);
-        CopyOutAndIdx(blockVar.curNcFactor, blockVar.curDoFactor, blockVar.curHoFactor, blockVar.curWoFactor, yGmOffset);
+        CopyOutAndIdx(
+            blockVar.curNcFactor, blockVar.curDoFactor, blockVar.curHoFactor, blockVar.curWoFactor, yGmOffset);
     }
 }
 #endif // ADAPTIVE_MAX_POOL3D_SAMLL_POOL_H_

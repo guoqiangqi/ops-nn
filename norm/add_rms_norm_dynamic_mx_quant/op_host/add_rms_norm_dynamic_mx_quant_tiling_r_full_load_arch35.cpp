@@ -29,8 +29,7 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     // binAdd buffer per row
     uint64_t vlfp32 = vecLengthFP32_;
     uint64_t ubfp32 = ubBlockSize_ / FP32_SIZE;
-    uint64_t binAddBufPerRow = Ops::Base::CeilAlign(
-        Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
+    uint64_t binAddBufPerRow = Ops::Base::CeilAlign(Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
 
     // Max_tmp and Half_tmp per row: CeilDiv(R, 32) * B16_SIZE, 32-byte aligned
     uint64_t maxTmpPerRow = Ops::Base::CeilAlign(blockNumInColAxis_ * xDtypeSize_, ubBlockSize_);
@@ -59,9 +58,8 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
 
-    uint64_t total = x1Buf + x2Buf +
-                     yBuf + xOutBuf + mxscaleBuf + rstdBuf +
-                     xTmpBuf + binAddBuf + xReduceBuff + maxTmpBuf + halfTmpBuf;
+    uint64_t total = x1Buf + x2Buf + yBuf + xOutBuf + mxscaleBuf + rstdBuf + xTmpBuf + binAddBuf + xReduceBuff +
+                     maxTmpBuf + halfTmpBuf;
 
     return total;
 }
@@ -101,8 +99,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
 
     rowFactor_ = std::min(rowFactor, blockFactor_);
 
-    OP_LOGI(context_->GetNodeName(), "R-full-load: rowFactor=%lu, numCol=%lu, numColAlign=%lu.",
-            rowFactor_, numCol_, numColAlign_);
+    OP_LOGI(
+        context_->GetNodeName(), "R-full-load: rowFactor=%lu, numCol=%lu, numColAlign=%lu.", rowFactor_, numCol_,
+        numColAlign_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -167,26 +166,22 @@ void AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingData()
 
 void AddRmsNormDynamicMxQuantRFullLoadTiling::PrintTilingData()
 {
-    OP_LOGI(context_->GetNodeName(),
-            "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
-            "blockFactor: %lu, rowFactor: %lu, binAddQuotient: %lu, "
-            "epsilon: %f, avgFactor: %f.",
-            tilingData.numRow, tilingData.numCol, tilingData.numColAlign,
-            tilingData.blockFactor, tilingData.rowFactor, tilingData.binAddQuotient,
-            tilingData.epsilon, tilingData.avgFactor);
-    OP_LOGI(context_->GetNodeName(),
-            "TilingData roundMode: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
-            "blockNumInColAxis: %ld, dstStrideUbBlocks: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
-            tilingData.roundMode, tilingData.mxBlockSize,
-            tilingData.scaleAlg, tilingData.blockNumInColAxis,
-            tilingData.dstStrideUbBlocks, tilingData.mxScaleSize,
-            tilingData.betaFlag, tilingData.rstdFlag);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
+        "blockFactor: %lu, rowFactor: %lu, binAddQuotient: %lu, "
+        "epsilon: %f, avgFactor: %f.",
+        tilingData.numRow, tilingData.numCol, tilingData.numColAlign, tilingData.blockFactor, tilingData.rowFactor,
+        tilingData.binAddQuotient, tilingData.epsilon, tilingData.avgFactor);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "TilingData roundMode: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
+        "blockNumInColAxis: %ld, dstStrideUbBlocks: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
+        tilingData.roundMode, tilingData.mxBlockSize, tilingData.scaleAlg, tilingData.blockNumInColAxis,
+        tilingData.dstStrideUbBlocks, tilingData.mxScaleSize, tilingData.betaFlag, tilingData.rstdFlag);
 }
 
-ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::PostTiling()
 {
@@ -228,5 +223,6 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::GetTilingKey() const
     return tilingKey.GetTilingKey();
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AddRmsNormDynamicMxQuant, AddRmsNormDynamicMxQuantRFullLoadTiling, ARND_R_FULL_LOAD_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(
+    AddRmsNormDynamicMxQuant, AddRmsNormDynamicMxQuantRFullLoadTiling, ARND_R_FULL_LOAD_PRIORITY);
 } // namespace optiling

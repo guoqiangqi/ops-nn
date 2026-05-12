@@ -19,15 +19,9 @@
 
 class SyncBatchNormBackwardElemtInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SyncBatchNormBackwardElemt Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SyncBatchNormBackwardElemt Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SyncBatchNormBackwardElemt Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SyncBatchNormBackwardElemt Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(SyncBatchNormBackwardElemtInferShapeTest, SyncBatchNormBackwardElemt_infershape_case_0)

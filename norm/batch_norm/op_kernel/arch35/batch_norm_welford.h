@@ -16,8 +16,7 @@
 #define NORM_BATCH_NORM_WELFORD_H
 
 #include "batch_norm_base.h"
-namespace BatchNormOps
-{
+namespace BatchNormOps {
 using namespace AscendC;
 
 using AscendC::MicroAPI::LoadDist;
@@ -27,8 +26,7 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 
 template <typename T1, typename T2>
-class BatchNormWelford
-{
+class BatchNormWelford {
     static constexpr int32_t FOUR_UNROLL = 4;
     static constexpr int32_t INDEX_0 = 0;
     static constexpr int32_t INDEX_1 = 1;
@@ -55,7 +53,7 @@ public:
     __aicore__ inline BatchNormWelford(const BatchNormWelfordRegbaseTilingData* tilingData, TPipe* pipeIn)
     {
         pipe = pipeIn;
-        elemNum = tilingData->elemNum;  // all R axis number in one common axis.
+        elemNum = tilingData->elemNum; // all R axis number in one common axis.
         loopR1outer = tilingData->loopR1outer;
         loopR0outer = tilingData->loopR0outer;
         r1Factor = tilingData->r1Factor;
@@ -79,8 +77,9 @@ public:
         useRunningMeanVar = tilingData->useRunningMeanVar > 0 ? true : false;
     }
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y,
-                                GM_ADDR mean_out, GM_ADDR var_out, GM_ADDR batch_mean, GM_ADDR batch_rstd)
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y, GM_ADDR mean_out, GM_ADDR var_out,
+        GM_ADDR batch_mean, GM_ADDR batch_rstd)
     {
         auto blockIdx = GetBlockIdx();
 
@@ -169,10 +168,10 @@ public:
         }
     }
 
-    __aicore__ inline void ProcessCutR0(__local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
-                                        __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
-                                        __local_mem__ float* varLocal, __local_mem__ float* dichotomyAddLocal,
-                                        int32_t aParallelIndex, int32_t aParallelLength)
+    __aicore__ inline void ProcessCutR0(
+        __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* meanLocal,
+        __local_mem__ float* rstdLocal, __local_mem__ float* varLocal, __local_mem__ float* dichotomyAddLocal,
+        int32_t aParallelIndex, int32_t aParallelLength)
     {
         int64_t r0Tail = r0 % r0Factor;
         bool r0HasTail = r0Tail != 0;
@@ -210,24 +209,24 @@ public:
                 }
             }
             if (countTail == 0) {
-                VFWelfordParallelFinalizeAlign(meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal,
-                                               dichotomyAddLocal, parallelN, binaryAddQuotient, binaryAddK,
-                                               binaryAddLastNum, i, reduceScale0, reduceScale1, scale0, scale1, count,
-                                               eps);
+                VFWelfordParallelFinalizeAlign(
+                    meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN,
+                    binaryAddQuotient, binaryAddK, binaryAddLastNum, i, reduceScale0, reduceScale1, scale0, scale1,
+                    count, eps);
             } else {
                 countTail = count - countTail;
-                VFWelfordParallelFinalizeNonAlign(meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal,
-                                                  dichotomyAddLocal, parallelN, binaryAddQuotient, binaryAddK,
-                                                  binaryAddLastNum, i, r0Tail, reduceScale0, reduceScale1, countTail,
-                                                  count, eps);
+                VFWelfordParallelFinalizeNonAlign(
+                    meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN,
+                    binaryAddQuotient, binaryAddK, binaryAddLastNum, i, r0Tail, reduceScale0, reduceScale1, countTail,
+                    count, eps);
             }
         }
     }
 
-    __aicore__ inline void ProcessCutR1(__local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
-                                        __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
-                                        __local_mem__ float* varLocal, __local_mem__ float* dichotomyAddLocal,
-                                        int32_t aParallelIndex, int32_t aParallelLength)
+    __aicore__ inline void ProcessCutR1(
+        __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* meanLocal,
+        __local_mem__ float* rstdLocal, __local_mem__ float* varLocal, __local_mem__ float* dichotomyAddLocal,
+        int32_t aParallelIndex, int32_t aParallelLength)
     {
         int64_t r1Tail = r1 % r1Factor;
         bool r1HasTail = r1Tail != 0;
@@ -248,17 +247,17 @@ public:
                 ProcessSplitWelfordUpdate(tmpMeanLocal, tmpVarLocal, index, nBurst, burstLen, count, isFirstStep);
             }
             if (countTail == 0) {
-                VFWelfordParallelFinalizeAlign(meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal,
-                                               dichotomyAddLocal, parallelN, binaryAddQuotient, binaryAddK,
-                                               binaryAddLastNum, i, reduceScale0, reduceScale1, scale0, scale1, count,
-                                               eps);
+                VFWelfordParallelFinalizeAlign(
+                    meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN,
+                    binaryAddQuotient, binaryAddK, binaryAddLastNum, i, reduceScale0, reduceScale1, scale0, scale1,
+                    count, eps);
             } else {
                 countTail = count - countTail;
                 uint32_t tailNum = r1Tail * r0Factor;
-                VFWelfordParallelFinalizeNonAlign(meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal,
-                                                  dichotomyAddLocal, parallelN, binaryAddQuotient, binaryAddK,
-                                                  binaryAddLastNum, i, tailNum, reduceScale0, reduceScale1, countTail,
-                                                  count, eps);
+                VFWelfordParallelFinalizeNonAlign(
+                    meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN,
+                    binaryAddQuotient, binaryAddK, binaryAddLastNum, i, tailNum, reduceScale0, reduceScale1, countTail,
+                    count, eps);
             }
         }
     }
@@ -287,11 +286,13 @@ public:
 
         // process A loop
         if (cutR1OrR0 == 0) {
-            ProcessCutR0(tmpMeanLocal, tmpVarLocal, batchMeanLocal, batchRstdLocal, batchVarLocal, dichotomyAddLocal,
-                         aParallelIndex, aParallelLength);
+            ProcessCutR0(
+                tmpMeanLocal, tmpVarLocal, batchMeanLocal, batchRstdLocal, batchVarLocal, dichotomyAddLocal,
+                aParallelIndex, aParallelLength);
         } else if (cutR1OrR0 == 1) {
-            ProcessCutR1(tmpMeanLocal, tmpVarLocal, batchMeanLocal, batchRstdLocal, batchVarLocal, dichotomyAddLocal,
-                         aParallelIndex, aParallelLength);
+            ProcessCutR1(
+                tmpMeanLocal, tmpVarLocal, batchMeanLocal, batchRstdLocal, batchVarLocal, dichotomyAddLocal,
+                aParallelIndex, aParallelLength);
         }
 
         LocalTensor<T2> meanTensor;
@@ -316,8 +317,9 @@ public:
 
         __local_mem__ float* batchMeanLocal2 = (__local_mem__ float*)batchMeanTensor.GetPhyAddr();
         __local_mem__ float* batchVarLocal2 = (__local_mem__ float*)batchVarTensor.GetPhyAddr();
-        CalculateRunningMeanAndVar(batchMeanLocal2, batchVarLocal2, meanLocal, varLocal, outMeanLocal, outVarLocal,
-                                   loopCount2, aParallelLength);
+        CalculateRunningMeanAndVar(
+            batchMeanLocal2, batchVarLocal2, meanLocal, varLocal, outMeanLocal, outVarLocal, loopCount2,
+            aParallelLength);
 
         if (this->useRunningMeanVar) {
             meanQueue.FreeTensor(meanTensor);
@@ -334,8 +336,8 @@ public:
     }
 
 private:
-    __aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
-                                        uint16_t innerLoop, uint32_t lastNum)
+    __aicore__ inline void DichotomyAdd(
+        RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop, uint16_t innerLoop, uint32_t lastNum)
     {
         RegTensor<float> tmpReg1;
         RegTensor<float> tmpReg2;
@@ -350,8 +352,8 @@ private:
                 Add(tmpReg3, tmpReg1, tmpReg2, pregMain);
                 DataCopy(src + i * VL_FP32, tmpReg3, pregMain);
             }
-            AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE,
-                                           AscendC::MicroAPI::MemType::VEC_LOAD>();
+            AscendC::MicroAPI::LocalMemBar<
+                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
         }
         uint32_t sreg0 = lastNum;
         MaskReg pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
@@ -384,21 +386,21 @@ private:
         Div(r, one, var, pregMerge);
         Sqrt(y, r, pregMerge);
         Muls(t, var, SCALAR1, pregMerge);
-        Mul(t, t, y, pregMerge);                 // -0.5 * x * y
-        Mula(t1, t, y, pregMerge);               // 1.5 + (-0.5 * x * y) * y
-        Mul(rstd, y, t1, pregMerge);             // y = y * (1.5 - 0.5 * x * y)
-        Muls(t3, var, float(-1.0), pregMerge);   // -1 * x
-        Mula(s, t3, r, pregMerge);               // 1 + (-1) * x * r
-        Muls(t4, rstd, float(-1.0), pregMerge);  // (-1) * y
-        Mula(r, t4, rstd, pregMerge);            // r + (-1) * y * y
-        Mula(s, var, r, pregMerge);              // s + x * t
-        Mul(s, s, rstd, pregMerge);              // e * y
-        Mula(rstd, s, scalar1, pregMerge);       // y + y * e * 0.5
+        Mul(t, t, y, pregMerge);                // -0.5 * x * y
+        Mula(t1, t, y, pregMerge);              // 1.5 + (-0.5 * x * y) * y
+        Mul(rstd, y, t1, pregMerge);            // y = y * (1.5 - 0.5 * x * y)
+        Muls(t3, var, float(-1.0), pregMerge);  // -1 * x
+        Mula(s, t3, r, pregMerge);              // 1 + (-1) * x * r
+        Muls(t4, rstd, float(-1.0), pregMerge); // (-1) * y
+        Mula(r, t4, rstd, pregMerge);           // r + (-1) * y * y
+        Mula(s, var, r, pregMerge);             // s + x * t
+        Mul(s, s, rstd, pregMerge);             // e * y
+        Mula(rstd, s, scalar1, pregMerge);      // y + y * e * 0.5
     }
 
-    __aicore__ inline void ProcessSplitWelfordUpdate(__local_mem__ float* tmpMeanLocal,
-                                                     __local_mem__ float* tmpVarLocal, int64_t index, int64_t nBurst,
-                                                     int64_t burstLen, int64_t count, bool isFirstStep)
+    __aicore__ inline void ProcessSplitWelfordUpdate(
+        __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, int64_t index, int64_t nBurst,
+        int64_t burstLen, int64_t count, bool isFirstStep)
     {
         // copy large data into ub
         CopyInX(index, nBurst, burstLen);
@@ -502,8 +504,8 @@ private:
         outVarQueue.FreeTensor(outVarTensor);
     }
 
-    __aicore__ inline void CopyBatchMeanAndRstd2GM(int64_t index, int64_t copyLen, LocalTensor<float> batchMeanTensor,
-                                                   LocalTensor<float> batchRstdTensor)
+    __aicore__ inline void CopyBatchMeanAndRstd2GM(
+        int64_t index, int64_t copyLen, LocalTensor<float> batchMeanTensor, LocalTensor<float> batchRstdTensor)
     {
         DataCopyExtParams dataCopyParams;
         dataCopyParams.blockCount = 1;
@@ -518,11 +520,10 @@ private:
         batchRstdQueue.FreeTensor(batchRstdTensor);
     }
 
-    __aicore__ inline void CalculateRunningMeanAndVar(__local_mem__ float* batchMeanLocal,
-                                                      __local_mem__ float* batchVarLocal, __local_mem__ T2* meanLocal,
-                                                      __local_mem__ T2* varLocal, __local_mem__ T2* outMeanLocal,
-                                                      __local_mem__ T2* outVarLocal, uint16_t loopCount,
-                                                      uint32_t calLen)
+    __aicore__ inline void CalculateRunningMeanAndVar(
+        __local_mem__ float* batchMeanLocal, __local_mem__ float* batchVarLocal, __local_mem__ T2* meanLocal,
+        __local_mem__ T2* varLocal, __local_mem__ T2* outMeanLocal, __local_mem__ T2* outVarLocal, uint16_t loopCount,
+        uint32_t calLen)
     {
         bool vfUseRunningMeanVar = this->useRunningMeanVar;
         float vfMomentum = this->momentum;
@@ -564,9 +565,9 @@ private:
         }
     }
 
-    __aicore__ inline void VFWelfordParallelUpdateWithInit(__local_mem__ T1* x1Local, __local_mem__ float* tmpMeanLocal,
-                                                           __local_mem__ float* tmpVarLocal, uint64_t calLen,
-                                                           uint16_t loopCount, float scale)
+    __aicore__ inline void VFWelfordParallelUpdateWithInit(
+        __local_mem__ T1* x1Local, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, uint64_t calLen,
+        uint16_t loopCount, float scale)
     {
         __VEC_SCOPE__
         {
@@ -604,9 +605,9 @@ private:
         }
     }
 
-    __aicore__ inline void VFWelfordParallelUpdate(__local_mem__ T1* x1Local, __local_mem__ float* tmpMeanLocal,
-                                                   __local_mem__ float* tmpVarLocal, uint64_t calLen,
-                                                   uint16_t loopCount, float scale)
+    __aicore__ inline void VFWelfordParallelUpdate(
+        __local_mem__ T1* x1Local, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, uint64_t calLen,
+        uint16_t loopCount, float scale)
     {
         __VEC_SCOPE__
         {
@@ -854,17 +855,18 @@ private:
                 Copy<float, MaskMergeMode::MERGING>(dichotomyAddMeanR, tmp, pregLoop1);
                 Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
                 ReduceSum(mean, sumMean, pregMain);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i + welfordDiffLoopCount, mean,
-                                                                   pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    dichotomyAddLocal + i + welfordDiffLoopCount, mean, pregMerge);
             }
 
             // 整块使用tailCountScale,尾块使用countScale
             for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(dichotomyAddMeanL,
-                         tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
-                DataCopy(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 +
-                                                welfordDiffReminderAlign + dichotomyAddPower);
+                DataCopy(
+                    dichotomyAddMeanL, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+                DataCopy(
+                    dichotomyAddMeanR,
+                    tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign + dichotomyAddPower);
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
                 Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
                 Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -934,29 +936,31 @@ private:
 
                 Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
                 ReduceSum(var, sumVar, pregMain);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i + welfordDiffLoopCount, var,
-                                                                   pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    dichotomyAddLocal + i + welfordDiffLoopCount, var, pregMerge);
             }
 
             for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(dichotomyAddMeanL,
-                         tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+                DataCopy(
+                    dichotomyAddMeanL, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
                 Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
                 Mul(deltaL, deltaL, deltaL, pregMain);
                 Muls(deltaL, deltaL, tailCnt, pregMain);
-                DataCopy(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 +
-                                                welfordDiffReminderAlign + dichotomyAddPower);
+                DataCopy(
+                    dichotomyAddMeanR,
+                    tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign + dichotomyAddPower);
                 Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
                 Mul(deltaR, deltaR, deltaR, pregLoop);
                 Muls(deltaR, deltaR, cnt, pregLoop);
 
-                DataCopy(dichotomyAddVarL,
-                         tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+                DataCopy(
+                    dichotomyAddVarL, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
                 Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
                 Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale0, pregMain);
-                DataCopy(dichotomyAddVarR, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 +
-                                               welfordDiffReminderAlign + dichotomyAddPower);
+                DataCopy(
+                    dichotomyAddVarR,
+                    tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign + dichotomyAddPower);
                 Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
                 Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale0, pregLoop);
                 Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
@@ -1059,17 +1063,18 @@ private:
                 Copy<float, MaskMergeMode::MERGING>(dichotomyAddMeanL, tmp, pregLoop1);
                 Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
                 ReduceSum(mean, sumMean, pregMain);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i + welfordDiffLoopCount, mean,
-                                                                   pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    dichotomyAddLocal + i + welfordDiffLoopCount, mean, pregMerge);
             }
 
             // 整块使用countScale,尾块使用countScale
             for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(dichotomyAddMeanL,
-                         tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
-                DataCopy(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 +
-                                                welfordDiffReminderAlign + dichotomyAddPower);
+                DataCopy(
+                    dichotomyAddMeanL, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+                DataCopy(
+                    dichotomyAddMeanR,
+                    tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign + dichotomyAddPower);
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
                 Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
                 Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -1139,29 +1144,31 @@ private:
 
                 Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
                 ReduceSum(var, sumVar, pregMain);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i + welfordDiffLoopCount, var,
-                                                                   pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    dichotomyAddLocal + i + welfordDiffLoopCount, var, pregMerge);
             }
 
             for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(dichotomyAddMeanL,
-                         tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+                DataCopy(
+                    dichotomyAddMeanL, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
                 Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
                 Mul(deltaL, deltaL, deltaL, pregMain);
                 Muls(deltaL, deltaL, cnt, pregMain);
-                DataCopy(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 +
-                                                welfordDiffReminderAlign + dichotomyAddPower);
+                DataCopy(
+                    dichotomyAddMeanR,
+                    tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign + dichotomyAddPower);
                 Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
                 Mul(deltaR, deltaR, deltaR, pregLoop);
                 Muls(deltaR, deltaR, cnt, pregLoop);
 
-                DataCopy(dichotomyAddVarL,
-                         tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+                DataCopy(
+                    dichotomyAddVarL, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
                 Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
                 Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale0, pregMain);
-                DataCopy(dichotomyAddVarR, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 +
-                                               welfordDiffReminderAlign + dichotomyAddPower);
+                DataCopy(
+                    dichotomyAddVarR,
+                    tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign + dichotomyAddPower);
                 Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
                 Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale0, pregLoop);
                 Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
@@ -1265,8 +1272,9 @@ private:
             sreg0 = welfordDiffReminder;
             for (uint16_t i = 0; i < welfordReminderLoopCount; i++) {
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(dichotomyAddMeanL,
-                         tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
+                DataCopy(
+                    dichotomyAddMeanL,
+                    tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
                 Muls(tmp, dichotomyAddMeanL, coeff, pregLoop);
                 Copy<float, MaskMergeMode::MERGING>(dichotomyAddMeanL, tmp, pregLoop);
@@ -1279,10 +1287,10 @@ private:
                 DataCopy(dichotomyAddMeanL, tmpMeanLocal + i * VL_FP32 + dichotomyAddPowerOffset);
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
                 ReduceSum(mean, dichotomyAddMeanL, pregMain);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + dichotomyAddReminderLoopCount +
-                                                                       welfordDiffLoopCount + welfordReminderLoopCount +
-                                                                       i,
-                                                                   mean, pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    dichotomyAddLocal + dichotomyAddReminderLoopCount + welfordDiffLoopCount +
+                        welfordReminderLoopCount + i,
+                    mean, pregMerge);
             }
 
             DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
@@ -1334,15 +1342,16 @@ private:
             sreg0 = welfordDiffReminder;
             for (uint16_t i = 0; i < welfordReminderLoopCount; i++) {
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(dichotomyAddMeanL,
-                         tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
+                DataCopy(
+                    dichotomyAddMeanL,
+                    tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
                 Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
                 Mul(deltaL, deltaL, deltaL, pregMain);
                 Muls(deltaL, deltaL, cnt, pregMain);
                 Muls(tmp, deltaL, coeff, pregLoop);
                 Copy<float, MaskMergeMode::MERGING>(deltaL, tmp, pregLoop);
-                DataCopy(dichotomyAddVarL,
-                         tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
+                DataCopy(
+                    dichotomyAddVarL, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
                 Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
                 Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale0, pregMain);
                 ReduceSum(var, dichotomyAddVarL, pregMain);
@@ -1359,10 +1368,10 @@ private:
                 Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
                 Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale0, pregMain);
                 ReduceSum(var, dichotomyAddVarL, pregMain);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + dichotomyAddReminderLoopCount +
-                                                                       welfordDiffLoopCount + welfordReminderLoopCount +
-                                                                       i,
-                                                                   var, pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    dichotomyAddLocal + dichotomyAddReminderLoopCount + welfordDiffLoopCount +
+                        welfordReminderLoopCount + i,
+                    var, pregMerge);
             }
 
             DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
@@ -1384,23 +1393,23 @@ private:
         uint32_t dichotomyAddReminderRoundUp =
             ops::CeilDiv(dichotomyAddReminder, static_cast<uint32_t>(VL_FP32)) * VL_FP32;
         if (tailSize >= dichotomyAddPower) {
-            VFWelfordParallelFinalizeNonAlignSituation1(meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal,
-                                                        dichotomyAddLocal, reduceCount, dichotomyAddPower,
-                                                        dichotomyAddK, dichotomyAddLastNum, offset, tailSize,
-                                                        reduceScale0, reduceScale1, cnt, tailCnt, eps);
+            VFWelfordParallelFinalizeNonAlignSituation1(
+                meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, reduceCount,
+                dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, offset, tailSize, reduceScale0, reduceScale1,
+                cnt, tailCnt, eps);
             return;
         }
         if (tailSize <= dichotomyAddReminderRoundUp) {
-            VFWelfordParallelFinalizeNonAlignSituation2(meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal,
-                                                        dichotomyAddLocal, reduceCount, dichotomyAddPower,
-                                                        dichotomyAddK, dichotomyAddLastNum, offset, tailSize,
-                                                        reduceScale0, reduceScale1, cnt, tailCnt, eps);
+            VFWelfordParallelFinalizeNonAlignSituation2(
+                meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, reduceCount,
+                dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, offset, tailSize, reduceScale0, reduceScale1,
+                cnt, tailCnt, eps);
             return;
         }
-        VFWelfordParallelFinalizeNonAlignSituation3(meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal,
-                                                    dichotomyAddLocal, reduceCount, dichotomyAddPower, dichotomyAddK,
-                                                    dichotomyAddLastNum, offset, tailSize, reduceScale0, reduceScale1,
-                                                    cnt, tailCnt, eps);
+        VFWelfordParallelFinalizeNonAlignSituation3(
+            meanLocal, rstdLocal, varLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, reduceCount,
+            dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, offset, tailSize, reduceScale0, reduceScale1, cnt,
+            tailCnt, eps);
     }
 
     __aicore__ inline void ProcessNormalize(int32_t index_a, int32_t aParallelIndex, int32_t aParallelLength)
@@ -1443,8 +1452,8 @@ private:
 
                     int32_t loopCount = ops::CeilDiv(actualProcessSize, static_cast<int64_t>(VL_FP32));
                     int32_t reduceCount = actualProcessSize;
-                    VFNormalize(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, i, loopCount,
-                                reduceCount);
+                    VFNormalize(
+                        xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, i, loopCount, reduceCount);
                     yQueue.EnQue(yOutUb);
                     CopyY2Gm(index, nBurst, burstLen);
                     xQueue.FreeTensor(xInUb);
@@ -1457,10 +1466,10 @@ private:
         gammaQueue.FreeTensor(gammaTensor);
     }
 
-    __aicore__ inline void VFNormalize(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
-                                       __local_mem__ T2* betaLocal, __local_mem__ float* meanLocal,
-                                       __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, int64_t i,
-                                       uint16_t loopCount, int32_t reduceCount)
+    __aicore__ inline void VFNormalize(
+        __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal,
+        __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T1* yLocal, int64_t i,
+        uint16_t loopCount, int32_t reduceCount)
     {
         __VEC_SCOPE__
         {
@@ -1489,13 +1498,13 @@ private:
                 if constexpr (IsSameType<T1, half>::value) {
                     RegTensor<half> yFp16;
                     Cast<half, float, castTraitB322B16>(yFp16, y, pregLoop);
-                    DataCopy<half, StoreDist::DIST_PACK_B32>(((__local_mem__ half*)yLocal) + j * VL_FP32, yFp16,
-                                                             pregLoop);
+                    DataCopy<half, StoreDist::DIST_PACK_B32>(
+                        ((__local_mem__ half*)yLocal) + j * VL_FP32, yFp16, pregLoop);
                 } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                     RegTensor<bfloat16_t> xBf16;
                     Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, pregLoop);
-                    DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(((__local_mem__ bfloat16_t*)yLocal) + j * VL_FP32,
-                                                                   xBf16, pregLoop);
+                    DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                        ((__local_mem__ bfloat16_t*)yLocal) + j * VL_FP32, xBf16, pregLoop);
                 } else {
                     DataCopy(((__local_mem__ float*)yLocal) + j * VL_FP32, y, pregLoop);
                 }
@@ -1519,7 +1528,7 @@ private:
     int64_t realCoreNum;
     int64_t numPerCore;
     int64_t numLastCore;
-    int64_t elemNum;  // all reduce num in one A for cycle.
+    int64_t elemNum; // all reduce num in one A for cycle.
 
     int64_t a0;
     int64_t r0;
@@ -1531,20 +1540,20 @@ private:
 
     int64_t aBlockFactor;
     int64_t aGatherLimit;
-    int64_t processNumPerCore;  // A loop size after block spilt.
-    int64_t loopR1outer;        // outside R loop size
-    int64_t loopR0outer;        // inside R loop size
-    int64_t r1Factor;           // outside R loop size
-    int64_t r0Factor;           // inside R loop size
+    int64_t processNumPerCore; // A loop size after block spilt.
+    int64_t loopR1outer;       // outside R loop size
+    int64_t loopR0outer;       // inside R loop size
+    int64_t r1Factor;          // outside R loop size
+    int64_t r0Factor;          // inside R loop size
     int64_t ubSize;
     uint32_t binaryAddK;
     uint32_t binaryAddLastNum;
     uint32_t binaryAddQuotient;
     int64_t cutR1OrR0;
 
-    int64_t parallelN;  // welford每个分组的元素
+    int64_t parallelN;       // welford每个分组的元素
 
-    bool isLastCore = false;  // judge if process last core currently.
+    bool isLastCore = false; // judge if process last core currently.
     int32_t blockIdx = 0;
 
     float reduceScale0 = 0;
@@ -1573,6 +1582,6 @@ private:
     TBuf<TPosition::VECCALC> batchVarBuff;
     TBuf<TPosition::VECCALC> dichotomyAddBuf;
 };
-}  // namespace BatchNormOps
+} // namespace BatchNormOps
 
 #endif // NORM_BATCH_NORM_WELFORD_H

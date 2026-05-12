@@ -29,9 +29,9 @@
 #include "quant_matmul_common_check.h"
 
 using namespace op;
-using Ops::NN::SwapLastTwoDimValue;
-using Ops::NN::IsTransposeLastTwoDims;
 using Ops::Base::CeilDiv;
+using Ops::NN::IsTransposeLastTwoDims;
+using Ops::NN::SwapLastTwoDimValue;
 
 namespace {
 static const size_t MAX_SCALE_DIM = 2;
@@ -41,7 +41,7 @@ static const size_t YOFFSET_DIM = 1;
 static const size_t SUPPORTED_K_ALIGN_NUM_INT4 = 2;
 static const size_t MX_SCALE_MAX_DIM = 3;
 static const size_t PENULTIMATE_DIM = 2;
-static const size_t MX_SCALE_LAST_DIM_SIZE = 2;  // MicroScaling场景下scale tensor最后一维的大小
+static const size_t MX_SCALE_LAST_DIM_SIZE = 2; // MicroScaling场景下scale tensor最后一维的大小
 static const int64_t SUPPORTED_GROUP_SIZE = 32;
 static const int64_t MAX_SHAPE_SIZE_A8W4_INT = 29576;
 static const int64_t SUPPORTED_GROUP_SIZE_A8W4_INT = 256;
@@ -53,8 +53,8 @@ static const uint64_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 static const std::initializer_list<op::DataType> EIGHT_BIT_INT_INPUT_LIST = {op::DataType::DT_INT8};
 static const std::initializer_list<op::DataType> FOUR_BIT_INT_INPUT_LIST = {op::DataType::DT_INT4};
-static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
-                                                                               op::DataType::DT_FLOAT8_E5M2};
+static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {
+    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
 static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<op::DataType> Y_SUPPORT_LIST = {op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
@@ -62,11 +62,12 @@ static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {op::Da
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
 static const std::initializer_list<op::DataType> Y_OFFSET_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
-static inline bool isA8W4Float(const aclTensor *x1, const aclTensor *x2) {
+static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
+{
     return (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
             EIGHT_BIT_FLOAT_INPUT_LIST.end()) &&
            (std::find(FOUR_BIT_FLOAT_INPUT_LIST.begin(), FOUR_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
-           FOUR_BIT_FLOAT_INPUT_LIST.end());
+            FOUR_BIT_FLOAT_INPUT_LIST.end());
 }
 
 static inline bool isA8W4FloatTCG(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale)
@@ -75,43 +76,52 @@ static inline bool isA8W4FloatTCG(const aclTensor* x1, const aclTensor* x2, cons
            x1Scale == nullptr;
 }
 
-static inline bool isA8W4FloatMx(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale)
+static inline bool isA8W4FloatMx(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
-    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && 
-        x1Scale != nullptr && x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 && x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
+           x1Scale != nullptr && x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
-static inline bool isA8W4Int(const aclTensor *x1, const aclTensor *x2) {
+static inline bool isA8W4Int(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT32;
 }
 
-static inline bool isA8W4IntAfterPre(const aclTensor *x1, const aclTensor *x2) {
+static inline bool isA8W4IntAfterPre(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT4;
 }
 
-static inline bool IsA8W8Int(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsA8W8Int(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8;
 }
 
-static inline bool IsA4W4Int(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsA4W4Int(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_INT4 && x2->GetDataType() == op::DataType::DT_INT4;
 }
 
-static inline bool IsFp8Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsFp8Input(const aclTensor* x1, const aclTensor* x2)
+{
     return (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
             EIGHT_BIT_FLOAT_INPUT_LIST.end()) &&
-            (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
+           (std::find(EIGHT_BIT_FLOAT_INPUT_LIST.begin(), EIGHT_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
             EIGHT_BIT_FLOAT_INPUT_LIST.end());
 }
 
-static inline bool IsFp4Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsFp4Input(const aclTensor* x1, const aclTensor* x2)
+{
     return (std::find(FOUR_BIT_FLOAT_INPUT_LIST.begin(), FOUR_BIT_FLOAT_INPUT_LIST.end(), x1->GetDataType()) !=
             FOUR_BIT_FLOAT_INPUT_LIST.end()) &&
-            (std::find(FOUR_BIT_FLOAT_INPUT_LIST.begin(), FOUR_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
+           (std::find(FOUR_BIT_FLOAT_INPUT_LIST.begin(), FOUR_BIT_FLOAT_INPUT_LIST.end(), x2->GetDataType()) !=
             FOUR_BIT_FLOAT_INPUT_LIST.end());
 }
 
-static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
+static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
+{
     if (x1Scale == nullptr) {
         return false;
     }
@@ -119,40 +129,45 @@ static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2S
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
-static inline bool IsHif8Input(const aclTensor *x1, const aclTensor *x2) {
+static inline bool IsHif8Input(const aclTensor* x1, const aclTensor* x2)
+{
     return x1->GetDataType() == op::DataType::DT_HIFLOAT8 && x2->GetDataType() == op::DataType::DT_HIFLOAT8;
 }
 
-static inline bool IsPerblock(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
-                              const aclTensor *x2Scale)
+static inline bool IsPerblock(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
     if (x1Scale == nullptr) {
         return false;
     }
-    return ((IsHif8Input(x1, x2) || IsFp8Input(x1, x2)) && x1Scale->GetDataType() == op::DataType::DT_FLOAT &&
-            x1Scale->GetViewShape().GetDimNum() > 1 && x2Scale->GetViewShape().GetDimNum() > 1 &&
-            x2Scale->GetDataType() == op::DataType::DT_FLOAT);
+    return (
+        (IsHif8Input(x1, x2) || IsFp8Input(x1, x2)) && x1Scale->GetDataType() == op::DataType::DT_FLOAT &&
+        x1Scale->GetViewShape().GetDimNum() > 1 && x2Scale->GetViewShape().GetDimNum() > 1 &&
+        x2Scale->GetDataType() == op::DataType::DT_FLOAT);
 }
 
-static inline bool IsFormatNZ(const aclTensor* tensor) {
+static inline bool IsFormatNZ(const aclTensor* tensor)
+{
     return ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
            ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_4 ||
            ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32;
 }
 
-static inline bool IsA8W8Perblock(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
-                              const aclTensor *x2Scale)
+static inline bool IsA8W8Perblock(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
     if (x1Scale == nullptr) {
         return false;
     }
-    return (IsA8W8Int(x1, x2) && x1Scale->GetDataType() == op::DataType::DT_FLOAT &&
-            x2Scale->GetDataType() == op::DataType::DT_FLOAT &&
-            x1Scale->GetViewShape().GetDimNum() == x1->GetViewShape().GetDimNum() &&
-            x2Scale->GetViewShape().GetDimNum() == x2->GetViewShape().GetDimNum());
+    return (
+        IsA8W8Int(x1, x2) && x1Scale->GetDataType() == op::DataType::DT_FLOAT &&
+        x2Scale->GetDataType() == op::DataType::DT_FLOAT &&
+        x1Scale->GetViewShape().GetDimNum() == x1->GetViewShape().GetDimNum() &&
+        x2Scale->GetViewShape().GetDimNum() == x2->GetViewShape().GetDimNum());
 }
 
-static inline bool CheckA8W4IntGroupSize(const aclTensor *x2Scale, int64_t groupSize) {
+static inline bool CheckA8W4IntGroupSize(const aclTensor* x2Scale, int64_t groupSize)
+{
     if (x2Scale->GetViewShape().GetDimNum() == 1) {
         if (groupSize != 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 [int8/4] perchannel only support groupSize equal to 0.");
@@ -167,8 +182,9 @@ static inline bool CheckA8W4IntGroupSize(const aclTensor *x2Scale, int64_t group
     return true;
 }
 
-static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t groupSize, const aclTensor *x2,
-                                           TupleQuant &quantTensors, bool isA8W4INT = false)
+static inline bool CheckInputAttrExistence(
+    const TupleAttr& boolsTrans, int64_t groupSize, const aclTensor* x2, TupleQuant& quantTensors,
+    bool isA8W4INT = false)
 {
     bool transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
     bool transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
@@ -182,26 +198,26 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 [fp8/4] ND only support transposeX2 is true.");
         return false;
     }
-    auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    if (isX2Nz){
+    auto& x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto& x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    if (isX2Nz) {
         if (x1Scale == nullptr && transposeX2) {
             // A8W4 mode
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 NZ T-CG quantization mode only support transposeX2 is false.");
             return false;
-        } else if (IsMicroScaling(x1Scale, x2Scale)  && !transposeX2) {
-             // MxA8W4 mode
+        } else if (IsMicroScaling(x1Scale, x2Scale) && !transposeX2) {
+            // MxA8W4 mode
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 NZ mx quantization mode only support transposeX2 is true.");
             return false;
         }
     }
 
-    if (isA8W4INT) {    // A8W4 INT
+    if (isA8W4INT) { // A8W4 INT
         if (!CheckA8W4IntGroupSize(x2Scale, groupSize)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 [int8/4] groupsize is not supported");
             return false;
         }
-    } else {            // A8W4 FLOAT
+    } else { // A8W4 FLOAT
         uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
         if (groupSizeK != SUPPORTED_GROUP_SIZE) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 [fp8/4] only support groupSizeK equal to 32.");
@@ -211,8 +227,9 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, int64_t 
     return true;
 }
 
-static inline bool CheckInputExistence(TupleInput &inputTensors, TupleQuant &quantTensors,
-                                       const aclTensor *out, bool& isA8W4) {
+static inline bool CheckInputExistence(
+    TupleInput& inputTensors, TupleQuant& quantTensors, const aclTensor* out, bool& isA8W4)
+{
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
@@ -246,7 +263,8 @@ static inline bool CheckInputExistence(TupleInput &inputTensors, TupleQuant &qua
     return true;
 }
 
-static inline bool CheckDimRange(TupleInput &inputTensors, TupleQuant &quantTensors, const aclTensor *out) {
+static inline bool CheckDimRange(TupleInput& inputTensors, TupleQuant& quantTensors, const aclTensor* out)
+{
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
@@ -256,8 +274,9 @@ static inline bool CheckDimRange(TupleInput &inputTensors, TupleQuant &quantTens
     size_t x2MinDimNum = x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ ? MIN_DIM_NUM_NZ : MIN_DIM_NUM_ND;
     size_t x2DimNum = x2->GetStorageShape().GetDimNum();
     if (x2DimNum < x2MinDimNum || x2DimNum > x2MaxDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Input x2's dimension should be in range[%zu, %zu], but actual is %zu.", x2MinDimNum, x2MaxDimNum, x2DimNum);
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Input x2's dimension should be in range[%zu, %zu], but actual is %zu.",
+            x2MinDimNum, x2MaxDimNum, x2DimNum);
         return false;
     }
     OP_CHECK_MIN_DIM(x1, MIN_DIM_NUM_ND, return false);
@@ -265,14 +284,15 @@ static inline bool CheckDimRange(TupleInput &inputTensors, TupleQuant &quantTens
     OP_CHECK_MAX_DIM(x1, MAX_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(out, MAX_DIM_NUM_ND, return false);
     if (x1Scale != nullptr && op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 &&
-         op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
+        op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
         OP_CHECK_WRONG_DIMENSION(x2Scale, 1, return false);
     }
     OP_LOGD("QuantMatmul check dimension range success.");
     return true;
 }
 
-static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4INT = false) {
+static inline bool CheckScaleDimRangeA8W4(TupleQuant& quantTensors, bool isA8W4INT = false)
+{
     auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
     if (isA8W4INT) {
@@ -322,21 +342,24 @@ static inline bool CheckDimRangeA8W4(TupleInput& inputTensors, TupleQuant& quant
     auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
 
     if (x1->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x1 should be 2. Actual x1 dimension: %zu.",
-                x1->GetViewShape().GetDimNum());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dimension of x1 should be 2. Actual x1 dimension: %zu.",
+            x1->GetViewShape().GetDimNum());
         return false;
     }
     if (x2->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of x2 should be 2. Actual x2 dimension: %zu.",
-                x2->GetViewShape().GetDimNum());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dimension of x2 should be 2. Actual x2 dimension: %zu.",
+            x2->GetViewShape().GetDimNum());
         return false;
     }
     if (bias != nullptr && bias->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of bias should be 2. Actual bias dimension: %zu.",
-                bias->GetViewShape().GetDimNum());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dimension of bias should be 2. Actual bias dimension: %zu.",
+            bias->GetViewShape().GetDimNum());
         return false;
     }
-    if (!CheckScaleDimRangeA8W4(quantTensors, isA8W4Int(x1,x2))) {
+    if (!CheckScaleDimRangeA8W4(quantTensors, isA8W4Int(x1, x2))) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x1Scale x2Scale dimension is not support");
         return false;
     }
@@ -347,21 +370,23 @@ static inline bool CheckDimRangeA8W4(TupleInput& inputTensors, TupleQuant& quant
         return false;
     }
     if (yOffset != nullptr && yOffset->GetViewShape().GetDimNum() != YOFFSET_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of yOffset should be 1. Actual yOffset dimension: %zu.",
-                yOffset->GetViewShape().GetDimNum());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dimension of yOffset should be 1. Actual yOffset dimension: %zu.",
+            yOffset->GetViewShape().GetDimNum());
         return false;
     }
     if (out->GetViewShape().GetDimNum() != MAX_SCALE_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of y should be 2. Actual y dimension: %zu.",
-                out->GetViewShape().GetDimNum());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dimension of y should be 2. Actual y dimension: %zu.",
+            out->GetViewShape().GetDimNum());
         return false;
     }
     OP_LOGD("QuantMatmul check dimension range success.");
     return true;
 }
 
-static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTensors,
-                       const aclTensor *out) {
+static bool CheckDtype(const TupleInput& inputTensors, const TupleQuant& quantTensors, const aclTensor* out)
+{
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
@@ -388,8 +413,7 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
             OP_CHECK_DTYPE_NOT_SUPPORT(bias, Y_SUPPORT_LIST, return false);
             // 检查2：bias dtype 必须与 out dtype 一致
             if (bias->GetDataType() != out->GetDataType()) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "In MxA8W4 mode, bias dtype must be consistent with output dtype. ");
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "In MxA8W4 mode, bias dtype must be consistent with output dtype. ");
                 return false;
             }
         }
@@ -404,8 +428,8 @@ static bool CheckDtype(const TupleInput &inputTensors, const TupleQuant &quantTe
     return true;
 }
 
-static bool CheckDtypeA8W4Int(const TupleInput &inputTensors, const TupleQuant &quantTensors,
-                       const aclTensor *out) {
+static bool CheckDtypeA8W4Int(const TupleInput& inputTensors, const TupleQuant& quantTensors, const aclTensor* out)
+{
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
@@ -431,7 +455,7 @@ static bool CheckDtypeA8W4Int(const TupleInput &inputTensors, const TupleQuant &
         return false;
     }
     if (x2Scale->GetDataType() == DataType::DT_INT64) {
-        (void)const_cast<aclTensor *>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
+        (void)const_cast<aclTensor*>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
     }
 
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, EIGHT_BIT_INT_INPUT_LIST, return false);
@@ -444,7 +468,8 @@ static bool CheckDtypeA8W4Int(const TupleInput &inputTensors, const TupleQuant &
     return true;
 }
 
-static inline bool CheckFormat(const TupleInput &inputTensors, const TupleQuant &quantTensors, const aclTensor *out) {
+static inline bool CheckFormat(const TupleInput& inputTensors, const TupleQuant& quantTensors, const aclTensor* out)
+{
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
@@ -474,28 +499,33 @@ static inline bool CheckFormat(const TupleInput &inputTensors, const TupleQuant 
     return true;
 }
 
-static inline bool CheckA8W4ScaleShape(const aclTensor *x1Scale, int64_t x1MDim) {
+static inline bool CheckA8W4ScaleShape(const aclTensor* x1Scale, int64_t x1MDim)
+{
     if (x1Scale->GetViewShape().GetDimNum() == MAX_SCALE_DIM) {
         if (x1Scale->GetViewShape().GetDim(0) != x1MDim || x1Scale->GetViewShape().GetDim(1) != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x1scale shape must be [%ld, 1] for A8W4[int8/4] pergroup, which are [%ld, %ld]",
-                    x1MDim, x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "The x1scale shape must be [%ld, 1] for A8W4[int8/4] pergroup, which are [%ld, %ld]", x1MDim,
+                x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1));
             return false;
         }
     } else {
         if (x1Scale->GetViewShape().GetDim(0) != x1MDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x1scale shape must be [%ld] for A8W4[int8/4] perchannel, which are [%ld]",
-                    x1MDim, x1Scale->GetViewShape().GetDim(0));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The x1scale shape must be [%ld] for A8W4[int8/4] perchannel, which are [%ld]",
+                x1MDim, x1Scale->GetViewShape().GetDim(0));
             return false;
         }
     }
     return true;
 }
 
-static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1MDim, int64_t groupDim,
-                                     bool isA8W4INT = false) {
+static inline bool CheckScaleX1Shape(
+    const TupleQuant& quantTensors, int64_t x1MDim, int64_t groupDim, bool isA8W4INT = false)
+{
     auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    if (isA8W4INT) {    // isA8W4INT对x1scale的校验
+    if (isA8W4INT) { // isA8W4INT对x1scale的校验
         if (x1Scale != nullptr) {
             CHECK_RET(CheckA8W4ScaleShape(x1Scale, x1MDim), false);
         }
@@ -507,85 +537,94 @@ static inline bool CheckScaleX1Shape(const TupleQuant& quantTensors, int64_t x1M
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
                 "The x1Scale shape must be [%ld, %ld, %zu] for MxA8W4, which are [%ld, %ld, %ld]", x1MDim,
-                CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)), MX_SCALE_LAST_DIM_SIZE, x1Scale->GetViewShape().GetDim(0),
-                x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(2));
+                CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)), MX_SCALE_LAST_DIM_SIZE,
+                x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
+                x1Scale->GetViewShape().GetDim(2));
             return false;
         }
     }
     return true;
 }
 
-static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2NDim, int64_t groupDim, bool transposeX2,
-                                     bool isA8W4INT = false) {
+static inline bool CheckScaleX2Shape(
+    const TupleQuant& quantTensors, int64_t x2NDim, int64_t groupDim, bool transposeX2, bool isA8W4INT = false)
+{
     auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     int64_t x2ScaleNDim = transposeX2 ? x2Scale->GetViewShape().GetDim(0) : x2Scale->GetViewShape().GetDim(1);
     int64_t x2ScaleGroupDim = transposeX2 ? x2Scale->GetViewShape().GetDim(1) : x2Scale->GetViewShape().GetDim(0);
-    if (isA8W4INT) {    // isA8W4INT对x2scale的校验
+    if (isA8W4INT) { // isA8W4INT对x2scale的校验
         if (x2Scale->GetViewShape().GetDimNum() == MAX_SCALE_DIM) {
-            if (x2Scale->GetViewShape().GetDim(0) != groupDim ||
-                x2Scale->GetViewShape().GetDim(1) != x2NDim) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld], which are [%ld, %ld]",
-                        groupDim, x2NDim,  x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
+            if (x2Scale->GetViewShape().GetDim(0) != groupDim || x2Scale->GetViewShape().GetDim(1) != x2NDim) {
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld], which are [%ld, %ld]", groupDim,
+                    x2NDim, x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
                 return false;
             }
         } else {
             if (x2Scale->GetViewShape().GetDim(0) != x2NDim) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x2Scale shape must be [%ld, %ld], which are [%ld, %ld]",
-                        groupDim, x2NDim, x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "The x2Scale shape must be [%ld, %ld], which are [%ld, %ld]", groupDim,
+                    x2NDim, x2Scale->GetViewShape().GetDim(0), x2Scale->GetViewShape().GetDim(1));
                 return false;
             }
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // MX_SCALE_LAST_DIM_SIZE:x2Scale Shape: (n, groupDim / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
-        if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)) ||
+        if (x2ScaleNDim != x2NDim ||
+            x2ScaleGroupDim != CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)) ||
             x2Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The x2scale shape must be [%ld, %ld, %zu], which are [%ld, %ld, %ld]", x2NDim,
-                    CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)), MX_SCALE_LAST_DIM_SIZE, x2ScaleNDim, x2ScaleGroupDim,
-                    x2Scale->GetViewShape().GetDim(2));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld, %zu], which are [%ld, %ld, %ld]", x2NDim,
+                CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)), MX_SCALE_LAST_DIM_SIZE, x2ScaleNDim,
+                x2ScaleGroupDim, x2Scale->GetViewShape().GetDim(2));
             return false;
         }
     } else {
         if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != groupDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld], which are [%ld, %ld]",
-                    x2NDim, groupDim, x2ScaleNDim, x2ScaleGroupDim);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %ld], which are [%ld, %ld]", x2NDim, groupDim,
+                x2ScaleNDim, x2ScaleGroupDim);
             return false;
         }
     }
     if (yScale != nullptr) {
         if (yScale->GetViewShape().GetDim(0) != 1 || yScale->GetViewShape().GetDim(1) != x2NDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The yscale shape must be [1, %ld], which are [%ld, %ld]",
-                    x2NDim, yScale->GetViewShape().GetDim(0), yScale->GetViewShape().GetDim(1));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The yscale shape must be [1, %ld], which are [%ld, %ld]", x2NDim,
+                yScale->GetViewShape().GetDim(0), yScale->GetViewShape().GetDim(1));
             return false;
         }
     }
     return true;
 }
 
-static inline bool CheckOutAndOffsetShape(const TupleQuant& quantTensors, int64_t x1MDim, int64_t x2NDim,
-                                          const aclTensor* out)
+static inline bool CheckOutAndOffsetShape(
+    const TupleQuant& quantTensors, int64_t x1MDim, int64_t x2NDim, const aclTensor* out)
 {
     auto bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
     auto yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
     if (bias != nullptr) {
         if (bias->GetViewShape().GetDim(0) != 1 || bias->GetViewShape().GetDim(1) != x2NDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The bias shape must be [1, %ld], which are [%ld, %ld]", x2NDim,
-                    bias->GetViewShape().GetDim(0), bias->GetViewShape().GetDim(1));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The bias shape must be [1, %ld], which are [%ld, %ld]", x2NDim,
+                bias->GetViewShape().GetDim(0), bias->GetViewShape().GetDim(1));
             return false;
         }
     }
     if (yOffset != nullptr && !yOffset->IsEmpty()) {
         if (yOffset->GetViewShape().GetDim(0) != x2NDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The yOffset shape must be [%ld], which is [%ld]", x2NDim,
-                    yOffset->GetViewShape().GetDim(0));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The yOffset shape must be [%ld], which is [%ld]", x2NDim,
+                yOffset->GetViewShape().GetDim(0));
             return false;
         }
     }
     if (out->GetViewShape().GetDim(0) != x1MDim || out->GetViewShape().GetDim(1) != x2NDim) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The out shape must be [%ld, %ld], which are [%ld, %ld]", x1MDim, x2NDim,
-                out->GetViewShape().GetDim(0), out->GetViewShape().GetDim(1));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The out shape must be [%ld, %ld], which are [%ld, %ld]", x1MDim, x2NDim,
+            out->GetViewShape().GetDim(0), out->GetViewShape().GetDim(1));
         return false;
     }
     return true;
@@ -604,12 +643,13 @@ static inline bool CheckKDimAndBasicShape(
     bool isA8W4Mx = isA8W4FloatMx(x1, x2, x1Scale, x2Scale);
     // CHECK x1KDim
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_2201) {   // A8W4INT A2 A3
+    if (npuArch == NpuArch::DAV_2201) { // A8W4INT A2 A3
         if (x1KDim <= 0 || x1KDim > MAX_SHAPE_SIZE_A8W4_INT) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE_A8W4_INT, x1KDim);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "the k-dim must in [1, %ld], which is %ld", MAX_SHAPE_SIZE_A8W4_INT, x1KDim);
             return false;
         }
-    } else {    // A8W4FLOAT DAV3510
+    } else { // A8W4FLOAT DAV3510
         if (x1KDim <= 0) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must be at least 1, which is %ld", x1KDim);
             return false;
@@ -620,8 +660,7 @@ static inline bool CheckKDimAndBasicShape(
         return false;
     }
     if (x1KDim != x2KDim) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim of x1 and x2 must be same, which are %ld and %ld",
-                x1KDim, x2KDim);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim of x1 and x2 must be same, which are %ld and %ld", x1KDim, x2KDim);
         return false;
     }
     if (isA8W4INT) {
@@ -632,13 +671,15 @@ static inline bool CheckKDimAndBasicShape(
         }
     } else if (isA8W4TCG || isA8W4Mx) {
         if (x1KDim % SUPPORTED_A8W4_K_ALIGN_NUM != 0 || x1KDim <= SUPPORTED_A8W4_K_ALIGN_NUM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,"the k dim must to be aligned to %ld and more than %ld, which is %ld",
-                    SUPPORTED_A8W4_K_ALIGN_NUM, SUPPORTED_A8W4_K_ALIGN_NUM, x1KDim);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "the k dim must to be aligned to %ld and more than %ld, which is %ld",
+                SUPPORTED_A8W4_K_ALIGN_NUM, SUPPORTED_A8W4_K_ALIGN_NUM, x1KDim);
             return false;
         }
     } else {
         if (x1KDim % SUPPORTED_K_ALIGN_NUM != 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", SUPPORTED_K_ALIGN_NUM, x1KDim);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "the k dim must be align to %ld, which is %ld", SUPPORTED_K_ALIGN_NUM, x1KDim);
             return false;
         }
     }
@@ -656,16 +697,18 @@ static inline bool CheckX1X2Shape(
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_3510 && isX2Nz) {
         if (x2NDim % SUPPORTED_N_ALIGN_NUM != 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 NZ the n dim must be align to %ld, which is %ld",
-                    SUPPORTED_N_ALIGN_NUM, x2NDim);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "A8W4 NZ the n dim must be align to %ld, which is %ld", SUPPORTED_N_ALIGN_NUM,
+                x2NDim);
             return false;
         }
     }
     return true;
 }
 
-static inline bool CheckShape(const TupleInput &inputTensors, const TupleQuant &quantTensors,
-                              const TupleAttr &boolsTrans, const aclTensor *out) {
+static inline bool CheckShape(
+    const TupleInput& inputTensors, const TupleQuant& quantTensors, const TupleAttr& boolsTrans, const aclTensor* out)
+{
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
     bool isA8W4INT = isA8W4IntAfterPre(x1, x2);
@@ -686,15 +729,16 @@ static inline bool CheckShape(const TupleInput &inputTensors, const TupleQuant &
     }
     CHECK_RET(CheckX1X2Shape(inputTensors, quantTensors, x1KDim, x2KDim, x2NDim), false);
     int64_t groupDim = isA8W4INT ? (x2KDim + SUPPORTED_GROUP_SIZE_A8W4_INT - 1) / SUPPORTED_GROUP_SIZE_A8W4_INT :
-                                    (x2KDim + SUPPORTED_GROUP_SIZE - 1) / SUPPORTED_GROUP_SIZE;
+                                   (x2KDim + SUPPORTED_GROUP_SIZE - 1) / SUPPORTED_GROUP_SIZE;
     CHECK_RET(CheckScaleX1Shape(quantTensors, x1MDim, groupDim, isA8W4INT), false);
     CHECK_RET(CheckScaleX2Shape(quantTensors, x2NDim, groupDim, transposeX2, isA8W4INT), false);
     CHECK_RET(CheckOutAndOffsetShape(quantTensors, x1MDim, x2NDim, out), false);
     return true;
 }
 
-static inline aclnnStatus CheckParamsA8W4Float(const TupleInput &inputTensors, const TupleQuant &quantTensors,
-                                          const TupleAttr &boolsTrans, const aclTensor *out) {
+static inline aclnnStatus CheckParamsA8W4Float(
+    const TupleInput& inputTensors, const TupleQuant& quantTensors, const TupleAttr& boolsTrans, const aclTensor* out)
+{
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         // 1. 校验dtype是否符合要求
         CHECK_RET(CheckDtype(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
@@ -709,8 +753,9 @@ static inline aclnnStatus CheckParamsA8W4Float(const TupleInput &inputTensors, c
     return ACLNN_SUCCESS;
 }
 
-static inline aclnnStatus CheckParamsA8W4Int(const TupleInput &inputTensors, const TupleQuant &quantTensors,
-                                          const TupleAttr &boolsTrans, const aclTensor *out) {
+static inline aclnnStatus CheckParamsA8W4Int(
+    const TupleInput& inputTensors, const TupleQuant& quantTensors, const TupleAttr& boolsTrans, const aclTensor* out)
+{
     auto socVer = GetCurrentPlatformInfo().GetSocVersion();
     if (socVer == SocVersion::ASCEND910B || socVer == SocVersion::ASCEND910_93) {
         // 1. 校验dtype是否符合要求
@@ -742,7 +787,8 @@ static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8
     return ACLNN_SUCCESS;
 }
 
-static aclIntArray* GetPerm(int64_t dim, aclOpExecutor* executor) {
+static aclIntArray* GetPerm(int64_t dim, aclOpExecutor* executor)
+{
     CHECK_RET(static_cast<size_t>(dim) >= MIN_DIM_NUM_ND, nullptr);
     std::vector<int64_t> valuePerm(dim);
     for (int64_t i = 0; i < dim; i++) {
@@ -752,8 +798,9 @@ static aclIntArray* GetPerm(int64_t dim, aclOpExecutor* executor) {
     return executor->AllocIntArray(valuePerm.data(), dim);
 }
 
-static aclnnStatus TransposeAndTransDataForInputs(const aclTensor *&x1, const aclTensor *&x2, bool& transposeX1,
-                                                  bool& transposeX2, aclOpExecutor* executor) {
+static aclnnStatus TransposeAndTransDataForInputs(
+    const aclTensor*& x1, const aclTensor*& x2, bool& transposeX1, bool& transposeX2, aclOpExecutor* executor)
+{
     if (transposeX1) {
         auto perm = GetPerm(x1->GetViewShape().GetDimNum(), executor);
         CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -777,7 +824,7 @@ static aclnnStatus TransposeAndTransDataForInputs(const aclTensor *&x1, const ac
     return ACLNN_SUCCESS;
 }
 
-static inline bool MxScaleContiguousProcess(const aclTensor *&mxScaleTensor, aclOpExecutor *executor)
+static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, aclOpExecutor* executor)
 {
     if (mxScaleTensor == nullptr || mxScaleTensor->GetViewShape().GetDimNum() < MX_SCALE_MAX_DIM) {
         OP_LOGD("MX scale no need to do contiguous process.");
@@ -787,8 +834,8 @@ static inline bool MxScaleContiguousProcess(const aclTensor *&mxScaleTensor, acl
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - PENULTIMATE_DIM);
-    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
-    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3： 倒数第3维
+    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3); // 3: 倒数第3维
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&            // 3： 倒数第3维
         mxScaleTensor->GetViewStrides()[dimNum - PENULTIMATE_DIM] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
@@ -807,7 +854,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor *&mxScaleTensor, acl
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
         swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
-        swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3： 倒数第3维
+        swapedShape.SetDim(dimNum - 3, lastSecondDim); // 3： 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
@@ -816,19 +863,20 @@ static inline bool MxScaleContiguousProcess(const aclTensor *&mxScaleTensor, acl
     return true;
 }
 
-static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &quantTensors,
-                                        TupleAttr &boolsTrans, const aclTensor *out,
-                                        bool& isA8W4, aclOpExecutor *executor) {
-    auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
-    auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
-    auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto &x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto &yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto &bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
+static aclnnStatus PreMatmulCalcProcess(
+    TupleInput& inputTensors, TupleQuant& quantTensors, TupleAttr& boolsTrans, const aclTensor* out, bool& isA8W4,
+    aclOpExecutor* executor)
+{
+    auto& x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
+    auto& x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto& x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto& x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto& x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto& yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto& bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
     int64_t groupSize = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors);
-    bool &transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
-    bool &transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
+    bool& transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
+    bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
 
     CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
@@ -865,7 +913,8 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput &inputTensors, TupleQuant &qu
     return ACLNN_SUCCESS;
 }
 
-static aclTensor* ProcessScaleTensor(const aclTensor *scale) {
+static aclTensor* ProcessScaleTensor(const aclTensor* scale)
+{
     auto castedScale = const_cast<aclTensor*>(scale);
     if (castedScale->GetDataType() == op::DataType::DT_INT64) {
         castedScale->SetDataType(op::DataType::DT_UINT64);
@@ -873,7 +922,8 @@ static aclTensor* ProcessScaleTensor(const aclTensor *scale) {
     return castedScale;
 }
 
-static void A8W4ProcessYScaleTensor(const aclTensor *x1Scale, const aclTensor *yScale) {
+static void A8W4ProcessYScaleTensor(const aclTensor* x1Scale, const aclTensor* yScale)
+{
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         // A8W4场景输入的INT64转为UINT64
         if (x1Scale == nullptr && yScale != nullptr && yScale->GetDataType() == op::DataType::DT_INT64) {
@@ -885,11 +935,13 @@ static void A8W4ProcessYScaleTensor(const aclTensor *x1Scale, const aclTensor *y
     }
 }
 
-static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN) {
+static inline bool validGroupSize(uint64_t groupSizeM, uint64_t groupSizeN)
+{
     return (groupSizeM == 0 && groupSizeN == 0) || (groupSizeM == 1 && groupSizeN == 1);
 }
 
-static inline bool A8W4InferGroupSize(int64_t& groupSize) {
+static inline bool A8W4InferGroupSize(int64_t& groupSize)
+{
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
@@ -908,22 +960,23 @@ static inline bool A8W4InferGroupSize(int64_t& groupSize) {
     return true;
 }
 
-static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inputTensors, TupleQuant &quantTensors,
-                                                                 TupleAttr &boolsTrans, const aclTensor *out,
-                                                                 aclOpExecutor *executor) {
-    auto &x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
-    auto &x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
-    auto &x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto &x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto &yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    auto &x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto &x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto &yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
-    auto &bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
+static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(
+    TupleInput& inputTensors, TupleQuant& quantTensors, TupleAttr& boolsTrans, const aclTensor* out,
+    aclOpExecutor* executor)
+{
+    auto& x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
+    auto& x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto& x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto& x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto& yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
+    auto& x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto& x2Offset = std::get<INDEX_X2_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto& yOffset = std::get<INDEX_Y_OFFSET_IN_QUANT_TUPLE>(quantTensors);
+    auto& bias = std::get<INDEX_BIAS_IN_QUANT_TUPLE>(quantTensors);
     int64_t groupSize = std::get<INDEX_GROUP_SIZE_IN_QUANT_TUPLE>(quantTensors);
     int64_t interfaceType = std::get<INDEX_INTERFACE_TYPE_IN_QUANT_TUPLE>(quantTensors);
-    bool &transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
-    bool &transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
+    bool& transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
+    bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
     bool isA8W4 = false;
     bool isA8W4F = isA8W4Float(x1, x2);
     if (isA8W4F) {
@@ -953,11 +1006,11 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto reformatedX1 = SetTensorToNDFormat(x1);
-    const aclTensor *reformatedX2 = x2;
+    const aclTensor* reformatedX2 = x2;
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
         ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        if (x1Scale != nullptr && !x1Scale->IsEmpty()){
+        if (x1Scale != nullptr && !x1Scale->IsEmpty()) {
             OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
             reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
             CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -972,19 +1025,19 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
         QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
         qmmV3Checker.Init();
         CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
-        OP_LOGD("Infer groupSize success. groupSize: %ld.",
-                groupSizeReal);
+        OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
     } else {
         A8W4ProcessYScaleTensor(x1Scale, yScale);
     }
-    const aclTensor *reformatedX1Scale = GetNDFormat(x1Scale);
-    const aclTensor *reformatedX2Scale = GetNDFormat(x2Scale);
-    const aclTensor *reformatedBias = GetNDFormat(bias);
-    const aclTensor *reformatedYScale = GetNDFormat(yScale);
+    const aclTensor* reformatedX1Scale = GetNDFormat(x1Scale);
+    const aclTensor* reformatedX2Scale = GetNDFormat(x2Scale);
+    const aclTensor* reformatedBias = GetNDFormat(bias);
+    const aclTensor* reformatedYScale = GetNDFormat(yScale);
     const TupleInput inputTuple = std::tie(reformatedX1, reformatedX2);
-    const TupleQuant quantTuple = std::tie(reformatedX1Scale, reformatedX2Scale, reformatedYScale, x1Offset,
-                                           x2Offset, yOffset, reformatedBias, groupSizeReal, interfaceType);
-    bool isA8W4I = isA8W4IntAfterPre(x1, x2);   // 前处理是将x2的数据类型转成了INT4
+    const TupleQuant quantTuple = std::tie(
+        reformatedX1Scale, reformatedX2Scale, reformatedYScale, x1Offset, x2Offset, yOffset, reformatedBias,
+        groupSizeReal, interfaceType);
+    bool isA8W4I = isA8W4IntAfterPre(x1, x2); // 前处理是将x2的数据类型转成了INT4
     bool isA8W8Perblock = IsA8W8Perblock(x1, x2, x1Scale, x2Scale);
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
 
@@ -1000,18 +1053,20 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    const aclTensor *matmulRet = nullptr;
+    const aclTensor* matmulRet = nullptr;
     if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {
         // 调用l0算子QuantBatchMatmulV4进行计算
-        matmulRet = l0op::QuantBatchMatmulV4(reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale,
-                                             castedScale, reformatedYScale, x1Offset, x2Offset, yOffset,
-                                             nullptr, dtype, -1, transposeX1, transposeX2, groupSize, executor);
+        matmulRet = l0op::QuantBatchMatmulV4(
+            reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale, castedScale, reformatedYScale, x1Offset,
+            x2Offset, yOffset, nullptr, dtype, -1, transposeX1, transposeX2, groupSize, executor);
     } else {
         // 调用l0算子QuantBatchMatmulV3进行计算
-        matmulRet = l0op::QuantBatchMatmulV3(reformatedX1, reformatedX2, castedScale, x2Offset, reformatedBias,
-                                             reformatedX1Scale, dtype, transposeX1, transposeX2, groupSizeReal, executor);
+        matmulRet = l0op::QuantBatchMatmulV3(
+            reformatedX1, reformatedX2, castedScale, x2Offset, reformatedBias, reformatedX1Scale, dtype, transposeX1,
+            transposeX2, groupSizeReal, executor);
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && x1Scale != nullptr && !x1Scale->IsEmpty()) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && x1Scale != nullptr &&
+        !x1Scale->IsEmpty()) {
         OP_LOGD("Npu_Arch = 2002 pertoken mode need transData out");
         matmulRet = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
     }
@@ -1019,21 +1074,22 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     CHECK_RET(PostMatmulCalcProcess(matmulRet, x1, x2, out, executor) == ACLNN_SUCCESS, ret);
     return ACLNN_SUCCESS;
 }
-}  // namespace
+} // namespace
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale,
-                                               const aclTensor *x2Scale, const aclTensor *yScale,
-                                               const aclTensor *x1Offset, const aclTensor *x2Offset,
-                                               const aclTensor *yOffset, const aclTensor *bias, bool transposeX1,
-                                               bool transposeX2, int64_t groupSize, aclTensor *out,
-                                               uint64_t *workspaceSize, aclOpExecutor **executor) {
-    L2_DFX_PHASE_1(aclnnQuantMatmulV5,
-                   DFX_IN(x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, transposeX1, transposeX2,
-                          groupSize),
-                   DFX_OUT(out));
+aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale,
+    const aclTensor* yScale, const aclTensor* x1Offset, const aclTensor* x2Offset, const aclTensor* yOffset,
+    const aclTensor* bias, bool transposeX1, bool transposeX2, int64_t groupSize, aclTensor* out,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(
+        aclnnQuantMatmulV5,
+        DFX_IN(
+            x1, x2, x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, transposeX1, transposeX2, groupSize),
+        DFX_OUT(out));
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         OP_CHECK(
             x2 != nullptr && !IsFormatNZ(x2),
@@ -1046,11 +1102,11 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTen
     TupleInput inputTuple = std::tie(x1, x2);
     // 5 represents the aclnnQuantMatmulV5 interface
     const int64_t interfaceType = 5;
-    TupleQuant quantTuple = std::tie(x1Scale, x2Scale, yScale, x1Offset,
-                                     x2Offset, yOffset, bias, groupSize, interfaceType);
+    TupleQuant quantTuple =
+        std::tie(x1Scale, x2Scale, yScale, x1Offset, x2Offset, yOffset, bias, groupSize, interfaceType);
     TupleAttr attrTuple = std::tie(transposeX1, transposeX2);
-    auto ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(inputTuple, quantTuple, attrTuple, out,
-                                                             uniqueExecutor.get());
+    auto ret =
+        aclnnQuantMatmulGetWorkspaceSizeCommonProcess(inputTuple, quantTuple, attrTuple, out, uniqueExecutor.get());
 
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -1058,7 +1114,8 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor *x1, const aclTen
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnQuantMatmulV5(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {
+aclnnStatus aclnnQuantMatmulV5(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+{
     L2_DFX_PHASE_2(aclnnQuantMatmulV5);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }

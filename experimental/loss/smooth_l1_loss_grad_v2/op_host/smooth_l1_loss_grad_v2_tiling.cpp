@@ -28,8 +28,7 @@ using namespace Ops::NN::OpTiling;
 #define UB_DATA_NUM_OTHER 12U
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
-struct SmoothL1LossGradV2CompileInfo {
-};
+struct SmoothL1LossGradV2CompileInfo {};
 
 static ge::graphStatus TilingParseForSmoothL1LossGradV2([[maybe_unused]] gert::TilingParseContext* context)
 {

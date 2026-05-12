@@ -21,15 +21,9 @@ using namespace op;
 
 class AscendQuantProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AscendQuantProtoTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AscendQuantProtoTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AscendQuantProtoTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AscendQuantProtoTest TearDown" << std::endl; }
 };
 
 TEST_F(AscendQuantProtoTest, AscendQuant_proto_0)

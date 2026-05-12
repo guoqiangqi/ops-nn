@@ -16,9 +16,9 @@
 
 namespace optiling {
 
-void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo &inputParams,
-                                                             const BasicRunInfoTiling &basicTiling,
-                                                             DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData)
+void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
+    const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
     tilingData.params.batchA = inputParams.batchA;
     tilingData.params.batchB = inputParams.batchB;
@@ -47,9 +47,9 @@ void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo
     tilingData.params.groupSizeK = static_cast<uint32_t>(inputParams.groupSizeK);
 }
 
-void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulInfo &inputParams,
-                                                        const BasicRunInfoTiling &basicTiling,
-                                                        DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData)
+void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(
+    const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
     tilingData.matmulTiling.M = inputParams.mSize;
     tilingData.matmulTiling.N = inputParams.nSize;
@@ -70,12 +70,12 @@ void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulIn
     tilingData.matmulTiling.stepKb = basicTiling.stepKb;
     tilingData.matmulTiling.isBias = inputParams.hasBias ? 1 : 0;
     tilingData.matmulTiling.iterateOrder = basicTiling.iterateOrder;
-    tilingData.matmulTiling.dbL0A = 2;  // db switch, 1: off, 2: on
-    tilingData.matmulTiling.dbL0B = 2;  // db switch, 1: off, 2: on
+    tilingData.matmulTiling.dbL0A = 2; // db switch, 1: off, 2: on
+    tilingData.matmulTiling.dbL0B = 2; // db switch, 1: off, 2: on
     tilingData.matmulTiling.dbL0C = basicTiling.dbL0c;
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo &inputParams)
+uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& inputParams)
 {
     uint64_t biasMode = 0UL;
     if (!inputParams.hasBias) {
@@ -94,9 +94,9 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo &i
     return biasMode;
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo &inputParams,
-                                                    const BasicRunInfoTiling &basicTiling,  bool isBf16Mix,
-                                                    bool isAFullLoad, bool isBFullLoad, bool isABFullLoad)
+uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(
+    const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling, bool isBf16Mix, bool isAFullLoad,
+    bool isBFullLoad, bool isABFullLoad)
 {
     uint64_t kernelType = 0UL;
     bool isScaleVecPostProcess = inputParams.isPerChannel &&
@@ -126,4 +126,4 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo 
     }
     return kernelType;
 }
-}
+} // namespace optiling

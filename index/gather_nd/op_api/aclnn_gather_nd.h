@@ -79,9 +79,9 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnGatherNdGetWorkspaceSize(const aclTensor* self, const aclTensor* indices,
-                                                    bool negativeIndexSupport, aclTensor* out, uint64_t* workspaceSize,
-                                                    aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnGatherNdGetWorkspaceSize(
+    const aclTensor* self, const aclTensor* indices, bool negativeIndexSupport, aclTensor* out, uint64_t* workspaceSize,
+    aclOpExecutor** executor);
 
 /**
  * @brief aclnnGatherNd的第二段接口，用于执行计算。
@@ -91,11 +91,11 @@ ACLNN_API aclnnStatus aclnnGatherNdGetWorkspaceSize(const aclTensor* self, const
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnGatherNd(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                    aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnGatherNd(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_LEVEL2_ACLNN_GATHER_ND_H_
+#endif // OP_API_INC_LEVEL2_ACLNN_GATHER_ND_H_

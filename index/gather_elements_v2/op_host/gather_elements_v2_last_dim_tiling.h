@@ -43,8 +43,7 @@ constexpr float MASK_SIZE_RATE = 1.0f / 4;
 
 class GatherElementsV2LastDimTiling {
 public:
-    explicit GatherElementsV2LastDimTiling(gert::TilingContext* context) : context_(context)
-    {}
+    explicit GatherElementsV2LastDimTiling(gert::TilingContext* context) : context_(context) {}
     ge::graphStatus Init();
     ge::graphStatus MergeAxis(const gert::StorageShape* xShape, const gert::StorageShape* indexShape);
     void SetShape();

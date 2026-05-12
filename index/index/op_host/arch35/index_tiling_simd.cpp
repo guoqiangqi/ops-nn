@@ -151,10 +151,7 @@ bool IndexTilingSimd::IsSimd()
     return true;
 }
 
-bool IndexTilingSimd::IsCapable()
-{
-    return IsSimd();
-}
+bool IndexTilingSimd::IsCapable() { return IsSimd(); }
 
 void IndexTilingSimd::CalcSimdTiling()
 {
@@ -267,15 +264,9 @@ ge::graphStatus IndexTilingSimd::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus IndexTilingSimd::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus IndexTilingSimd::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t IndexTilingSimd::GetTilingKey() const
-{
-    return SIMD_TILING_KEY;
-}
+uint64_t IndexTilingSimd::GetTilingKey() const { return SIMD_TILING_KEY; }
 
 ge::graphStatus IndexTilingSimd::GetWorkspaceSize()
 {

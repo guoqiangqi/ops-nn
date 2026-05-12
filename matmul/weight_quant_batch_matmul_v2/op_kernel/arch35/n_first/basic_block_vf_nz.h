@@ -164,4 +164,3 @@ __aicore__ inline void AntiQuantS8S4NzKnGroupVf(Int4NzParams<xType, wType, antiQ
     }
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

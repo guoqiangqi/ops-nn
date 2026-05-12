@@ -105,7 +105,8 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     } else if (args.hasBias) {
         OP_LOGE(
             args.opName, "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s]", std::to_string(args.aType).c_str(),
-            std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str(), std::to_string(args.biasType).c_str());
+            std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str(),
+            std::to_string(args.biasType).c_str());
 
         return ge::GRAPH_FAILED;
     } else {
@@ -116,8 +117,7 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     }
 }
 
-ge::graphStatus OpSpecificCheck(
-    const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
+ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, MatMulV3Args& args, NpuArch npuArch)
 {
     // check x3 shape
     if (args.hasX3Input) {
@@ -166,9 +166,9 @@ ge::graphStatus OpSpecificCheck(
 namespace optiling {
 namespace fused_matmul {
 
-ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingContext &context, MatMulV3Args& args,
-                                                    MatMulV3BatchInfo& batchInfo)
-{   
+ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(
+    const gert::TilingContext& context, MatMulV3Args& args, MatMulV3BatchInfo& batchInfo)
+{
     // 本质上是由于matmul判断hasBias有OptionalInput无法占位问题
     bool hasBias =
         (context.GetOptionalInputDesc(INPUT_BIAS_IDX) != nullptr &&

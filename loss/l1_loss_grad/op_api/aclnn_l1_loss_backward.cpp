@@ -131,8 +131,8 @@ static void CheckFormat(const aclTensor* x)
 {
     op::Format format = x->GetStorageFormat();
     if (format == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of input gets [%s], this format mat lead to precision failure",
-        op::ToString(format).GetString());
+        OP_LOGW(
+            "Format of input gets [%s], this format mat lead to precision failure", op::ToString(format).GetString());
     }
 }
 
@@ -208,8 +208,7 @@ aclnnStatus aclnnL1LossBackwardGetWorkspaceSize(
     BroadcastInferShape(gradOutput->GetViewShape(), self->GetViewShape(), broadcastShape1);
     BroadcastInferShape(target->GetViewShape(), broadcastShape1, broadcastShape2);
     auto gradOutputBroadcast = gradOutputContiguous;
-    if (!Ops::NN::AclnnUtil::IsRegbase() ||
-        !gradOutput->GetViewShape().IsScalar()) {
+    if (!Ops::NN::AclnnUtil::IsRegbase() || !gradOutput->GetViewShape().IsScalar()) {
         // 判断gradOutput是否需要进行broadcast或者promote
         gradOutputBroadcast = BroadcastTensor(gradOutputContiguous, broadcastShape2, uniqueExecutor.get());
         CHECK_RET(gradOutputBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);

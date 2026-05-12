@@ -32,17 +32,10 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void linear_index_v2(
     GM_ADDR indexList, GM_ADDR stride, GM_ADDR valueSize, GM_ADDR output, GM_ADDR workSpace, GM_ADDR tiling);
-class linear_index_v2_test : public testing::Test
-{
+class linear_index_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "linear_index_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "linear_index_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "linear_index_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "linear_index_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(linear_index_v2_test, test_case_0)
@@ -52,13 +45,12 @@ TEST_F(linear_index_v2_test, test_case_0)
     size_t value_size = 2 * sizeof(int);
     size_t output_size = 3 * sizeof(int);
     size_t tiling_size = sizeof(LinearIndexV2TilingData);
-    
+
     system("cp -r ../../../../index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_data ./");
     system("chmod -R 755 ./linear_index_v2_data/");
     system("cd ./linear_index_v2_data/ && rm -rf ./*bin");
     system("cd ./linear_index_v2_data/ && python3 gen_data.py");
     system("cd ./linear_index_v2_data/ && python3 gen_tiling.py test_case_continuous");
-
 
     uint8_t* idx_list = CreateTensorList<int32_t>(idx_shape);
     uint8_t* stride = (uint8_t*)AscendC::GmAlloc(stride_size);

@@ -22,10 +22,7 @@ class KernelDuaQuantizeAddLayerNormSingleRow {
 #define IS_ADDITIONAL_OUTPUT_ENABLE (1 == 1)
 #define IS_MODE_MUL_SCALE ((TILING_KEY % 10) == 1)
 public:
-    __aicore__ inline KernelDuaQuantizeAddLayerNormSingleRow(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelDuaQuantizeAddLayerNormSingleRow(TPipe* pipe) { Ppipe = pipe; }
     __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     {
         if (y > 0) {
@@ -33,18 +30,9 @@ public:
         }
         return 0;
     }
-    __aicore__ inline uint32_t ROUND_UP32(uint32_t x)
-    {
-        return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
-    }
-    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y)
-    {
-        return x < y ? x : y;
-    }
-    __aicore__ inline uint32_t MAX(uint32_t x, uint32_t y)
-    {
-        return x > y ? x : y;
-    }
+    __aicore__ inline uint32_t ROUND_UP32(uint32_t x) { return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE; }
+    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y) { return x < y ? x : y; }
+    __aicore__ inline uint32_t MAX(uint32_t x, uint32_t y) { return x > y ? x : y; }
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales1, __gm__ uint8_t* scales2, __gm__ uint8_t* zeroPoints1, __gm__ uint8_t* zeroPoints2,
@@ -179,21 +167,21 @@ private:
         DataCopyEx(betaLocal, betaGm, numLastDim);
         DataCopyEx(scales01In, scales1Gm, numLastDim);
 
-        Muls(tmpTensor, xTensor, aveNum, numLastDim); // x / N
+        Muls(tmpTensor, xTensor, aveNum, numLastDim);                // x / N
         PipeBarrier<PIPE_V>();
         float ave_local_temp = ReduceSumFP32(tmpTensor, numLastDim); // E(X)
         event_t event_s_v = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(event_s_v);
         WaitFlag<HardEvent::S_V>(event_s_v);
-        Adds(xTensor, xTensor, -1 * ave_local_temp, numLastDim); // x - E(X)
+        Adds(xTensor, xTensor, -1 * ave_local_temp, numLastDim);     // x - E(X)
         PipeBarrier<PIPE_V>();
-        Mul(tmpTensor, xTensor, xTensor, numLastDim); // (x - E(X)) ** 2
+        Mul(tmpTensor, xTensor, xTensor, numLastDim);                // (x - E(X)) ** 2
         PipeBarrier<PIPE_V>();
-        Muls(tmpTensor, tmpTensor, aveNum, numLastDim); //  ((x - E(X)) ** 2) / N
+        Muls(tmpTensor, tmpTensor, aveNum, numLastDim);              //  ((x - E(X)) ** 2) / N
         PipeBarrier<PIPE_V>();
         float var_local_temp = ReduceSumFP32(tmpTensor, numLastDim); // Var(x)
         PipeBarrier<PIPE_V>();
-        float rstd_local_temp = 1 / sqrt(var_local_temp + eps); // rstd = 1 / Sqrt(Var(x) + eps)
+        float rstd_local_temp = 1 / sqrt(var_local_temp + eps);      // rstd = 1 / Sqrt(Var(x) + eps)
         event_t event_s_v_1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(event_s_v_1);
         WaitFlag<HardEvent::S_V>(event_s_v_1);
@@ -202,10 +190,10 @@ private:
         rowInQue.EnQue(scales01In);
         auto scales01Tensor = rowInQue.template DeQue<T>();
 
-        Cast(tmpTensor, gammaLocal, RoundMode::CAST_NONE, numLastDim); // tmpTensor <-- gammaFp32
+        Cast(tmpTensor, gammaLocal, RoundMode::CAST_NONE, numLastDim);     // tmpTensor <-- gammaFp32
         PipeBarrier<PIPE_V>();
-        Mul(xTensor, xTensor, tmpTensor, numLastDim);                    // xTensor <-- (x - E(X)) * rstd * gamma
-        Cast(constsTensor, betaLocal, RoundMode::CAST_NONE, numLastDim); // constsTensor <-- betaFp32
+        Mul(xTensor, xTensor, tmpTensor, numLastDim);                      // xTensor <-- (x - E(X)) * rstd * gamma
+        Cast(constsTensor, betaLocal, RoundMode::CAST_NONE, numLastDim);   // constsTensor <-- betaFp32
         PipeBarrier<PIPE_V>();
         Cast(tmpTensor, scales01Tensor, RoundMode::CAST_NONE, numLastDim); // tmpTensor <-- scales01Tensor
         rowInQue.FreeTensor(scales01Tensor);

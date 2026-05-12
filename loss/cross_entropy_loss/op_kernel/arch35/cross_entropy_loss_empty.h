@@ -22,8 +22,7 @@ namespace CrossEntropyLoss {
 using namespace AscendC;
 
 template <typename T1, uint64_t reduction>
-class CrossEntropyLossEmpty
-{
+class CrossEntropyLossEmpty {
 public:
     __aicore__ inline CrossEntropyLossEmpty(){};
     __aicore__ inline void Init(

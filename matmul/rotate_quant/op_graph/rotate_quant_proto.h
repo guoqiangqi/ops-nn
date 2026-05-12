@@ -37,7 +37,8 @@ namespace ge {
 * @li scale: Per-token dynamic quantization scaling factors. Data type is FLOAT32. Format ND, 1D shape (M). \n
 
 * @par Constraints:
-* Atlas A3 Training Series Products/Atlas A3 Inference Series Products, Atlas A2 Training Series Products/Atlas A2 Inference Series Products: \n
+* Atlas A3 Training Series Products/Atlas A3 Inference Series Products, Atlas A2 Training Series Products/Atlas A2
+Inference Series Products: \n
 * - x shape is (M, N), rotation shape is (K, K). rotation must be a square matrix.
 * - N must be a multiple of K, and N must be divisible by 8.
 * - x and rotation must have the same data type.
@@ -53,12 +54,12 @@ namespace ge {
 */
 REG_OP(RotateQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
- 	.INPUT(rotation, TensorType({DT_FLOAT16, DT_BF16}))
- 	.OUTPUT(y, TensorType({DT_INT8, DT_INT4}))
- 	.OUTPUT(scale, TensorType({DT_FLOAT32}))
- 	.ATTR(y_dtype, Int, 0)
- 	.ATTR(alpha, Float, 0.0)
- 	.OP_END_FACTORY_REG(RotateQuant)
+    .INPUT(rotation, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_INT8, DT_INT4}))
+    .OUTPUT(scale, TensorType({DT_FLOAT32}))
+    .ATTR(y_dtype, Int, 0)
+    .ATTR(alpha, Float, 0.0)
+    .OP_END_FACTORY_REG(RotateQuant)
 } // namespace ge
 
 #endif // OPS_ROTATE_QUANT_PROTO_H_

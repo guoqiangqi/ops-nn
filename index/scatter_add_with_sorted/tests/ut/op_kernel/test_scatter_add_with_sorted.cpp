@@ -31,17 +31,10 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void scatter_add_with_sorted(
     GM_ADDR var, GM_ADDR value, GM_ADDR sorted_index, GM_ADDR pos, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
-class scatter_add_with_sorted_test : public testing::Test
-{
+class scatter_add_with_sorted_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "scatter_add_with_sorted_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "scatter_add_with_sorted_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "scatter_add_with_sorted_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "scatter_add_with_sorted_test TearDown\n" << endl; }
 };
 
 TEST_F(scatter_add_with_sorted_test, test_case_fp32)
@@ -63,10 +56,9 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp32)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 32;
 
-    system(
-        "cp -r "
-        "../../../../index/scatter_add_with_sorted/tests/ut/op_kernel/scatter_add_with_sorted_data "
-        "./");
+    system("cp -r "
+           "../../../../index/scatter_add_with_sorted/tests/ut/op_kernel/scatter_add_with_sorted_data "
+           "./");
     system("chmod -R 755 ./scatter_add_with_sorted_data/");
     system("cd ./scatter_add_with_sorted_data/ && rm -rf ./*bin");
     system("cd ./scatter_add_with_sorted_data/ && python3 gen_data.py float32");
@@ -96,4 +88,3 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp32)
     AscendC::GmFree(tiling);
     free(path_);
 }
-

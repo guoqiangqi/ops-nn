@@ -24,16 +24,13 @@ using namespace ge;
 
 class DynamicBlockMxQuantTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "dynamic_block_mx_quant test SetUp" << std::endl;
-}
+    static void SetUpTestCase() { std::cout << "dynamic_block_mx_quant test SetUp" << std::endl; }
 
-    static void TearDownTestCase() {
-        std::cout << "dynamic_block_mx_quant test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "dynamic_block_mx_quant test TearDown" << std::endl; }
 };
 
-TEST_F(DynamicBlockMxQuantTest, DynamicBlockMxQuant_InferShape_case_1) {
+TEST_F(DynamicBlockMxQuantTest, DynamicBlockMxQuant_InferShape_case_1)
+{
     ge::op::DynamicBlockMxQuant quant_op;
     ge::TensorDesc XDesc;
     ge::Shape xShape({128, 128});
@@ -56,7 +53,8 @@ TEST_F(DynamicBlockMxQuantTest, DynamicBlockMxQuant_InferShape_case_1) {
     EXPECT_EQ(output_scale2_desc.GetShape().GetDims(), expected_scale2_shape);
 }
 
-TEST_F(DynamicBlockMxQuantTest, DynamicBlockMxQuant_InferShape_case_2) {
+TEST_F(DynamicBlockMxQuantTest, DynamicBlockMxQuant_InferShape_case_2)
+{
     ge::op::DynamicBlockMxQuant quant_op;
     ge::TensorDesc XDesc;
     ge::Shape xShape({32, 128, 128});

@@ -74,7 +74,7 @@ class MatmulAswBlock {
 public:
     __aicore__ inline MatmulAswBlock() {}
     template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-    __aicore__ inline void Init(const void *tilingData);
+    __aicore__ inline void Init(const void* tilingData);
     template <class A_TYPE, class B_TYPE>
     __aicore__ inline void LoadBalanceInit();
     __aicore__ inline uint64_t GetNewBlockIdx(uint64_t roundIdx);
@@ -95,24 +95,24 @@ public:
 public:
     AswBlockOffset offset_;
     AswBlockArgs params_;
-    const MatMulV3TilingData *matmulTilingData_;
+    const MatMulV3TilingData* matmulTilingData_;
 };
 
 template <class A_TYPE, class B_TYPE>
 __aicore__ inline void MatmulAswBlock::LoadBalanceInit()
 {
-    params_.mBaseTailMain = params_.mBaseTailSplitCnt == 1UL ? params_.mBaseTail :
-        static_cast<uint64_t>(matmulTilingData_->mTailMain);
+    params_.mBaseTailMain =
+        params_.mBaseTailSplitCnt == 1UL ? params_.mBaseTail : static_cast<uint64_t>(matmulTilingData_->mTailMain);
     params_.mBaseTailLast = params_.mBaseTail - (params_.mBaseTailSplitCnt - 1UL) * params_.mBaseTailMain;
-    params_.nBaseTailMain = params_.nBaseTailSplitCnt == 1UL ? params_.nBaseTail :
-        static_cast<uint64_t>(matmulTilingData_->nTailMain);
+    params_.nBaseTailMain =
+        params_.nBaseTailSplitCnt == 1UL ? params_.nBaseTail : static_cast<uint64_t>(matmulTilingData_->nTailMain);
     params_.nBaseTailLast = params_.nBaseTail - (params_.nBaseTailSplitCnt - 1UL) * params_.nBaseTailMain;
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-__aicore__ inline void MatmulAswBlock::Init(const void *tilingData)
+__aicore__ inline void MatmulAswBlock::Init(const void* tilingData)
 {
-    matmulTilingData_ = static_cast<const MatMulV3TilingData *>(tilingData);
+    matmulTilingData_ = static_cast<const MatMulV3TilingData*>(tilingData);
     params_.index = 0UL;
     params_.singleCoreM = 0UL;
     params_.singleCoreN = 0UL;
@@ -137,7 +137,7 @@ __aicore__ inline void MatmulAswBlock::Init(const void *tilingData)
                     matmulTilingData_->tCubeTiling.usedCoreNum;
     params_.mainWindow =
         AscendC::Std::min(static_cast<uint64_t>(matmulTilingData_->aswWindowLen), params_.mCnt); // 主划窗m方向的块个数
-    params_.mainRow = params_.mCnt / params_.mainWindow - 1UL;                // 主划窗数量
+    params_.mainRow = params_.mCnt / params_.mainWindow - 1UL;                                   // 主划窗数量
     params_.tailWindow = params_.mCnt - params_.mainRow * params_.mainWindow; // 尾划窗m方向的块个数
 
     params_.mBaseSplitCnt = matmulTilingData_->mTailCnt;
@@ -304,4 +304,3 @@ __aicore__ inline void MatmulAswBlock::CalcSplitKGMOffset(uint64_t splitKIndex)
 }
 
 } // namespace MatmulV3Advanced
-

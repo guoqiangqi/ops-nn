@@ -59,10 +59,7 @@ static const uint64_t NUM_OF_QMAP = 2;
 static const float EPS = 0.00001f;
 static const int64_t BLOCKSIZE = 256;
 
-inline uint64_t CeilDiv(uint64_t a, uint64_t b)
-{
-    return (b == 0 ? 0 : ((a + b - 1) / b));
-}
+inline uint64_t CeilDiv(uint64_t a, uint64_t b) { return (b == 0 ? 0 : ((a + b - 1) / b)); }
 
 inline static ge::graphStatus ApplyAdamWQuantSetTilingData(
     gert::TilingContext* context, ApplyAdamWQuantTilingData& tilingData)

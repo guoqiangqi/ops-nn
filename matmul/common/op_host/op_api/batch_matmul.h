@@ -36,4 +36,3 @@ const aclTensor* BatchMatMulNzFp162Fp32(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* offsetW, const bool adjX1,
     const bool adjX2, const bool offsetX, const int64_t opImplModeEnum, aclOpExecutor* executor);
 } // namespace l0op
-

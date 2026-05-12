@@ -26,20 +26,12 @@
 using namespace ge;
 using namespace std;
 
-struct ScaledMaskedSoftmaxV2CompileInfo {
-};
+struct ScaledMaskedSoftmaxV2CompileInfo {};
 
-class ScaledMaskedSoftmaxV2Tiling : public testing::Test
-{
+class ScaledMaskedSoftmaxV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ScaledMaskedSoftmaxV2Tiling SetUp" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "ScaledMaskedSoftmaxV2Tiling TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ScaledMaskedSoftmaxV2Tiling SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ScaledMaskedSoftmaxV2Tiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

@@ -1032,4 +1032,3 @@ __aicore__ inline void AntiquantW4Pergroup32OddNK(ParamsGroupSize32OddNK<XType>&
 }
 
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

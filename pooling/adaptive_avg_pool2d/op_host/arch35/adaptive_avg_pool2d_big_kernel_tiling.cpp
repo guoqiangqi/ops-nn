@@ -34,7 +34,8 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::CheckOutputDtypeInfo()
     auto outputDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     auto outputDtype = outputDesc->GetDataType();
-    OP_CHECK_IF((outputDtype != ge::DT_FLOAT && outputDtype != ge::DT_FLOAT16 && outputDtype != ge::DT_BF16),
+    OP_CHECK_IF(
+        (outputDtype != ge::DT_FLOAT && outputDtype != ge::DT_FLOAT16 && outputDtype != ge::DT_BF16),
         OP_LOGE(opNodeName, "output datatype only supports float, float16, bfloat16"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -47,7 +48,8 @@ bool AdaptiveAvgPool2dBigKernelTiling::IsCapable()
     uint64_t kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
     avgBigKernelInfo.kernelMaxHW = kernelHMax * kernelWMax;
     bool isCapable = avgBigKernelInfo.kernelMaxHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD;
-    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check: %s", isCapable ? "true" : "false");
+    OP_LOGD(
+        context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check: %s", isCapable ? "true" : "false");
     return isCapable;
 }
 
@@ -70,7 +72,7 @@ void AdaptiveAvgPool2dBigKernelTiling::DoBlockTiling()
 
     int64_t vRegSize = Ops::Base::GetVRegSize(context_);
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
-    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTES * STORE_ADD_SIZE; 
+    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTES * STORE_ADD_SIZE;
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
     avgBigKernelInfo.maxCount = defaultMaxSize / FLOAT32_BYTES;
     avgBigKernelInfo.batchCount = avgBigKernelInfo.maxCount / avgBigKernelInfo.kernelMaxHW;
@@ -114,7 +116,8 @@ void AdaptiveAvgPool2dBigKernelTiling::SetTilingData()
 ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling DoOpTiling start.");
-    OP_CHECK_IF(CheckOutputDtypeInfo() != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        CheckOutputDtypeInfo() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2d indices dtype unexpected"), return ge::GRAPH_FAILED);
     DoBlockTiling();
     SetTilingData();
@@ -130,4 +133,4 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::PostTiling()
 
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dBigKernelTiling, 1);
 
-}
+} // namespace optiling

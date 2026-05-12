@@ -403,8 +403,7 @@ static ge::graphStatus GetTillingParam(const gert::TilingContext* context, Tilin
         OP_LOGE(context, "GeGluV2SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
 
     OP_LOGI(
-        context,
-        "tilingParm is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu, activate_left: %ld, approximate: %ld, \
+        context, "tilingParm is x:%ld, coreNum: %ld, ubSize: %lu splitDim: %zu, activate_left: %ld, approximate: %ld, \
            isAscend310P: %d isRegbase: %d.",
         tilingParam.x, tilingParam.coreNum, tilingParam.ubSize, splitDim, tilingParam.activateLeft,
         tilingParam.approximate, tilingParam.isAscend310P, tilingParam.isRegbase);
@@ -464,8 +463,7 @@ static ge::graphStatus Tiling4GeGluV2(gert::TilingContext* context)
     workspaces[0] = WORK_SPACE_SIZE + tilingParam.coreNum * BYTES_ONE_BLOCK * FP32_DTYPE_BYTES;
 
     OP_LOGD(
-        context,
-        "tilingData is splitSize:%ld, group:%ld, realCoreNum:%ld, numPerCore:%ld, loopNum:%ld, \
+        context, "tilingData is splitSize:%ld, group:%ld, realCoreNum:%ld, numPerCore:%ld, loopNum:%ld, \
            tailLoopNum:%ld,nLastTailGroup:%ld, lastTailGroup:%ld, tilingKey:%ld, blockSize:%ld, \
            activateLeft: %ld, ny: %ld, approximate: %ld ",
         tilingData.get_splitSize(), tilingData.get_group(), tilingData.get_realCoreNum(), tilingData.get_numPerCore(),

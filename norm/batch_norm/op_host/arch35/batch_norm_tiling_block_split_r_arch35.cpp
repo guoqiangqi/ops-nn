@@ -16,8 +16,7 @@
 
 using namespace ge;
 
-namespace
-{
+namespace {
 constexpr int64_t TILINGKEY_BLOCK_SPLIT_R = 600000;
 
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
@@ -37,7 +36,7 @@ constexpr int64_t WSP_RESERVED_SIZE = 16L * 1024L * 1024L;
 constexpr int64_t CACHE_LINE_SIZE = 256;
 constexpr int64_t SPLIT_R_TEMPLATE_A_THRESHOLD = 512;
 
-}  // namespace
+} // namespace
 static int64_t FindBinaryQuotient(int64_t len)
 {
     int64_t binaryQuotient = 1;
@@ -48,20 +47,13 @@ static int64_t FindBinaryQuotient(int64_t len)
     return binaryQuotient;
 }
 
-namespace optiling
-{
-class BatchNormBlockSplitRTiling : public BatchNormRegbaseTilingBase
-{
+namespace optiling {
+class BatchNormBlockSplitRTiling : public BatchNormRegbaseTilingBase {
 public:
-    explicit BatchNormBlockSplitRTiling(gert::TilingContext* context) : BatchNormRegbaseTilingBase(context)
-    {
-    }
+    explicit BatchNormBlockSplitRTiling(gert::TilingContext* context) : BatchNormRegbaseTilingBase(context) {}
     ~BatchNormBlockSplitRTiling() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        BatchNormRegbaseTilingBase::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { BatchNormRegbaseTilingBase::Reset(context); }
 
 protected:
     bool IsCapable() override
@@ -101,8 +93,8 @@ void BatchNormBlockSplitRTiling::SetInputInfo()
     batchNormTilingData.set_momentumReverse(1 - exponentialAvgFactor_);
 }
 
-bool BatchNormBlockSplitRTiling::BinaryAddTiling(const int64_t binaryAddNum, int64_t& binaryAddK,
-                                                 int64_t& binaryAddLast)
+bool BatchNormBlockSplitRTiling::BinaryAddTiling(
+    const int64_t binaryAddNum, int64_t& binaryAddK, int64_t& binaryAddLast)
 {
     binaryAddK = 0;
     int64_t curBinaryAddNum = 1;
@@ -149,8 +141,9 @@ ge::graphStatus BatchNormBlockSplitRTiling::DoOpTiling()
     int64_t aAlignSize = aUbFactor * FLOAT32_BYTES;
     int64_t fp32EleNumPerBlock = blockSize_ / FLOAT32_BYTES;
     int64_t rFactorMaxAlignSize =
-        Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.ubSize) / (aAlignSize * (inOutNodeNum + TBUF_NODE_NUM)),
-                       fp32EleNumPerBlock) *
+        Ops::Base::CeilAlign(
+            static_cast<int64_t>(aicoreParams_.ubSize) / (aAlignSize * (inOutNodeNum + TBUF_NODE_NUM)),
+            fp32EleNumPerBlock) *
         FLOAT32_BYTES;
     int64_t blockDimAlignSize =
         Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.blockDim), fp32EleNumPerBlock) * FLOAT32_BYTES;
@@ -159,8 +152,9 @@ ge::graphStatus BatchNormBlockSplitRTiling::DoOpTiling()
     int64_t rUbFactor = Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM));
     rUbFactor = std::min(rUbFactor, batchNormTilingData.get_patternR());
     rUbFactor = Ops::Base::FloorAlign(rUbFactor, RA_BINARY_ADD_THRESHOLD);
-    OP_CHECK_IF(rUbFactor == 0, OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling rUbFactor == 0"),
-                return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(
+        rUbFactor == 0, OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling rUbFactor == 0"),
+        return ge::GRAPH_PARAM_INVALID);
     int64_t rGroups = Ops::Base::FloorDiv(batchNormTilingData.get_patternR(), rUbFactor);
     usedCoreNums_ = std::min(rGroups, static_cast<int64_t>(aicoreParams_.blockDim));
     int64_t tBufUbFactor = std::max(rUbFactor, usedCoreNums_);
@@ -173,8 +167,9 @@ ge::graphStatus BatchNormBlockSplitRTiling::DoOpTiling()
         usedCoreNums_ = std::min(rGroups, static_cast<int64_t>(aicoreParams_.blockDim));
         tBufUbFactor = std::max(rUbFactor, usedCoreNums_);
     }
-    OP_CHECK_IF(rUbFactor <= 0, OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling rUbFactor == 0"),
-                return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(
+        rUbFactor <= 0, OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling rUbFactor == 0"),
+        return ge::GRAPH_PARAM_INVALID);
     int64_t formerCoreBlockFactor = Ops::Base::CeilDiv(rGroups, usedCoreNums_);
     int64_t tailCoreBlockFactor = formerCoreBlockFactor - 1;
     int64_t tailCoreNums = formerCoreBlockFactor * usedCoreNums_ - rGroups;
@@ -189,9 +184,10 @@ ge::graphStatus BatchNormBlockSplitRTiling::DoOpTiling()
     int64_t lastBinaryAddK = 0;
     int64_t lastBinaryAddLast = 0;
     auto res1 = BinaryAddTiling(lastBinaryAddQuotient, lastBinaryAddK, lastBinaryAddLast);
-    OP_CHECK_IF(res0 == false || res1 == false,
-                OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling BinaryAddTiling param invalid"),
-                return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(
+        res0 == false || res1 == false,
+        OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling BinaryAddTiling param invalid"),
+        return ge::GRAPH_PARAM_INVALID);
     batchNormTilingData.set_tBufUbFactor(tBufUbFactor);
     batchNormTilingData.set_rUbFactor(rUbFactor);
     batchNormTilingData.set_formerCoreBlockFactor(formerCoreBlockFactor);
@@ -211,10 +207,7 @@ ge::graphStatus BatchNormBlockSplitRTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormBlockSplitRTiling::GetTilingKey() const
-{
-    return TILINGKEY_BLOCK_SPLIT_R;
-}
+uint64_t BatchNormBlockSplitRTiling::GetTilingKey() const { return TILINGKEY_BLOCK_SPLIT_R; }
 
 ge::graphStatus BatchNormBlockSplitRTiling::PostTiling()
 {
@@ -224,11 +217,12 @@ ge::graphStatus BatchNormBlockSplitRTiling::PostTiling()
     currentWorkspace[0] = WSP_RESERVED_SIZE + usedCoreNums_ * MEAN_AND_VAR_NODE_NUM *
                                                   batchNormTilingData.get_patternAAlign() * FLOAT32_BYTES;
     auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(batchNormTilingData.GetDataSize() > rawTilingData->GetCapacity(),
-                OP_LOGE(context_->GetNodeName(),
-                    "actual tiling data size %zu > context tiling data size %zu",
-                    batchNormTilingData.GetDataSize(), rawTilingData->GetCapacity()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        batchNormTilingData.GetDataSize() > rawTilingData->GetCapacity(),
+        OP_LOGE(
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+            batchNormTilingData.GetDataSize(), rawTilingData->GetCapacity()),
+        return ge::GRAPH_FAILED);
     batchNormTilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(batchNormTilingData.GetDataSize());
     uint32_t batch_mode = 1U;
@@ -238,4 +232,4 @@ ge::graphStatus BatchNormBlockSplitRTiling::PostTiling()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(BatchNorm, BatchNormBlockSplitRTiling, 12000);
-}  // namespace optiling
+} // namespace optiling

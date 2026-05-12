@@ -21,11 +21,11 @@
 #define DLQBMM_SOC_RESERVERD 0 // 平台大类
 #define DLQBMM_SOC_SUPPORT_L0C_TO_OUT 1
 
-#define DLQBMM_DEFAULT 0 // 平台小类
+#define DLQBMM_DEFAULT 0            // 平台小类
 
 #define DLQBMM_TEMPLATE_CUBEBOUND 0 // 模板类型
 
-#define DLQBMM_QUANT_TYPE_NONE 0 // 量化类型
+#define DLQBMM_QUANT_TYPE_NONE 0    // 量化类型
 #define DLQBMM_QUANT_TYPE_PER_TENSOR 1
 #define DLQBMM_QUANT_TYPE_PER_CHANNEL 2
 #define DLQBMM_QUANT_TYPE_PER_GROUP 3

@@ -22,10 +22,11 @@ extern "C" {
  * 将scale数据从float类型转换为硬件需要的uint64_t类型
  * @domain aclnn_ops_infer
  */
-ACLNN_API aclnnStatus aclnnTransQuantParam(const float* scaleArray, uint64_t scaleSize, const float* offsetArray,
-                                           uint64_t offsetSize, uint64_t** quantParam, uint64_t* quantParamSize);
+ACLNN_API aclnnStatus aclnnTransQuantParam(
+    const float* scaleArray, uint64_t scaleSize, const float* offsetArray, uint64_t offsetSize, uint64_t** quantParam,
+    uint64_t* quantParamSize);
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_LEVEL2_ACLNN_TRANS_QUANT_PARAM_H_
+#endif // OP_API_INC_LEVEL2_ACLNN_TRANS_QUANT_PARAM_H_

@@ -79,7 +79,7 @@ inline void SetBaseConfig(gert::TilingContext* context, DeepNormGradTilingData& 
     uint32_t nDealLastCore = nDimNum - nDealPerCore * (useCoreNum - 1);
     uint32_t fixedOutputFlag = 1;
     OP_LOGI(context->GetNodeName(), "[DeepNormGrad] GetDeterministic state: %u", context->GetDeterministic());
-    
+
     tiling.set_useCoreNum(useCoreNum);
     tiling.set_nDimNum(nDimNum);
     tiling.set_dDimNum(dDimNum);
@@ -133,8 +133,8 @@ inline void SetFp32Config(
         // tensor(without D): mean\rstd         -                      -
         // (8*mergeNCount+16+3)*elemWithDInUB+(2*mergeNCount)*elemWithoutDInUB(8)=ubElemNum
         // when mergeNCount=1, elemWithDInUB=(ubElemNum-2*elemWithoutDInUB)/27
-        tensorJustNNum = 2;       // mean\rstd
-        tensorNDNum = CONST_11;          // dy\x\gx\dx\dgx\tmp_ND\brcb_tmp_ND1\brcb_tmp_ND2
+        tensorJustNNum = 2;             // mean\rstd
+        tensorNDNum = CONST_11;         // dy\x\gx\dx\dgx\tmp_ND\brcb_tmp_ND1\brcb_tmp_ND2
         tensorJustDNum = CONST_3;       // gamma\dbeta\dgamma
         otherTensorJustDNum = CONST_16; // brcb need ailgn brcb_tmp_ND1\brcb_tmp_ND2
 
@@ -151,10 +151,10 @@ inline void SetFp32Config(
         // tensor(without D): mean\rstd                -                      -
         // (5*mergeNCount+3)*elemWithDInUB+(2*mergeNCount)*elemWithoutDInUB(8)=ubElemNum
         // when mergeNCount=1, elemWithDInUB=(ubElemNum-2*elemWithoutDInUB)/8
-        tensorJustNNum = 2;      // mean\rstd
-        otherTensorJustDNum = 0; // not use brcb
-        tensorNDNum = CONST_5;         // dy\x\gx\dx\dgx
-        tensorJustDNum = CONST_3;      // gamma\dbeta\dgamma
+        tensorJustNNum = 2;       // mean\rstd
+        otherTensorJustDNum = 0;  // not use brcb
+        tensorNDNum = CONST_5;    // dy\x\gx\dx\dgx
+        tensorJustDNum = CONST_3; // gamma\dbeta\dgamma
 
         CalCutStageValue(
             cutStageMergeN, ubElemNum, tensorJustNNum, elemWithoutDInUB,
@@ -188,10 +188,10 @@ inline void SetFp32Config(
         // tensor(with D):    dy\x\gx\dx\dgx\gamma\dgamma\dbeta    -
         // tensor(without D): mean\rstd                            tmp_mean_pd_buf\tmp_var_pd_buf
         // 7*elemWithDInUB+4*elemWithoutDInUB(8)=ubElemNum
-        tensorJustNNum = 4;      // mean\rstd\tmp_mean_pd_buf\tmp_var_pd_buf
-        tensorNDNum = CONST_5;         // dy\x\gx\dx\dgx
-        otherTensorJustDNum = 0; // not use brcb
-        tensorJustDNum = CONST_3;      // gamma\dgamma\dbeta
+        tensorJustNNum = 4;       // mean\rstd\tmp_mean_pd_buf\tmp_var_pd_buf
+        tensorNDNum = CONST_5;    // dy\x\gx\dx\dgx
+        otherTensorJustDNum = 0;  // not use brcb
+        tensorJustDNum = CONST_3; // gamma\dgamma\dbeta
 
         CalCutStageValue(
             cutStageCutD, ubElemNum, tensorJustNNum, elemWithoutDInUB,
@@ -236,9 +236,9 @@ inline void SetFp16Bf16Config(
         // (21*mergeNCount+32+5)*elemWithDInUB+(4*mergeNCount)*elemWithoutDInUB(16)=ubElemNum
         // when mergeNCount=1, elemWithDInUB=(ubElemNum-4*elemWithoutDInUB)/58
         tensorJustNNum = 4;       // mean(fp32)\rstd(fp32)
-        tensorNDNum = CONST_25;         // dy\x\gx\dx\dgx\dy_t(fp32)\x_t(fp32)\gx_t(fp32)\dx_t(fp32)\dgx_t(fp32)
+        tensorNDNum = CONST_25;   // dy\x\gx\dx\dgx\dy_t(fp32)\x_t(fp32)\gx_t(fp32)\dx_t(fp32)\dgx_t(fp32)
                                   // tmp_ND(fp32)\brcb_tmp_ND1(fp32)\brcb_tmp_ND2(fp32)
-        tensorJustDNum = CONST_5;       // gamma\dbeta(fp32)\dgamma(fp32)
+        tensorJustDNum = CONST_5; // gamma\dbeta(fp32)\dgamma(fp32)
         otherTensorJustDNum = 32; // brcb need ailgn brcb_tmp_ND1\brcb_tmp_ND2
 
         CalCutStageValue(
@@ -249,11 +249,11 @@ inline void SetFp16Bf16Config(
             tensorJustNNum, elemWithoutDInUB);
     } else {
         // fp32 large D stage
-        tensorJustNNum = CONST_4;      // mean\rstd
-        tensorNDNum = CONST_5;         // dy\x\gx\dx\dgx
-        tensorJustDNum = CONST_17;     // gamma\dbeta(fp32)\dgamma(fp32)\dy_t(fp32)\x_t(fp32)\gx_t(fp32)
-                                 // gamma_t(fp32)\dx_t(fp32)\dgx_t(fp32)
-        otherTensorJustDNum = 0; // not use brcb
+        tensorJustNNum = CONST_4;  // mean\rstd
+        tensorNDNum = CONST_5;     // dy\x\gx\dx\dgx
+        tensorJustDNum = CONST_17; // gamma\dbeta(fp32)\dgamma(fp32)\dy_t(fp32)\x_t(fp32)\gx_t(fp32)
+                                   // gamma_t(fp32)\dx_t(fp32)\dgx_t(fp32)
+        otherTensorJustDNum = 0;   // not use brcb
 
         CalCutStageValue(
             cutStageMergeN, ubElemNum, tensorJustNNum, elemWithoutDInUB,
@@ -289,11 +289,11 @@ inline void SetFp16Bf16Config(
         // tensor(without D): mean(fp32)\rstd(fp32)       tmp_mean_pd_buf(fp32)\tmp_var_pd_buf(fp32)
         // 20*elemWithDInUB+8*elemWithoutDInUB(16)=ubElemNum
         // fp16/bf16 cutD tensor counts
-        tensorJustNNum = 8;      // mean(fp32)\rstd(fp32)\tmp_mean_pd_buf(fp32)\tmp_var_pd_buf(fp32)
-        tensorNDNum = CONST_17;        // dy\x\gx\dx\dgx\dy_t(fp32)\x_t(fp32)\gx_t(fp32)
-                                 // gamma_t(fp32)\dx_t(fp32)\dgx_t(fp32)
-        tensorJustDNum = CONST_5;      // gamma\dgamma(fp32)\dbeta(fp32)
-        otherTensorJustDNum = 0; // not use brcb
+        tensorJustNNum = 8;       // mean(fp32)\rstd(fp32)\tmp_mean_pd_buf(fp32)\tmp_var_pd_buf(fp32)
+        tensorNDNum = CONST_17;   // dy\x\gx\dx\dgx\dy_t(fp32)\x_t(fp32)\gx_t(fp32)
+                                  // gamma_t(fp32)\dx_t(fp32)\dgx_t(fp32)
+        tensorJustDNum = CONST_5; // gamma\dgamma(fp32)\dbeta(fp32)
+        otherTensorJustDNum = 0;  // not use brcb
 
         CalCutStageValue(
             cutStageCutD, ubElemNum, tensorJustNNum, elemWithoutDInUB,
@@ -577,8 +577,7 @@ static ge::graphStatus TilingPrepare4DeepNormGrad(gert::TilingParseContext* cont
     OP_LOGD(context, "Enter TilingPrepare4DeepNormGrad");
     return ge::GRAPH_SUCCESS;
 }
-struct DeepNormGradCompileInfo {
-};
+struct DeepNormGradCompileInfo {};
 IMPL_OP_OPTILING(DeepNormGrad)
     .Tiling(Tiling4DeepNormGradCompileInfo)
     .TilingParse<DeepNormGradCompileInfo>(TilingPrepare4DeepNormGrad);

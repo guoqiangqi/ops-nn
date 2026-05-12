@@ -30,8 +30,9 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
     static const int32_t BIAS_INDEX = 2;
     static const int32_t SCALE_INDEX = 3;
     OP_LOGI(context->GetNodeName(), "Enter genSimplifiedKey.");
-    OP_TILING_CHECK(simplifiedKey == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "simplifiedKey is null"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        simplifiedKey == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "simplifiedKey is null"),
+        return ge::GRAPH_FAILED);
 
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(INPUT0_INDEX));
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(INPUT1_INDEX));
@@ -60,7 +61,7 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
         .append(std::to_string(ge::FORMAT_ND))
         .append("/")
         .append(std::to_string(ge::FORMAT_ND))
-        .append("/") 
+        .append("/")
         .append(std::to_string(outputFormat))
         .append("/")
         .append(std::to_string(input0DataType))
@@ -78,9 +79,10 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
         return ge::GRAPH_FAILED;
     }
 
-    OP_TILING_CHECK(strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
-                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "len of simplifiedKey exceeds max length."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "len of simplifiedKey exceeds max length."),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

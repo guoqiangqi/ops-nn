@@ -30,4 +30,3 @@ __aicore__ inline void TileCast(const TensorOut& tensorOut, const TensorIn& tens
 };
 } // namespace Cmct::Prologue::Tile
 #include "tile_cast_b8_to_b16.h"
-

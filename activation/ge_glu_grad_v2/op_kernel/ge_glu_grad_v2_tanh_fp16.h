@@ -20,8 +20,7 @@
 namespace GeGluGradV2Tanh {
 using namespace AscendC;
 
-class GeGluGradV2TanhFP16 : public GeGluGradV2TanhBase<half>
-{
+class GeGluGradV2TanhFP16 : public GeGluGradV2TanhBase<half> {
 public:
     __aicore__ inline GeGluGradV2TanhFP16(
         GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, const GeGluGradV2TilingData* tilingDataPtr)

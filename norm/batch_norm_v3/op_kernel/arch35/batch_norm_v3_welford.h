@@ -335,8 +335,8 @@ public:
 private:
     template <typename T_SRC>
     __aicore__ inline void LoadTwoTensorForDtypeTBrc(
-        __local_mem__ T_SRC* src1, __local_mem__ T_SRC* src2, RegTensor<float>& dst1, RegTensor<float>& dst2, MaskReg& dst1Preg,
-        MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
+        __local_mem__ T_SRC* src1, __local_mem__ T_SRC* src2, RegTensor<float>& dst1, RegTensor<float>& dst2,
+        MaskReg& dst1Preg, MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
     {
         if constexpr (IsSameType<T_SRC, half>::value) {
             RegTensor<half> xFp16Q;
@@ -1626,7 +1626,7 @@ private:
     uint32_t binaryAddQuotient;
     int64_t cutR1OrR0;
 
-    int64_t parallelN; // welford每个分组的元素
+    int64_t parallelN;       // welford每个分组的元素
 
     bool isLastCore = false; // judge if process last core currently.
     int32_t blockIdx = 0;

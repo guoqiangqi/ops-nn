@@ -36,16 +36,11 @@ class BatchNormV3BlockSplitR {
     static constexpr int32_t INDEXFOUR = 4;
     static constexpr int32_t INDEXEIGHT = 8;
     static constexpr int32_t INDEXSIXTEEN = 16;
-public:
-    __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
-    {
-        return (y != 0) ? (x + y - 1) / y : 0;
-    }
 
-    __aicore__ inline uint32_t CEIL_ALIGN(uint32_t x, uint32_t y)
-    {
-        return CEIL_DIV(x, y) * y;
-    }
+public:
+    __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y) { return (y != 0) ? (x + y - 1) / y : 0; }
+
+    __aicore__ inline uint32_t CEIL_ALIGN(uint32_t x, uint32_t y) { return CEIL_DIV(x, y) * y; }
 
     __aicore__ inline BatchNormV3BlockSplitR(const BatchNormV3BlockSplitRTilingData* tilingDataIn)
     {
@@ -956,7 +951,8 @@ private:
         }
     }
 
-    __aicore__ inline void CopyInGammaBeta(LocalTensor<T_GAMMA>& gammaInUb, LocalTensor<T_GAMMA>& betaInUb, int64_t gmOffset)
+    __aicore__ inline void CopyInGammaBeta(
+        LocalTensor<T_GAMMA>& gammaInUb, LocalTensor<T_GAMMA>& betaInUb, int64_t gmOffset)
     {
         DataCopyPadExtParams<T_GAMMA> dataCopyPadExtParamsT;
         dataCopyPadExtParamsT.isPad = false;

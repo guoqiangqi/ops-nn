@@ -35,8 +35,8 @@
 namespace optiling {
 
 using Ops::Base::CeilDiv;
-using Ops::Base::FloorDiv;
 using Ops::Base::FloorAlign;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
@@ -63,8 +63,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalElements,
-                                         ge::DataType& dataType, float& alphaVal)
+static ge::graphStatus GetShapeAttrsInfo(
+    gert::TilingContext* context, int64_t& totalElements, ge::DataType& dataType, float& alphaVal)
 {
     // Get input shape
     auto inputSelf = context->GetInputShape(0);
@@ -108,8 +108,8 @@ static ge::graphStatus CeluV3TilingFunc(gert::TilingContext* context)
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
 
     // 2. Get shape, attrs info
     int64_t totalElements = 0;
@@ -121,8 +121,8 @@ static ge::graphStatus CeluV3TilingFunc(gert::TilingContext* context)
 
     // 3. Get workspace size
     OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
 
     // 4. Compute tiling parameters
     CeluV3TilingData* tiling = context->GetTilingData<CeluV3TilingData>();
@@ -134,7 +134,7 @@ static ge::graphStatus CeluV3TilingFunc(gert::TilingContext* context)
     // Determine element size for UB computation
     int64_t typeSize = sizeof(float); // 4 bytes
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        typeSize = 2; // 2 bytes for half/bf16
+        typeSize = 2;                 // 2 bytes for half/bf16
     }
 
     int64_t ubBlockSize = 32 / typeSize; // 32-byte alignment in elements
@@ -176,9 +176,7 @@ static ge::graphStatus CeluV3TilingFunc(gert::TilingContext* context)
         ubDivisor = 6;
     }
 
-    int64_t ubFactor = FloorAlign(
-        FloorDiv(static_cast<int64_t>(ubSize) / typeSize, ubDivisor),
-        ubBlockSize);
+    int64_t ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, ubDivisor), ubBlockSize);
 
     tiling->totalElements = totalElements;
     tiling->blockFactor = blockFactor;

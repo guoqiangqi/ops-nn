@@ -33,18 +33,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class SyncBatchNormBackwardElemtTilingTest : public testing::Test
-{
+class SyncBatchNormBackwardElemtTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SyncBatchNormBackwardElemtTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SyncBatchNormBackwardElemtTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SyncBatchNormBackwardElemtTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SyncBatchNormBackwardElemtTilingTest TearDown" << std::endl; }
 };
 
 void SyncBatchNormBackwardElemtTilingRun(

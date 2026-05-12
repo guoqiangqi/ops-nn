@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- 
 #include <iostream>
 #include <gtest/gtest.h>
 #include "smooth_l1_loss_grad_v2_tiling.h"
@@ -22,15 +21,9 @@ using namespace optiling;
 
 class SmoothL1LossGradV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "SmoothL1LossGradV2Tiling SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "SmoothL1LossGradV2Tiling SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "SmoothL1LossGradV2Tiling TearDown " << endl;
-    }
+    static void TearDownTestCase() { cout << "SmoothL1LossGradV2Tiling TearDown " << endl; }
 };
 
 TEST_F(SmoothL1LossGradV2Tiling, ascend9101_test_tiling_fp16_001)

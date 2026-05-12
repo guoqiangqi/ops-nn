@@ -85,9 +85,9 @@ private:
         AscendC::MicroAPI::RegTensor<int32_t> expFP32RegTensor0;   // for fp32 -> fp4x2_e2m1
         AscendC::MicroAPI::RegTensor<int32_t> expFP32RegTensor1;   // for fp32 -> fp4x2_e2m1
         AscendC::MicroAPI::MaskReg infMask;
-        AscendC::MicroAPI::MaskReg negInfMask; // reused as negZeroMask
+        AscendC::MicroAPI::MaskReg negInfMask;                     // reused as negZeroMask
         AscendC::MicroAPI::MaskReg zeroMask;
-        AscendC::MicroAPI::MaskReg specialMask; // reused as negValueMask
+        AscendC::MicroAPI::MaskReg specialMask;                    // reused as negValueMask
         AscendC::MicroAPI::MaskReg p0;
         AscendC::MicroAPI::MaskReg p1;
         AscendC::MicroAPI::MaskReg p2;
@@ -234,7 +234,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype,
     padParams_.rightPadding = AlignUp(postAxisSize_, ONE_BLK_SIZE / sizeof(DTYPE_X)) - postAxisSize_;
     uint32_t quantedVFBlock = DIGIT_FOUR; // for fp8, 256B/2/32B = 4
     if constexpr (IsSame<DTYPE_Y, fp4x2_e2m1_t>::value || IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
-        quantedVFBlock = DIGIT_TWO; // for fp4x2, 256B/4/32B = 2
+        quantedVFBlock = DIGIT_TWO;       // for fp4x2, 256B/4/32B = 2
     }
     inStride_ =
         alignedPostAxisSize_ / ONE_BLK_SIZE * sizeof(DTYPE_X) - Ceil(postAxisSize_, ONE_BLK_SIZE / sizeof(DTYPE_X));

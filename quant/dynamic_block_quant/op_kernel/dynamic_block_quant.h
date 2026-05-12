@@ -107,15 +107,15 @@ private:
     LocalTensor<float> quantScale;
     LocalTensor<float> quantScaleBrcb;
     LocalTensor<float> maskTmp;
-    LocalTensor<float> quantMask; // 填充1.0 tensor
-    LocalTensor<float> quantMask2; // 填充1.0/127 tensor
-    LocalTensor<float> quantMask3; // 填充127.0的tensor
-    LocalTensor<float> minScaleTensor; // 填充minScale的值
-    LocalTensor<float> invMinScaleTensor; // 填充minScale的值
+    LocalTensor<float> quantMask;             // 填充1.0 tensor
+    LocalTensor<float> quantMask2;            // 填充1.0/127 tensor
+    LocalTensor<float> quantMask3;            // 填充127.0的tensor
+    LocalTensor<float> minScaleTensor;        // 填充minScale的值
+    LocalTensor<float> invMinScaleTensor;     // 填充minScale的值
     LocalTensor<float> blockMaxValueMinLimit; // 填充inputMin的限制,防止max值过小
     LocalTensor<T> clearUbZero;               // 全0tensor，用于clear ub
 
-    LocalTensor<int8_t> xLocalTmpInt8; // 存放量化为int8的结果
+    LocalTensor<int8_t> xLocalTmpInt8;        // 存放量化为int8的结果
 
     event_t eventIdMTE2ToV;
     event_t eventIdVToMTE2;
@@ -336,7 +336,8 @@ __aicore__ inline void DynamicBlockQuantND<T>::ComputeReduceBf16(
     Abs(xLocalAbs, xLocalTmp, static_cast<int32_t>(calcNum));
     PipeBarrier<PIPE_V>();
     // 计算每个block的最大值
-    Max(xLocalAbs, xLocalAbs, xLocalAbs[NUM_EIGHT], NUM_SIX_FOUR, scaleCount, {1, NUM_TWO, NUM_TWO, NUM_EIGHT, NUM_ONE_SIX, NUM_ONE_SIX});
+    Max(xLocalAbs, xLocalAbs, xLocalAbs[NUM_EIGHT], NUM_SIX_FOUR, scaleCount,
+        {1, NUM_TWO, NUM_TWO, NUM_EIGHT, NUM_ONE_SIX, NUM_ONE_SIX});
     PipeBarrier<PIPE_V>();
     WholeReduceMax(scaleLocal, xLocalAbs, NUM_SIX_FOUR, scaleCount, 1, 1, NUM_EIGHT, ReduceOrder::ORDER_ONLY_VALUE);
     PipeBarrier<PIPE_V>();
@@ -393,7 +394,8 @@ __aicore__ inline void DynamicBlockQuantND<T>::ComputeReduceFp16(
         {1, 1, 0, NUM_EIGHT, NUM_EIGHT, 0});
     if (hasMinScale) {
         PipeBarrier<PIPE_V>();
-        Min(scaleLocal, scaleLocal, invMinScaleTensor, NUM_SIX_FOUR, CeilDiv(scaleCount, NUM_SIX_FOUR), {1, 1, 0, NUM_EIGHT, NUM_EIGHT, 0});
+        Min(scaleLocal, scaleLocal, invMinScaleTensor, NUM_SIX_FOUR, CeilDiv(scaleCount, NUM_SIX_FOUR),
+            {1, 1, 0, NUM_EIGHT, NUM_EIGHT, 0});
     }
     CopyOutScale(startBlockIdx, scaleCount);
     Div(quantScale, quantMask, quantScale, NUM_SIX_FOUR,
@@ -403,7 +405,8 @@ __aicore__ inline void DynamicBlockQuantND<T>::ComputeReduceFp16(
         CeilDiv(calcNum / NUM_ONE_TWO_EIGHT * NUM_ONE_SIX, NUM_SIX_FOUR), {1, 1, 0, NUM_EIGHT, NUM_EIGHT, 0});
     if (hasMinScale) {
         PipeBarrier<PIPE_V>();
-        Max(quantScale, quantScale, minScaleTensor, NUM_SIX_FOUR, CeilDiv(calcNum / NUM_ONE_TWO_EIGHT * NUM_ONE_SIX, NUM_SIX_FOUR), {1, 1, 0, NUM_EIGHT, NUM_EIGHT, 0});
+        Max(quantScale, quantScale, minScaleTensor, NUM_SIX_FOUR,
+            CeilDiv(calcNum / NUM_ONE_TWO_EIGHT * NUM_ONE_SIX, NUM_SIX_FOUR), {1, 1, 0, NUM_EIGHT, NUM_EIGHT, 0});
     }
     PipeBarrier<PIPE_V>();
 }

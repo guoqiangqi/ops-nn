@@ -56,12 +56,7 @@ struct TilingDataStructModulate {
     int64_t parameterStatus = 0;
 };
 
-enum class TilingStrategy
-{
-    TilingB,
-    TilingL,
-    TilingD
-};
+enum class TilingStrategy { TilingB, TilingL, TilingD };
 
 class ModulateTilingOp {
 public:
@@ -188,7 +183,7 @@ TilingStrategy ModulateTilingOp::SelectStrategy()
 void ModulateTilingOp::CalcTiling()
 {
     TilingStrategy strategy = SelectStrategy();
-    switch(strategy) {
+    switch (strategy) {
         case TilingStrategy::TilingB:
             CalcTilingParam(TILING_DIM_B, this->tilingData.inputB);
             break;
@@ -209,25 +204,25 @@ void ModulateTilingOp::CalcTilingParam(int64_t TilingDim, int64_t totalElements,
     this->tilingData.frontLength = this->tilingData.tailLength + 1;
     this->tilingData.frontNum = totalElements % this->coreNum;
     this->tilingData.tailNum = this->tilingData.tailLength == 0 ? 0 : this->coreNum - this->tilingData.frontNum;
-    if(useDtiling) {
+    if (useDtiling) {
         this->tilingData.useDTiling = 1;
     }
 }
 
 static ge::graphStatus ModulateTilingFunc(gert::TilingContext* context)
 {
-    const ModulateCompileInfo* compileInfo =
-        static_cast<const ModulateCompileInfo*>(context->GetCompileInfo());
+    const ModulateCompileInfo* compileInfo = static_cast<const ModulateCompileInfo*>(context->GetCompileInfo());
     if (compileInfo->isRegBase) {
         OP_LOGD(context, "ModulateTilingForRegbase start.");
         ModulateTilingForRegbase tilingOp(context);
         auto ret = tilingOp.DoTiling();
         OP_CHECK_IF(
-            (ret == ge::GRAPH_FAILED), OP_LOGD(context, "ModulateTilingForRegbase tiling failed!"), return ge::GRAPH_FAILED);
+            (ret == ge::GRAPH_FAILED), OP_LOGD(context, "ModulateTilingForRegbase tiling failed!"),
+            return ge::GRAPH_FAILED);
         OP_LOGD(context, "ModulateTilingForRegbase end.");
         return ge::GRAPH_SUCCESS;
     }
-    
+
     OP_LOGD(context, "Tiling for Modulate start.");
     ModulateTilingOp tilingOp(context);
     tilingOp.Init();

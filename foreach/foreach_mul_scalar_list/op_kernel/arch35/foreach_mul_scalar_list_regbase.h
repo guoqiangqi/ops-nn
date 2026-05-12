@@ -28,8 +28,7 @@ using AscendC::MicroAPI::UpdateMask;
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
 template <typename T, typename ScalarT, typename Tiling>
 class ForeachMulScalarListRegbase
-    : public ForeachRegbaseUnaryScalarList<T, Tiling, ForeachMulScalarListRegbase<T, ScalarT, Tiling>>
-{
+    : public ForeachRegbaseUnaryScalarList<T, Tiling, ForeachMulScalarListRegbase<T, ScalarT, Tiling>> {
 public:
     using Base = ForeachRegbaseUnaryScalarList<T, Tiling, ForeachMulScalarListRegbase<T, ScalarT, Tiling>>;
     using Base::Process;

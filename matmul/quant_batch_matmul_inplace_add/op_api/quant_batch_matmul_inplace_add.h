@@ -15,9 +15,9 @@
 #include "opdev/make_op_executor.h"
 
 namespace l0op {
-aclTensor* QuantBatchMatmulInplaceAdd(const aclTensor* x1, const aclTensor* x2, const aclTensor* x2Scale,
-                                      aclTensor* yRef, const aclTensor* x1ScaleOptional, bool transposeX1, 
-                                      bool transposeX2, int64_t groupSize, aclOpExecutor* executor);
+aclTensor* QuantBatchMatmulInplaceAdd(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x2Scale, aclTensor* yRef,
+    const aclTensor* x1ScaleOptional, bool transposeX1, bool transposeX2, int64_t groupSize, aclOpExecutor* executor);
 }
 
 #endif // OP_HOST_OP_API_QUANT_BATCH_MATMUL_INPLACE_ADD_H

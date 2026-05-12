@@ -22,11 +22,11 @@
 #endif
 
 namespace MicroAPI = AscendC::MicroAPI;
+using AscendC::IsSameType;
+using AscendC::VECTOR_REG_WIDTH;
 using AscendC::MicroAPI::AddrReg;
 using AscendC::MicroAPI::MaskReg;
 using AscendC::MicroAPI::RegTensor;
-using AscendC::VECTOR_REG_WIDTH;
-using AscendC::IsSameType;
 
 namespace DualLevelQuantBatchMatmul::Arch35 {
 static constexpr uint64_t L0C_BASE_N = 128;
@@ -46,7 +46,8 @@ __simd_vf__ inline void InitUbToBias(uint16_t count, __ubuf__ float* srcAddr, __
     MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(biasReg1, srcAddr);
     MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(biasReg2, srcAddr + VEC_MAX_ELEM_B32);
     for (uint16_t idx = 0; idx < count; idx++) {
-        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM_B32>(dstAddr + idx * biasStoreLen, biasReg1, maskAll);
+        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM_B32>(
+            dstAddr + idx * biasStoreLen, biasReg1, maskAll);
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM_B32>(
             dstAddr + storeDataOffset + idx * biasStoreLen, biasReg2, maskAll);
     }
@@ -157,4 +158,3 @@ __simd_vf__ inline void MulAdd(
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

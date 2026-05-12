@@ -21,10 +21,7 @@
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddRmsNormDynamicQuantV2Normal : public KernelAddRmsNormDynamicQuantV2Base<T, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelAddRmsNormDynamicQuantV2Normal(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormDynamicQuantV2Normal(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1, GM_ADDR y2, GM_ADDR y3,

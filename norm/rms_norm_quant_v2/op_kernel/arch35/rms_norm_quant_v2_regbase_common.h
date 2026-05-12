@@ -29,10 +29,10 @@ using namespace AscendC;
 using namespace AscendC::MicroAPI;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
-using RmsNorm::GetOverflowMode;
-using RmsNorm::SetOverflowMode;
 using RmsNorm::castTraitFp322Fp8;
 using RmsNorm::castTraitFp322Hifp8;
+using RmsNorm::GetOverflowMode;
+using RmsNorm::SetOverflowMode;
 
 constexpr int64_t ALIGN_512_FACTOR = 512;
 constexpr int64_t ALIGN_32_FACTOR = 32;

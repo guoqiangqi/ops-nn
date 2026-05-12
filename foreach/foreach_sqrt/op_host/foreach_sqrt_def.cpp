@@ -16,8 +16,7 @@
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
-class ForeachSqrt : public OpDef
-{
+class ForeachSqrt : public OpDef {
 public:
     explicit ForeachSqrt(const char* name) : OpDef(name)
     {

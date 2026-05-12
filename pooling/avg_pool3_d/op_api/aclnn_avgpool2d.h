@@ -30,11 +30,11 @@ ACLNN_API aclnnStatus aclnnAvgPool2dGetWorkspaceSize(
 /**
  * @brief aclnnAvgPool2d的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus aclnnAvgPool2d(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnAvgPool2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_AVGPOOL2D_H_
+#endif // OP_API_INC_AVGPOOL2D_H_

@@ -15,17 +15,17 @@
 
 struct GroupedDynamicMxQuantTilingData {
     int64_t totalCoreNum;
-    int64_t usedCoreNum;           // 实际使用核数
-    int64_t blockFactor;           // 头核处理数据量
-    int64_t tailBlockFactor;       // 尾核处理数据量
-    int64_t uo;                    // 切分轴上的循环次数
-    int64_t maxUbCol;              // 单次循环要处理的数据大小
-    int64_t ubFactor;              // 单次循环要处理的数据大小
-    int64_t tailUbFactor;          // 尾循环要处理的数据大小
-    int64_t blockSize;             // 量化数据块大小
-    int64_t scaleAlg;              // OCP Microscaling Formats(Mx) Specification实现/cuBLAS实现，默认OCP实现
-    int64_t preAxisSize;           // 输入row长度
-    int64_t postAxisSize;          // 输入col长度
-    float dstTypeMax;              // 目前仅支持0.0
+    int64_t usedCoreNum;     // 实际使用核数
+    int64_t blockFactor;     // 头核处理数据量
+    int64_t tailBlockFactor; // 尾核处理数据量
+    int64_t uo;              // 切分轴上的循环次数
+    int64_t maxUbCol;        // 单次循环要处理的数据大小
+    int64_t ubFactor;        // 单次循环要处理的数据大小
+    int64_t tailUbFactor;    // 尾循环要处理的数据大小
+    int64_t blockSize;       // 量化数据块大小
+    int64_t scaleAlg;        // OCP Microscaling Formats(Mx) Specification实现/cuBLAS实现，默认OCP实现
+    int64_t preAxisSize;     // 输入row长度
+    int64_t postAxisSize;    // 输入col长度
+    float dstTypeMax;        // 目前仅支持0.0
 };
-#endif  // GROUPED_DYNAMIC_MX_QUANT_TILINGDATA_H
+#endif                       // GROUPED_DYNAMIC_MX_QUANT_TILINGDATA_H

@@ -7,14 +7,13 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
- /*!
+
+/*!
  * \file quant_batch_matmul_inplace_add_infershape.cpp
  * \brief
  */
 #include "common/op_host/matmul_common_infershape.h"
 #include "runtime/infer_datatype_context.h"
-
 
 namespace {
 constexpr uint32_t X1_INDEX = 0;
@@ -52,8 +51,8 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(
-        context->GetNodeName(), "x1_shape: %s", "x2_shape: %s",
-        Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str());
+        context->GetNodeName(), "x1_shape: %s", "x2_shape: %s", Ops::Base::ToString(*shape_x1).c_str(),
+        Ops::Base::ToString(*shape_x2).c_str());
 
     auto yShape = context->GetInputShape(YREF_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
@@ -64,7 +63,7 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4QuantBatchMatmulInplaceAdd(gert::InferDataTypeContext *context) 
+static ge::graphStatus InferDataType4QuantBatchMatmulInplaceAdd(gert::InferDataTypeContext* context)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     context->SetOutputDataType(0, ge::DT_FLOAT);

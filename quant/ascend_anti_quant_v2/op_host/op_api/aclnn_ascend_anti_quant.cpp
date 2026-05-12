@@ -30,8 +30,8 @@ static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND910B = {
     op::DataType::DT_INT4, op::DataType::DT_INT8, op::DataType::DT_INT32};
 
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND950 = {
-    op::DataType::DT_INT4, op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2, 
-    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_INT32};
+    op::DataType::DT_INT4,        op::DataType::DT_INT8,          op::DataType::DT_HIFLOAT8,
+    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_INT32};
 
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_ASCEND310P = {op::DataType::DT_INT8};
 
@@ -60,10 +60,10 @@ static const std::initializer_list<DataType>& GetXDtypeSupportList()
     }
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201:{
+        case NpuArch::DAV_2201: {
             return X_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
-        case NpuArch::DAV_2002:{
+        case NpuArch::DAV_2002: {
             return X_DTYPE_SUPPORT_LIST_ASCEND310P;
         }
         default: {
@@ -80,10 +80,10 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
     }
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201:{
+        case NpuArch::DAV_2201: {
             return OUT_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
-        case NpuArch::DAV_2002:{
+        case NpuArch::DAV_2002: {
             return OUT_DTYPE_SUPPORT_LIST_ASCEND310P;
         }
         default: {
@@ -100,10 +100,10 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
     }
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201:{
+        case NpuArch::DAV_2201: {
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND910B;
         }
-        case NpuArch::DAV_2002:{
+        case NpuArch::DAV_2002: {
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_ASCEND310P;
         }
         default: {
@@ -137,9 +137,12 @@ static bool CheckDtypeValid(
         return false;
     }
 
-    if (scale->GetDataType() != op::DataType::DT_FLOAT && (x->GetDataType() == op::DataType::DT_HIFLOAT8 || 
-        x->GetDataType() == op::DataType::DT_FLOAT8_E5M2 || x->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when x is of type %s, scale must be FLOAT", op::ToString(x->GetDataType()).GetString());
+    if (scale->GetDataType() != op::DataType::DT_FLOAT &&
+        (x->GetDataType() == op::DataType::DT_HIFLOAT8 || x->GetDataType() == op::DataType::DT_FLOAT8_E5M2 ||
+         x->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "when x is of type %s, scale must be FLOAT",
+            op::ToString(x->GetDataType()).GetString());
         return false;
     }
 
@@ -172,7 +175,7 @@ static bool CheckDim(const aclTensor* y, const aclTensor* scale, const aclTensor
             scaleDim);
         return false;
     }
-    
+
     return true;
 }
 
@@ -192,16 +195,20 @@ static bool CheckXAndScaleDim(const aclTensor* x, const aclTensor* scale)
     auto scaleLastDim = (scaleDimNum > 0) ? scaleShape.GetDim(scaleDimNum - 1) : 0;
 
     if (xDimNum == 1 && scaleLastDim != 1 && scaleLastDim != xLastDim * INT4_NUMS_IN_INT32) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
             "when the dtype of x is int32 and x dim is 1, scale shape must be [1] or 8 times of x shape.");
         return false;
     } else if (xDimNum > 1) {
-        if (scaleDimNum == 1 && scaleLastDim != xSecondLastDim && scaleLastDim != 1 && scaleLastDim != xLastDim * INT4_NUMS_IN_INT32) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "when the dtype of x is int32 and scale dim is 1, scale last dim must be [1], 8 times of x last dim or x -2 dim.");
+        if (scaleDimNum == 1 && scaleLastDim != xSecondLastDim && scaleLastDim != 1 &&
+            scaleLastDim != xLastDim * INT4_NUMS_IN_INT32) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "when the dtype of x is int32 and scale dim is 1, scale last dim must be [1], "
+                                         "8 times of x last dim or x -2 dim.");
             return false;
         } else if (scaleDimNum > 1 && scaleLastDim != 1 && scaleLastDim != xLastDim * INT4_NUMS_IN_INT32) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
                 "when the dtype of x is int32, scale last dim must be [1] or 8 times of x last dim.");
             return false;
         }
@@ -297,7 +304,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
         if (offset != nullptr) {
             if (offset->GetViewShape().GetDimNum() != 1) {
                 OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID, "offset dim num must be 1. offset:%zu", offset->GetViewShape().GetDimNum());
+                    ACLNN_ERR_PARAM_INVALID, "offset dim num must be 1. offset:%zu",
+                    offset->GetViewShape().GetDimNum());
                 return false;
             }
             OP_CHECK_BROADCAST_WITH_SHAPE(offset, y->GetViewShape(), return false);
@@ -310,11 +318,10 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
         if (offset != nullptr) {
             OP_CHECK_SHAPE_NOT_EQUAL(scale, offset, return false);
         }
-        
+
         size_t dimNum = static_cast<size_t>(x->GetViewShape().GetDimNum());
         if (dimNum == 0 && x->GetDataType() != op::DataType::DT_INT32) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "when the dtype of x is not int32, x cannot be a scalar.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when the dtype of x is not int32, x cannot be a scalar.");
             return false;
         }
         CHECK_RET(CheckXAndScaleDim(x, scale), false);
@@ -326,9 +333,12 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
 
 static bool CheckAttrValid(const aclTensor* x, bool sqrtMode)
 {
-    if (sqrtMode != false && (x->GetDataType() == op::DataType::DT_HIFLOAT8 || x->GetDataType() == op::DataType::DT_FLOAT8_E5M2 
-        || x->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when x is of type %s, sqrtMode must be False", op::ToString(x->GetDataType()).GetString());
+    if (sqrtMode != false &&
+        (x->GetDataType() == op::DataType::DT_HIFLOAT8 || x->GetDataType() == op::DataType::DT_FLOAT8_E5M2 ||
+         x->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "when x is of type %s, sqrtMode must be False",
+            op::ToString(x->GetDataType()).GetString());
         return false;
     }
 
@@ -336,7 +346,8 @@ static bool CheckAttrValid(const aclTensor* x, bool sqrtMode)
 }
 
 static aclnnStatus CheckParams(
-    const aclTensor* x, const aclTensor* scale, const aclTensor* offset, int64_t dstType, bool sqrtMode, const aclTensor* y)
+    const aclTensor* x, const aclTensor* scale, const aclTensor* offset, int64_t dstType, bool sqrtMode,
+    const aclTensor* y)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(x, scale, y), ACLNN_ERR_PARAM_NULLPTR);

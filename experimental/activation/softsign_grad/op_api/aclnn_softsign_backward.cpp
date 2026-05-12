@@ -37,13 +37,9 @@ using namespace op;
 
 // 支持的数据类型（arch35 / Ascend950 支持 FP16/FP32/BF16）
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16
-};
+    DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16};
 
-static bool IsDtypeSupported(DataType dtype)
-{
-    return CheckType(dtype, AICORE_DTYPE_SUPPORT_LIST);
-}
+static bool IsDtypeSupported(DataType dtype) { return CheckType(dtype, AICORE_DTYPE_SUPPORT_LIST); }
 
 static bool HasEmptyTensor(const aclTensor* gradients, const aclTensor* features)
 {
@@ -66,9 +62,9 @@ static bool CheckDtypeValid(const aclTensor* gradients, const aclTensor* feature
     OP_CHECK_DTYPE_NOT_MATCH(out, gradients->GetDataType(), return false);
 
     if (!IsDtypeSupported(gradients->GetDataType())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "SoftsignBackward dtype not supported: dtype=%d. Supported: FLOAT16, FLOAT, BF16.",
-                static_cast<int>(gradients->GetDataType()));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "SoftsignBackward dtype not supported: dtype=%d. Supported: FLOAT16, FLOAT, BF16.",
+            static_cast<int>(gradients->GetDataType()));
         return false;
     }
     return true;
@@ -81,9 +77,9 @@ static bool CheckFormat(const aclTensor* gradients, const aclTensor* features, c
     auto formatOut = out->GetStorageFormat();
 
     if (IsPrivateFormat(format1) || IsPrivateFormat(format2) || IsPrivateFormat(formatOut)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "SoftsignBackward private format not supported: gradients=%d, features=%d, out=%d",
-                static_cast<int>(format1), static_cast<int>(format2), static_cast<int>(formatOut));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "SoftsignBackward private format not supported: gradients=%d, features=%d, out=%d",
+            static_cast<int>(format1), static_cast<int>(format2), static_cast<int>(formatOut));
         return false;
     }
     return true;
@@ -97,8 +93,7 @@ static bool CheckShape(const aclTensor* gradients, const aclTensor* features, co
 
     // gradients 和 features shape 必须完全一致（REQ-5.3）
     if (gradients->GetViewShape() != features->GetViewShape()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "SoftsignBackward shape mismatch between gradients and features");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SoftsignBackward shape mismatch between gradients and features");
         return false;
     }
     return true;
@@ -129,10 +124,7 @@ static aclnnStatus CheckParams(const aclTensor* gradients, const aclTensor* feat
  * @brief 第一段接口：计算 workspace 大小
  */
 extern "C" aclnnStatus aclnnSoftsignBackwardGetWorkspaceSize(
-    const aclTensor* gradients,
-    const aclTensor* features,
-    const aclTensor* out,
-    uint64_t* workspaceSize,
+    const aclTensor* gradients, const aclTensor* features, const aclTensor* out, uint64_t* workspaceSize,
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnSoftsignBackward, DFX_IN(gradients, features), DFX_OUT(out));
@@ -173,10 +165,7 @@ extern "C" aclnnStatus aclnnSoftsignBackwardGetWorkspaceSize(
  * @brief 第二段接口：执行计算
  */
 extern "C" aclnnStatus aclnnSoftsignBackward(
-    void* workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor* executor,
-    aclrtStream stream)
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnSoftsignBackward);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

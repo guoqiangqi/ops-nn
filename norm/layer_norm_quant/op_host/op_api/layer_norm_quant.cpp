@@ -21,10 +21,9 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(LayerNormQuant);
 
-static inline void InferReduceShape(
-    const op::Shape& xShape, op::Shape& reduceShape, int quantMode)
+static inline void InferReduceShape(const op::Shape& xShape, op::Shape& reduceShape, int quantMode)
 {
-    bool isDyn = (quantMode == 1);  // 0 static; 1 dynamic
+    bool isDyn = (quantMode == 1); // 0 static; 1 dynamic
     if (isDyn) {
         size_t reduceShapeDim = xShape.GetDimNum() - 1;
         for (size_t i = 0; i < reduceShapeDim; i++) {
@@ -55,13 +54,11 @@ std::array<aclTensor*, LAYER_NORM_QUANT_OUT_NUM> LayerNormQuant(
     OP_LOGI("LayerNormQuant alloc out.");
 
     OP_LOGI(
-        "res=[%s], scaleOut=[%s].",
-        op::ToString(res->GetViewShape()).GetString(), op::ToString(scaleOut->GetViewShape()).GetString());
+        "res=[%s], scaleOut=[%s].", op::ToString(res->GetViewShape()).GetString(),
+        op::ToString(scaleOut->GetViewShape()).GetString());
 
     ADD_TO_LAUNCHER_LIST_AICORE(
-        LayerNormQuant,
-        OP_INPUT(x, gamma, beta, scale, zeroPointsOptional),
-        OP_OUTPUT(res, scaleOut),
+        LayerNormQuant, OP_INPUT(x, gamma, beta, scale, zeroPointsOptional), OP_OUTPUT(res, scaleOut),
         OP_ATTR(static_cast<float>(epsilon), quantMode));
 
     OP_LOGI("LayerNormQuant Launch finish.");

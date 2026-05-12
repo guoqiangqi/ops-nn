@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 #include "aclnn_geglu_backward.h"
 #include "geglu_grad_v2.h"
 #include "aclnn_kernels/contiguous.h"
@@ -34,13 +33,11 @@ extern "C" {
 static const std::initializer_list<DataType> DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16 = {
     DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16};
 
-static const std::initializer_list<DataType> DTYPE_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT16, DataType::DT_FLOAT};
+static const std::initializer_list<DataType> DTYPE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_FLOAT};
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-        Ops::NN::AclnnUtil::IsRegbase()) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
         return DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16;
     } else {
         return DTYPE_DTYPE_SUPPORT_LIST;

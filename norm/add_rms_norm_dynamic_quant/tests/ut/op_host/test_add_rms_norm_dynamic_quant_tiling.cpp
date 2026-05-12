@@ -27,15 +27,9 @@ using namespace ge;
 
 class AddRmsNormDynamicQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddRmsNormDynamicQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddRmsNormDynamicQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddRmsNormDynamicQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddRmsNormDynamicQuantTiling TearDown" << std::endl; }
 };
 
 TEST_F(AddRmsNormDynamicQuantTiling, add_rms_norm_dynamic_quant_tiling_001)

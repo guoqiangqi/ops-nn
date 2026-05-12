@@ -41,7 +41,7 @@ using namespace fusion;
 namespace ops {
 namespace {
 const std::string kPassName = "MaxPoolFusionPass";
-const std::array<const char *, 1> kSourceOpTypes = {"MaxPool"};
+const std::array<const char*, 1> kSourceOpTypes = {"MaxPool"};
 const int64_t kCaptureInput = 0L;
 const int64_t kCapturePool = 1L;
 const size_t kShapeAttrSize = 4U;
@@ -51,8 +51,8 @@ bool IsTargetPlatform()
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        false, kPassName.c_str(), "Get platform_info failed.");
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS, false,
+        kPassName.c_str(), "Get platform_info failed.");
     const std::string soc = platformInfo.str_info.short_soc_version;
     if (soc != "Ascend950") {
         OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported.", soc.c_str());
@@ -63,12 +63,12 @@ bool IsTargetPlatform()
 
 bool IsSupportedDtype(const DataType dtype)
 {
-    static const std::initializer_list<DataType> kSupportedDtypes = {DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8,
-        DT_INT16, DT_INT32, DT_INT64, DT_UINT8, DT_UINT16};
+    static const std::initializer_list<DataType> kSupportedDtypes = {DT_FLOAT, DT_FLOAT16, DT_BF16,  DT_INT8,  DT_INT16,
+                                                                     DT_INT32, DT_INT64,   DT_UINT8, DT_UINT16};
     return std::find(kSupportedDtypes.begin(), kSupportedDtypes.end(), dtype) != kSupportedDtypes.end();
 }
 
-bool GetAttrVector4(const GNode &node, const char *attrName, std::vector<int64_t> &values)
+bool GetAttrVector4(const GNode& node, const char* attrName, std::vector<int64_t>& values)
 {
     if (node.GetAttr(attrName, values) != SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Get attr %s failed.", attrName);
@@ -81,10 +81,10 @@ bool GetAttrVector4(const GNode &node, const char *attrName, std::vector<int64_t
     return true;
 }
 
-es::EsTensorHolder CreatePatternPool(es::EsGraphBuilder &graphBuilder, const char *opType,
-    const std::string &nodeName, const es::EsTensorHolder &x)
+es::EsTensorHolder CreatePatternPool(
+    es::EsGraphBuilder& graphBuilder, const char* opType, const std::string& nodeName, const es::EsTensorHolder& x)
 {
-    auto *graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
     auto pool = es::CompliantNodeBuilder(graph)
                     .OpType(opType)
                     .Name(nodeName.c_str())
@@ -96,7 +96,7 @@ es::EsTensorHolder CreatePatternPool(es::EsGraphBuilder &graphBuilder, const cha
         es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), pool, 0) != GRAPH_SUCCESS,
         es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc failed.");
 
-    auto *yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(pool, 0);
+    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(pool, 0);
     return es::EsTensorHolder(yHolder);
 }
 } // namespace
@@ -104,7 +104,7 @@ es::EsTensorHolder CreatePatternPool(es::EsGraphBuilder &graphBuilder, const cha
 std::vector<PatternUniqPtr> MaxPoolFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patterns;
-    for (const char *opType : kSourceOpTypes) {
+    for (const char* opType : kSourceOpTypes) {
         auto graphBuilder = es::EsGraphBuilder(opType);
         auto x = graphBuilder.CreateInput(0, "x");
         auto y = CreatePatternPool(graphBuilder, opType, std::string(opType) + "Pattern", x);
@@ -123,17 +123,20 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
     }
 
     NodeIo inputIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, false, kPassName.c_str(),
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured input failed.");
     TensorDesc inputDesc;
-    OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, false, kPassName.c_str(),
+    OP_LOGE_IF(
+        inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, false, kPassName.c_str(),
         "Get input desc failed.");
     if (!IsSupportedDtype(inputDesc.GetDataType())) {
         return false;
     }
 
     NodeIo poolIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, false, kPassName.c_str(),
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
@@ -164,14 +167,17 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
 GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
     NodeIo inputIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(),
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(),
         "Get captured input failed.");
     TensorDesc inputDesc;
-    OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(),
+    OP_LOGE_IF(
+        inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(),
         "Get input desc failed.");
 
     NodeIo poolIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, nullptr, kPassName.c_str(),
+    OP_LOGE_IF(
+        matchResult->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, nullptr, kPassName.c_str(),
         "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
@@ -181,22 +187,23 @@ GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& 
     OP_LOGE_IF(!GetAttrVector4(sourceNode, "strides", strides), nullptr, kPassName.c_str(), "Get strides failed.");
 
     AscendString paddingMode;
-    OP_LOGE_IF(sourceNode.GetAttr("padding", paddingMode) != SUCCESS, nullptr, kPassName.c_str(),
-        "Get padding failed.");
+    OP_LOGE_IF(
+        sourceNode.GetAttr("padding", paddingMode) != SUCCESS, nullptr, kPassName.c_str(), "Get padding failed.");
 
     std::vector<int64_t> pads = {0, 0, 0, 0};
-    const char *dataFormat = "NCHW";
+    const char* dataFormat = "NCHW";
     if (inputDesc.GetFormat() == FORMAT_NHWC) {
         dataFormat = "NHWC";
     }
 
     auto graphBuilder = es::EsGraphBuilder("replacement");
-    auto repX = graphBuilder.CreateInput(0, "x", inputDesc.GetDataType(), inputDesc.GetFormat(),
-        inputDesc.GetShape().GetDims());
+    auto repX = graphBuilder.CreateInput(
+        0, "x", inputDesc.GetDataType(), inputDesc.GetFormat(), inputDesc.GetShape().GetDims());
     auto repY = es::MaxPoolV3(repX, ksize, strides, paddingMode.GetString(), pads, dataFormat, false, false);
 
     TensorDesc outputDesc;
-    OP_LOGE_IF(sourceNode.GetOutputDesc(0, outputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get output desc failed.");
+    OP_LOGE_IF(
+        sourceNode.GetOutputDesc(0, outputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get output desc failed.");
     auto outNode = repY.GetProducer();
     outNode->UpdateOutputDesc(0, outputDesc);
     outNode->UpdateInputDesc(0, inputDesc);

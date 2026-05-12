@@ -33,8 +33,7 @@ using ImplictOutputLevelZeroApiOp = void(
     const BinaryRepeatParams&);
 
 template <typename T, typename P, ImplictOutputLevelZeroApiOp<P>* op, uint8_t paramsCount>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         LocalTensor<T>& dataLocal, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount, int64_t dataCount,
@@ -77,8 +76,7 @@ public:
 
 #if __CCE_AICORE__ >= 220
 template <ImplictOutputLevelZeroApiOp<float>* op, uint8_t paramsCount>
-class InnerComputer<bfloat16_t, float, op, paramsCount>
-{
+class InnerComputer<bfloat16_t, float, op, paramsCount> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<bfloat16_t>& dataLocal, LocalTensor<float>& float32Tensor, uint32_t maxCastDataCount,
@@ -149,8 +147,7 @@ template <
     uint8_t paramsCount = INPUT_PARAMETER_COUNT>
 class ForeachImplictOutputLevelZeroApi
     : public KernelForeachUnary<
-          T, ForeachImplictOutputLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum, paramsCount, false>
-{
+          T, ForeachImplictOutputLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum, paramsCount, false> {
 public:
     using Base = KernelForeachUnary<
         T, ForeachImplictOutputLevelZeroApi<T, P, op, bufferNum, paramsCount>, bufferNum, paramsCount, false>;
@@ -194,26 +191,15 @@ private:
         Base::dataQueue.FreeTensor(dataLocal);
     }
 
-    __aicore__ inline void BeforeProcess()
-    {
-        scalarOneBlockQueue.DeQue<T>();
-    }
+    __aicore__ inline void BeforeProcess() { scalarOneBlockQueue.DeQue<T>(); }
 
-    __aicore__ inline void AfterProcess()
-    {
-        scalarOneBlockQueue.FreeTensor(scalarOneBlockUB);
-    }
+    __aicore__ inline void AfterProcess() { scalarOneBlockQueue.FreeTensor(scalarOneBlockUB); }
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
 
-    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
-    {
-        return false;
-    }
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
 
-    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
-    {}
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
 
     friend Base;
 };

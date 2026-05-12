@@ -84,8 +84,7 @@ ge::graphStatus MishGradTiling::CheckShape()
     const gert::Shape& outputZShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
 
     OP_CHECK_IF(
-        inputYShape != outputZShape,
-        OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
+        inputYShape != outputZShape, OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -111,7 +110,7 @@ ge::graphStatus MishGradTiling::RunTiling()
     auto tiling = tilingContext->GetTilingData<EleBaseTilingData16B>();
     OP_LOGD(tilingContext->GetNodeName(), "MishGradTiling RunTiling enter.");
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
-    
+
     if (tilingContext->GetInputDesc(THIRD) != nullptr) {
         unfullCompute = false;
     }
@@ -122,8 +121,7 @@ ge::graphStatus MishGradTiling::RunTiling()
         CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get output dtype failed"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"),
-        return ge::GRAPH_FAILED);
+        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
 
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16 && unfullCompute) {
@@ -149,20 +147,19 @@ ge::graphStatus MishGradTiling::RunTiling()
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(
-        baseTilingResult == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "MishGradTiling failed"),
-        return ge::GRAPH_FAILED);
-    
+        baseTilingResult == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "MishGradTiling failed"), return ge::GRAPH_FAILED);
+
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
- 	currentWorkspace[0] = ASCEND_WORKSPACE;
- 	const uint64_t tilingKey = GET_TPL_TILING_KEY(1, dType);
- 	OP_LOGD(tilingContext->GetNodeName(), "[TilingData] : tilingKey=%lu", tilingKey);
- 	tilingContext->SetTilingKey(tilingKey);
- 	tilingContext->SetBlockDim(elewiseBaseTiling.GetBlockDim());
- 	return ge::GRAPH_SUCCESS;
+    currentWorkspace[0] = ASCEND_WORKSPACE;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(1, dType);
+    OP_LOGD(tilingContext->GetNodeName(), "[TilingData] : tilingKey=%lu", tilingKey);
+    tilingContext->SetTilingKey(tilingKey);
+    tilingContext->SetBlockDim(elewiseBaseTiling.GetBlockDim());
+    return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus Tiling4MishGrad(gert::TilingContext *tilingContextGen)
+static ge::graphStatus Tiling4MishGrad(gert::TilingContext* tilingContextGen)
 {
     OP_LOGD(tilingContextGen->GetNodeName(), "Tiling4MishGrad rt2.0 is running.");
     auto compileInfo = tilingContextGen->GetCompileInfo<MishGradCompileInfo>();
@@ -171,7 +168,6 @@ static ge::graphStatus Tiling4MishGrad(gert::TilingContext *tilingContextGen)
     MishGradTiling baseOpTiling(tilingContextGen);
     return baseOpTiling.RunTiling();
 }
-
 
 ge::graphStatus TilingPrepareForMishGrad(gert::TilingParseContext* context)
 {
@@ -184,7 +180,6 @@ ge::graphStatus TilingPrepareForMishGrad(gert::TilingParseContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     return ge::GRAPH_SUCCESS;
 }
-
 
 IMPL_OP_OPTILING(MishGrad).Tiling(Tiling4MishGrad).TilingParse<MishGradCompileInfo>(TilingPrepareForMishGrad);
 

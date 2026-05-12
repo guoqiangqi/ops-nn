@@ -32,7 +32,7 @@ constexpr int64_t DOUBLE_BUFFER_COUNT = 2LL;
 constexpr int64_t UB_FLOAT_ALIGN_NUM = 8LL;
 constexpr int64_t L1_EVENT_ID_OFFSET = 2LL;
 constexpr uint32_t UB_ALIGN_SIZE = 32U;
-constexpr uint32_t UB_SUB_BANK_LEN = 256U; // SUB0: 256, SUB1: 256B
+constexpr uint32_t UB_SUB_BANK_LEN = 256U;      // SUB0: 256, SUB1: 256B
 constexpr uint32_t UB_TWO_BANK_ELEMS_B32 = 128U;
 constexpr uint32_t UB_SUB_BANK_ELEMS_B32 = 64U; // SUB0: 64, SUB1: 64
 constexpr uint32_t UB_SUB_BANK_NUM = 2U;
@@ -181,4 +181,3 @@ template <class Stride>
 struct is_2d_nz_c0_32 : is_2d_nz_c0_32_impl<typename AscendC::Std::remove_cvref_t<Stride>> {};
 } // namespace Gemm
 } // namespace Cmct
-

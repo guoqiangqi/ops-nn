@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -129,11 +129,11 @@ public:
     __aicore__ inline auto GetL0c2UbPongTensor();
 
 private:
-    __aicore__ inline void ProcessAivSingleKPertile(int64_t x1ScaleOffset,
-                                                    __gm__ X2ScaleType* x2ScaleAddr[UB_SUB_BANK_NUM]);
+    __aicore__ inline void ProcessAivSingleKPertile(
+        int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr[UB_SUB_BANK_NUM]);
 
-    __aicore__ inline void ProcessAivSingleKPerblock(int64_t x1ScaleOffset,
-                                                     __gm__ X2ScaleType* x2ScaleAddr[UB_SUB_BANK_NUM]);
+    __aicore__ inline void ProcessAivSingleKPerblock(
+        int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr[UB_SUB_BANK_NUM]);
     __aicore__ inline void CopyInBias();
     template <class T>
     __aicore__ inline __ubuf__ T* CopyInX1Scale(uint64_t srcOffset, uint64_t m, uint64_t k);
@@ -146,19 +146,20 @@ private:
     template <class T>
     __aicore__ inline __ubuf__ T* GetX1ScaleUbAddrPerGroup(int64_t x1ScaleOffset, uint64_t kOffset, uint64_t kElem);
     template <bool isFirstKLoop, uint32_t ndNum>
-    __aicore__ inline void AivPerTensor(__ubuf__ CalcType* dst, __ubuf__ CType* l0cOut, __ubuf__ X1ScaleType* x1Scale,
-                                        uint16_t mSize, uint32_t nSize0, uint32_t nSize1, uint16_t kSize,
-                                        X2ScaleType x2Scale0, X2ScaleType x2Scale1, uint64_t x1ScaleKIdxInCache);
+    __aicore__ inline void AivPerTensor(
+        __ubuf__ CalcType* dst, __ubuf__ CType* l0cOut, __ubuf__ X1ScaleType* x1Scale, uint16_t mSize, uint32_t nSize0,
+        uint32_t nSize1, uint16_t kSize, X2ScaleType x2Scale0, X2ScaleType x2Scale1, uint64_t x1ScaleKIdxInCache);
     template <bool isFirstKLoop, uint32_t ndNum>
-    __aicore__ inline void AivPerTensor(__ubuf__ CType* dst, __ubuf__ CType* l0cOut, X1ScaleType x1Scale,
-                                        uint16_t mSize, uint32_t nSize0, uint32_t nSize1, X2ScaleType x2Scale0,
-                                        X2ScaleType x2Scale1);
+    __aicore__ inline void AivPerTensor(
+        __ubuf__ CType* dst, __ubuf__ CType* l0cOut, X1ScaleType x1Scale, uint16_t mSize, uint32_t nSize0,
+        uint32_t nSize1, X2ScaleType x2Scale0, X2ScaleType x2Scale1);
     template <uint32_t ndNum>
     __aicore__ inline void AddBias(
         __ubuf__ CalcType* mmAdd, __ubuf__ BiasType* bias, uint16_t mSize, uint32_t nSize0, uint32_t nSize1);
     __aicore__ inline void AivPostProcess(const AscendC::LocalTensor<CalcType>& mmAddUb);
-    __aicore__ inline void CopyOut(const AscendC::LocalTensor<YType>& ubRes, uint16_t eventId, uint16_t blkCount,
-                                   uint32_t blkLen, uint32_t srcStride, uint32_t dstStride, uint64_t yOffset);
+    __aicore__ inline void CopyOut(
+        const AscendC::LocalTensor<YType>& ubRes, uint16_t eventId, uint16_t blkCount, uint32_t blkLen,
+        uint32_t srcStride, uint32_t dstStride, uint64_t yOffset);
     __aicore__ inline void CastAndCopyOut(const AscendC::LocalTensor<CalcType>& mmAddUb);
     __aicore__ inline void UpdatePertileUBValidMN();
     __aicore__ inline void UpdatePertileUBParam();
@@ -217,7 +218,7 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
     (void)GetL0c2UbPingTensor();
     (void)GetL0c2UbPongTensor();
     constexpr uint32_t elems = UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE;
-    constexpr uint32_t addUbOffset = elems * UB_SUB_BANK_NUM * sizeof(CType); // l0c res 128KB
+    constexpr uint32_t addUbOffset = elems * UB_SUB_BANK_NUM * sizeof(CType);   // l0c res 128KB
     mmAddUb_ = AscendC::LocalTensor<CalcType>(AscendC::TPosition::VECCALC, addUbOffset, elems);
     constexpr uint32_t afterAddOffset = addUbOffset + elems * sizeof(CalcType); // ub add res 64KB
     if constexpr (!AscendC::IsSameType<CType, YType>::value) {
@@ -229,14 +230,14 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
     if (isPertile_) {
         constexpr uint32_t x1ScaleUbOffset =
             (AscendC::IsSameType<CType, YType>::value) ? afterAddOffset : afterAddOffset + elems * sizeof(YType);
-        x1ScaleUbPing_ = AscendC::LocalTensor<X1ScaleType>(AscendC::TPosition::VECCALC, x1ScaleUbOffset,
-                                                           PER_BLOCK_SIZE * QBMM_MAX_STEP_SCALEA_K);
+        x1ScaleUbPing_ = AscendC::LocalTensor<X1ScaleType>(
+            AscendC::TPosition::VECCALC, x1ScaleUbOffset, PER_BLOCK_SIZE * QBMM_MAX_STEP_SCALEA_K);
         x1ScaleUbPong_ = AscendC::LocalTensor<X1ScaleType>(
-            AscendC::TPosition::VECCALC, x1ScaleUbOffset + PER_BLOCK_SIZE * QBMM_MAX_STEP_SCALEA_K * sizeof(X1ScaleType),
+            AscendC::TPosition::VECCALC,
+            x1ScaleUbOffset + PER_BLOCK_SIZE * QBMM_MAX_STEP_SCALEA_K * sizeof(X1ScaleType),
             PER_BLOCK_SIZE * QBMM_MAX_STEP_SCALEA_K);
         if (params->isBias == 1) {
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(
-                biasPingPongID_);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasPingPongID_);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasPingPongID_ ^ 1);
             isBias_ = true;
             constexpr uint32_t afterx1ScaleUbOffset =
@@ -261,8 +262,9 @@ QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline auto BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetL0c2UbPongTensor()
 {
     constexpr uint32_t elems = UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE;
-    mmResPong_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, UB_SUB_BANK_ELEMS_B32 * sizeof(CType),
-                                             elems * UB_SUB_BANK_NUM - UB_SUB_BANK_ELEMS_B32); // 64 stride for fp32 DB
+    mmResPong_ = AscendC::LocalTensor<CType>(
+        AscendC::TPosition::VECCALC, UB_SUB_BANK_ELEMS_B32 * sizeof(CType),
+        elems * UB_SUB_BANK_NUM - UB_SUB_BANK_ELEMS_B32); // 64 stride for fp32 DB
     return mmResPong_;
 }
 
@@ -471,8 +473,8 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
     int64_t x1ScaleOffset = CalcX1OffsetPerGroup(); // one block same x1Scale
     int64_t x2ScaleOffset[UB_SUB_BANK_NUM] = {0};   // maybe 2 different x2Scale
     CalcX2OffsetPerGroup(x2ScaleOffset);
-    __gm__ X2ScaleType* x2ScaleAddr[UB_SUB_BANK_NUM] = {x2ScaleGlobal_ + x2ScaleOffset[0],
-                                                        x2ScaleGlobal_ + x2ScaleOffset[1]};
+    __gm__ X2ScaleType* x2ScaleAddr[UB_SUB_BANK_NUM] = {
+        x2ScaleGlobal_ + x2ScaleOffset[0], x2ScaleGlobal_ + x2ScaleOffset[1]};
 
     if (isPertile_) {
         ProcessAivSingleKPertile(x1ScaleOffset, x2ScaleAddr);
@@ -505,7 +507,7 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
     uint64_t kElem;
     __ubuf__ X1ScaleType* x1ScaleUbAddr;
     X2ScaleType x2Scale[UB_SUB_BANK_NUM];
-    
+
     for (uint64_t kb = 0, kOffset = 0; kb < Get<MNK_K>(problemShape_); kb += params_->baseK, kOffset++) {
         CopyInX2Scale<X2ScaleType>(x2Scale, x2ScaleAddr, kOffset);
         uint64_t x1ScaleKRem = kOffset % x1ScaleKElem;
@@ -519,23 +521,23 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
                                                      reinterpret_cast<uint64_t>(mmResPong_.GetPhyAddr());
         if (kb == 0) {
             if (ubParams_.ndNum == 1) {
-                AivPerTensor<true, 1U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr,
-                                       ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0],
-                                       x2Scale[1], x1ScaleKRem);
+                AivPerTensor<true, 1U>(
+                    (__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr, ubParams_.validM,
+                    ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0], x2Scale[1], x1ScaleKRem);
             } else {
-                AivPerTensor<true, 2U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr,
-                                       ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0],
-                                       x2Scale[1], x1ScaleKRem);
+                AivPerTensor<true, 2U>(
+                    (__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr, ubParams_.validM,
+                    ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0], x2Scale[1], x1ScaleKRem);
             }
         } else {
             if (ubParams_.ndNum == 1) {
-                AivPerTensor<false, 1U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr,
-                                        ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0],
-                                        x2Scale[1], x1ScaleKRem);
+                AivPerTensor<false, 1U>(
+                    (__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr, ubParams_.validM,
+                    ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0], x2Scale[1], x1ScaleKRem);
             } else {
-                AivPerTensor<false, 2U>((__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr,
-                                        ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0],
-                                        x2Scale[1], x1ScaleKRem);
+                AivPerTensor<false, 2U>(
+                    (__ubuf__ CalcType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1ScaleUbAddr, ubParams_.validM,
+                    ubParams_.validN[0], ubParams_.validN[1], kElem, x2Scale[0], x2Scale[1], x1ScaleKRem);
             }
         }
         if (x1ScaleKRem == x1ScaleKElem - 1 || kOffset == scaleK_ - 1) {
@@ -566,23 +568,23 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
                                                      reinterpret_cast<uint64_t>(mmResPong_.GetPhyAddr());
         if (kb == 0) {
             if (ubParams_.ndNum == 1) {
-                AivPerTensor<true, 1U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale,
-                                       ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], x2Scale[0],
-                                       x2Scale[1]);
+                AivPerTensor<true, 1U>(
+                    (__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale, ubParams_.validM,
+                    ubParams_.validN[0], ubParams_.validN[1], x2Scale[0], x2Scale[1]);
             } else {
-                AivPerTensor<true, 2U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale,
-                                       ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], x2Scale[0],
-                                       x2Scale[1]);
+                AivPerTensor<true, 2U>(
+                    (__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale, ubParams_.validM,
+                    ubParams_.validN[0], ubParams_.validN[1], x2Scale[0], x2Scale[1]);
             }
         } else {
             if (ubParams_.ndNum == 1) {
-                AivPerTensor<false, 1U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale,
-                                        ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], x2Scale[0],
-                                        x2Scale[1]);
+                AivPerTensor<false, 1U>(
+                    (__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale, ubParams_.validM,
+                    ubParams_.validN[0], ubParams_.validN[1], x2Scale[0], x2Scale[1]);
             } else {
-                AivPerTensor<false, 2U>((__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale,
-                                        ubParams_.validM, ubParams_.validN[0], ubParams_.validN[1], x2Scale[0],
-                                        x2Scale[1]);
+                AivPerTensor<false, 2U>(
+                    (__ubuf__ CType*)mmAddUbAddr, (__ubuf__ CType*)mmUbInputAddr, x1Scale, ubParams_.validM,
+                    ubParams_.validN[0], ubParams_.validN[1], x2Scale[0], x2Scale[1]);
             }
         }
         NotifyCube(crossPingPongID_);
@@ -634,14 +636,14 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             }
             uint32_t dstUbOffset = offset;
             if constexpr (isFirstKLoop) {
-                AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
-                                                                                                mulScaleOutReg, maskN);
+                AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
+                    dst + dstUbOffset, mulScaleOutReg, maskN);
             } else {
                 AscendC::MicroAPI::DataCopy(addReg, dst + dstUbOffset);
                 AscendC::MicroAPI::Add(ResReg, mulScaleOutReg, addReg, maskN);
                 // copy out from register to ub
-                AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
-                                                                                                ResReg, maskN);
+                AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
+                    dst + dstUbOffset, ResReg, maskN);
             }
             // 2 ND
             if constexpr (ndNum == 1) {
@@ -666,14 +668,14 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             }
             dstUbOffset = offset + nSize0;
             if constexpr (isFirstKLoop) {
-                AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
-                                                                                                mulScaleOutReg, maskN);
+                AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
+                    dst + dstUbOffset, mulScaleOutReg, maskN);
             } else {
                 AscendC::MicroAPI::DataCopy(addReg, dst + dstUbOffset);
                 AscendC::MicroAPI::Add(ResReg, mulScaleOutReg, addReg, maskN);
                 // copy out from register to ub
-                AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
-                                                                                                ResReg, maskN);
+                AscendC::MicroAPI::DataCopy<CalcType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
+                    dst + dstUbOffset, ResReg, maskN);
             }
         }
     }
@@ -703,14 +705,14 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             AscendC::MicroAPI::Muls(mulScaleOutReg, l0cOutReg, scaleMul, maskN);
             uint32_t dstUbOffset = offset;
             if constexpr (isFirstKLoop) {
-                AscendC::MicroAPI::DataCopy<CType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
-                                                                                                mulScaleOutReg, maskN);
+                AscendC::MicroAPI::DataCopy<CType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
+                    dst + dstUbOffset, mulScaleOutReg, maskN);
             } else {
                 AscendC::MicroAPI::DataCopy(addReg, dst + dstUbOffset);
                 AscendC::MicroAPI::Add(ResReg, mulScaleOutReg, addReg, maskN);
                 // copy out from register to ub
-                AscendC::MicroAPI::DataCopy<CType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
-                                                                                                ResReg, maskN);
+                AscendC::MicroAPI::DataCopy<CType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
+                    dst + dstUbOffset, ResReg, maskN);
             }
             // 2 ND
             if constexpr (ndNum == 1) {
@@ -726,14 +728,14 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
             AscendC::MicroAPI::Muls(mulScaleOutReg, l0cOutReg, scaleMul, maskN);
             dstUbOffset = offset + nSize0;
             if constexpr (isFirstKLoop) {
-                AscendC::MicroAPI::DataCopy<CType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
-                                                                                                mulScaleOutReg, maskN);
+                AscendC::MicroAPI::DataCopy<CType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
+                    dst + dstUbOffset, mulScaleOutReg, maskN);
             } else {
                 AscendC::MicroAPI::DataCopy(addReg, dst + dstUbOffset);
                 AscendC::MicroAPI::Add(ResReg, mulScaleOutReg, addReg, maskN);
                 // copy out from register to ub
-                AscendC::MicroAPI::DataCopy<CType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dst + dstUbOffset,
-                                                                                                ResReg, maskN);
+                AscendC::MicroAPI::DataCopy<CType, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(
+                    dst + dstUbOffset, ResReg, maskN);
             }
         }
     }
@@ -808,14 +810,16 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
         if (ubParams_.ndNum == 2 && !ubParams_.CopyOutWithSplitN) { // 2: 2ND, opt branch with splitM
             uint32_t sumN = ubParams_.validN[0] + ubParams_.validN[1];
-            CopyOut(mmAddUb, 0, ubParams_.validM, sumN, UB_TWO_BANK_ELEMS_B32 - sumN, Get<MNK_N>(problemShape_) - sumN,
-                    ubParams_.offsetY[0]);
+            CopyOut(
+                mmAddUb, 0, ubParams_.validM, sumN, UB_TWO_BANK_ELEMS_B32 - sumN, Get<MNK_N>(problemShape_) - sumN,
+                ubParams_.offsetY[0]);
         } else {
             for (uint64_t ndIdx = 0; ndIdx < ubParams_.ndNum; ndIdx++) {
                 if (ubParams_.validN[ndIdx] > 0) {
-                    CopyOut(mmAddUb[ndIdx * ubParams_.validN[0]], 0, ubParams_.validM, ubParams_.validN[ndIdx],
-                            UB_TWO_BANK_ELEMS_B32 - ubParams_.validN[ndIdx],
-                            Get<MNK_N>(problemShape_) - ubParams_.validN[ndIdx], ubParams_.offsetY[ndIdx]);
+                    CopyOut(
+                        mmAddUb[ndIdx * ubParams_.validN[0]], 0, ubParams_.validM, ubParams_.validN[ndIdx],
+                        UB_TWO_BANK_ELEMS_B32 - ubParams_.validN[ndIdx],
+                        Get<MNK_N>(problemShape_) - ubParams_.validN[ndIdx], ubParams_.offsetY[ndIdx]);
                 }
             }
         }
@@ -874,13 +878,15 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
                 // srcStride is 16(512B / 32B), subBank0 256B one repeat
                 repeatParam.srcRepStride = QBMM_BMM_BLOCK_NUM;
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(ndIdx);
-                AscendC::Cast(*ubRes, mmAddUb[ubParams_.validN[0] * ndIdx], AscendC::RoundMode::CAST_RINT,
-                              ubParams_.validN[ndIdx], ubParams_.validM, repeatParam);
+                AscendC::Cast(
+                    *ubRes, mmAddUb[ubParams_.validN[0] * ndIdx], AscendC::RoundMode::CAST_RINT,
+                    ubParams_.validN[ndIdx], ubParams_.validM, repeatParam);
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ndIdx);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ndIdx);
-                CopyOut(*ubRes, ndIdx, ubParams_.validM, ubParams_.validN[ndIdx],
-                        ubParams_.singleN - ubParams_.validN[ndIdx],
-                        Get<MNK_N>(problemShape_) - ubParams_.validN[ndIdx], ubParams_.offsetY[ndIdx]);
+                CopyOut(
+                    *ubRes, ndIdx, ubParams_.validM, ubParams_.validN[ndIdx],
+                    ubParams_.singleN - ubParams_.validN[ndIdx], Get<MNK_N>(problemShape_) - ubParams_.validN[ndIdx],
+                    ubParams_.offsetY[ndIdx]);
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(ndIdx);
             }
         }
@@ -889,4 +895,3 @@ __aicore__ inline void BlockEpiloguePertile<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOC
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

@@ -40,8 +40,7 @@ constexpr uint8_t FILTER_FLAG_MASK = 0b00000010;
 constexpr uint8_t VALID_FLAG_MASK = 0b00000001;
 
 template <typename T>
-class EmbeddingHashTableExport
-{
+class EmbeddingHashTableExport {
 public:
     __aicore__ inline EmbeddingHashTableExport(){};
     __aicore__ inline void Init(

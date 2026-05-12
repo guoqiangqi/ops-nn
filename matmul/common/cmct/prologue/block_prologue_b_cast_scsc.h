@@ -137,27 +137,33 @@ public:
             kSize_ = Get<1>(params.layoutB.GetShape());
         }
         nL1Size_ = Get<1>(params.tileShapeL1);
-        kL1Size_ = Get<3>(params.tileShapeL1); // 3 in order to obtain k
+        kL1Size_ = Get<3>(params.tileShapeL1);                              // 3 in order to obtain k
         bL1Size_ = nL1Size_ * CeilAlign(kL1Size_, K_ALIGN_SIZE);
         aL1Size_ = Get<0>(params.tileShapeL1) * Get<2>(params.tileShapeL1); // 2 in order to obtain k
         if (likely(l1BufNum_ == QUADRUPLE_BUFFER)) {
             if constexpr (weightNz) {
                 vecWeightInLen_ = (l1BufNum_ * nUbSize_ * kUbSize_) >> INT4_DTYPE_PARAM;
-                vecWeightOutLen_ = l1BufNum_ * CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
+                vecWeightOutLen_ = l1BufNum_ * CeilAlign(nUbSize_, BLOCK_CUBE) *
+                                   CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
             } else {
                 vecWeightInLen_ = (l1BufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
-                vecWeightOutLen_ = l1BufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
-                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)), static_cast<int32_t>(K_ALIGN_SIZE));
+                vecWeightOutLen_ =
+                    l1BufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
+                    CeilAlign(
+                        CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)), static_cast<int32_t>(K_ALIGN_SIZE));
             }
         } else {
             if constexpr (weightNz) {
                 vecWeightInLen_ = (nUbSize_ * kUbSize_) >> INT4_DTYPE_PARAM;
-                vecWeightOutLen_ = CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
+                vecWeightOutLen_ =
+                    CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
             } else {
                 vecBufNum_ = Min(l1BufNum_, DOUBLE_BUFFER);
                 vecWeightInLen_ = (vecBufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
-                vecWeightOutLen_ = vecBufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
-                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)), static_cast<int32_t>(K_ALIGN_SIZE));
+                vecWeightOutLen_ =
+                    vecBufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
+                    CeilAlign(
+                        CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)), static_cast<int32_t>(K_ALIGN_SIZE));
             }
         }
         weightOutUb_ = AscendC::LocalTensor<ElementOut>(AscendC::TPosition::VECCALC, 0, vecWeightOutLen_);
@@ -245,15 +251,9 @@ private:
         __ubuf__ ElementBias* biasOutUbAddr;
     };
 
-    __aicore__ inline void WaitForCube()
-    {
-        CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
-    }
+    __aicore__ inline void WaitForCube() { CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG); }
 
-    __aicore__ inline void NotifyCube()
-    {
-        CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(1);
-    }
+    __aicore__ inline void NotifyCube() { CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(1); }
 
     template <class TensorB, class TensorBias>
     __aicore__ inline void VectorProcess(const TensorB& tensorBlockB, const TensorBias& tensorBias)
@@ -384,7 +384,8 @@ private:
             intriParams.blockLen = kUbLen_;
             intriParams.srcStride = kSize_ - kUbLen_;
         }
-        if constexpr (IsSameType<ElementIn, int4b_t>::value || IsSameType<ElementIn, fp4x2_e2m1_t>::value ||
+        if constexpr (
+            IsSameType<ElementIn, int4b_t>::value || IsSameType<ElementIn, fp4x2_e2m1_t>::value ||
             IsSameType<ElementIn, fp4x2_e1m2_t>::value) {
             intriParams.blockLen = intriParams.blockLen >> INT4_DTYPE_PARAM;
             intriParams.srcStride = intriParams.srcStride >> INT4_DTYPE_PARAM;
@@ -520,8 +521,8 @@ private:
             for (uint16_t repeatIdx = 0; repeatIdx < wParams.innerExtend; ++repeatIdx) {
                 MicroAPI::MaskReg MaskRegB8Tail0 = MicroAPI::UpdateMask<uint8_t>(maskWeight0Tmp);
                 MicroAPI::MaskReg MaskRegB8Tail1 = MicroAPI::UpdateMask<uint8_t>(maskWeight1Tmp);
-                MicroAPI::AddrReg aregWeightB8 =
-                    MicroAPI::CreateAddrReg<uint8_t>(outIdx, CeilAlign(kUbLen_, static_cast<int32_t>(K_ALIGN_SIZE)) >> 1, repeatIdx, VEC_MAX_ELEM_B8);
+                MicroAPI::AddrReg aregWeightB8 = MicroAPI::CreateAddrReg<uint8_t>(
+                    outIdx, CeilAlign(kUbLen_, static_cast<int32_t>(K_ALIGN_SIZE)) >> 1, repeatIdx, VEC_MAX_ELEM_B8);
                 MicroAPI::LoadAlign(wLoad0, (__ubuf__ uint8_t*&)wParams.weightInUbBaseAddr, aregWeightB8);
                 // 提取E/M
                 MicroAPI::ShiftRight(wShr, wLoad0, wdup0, preg); // vr1
@@ -696,4 +697,3 @@ private:
     static constexpr bool weightNz = Gemm::is_2d_nz_c0_32<decltype(LayoutIn{}.GetStride())>::value;
 };
 } // namespace Cmct::Prologue
-

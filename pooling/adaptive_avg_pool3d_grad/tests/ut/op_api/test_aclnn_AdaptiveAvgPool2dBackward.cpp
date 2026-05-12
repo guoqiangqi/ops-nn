@@ -16,18 +16,11 @@
 
 using namespace std;
 
-class l2_adaptive_avg_pool2d_backward_test : public testing::Test
-{
+class l2_adaptive_avg_pool2d_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "_adaptive_avg_pool2d_backward_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "_adaptive_avg_pool2d_backward_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "_adaptive_avg_pool2d_backward_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "_adaptive_avg_pool2d_backward_test TearDown" << endl; }
 };
 
 TEST_F(l2_adaptive_avg_pool2d_backward_test, adaptive_avg_pool2d_backward_outputsize_one_one_NCHW)

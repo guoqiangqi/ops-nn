@@ -26,10 +26,7 @@ static const std::set<ge::DataType> SUPPORTED_DTYPE = {ge::DT_FLOAT, ge::DT_FLOA
                                                        ge::DT_BOOL,  ge::DT_BF16,    ge::DT_INT16, ge::DT_UINT16,
                                                        ge::DT_INT32, ge::DT_UINT32,  ge::DT_INT64, ge::DT_UINT64};
 
-bool RepeatInterleaveBaseTiling::IsCapable()
-{
-    return true;
-}
+bool RepeatInterleaveBaseTiling::IsCapable() { return true; }
 ge::graphStatus RepeatInterleaveBaseTiling::GetPlatformInfo()
 {
     auto compileInfo = reinterpret_cast<const RepeatInterleaveCompileInfo*>(context_->GetCompileInfo());
@@ -58,9 +55,7 @@ ge::graphStatus RepeatInterleaveBaseTiling::CheckDtype()
 
     OP_CHECK_IF(
         !IsSupportDtype(SUPPORTED_DTYPE, inputDtype_),
-        OP_LOGE(
-            context_->GetNodeName(),
-            "The dtype only support float, float16, bfloat16, \
+        OP_LOGE(context_->GetNodeName(), "The dtype only support float, float16, bfloat16, \
         int8, int16, int32, int64, uint8, uint16, uint32, uint64, bool currently, please check."),
         return ge::GRAPH_FAILED);
 
@@ -157,20 +152,11 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RepeatInterleaveBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RepeatInterleaveBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus RepeatInterleaveBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RepeatInterleaveBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t RepeatInterleaveBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t RepeatInterleaveBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus RepeatInterleaveBaseTiling::GetWorkspaceSize()
 {
@@ -182,10 +168,7 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RepeatInterleaveBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RepeatInterleaveBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 void RepeatInterleaveBaseTiling::MergDimForTensor()
 {

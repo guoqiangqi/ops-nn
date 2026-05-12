@@ -70,28 +70,16 @@ struct GeluQuantData {
 
 class TilingGeluQuant : public ::testing::TestWithParam<GeluQuantData> {
 protected:
-    void SetUp() override
-    {
-        std::cout << "TilingGeluQuant SetUp" << std::endl;
-    }
+    void SetUp() override { std::cout << "TilingGeluQuant SetUp" << std::endl; }
 
-    void TearDown() override
-    {
-        std::cout << "TilingGeluQuant TearDown" << std::endl;
-    }
+    void TearDown() override { std::cout << "TilingGeluQuant TearDown" << std::endl; }
 };
 
 class TilingGeluQuantRegbase : public ::testing::TestWithParam<GeluQuantData> {
 protected:
-    void SetUp() override
-    {
-        std::cout << "TilingGeluQuant SetUp" << std::endl;
-    }
+    void SetUp() override { std::cout << "TilingGeluQuant SetUp" << std::endl; }
 
-    void TearDown() override
-    {
-        std::cout << "TilingGeluQuant TearDown" << std::endl;
-    }
+    void TearDown() override { std::cout << "TilingGeluQuant TearDown" << std::endl; }
 };
 
 TEST_P(TilingGeluQuantRegbase, gelu_quant_tiling)
@@ -302,9 +290,9 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint",   // round mode attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_none_1_1024_6912_normal_normal", // debug info
@@ -312,7 +300,7 @@ const auto GeluQuantTestCases = ::testing::Values(
         1013,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 1
     GeluQuantData{
@@ -322,9 +310,9 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                   // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                 // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                       // dtype
         "dynamic_fp32_fp32_tanh_1_1024_6912_normal_normal", // debug info
@@ -332,7 +320,7 @@ const auto GeluQuantTestCases = ::testing::Values(
         1033,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 2
     GeluQuantData{
@@ -342,9 +330,9 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                   // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                 // output shape
         ge::DT_FLOAT16,
         ge::DT_FLOAT16,                                     // dtype
         "dynamic_fp16_fp16_tanh_1_1024_6912_normal_normal", // debug info
@@ -352,7 +340,7 @@ const auto GeluQuantTestCases = ::testing::Values(
         1031,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 3
     GeluQuantData{
@@ -362,9 +350,9 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{0}, {0}}, // input shape
+        {{0}, {0}},                                       // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},               // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                     // dtype
         "static_fp32_fp32_none_1_1024_6912_normal_empty", // debug info
@@ -382,9 +370,9 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{0}, {0}},
-        {{0}, {0}}, // input shape
+        {{0}, {0}},                                 // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},         // output shape
         ge::DT_BF16,
         ge::DT_BF16,                                // dtype
         "dynamic_bf16_bf16_tanh_1_1024_6912_empty", // debug info
@@ -402,15 +390,15 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{1}, {1}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                // output shape
         ge::DT_BF16,
         ge::DT_BF16,                                       // dtype
         "static_bf16_bf16_tanh_1_1024_6912_scalar_normal", // debug info
         ge::GRAPH_FAILED,
         0,
-        0, // expect
+        0,    // expect
         false,
         false // others
     },
@@ -422,15 +410,15 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{1}, {1}}, // input shape
+        {{1}, {1}},                                        // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                // output shape
         ge::DT_BF16,
         ge::DT_BF16,                                       // dtype
         "static_bf16_bf16_tanh_1_1024_6912_normal_scalar", // debug info
         ge::GRAPH_FAILED,
         0,
-        0, // expect
+        0,    // expect
         false,
         false // others
     },
@@ -442,9 +430,9 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{1}, {1}},
-        {{1}, {1}}, // input shape
+        {{1}, {1}},                                        // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_none_1_1024_6912_scalar_scalar", // debug info
@@ -452,7 +440,7 @@ const auto GeluQuantTestCases = ::testing::Values(
         1003,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 8
     GeluQuantData{
@@ -462,15 +450,15 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{100, 1024, 69}, {100, 1024, 69}},
         {{69}, {69}},
-        {{69}, {69}}, // input shape
+        {{69}, {69}},                                  // input shape
         {{100, 1024, 69}, {100, 1024, 69}},
-        {{100, 1024, 69}, {100, 1024, 69}}, // output shape
+        {{100, 1024, 69}, {100, 1024, 69}},            // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                  // dtype
         "static_fp32_fp32_full_kernel_small_end_axis", // debug info
         ge::GRAPH_SUCCESS,
         1023,
-        69, // expect
+        69,  // expect
         true,
         true // others
     },
@@ -482,9 +470,9 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1, 6912}, {1, 1, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1, 6912}, {1, 1, 6912}},
-        {{1, 1, 6912}, {1, 1, 6912}}, // output shape
+        {{1, 1, 6912}, {1, 1, 6912}},                      // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_not_full_kernel_split_end_axis", // debug info
@@ -492,7 +480,7 @@ const auto GeluQuantTestCases = ::testing::Values(
         1023,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 10
     GeluQuantData{
@@ -502,17 +490,17 @@ const auto GeluQuantTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 69120}, {1, 1024, 69120}},
         {{0}, {0}},
-        {{0}, {0}}, // input shape
+        {{0}, {0}},             // input shape
         {{1, 1024, 69120}, {1, 1024, 69120}},
         {{1, 1024}, {1, 1024}}, // output shape
         ge::DT_BF16,
-        ge::DT_BF16,         // dtype
-        "dynamic_workspace", // debug info
+        ge::DT_BF16,            // dtype
+        "dynamic_workspace",    // debug info
         ge::GRAPH_FAILED,
         1043,
         69120, // expect
         false,
-        false // others
+        false  // others
     });
 
 // Regbase
@@ -525,9 +513,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint",   // round mode attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_none_1_1024_6912_normal_normal", // debug info
@@ -535,7 +523,7 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         1013,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 1
     GeluQuantData{
@@ -545,9 +533,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                   // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                 // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                       // dtype
         "dynamic_fp32_fp32_tanh_1_1024_6912_normal_normal", // debug info
@@ -555,7 +543,7 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         1043,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 2
     GeluQuantData{
@@ -565,9 +553,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                   // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                 // output shape
         ge::DT_FLOAT16,
         ge::DT_FLOAT16,                                     // dtype
         "dynamic_fp16_fp16_tanh_1_1024_6912_normal_normal", // debug info
@@ -575,7 +563,7 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         1041,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 3
     GeluQuantData{
@@ -585,9 +573,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{0}, {0}}, // input shape
+        {{0}, {0}},                                       // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},               // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                     // dtype
         "static_fp32_fp32_none_1_1024_6912_normal_empty", // debug info
@@ -605,9 +593,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{0}, {0}},
-        {{0}, {0}}, // input shape
+        {{0}, {0}},                                 // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},         // output shape
         ge::DT_BF16,
         ge::DT_BF16,                                // dtype
         "dynamic_bf16_bf16_tanh_1_1024_6912_empty", // debug info
@@ -625,15 +613,15 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{1}, {1}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                // output shape
         ge::DT_BF16,
         ge::DT_BF16,                                       // dtype
         "static_bf16_bf16_tanh_1_1024_6912_scalar_normal", // debug info
         ge::GRAPH_FAILED,
         0,
-        0, // expect
+        0,    // expect
         false,
         false // others
     },
@@ -645,15 +633,15 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{6912}, {6912}},
-        {{1}, {1}}, // input shape
+        {{1}, {1}},                                        // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                // output shape
         ge::DT_BF16,
         ge::DT_BF16,                                       // dtype
         "static_bf16_bf16_tanh_1_1024_6912_normal_scalar", // debug info
         ge::GRAPH_FAILED,
         0,
-        0, // expect
+        0,    // expect
         false,
         false // others
     },
@@ -665,9 +653,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 6912}, {1, 1024, 6912}},
         {{1}, {1}},
-        {{1}, {1}}, // input shape
+        {{1}, {1}},                                        // input shape
         {{1, 1024, 6912}, {1, 1024, 6912}},
-        {{1, 1024, 6912}, {1, 1024, 6912}}, // output shape
+        {{1, 1024, 6912}, {1, 1024, 6912}},                // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_none_1_1024_6912_scalar_scalar", // debug info
@@ -675,7 +663,7 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         1003,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 8
     GeluQuantData{
@@ -685,15 +673,15 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{100, 1024, 69}, {100, 1024, 69}},
         {{69}, {69}},
-        {{69}, {69}}, // input shape
+        {{69}, {69}},                                  // input shape
         {{100, 1024, 69}, {100, 1024, 69}},
-        {{100, 1024, 69}, {100, 1024, 69}}, // output shape
+        {{100, 1024, 69}, {100, 1024, 69}},            // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                  // dtype
         "static_fp32_fp32_full_kernel_small_end_axis", // debug info
         ge::GRAPH_SUCCESS,
         1023,
-        69, // expect
+        69,  // expect
         true,
         true // others
     },
@@ -705,9 +693,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1, 6912}, {1, 1, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1, 6912}, {1, 1, 6912}},
-        {{1, 1, 6912}, {1, 1, 6912}}, // output shape
+        {{1, 1, 6912}, {1, 1, 6912}},                      // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_not_full_kernel_split_end_axis", // debug info
@@ -715,7 +703,7 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         1023,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 10
     GeluQuantData{
@@ -725,17 +713,17 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1024, 69120}, {1, 1024, 69120}},
         {{0}, {0}},
-        {{0}, {0}}, // input shape
+        {{0}, {0}},             // input shape
         {{1, 1024, 69120}, {1, 1024, 69120}},
         {{1, 1024}, {1, 1024}}, // output shape
         ge::DT_BF16,
-        ge::DT_BF16,         // dtype
-        "dynamic_workspace", // debug info
+        ge::DT_BF16,            // dtype
+        "dynamic_workspace",    // debug info
         ge::GRAPH_FAILED,
         1043,
         69120, // expect
         false,
-        false // others
+        false  // others
     },
     // 11
     GeluQuantData{
@@ -745,9 +733,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "round", // attr
         {{1, 1, 6912}, {1, 1, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1, 6912}, {1, 1, 6912}},
-        {{1, 1, 6912}, {1, 1, 6912}}, // output shape
+        {{1, 1, 6912}, {1, 1, 6912}},                      // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_not_full_kernel_split_end_axis", // debug info
@@ -755,7 +743,7 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         1023,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 12
     GeluQuantData{
@@ -765,9 +753,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "hybrid", // attr
         {{1, 1, 6912}, {1, 1, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1, 6912}, {1, 1, 6912}},
-        {{1, 1, 6912}, {1, 1, 6912}}, // output shape
+        {{1, 1, 6912}, {1, 1, 6912}},                      // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_not_full_kernel_split_end_axis", // debug info
@@ -775,7 +763,7 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         1023,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 13
     GeluQuantData{
@@ -785,9 +773,9 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1, 6912}, {1, 1, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1, 6912}, {1, 1, 6912}},
-        {{1, 1, 6912}, {1, 1, 6912}}, // output shape
+        {{1, 1, 6912}, {1, 1, 6912}},                      // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_not_full_kernel_split_end_axis", // debug info
@@ -795,7 +783,7 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         1023,
         6912, // expect
         true,
-        true // others
+        true  // others
     },
     // 14
     GeluQuantData{
@@ -805,15 +793,15 @@ const auto GeluQuantRegbaseTestCases = ::testing::Values(
         "rint", // attr
         {{1, 1, 6912}, {1, 1, 6912}},
         {{6912}, {6912}},
-        {{6912}, {6912}}, // input shape
+        {{6912}, {6912}},                                  // input shape
         {{1, 1, 6912}, {1, 1, 6912}},
-        {{1, 1, 6912}, {1, 1, 6912}}, // output shape
+        {{1, 1, 6912}, {1, 1, 6912}},                      // output shape
         ge::DT_FLOAT,
         ge::DT_FLOAT,                                      // dtype
         "static_fp32_fp32_not_full_kernel_split_end_axis", // debug info
         ge::GRAPH_FAILED,
         0,
-        0, // expect
+        0,    // expect
         false,
         false // others
     });

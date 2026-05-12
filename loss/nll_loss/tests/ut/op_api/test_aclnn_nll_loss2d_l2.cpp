@@ -20,15 +20,9 @@ using namespace std;
 
 class l2_nll_loss2d_forward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_nll_loss2d_forward SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_nll_loss2d_forward SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_nll_loss2d_forward TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_nll_loss2d_forward TearDown" << endl; }
 };
 
 TEST_F(l2_nll_loss2d_forward_test, case_001)

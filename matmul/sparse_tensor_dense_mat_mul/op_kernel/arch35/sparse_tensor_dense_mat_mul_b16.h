@@ -191,7 +191,8 @@ __aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, AD
 }
 
 template <typename T_IDX, typename T_VAL, typename T_SUM, bool ADJ_A, bool ADJ_B>
-__aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, ADJ_B>::CastY(const uint64_t& processNumPerLoop)
+__aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, ADJ_B>::CastY(
+    const uint64_t& processNumPerLoop)
 {
     LocalTensor<T_SUM> tempResultTensor = wsInQue_.DeQue<T_SUM>();
     LocalTensor<T_VAL> resultTensor = yOutQue_.AllocTensor<T_VAL>();
@@ -210,4 +211,3 @@ __aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, AD
 }
 
 } // namespace SparseTensorDenseMatMul
-

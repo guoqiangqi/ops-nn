@@ -29,7 +29,7 @@ static const std::vector<ge::DataType> groupedDynamicMxQuantGroupIndexDataType =
     ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32};
 
 static const std::vector<ge::DataType> groupedDynamicMxQuantYDataType = {
-    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,ge::DT_FLOAT8_E5M2};
+    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E5M2};
 
 static const std::vector<ge::DataType> groupedDynamicMxQuantMxScaleDataType = {
     ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0};
@@ -82,4 +82,4 @@ public:
 };
 
 OP_ADD(GroupedDynamicMxQuant);
-}  // namespace ops
+} // namespace ops

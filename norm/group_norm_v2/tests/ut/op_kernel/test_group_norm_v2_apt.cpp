@@ -38,14 +38,8 @@ extern "C" __global__ __aicore__ void group_norm_v2(
 
 class group_norm_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "group_norm_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "group_norm_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "group_norm_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "group_norm_v2_test TearDown\n" << endl; }
 };
 
 static inline int64_t GetShapeSize(const std::vector<int64_t>& shape)

@@ -34,10 +34,7 @@ using namespace AdaptiveAvgPool2dOp;
 constexpr uint64_t KERNEL_SIZE_RATIO = 8;
 constexpr uint64_t KERNEL_SIZE_THRESHOLD = 64;
 
-bool AdaptiveAvgPool2DTilingSimt::IsCapable()
-{
-    return true;
-}
+bool AdaptiveAvgPool2DTilingSimt::IsCapable() { return true; }
 
 void AdaptiveAvgPool2DTilingSimt::SetTilingData()
 {
@@ -53,8 +50,7 @@ ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoOpTiling()
 {
     OP_TILING_CHECK(
         GetAndCheckDataFormat() != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetDataFormatAttrInfo fail."),
-        return ge::GRAPH_FAILED);
+        VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetDataFormatAttrInfo fail."), return ge::GRAPH_FAILED);
     SetTilingData();
 
     int64_t outputSize = tilingData_->nDim * tilingData_->cDim * tilingData_->hOutDim * tilingData_->wOutDim;
@@ -94,10 +90,7 @@ ge::graphStatus AdaptiveAvgPool2DTilingSimt::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveAvgPool2DTilingSimt::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 void AdaptiveAvgPool2DTilingSimt::DumpTilingInfo()
 {
@@ -112,4 +105,4 @@ void AdaptiveAvgPool2DTilingSimt::DumpTilingInfo()
     OP_LOGI(context_, "%s.", str.c_str());
 }
 REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2DTilingSimt, 100);
-}  // namespace optiling
+} // namespace optiling

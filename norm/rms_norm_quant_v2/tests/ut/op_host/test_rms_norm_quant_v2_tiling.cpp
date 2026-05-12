@@ -28,22 +28,22 @@ using namespace ge;
 
 class RmsNormQuantV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "RmsNormQuantV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "RmsNormQuantV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "RmsNormQuantV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "RmsNormQuantV2Tiling TearDown" << std::endl; }
 };
 
 TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_001)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape gamma_shape = {{2560,}, {2560,}};
+    gert::StorageShape gamma_shape = {
+        {
+            2560,
+        },
+        {
+            2560,
+        }};
     gert::StorageShape out_shape_y = {{24, 1, 2560}, {24, 1, 2560}};
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
 
@@ -141,8 +141,20 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_002)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape gamma_shape = {{2560,}, {2560,}};
-    gert::StorageShape scales_shape = {{1,}, {1,}};
+    gert::StorageShape gamma_shape = {
+        {
+            2560,
+        },
+        {
+            2560,
+        }};
+    gert::StorageShape scales_shape = {
+        {
+            1,
+        },
+        {
+            1,
+        }};
     gert::StorageShape out_shape_y = {{24, 1, 2560}, {24, 1, 2560}};
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
 
@@ -237,13 +249,24 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_002)
     // dlog_setlevel(0, 3, 0);
 }
 
-
 TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_003)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x = {{170, 8118}, {170, 8118}};
-    gert::StorageShape gamma_shape = {{8118,}, {8118,}};
-    gert::StorageShape scales_shape = {{1,}, {1,}};
+    gert::StorageShape gamma_shape = {
+        {
+            8118,
+        },
+        {
+            8118,
+        }};
+    gert::StorageShape scales_shape = {
+        {
+            1,
+        },
+        {
+            1,
+        }};
     gert::StorageShape out_shape_y = {{170, 8118}, {170, 8118}};
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
 
@@ -309,10 +332,10 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_003)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // x
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // gamma
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // scales1
-                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // scales2
-                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // zeropoints1
-                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)   // zeropoints2
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // scales1
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // scales2
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // zeropoints1
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // zeropoints2
                       .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // beta
                       .NodeOutputTd(0, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_INT4, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -342,8 +365,20 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_004)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x = {{365, 10116}, {365, 10116}};
-    gert::StorageShape gamma_shape = {{10116,}, {10116,}};
-    gert::StorageShape scales_shape = {{1,}, {1,}};
+    gert::StorageShape gamma_shape = {
+        {
+            10116,
+        },
+        {
+            10116,
+        }};
+    gert::StorageShape scales_shape = {
+        {
+            1,
+        },
+        {
+            1,
+        }};
     gert::StorageShape out_shape_y = {{365, 10116}, {365, 10116}};
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
 
@@ -442,8 +477,20 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_dtype_not_support)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape gamma_shape = {{2560,}, {2560,}};
-    gert::StorageShape scales_shape = {{1,}, {1,}};
+    gert::StorageShape gamma_shape = {
+        {
+            2560,
+        },
+        {
+            2560,
+        }};
+    gert::StorageShape scales_shape = {
+        {
+            1,
+        },
+        {
+            1,
+        }};
     gert::StorageShape out_shape_y = {{24, 1, 2560}, {24, 1, 2560}};
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
 
@@ -539,8 +586,20 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_scales2_zeropoints_mismatc
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape gamma_shape = {{2560,}, {2560,}};
-    gert::StorageShape scales_shape = {{1,}, {1,}};
+    gert::StorageShape gamma_shape = {
+        {
+            2560,
+        },
+        {
+            2560,
+        }};
+    gert::StorageShape scales_shape = {
+        {
+            1,
+        },
+        {
+            1,
+        }};
     gert::StorageShape out_shape_y = {{24, 1, 2560}, {24, 1, 2560}};
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
 
@@ -631,13 +690,24 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_scales2_zeropoints_mismatc
     // dlog_setlevel(0, 3, 0);
 }
 
-
 TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_shape_error)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape gamma_shape = {{2560,}, {2560,}};
-    gert::StorageShape scales_shape = {{256,}, {256,}};
+    gert::StorageShape gamma_shape = {
+        {
+            2560,
+        },
+        {
+            2560,
+        }};
+    gert::StorageShape scales_shape = {
+        {
+            256,
+        },
+        {
+            256,
+        }};
     gert::StorageShape out_shape_y = {{24, 1, 2560}, {24, 1, 2560}};
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
 
@@ -733,8 +803,20 @@ TEST_F(RmsNormQuantV2Tiling, rms_norm_quant_v2_tiling_soc_not_support)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape gamma_shape = {{2560,}, {2560,}};
-    gert::StorageShape scales_shape = {{1,}, {1,}};
+    gert::StorageShape gamma_shape = {
+        {
+            2560,
+        },
+        {
+            2560,
+        }};
+    gert::StorageShape scales_shape = {
+        {
+            1,
+        },
+        {
+            1,
+        }};
     gert::StorageShape out_shape_y = {{24, 1, 2560}, {24, 1, 2560}};
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "2201"}};
 

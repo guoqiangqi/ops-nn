@@ -20,15 +20,9 @@ using namespace std;
 
 class l2_chamfer_distance_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "chamfer_distance_backward_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "chamfer_distance_backward_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "chamfer_distance_backward_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "chamfer_distance_backward_test TearDown" << endl; }
 };
 
 TEST_F(l2_chamfer_distance_backward_test, Ascend910B_case_float_normal)

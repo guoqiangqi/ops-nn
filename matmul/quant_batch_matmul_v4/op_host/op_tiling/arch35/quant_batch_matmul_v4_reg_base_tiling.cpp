@@ -23,52 +23,58 @@
 #include "error_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
 
-using AscendC::BLOCK_CUBE;    // uint32_t
-using AscendC::ONE_BLK_SIZE;  // uint32_t
+using AscendC::BLOCK_CUBE;   // uint32_t
+using AscendC::ONE_BLK_SIZE; // uint32_t
 
 namespace {
 // aiv和aic核数比例
 constexpr uint32_t CORE_RATIO = 2U;
-}  // namespace
+} // namespace
 
 namespace optiling {
 using namespace matmul_v4;
 
-bool QuantBatchMatmulV4RegBase::IsCapable()
-{
-    return true;
-}
+bool QuantBatchMatmulV4RegBase::IsCapable() { return true; }
 
 bool QuantBatchMatmulV4RegBase::CheckA8W4Params() const
 {
-    OP_CHECK_IF(inputParams_.transA,
-             VECTOR_INNER_ERR_REPORT_TILIING(
-                 inputParams_.opName, "Invalid params, only support transpose_x1 false. Actual transpose_x: %s.",
-                 inputParams_.transA ? "true" : "false"),
-             return false);
-    OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_ND && !inputParams_.transB,
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                             "Invalid params, only support x2 transpose FORMAT_ND."),
-             return false);
-    OP_CHECK_IF(inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.transB,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                            "Invalid params, only support x2 not transpose FORMAT_FRACTAL_NZ."),
-            return false);
+    OP_CHECK_IF(
+        inputParams_.transA,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Invalid params, only support transpose_x1 false. Actual transpose_x: %s.",
+            inputParams_.transA ? "true" : "false"),
+        return false);
+    OP_CHECK_IF(
+        inputParams_.bFormat == ge::FORMAT_ND && !inputParams_.transB,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Invalid params, only support x2 transpose FORMAT_ND."),
+        return false);
+    OP_CHECK_IF(
+        inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
+            inputParams_.transB,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Invalid params, only support x2 not transpose FORMAT_FRACTAL_NZ."),
+        return false);
     OP_CHECK_IF(
         inputParams_.groupSize <= 0 || inputParams_.kSize < inputParams_.groupSize,
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams_.opName,
             "Invalid params, groupSize must be greater than 0 and less than kSize, kSize: %lu, groupSize: %lu.",
-            inputParams_.kSize, inputParams_.groupSize), return false);
-    OP_CHECK_IF(inputParams_.groupSize % GROUP_ALIGN_SIZE > 0,
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                             "Invalid params, groupSize must be 32 aligned, groupSize: %lu.",
-                                             inputParams_.groupSize), return false);
+            inputParams_.kSize, inputParams_.groupSize),
+        return false);
+    OP_CHECK_IF(
+        inputParams_.groupSize % GROUP_ALIGN_SIZE > 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Invalid params, groupSize must be 32 aligned, groupSize: %lu.",
+            inputParams_.groupSize),
+        return false);
     // A8W4 Nz场景要求n为32B对齐
-    OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                            "Invalid params, nSize only support aligned to 64 when weight format is NZ, but nSize is %lu.",
-                                            inputParams_.nSize), return false);
+    OP_CHECK_IF(
+        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
+            "Invalid params, nSize only support aligned to 64 when weight format is NZ, but nSize is %lu.",
+            inputParams_.nSize),
+        return false);
     return true;
 }
 
@@ -81,9 +87,11 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
             inputParams_.kSize),
         return false);
 
-    OP_CHECK_IF((inputParams_.cDtype != ge::DT_BF16) && (inputParams_.cDtype != ge::DT_FLOAT16),
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Invalid params, output only support DT_BF16 or DT_FLOAT16."),
-             return false);
+    OP_CHECK_IF(
+        (inputParams_.cDtype != ge::DT_BF16) && (inputParams_.cDtype != ge::DT_FLOAT16),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Invalid params, output only support DT_BF16 or DT_FLOAT16."),
+        return false);
 
     bool a8w4Flag = (inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
                      inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN) &&
@@ -91,13 +99,15 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
     if (a8w4Flag) {
         return CheckA8W4Params();
     } else {
-        OP_LOGE(inputParams_.opName,
-                "Only support x1 Dtype: %s, x2 Dtype: %s, y Dtype: %s, groupSize: "
-                "%lu, transposeX1: %s, transposeX2: %s",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(), inputParams_.groupSize,
-                inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"); return false;
+        OP_LOGE(
+            inputParams_.opName,
+            "Only support x1 Dtype: %s, x2 Dtype: %s, y Dtype: %s, groupSize: "
+            "%lu, transposeX1: %s, transposeX2: %s",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(), inputParams_.groupSize,
+            inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false");
+        return false;
     }
     return true;
 }
@@ -119,11 +129,13 @@ bool QuantBatchMatmulV4RegBase::CheckCoreNum() const
 
 ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
 {
-    OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
-                    return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CustomCheck(), VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Custom check failed."),
-             return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        InstantiateTilingData() == ge::GRAPH_FAILED,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "unable to get pointer of tiling data"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !CustomCheck(), VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Custom check failed."),
+        return ge::GRAPH_FAILED);
 
     if (!CheckCoreNum()) {
         OP_LOGE(inputParams_.opName, "Check CoreNum fail.");
@@ -138,29 +150,34 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
     tilingData_->nSize = inputParams_.nSize;
     tilingData_->mSize = inputParams_.mSize;
 
-    PlatformParam platformParam = {aicNum_,
-                                   aicNum_,
-                                   static_cast<int64_t>(aicoreParams_.ubSize),
-                                   static_cast<int64_t>(aicoreParams_.l1Size),
-                                   L0A_SIZE_V100,
-                                   L0B_SIZE_V100,
-                                   L0C_SIZE_V100,
-                                   CACHE_LINE_V100,
-                                   MIN_CACHE_LINE_V100,
-                                   FREQUENCY_v100,
-                                   HBM_BANDWIDTH_V100,
-                                   L2_BANDWIDTH_V100};
+    PlatformParam platformParam = {
+        aicNum_,
+        aicNum_,
+        static_cast<int64_t>(aicoreParams_.ubSize),
+        static_cast<int64_t>(aicoreParams_.l1Size),
+        L0A_SIZE_V100,
+        L0B_SIZE_V100,
+        L0C_SIZE_V100,
+        CACHE_LINE_V100,
+        MIN_CACHE_LINE_V100,
+        FREQUENCY_v100,
+        HBM_BANDWIDTH_V100,
+        L2_BANDWIDTH_V100};
     tilingSolver_.SetPlatformParam(platformParam);
     tilingSolver_.SetShape(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, inputParams_.groupSize);
-    tilingSolver_.SetAttr(inputParams_.opName, inputParams_.transA, inputParams_.transB, inputParams_.hasBias,
-                          inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
+    tilingSolver_.SetAttr(
+        inputParams_.opName, inputParams_.transA, inputParams_.transB, inputParams_.hasBias,
+        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
     tilingSolver_.SetQuantType(inputParams_.antiQuantType == QuantType::MX);
-    tilingSolver_.SetDtypeBits(GetDtypeBits(inputParams_.aDtype), GetDtypeBits(inputParams_.bDtype),
-                               GetDtypeBits(inputParams_.biasDtype), B64_BITS);
-    OP_CHECK_IF(!tilingSolver_.GetBasicBlockTiling(),
-             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Unable to get matmul tiling for mnk[%lu, %lu, %lu]",
-                                             inputParams_.mSize, inputParams_.nSize, inputParams_.kSize),
-             return ge::GRAPH_FAILED);
+    tilingSolver_.SetDtypeBits(
+        GetDtypeBits(inputParams_.aDtype), GetDtypeBits(inputParams_.bDtype), GetDtypeBits(inputParams_.biasDtype),
+        B64_BITS);
+    OP_CHECK_IF(
+        !tilingSolver_.GetBasicBlockTiling(),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Unable to get matmul tiling for mnk[%lu, %lu, %lu]", inputParams_.mSize,
+            inputParams_.nSize, inputParams_.kSize),
+        return ge::GRAPH_FAILED);
     SetMatmulTiling();
     SetBubTiling();
 
@@ -187,18 +204,19 @@ ge::graphStatus QuantBatchMatmulV4RegBase::PostTiling()
 {
     OP_LOGD(inputParams_.opName, "final tiling data size: %zu", tilingDataSize_);
 
-    OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "tiling data size[%zu] not aligned to 8",
-                                                    tilingDataSize_),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
+        return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     context_->SetBlockDim(tilingData_->cubeNumBlocksM * tilingData_->cubeNumBlocksN);
 
-    size_t *workspaces = context_->GetWorkspaceSizes(1);  // set workspace
+    size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     workspaces[0] = workspaceSize_;
 
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(tilingData_), tilingDataSize_);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -218,7 +236,7 @@ void QuantBatchMatmulV4RegBase::SetBubTiling()
 
 void QuantBatchMatmulV4RegBase::SetMatmulTiling()
 {
-    const BasicBlockParam &tilingRes = tilingSolver_.GetTilingResult();
+    const BasicBlockParam& tilingRes = tilingSolver_.GetTilingResult();
     tilingData_->cubeNumBlocksM = static_cast<uint8_t>(tilingRes.mDim);
     tilingData_->cubeNumBlocksN = static_cast<uint8_t>(tilingRes.nDim);
 
@@ -241,10 +259,10 @@ void QuantBatchMatmulV4RegBase::SetMatmulTiling()
     tilingData_->matmulTiling.stepN = tilingRes.l1Param.stepN;
     tilingData_->matmulTiling.stepKa = tilingRes.l1Param.stepKa;
     tilingData_->matmulTiling.stepKb = tilingRes.l1Param.stepKb;
-    tilingData_->matmulTiling.depthA1 = tilingRes.l1Param.A1BufferNum * tilingRes.l1Param.stepM *
-                                        tilingRes.l1Param.stepKa;
-    tilingData_->matmulTiling.depthB1 = tilingRes.l1Param.B1BufferNum * tilingRes.l1Param.stepN *
-                                        tilingRes.l1Param.stepKb;
+    tilingData_->matmulTiling.depthA1 =
+        tilingRes.l1Param.A1BufferNum * tilingRes.l1Param.stepM * tilingRes.l1Param.stepKa;
+    tilingData_->matmulTiling.depthB1 =
+        tilingRes.l1Param.B1BufferNum * tilingRes.l1Param.stepN * tilingRes.l1Param.stepKb;
     tilingData_->matmulTiling.iterateOrder = tilingRes.l1Param.iterateOrder;
 
     tilingData_->matmulTiling.isBias = static_cast<int32_t>(inputParams_.hasBias);
@@ -285,8 +303,8 @@ uint64_t QuantBatchMatmulV4RegBase::GetBubSize(uint64_t orgNdim, uint64_t orgDdi
     uint64_t sizeScale = (isWeightNz ? BUFF_NUM_4 : BUFF_NUM_2) * GetSizeByDataType(ge::DT_FLOAT16) * nDimSzie;
     // transB的场景
     uint64_t blockSize = (uint64_t)ONE_BLK_SIZE / GetSizeByDataType(ge::DT_FLOAT16);
-    uint64_t sizeWeightOut = (isWeightNz ? BUFF_NUM_4 : BUFF_NUM_2) * GetSizeByDataType(ge::DT_FLOAT8_E4M3FN) *
-                             kDimSzie * (nDimSzie + 1);
+    uint64_t sizeWeightOut =
+        (isWeightNz ? BUFF_NUM_4 : BUFF_NUM_2) * GetSizeByDataType(ge::DT_FLOAT8_E4M3FN) * kDimSzie * (nDimSzie + 1);
     sizeScale = sizeScale * ops::CeilAlign(GetGroupNumBub(kDimSzie), blockSize);
     uint64_t sizeOffset = inputParams_.hasAntiQuantOffset ? sizeScale : 0;
     uint64_t sizeWeightIn =
@@ -301,9 +319,9 @@ uint64_t QuantBatchMatmulV4RegBase::GetBubSize(uint64_t orgNdim, uint64_t orgDdi
     return result;
 }
 
-void QuantBatchMatmulV4RegBase::GetBubTilingA8W4(int64_t &nBubSize, int64_t &kBubSize) const
+void QuantBatchMatmulV4RegBase::GetBubTilingA8W4(int64_t& nBubSize, int64_t& kBubSize) const
 {
-    const BasicBlockParam &tilingRes = tilingSolver_.GetTilingResult();
+    const BasicBlockParam& tilingRes = tilingSolver_.GetTilingResult();
     int64_t kBl1Size = std::min(tilingRes.singleK, tilingRes.l1Param.stepKb * tilingRes.basicBlock.baseK);
     int64_t nBl1Size = std::min(tilingRes.singleN, tilingRes.l1Param.stepN * tilingRes.basicBlock.baseN);
     if (tilingRes.l1Param.B1BufferNum == BUFF_NUM_4) {
@@ -333,8 +351,8 @@ void QuantBatchMatmulV4RegBase::GetBubTilingA8W4(int64_t &nBubSize, int64_t &kBu
     }
 }
 
-void QuantBatchMatmulV4RegBase::GetBubTilingA8W4BySize(int64_t &nBubSize, int64_t &kBubSize,
-    int64_t &kBl1Size, int64_t &nBl1Size) const
+void QuantBatchMatmulV4RegBase::GetBubTilingA8W4BySize(
+    int64_t& nBubSize, int64_t& kBubSize, int64_t& kBl1Size, int64_t& nBl1Size) const
 {
     // 若BL1不足最小载入量，则无需切分
     if (nBl1Size * kBl1Size <= MTE2_MIN_LOAD_SIZE_V100 &&
@@ -358,8 +376,9 @@ void QuantBatchMatmulV4RegBase::GetBubTilingA8W4BySize(int64_t &nBubSize, int64_
     }
 
     if (kBl1Size % CACHE_LINE_V100 > 0) {
-        OP_LOGD(inputParams_.opName, "kBl1 is not %ld aligned, use default UB tiling. nBubSize: %ld, kBubSize: %ld",
-                CACHE_LINE_V100, nBubSize, kBubSize);
+        OP_LOGD(
+            inputParams_.opName, "kBl1 is not %ld aligned, use default UB tiling. nBubSize: %ld, kBubSize: %ld",
+            CACHE_LINE_V100, nBubSize, kBubSize);
         return;
     }
 
@@ -389,9 +408,8 @@ void QuantBatchMatmulV4RegBase::PrintCVTilingData(const bool debugLevel) const
     }
 
     std::stringstream ss;
-    ss << "kAlign: " << tilingData_->kAlign << " kSize: " << tilingData_->kSize
-       << " nSize: " << tilingData_->nSize << " mSize: " << tilingData_->mSize
-       << " cubeNumBlocksN: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksN)
+    ss << "kAlign: " << tilingData_->kAlign << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
+       << " mSize: " << tilingData_->mSize << " cubeNumBlocksN: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksN)
        << " cubeNumBlocksM: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksM)
        << " nBubSize: " << tilingData_->nBubSize << " kBubSize: " << tilingData_->kBubSize
        << " mAL1Size: " << tilingData_->mAL1Size << " kAL1Size: " << tilingData_->kAL1Size
@@ -399,9 +417,9 @@ void QuantBatchMatmulV4RegBase::PrintCVTilingData(const bool debugLevel) const
        << " AL1Pingpong: " << tilingData_->AL1Pingpong << " BL1Pingpong: " << tilingData_->BL1Pingpong;
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "tiling data: %s", ss.str().c_str());
-    }else {
+    } else {
         OPS_LOG_E(inputParams_.opName, "tiling data: %s", ss.str().c_str());
     }
     PrintMatMulTiling();
 }
-}  // namespace optiling
+} // namespace optiling

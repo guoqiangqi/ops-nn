@@ -36,8 +36,8 @@ constexpr size_t PAD_BOTTOM = 3;
 constexpr size_t PAD_LEFT = 4;
 constexpr size_t PAD_RIGHT = 5;
 
-using InferShapePaddingFunc = ge::graphStatus (*)(
-    gert::InferShapeContext*, size_t, size_t, size_t, const gert::RuntimeAttrs*);
+using InferShapePaddingFunc =
+    ge::graphStatus (*)(gert::InferShapeContext*, size_t, size_t, size_t, const gert::RuntimeAttrs*);
 
 static std::string Int64ToString(const int64_t* data, size_t size)
 {

@@ -23,8 +23,7 @@ using namespace ge;
 namespace optiling {
 class BatchNormGradV3InferTiling : public BatchNormGradV3InferBase {
 public:
-    explicit BatchNormGradV3InferTiling(gert::TilingContext* context) : BatchNormGradV3InferBase(context)
-    {}
+    explicit BatchNormGradV3InferTiling(gert::TilingContext* context) : BatchNormGradV3InferBase(context) {}
     ~BatchNormGradV3InferTiling() override = default;
 
 protected:
@@ -111,10 +110,7 @@ ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3InferTiling::GetTilingKey() const
-{
-    return (TILINGKEY_INFER_BASE);
-}
+uint64_t BatchNormGradV3InferTiling::GetTilingKey() const { return (TILINGKEY_INFER_BASE); }
 
 ge::graphStatus BatchNormGradV3InferTiling::PostTiling()
 {

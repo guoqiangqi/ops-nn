@@ -37,10 +37,7 @@ static constexpr int32_t DOUBLE_BUFFER = 2;
 template <typename T>
 class SoftmaxGradExtARRecompute : public SoftmaxGradExtBase {
 public:
-    __aicore__ inline SoftmaxGradExtARRecompute(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline SoftmaxGradExtARRecompute(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(
         GM_ADDR grad, GM_ADDR x1, GM_ADDR x2, GM_ADDR y, const SoftmaxGradExtARRecomputeTilingData* tilingData);
@@ -193,7 +190,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::CalcReduceSum(int64_t xDimO
     LocalTensor<float> cacheLocal = cachebuffer_.Get<float>();                 // 大小为2048B
     LocalTensor<float> xSum = xSumBuffer_.Get<float>();                        // 大小为32B
 
-    LocalTensor<float> xTmp = yQueue_.AllocTensor<float>(); // 复用y做二分累加
+    LocalTensor<float> xTmp = yQueue_.AllocTensor<float>();                    // 复用y做二分累加
     __local_mem__ float* xTmpLocal = (__local_mem__ float*)xTmp.GetPhyAddr();
 
     // ub间累加fold折叠到main

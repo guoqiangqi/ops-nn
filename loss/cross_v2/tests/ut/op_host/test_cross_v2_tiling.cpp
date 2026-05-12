@@ -33,17 +33,10 @@
 using namespace std;
 using namespace ge;
 
-class CrossV2Tiling : public testing::Test
-{
+class CrossV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "CrossV2Tiling Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "CrossV2Tiling TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "CrossV2Tiling Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "CrossV2Tiling TearDown" << std::endl; }
 };
 
 TEST_F(CrossV2Tiling, cross_v2_fp32_001)
@@ -73,8 +66,7 @@ TEST_F(CrossV2Tiling, cross_v2_fp32_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    struct CrossV2CompileInfo {
-    };
+    struct CrossV2CompileInfo {};
     CrossV2CompileInfo compile_info;
 
     std::string op_type("CrossV2");
@@ -150,8 +142,7 @@ TEST_F(CrossV2Tiling, cross_v2_fp32_002)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    struct CrossV2CompileInfo {
-    };
+    struct CrossV2CompileInfo {};
     CrossV2CompileInfo compile_info;
 
     std::string op_type("CrossV2");

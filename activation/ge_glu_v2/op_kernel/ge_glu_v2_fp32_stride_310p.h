@@ -21,8 +21,7 @@ namespace GeGluV2 {
 using namespace AscendC;
 
 template <typename T>
-class GeGluV2Fp32Stride310P : public GeGluV2Base310P<T>
-{
+class GeGluV2Fp32Stride310P : public GeGluV2Base310P<T> {
 public:
     __aicore__ inline GeGluV2Fp32Stride310P(){};
     __aicore__ inline void Init(

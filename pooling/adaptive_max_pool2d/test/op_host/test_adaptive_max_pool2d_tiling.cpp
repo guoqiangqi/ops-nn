@@ -49,15 +49,9 @@ struct AdaptiveMaxPool2dCompileInfo {
 
 class AdaptiveMaxPool2dTilingTest : public testing::TestWithParam<AdaptiveMaxPool2dTilingTestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AdaptiveMaxPool2dTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AdaptiveMaxPool2dTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AdaptiveMaxPool2dTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AdaptiveMaxPool2dTilingTest TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -141,7 +135,7 @@ TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)  // 修改：索引输出改为FORMAT_ND
+                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND) // 修改：索引输出改为FORMAT_ND
                       .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(output_size)}})
                       .TilingData(tiling_data.get())
                       .Workspace(ws_size)
@@ -156,7 +150,7 @@ TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
 
     // 执行tiling
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    
+
     // 检查tiling结果
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, param.expected_tiling_key);

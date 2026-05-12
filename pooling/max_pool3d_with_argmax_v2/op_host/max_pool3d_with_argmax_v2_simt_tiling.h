@@ -19,9 +19,8 @@
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
 #include "../op_kernel/arch35/max_pool3d_with_argmax_v2_tiling_struct.h"
 
-namespace optiling
-{
-const int64_t NCDHW_DIMS = 5;   
+namespace optiling {
+const int64_t NCDHW_DIMS = 5;
 const int64_t KERNEL_POS = 0;
 const int64_t STRIDE_POS = 1;
 const int64_t PADDING_POS = 2;
@@ -58,16 +57,11 @@ struct InputSIMTInfo {
     std::string data_format;
 };
 
-class MaxPool3DWithArgmaxV2TilingSIMT : public MaxPool3DWithArgmaxV2BaseTiling
-{
+class MaxPool3DWithArgmaxV2TilingSIMT : public MaxPool3DWithArgmaxV2BaseTiling {
 public:
-    explicit MaxPool3DWithArgmaxV2TilingSIMT(gert::TilingContext* context) : MaxPool3DWithArgmaxV2BaseTiling(context)
-    {
-    }
+    explicit MaxPool3DWithArgmaxV2TilingSIMT(gert::TilingContext* context) : MaxPool3DWithArgmaxV2BaseTiling(context) {}
 
-    ~MaxPool3DWithArgmaxV2TilingSIMT() override
-    {
-    }
+    ~MaxPool3DWithArgmaxV2TilingSIMT() override {}
 
 protected:
     bool IsCapable() override;
@@ -87,7 +81,7 @@ protected:
 
 private:
     uint64_t GenerateTilingKey(uint64_t innerKey);
-    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* tilingData_ = 
+    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* tilingData_ =
         context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData>();
     InputSIMTInfo inputData;
     int nDimPos = 0;
@@ -98,5 +92,5 @@ private:
     int64_t outputDataCount = 0;
 };
 
-}  // namespace optiling
-#endif  // MAX_POOL3D_WITH_ARGMAX_V2_SIMT_TILING_H
+} // namespace optiling
+#endif // MAX_POOL3D_WITH_ARGMAX_V2_SIMT_TILING_H

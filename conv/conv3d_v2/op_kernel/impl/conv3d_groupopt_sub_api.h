@@ -32,13 +32,9 @@ namespace Conv3dFunc {
 template <class Intf>
 class LoadBL1WithGroupOptTools {
 public:
-    __aicore__ inline LoadBL1WithGroupOptTools()
-    {}
+    __aicore__ inline LoadBL1WithGroupOptTools() {}
 
-    __aicore__ inline void SetParams(Intf *self)
-    {
-        self_ = self;
-    }
+    __aicore__ inline void SetParams(Intf* self) { self_ = self; }
 
     __aicore__ inline void LoadBL1()
     {
@@ -69,15 +65,9 @@ public:
     }
 
 private:
-    __aicore__ inline bool IsNTail()
-    {
-        return self_->ctx.nBL1Iter == self_->ctx.maxNBL1Iter;
-    }
+    __aicore__ inline bool IsNTail() { return self_->ctx.nBL1Iter == self_->ctx.maxNBL1Iter; }
 
-    __aicore__ inline bool IsKBL1Tail()
-    {
-        return self_->ctx.kBL1Iter == self_->ctx.maxKBL1Iter;
-    }
+    __aicore__ inline bool IsKBL1Tail() { return self_->ctx.kBL1Iter == self_->ctx.maxKBL1Iter; }
 
     __aicore__ inline void PreProcess()
     {
@@ -133,8 +123,7 @@ private:
         uint64_t cin1xKhxKw = self_->ctx.cin1 * self_->ctx.kernelHxkernelW;
         if (currentKd == 1) {
             cin1xKhxKw = currentKBL1 / self_->ctx.cin0;
-            uint64_t skipCinRepeats =
-                (self_->ctx.kBL1Iter * self_->ctx.groupKBL1) / (self_->ctx.cin1 * cin0xKhxKw);
+            uint64_t skipCinRepeats = (self_->ctx.kBL1Iter * self_->ctx.groupKBL1) / (self_->ctx.cin1 * cin0xKhxKw);
             uint64_t skipCinOffset = (AlignB(self_->ctx.orgCi, self_->ctx.cin0) - self_->ctx.cin1 * self_->ctx.cin0) *
                                      self_->ctx.kernelHxkernelW * self_->ctx.orgCoAlignN0;
             if (skipCinRepeats > 0) {
@@ -166,14 +155,14 @@ private:
         return true;
     }
 
-    __aicore__ inline void SetLoadData2DParams(const uint64_t &repeatTimes)
+    __aicore__ inline void SetLoadData2DParams(const uint64_t& repeatTimes)
     {
         loadData2dParams.repeatTimes = repeatTimes;
         ASC_OP_LOGD("[LoadBL1WithGroupOptTools] loadData2dParams.repeatTimes %d.\n", loadData2dParams.repeatTimes);
     }
 
 private:
-    Intf *self_ = nullptr;
+    Intf* self_ = nullptr;
     uint64_t bL1GmOffset = 0;
     uint64_t currentNBL1 = 0;
     uint64_t currentKBL1 = 0;
@@ -184,10 +173,9 @@ private:
 template <class Intf>
 class LoadBL0WithGroupOptTools {
 public:
-    __aicore__ inline LoadBL0WithGroupOptTools()
-    {}
+    __aicore__ inline LoadBL0WithGroupOptTools() {}
 
-    __aicore__ inline void SetParams(Intf *self)
+    __aicore__ inline void SetParams(Intf* self)
     {
         self_ = self;
         k0_ = ONE_BLK_SIZE / self_->ctx.sizeOfWeight;
@@ -204,8 +192,8 @@ public:
         if constexpr (Intf::bl1bypass) {
             tilingNBSrc_ = self_->ctx.orgCoAlignN0;
         } else {
-            tilingNBSrc_ = self_->ctx.nBL1Iter == self_->ctx.maxNBL1Iter ? self_->ctx.nBL1TailAlign
-                                                                         : self_->ctx.conv3dTiling->nBL1;
+            tilingNBSrc_ = self_->ctx.nBL1Iter == self_->ctx.maxNBL1Iter ? self_->ctx.nBL1TailAlign :
+                                                                           self_->ctx.conv3dTiling->nBL1;
         }
         currentKL0 = self_->ctx.kIter == self_->ctx.maxKL0Iter ? self_->ctx.kL0Tail : self_->ctx.singleCoreKL0;
         // set LoadData2DParamsV2
@@ -221,8 +209,8 @@ public:
                 uint64_t tmp1 = currentNL0_ * k0_;
                 uint64_t tmp2 = tilingNBSrc_ * k0_;
                 for (uint32_t copy_part = 0; copy_part < currentKL0 / k0_; ++copy_part) {
-                    LoadData<typename Intf::WeightT>(self_->ctx.bl0[copy_part * tmp1],
-                        self_->ctx.bl1[load2dSrcOffset + copy_part * tmp2],
+                    LoadData<typename Intf::WeightT>(
+                        self_->ctx.bl0[copy_part * tmp1], self_->ctx.bl1[load2dSrcOffset + copy_part * tmp2],
                         loadData2dParams);
                 }
             }
@@ -240,8 +228,8 @@ public:
                 uint64_t tmp1 = currentNL0_ * k0_;
                 uint64_t tmp2 = tilingNBSrc_ * k0_;
                 for (uint32_t copy_part = 0; copy_part < currentKL0 / k0_; ++copy_part) {
-                    LoadData<typename Intf::WeightT>(self_->ctx.bl0[copy_part * tmp1],
-                        self_->ctx.bgm[load2dSrcOffset + copy_part * tmp2],
+                    LoadData<typename Intf::WeightT>(
+                        self_->ctx.bl0[copy_part * tmp1], self_->ctx.bgm[load2dSrcOffset + copy_part * tmp2],
                         loadData2dParams);
                 }
             }
@@ -249,7 +237,7 @@ public:
     }
 
 private:
-    __aicore__ inline void SetLoadData2DParams(LoadData2DParams &loadData2dParams, const uint64_t &repeatTimes)
+    __aicore__ inline void SetLoadData2DParams(LoadData2DParams& loadData2dParams, const uint64_t& repeatTimes)
     {
         loadData2dParams.repeatTimes = repeatTimes;
         loadData2dParams.srcStride = 1;
@@ -305,7 +293,7 @@ private:
     }
 
 private:
-    Intf *self_ = nullptr;
+    Intf* self_ = nullptr;
     uint64_t tilingNBSrc_ = 0;
     uint64_t k0_ = 16;
     uint64_t currentNL0_ = 0;
@@ -316,6 +304,6 @@ private:
     LoadData2DParams loadData2dParams;
 };
 
-};  // namespace Conv3dFunc
+};     // namespace Conv3dFunc
 
-#endif  // __CONV3D_SUB_API_H__
+#endif // __CONV3D_SUB_API_H__

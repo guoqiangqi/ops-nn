@@ -48,10 +48,7 @@ __aicore__ inline T Min(T a, T b)
 template <typename T>
 class KernelAddRmsNormRegBase {
 public:
-    __aicore__ inline KernelAddRmsNormRegBase(TPipe* pipe)
-    {
-        pPipe = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormRegBase(TPipe* pipe) { pPipe = pipe; }
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
         const AddRMSNormRegbaseRFullLoadTilingData* tiling)
@@ -103,8 +100,7 @@ public:
     }
 
 private:
-    __aicore__ inline void Compute(
-        uint32_t rowRepeat, LocalTensor<T> gammaLocal, uint32_t curRows, uint64_t offset)
+    __aicore__ inline void Compute(uint32_t rowRepeat, LocalTensor<T> gammaLocal, uint32_t curRows, uint64_t offset)
     {
         CopyInXMutiMoveAlign(offset, numColAlign, curRows);
         LocalTensor<T> xLocal1 = inQueueX1.DeQue<T>();
@@ -126,12 +122,8 @@ private:
 
         rstdLocal = outQueueRstd.DeQue<float>();
         DataCopyExtParams copyParams{
-            static_cast<uint16_t>(1),
-            static_cast<uint32_t>(curRows * sizeof(float)),
-            static_cast<uint32_t>(0),
-            static_cast<uint32_t>(0),
-            0
-        };
+            static_cast<uint16_t>(1), static_cast<uint32_t>(curRows * sizeof(float)), static_cast<uint32_t>(0),
+            static_cast<uint32_t>(0), 0};
         DataCopyPad(rstdGm[rowRepeat * rowFactor], rstdLocal, copyParams);
 
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
@@ -185,7 +177,8 @@ private:
         uint16_t loopRowsFold = loopRows / 2;
         uint16_t loopRowsHasLast = loopRows % 2;
 
-        __VEC_SCOPE__ {
+        __VEC_SCOPE__
+        {
             RegTensor<float> x1Reg;
             RegTensor<float> x2Reg;
             RegTensor<float> gammaReg;
@@ -303,7 +296,7 @@ private:
                 LoadTensorForDtypeTIn<float>(xFp32Tmp + VL_FP32, xFold, pregTail, i * numColAlign);
                 Mul(x, x, x, pregFull);
                 Mul(xFold, xFold, xFold, pregTail);
-                ShiftLefts((RegTensor<uint32_t> &)xFold, (RegTensor<uint32_t> &)xFold, static_cast<int16_t>(0), pregTail);
+                ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
                 Add(sumReg, x, xFold, pregFull);
                 ReduceSum(vMean, sumReg, pregFull);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb + i, vMean, pregOne);
@@ -362,7 +355,8 @@ private:
                         xFp32Tmp + binaryAddRemainderFloorLoop * VL_FP32 + binaryAddQuotient, xFold, pregLoop, offset);
                     Mul(x, x, x, pregFull);
                     Mul(xFold, xFold, xFold, pregLoop);
-                    ShiftLefts((RegTensor<uint32_t> &)xFold, (RegTensor<uint32_t> &)xFold, static_cast<int16_t>(0), pregLoop);
+                    ShiftLefts(
+                        (RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregLoop);
                     Add(sumReg, x, xFold, pregFull);
                     ReduceSum(vMean, sumReg, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -394,7 +388,8 @@ private:
                 for (uint16_t i = 0; i < curRows; ++i) {
                     DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
                     DataCopy(xFold, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + VL_FP32));
-                    ShiftLefts((RegTensor<uint32_t> &)xFold, (RegTensor<uint32_t> &)xFold, static_cast<int16_t>(0), pregLast);
+                    ShiftLefts(
+                        (RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregLast);
                     Add(sumReg, x, xFold, pregFull);
                     ReduceSum(vMean, sumReg, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb + i, vMean, pregOne);

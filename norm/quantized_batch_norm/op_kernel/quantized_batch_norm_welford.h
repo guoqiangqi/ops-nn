@@ -23,10 +23,7 @@ using namespace AscendC;
 template <typename T1, typename T2, int SPLIT_MODE, int R0_ALIGN_MODE>
 class QuantizedBatchNormWelford : public QuantizedBatchNormBase<T1, T2> {
 public:
-    __aicore__ inline QuantizedBatchNormWelford(TPipe* pipe)
-    {
-        this->pipe_ = pipe;
-    }
+    __aicore__ inline QuantizedBatchNormWelford(TPipe* pipe) { this->pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR mean, GM_ADDR var, GM_ADDR input_scale, GM_ADDR input_zero_point, GM_ADDR output_scale,

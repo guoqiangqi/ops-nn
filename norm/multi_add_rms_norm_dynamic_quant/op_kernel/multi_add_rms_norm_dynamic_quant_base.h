@@ -40,12 +40,10 @@ __aicore__ inline void SetWaitFlag(HardEvent evt)
 }
 
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
-class KernelMultiAddRmsNormDynamicQuantBase
-{
+class KernelMultiAddRmsNormDynamicQuantBase {
 public:
     using xSrcGMList = GlobalTensor<T>[X1_LIST_MAX_SIZE];
-    __aicore__ inline KernelMultiAddRmsNormDynamicQuantBase()
-    {}
+    __aicore__ inline KernelMultiAddRmsNormDynamicQuantBase() {}
 
     __aicore__ inline void InitBaseParams(const MultiAddRmsNormDynamicQuantTilingData* tiling)
     {
@@ -112,8 +110,7 @@ public:
         outScale2Gm.SetGlobalBuffer((__gm__ float*)outScale2 + blockIdx_ * this->firstDimPerCore);
     }
 
-    __aicore__ inline void InitWorkSpaceGlobalTensors(GM_ADDR workspace)
-    {}
+    __aicore__ inline void InitWorkSpaceGlobalTensors(GM_ADDR workspace) {}
 
 protected:
     GlobalTensor<T> x1Gm;

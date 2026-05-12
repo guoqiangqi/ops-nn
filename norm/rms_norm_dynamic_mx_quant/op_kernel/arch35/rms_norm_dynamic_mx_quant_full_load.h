@@ -26,10 +26,7 @@ using namespace AscendC::MicroAPI;
 template <typename T_X, typename T_GAMMA, typename T_Y, bool isOptimizeMode>
 class RmsNormDynamicMxQuantFullLoad {
 public:
-    __aicore__ inline RmsNormDynamicMxQuantFullLoad(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline RmsNormDynamicMxQuantFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxScale, GM_ADDR rstd,

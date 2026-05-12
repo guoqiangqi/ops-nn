@@ -44,10 +44,7 @@ using BinaryAddParam = struct BNGBinaryAddParam {
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARSplitR1 {
 public:
-    __aicore__ inline BatchNormGradV3RARSplitR1(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline BatchNormGradV3RARSplitR1(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline uint32_t CalcBinaryAddLastNum(uint32_t binaryAddQuotient)
     {
@@ -178,10 +175,7 @@ public:
         return ((basiBlockIdx + 1) & (ONE_LEVEL_BINARRY_ADD_CACHE_CAPACITY - 1)) == 0;
     }
 
-    __aicore__ inline bool IsNeedUpdateLevel2Cache(uint64_t basiBlockIdx)
-    {
-        return ((basiBlockIdx + 1) & 0xffff) == 0;
-    }
+    __aicore__ inline bool IsNeedUpdateLevel2Cache(uint64_t basiBlockIdx) { return ((basiBlockIdx + 1) & 0xffff) == 0; }
 
     __aicore__ inline void UpdateCache(uint64_t basiBlockIdx)
     {

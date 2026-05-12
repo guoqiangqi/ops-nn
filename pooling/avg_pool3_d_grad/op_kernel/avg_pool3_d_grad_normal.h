@@ -27,8 +27,7 @@ using namespace AvgPool3DGradUtils;
 template <typename T>
 class AvgPool3DGradNormal : public AvgPool3DGradBase<T> {
 public:
-    __aicore__ inline AvgPool3DGradNormal()
-    {}
+    __aicore__ inline AvgPool3DGradNormal() {}
 
     __aicore__ inline void Init(
         GM_ADDR grads, GM_ADDR output, const AvgPool3dGradTilingParam& tilingData, GM_ADDR workspace);

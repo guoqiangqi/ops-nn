@@ -77,7 +77,7 @@ public:
     bool weightNz;
 
     // output
-    bool result; // false means tiling fail
+    bool result;            // false means tiling fail
     bool tilingParseResult; // false means tiling parse fail
     uint64_t blockDim;
     uint64_t tilingKey;
@@ -87,11 +87,9 @@ public:
 
 class TestDualLevelQuantBatchMatmulTiling : public testing::TestWithParam<DualLevelQuantBatchMatmulTilingTestParam> {
 protected:
-    static void SetUpTestCase()
-    {}
+    static void SetUpTestCase() {}
 
-    static void TearDownTestCase()
-    {}
+    static void TearDownTestCase() {}
 };
 
 static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
@@ -560,10 +558,7 @@ static void TestMultiThread(
     }
 }
 
-TEST_P(TestDualLevelQuantBatchMatmulTiling, generalTest)
-{
-    GetParam().Test();
-}
+TEST_P(TestDualLevelQuantBatchMatmulTiling, generalTest) { GetParam().Test(); }
 
 INSTANTIATE_TEST_CASE_P(DLQBMM_DAV_3510, TestDualLevelQuantBatchMatmulTiling, testing::ValuesIn(GetParams("DAV_3510")));
 

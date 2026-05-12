@@ -24,8 +24,7 @@ namespace ScatterList {
 using namespace AscendC;
 
 template <typename T1, typename T2>
-class ScatterListRLBLEPad : public ScatterListBase<T1>
-{
+class ScatterListRLBLEPad : public ScatterListBase<T1> {
 public:
     __aicore__ inline ScatterListRLBLEPad(){};
     __aicore__ inline void Init(

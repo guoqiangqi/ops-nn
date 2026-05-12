@@ -355,10 +355,7 @@ ge::graphStatus BatchNormGradV3RARSplitCoreR1::DoOpTilingStage2()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3RARSplitCoreR1::GetTilingKey() const
-{
-    return BATCH_NORM_GRAD_V3_RAR_SPLIT_CORE_R1_TILING_KEY;
-}
+uint64_t BatchNormGradV3RARSplitCoreR1::GetTilingKey() const { return BATCH_NORM_GRAD_V3_RAR_SPLIT_CORE_R1_TILING_KEY; }
 
 ge::graphStatus BatchNormGradV3RARSplitCoreR1::GetWorkspaceSize()
 {

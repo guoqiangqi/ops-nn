@@ -21,18 +21,11 @@
 
 using namespace std;
 
-class l2BatchNormElemtTest : public testing::Test
-{
+class l2BatchNormElemtTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2BatchNormElemtTest SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2BatchNormElemtTest SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2BatchNormElemtTest TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2BatchNormElemtTest TearDown" << endl; }
 };
 
 TEST_F(l2BatchNormElemtTest, l2_batch_norm_elemt_float16_4d)

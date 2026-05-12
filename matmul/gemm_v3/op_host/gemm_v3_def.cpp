@@ -79,4 +79,4 @@ public:
 };
 
 OP_ADD(GemmV3);
-}
+} // namespace ops

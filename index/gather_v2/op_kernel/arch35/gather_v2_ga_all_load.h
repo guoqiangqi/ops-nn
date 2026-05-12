@@ -18,7 +18,7 @@
 #ifndef K_MAX_SHAPE_DIM
 #define K_MAX_SHAPE_DIM 0
 #endif
-#if ASC_DEVKIT_MAJOR >=9
+#if ASC_DEVKIT_MAJOR >= 9
 #include "basic_api/kernel_vec_intf.h"
 #else
 #include "kernel_operator.h"
@@ -33,10 +33,9 @@ constexpr int32_t HELP_BUFFER_SIZE = 256;
 constexpr int32_t GATHER_ENABLE_SIZE = 512;
 
 template <typename INDICES_T, const bool NIS>
-class Gatherv2GaAllLoad
-{
+class Gatherv2GaAllLoad {
 public:
-    __aicore__ inline Gatherv2GaAllLoad(TPipe *pipe): pipe_(pipe){};
+    __aicore__ inline Gatherv2GaAllLoad(TPipe* pipe) : pipe_(pipe){};
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR indices, GM_ADDR axis, GM_ADDR y, const GatherV2GaAllLoadTilingData* tilingData);
     __aicore__ inline void GenIndexBuf();
@@ -64,7 +63,7 @@ private:
     GlobalTensor<int8_t> xGm_;
     GlobalTensor<INDICES_T> indicesGm_;
     GlobalTensor<int8_t> yGm_;
-    TPipe *pipe_;
+    TPipe* pipe_;
     TBuf<QuePosition::VECCALC> xBuf_;
     TBuf<QuePosition::VECCALC> indicesBuf_;
     TBuf<QuePosition::VECCALC> tmpIndexBuf_;

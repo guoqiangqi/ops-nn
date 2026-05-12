@@ -133,13 +133,16 @@ static aclnnStatus CheckParams(l0op::AdaLayerNormInputTensor& inputTensor, l0op:
 }
 
 static aclnnStatus AdaLayerNormCalculate(
-    l0op::AdaLayerNormInputTensor& inputTensor, l0op::AdaLayerNormOutputTensor& outputTensor, double epsilon, aclOpExecutor* executor)
+    l0op::AdaLayerNormInputTensor& inputTensor, l0op::AdaLayerNormOutputTensor& outputTensor, double epsilon,
+    aclOpExecutor* executor)
 {
     // 如果非连续，需要转连续
     inputTensor.x = l0op::Contiguous(inputTensor.x, executor);
     inputTensor.scale = l0op::Contiguous(inputTensor.scale, executor);
     inputTensor.shift = l0op::Contiguous(inputTensor.shift, executor);
-    CHECK_RET(inputTensor.x != nullptr && inputTensor.scale != nullptr && inputTensor.shift != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(
+        inputTensor.x != nullptr && inputTensor.scale != nullptr && inputTensor.shift != nullptr,
+        ACLNN_ERR_INNER_NULLPTR);
     if (inputTensor.weightOptional != nullptr) {
         inputTensor.weightOptional = l0op::Contiguous(inputTensor.weightOptional, executor);
         CHECK_RET(inputTensor.weightOptional != nullptr, ACLNN_ERR_INNER_NULLPTR);

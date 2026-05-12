@@ -28,17 +28,16 @@ class KernelAddRmsNormDynamicQuantRegbase {
 #define HAS_Y2_SCALE2 HAS_SMOOTH_SCALE2
 #define T_SMOOTH_SCALE T_X
 public:
-    __aicore__ inline KernelAddRmsNormDynamicQuantRegbase(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormDynamicQuantRegbase(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-        GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1,
+        GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2,
+        const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
-        InitTiling(numM_, numN_, baseM_, baseN_, baseNDtypeAlign_, baseNReduceAlign_, powerSplit_,
-                   mPerCore_, mLastCore_, epsilon_, avgFactor_, tilingData);
+        InitTiling(
+            numM_, numN_, baseM_, baseN_, baseNDtypeAlign_, baseNReduceAlign_, powerSplit_, mPerCore_, mLastCore_,
+            epsilon_, avgFactor_, tilingData);
 
         blockNum_ = GetBlockNum();
         blockIdx_ = GetBlockIdx();
@@ -132,7 +131,9 @@ public:
 
             CopyInX(inQueueX1_, x1Gm_, gmOffsetXY, numN_, 0, baseNDtypeAlign_ - numN_);
             CopyInX(inQueueX2_, x2Gm_, gmOffsetXY, numN_, 0, baseNDtypeAlign_ - numN_);
-            Compute(scale1Local, scale2Local, gammaLocal, smoothScale1Local, smoothScale2Local, betaLocal, mInnerIdx, gmOffsetXY);
+            Compute(
+                scale1Local, scale2Local, gammaLocal, smoothScale1Local, smoothScale2Local, betaLocal, mInnerIdx,
+                gmOffsetXY);
             CopyOutY(y1Gm_, outQueueY1_, gmOffsetXY, numN_);
             if constexpr (HAS_Y2_SCALE2) {
                 CopyOutY(y2Gm_, outQueueY2_, gmOffsetXY, numN_);
@@ -168,7 +169,9 @@ public:
             if constexpr (HAS_Y2_SCALE2) {
                 scale2Local = outQueueScale2_.AllocTensor<float>();
             }
-            SubProcess(scale1Local, scale2Local, gammaLocal, smoothScale1Local, smoothScale2Local, betaLocal, realM, mOuterOffset);
+            SubProcess(
+                scale1Local, scale2Local, gammaLocal, smoothScale1Local, smoothScale2Local, betaLocal, realM,
+                mOuterOffset);
             outQueueScale1_.EnQue<float>(scale1Local);
             if constexpr (HAS_Y2_SCALE2) {
                 outQueueScale2_.EnQue<float>(scale2Local);
@@ -261,12 +264,12 @@ private:
 
         SetOverflowMode<T_Y>(0);
         ComputeYScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE1, HAS_BETA, T_Y>(
-            y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, mInnerIdx,
-            baseNDtypeAlign_);
+            y1Local, scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal,
+            mInnerIdx, baseNDtypeAlign_);
         if constexpr (HAS_SMOOTH_SCALE2) {
             ComputeYScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE2, HAS_BETA, T_Y>(
-                y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx,
-                baseNDtypeAlign_);
+                y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal,
+                mInnerIdx, baseNDtypeAlign_);
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
 

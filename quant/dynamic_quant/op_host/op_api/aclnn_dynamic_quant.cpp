@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #include "aclnn_dynamic_quant.h"
 #include "quant/dynamic_quant_v2/op_host/op_api/dynamic_quant_v2.h"
 #include "aclnn_dynamic_quant_v3.h"
@@ -228,13 +228,15 @@ static aclnnStatus CheckShape(const DynamicQuantParams& dynamicQuantParams)
                 CHECK_COND(
                     dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1) == xLastToSecondDimInput,
                     ACLNN_ERR_PARAM_INVALID,
-                    "If quantMode is perchannel, the second to last dim[%ld] of x and the last dim[%ld] of smooth_scales shoule be equal.",
+                    "If quantMode is perchannel, the second to last dim[%ld] of x and the last dim[%ld] of "
+                    "smooth_scales shoule be equal.",
                     xLastToSecondDimInput, dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1));
             } else {
                 CHECK_COND(
                     dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1) == xLastDimInput,
-                    ACLNN_ERR_PARAM_INVALID, "The last dim[%ld] of x and the dim[%ld] of smooth_scales shoule be equal.",
-                    xLastDimInput, dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1));
+                    ACLNN_ERR_PARAM_INVALID,
+                    "The last dim[%ld] of x and the dim[%ld] of smooth_scales shoule be equal.", xLastDimInput,
+                    dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1));
             }
         }
     }
@@ -292,8 +294,8 @@ static aclnnStatus CheckShape(const DynamicQuantParams& dynamicQuantParams)
             "If quantMode is perchannel, the shapes of x excluding the last two dimensions "
             "must be the same as the shape of scale excluding the last dimension.");
         CHECK_COND(
-            (dynamicQuantParams.scale->GetViewShape().GetDim(scaleNum - 1) == 
-                dynamicQuantParams.x->GetViewShape().GetDim(xDimNum - 1)),
+            (dynamicQuantParams.scale->GetViewShape().GetDim(scaleNum - 1) ==
+             dynamicQuantParams.x->GetViewShape().GetDim(xDimNum - 1)),
             ACLNN_ERR_PARAM_INVALID,
             "If quantMode is perchannel, the last dim of scale must be equal to the last dim of x.");
     } else {
@@ -469,8 +471,8 @@ aclnnStatus aclnnDynamicQuantGetWorkspaceSize(
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnDynamicQuant, DFX_IN(x, smoothScalesOptional), DFX_OUT(yOut, scaleOut));
-    DynamicQuantParams dynamicQuantParams{x, smoothScalesOptional, nullptr, 2, true, "pertoken", 0.0, yOut, scaleOut,
-                                          nullptr};
+    DynamicQuantParams dynamicQuantParams{
+        x, smoothScalesOptional, nullptr, 2, true, "pertoken", 0.0, yOut, scaleOut, nullptr};
     return GetDynamicQuantResultByL0Api(dynamicQuantParams, workspaceSize, executor);
 }
 
@@ -552,9 +554,16 @@ aclnnStatus aclnnDynamicQuantV4GetWorkspaceSize(
         OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV4 only support socVersion Ascend950");
         return ACLNN_ERR_INNER;
     }
-    DynamicQuantParams dynamicQuantParams{
-        x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode,
-        dstTypeMax, yOut, scaleOut, offsetOut};
+    DynamicQuantParams dynamicQuantParams{x,
+                                          smoothScalesOptional,
+                                          groupIndexOptional,
+                                          dstType,
+                                          isSymmetrical,
+                                          quantMode,
+                                          dstTypeMax,
+                                          yOut,
+                                          scaleOut,
+                                          offsetOut};
     return GetDynamicQuantResultByL0Api(dynamicQuantParams, workspaceSize, executor);
 }
 

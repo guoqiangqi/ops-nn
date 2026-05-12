@@ -11,13 +11,13 @@
 
 using namespace ge;
 
-namespace optiling
-{
+namespace optiling {
 
 bool SoftmaxGradTilingARSmallR::IsCapable()
 {
-    OP_CHECK_IF((a0_ != DIM_NUM_ONE) || (r_ > DATA_BLOCK_COUNT) || (r_ > CONST_EIGHT && yDtype_ == ge::DT_FLOAT), OP_LOGI(context_->GetNodeName(), "AR small r template is not capable. "),
-                    return false);
+    OP_CHECK_IF(
+        (a0_ != DIM_NUM_ONE) || (r_ > DATA_BLOCK_COUNT) || (r_ > CONST_EIGHT && yDtype_ == ge::DT_FLOAT),
+        OP_LOGI(context_->GetNodeName(), "AR small r template is not capable. "), return false);
     return true;
 }
 
@@ -41,12 +41,14 @@ ge::graphStatus SoftmaxGradTilingARSmallR::DoOpTiling()
     int64_t a0TileNumMax = aicoreParams_.ubSize / (a0TileBase * (rFactor + FLOAT32_BYTES));
 
     // 放不下一个a基本块
-    OP_CHECK_IF(a0TileNumMax <= 0,
-                    OP_LOGI(context_->GetNodeName(),
-                            "ARA full load template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
-                            "tileBase: %ld, ub factor: %ld.",
-                            a1_, r_, a0_, aicoreParams_.ubSize, a0TileBase, a0TileNumMax),
-                    return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(
+        a0TileNumMax <= 0,
+        OP_LOGI(
+            context_->GetNodeName(),
+            "ARA full load template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
+            "tileBase: %ld, ub factor: %ld.",
+            a1_, r_, a0_, aicoreParams_.ubSize, a0TileBase, a0TileNumMax),
+        return ge::GRAPH_PARAM_INVALID);
 
     // 切a0
     int64_t a0TileNumTmp = Ops::Base::CeilDiv(a0New, a0TileBase);
@@ -69,18 +71,16 @@ ge::graphStatus SoftmaxGradTilingARSmallR::DoOpTiling()
     tilingData_.set_rTileBase(rTileBase);
     tilingData_.set_rAligned(rAligned);
 
-    OP_LOGI(context_->GetNodeName(),
-            "Do tiling success, tileA0Len: %ld, a0Outer: %ld, tileA0Tail: %ld, "
-            "totalTiles: %ld, tilesPerCore: %ld, usedCoreNums_:%ld",
-            tileA0Len, a0Outer, tileA0Tail, a0Outer, tilesPerCore, usedCoreNums_);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "Do tiling success, tileA0Len: %ld, a0Outer: %ld, tileA0Tail: %ld, "
+        "totalTiles: %ld, tilesPerCore: %ld, usedCoreNums_:%ld",
+        tileA0Len, a0Outer, tileA0Tail, a0Outer, tilesPerCore, usedCoreNums_);
 
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t SoftmaxGradTilingARSmallR::GetTilingKey() const
-{
-    return TILINGKEY_AR_SMALL_R;
-}
+uint64_t SoftmaxGradTilingARSmallR::GetTilingKey() const { return TILINGKEY_AR_SMALL_R; }
 
 ge::graphStatus SoftmaxGradTilingARSmallR::PostTiling()
 {
@@ -95,4 +95,4 @@ ge::graphStatus SoftmaxGradTilingARSmallR::PostTiling()
 
 REGISTER_OPS_TILING_TEMPLATE(SoftmaxGrad, SoftmaxGradTilingARSmallR, TEMPLATE_AR_SMALL_R_PRIORITY);
 
-}  // namespace optiling
+} // namespace optiling

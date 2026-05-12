@@ -38,14 +38,8 @@ using namespace std;
 
 class rms_norm_dynamic_mx_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "rms_norm_dynamic_mx_quant_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "rms_norm_dynamic_mx_quant_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "rms_norm_dynamic_mx_quant_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "rms_norm_dynamic_mx_quant_test TearDown\n" << endl; }
 };
 
 // numM=1, numN=64, FULL_LOAD + NORMAL mode (key=0), no beta, no rstd, scaleAlg=OCP, roundMode=RINT

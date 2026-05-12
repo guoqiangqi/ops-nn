@@ -57,10 +57,7 @@ constexpr int64_t SYS_WORKSPACE_SIZE = 16777216;
 } // namespace
 
 namespace optiling {
-ge::graphStatus RotateQuantTiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RotateQuantTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 void RotateQuantTiling::InitCompileInfo()
 {
@@ -70,7 +67,7 @@ void RotateQuantTiling::InitCompileInfo()
         return;
     }
 
-    const auto &ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    const auto& ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo_.ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo_.l1Size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfo_.l2Size);
@@ -98,22 +95,18 @@ ge::graphStatus RotateQuantTiling::GetShapeAttrsInfo()
     inputParams_.opName = context_->GetNodeName();
     OP_LOGI(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
     OP_TILING_CHECK(
-        CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid context."),
-        return ge::GRAPH_FAILED);
+        CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid context."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
-        AnalyzeAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid attrs."),
-        return ge::GRAPH_FAILED);
+        AnalyzeAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid attrs."), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        AnalyzeDtype() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid dtypes."),
-        return ge::GRAPH_FAILED);
+        AnalyzeDtype() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid dtypes."), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        AnalyzeShapes() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid shapes."),
-        return ge::GRAPH_FAILED);
+        AnalyzeShapes() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid shapes."), return ge::GRAPH_FAILED);
 
     OP_LOGD(
-        inputParams_.opName, "Input params: MNK[%ld, %ld, %ld], numBlocks[%ld].", inputParams_.M,
-        inputParams_.N, inputParams_.K, inputParams_.numBlocks);
+        inputParams_.opName, "Input params: MNK[%ld, %ld, %ld], numBlocks[%ld].", inputParams_.M, inputParams_.N,
+        inputParams_.K, inputParams_.numBlocks);
 
     inputParams_.initFlag = true;
     return ge::GRAPH_SUCCESS;
@@ -140,10 +133,7 @@ ge::graphStatus RotateQuantTiling::CheckContext()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RotateQuantTiling::AnalyzeAttrs()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RotateQuantTiling::AnalyzeAttrs() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus RotateQuantTiling::AnalyzeDtype()
 {
@@ -173,10 +163,10 @@ ge::graphStatus RotateQuantTiling::AnalyzeDtype()
 
 ge::graphStatus RotateQuantTiling::AnalyzeShapes()
 {
-    const auto &xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
-    const auto &rotShape = context_->GetInputShape(ROT_INDEX)->GetStorageShape();
-    const auto &yShape = context_->GetOutputShape(Y_INDEX)->GetStorageShape();
-    const auto &scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
+    const auto& xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
+    const auto& rotShape = context_->GetInputShape(ROT_INDEX)->GetStorageShape();
+    const auto& yShape = context_->GetOutputShape(Y_INDEX)->GetStorageShape();
+    const auto& scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
 
     inputParams_.M = xShape.GetDim(0);
     inputParams_.N = xShape.GetDim(1);
@@ -195,13 +185,11 @@ ge::graphStatus RotateQuantTiling::AnalyzeShapes()
 
     OP_TILING_CHECK(
         inputParams_.N > N_MAX || inputParams_.N < N_MIN,
-        OP_LOGE(inputParams_.opName, "N(%ld) must be between 128 and 16000.", inputParams_.N),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(inputParams_.opName, "N(%ld) must be between 128 and 16000.", inputParams_.N), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         inputParams_.K > K_MAX || inputParams_.K < K_MIN,
-        OP_LOGE(inputParams_.opName, "K(%ld) must be between 16 and 1024.", inputParams_.K),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(inputParams_.opName, "K(%ld) must be between 16 and 1024.", inputParams_.K), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         inputParams_.M != yShape.GetDim(0),
@@ -215,7 +203,9 @@ ge::graphStatus RotateQuantTiling::AnalyzeShapes()
 
     OP_TILING_CHECK(
         inputParams_.M != scaleShape.GetDim(0),
-        OP_LOGE(inputParams_.opName, "x dim0(%ld) must be the same as scale dim0(%ld).", inputParams_.M, scaleShape.GetDim(0)),
+        OP_LOGE(
+            inputParams_.opName, "x dim0(%ld) must be the same as scale dim0(%ld).", inputParams_.M,
+            scaleShape.GetDim(0)),
         return ge::GRAPH_FAILED);
 
     inputParams_.numBlocks = inputParams_.N / inputParams_.K;
@@ -258,8 +248,9 @@ ge::graphStatus RotateQuantTiling::CaclVecTilingData()
 
     uint32_t maxHandleRowsPerUb = CalcMaxHandleRowsPerUb(ubSize);
 
-    uint32_t loopM = (maxHandleRowsPerUb == 0) ? 0 :
-                     ops::CeilDiv<uint32_t>(static_cast<uint32_t>(inputParams_.M), maxHandleRowsPerUb);
+    uint32_t loopM = (maxHandleRowsPerUb == 0) ?
+                         0 :
+                         ops::CeilDiv<uint32_t>(static_cast<uint32_t>(inputParams_.M), maxHandleRowsPerUb);
     uint32_t loopPerHeadCore = ops::CeilDiv<uint32_t>(loopM, aivCoreNum);
     uint32_t loopPerHeadCubeCore = ops::CeilDiv<uint32_t>(loopM, aicCoreNum);
     uint32_t rowPerHeadCore = loopPerHeadCore * maxHandleRowsPerUb;
@@ -277,8 +268,9 @@ ge::graphStatus RotateQuantTiling::CaclVecTilingData()
     uint32_t lastUbRows = (tailMod == 0 || lastMod == 0) ? maxHandleRowsPerUb : tailMod;
 
     uint32_t stepLoop;
-    OP_TILING_CHECK(CalcStepLoop(maxHandleRowsPerUb, loopPerHeadCore, loopPerHeadCubeCore, stepLoop) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(inputParams_.opName, "CalcStepLoop failed."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        CalcStepLoop(maxHandleRowsPerUb, loopPerHeadCore, loopPerHeadCubeCore, stepLoop) != ge::GRAPH_SUCCESS,
+        OP_LOGE(inputParams_.opName, "CalcStepLoop failed."), return ge::GRAPH_FAILED);
 
     tilingData_.headCoreNum = headCoreNum;
     tilingData_.rowPerHeadCore = rowPerHeadCore;
@@ -312,16 +304,16 @@ uint32_t RotateQuantTiling::CalcMaxHandleRowsPerUb(uint32_t ubSize)
     return std::min(maxHandleRowsPerUb, static_cast<uint32_t>(inputParams_.M));
 }
 
-ge::graphStatus RotateQuantTiling::CalcStepLoop(uint32_t maxHandleRowsPerUb, uint32_t loopPerHeadCore,
-                                                 uint32_t loopPerHeadCubeCore, uint32_t& stepLoop)
+ge::graphStatus RotateQuantTiling::CalcStepLoop(
+    uint32_t maxHandleRowsPerUb, uint32_t loopPerHeadCore, uint32_t loopPerHeadCubeCore, uint32_t& stepLoop)
 {
     if (inputParams_.K <= STEP_LOOP_SMALL_K_THRESHOLD) {
-        uint32_t groupSize = (loopPerHeadCubeCore <= STEP_LOOP_CUBE_CORE_THRESHOLD)
-            ? STEP_LOOP_SMALL_GROUP_SIZE
-            : STEP_LOOP_LARGE_GROUP_SIZE;
+        uint32_t groupSize = (loopPerHeadCubeCore <= STEP_LOOP_CUBE_CORE_THRESHOLD) ? STEP_LOOP_SMALL_GROUP_SIZE :
+                                                                                      STEP_LOOP_LARGE_GROUP_SIZE;
         stepLoop = std::max(ops::CeilDiv<uint32_t>(loopPerHeadCubeCore, groupSize), 1U);
     } else {
-        stepLoop = std::max(BASE_M / (static_cast<uint32_t>(inputParams_.numBlocks) * maxHandleRowsPerUb * STEP_LOOP_UB_COEFF), 1U);
+        stepLoop = std::max(
+            BASE_M / (static_cast<uint32_t>(inputParams_.numBlocks) * maxHandleRowsPerUb * STEP_LOOP_UB_COEFF), 1U);
         if (stepLoop == 0) {
             OP_LOGE(context_->GetNodeName(), "stepLoop cannot be zero.");
             return ge::GRAPH_FAILED;
@@ -339,8 +331,8 @@ bool RotateQuantTiling::SetMatmulTiling()
     auto& mt = tilingData_.matmulTiling;
     matmul_tiling::MultiCoreMatmulTiling mm;
 
-    matmul_tiling::DataType dataType = (inputParams_.xDtype == ge::DT_BF16) ?
-        matmul_tiling::DataType::DT_BF16 : matmul_tiling::DataType::DT_FLOAT16;
+    matmul_tiling::DataType dataType =
+        (inputParams_.xDtype == ge::DT_BF16) ? matmul_tiling::DataType::DT_BF16 : matmul_tiling::DataType::DT_FLOAT16;
 
     mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType, false);
     mm.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType, false);
@@ -379,10 +371,7 @@ bool RotateQuantTiling::SetMatmulTiling()
     return true;
 }
 
-bool RotateQuantTiling::SetRotateQuantTiling()
-{
-    return CaclVecTilingData() == ge::GRAPH_SUCCESS;
-}
+bool RotateQuantTiling::SetRotateQuantTiling() { return CaclVecTilingData() == ge::GRAPH_SUCCESS; }
 
 ge::graphStatus RotateQuantTiling::DoOpTiling()
 {
@@ -393,20 +382,14 @@ ge::graphStatus RotateQuantTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RotateQuantTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RotateQuantTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t RotateQuantTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t RotateQuantTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus RotateQuantTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = SYS_WORKSPACE_SIZE +
-                     static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * sizeof(float);
+    workspaceSize_ =
+        SYS_WORKSPACE_SIZE + static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * sizeof(float);
     return ge::GRAPH_SUCCESS;
 }
 

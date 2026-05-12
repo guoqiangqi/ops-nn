@@ -35,19 +35,12 @@ struct FakeQuantAffineCachemaskCompileInfo {
     int32_t totalCoreNum = 30;
     uint64_t ubSizePlatForm = 0;
 };
-}
-class FakeQuantAffineCachemaskTiling : public testing::Test
-{
+} // namespace optiling
+class FakeQuantAffineCachemaskTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "FakeQuantAffineCachemaskTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "FakeQuantAffineCachemaskTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "FakeQuantAffineCachemaskTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "FakeQuantAffineCachemaskTiling TearDown" << std::endl; }
 };
 
 TEST_F(FakeQuantAffineCachemaskTiling, test_fake_quant_affine_cachemask_float32)

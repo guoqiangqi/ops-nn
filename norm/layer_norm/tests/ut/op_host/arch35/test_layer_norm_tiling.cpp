@@ -31,15 +31,9 @@ using namespace ge;
 
 class LayerNormTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LayerNormTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LayerNormTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LayerNormTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LayerNormTiling TearDown" << std::endl; }
 };
 
 TEST_F(LayerNormTilingTest, layer_norm_tiling_regbase_two_pass)

@@ -24,12 +24,12 @@
 namespace MaxPoolGradNCHWBigKernelNameSpace {
 using namespace AscendC;
 using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
-using PoolBigKernelUtils::CalcRealIndex;   
-using PoolBigKernelUtils::DuplicateNegInf; 
-using PoolBigKernelUtils::LoadOneElement;  
+using PoolBigKernelUtils::CalcRealIndex;
+using PoolBigKernelUtils::DuplicateNegInf;
+using PoolBigKernelUtils::LoadOneElement;
 using PoolBigKernelUtils::LoadOneTensor;
-using PoolBigKernelUtils::ReduceMaxWithIndex; 
-using PoolBigKernelUtils::StoreOneElement;    
+using PoolBigKernelUtils::ReduceMaxWithIndex;
+using PoolBigKernelUtils::StoreOneElement;
 
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
@@ -40,8 +40,7 @@ class MaxPoolGradNCHWBigKernel
     using Base = MaxPoolGradNCHWBackwardBaseNameSpace::MaxPoolGradNCHWBackwardBase<T1, T2, T3, IS_CHECK_RANGE>;
 
 public:
-    __aicore__ inline MaxPoolGradNCHWBigKernel()
-    {}
+    __aicore__ inline MaxPoolGradNCHWBigKernel() {}
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR origY, GM_ADDR grad, GM_ADDR y, TPipe& pipeIn,
@@ -216,8 +215,8 @@ private:
             curkW = Base::wOutput_ - curOriginW;
         }
 
-        curOriginIndex = curOriginH * Base::wOutput_ + curOriginW; 
-        curInOffset = ncOffset * inHW_ + curOriginIndex;           
+        curOriginIndex = curOriginH * Base::wOutput_ + curOriginW;
+        curInOffset = ncOffset * inHW_ + curOriginIndex;
     }
 
     __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
@@ -296,8 +295,7 @@ private:
                 for (int64_t wLoop = 0; wLoop < wLoops; ++wLoop) {
                     const int64_t curFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
                     CopyInSingleRow(inputOffset, curFactor);
-                    ComputeSingleArgmax<true, true>(
-                        curFactor, ((curkW > 0) ? curkW : 1), kernelOffset, bufferOffset);
+                    ComputeSingleArgmax<true, true>(curFactor, ((curkW > 0) ? curkW : 1), kernelOffset, bufferOffset);
                     PipeBarrier<PIPE_ALL>();
                     inputOffset += curFactor;
                     kernelOffset += curFactor;
@@ -346,24 +344,23 @@ private:
 
         const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
 
-        constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float); 
-        const uint16_t repeatTimes =
-            static_cast<uint16_t>((dataCount + repeatElm - 1) / repeatElm); 
-        uint32_t num = repeatTimes * repeatElm;                            
-        const uint32_t padNum = num - dataCount;                            
+        constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(float);
+        const uint16_t repeatTimes = static_cast<uint16_t>((dataCount + repeatElm - 1) / repeatElm);
+        uint32_t num = repeatTimes * repeatElm;
+        const uint32_t padNum = num - dataCount;
         constexpr int32_t padIndex = -1;
 
         __VEC_SCOPE__
         {
             DuplicateNegInf<T1>(xLocalAddr, padNum, dataCount);
 
-            MicroAPI::RegTensor<float> res;        
-            MicroAPI::RegTensor<int32_t> resIndex; 
+            MicroAPI::RegTensor<float> res;
+            MicroAPI::RegTensor<int32_t> resIndex;
             MicroAPI::RegTensor<int32_t> index;
             MicroAPI::RegTensor<float> vd0;
 
-            MicroAPI::MaskReg nanMaskReg; 
-            MicroAPI::MaskReg cmpMaskReg; 
+            MicroAPI::MaskReg nanMaskReg;
+            MicroAPI::MaskReg cmpMaskReg;
             MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
             MicroAPI::Duplicate(resIndex, padIndex);
@@ -376,9 +373,9 @@ private:
                 MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
                 LoadOneTensor<T1>(xLocalAddr, vd0, p0, offset);
 
-                MicroAPI::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll); 
-                MicroAPI::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll); 
-                MicroAPI::MaskXor(cmpMaskReg, cmpMaskReg, nanMaskReg, maskAll);      
+                MicroAPI::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll);
+                MicroAPI::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
+                MicroAPI::MaskXor(cmpMaskReg, cmpMaskReg, nanMaskReg, maskAll);
                 MicroAPI::Select(res, vd0, res, cmpMaskReg);
                 MicroAPI::Select(resIndex, index, resIndex, cmpMaskReg);
                 MicroAPI::Adds(index, index, repeatElm, maskAll);

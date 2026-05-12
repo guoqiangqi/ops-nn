@@ -61,29 +61,24 @@ constexpr int64_t ONE_BLK_BYTE = 32;
 constexpr int64_t WORKSPACE_SIZE = 32;
 constexpr int64_t DIGIT_THOUSAND = 1000;
 
-int64_t GetRemainder(int64_t u_value, int64_t d_value) {
-  int64_t res_value = 0;
-  if (d_value == 0) {
-    return u_value;
-  }
-  res_value = u_value % d_value;
-
-  return res_value;
-}
-
-bool ReverseV2Tiling::IsCapable()
+int64_t GetRemainder(int64_t u_value, int64_t d_value)
 {
-    return true;
+    int64_t res_value = 0;
+    if (d_value == 0) {
+        return u_value;
+    }
+    res_value = u_value % d_value;
+
+    return res_value;
 }
 
-ge::graphStatus ReverseV2Tiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+bool ReverseV2Tiling::IsCapable() { return true; }
+
+ge::graphStatus ReverseV2Tiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus ReverseV2Tiling::GetPlatformInfo()
 {
-    auto compileInfo = static_cast<const ReverseV2CompileInfo *>(context_->GetCompileInfo());
+    auto compileInfo = static_cast<const ReverseV2CompileInfo*>(context_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     totalCoreNum_ = compileInfo->totalCoreNum;
     ubSize_ = compileInfo->ubSize;
@@ -111,8 +106,7 @@ ge::graphStatus ReverseV2Tiling::GetInputShape()
     auto dtype = inputDesc->GetDataType();
     dtypeSize_ = ge::GetSizeByDataType(dtype);
     OP_CHECK_IF(
-        dtypeSize_ <= 0,
-        OP_LOGE(context_, "dtypeSize must be greater than 0, dtypeSize: %ld", dtypeSize_),
+        dtypeSize_ <= 0, OP_LOGE(context_, "dtypeSize must be greater than 0, dtypeSize: %ld", dtypeSize_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -130,7 +124,7 @@ ge::graphStatus ReverseV2Tiling::GetReversedDims()
     }
     // convert negative axis to positive
     int64_t size = inputShape_.size() > 0 ? inputShape_.size() : DIM1;
-    for (int64_t &num : reversedDims_) {
+    for (int64_t& num : reversedDims_) {
         if (num < 0) {
             num = size + num;
         }
@@ -192,9 +186,8 @@ ge::graphStatus ReverseV2Tiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-std::vector<int64_t> ReverseV2Tiling::GetNonReversedDims(const std::vector<int64_t> &shapeVec,
-                                                         const std::vector<int64_t> &dims,
-                                                         bool isReversedDim)
+std::vector<int64_t> ReverseV2Tiling::GetNonReversedDims(
+    const std::vector<int64_t>& shapeVec, const std::vector<int64_t>& dims, bool isReversedDim)
 {
     if (isReversedDim && shapeVec.empty()) {
         return reversedDims_;
@@ -208,7 +201,7 @@ std::vector<int64_t> ReverseV2Tiling::GetNonReversedDims(const std::vector<int64
     return nonReversedDims;
 }
 
-std::vector<int64_t> MergeInputShape(const std::vector<int64_t> &shapeVec, const std::vector<int64_t> &dims)
+std::vector<int64_t> MergeInputShape(const std::vector<int64_t>& shapeVec, const std::vector<int64_t>& dims)
 {
     std::vector<int64_t> mergedInputShape;
     size_t startDim = 0;
@@ -227,7 +220,7 @@ std::vector<int64_t> MergeInputShape(const std::vector<int64_t> &shapeVec, const
     return mergedInputShape;
 }
 
-int64_t GetParam(const std::vector<int64_t> &shapeVec, int64_t dim)
+int64_t GetParam(const std::vector<int64_t>& shapeVec, int64_t dim)
 {
     int64_t param = 1;
     for (size_t i = dim + 1; i < shapeVec.size(); i++) {
@@ -236,7 +229,7 @@ int64_t GetParam(const std::vector<int64_t> &shapeVec, int64_t dim)
     return param;
 }
 
-std::vector<int64_t> MergeDims(const std::vector<int64_t> &dims)
+std::vector<int64_t> MergeDims(const std::vector<int64_t>& dims)
 {
     std::vector<int64_t> mergedDims;
     size_t cnt = 0;
@@ -297,13 +290,12 @@ void ReverseV2Tiling::DoSimdTiling()
 {
     dimNum_ = inputShape_.size();
     int64_t reverseDimNum = reversedDims_.size();
-    //判断输入轴是否有效
-    if (reverseDimNum < 1  || dimNum_ < TWO_DIMS) {
+    // 判断输入轴是否有效
+    if (reverseDimNum < 1 || dimNum_ < TWO_DIMS) {
         isSimd_ = false;
         return;
     }
-    if (reversedDims_[reverseDimNum - 1] == dimNum_ - 1 ||
-        inputShape_[dimNum_ - 1] * dtypeSize_ < SIMD_THRESHOLD) {
+    if (reversedDims_[reverseDimNum - 1] == dimNum_ - 1 || inputShape_[dimNum_ - 1] * dtypeSize_ < SIMD_THRESHOLD) {
         isSimd_ = false;
         return;
     }
@@ -349,9 +341,9 @@ void ReverseV2Tiling::SplitProcess(int64_t inNegOneSize)
     totalLoop_ = 1;
     int64_t tmpAll = 1;
     int64_t splitSize = 1;
-    //at least two dims will in
+    // at least two dims will in
     for (int64_t i = dimNum_ - 1; i >= 0; i--) {
-        if (dimNum_ - 1 == i ) {
+        if (dimNum_ - 1 == i) {
             tmpAll *= inNegOneSize;
         } else {
             tmpAll *= inputShape_[i];
@@ -374,18 +366,15 @@ void ReverseV2Tiling::SplitProcess(int64_t inNegOneSize)
     totalLoop_ *= splitDimLoop_;
 }
 
-
-int64_t ReverseV2Tiling::CalcLoopStride(int64_t index) {
+int64_t ReverseV2Tiling::CalcLoopStride(int64_t index)
+{
     if (index == splitDim_ - 1) {
         return splitDimLoop_;
     }
     return loopStride_[index + 1] * inputShape_[index + 1];
 }
 
-uint64_t ReverseV2Tiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
+uint64_t ReverseV2Tiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus ReverseV2Tiling::GetWorkspaceSize()
 {
@@ -430,8 +419,8 @@ ge::graphStatus ReverseV2Tiling::PostTiling()
     tilingData_.set_loopStride(loopStride_);
     tilingData_.set_usedCoreNum(usedCoreNum_);
 
-    uint64_t dimNum = inputShape_.size() == 0 ?
-                      static_cast<uint64_t>(inputSize_) : static_cast<uint64_t>(inputShape_.size());
+    uint64_t dimNum =
+        inputShape_.size() == 0 ? static_cast<uint64_t>(inputSize_) : static_cast<uint64_t>(inputShape_.size());
     uint64_t THRESHOLD = 1000;
     uint64_t mergedInputDimNum = dimNum * THRESHOLD;
     uint64_t reversedDim = reversedDims_[0];
@@ -509,13 +498,13 @@ bool ReverseV2Tiling::IsTensorMove()
     }
     for (auto revdim : reversedDims_) {
         if (inputShape_[revdim] != 1) {
-           return false;
+            return false;
         }
     }
     return true;
 }
 
-void CalcBlockFactor4ReverseV2(ReverseV2TilingParam &tilingParam, int64_t numel)
+void CalcBlockFactor4ReverseV2(ReverseV2TilingParam& tilingParam, int64_t numel)
 {
     tilingParam.uo = Ops::Base::CeilDiv(numel, tilingParam.ubFactor);
     tilingParam.tailBlockTailUbFactor = GetRemainder(numel, tilingParam.ubFactor);
@@ -529,7 +518,7 @@ void CalcBlockFactor4ReverseV2(ReverseV2TilingParam &tilingParam, int64_t numel)
     }
 }
 
-static ge::graphStatus DoTiling4ReverseV2(const gert::TilingContext *context, ReverseV2TilingParam &tilingParam)
+static ge::graphStatus DoTiling4ReverseV2(const gert::TilingContext* context, ReverseV2TilingParam& tilingParam)
 {
     auto xShapePtr = context->GetInputShape(INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
@@ -578,7 +567,8 @@ static void SetTilingData4ReverseV2(TensorMoveTilingData& tilingData, const Reve
 
 static void PrintTilingData4ReverseV2(const gert::TilingContext* context, TensorMoveTilingData& tilingData)
 {
-    OP_LOGI(context->GetNodeName(),
+    OP_LOGI(
+        context->GetNodeName(),
         "ReverseV2 tilingdata: totalCoreNum:%ld, usedCoreNum:%ld,  ubFactor:%ld, tailBlockTailUbFactor:%ld, "
         "blockFactor:%ld, tailBlockFactor:%ld, tilingKey:%ld ",
         tilingData.get_totalCoreNum(), tilingData.get_usedCoreNum(), tilingData.get_ubFactor(),
@@ -596,18 +586,19 @@ static ge::graphStatus ReverseV2SetTilingData(gert::TilingContext* context, Tens
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext *context)
+static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "ReverseV2ToTensorMoveTilingForAscendC running begin.");
 
-    auto compileInfo = reinterpret_cast<const ReverseV2CompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = reinterpret_cast<const ReverseV2CompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     ReverseV2TilingParam tilingParam;
     tilingParam.totalCoreNum = compileInfo->totalCoreNum;
     tilingParam.ubSize = compileInfo->ubSize;
 
-    OP_CHECK_IF(DoTiling4ReverseV2(context, tilingParam) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        DoTiling4ReverseV2(context, tilingParam) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Dotiling failed."), return ge::GRAPH_FAILED);
 
     // tilingkey由数据类型所占字节(1/2/4/8)*1000 表示
@@ -615,12 +606,12 @@ static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext
 
     TensorMoveTilingData tilingData;
     SetTilingData4ReverseV2(tilingData, tilingParam);
-    OP_CHECK_IF(ReverseV2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "ReverseV2SetTilingData set tiling data fail."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ReverseV2SetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context->GetNodeName(), "ReverseV2SetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
     context->SetBlockDim(tilingData.get_usedCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
-    size_t *workspaces = context->GetWorkspaceSizes(1);
+    size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = WORKSPACE_SIZE;
 
@@ -629,7 +620,7 @@ static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ReverseV2TilingForAscendC(gert::TilingContext *context)
+ge::graphStatus ReverseV2TilingForAscendC(gert::TilingContext* context)
 {
     ReverseV2Tiling tiling(context);
     if (tiling.GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {

@@ -35,9 +35,11 @@ constexpr int IDX_INT8 = 2;
 constexpr int IDX_HIFLOAT8 = 34;
 constexpr int IDX_FLOAT8_E5M2 = 35;
 constexpr int IDX_FLOAT8_E4M3FN = 36;
-static std::map<op::DataType, int> dstTypeMap = {{op::DataType::DT_INT8, IDX_INT8}, 
-       {op::DataType::DT_HIFLOAT8, IDX_HIFLOAT8}, {op::DataType::DT_FLOAT8_E5M2, IDX_FLOAT8_E5M2}, 
-       {op::DataType::DT_FLOAT8_E4M3FN, IDX_FLOAT8_E4M3FN}};
+static std::map<op::DataType, int> dstTypeMap = {
+    {op::DataType::DT_INT8, IDX_INT8},
+    {op::DataType::DT_HIFLOAT8, IDX_HIFLOAT8},
+    {op::DataType::DT_FLOAT8_E5M2, IDX_FLOAT8_E5M2},
+    {op::DataType::DT_FLOAT8_E4M3FN, IDX_FLOAT8_E4M3FN}};
 
 namespace AddRmsNormDynamicQuantACLNN {
 constexpr int IDX_0 = 0;
@@ -152,9 +154,7 @@ static aclnnStatus CheckParams(
         ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查输入 shape 是否合法
-    CHECK_RET(
-        CheckShapeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional),
-        ACLNN_ERR_INNER_TILING_ERROR);
+    CHECK_RET(CheckShapeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional), ACLNN_ERR_INNER_TILING_ERROR);
 
     return ACLNN_SUCCESS;
 }
@@ -247,12 +247,13 @@ aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(
     if (Ops::NN::AclnnUtil::IsRegbase() && hasReduceEmptyTensor) {
         int dstType = dstTypeMap[y1Out->GetDataType()];
         auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(
-            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, dstType, scale1Out,  
-        scale2Out, uniqueExecutor.get());
+            x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, nullptr, epsilon, nullptr, dstType, scale1Out,
+            scale2Out, uniqueExecutor.get());
         aclTensor* y1ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_0>(addRmsNormQuantOuts);
         aclTensor* y2ComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_1>(addRmsNormQuantOuts);
         aclTensor* xComputeOut = std::get<AddRmsNormDynamicQuantACLNN::IDX_2>(addRmsNormQuantOuts);
-        CHECK_RET(y1ComputeOut != nullptr && y2ComputeOut != nullptr && xComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(
+            y1ComputeOut != nullptr && y2ComputeOut != nullptr && xComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);

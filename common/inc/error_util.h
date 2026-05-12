@@ -56,7 +56,8 @@
     }
 
 template <typename T>
-std::string Shape2String(const T& shape) {
+std::string Shape2String(const T& shape)
+{
     std::ostringstream oss;
     oss << "[";
     if (shape.GetDimNum() > 0) {
@@ -82,13 +83,13 @@ std::string Shape2String(const T& shape) {
         }                                                                                                        \
     } while (0)
 
-#define OP_LOGW_IF(condition, opName, fmt, ...)                                                                \
-  static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
-  do {                                                                                                         \
-    if (unlikely(condition)) {                                                                                 \
-      OP_LOGW(opName, fmt, ##__VA_ARGS__);                                                                     \
-    }                                                                                                          \
-  } while (0)
+#define OP_LOGW_IF(condition, opName, fmt, ...)                                                                  \
+    static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
+    do {                                                                                                         \
+        if (unlikely(condition)) {                                                                               \
+            OP_LOGW(opName, fmt, ##__VA_ARGS__);                                                                 \
+        }                                                                                                        \
+    } while (0)
 
 #define OP_LOGI_IF_RETURN(condition, returnValue, opName, fmt, ...)                                              \
     static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \
@@ -99,4 +100,4 @@ std::string Shape2String(const T& shape) {
         }                                                                                                        \
     } while (0)
 
-#endif  // COMMON_INC_ERROR_UTIL_H_
+#endif // COMMON_INC_ERROR_UTIL_H_

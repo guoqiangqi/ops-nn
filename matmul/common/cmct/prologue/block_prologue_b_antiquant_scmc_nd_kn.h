@@ -278,15 +278,9 @@ private:
         }
     }
 
-    __aicore__ inline void WaitAicToAiv()
-    {
-        AscendC::CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
-    }
+    __aicore__ inline void WaitAicToAiv() { AscendC::CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG); }
 
-    __aicore__ inline void SetAivToAic()
-    {
-        AscendC::CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIC_AIV_FLAG);
-    }
+    __aicore__ inline void SetAivToAic() { AscendC::CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIC_AIV_FLAG); }
 
     template <class TensorTraitB, class TensorScaleOffset>
     __aicore__ inline void CopyGmToUb(
@@ -473,4 +467,3 @@ private:
     static constexpr QuantType ANTIQUANT_TYPE = QUANT_TYPE<decltype(LayoutScale{}.GetShape()), ElementScale>;
 };
 } // namespace Cmct::Prologue
-

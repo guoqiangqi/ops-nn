@@ -22,8 +22,8 @@
 namespace optiling {
 
 struct AdaptiveSlidingWindow {
-    uint64_t baseM = 0; // 主窗口基本块大小
-    uint64_t baseN = 0; // 主窗口基本块大小
+    uint64_t baseM = 0;           // 主窗口基本块大小
+    uint64_t baseN = 0;           // 主窗口基本块大小
     uint64_t baseK = 0;
     uint64_t mBlockCnt = 0;       // m方向基本块数量
     uint64_t nBlockCnt = 0;       // n方向基本块数量
@@ -46,8 +46,8 @@ struct AdaptiveSlidingWindow {
 
 class AdaptiveSlidingWindowTiling : public QuantBatchMatmulV3TilingBase {
 public:
-    explicit AdaptiveSlidingWindowTiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowTiling(gert::TilingContext *context, DequantBmm::QuantBatchMatmulV3TilingDataParams *out);
+    explicit AdaptiveSlidingWindowTiling(gert::TilingContext* context);
+    AdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
     ~AdaptiveSlidingWindowTiling() override = default;
 
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
@@ -72,9 +72,9 @@ protected:
     ge::graphStatus CalcUbTiling() override;
     virtual uint64_t GetBatchCoreCnt() const;
     bool CheckDtype() const override;
-    bool CheckShape(const std::vector<gert::Shape *>& mandtoryShape, const gert::StorageShape* biasShape,
-                    const gert::StorageShape* pertokenShape,
-                    const std::vector<int64_t> &dimValueOfMKN) const override;
+    bool CheckShape(
+        const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
+        const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
     void CalL1Tiling();
     bool CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const;
     virtual bool AnalyseSlidingWinInfo();
@@ -82,8 +82,8 @@ protected:
     void AdjustPertileBasicBlock(uint64_t coreNumMN);
     void AdjustPerblockBasicBlock();
     void AdjustBasicBlock4MmadS8S4(uint64_t oriBlock);
-    bool CalculateOptimalSplit(uint64_t &baseM, uint64_t &baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum,
-                               uint64_t baseKAlignNum);
+    bool CalculateOptimalSplit(
+        uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum, uint64_t baseKAlignNum);
     void SetBf16Compat();
     virtual void SetTilingData();
     uint32_t CalUsedCoreNum();
@@ -93,11 +93,11 @@ protected:
     void CalcTailBasicBlockBfullLoad();
     void CalcTailBasicBlock4MmadS8S4();
     uint64_t GetTailBasicBlockSplitMax(bool isMSplit, uint64_t tileMax, uint64_t splitSize) const;
-    bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit,
-                              uint64_t splitMax);
+    bool CanIncreaseTailSplit(
+        bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit, uint64_t splitMax);
     uint64_t GetTailSplitState(bool isPreSplitM, bool isPreSplit, uint64_t split, uint64_t splitSize) const;
-    void CalcTailBasicBlockSplit(bool isPreSplitM, uint64_t preSplitMax, uint64_t secSplitMax,
-                                 uint64_t preSplitSize, uint64_t secSplitSize);
+    void CalcTailBasicBlockSplit(
+        bool isPreSplitM, uint64_t preSplitMax, uint64_t secSplitMax, uint64_t preSplitSize, uint64_t secSplitSize);
     uint32_t CalUsedCoreNum(uint32_t mTile, uint32_t nTile);
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit);
     uint64_t GetDepthB1AfullLoad(uint64_t leftSize);
@@ -121,14 +121,14 @@ protected:
 
     void LoadBalanceDataReset();
     bool OptimizeEdgeBasicBlock();
-    uint64_t CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t mCnt, uint64_t nCnt,
-                                  uint64_t& newTailMain);
+    uint64_t CalculateCurrentPerf(
+        uint64_t mergeLen, uint64_t nTail, uint64_t mCnt, uint64_t nCnt, uint64_t& newTailMain);
     bool GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     bool GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     virtual bool CheckCoreNum() const;
 
     DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData_;
+    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData_;
     AdaptiveSlidingWindow adaptiveWin_;
     BasicRunInfoTiling basicTiling_;
     bool isAFullLoad_ = false;
@@ -140,7 +140,7 @@ protected:
     bool isSupportS4S4_ = false;
 
     bool CheckL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb) const;
-    void AdjustStepK(uint64_t leftL1Size, uint64_t &tempStepKa, uint64_t &tempStepKb, bool isStepKa) const;
+    void AdjustStepK(uint64_t leftL1Size, uint64_t& tempStepKa, uint64_t& tempStepKb, bool isStepKa) const;
     // 调整stepKa stepKb, 使其搬运量可以打满带宽
     void CarryDataSizePass(uint64_t leftL1Size, uint64_t maxStepK);
     // 调整stepKa stepKb, 使其相等或满足倍数关系
@@ -148,8 +148,8 @@ protected:
     // 调整stepKa stepKb, 使其内轴对齐cacheline
     void PostCacheLinePass(uint64_t leftL1Size, uint64_t maxStepK);
     // L1全载和非全载下的CacheLine对齐优化
-    void L1FullLoadCacheLinePass(uint64_t &tempStepKa, uint64_t &tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine);
-    void NONL1FullLoadCacheLinePass(uint64_t &tempStepKa, uint64_t &tempStepKb, uint64_t aCacheLine,
-                                    uint64_t bCacheLine);
+    void L1FullLoadCacheLinePass(uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine);
+    void NONL1FullLoadCacheLinePass(
+        uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine);
 };
-}  // namespace optiling
+} // namespace optiling

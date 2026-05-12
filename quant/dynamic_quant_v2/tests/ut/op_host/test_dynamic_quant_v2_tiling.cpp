@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 #include <iostream>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -23,18 +23,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class DynamicQuantV2Tiling : public testing::Test
-{
+class DynamicQuantV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DynamicQuantV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicQuantV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DynamicQuantV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicQuantV2Tiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -721,7 +714,7 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_recomput
     // EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    std::cout << "tiling_key: "<< tiling_key << std::endl;
+    std::cout << "tiling_key: " << tiling_key << std::endl;
     // ASSERT_EQ(tiling_key, 113);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
@@ -818,19 +811,18 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_recomput
     // EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    std::cout << "tiling_key: "<< tiling_key << std::endl;
+    std::cout << "tiling_key: " << tiling_key << std::endl;
     // ASSERT_EQ(tiling_key, 49);
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
 
-
 TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_full_load_sym)
 {
-    gert::StorageShape x_shape = {{64, 100, 256},{64, 100, 256}};
+    gert::StorageShape x_shape = {{64, 100, 256}, {64, 100, 256}};
     gert::StorageShape smooth_shape = {{100}, {100}};
-    gert::StorageShape y_shape = {{64, 100, 256},{64, 100, 256}};
+    gert::StorageShape y_shape = {{64, 100, 256}, {64, 100, 256}};
     gert::StorageShape scale_shape = {{64, 256}, {64, 256}};
     gert::StorageShape offset_shape = {{64, 256}, {64, 256}};
 
@@ -916,7 +908,7 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_full_loa
     // EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    std::cout << "tiling_key: "<< tiling_key << std::endl;
+    std::cout << "tiling_key: " << tiling_key << std::endl;
     // ASSERT_EQ(tiling_key, 111);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
@@ -924,9 +916,9 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_full_loa
 
 TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_full_load_nosym)
 {
-    gert::StorageShape x_shape = {{64, 100, 256},{64, 100, 256}};
+    gert::StorageShape x_shape = {{64, 100, 256}, {64, 100, 256}};
     gert::StorageShape smooth_shape = {{100}, {100}};
-    gert::StorageShape y_shape = {{64, 100, 256},{64, 100, 256}};
+    gert::StorageShape y_shape = {{64, 100, 256}, {64, 100, 256}};
     gert::StorageShape scale_shape = {{64, 256}, {64, 256}};
     gert::StorageShape offset_shape = {{64, 256}, {64, 256}};
 
@@ -1021,9 +1013,9 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_full_loa
 
 TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_split_m_sym)
 {
-    gert::StorageShape x_shape = {{1, 800, 64},{1, 800, 64}};
+    gert::StorageShape x_shape = {{1, 800, 64}, {1, 800, 64}};
     gert::StorageShape smooth_shape = {{800}, {800}};
-    gert::StorageShape y_shape = {{1, 800, 64},{1, 800, 64}};
+    gert::StorageShape y_shape = {{1, 800, 64}, {1, 800, 64}};
     gert::StorageShape scale_shape = {{1, 64}, {1, 64}};
     gert::StorageShape offset_shape = {{1, 64}, {1, 64}};
 
@@ -1109,7 +1101,7 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_split_m_
     // EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    std::cout << "tiling_key: "<< tiling_key << std::endl;
+    std::cout << "tiling_key: " << tiling_key << std::endl;
     // ASSERT_EQ(tiling_key, 115);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
@@ -1117,9 +1109,9 @@ TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_split_m_
 
 TEST_F(DynamicQuantV2Tiling, dynamic_quant_v2_tiling_regbase_perchannel_split_m_nosym)
 {
-    gert::StorageShape x_shape = {{1, 800, 64},{1, 800, 64}};
+    gert::StorageShape x_shape = {{1, 800, 64}, {1, 800, 64}};
     gert::StorageShape smooth_shape = {{800}, {800}};
-    gert::StorageShape y_shape = {{1, 800, 64},{1, 800, 64}};
+    gert::StorageShape y_shape = {{1, 800, 64}, {1, 800, 64}};
     gert::StorageShape scale_shape = {{1, 64}, {1, 64}};
     gert::StorageShape offset_shape = {{1, 64}, {1, 64}};
 

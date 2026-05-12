@@ -12,7 +12,7 @@
  * \file sparse_slice_tiling_arch35.cpp
  * \brief
  */
- 
+
 #include <cmath>
 #include "sparse_slice_tiling_arch35.h"
 #include <graph/utils/type_utils.h>
@@ -107,10 +107,7 @@ ge::graphStatus SparseSliceTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool SparseSliceTiling::IsCapable()
-{
-    return true;
-}
+bool SparseSliceTiling::IsCapable() { return true; }
 
 ge::graphStatus SparseSliceTiling::DoOpTiling()
 {
@@ -126,15 +123,9 @@ ge::graphStatus SparseSliceTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SparseSliceTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SparseSliceTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus SparseSliceTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SparseSliceTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus SparseSliceTiling::PostTiling()
 {

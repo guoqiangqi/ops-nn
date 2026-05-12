@@ -29,8 +29,7 @@ namespace Conv {
 
 bool Conv3DDXV2SmallShapeTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
-        NpuArch::DAV_3510 &&
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
     }
@@ -77,7 +76,9 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable small shape tiling");
     if (isGetTilingFromRepo) {
-        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
+        OP_LOGD(
+            context_->GetNodeName(),
+            "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
@@ -125,9 +126,9 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     uint64_t minTotalCnt = batchDepth * Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(l0Params.baseM)) *
                            Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
     uint64_t maxTotalCnt = Ops::Base::CeilAlign(minTotalCnt, static_cast<uint64_t>(coreNum_));
-    uint64_t minL1LoadSize = dtypeByteL0b_ * (l0Params.baseN * kernelHW * runInfo_.dedy_cout) + dtypeByteL0a_ *
-                                           (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
-                                               runInfo_.stride_w * runInfo_.dedy_cout);
+    uint64_t minL1LoadSize = dtypeByteL0b_ * (l0Params.baseN * kernelHW * runInfo_.dedy_cout) +
+                             dtypeByteL0a_ * (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
+                                              runInfo_.stride_w * runInfo_.dedy_cout);
     // 基本块小于64进入MTE1和scalar bound的区间，暂不从这个区间寻找负载均衡收益
     uint32_t maxBaseM =
         tilingRunInfo_.nValue <= static_cast<uint64_t>(tilingRunInfo_.n0) ? BASIC_BLOCK_SIZE_512 : MAX_BASE_MN;
@@ -160,9 +161,9 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
             }
             // 1.少计算一轮为更好策略
             // 1.同样计算轮次的，载入量更均衡的为更好策略
-            uint64_t tmpL1LoadSize = dtypeByteL0b_ * (tmpBaseN * kernelHW * runInfo_.dedy_cout) + dtypeByteL0a_ *
-                                                   (static_cast<uint64_t>(CalFmapH(tmpSingleCoreM)) * runInfo_.dedy_w *
-                                                       runInfo_.stride_w * runInfo_.dedy_cout);
+            uint64_t tmpL1LoadSize = dtypeByteL0b_ * (tmpBaseN * kernelHW * runInfo_.dedy_cout) +
+                                     dtypeByteL0a_ * (static_cast<uint64_t>(CalFmapH(tmpSingleCoreM)) *
+                                                      runInfo_.dedy_w * runInfo_.stride_w * runInfo_.dedy_cout);
             if (tmpMaxTotalCnt < maxTotalCnt || (tmpTotalCnt >= minTotalCnt && tmpL1LoadSize <= minL1LoadSize)) {
                 maxTotalCnt = tmpMaxTotalCnt;
                 minTotalCnt = tmpTotalCnt;

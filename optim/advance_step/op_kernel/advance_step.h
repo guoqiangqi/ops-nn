@@ -24,8 +24,7 @@ namespace AdvanceStepNs {
 using namespace AscendC;
 
 template <typename T>
-class KernelAdvanceStep
-{
+class KernelAdvanceStep {
 public:
     TPipe pipe;
     __aicore__ inline KernelAdvanceStep(){};

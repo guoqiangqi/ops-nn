@@ -27,8 +27,7 @@ namespace MaxPoolGrad {
 using namespace AscendC;
 constexpr uint32_t THREAD_DIM = 256;
 
-enum SimtParamIndex
-{
+enum SimtParamIndex {
     MAGIC_C_IDX = 0,
     MAGIC_H_IDX = 2,
     MAGIC_W_IDX = 4,

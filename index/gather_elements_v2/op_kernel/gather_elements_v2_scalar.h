@@ -21,8 +21,7 @@
 
 namespace AscendC {
 template <typename T_X, typename T_IDX>
-class GatherElementsV2ScalarKernel : public GatherElementsV2KernelBase<T_X, T_IDX>
-{
+class GatherElementsV2ScalarKernel : public GatherElementsV2KernelBase<T_X, T_IDX> {
 public:
     __aicore__ inline GatherElementsV2ScalarKernel() = delete;
     __aicore__ inline GatherElementsV2ScalarKernel(

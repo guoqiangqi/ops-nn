@@ -21,36 +21,33 @@
 namespace BatchNormV3Ops {
 using namespace AscendC;
 
-#define BRC_IMPL(FUNC_IMPL, D_T, S0_T, S1_T, LINE_LENGTH, I_LOOP, I_REMAIN, J_LOOP, J_REMAIN, REP_STRIDE)        \
-    do {                                                                                                         \
-        /* 切分保证I_LOOP和J_LOOP不会同时大于0 */                                                     \
-        for (int64_t i = 0; i < (I_LOOP); i++) {                                                                 \
-            FUNC_IMPL(                                                                                           \
+#define BRC_IMPL(FUNC_IMPL, D_T, S0_T, S1_T, LINE_LENGTH, I_LOOP, I_REMAIN, J_LOOP, J_REMAIN, REP_STRIDE)            \
+    do {                                                                                                             \
+        /* 切分保证I_LOOP和J_LOOP不会同时大于0 */                                                         \
+        for (int64_t i = 0; i < (I_LOOP); i++) {                                                                     \
+            FUNC_IMPL(                                                                                               \
                 (D_T)[i * UINT8_MAX_NUM * (LINE_LENGTH)], (S0_T)[i * UINT8_MAX_NUM * (LINE_LENGTH)], S1_T, J_REMAIN, \
-                UINT8_MAX_NUM, {1, 1, 1, REP_STRIDE, REP_STRIDE, 0});                                            \
-        }                                                                                                        \
-        if (I_REMAIN) {                                                                                          \
-            for (int64_t j = 0; j < (J_LOOP); j++) {                                                             \
-                FUNC_IMPL(                                                                                       \
-                    (D_T)[j * ELEM_PER_REP_FP32], (S0_T)[j * ELEM_PER_REP_FP32], (S1_T)[j * ELEM_PER_REP_FP32],  \
-                    ELEM_PER_REP_FP32, I_REMAIN, {1, 1, 1, REP_STRIDE, REP_STRIDE, 0});                          \
-            }                                                                                                    \
-            if (J_REMAIN) {                                                                                      \
-                FUNC_IMPL(                                                                                       \
-                    (D_T)[(I_LOOP) * UINT8_MAX_NUM * (LINE_LENGTH) + (J_LOOP) * ELEM_PER_REP_FP32],              \
-                    (S0_T)[(I_LOOP) * UINT8_MAX_NUM * (LINE_LENGTH) + (J_LOOP) * ELEM_PER_REP_FP32],              \
-                    (S1_T)[(J_LOOP) * ELEM_PER_REP_FP32], J_REMAIN, I_REMAIN, {1, 1, 1, REP_STRIDE, REP_STRIDE, 0}); \
-            }                                                                                                    \
-        }                                                                                                        \
+                UINT8_MAX_NUM, {1, 1, 1, REP_STRIDE, REP_STRIDE, 0});                                                \
+        }                                                                                                            \
+        if (I_REMAIN) {                                                                                              \
+            for (int64_t j = 0; j < (J_LOOP); j++) {                                                                 \
+                FUNC_IMPL(                                                                                           \
+                    (D_T)[j * ELEM_PER_REP_FP32], (S0_T)[j * ELEM_PER_REP_FP32], (S1_T)[j * ELEM_PER_REP_FP32],      \
+                    ELEM_PER_REP_FP32, I_REMAIN, {1, 1, 1, REP_STRIDE, REP_STRIDE, 0});                              \
+            }                                                                                                        \
+            if (J_REMAIN) {                                                                                          \
+                FUNC_IMPL(                                                                                           \
+                    (D_T)[(I_LOOP)*UINT8_MAX_NUM * (LINE_LENGTH) + (J_LOOP)*ELEM_PER_REP_FP32],                      \
+                    (S0_T)[(I_LOOP)*UINT8_MAX_NUM * (LINE_LENGTH) + (J_LOOP)*ELEM_PER_REP_FP32],                     \
+                    (S1_T)[(J_LOOP)*ELEM_PER_REP_FP32], J_REMAIN, I_REMAIN, {1, 1, 1, REP_STRIDE, REP_STRIDE, 0});   \
+            }                                                                                                        \
+        }                                                                                                            \
     } while (0)
 
 template <typename T1, typename T2, int PARALLEL_MODE>
 class BatchNormV3FullReduce : public BatchNormV3Base<T1, T2> {
 public:
-    __aicore__ inline BatchNormV3FullReduce(TPipe* pipe)
-    {
-        this->pipe_ = pipe;
-    }
+    __aicore__ inline BatchNormV3FullReduce(TPipe* pipe) { this->pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR mean, GM_ADDR var, GM_ADDR y, GM_ADDR mean_out,

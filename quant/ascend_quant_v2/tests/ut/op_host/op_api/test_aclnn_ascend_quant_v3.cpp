@@ -21,15 +21,9 @@ using namespace std;
 
 class l2_ascend_quant_v3_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_ascend_quant_v3_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_ascend_quant_v3_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_ascend_quant_v3_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_ascend_quant_v3_test TearDown" << endl; }
 };
 
 TEST_F(l2_ascend_quant_v3_test, ascend910B2_normal_1)

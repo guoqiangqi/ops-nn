@@ -39,8 +39,7 @@ __aicore__ inline void SimtLinearIndexProcess(
 }
 
 template <typename T>
-class LinearIndexSimtKernelV2
-{
+class LinearIndexSimtKernelV2 {
 public:
     __aicore__ inline LinearIndexSimtKernelV2() = delete;
     __aicore__ inline LinearIndexSimtKernelV2(
@@ -110,10 +109,7 @@ private:
         loopTail_ = dataNum_ % ubThres_;
     }
 
-    __aicore__ inline void InitBuffers(TPipe& pipe)
-    {
-        pipe.InitBuffer(outputUb_, ubThres_ * sizeof(T));
-    }
+    __aicore__ inline void InitBuffers(TPipe& pipe) { pipe.InitBuffer(outputUb_, ubThres_ * sizeof(T)); }
 
     __aicore__ inline void SetGmAddr(
         GM_ADDR stride, GM_ADDR valueSize, GM_ADDR output, const LinearIndexV2TilingData& tiling)

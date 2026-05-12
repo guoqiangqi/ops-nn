@@ -26,14 +26,8 @@ extern "C" void add_layer_norm_grad(
 
 class add_layer_norm_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "add_layer_norm_grad_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "add_layer_norm_grad_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "add_layer_norm_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "add_layer_norm_grad_test TearDown\n" << endl; }
 };
 
 TEST_F(add_layer_norm_grad_test, test_case_11)

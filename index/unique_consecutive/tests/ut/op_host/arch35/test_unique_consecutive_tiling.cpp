@@ -27,14 +27,10 @@ using namespace std;
 using namespace ge;
 
 class UniqueConsecutiveTiling : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "UniqueConsecutiveTiling SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase() { std::cout << "UniqueConsecutiveTiling SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "UniqueConsecutiveTiling TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "UniqueConsecutiveTiling TearDown" << std::endl; }
 };
 
 TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_001)
@@ -86,10 +82,10 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_001)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
@@ -109,15 +105,14 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_001)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"return_idx", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1000)},
-                                {"out_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}
-                            })
+                      .NodeAttrs(
+                          {{"return_idx", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1000)},
+                           {"out_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -184,10 +179,10 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_002)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
@@ -207,15 +202,14 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_002)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"return_idx", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1000)},
-                                {"out_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}
-                            })
+                      .NodeAttrs(
+                          {{"return_idx", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1000)},
+                           {"out_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -282,10 +276,10 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_003)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
@@ -305,15 +299,14 @@ TEST_F(UniqueConsecutiveTiling, unique_consecutive_testcase_003)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"return_idx", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1000)},
-                                {"out_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(9)}
-                            })
+                      .NodeAttrs(
+                          {{"return_idx", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"return_counts", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(1000)},
+                           {"out_idx", Ops::NN::AnyValue::CreateFrom<int64_t>(9)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);

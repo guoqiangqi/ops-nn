@@ -29,15 +29,9 @@ namespace {
 // ----------------EmbeddingHashTableApplyAdamW-------------------
 class EmbeddingHashTableApplyAdamWProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "EmbeddingHashTableApplyAdamW Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "EmbeddingHashTableApplyAdamW Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "EmbeddingHashTableApplyAdamW Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "EmbeddingHashTableApplyAdamW Proto Test TearDown" << std::endl; }
 };
 
 //   pass cases

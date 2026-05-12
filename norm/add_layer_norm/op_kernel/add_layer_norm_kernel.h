@@ -35,10 +35,7 @@ class KernelAddLayerNorm {
 #define IS_BETAGAMMA_NEEDCAST (!is_same<T_GAMMA, float>::value)
 
 public:
-    __aicore__ inline KernelAddLayerNorm(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddLayerNorm(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline uint32_t CEIL_DIV(uint32_t x2, uint32_t y)
     {
@@ -48,20 +45,11 @@ public:
         return 0;
     }
 
-    __aicore__ inline uint32_t ROUND_UP32(uint32_t x)
-    {
-        return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
-    }
+    __aicore__ inline uint32_t ROUND_UP32(uint32_t x) { return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE; }
 
-    __aicore__ inline uint32_t MIN_KERNEL(uint32_t x, uint32_t y)
-    {
-        return x < y ? x : y;
-    }
+    __aicore__ inline uint32_t MIN_KERNEL(uint32_t x, uint32_t y) { return x < y ? x : y; }
 
-    __aicore__ inline uint32_t MAX_KERNEL(uint32_t x, uint32_t y)
-    {
-        return x > y ? x : y;
-    }
+    __aicore__ inline uint32_t MAX_KERNEL(uint32_t x, uint32_t y) { return x > y ? x : y; }
 
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
@@ -140,13 +128,13 @@ public:
             Ppipe->InitBuffer(y_que, BUFFER_NUM, ROUND_UP32(last_dim_per_time * sizeof(T)));
             Ppipe->InitBuffer(beta_que, BUFFER_NUM, ROUND_UP32(num_last_dim * sizeof(T_GAMMA))); // full load beta/gamma
             Ppipe->InitBuffer(gamma_que, BUFFER_NUM, ROUND_UP32(num_last_dim * sizeof(T_GAMMA)));
-            Ppipe->InitBuffer(x_buf_fp32, ROUND_UP32(num_last_dim * sizeof(float))); // store x
+            Ppipe->InitBuffer(x_buf_fp32, ROUND_UP32(num_last_dim * sizeof(float)));             // store x
             Ppipe->InitBuffer(y_buf_fp32, ROUND_UP32(last_dim_per_time * sizeof(float)));
             Ppipe->InitBuffer(z_buf_fp32, ROUND_UP32(last_dim_per_time * sizeof(float)));
             if constexpr (IS_BIAS_BROADCAST) {
                 Ppipe->InitBuffer(bias_que, BUFFER_NUM, ROUND_UP32(num_last_dim * sizeof(T))); // full load bias
             }
-        } else if constexpr (IS_SLICE_EXT_CASE) { // slice ext case
+        } else if constexpr (IS_SLICE_EXT_CASE) {                                              // slice ext case
             Ppipe->InitBuffer(x1_que, BUFFER_NUM, ROUND_UP32(last_dim_per_time * sizeof(T)));
             Ppipe->InitBuffer(x2_que, BUFFER_NUM, ROUND_UP32(last_dim_per_time * sizeof(T)));
             Ppipe->InitBuffer(y_que, BUFFER_NUM, ROUND_UP32(last_dim_per_time * sizeof(T)));

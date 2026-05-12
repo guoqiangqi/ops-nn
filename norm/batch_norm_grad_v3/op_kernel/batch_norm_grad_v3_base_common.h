@@ -137,8 +137,7 @@ struct WeightMeanVarStruct {
     LocalTensor<float> meanBrcbTensor;
     LocalTensor<float> varBrcbTensor;
 
-    __aicore__ inline WeightMeanVarStruct()
-    {}
+    __aicore__ inline WeightMeanVarStruct() {}
 
     __aicore__ inline WeightMeanVarStruct(
         LocalTensor<float>& weightTensor, LocalTensor<float>& meanTensor, LocalTensor<float>& varTensor,
@@ -163,8 +162,7 @@ struct GMStruct {
     GM_ADDR dBias;
     GM_ADDR usrWorkspace;
 
-    __aicore__ inline GMStruct()
-    {}
+    __aicore__ inline GMStruct() {}
 
     __aicore__ inline GMStruct(
         GM_ADDR dy, GM_ADDR x, GM_ADDR weight, GM_ADDR mean, GM_ADDR var, GM_ADDR dx, GM_ADDR dWeight, GM_ADDR dBias,
@@ -197,15 +195,9 @@ __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y)
     return 0;
 }
 
-__aicore__ inline uint32_t RoundUpOneBlock(uint32_t x)
-{
-    return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
-}
+__aicore__ inline uint32_t RoundUpOneBlock(uint32_t x) { return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE; }
 
-__aicore__ inline uint32_t RoundUpTwoBlock(uint32_t x)
-{
-    return (x + TWO_BLK_SIZE - 1) / TWO_BLK_SIZE * TWO_BLK_SIZE;
-}
+__aicore__ inline uint32_t RoundUpTwoBlock(uint32_t x) { return (x + TWO_BLK_SIZE - 1) / TWO_BLK_SIZE * TWO_BLK_SIZE; }
 
 template <typename T>
 __aicore__ inline int64_t GetAlignValue(int64_t value)
@@ -222,7 +214,8 @@ __aicore__ inline void LoadOneTensor(
     GlobalTensor<T> input, LocalTensor<float> dst, DataCopyExtParams& dataCopyExtParams,
     DataCopyPadExtParams<T>& dataCopyPadExtParams, uint32_t number)
 {
-    PipeBarrier<PIPE_MTE2>();;
+    PipeBarrier<PIPE_MTE2>();
+    ;
     if constexpr (IsSameType<T, float>::value) {
         DataCopyPad(dst, input, dataCopyExtParams, dataCopyPadExtParams);
     } else {
@@ -251,8 +244,7 @@ __aicore__ inline void StoreOneTensor(
     TPipeSetWaitFlag<HardEvent::MTE3_V>();
 }
 
-enum BNGV3SplitMode : int
-{
+enum BNGV3SplitMode : int {
     R0_SPLIT_MODE = 0,
     R1_SPLIT_MODE = 1,
 };
@@ -260,8 +252,7 @@ enum BNGV3SplitMode : int
 template <typename T1, typename T2, typename T3>
 class BatchNormGradV3Base {
 public:
-    __aicore__ inline BatchNormGradV3Base()
-    {}
+    __aicore__ inline BatchNormGradV3Base() {}
 
 protected:
     int64_t b1Dim;

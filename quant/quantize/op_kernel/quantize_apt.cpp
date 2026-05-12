@@ -127,9 +127,9 @@ template <uint64_t perMode, uint64_t zeroPointsType, uint64_t DivMode, uint64_t 
 __global__ __aicore__ void quantize(
     GM_ADDR x, GM_ADDR scales, GM_ADDR zero_points, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    #if (__NPU_ARCH__ == 3510)
-        int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-    #endif
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
     using ZeroType = typename TypeFromEnum<zeroPointsType>::type;
     if constexpr (perMode == TPL_PER_TENSOR) {
         if constexpr (zeroPointsType == TPL_NONE) {
@@ -161,7 +161,7 @@ __global__ __aicore__ void quantize(
                 x, scales, zero_points, y, workspace, tiling);
         }
     }
-    #if (__NPU_ARCH__ == 3510)
-        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-    #endif
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+#endif
 }

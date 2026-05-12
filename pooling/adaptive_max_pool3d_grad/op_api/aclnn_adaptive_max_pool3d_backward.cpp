@@ -33,8 +33,7 @@ static const int H_DIM = -2;
 static const int D_DIM = -3;
 
 static const int64_t MAX_INT32 = 2147483647;
-static const std::initializer_list<op::DataType> POOL3D_INDICES_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT32};
+static const std::initializer_list<op::DataType> POOL3D_INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
 
 static bool CheckFormat(
     const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput)
@@ -91,13 +90,12 @@ static bool CheckFormat(
 }
 
 static bool CheckSelfShapeSupport(const aclTensor* self)
-{   
+{
     const auto& selfShape = self->GetViewShape();
     const auto& selfDimNum = selfShape.GetDimNum();
     const auto& selfDimD = selfShape.GetDim(selfDimNum + D_DIM);
     const auto& selfDimW = selfShape.GetDim(selfDimNum + W_DIM);
     const auto& selfDimH = selfShape.GetDim(selfDimNum + H_DIM);
-    
 
     const int64_t selfSize = selfDimW * selfDimH * selfDimD;
     OP_CHECK(

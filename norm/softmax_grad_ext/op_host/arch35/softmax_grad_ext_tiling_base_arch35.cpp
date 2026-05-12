@@ -127,10 +127,12 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetDimsAndCheckShapeValid()
 
     OP_TILING_CHECK(
         xShapeSize_ > MAX_DIMS, // 超过支持的最大维度数
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input dim size [%ld] is larger than 6.", xShapeSize_), return ge::GRAPH_FAILED);
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input dim size [%ld] is larger than 6.", xShapeSize_),
+        return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         xShapeSize_ == CONST_ZERO, // 检查输入的维度是否为0
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input dim size is zero, not support empty tensor."), return ge::GRAPH_FAILED);
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input dim size is zero, not support empty tensor."),
+        return ge::GRAPH_FAILED);
 
     xShape_.resize(xShapeSize_); // 将xshape_大小调整为xShapeSize
     if (xShapeSize2_ == 1 && xStorageShape2.GetDim(0) == 1) {
@@ -147,7 +149,8 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetDimsAndCheckShapeValid()
                 return ge::GRAPH_FAILED);
             OP_TILING_CHECK(
                 xStorageShape.GetDim(i) <= CONST_ZERO,
-                VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Not support input dim[%d]: %ld.", i, xStorageShape.GetDim(i)),
+                VECTOR_INNER_ERR_REPORT_TILIING(
+                    context_->GetNodeName(), "Not support input dim[%d]: %ld.", i, xStorageShape.GetDim(i)),
                 return ge::GRAPH_FAILED);
             xShape_[i] = xStorageShape.GetDim(i);
         }
@@ -167,7 +170,8 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetDimsAndCheckShapeValid()
                 return ge::GRAPH_FAILED);
             OP_TILING_CHECK(
                 xStorageShape.GetDim(i) <= CONST_ZERO,
-                VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Not support input dim[%d]: %ld.", i, xStorageShape.GetDim(i)),
+                VECTOR_INNER_ERR_REPORT_TILIING(
+                    context_->GetNodeName(), "Not support input dim[%d]: %ld.", i, xStorageShape.GetDim(i)),
                 return ge::GRAPH_FAILED);
             xShape_[i] = xStorageShape.GetDim(i);
         }
@@ -184,7 +188,8 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetAndCheckAxes()
     reduceAxes_ = xShapeSize_ - CONST_ONE;
     OP_TILING_CHECK(
         (*attrAxis != -1 && *attrAxis != reduceAxes_),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Dimension is: %ld, axes only support -1 or %ld", *attrAxis, reduceAxes_),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "Dimension is: %ld, axes only support -1 or %ld", *attrAxis, reduceAxes_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -249,7 +254,8 @@ static ge::graphStatus SoftmaxGradExtDSLTiling(
     // get input
     uint64_t inputNums = context->GetComputeNodeInputNum(); // 获取输入数量
     OP_TILING_CHECK(
-        (inputNums < CONST_ONE), VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "inputNums is: %ld, less than one", inputNums),
+        (inputNums < CONST_ONE),
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "inputNums is: %ld, less than one", inputNums),
         return ge::GRAPH_FAILED);
     std::vector<gert::Shape> inputShapes(inputNums);
     for (uint64_t i = 0; i < inputNums; i++) {
@@ -321,7 +327,8 @@ ge::graphStatus TilingPrepareForSoftmaxGradExtAscendC(gert::TilingParseContext* 
     compileInfoPtr->ubSize = static_cast<int64_t>(ubSizeTemp);
     OP_TILING_CHECK(
         (compileInfoPtr->ubSize <= CONST_ZERO),
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfoPtr->ubSize)),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfoPtr->ubSize)),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

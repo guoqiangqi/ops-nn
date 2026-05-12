@@ -253,7 +253,7 @@ __aicore__ inline void QuantMaxPerTensorRegbase<T, U, RoundMode>::MergeAmax()
     } else if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
         LocalTensor<T> amaxBf16Local = amaxBuf_.Get<T>();
         Cast<T, float>(amaxBf16Local, dstLocal, RoundMode::CAST_RINT, 1);
-        
+
         int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
         SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
         WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);

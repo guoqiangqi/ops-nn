@@ -281,7 +281,7 @@ template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, cons
 __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
     int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr)
 {
-    constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType);           // 寄存器单次处理能处理的长度
+    constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType); // 寄存器单次处理能处理的长度
     uint16_t regLoop = static_cast<uint16_t>(dataLen) / static_cast<uint16_t>(vfLen); // 当前loop需要处理的长度
     uint16_t tailVfLen = static_cast<uint16_t>(dataLen) % static_cast<uint16_t>(vfLen);
     int64_t outDataLenAlign = this->ubDim_ == DIM2 ?
@@ -563,7 +563,7 @@ template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode>
 __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(
     int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr)
 {
-    constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType);           // 寄存器单次处理能处理的长度
+    constexpr uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(calcType); // 寄存器单次处理能处理的长度
     uint16_t regLoop = static_cast<uint16_t>(dataLen) / static_cast<uint16_t>(vfLen); // 当前loop需要处理的长度
     uint16_t tailVfLen = static_cast<uint16_t>(dataLen) % static_cast<uint16_t>(vfLen);
     int64_t outDataLenAlign = this->ubDim_ == DIM2 ?
@@ -582,9 +582,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(
         AscendC::MicroAPI::RegTensor<calcTypeInt> x2MaxReg;
         AscendC::MicroAPI::RegTensor<uint32_t> xFP32MaxReg;
         AscendC::MicroAPI::RegTensor<uint32_t> xFP32MaxReg2;
-        AscendC::MicroAPI::RegTensor<uint32_t> expFP32Reg; // 指数
+        AscendC::MicroAPI::RegTensor<uint32_t> expFP32Reg;    // 指数
         AscendC::MicroAPI::RegTensor<uint32_t> expFP32Reg2;
-        AscendC::MicroAPI::RegTensor<uint32_t> manFP32Reg; // 尾数
+        AscendC::MicroAPI::RegTensor<uint32_t> manFP32Reg;    // 尾数
         AscendC::MicroAPI::RegTensor<uint32_t> manFP32Reg2;
         AscendC::MicroAPI::RegTensor<uint32_t> extractExpReg; // 指数 + 1
         AscendC::MicroAPI::RegTensor<uint32_t> extractExpReg2;

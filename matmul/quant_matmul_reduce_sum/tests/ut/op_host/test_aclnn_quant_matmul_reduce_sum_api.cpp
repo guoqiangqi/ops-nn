@@ -24,17 +24,10 @@
 
 using namespace std;
 
-class l2_quant_matmul_reduce_sum_test : public testing::Test
-{
+class l2_quant_matmul_reduce_sum_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_quant_matmul_reduce_sum_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "l2_quant_matmul_reduce_sum_test TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_quant_matmul_reduce_sum_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "l2_quant_matmul_reduce_sum_test TearDown" << endl; }
 };
 
 /*
@@ -177,30 +170,15 @@ static void QuantMatmulTestCaseNullptr(int inputIndex, int outputIndex)
     }
 }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x1_empty)
-{
-    QuantMatmulTestCaseNullptr(0, -1);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x1_empty) { QuantMatmulTestCaseNullptr(0, -1); }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x2_empty)
-{
-    QuantMatmulTestCaseNullptr(1, -1);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x2_empty) { QuantMatmulTestCaseNullptr(1, -1); }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x1_scale_empty)
-{
-    QuantMatmulTestCaseNullptr(2, -1);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x1_scale_empty) { QuantMatmulTestCaseNullptr(2, -1); }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x2_scale_empty)
-{
-    QuantMatmulTestCaseNullptr(3, -1);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x2_scale_empty) { QuantMatmulTestCaseNullptr(3, -1); }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_out_empty)
-{
-    QuantMatmulTestCaseNullptr(-1, 0);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_out_empty) { QuantMatmulTestCaseNullptr(-1, 0); }
 
 /*
  常规 opapi_UT 异常算例2： 数据类型不支持
@@ -376,22 +354,10 @@ static void QuantMatmulTestCaseInvalidShape(int inputIndex, int outputIndex)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x1_not_match)
-{
-    QuantMatmulTestCaseInvalidShape(0, -1);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x1_not_match) { QuantMatmulTestCaseInvalidShape(0, -1); }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x2_not_match)
-{
-    QuantMatmulTestCaseInvalidShape(1, -1);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x2_not_match) { QuantMatmulTestCaseInvalidShape(1, -1); }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x1_scale_not_match)
-{
-    QuantMatmulTestCaseInvalidShape(2, -1);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x1_scale_not_match) { QuantMatmulTestCaseInvalidShape(2, -1); }
 
-TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x2_scale_not_match)
-{
-    QuantMatmulTestCaseInvalidShape(3, -1);
-}
+TEST_F(l2_quant_matmul_reduce_sum_test, ascend910B2_test_x2_scale_not_match) { QuantMatmulTestCaseInvalidShape(3, -1); }

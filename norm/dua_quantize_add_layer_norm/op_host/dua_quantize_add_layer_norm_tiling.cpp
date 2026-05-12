@@ -179,8 +179,7 @@ static ge::graphStatus TilingPrepare4DuaQuantizeAddLayerNorm(gert::TilingParseCo
     return ge::GRAPH_SUCCESS;
 }
 
-struct DuaQuantizeAddLayerNormCompileInfo {
-};
+struct DuaQuantizeAddLayerNormCompileInfo {};
 
 IMPL_OP_OPTILING(DuaQuantizeAddLayerNorm)
     .Tiling(Tiling4DuaQuantizeAddLayerNorm)

@@ -22,8 +22,7 @@ namespace GroupNormSwish {
 using namespace AscendC;
 
 template <typename T1, typename T2>
-class GroupNormSwishLargeB32 : public GroupNormSwishBase<T1, T2>
-{
+class GroupNormSwishLargeB32 : public GroupNormSwishBase<T1, T2> {
 public:
     __aicore__ inline GroupNormSwishLargeB32(){};
     __aicore__ inline void Init(

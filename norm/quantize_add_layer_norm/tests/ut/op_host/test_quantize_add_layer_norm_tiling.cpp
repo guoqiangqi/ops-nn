@@ -23,23 +23,16 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class QuantizeAddLayerNormTiling : public testing::Test
-{
+class QuantizeAddLayerNormTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "QuantizeAddLayerNormTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "QuantizeAddLayerNormTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "QuantizeAddLayerNormTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "QuantizeAddLayerNormTiling TearDown" << std::endl; }
 };
 
 TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{8192, 5120}, {8192, 5120}};
     gert::StorageShape gamma_shape = {
         {
@@ -66,8 +59,7 @@ TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct QuantizeAddLayerNormCompileInfo {
-    };
+    struct QuantizeAddLayerNormCompileInfo {};
     QuantizeAddLayerNormCompileInfo compile_info;
 
     std::string op_type("QuantizeAddLayerNorm");
@@ -136,12 +128,12 @@ TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1101);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{40, 11264}, {40, 11264}};
     gert::StorageShape gamma_shape = {
         {
@@ -168,8 +160,7 @@ TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_002)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct QuantizeAddLayerNormCompileInfo {
-    };
+    struct QuantizeAddLayerNormCompileInfo {};
     QuantizeAddLayerNormCompileInfo compile_info;
 
     std::string op_type("QuantizeAddLayerNorm");
@@ -238,5 +229,5 @@ TEST_F(QuantizeAddLayerNormTiling, quantize_add_layer_norm_tiling_002)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1102);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }

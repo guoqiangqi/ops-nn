@@ -34,11 +34,9 @@ struct integral_constant {
 using true_type = integral_constant<bool, true>;
 using false_type = integral_constant<bool, false>;
 template <typename, typename>
-struct is_same : public false_type {
-};
+struct is_same : public false_type {};
 template <typename Tp>
-struct is_same<Tp, Tp> : public true_type {
-};
+struct is_same<Tp, Tp> : public true_type {};
 
 __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
 {
@@ -48,20 +46,11 @@ __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     return 0;
 }
 
-__aicore__ inline uint32_t ROUND_UP32(uint32_t x)
-{
-    return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
-}
+__aicore__ inline uint32_t ROUND_UP32(uint32_t x) { return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE; }
 
-__aicore__ inline uint32_t TWO_NUMS_MIN(uint32_t x, uint32_t y)
-{
-    return x < y ? x : y;
-}
+__aicore__ inline uint32_t TWO_NUMS_MIN(uint32_t x, uint32_t y) { return x < y ? x : y; }
 
-__aicore__ inline uint32_t TWO_NUMS_MAX(uint32_t x, uint32_t y)
-{
-    return x > y ? x : y;
-}
+__aicore__ inline uint32_t TWO_NUMS_MAX(uint32_t x, uint32_t y) { return x > y ? x : y; }
 
 template <typename T, template <typename U> typename R, template <typename U> typename S>
 __aicore__ inline void DataCopyEx(

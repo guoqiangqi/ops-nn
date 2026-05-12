@@ -27,14 +27,8 @@ extern "C" __global__ __aicore__ void swi_glu_quant(
 
 class swi_glu_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "swi_glu_quant_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "swi_glu_quant_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "swi_glu_quant_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "swi_glu_quant_test TearDown\n" << endl; }
 };
 
 TEST_F(swi_glu_quant_test, test_case_dynamic_bf16)

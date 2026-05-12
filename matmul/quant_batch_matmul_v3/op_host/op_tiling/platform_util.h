@@ -22,10 +22,12 @@
 
 namespace optiling {
 class PlatformUtil {
- public:
-  static void ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info);
+public:
+    static void ParseRuntimePlatformInfo(
+        optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char* op_name, fe::PlatFormInfos& platform_info);
 
- private:
-  static void GetLocalMemSize(fe::PlatFormInfos &platform_info, const std::string &lable, const std::string &mem_type, uint64_t &size);
+private:
+    static void GetLocalMemSize(
+        fe::PlatFormInfos& platform_info, const std::string& lable, const std::string& mem_type, uint64_t& size);
 };
-}
+} // namespace optiling

@@ -15,15 +15,9 @@
 
 class l2_index_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2_index_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2_index_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2_index_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2_index_test TearDown" << std::endl; }
 };
 
 TEST_F(l2_index_test, l2_test_success_fp32)

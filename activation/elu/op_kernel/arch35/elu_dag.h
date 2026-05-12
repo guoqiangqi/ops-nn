@@ -91,4 +91,3 @@ struct EluDag {
 
 } // namespace EluOp
 #endif // CANN_CUSTOM_OPS_ELU_DAG_H
-

@@ -47,11 +47,11 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY_;
 
     // Work buffers for fp32 computation
-    TBuf<QuePosition::VECCALC> workBuf1_;  // negX / expInput
-    TBuf<QuePosition::VECCALC> workBuf2_;  // expResult / expPlusOne / lnResult
-    TBuf<QuePosition::VECCALC> workBuf3_;  // zeroTensor / addResult
-    TBuf<QuePosition::VECCALC> cmpBuf_;    // Compare mask (uint8_t)
-    TBuf<QuePosition::VECCALC> castBuf_;   // Cast intermediate buffer (only for fp16/bf16)
+    TBuf<QuePosition::VECCALC> workBuf1_; // negX / expInput
+    TBuf<QuePosition::VECCALC> workBuf2_; // expResult / expPlusOne / lnResult
+    TBuf<QuePosition::VECCALC> workBuf3_; // zeroTensor / addResult
+    TBuf<QuePosition::VECCALC> cmpBuf_;   // Compare mask (uint8_t)
+    TBuf<QuePosition::VECCALC> castBuf_;  // Cast intermediate buffer (only for fp16/bf16)
 
     GlobalTensor<T_IN> xGm_;
     GlobalTensor<T_IN> yGm_;
@@ -100,8 +100,7 @@ __aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::Init(
 }
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(
-    int64_t progress, int64_t currentNum)
+__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(int64_t progress, int64_t currentNum)
 {
     LocalTensor<T_IN> xLocal = inQueueX_.template AllocTensor<T_IN>();
     DataCopyExtParams copyParams;
@@ -115,8 +114,7 @@ __aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyIn(
 }
 
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
-__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyOut(
-    int64_t progress, int64_t currentNum)
+__aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::CopyOut(int64_t progress, int64_t currentNum)
 {
     LocalTensor<T_IN> yLocal = outQueueY_.template DeQue<T_IN>();
     DataCopyExtParams copyParams;
@@ -135,9 +133,9 @@ __aicore__ inline void KernelBnll<T_IN, T_COMPUTE, BUFFER_MODE>::Compute(int64_t
     LocalTensor<T_IN> yLocal = outQueueY_.template AllocTensor<T_IN>();
 
     // Get work buffers (always in T_COMPUTE = float)
-    LocalTensor<T_COMPUTE> work1 = workBuf1_.Get<T_COMPUTE>();   // negX / expInput
-    LocalTensor<T_COMPUTE> work2 = workBuf2_.Get<T_COMPUTE>();   // expResult / lnResult
-    LocalTensor<T_COMPUTE> work3 = workBuf3_.Get<T_COMPUTE>();   // zeroTensor / addResult
+    LocalTensor<T_COMPUTE> work1 = workBuf1_.Get<T_COMPUTE>(); // negX / expInput
+    LocalTensor<T_COMPUTE> work2 = workBuf2_.Get<T_COMPUTE>(); // expResult / lnResult
+    LocalTensor<T_COMPUTE> work3 = workBuf3_.Get<T_COMPUTE>(); // zeroTensor / addResult
     LocalTensor<uint8_t> cmpMask = cmpBuf_.Get<uint8_t>();
 
     uint32_t elemCount = static_cast<uint32_t>(currentNum);

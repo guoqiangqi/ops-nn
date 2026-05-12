@@ -22,8 +22,7 @@ namespace ScatterList {
 using namespace AscendC;
 
 template <typename T1, typename T2>
-class ScatterListTransposeLarge : public ScatterListBase<T1>
-{
+class ScatterListTransposeLarge : public ScatterListBase<T1> {
 public:
     __aicore__ inline ScatterListTransposeLarge(){};
     __aicore__ inline void Init(

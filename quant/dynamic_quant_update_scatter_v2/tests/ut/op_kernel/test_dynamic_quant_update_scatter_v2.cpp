@@ -33,10 +33,7 @@ protected:
         cout << "dynamic_quant_update_scatter_v2_test SetUp\n" << endl;
         AscendC::SetKernelMode(KernelMode::AIV_MODE);
     }
-    static void TearDownTestCase()
-    {
-        cout << "dynamic_quant_update_scatter_v2_test TearDown\n" << endl;
-    }
+    static void TearDownTestCase() { cout << "dynamic_quant_update_scatter_v2_test TearDown\n" << endl; }
 };
 
 // TEST_F(dynamic_quant_update_scatter_v2_test, test_case_0)

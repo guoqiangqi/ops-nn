@@ -36,8 +36,7 @@ constexpr float MIN_FLOAT_VALUE = -3.4028235e+38f;
 template <typename T1, typename T2, typename T3>
 class DynamicQuantUpdateScatterBase {
 public:
-    __aicore__ inline DynamicQuantUpdateScatterBase()
-    {}
+    __aicore__ inline DynamicQuantUpdateScatterBase() {}
 
     __aicore__ inline void InitBase(
         GM_ADDR var, GM_ADDR varScale, GM_ADDR indices, GM_ADDR smoothScales,
@@ -79,10 +78,7 @@ public:
         updatesGm.SetGlobalBuffer((__gm__ T3*)updates + Offset, elements);
     }
 
-    __aicore__ inline void InitUpdatesInQueue(int64_t ubSize)
-    {
-        pipe.InitBuffer(updatesInQueue, BUFFER_NUM, ubSize);
-    }
+    __aicore__ inline void InitUpdatesInQueue(int64_t ubSize) { pipe.InitBuffer(updatesInQueue, BUFFER_NUM, ubSize); }
 
     __aicore__ inline void InitSmoothScalesInQueue(int64_t ubSize, int64_t ubF32Size)
     {
@@ -96,25 +92,13 @@ public:
         }
     }
 
-    __aicore__ inline void InitVarOutQueue(int64_t ubSize)
-    {
-        pipe.InitBuffer(varOutQueue, BUFFER_NUM, ubSize);
-    }
+    __aicore__ inline void InitVarOutQueue(int64_t ubSize) { pipe.InitBuffer(varOutQueue, BUFFER_NUM, ubSize); }
 
-    __aicore__ inline void InitTempF32(int64_t ubSize)
-    {
-        pipe.InitBuffer(tempF32, ubSize);
-    }
+    __aicore__ inline void InitTempF32(int64_t ubSize) { pipe.InitBuffer(tempF32, ubSize); }
 
-    __aicore__ inline void InitTempI32(int64_t ubSize)
-    {
-        pipe.InitBuffer(tempI32, ubSize);
-    }
+    __aicore__ inline void InitTempI32(int64_t ubSize) { pipe.InitBuffer(tempI32, ubSize); }
 
-    __aicore__ inline void InitUpdateF32(int64_t ubSize)
-    {
-        pipe.InitBuffer(updateF32, ubSize);
-    }
+    __aicore__ inline void InitUpdateF32(int64_t ubSize) { pipe.InitBuffer(updateF32, ubSize); }
 
     __aicore__ inline void CopyIndicesIn(const DynamicQuantUpdateScatterTilingData* tilingPtr)
     {

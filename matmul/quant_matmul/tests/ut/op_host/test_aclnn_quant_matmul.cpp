@@ -21,14 +21,8 @@ using namespace std;
 
 class l2_quant_matmul_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_quant_matmul_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "l2_quant_matmul_test TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_quant_matmul_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "l2_quant_matmul_test TearDown" << endl; }
 };
 
 TEST_F(l2_quant_matmul_test, ascend910B2_test_normal_input)

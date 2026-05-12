@@ -129,8 +129,9 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-static std::tuple<const aclTensor *, const aclTensor *> BroadcastTo(const aclTensor *gradOutput, const aclTensor *self,
-                                                                    aclOpExecutor *executor) {
+static std::tuple<const aclTensor*, const aclTensor*> BroadcastTo(
+    const aclTensor* gradOutput, const aclTensor* self, aclOpExecutor* executor)
+{
     Shape shapeBroadcast;
     if (!BroadcastInferShape(self->GetViewShape(), gradOutput->GetViewShape(), shapeBroadcast)) {
         return std::tuple(nullptr, nullptr);

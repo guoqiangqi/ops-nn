@@ -239,11 +239,11 @@ __aicore__ inline void KernelSigmoidCrossEntropyWithLogitsGradV2<T, HAS_WEIGHT, 
         Sub(x_fp32, tmp3, tmp1, procCount); // x_fp32 = grad_base
     } else {
         // Align with TBE path: sigmoid(x) = 1 / (1 + exp(-x)).
-        Muls(tmp1, x_fp32, -1.0f, procCount); // tmp1 = -x
-        Exp(tmp1, tmp1, procCount);           // tmp1 = exp(-x)
-        Adds(tmp3, tmp1, 1.0f, procCount);    // tmp3 = 1 + exp(-x)
+        Muls(tmp1, x_fp32, -1.0f, procCount);   // tmp1 = -x
+        Exp(tmp1, tmp1, procCount);             // tmp1 = exp(-x)
+        Adds(tmp3, tmp1, 1.0f, procCount);      // tmp3 = 1 + exp(-x)
         Duplicate(tmp2, 1.0f, procCount);
-        Div(x_fp32, tmp2, tmp3, procCount); // x_fp32 = sigmoid(x)
+        Div(x_fp32, tmp2, tmp3, procCount);     // x_fp32 = sigmoid(x)
 
         Sub(x_fp32, x_fp32, y_fp32, procCount); // grad_base = p - y
     }

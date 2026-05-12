@@ -20,8 +20,7 @@
 namespace ForeachSqrt {
 using namespace AscendC;
 template <typename T, typename Tiling>
-class ForeachSqrtRegbase : public ForeachRegbaseUnary<T, Tiling, ForeachSqrtRegbase<T, Tiling>>
-{
+class ForeachSqrtRegbase : public ForeachRegbaseUnary<T, Tiling, ForeachSqrtRegbase<T, Tiling>> {
 public:
     using Base = ForeachRegbaseUnary<T, Tiling, ForeachSqrtRegbase<T, Tiling>>;
     using Base::Process;

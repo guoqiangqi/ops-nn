@@ -23,25 +23,13 @@ constexpr uint64_t BLOCK_SIZE = 32;
 constexpr uint64_t BLOCK_NUM_16 = BLOCK_SIZE / sizeof(half);
 constexpr uint64_t BLOCK_NUM_32 = BLOCK_SIZE / sizeof(float);
 
-__aicore__ inline int64_t min(int64_t a, int64_t b)
-{
-    return a <= b ? a : b;
-}
+__aicore__ inline int64_t min(int64_t a, int64_t b) { return a <= b ? a : b; }
 
-__aicore__ inline int64_t max(int64_t a, int64_t b)
-{
-    return a >= b ? a : b;
-}
+__aicore__ inline int64_t max(int64_t a, int64_t b) { return a >= b ? a : b; }
 
-__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y)
-{
-    return y == 0 ? x : (x + y - 1) / y;
-}
+__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y; }
 
-__aicore__ inline uint64_t FloorDiv(uint64_t x, uint64_t y)
-{
-    return y == 0 ? x : (uint64_t)(x / y);
-}
+__aicore__ inline uint64_t FloorDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (uint64_t)(x / y); }
 
 // only support float/int32_t
 // [row, col] -> [col, row]: row:align16, col:align8
@@ -176,8 +164,7 @@ public:
     LocalTensor<float> TranUbFp32;
     LocalTensor<float> castUb;
 
-    __aicore__ inline AvgPool3DGradBase()
-    {}
+    __aicore__ inline AvgPool3DGradBase() {}
 
     __aicore__ inline int64_t min(int64_t a, int64_t b);
 

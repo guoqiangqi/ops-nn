@@ -431,10 +431,7 @@ ge::graphStatus BatchNormGradV3TilingBase::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus BatchNormGradV3TilingBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus BatchNormGradV3TilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 bool BatchNormGradV3RARFullLoadTilingBase::IsCapable()
 {
@@ -945,7 +942,7 @@ uint64_t BatchNormGradV3RARecomputeTilingBase::GetTilingKey() const
     if (dyDtype != ge::DataType::DT_FLOAT && dyDtype != ge::DataType::DT_FLOAT16 && dyDtype != ge::DataType::DT_BF16) {
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "DoLibApiTiling Not supported datatype.");
         return BNG_V3_TK_DEFAULT;
-    } 
+    }
     uint64_t tilingKeyValue = BNG_V3_RA_RECOMPUTE_TK_BASE;
     OP_LOGD(context_->GetNodeName(), "BatchNormGradV3 get tiling key: %lx", tilingKeyValue);
     return tilingKeyValue;

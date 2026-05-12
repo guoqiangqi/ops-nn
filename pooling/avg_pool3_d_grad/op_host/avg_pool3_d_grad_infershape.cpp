@@ -19,22 +19,22 @@
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 
-
 namespace {
 constexpr size_t IDX_0 = 0;
 constexpr size_t IDX_1 = 1;
 constexpr size_t kConv3dDimSizeLimit = 5;
 constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
 
-inline bool IsConstTensor(const gert::Tensor* input_tensor) {
-  if (input_tensor != nullptr) {
-    if (input_tensor->GetAddr() == nullptr) {
-      // empty tensor
-      return input_tensor->GetShapeSize() == 0;
+inline bool IsConstTensor(const gert::Tensor* input_tensor)
+{
+    if (input_tensor != nullptr) {
+        if (input_tensor->GetAddr() == nullptr) {
+            // empty tensor
+            return input_tensor->GetShapeSize() == 0;
+        }
+        return true;
     }
-    return true;
-  }
-  return false;
+    return false;
 }
 
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
@@ -44,13 +44,14 @@ constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
  * @param [out] output_shape: the output shape ptr
  * @return bool
  */
-inline bool IsUnknownShape(const gert::Shape* check_shape) {
-  for (size_t i = 0; i < check_shape->GetDimNum(); i++) {
-    if (check_shape->GetDim(i) == UNKNOWN_DIM_VALUE_) {
-      return true;
+inline bool IsUnknownShape(const gert::Shape* check_shape)
+{
+    for (size_t i = 0; i < check_shape->GetDimNum(); i++) {
+        if (check_shape->GetDim(i) == UNKNOWN_DIM_VALUE_) {
+            return true;
+        }
     }
-  }
-  return false;
+    return false;
 }
 
 using ge::GRAPH_FAILED;

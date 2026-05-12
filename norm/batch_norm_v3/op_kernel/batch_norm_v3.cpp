@@ -46,7 +46,7 @@ enum BNV3WelfordR0Align : int {
     do {                                                                                                      \
         GET_TILING_DATA_WITH_STRUCT(BatchNormV3WelfordTilingData, tiling_data_in, tiling);                    \
         const BatchNormV3WelfordTilingData* __restrict tilingData = &tiling_data_in;                          \
-        BatchNormV3Welford<INPUT_X_TYPE, INPUT_WEIGHT_TYPE, SPLIT_MODE, R0_ALIGN_MODE> op(&(PIPE));             \
+        BatchNormV3Welford<INPUT_X_TYPE, INPUT_WEIGHT_TYPE, SPLIT_MODE, R0_ALIGN_MODE> op(&(PIPE));           \
         op.Init(x, weight, bias, mean, variance, y, mean_out, variance_out, save_mean, save_var, tilingData); \
         op.Process();                                                                                         \
     } while (0)

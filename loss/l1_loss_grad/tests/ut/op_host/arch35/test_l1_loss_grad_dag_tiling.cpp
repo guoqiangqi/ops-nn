@@ -30,18 +30,11 @@ using namespace ge;
 constexpr uint64_t kDefaultUBSize = 262144;
 constexpr uint64_t kDefaultCoreNum = 64;
 
-class L1LossGradTiling : public testing::Test
-{
+class L1LossGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "L1LossGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "L1LossGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "L1LossGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "L1LossGradTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

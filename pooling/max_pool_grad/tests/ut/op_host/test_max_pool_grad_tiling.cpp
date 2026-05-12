@@ -34,15 +34,9 @@ struct MaxPoolGradWithArgmaxCompileInfo {
 
 class MaxPoolGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolGradTiling TearDown" << std::endl; }
 };
 
 static void ExecuteTilingTestCase(
@@ -267,12 +261,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_big_kernel_fp16_valid_nchw_
     gert::StorageShape yShape = {{1, 4, 64, 64}, {1, 4, 64, 64}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 16, 16},
-        {1, 1, 16, 16},
-        "VALID",
-        "NCHW",
-        ge::DT_FLOAT16,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 16, 16}, {1, 1, 16, 16}, "VALID", "NCHW", ge::DT_FLOAT16,
         ge::GRAPH_SUCCESS);
 }
 
@@ -284,12 +273,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_big_kernel_bf16_valid_nchw_
     gert::StorageShape yShape = {{1, 4, 80, 80}, {1, 4, 80, 80}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 20, 20},
-        {1, 1, 10, 10},
-        "VALID",
-        "NCHW",
-        ge::DT_BF16,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 20, 20}, {1, 1, 10, 10}, "VALID", "NCHW", ge::DT_BF16,
         ge::GRAPH_SUCCESS);
 }
 
@@ -301,12 +285,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_big_kernel_bf16_same_nchw_k
     gert::StorageShape yShape = {{4, 4, 150, 3417}, {4, 4, 150, 3417}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 18, 10},
-        {1, 1, 10, 12},
-        "SAME",
-        "NCHW",
-        ge::DT_BF16,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 18, 10}, {1, 1, 10, 12}, "SAME", "NCHW", ge::DT_BF16,
         ge::GRAPH_SUCCESS);
 }
 
@@ -322,12 +301,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_small_kernel_fp32_valid_nch
     gert::StorageShape yShape = {{2, 16, 64, 128}, {2, 16, 64, 128}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 2, 2},
-        {1, 1, 2, 2},
-        "VALID",
-        "NCHW",
-        ge::DT_FLOAT,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 2, 2}, {1, 1, 2, 2}, "VALID", "NCHW", ge::DT_FLOAT,
         ge::GRAPH_SUCCESS);
 }
 
@@ -339,12 +313,7 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_small_kernel_fp32_valid_nch
     gert::StorageShape yShape = {{1, 32, 35, 137}, {1, 32, 35, 137}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 3, 5},
-        {1, 1, 2, 4},
-        "VALID",
-        "NCHW",
-        ge::DT_FLOAT,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 3, 5}, {1, 1, 2, 4}, "VALID", "NCHW", ge::DT_FLOAT,
         ge::GRAPH_SUCCESS);
 }
 
@@ -356,11 +325,6 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_small_kernel_fp32_same_nchw
     gert::StorageShape yShape = {{1, 24, 33, 65}, {1, 24, 33, 65}};
 
     ExecuteTilingTestCase(
-        x1Shape, x2Shape, gradShape, yShape,
-        {1, 1, 2, 2},
-        {1, 1, 2, 2},
-        "SAME",
-        "NCHW",
-        ge::DT_FLOAT,
+        x1Shape, x2Shape, gradShape, yShape, {1, 1, 2, 2}, {1, 1, 2, 2}, "SAME", "NCHW", ge::DT_FLOAT,
         ge::GRAPH_SUCCESS);
 }

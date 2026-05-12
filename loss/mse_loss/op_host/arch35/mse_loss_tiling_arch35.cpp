@@ -54,19 +54,21 @@ ge::graphStatus MseLossTiling::CheckShape()
     auto iter = DTYEP_2_INT_KEY.find(this->outputDtype);
     OP_CHECK_IF(
         iter == DTYEP_2_INT_KEY.end(),
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", ToString(this->outputDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16"),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            tilingContext->GetNodeName(), "y", ToString(this->outputDtype).c_str(), "FLOAT, FLOAT16 or BF16"),
         return ge::GRAPH_FAILED);
     if (inputPDesc->GetDataType() != inputLDesc->GetDataType()) {
         std::string dtypeMsg = ToString(inputPDesc->GetDataType()) + " and " + ToString(inputLDesc->GetDataType());
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "predict and label",
-            dtypeMsg.c_str(), "The dtypes of input predict and input label must be the same");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            tilingContext->GetNodeName(), "predict and label", dtypeMsg.c_str(),
+            "The dtypes of input predict and input label must be the same");
         return ge::GRAPH_FAILED;
     }
     if (inputPShape != inputLShape) {
         std::string shapeMsg = ToString(inputPShape) + " and " + ToString(inputLShape);
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "predict and label",
-            shapeMsg.c_str(), "The shapes of input predict and input label must be the same");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingContext->GetNodeName(), "predict and label", shapeMsg.c_str(),
+            "The shapes of input predict and input label must be the same");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -107,8 +109,8 @@ ge::graphStatus MseLossTiling::TilingEle()
             eleBaseTiling.DoTiling<MseLoss::MseLossOp<float>::OpDag>(tiling->baseTiling) != ge::GRAPH_SUCCESS,
             OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for fp32"), return ge::GRAPH_FAILED);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y", ToString(this->outputDtype).c_str(),
-            "FLOAT, FLOAT16 or BF16");
+        OP_LOGE_FOR_INVALID_DTYPE(
+            tilingContext->GetNodeName(), "y", ToString(this->outputDtype).c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -128,24 +130,28 @@ ge::graphStatus MseLossTiling::TilingReduce(const MseLossCompileInfo* compileInf
         if (static_cast<int32_t>(this->reduction) == 1) {
             OP_CHECK_IF(
                 (Tiling4ReduceOp<MseLoss::MseLossSumDag<half, float>::OpDag>(
-                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &tiling->reduceTiling) == ge::GRAPH_FAILED),
+                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &tiling->reduceTiling) ==
+                 ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext->GetNodeName(), "MseLoss Tiling failed"), return ge::GRAPH_FAILED);
         } else {
             OP_CHECK_IF(
                 (Tiling4ReduceOp<MseLoss::MseLossMeanDag<half, float>::OpDag>(
-                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &tiling->reduceTiling) == ge::GRAPH_FAILED),
+                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &tiling->reduceTiling) ==
+                 ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext->GetNodeName(), "MseLoss Tiling failed"), return ge::GRAPH_FAILED);
         }
     } else {
         if (static_cast<int32_t>(this->reduction) == 1) {
             OP_CHECK_IF(
                 (Tiling4ReduceOp<MseLoss::MseLossSumDag<float, float>::OpDag>(
-                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &tiling->reduceTiling) == ge::GRAPH_FAILED),
+                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &tiling->reduceTiling) ==
+                 ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext->GetNodeName(), "MseLoss Tiling failed"), return ge::GRAPH_FAILED);
         } else {
             OP_CHECK_IF(
                 (Tiling4ReduceOp<MseLoss::MseLossMeanDag<float, float>::OpDag>(
-                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &tiling->reduceTiling) == ge::GRAPH_FAILED),
+                     tilingContext, opInput, key.ReduceTiling, &compileInfo->opInfo, &tiling->reduceTiling) ==
+                 ge::GRAPH_FAILED),
                 OP_LOGE(tilingContext->GetNodeName(), "MseLoss Tiling failed"), return ge::GRAPH_FAILED);
         }
     }
@@ -162,9 +168,7 @@ ge::graphStatus MseLossTiling::RunTiling(const MseLossCompileInfo* compileInfo)
     auto iter = STR_2_INT.find(reductionStr);
     OP_CHECK_IF(
         iter == STR_2_INT.end(),
-        OP_LOGE_FOR_INVALID_VALUE(
-            tilingContext->GetNodeName(), "reduction", reductionStr.c_str(),
-            "none, sum or mean"),
+        OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "reduction", reductionStr.c_str(), "none, sum or mean"),
         return ge::GRAPH_FAILED);
     this->reduction = iter->second;
     key.Reduction = this->reduction;
@@ -178,9 +182,7 @@ ge::graphStatus MseLossTiling::RunTiling(const MseLossCompileInfo* compileInfo)
             TilingReduce(compileInfo) != ge::GRAPH_SUCCESS,
             OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for reduce"), return ge::GRAPH_FAILED);
     } else {
-        OP_LOGE_FOR_INVALID_VALUE(
-            tilingContext->GetNodeName(), "reduction", reductionStr.c_str(),
-            "none, sum or mean");
+        OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "reduction", reductionStr.c_str(), "none, sum or mean");
         return ge::GRAPH_FAILED;
     }
     return SetTilingData();

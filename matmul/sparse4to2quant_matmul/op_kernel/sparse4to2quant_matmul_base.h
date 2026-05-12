@@ -106,20 +106,11 @@ __aicore__ inline uint64_t CeilDiv(uint64_t a, uint64_t b)
     return (a + b - 1) / b;
 }
 
-__aicore__ inline uint64_t Align16(uint64_t num)
-{
-    return (num + 15UL) & 0xFFFFFFFFFFFFFFF0UL;
-}
+__aicore__ inline uint64_t Align16(uint64_t num) { return (num + 15UL) & 0xFFFFFFFFFFFFFFF0UL; }
 
-__aicore__ inline uint64_t Align32(uint64_t num)
-{
-    return (num + 31UL) & 0xFFFFFFFFFFFFFFE0UL;
-}
+__aicore__ inline uint64_t Align32(uint64_t num) { return (num + 31UL) & 0xFFFFFFFFFFFFFFE0UL; }
 
-__aicore__ inline uint64_t Align64(uint64_t num)
-{
-    return (num + 31UL) & 0xFFFFFFFFFFFFFFC0UL;
-}
+__aicore__ inline uint64_t Align64(uint64_t num) { return (num + 31UL) & 0xFFFFFFFFFFFFFFC0UL; }
 
 __aicore__ inline constexpr CubeFormat GetFormat(int format)
 {
@@ -144,10 +135,7 @@ __aicore__ inline constexpr uint32_t GetC0Size()
 /**
  * Get the aiv corenum in different platforms
  */
-__aicore__ inline constexpr uint32_t GetTaskRation()
-{
-    return 1U;
-}
+__aicore__ inline constexpr uint32_t GetTaskRation() { return 1U; }
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
 __aicore__ inline void CalcDequantParams(

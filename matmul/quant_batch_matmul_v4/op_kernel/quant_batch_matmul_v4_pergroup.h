@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
+/*!
  * \file quant_batch_matmul_v4_pergroup.h
  * \brief
  */
@@ -21,8 +21,7 @@
 namespace AscendC {
 
 template <typename xType, typename wType, typename biasType, typename scaleType, typename yType>
-class QuantBatchMatmulV4Pergroup : public QuantBatchMatmulV4Common
-{
+class QuantBatchMatmulV4Pergroup : public QuantBatchMatmulV4Common {
 public:
     __aicore__ inline QuantBatchMatmulV4Pergroup(){};
     __aicore__ inline void Init(
@@ -57,7 +56,9 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_) { return; }
+        if (blockIdx_ >= usedCoreNum_) {
+            return;
+        }
         if ASCEND_IS_AIV {
             SetFlag<HardEvent::MTE3_V>(EVENT_ID7);
             CrossCoreSetFlag<2, PIPE_MTE2>(V2C_PING_FLAG);
@@ -104,7 +105,9 @@ public:
             mmObj_.End();
             releaseEventID();
         }
-        if ASCEND_IS_AIV { WaitFlag<HardEvent::MTE3_V>(EVENT_ID7); }
+        if ASCEND_IS_AIV {
+            WaitFlag<HardEvent::MTE3_V>(EVENT_ID7);
+        }
     }
 
     __aicore__ inline void InitLocalBuffers()
@@ -201,14 +204,14 @@ private:
     // 不切N ubCalcN_ = BaseN
     // mmOut, mmOutFp32, dequantOut可共享内存
     TBuf<> ubBuf_;
-    LocalTensor<int32_t> mmOut;     // [ubCalcM_, ubCalcN_]
-    LocalTensor<float> mmOutFp32;   // [ubCalcM_, ubCalcN_]
-    LocalTensor<float> dequantAccu; // [AivM_, ubCalcN_]
-    LocalTensor<yType> dequantOut;  // [AivM_, ubCalcN_]
-    LocalTensor<float> X1BrcbScale; // [AivM_, 8]
-    LocalTensor<float> X1Scale;     // [AivM_]
-    LocalTensor<float> X2Scale;     // [ubCalcN_] // 32B align
-    LocalTensor<float> bias;        // [ubCalcN_]
+    LocalTensor<int32_t> mmOut;            // [ubCalcM_, ubCalcN_]
+    LocalTensor<float> mmOutFp32;          // [ubCalcM_, ubCalcN_]
+    LocalTensor<float> dequantAccu;        // [AivM_, ubCalcN_]
+    LocalTensor<yType> dequantOut;         // [AivM_, ubCalcN_]
+    LocalTensor<float> X1BrcbScale;        // [AivM_, 8]
+    LocalTensor<float> X1Scale;            // [AivM_]
+    LocalTensor<float> X2Scale;            // [ubCalcN_] // 32B align
+    LocalTensor<float> bias;               // [ubCalcN_]
 
     LocalTensor<int8_t> X1INT8;            // [ubCalcM_, groupsizeK]
     LocalTensor<int4b_t> X1INT4;           // [ubCalcM_, groupsizeK]
@@ -240,8 +243,7 @@ private:
         // X1Scale [AivM_] // 32B align
         uint32_t offset = offset_.offsetPertoken + subBlockIdx_ * maxAivM_;
         DataCopyPad(
-            X1Scale, x1ScaleGlobal_[offset],
-            {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivM * sizeof(float)), 0, 0, 0},
+            X1Scale, x1ScaleGlobal_[offset], {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivM * sizeof(float)), 0, 0, 0},
             {false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_V>(eX1Scale_);
     }
@@ -252,8 +254,7 @@ private:
         // x2ScaleGlobal_ [nKgroups_, n]
         uint32_t offset = kidx * block_.matmulTilingData_->N + offset_.offsetScale;
         DataCopyPad(
-            X2Scale, x2ScaleGlobal_[offset],
-            {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(float)), 0, 0, 0},
+            X2Scale, x2ScaleGlobal_[offset], {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(float)), 0, 0, 0},
             {false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_V>(eX2Scale_);
     }
@@ -265,12 +266,12 @@ private:
         uint32_t offset = kidx * block_.matmulTilingData_->N + offset_.offsetScale;
         DataCopyPad(
             X2OffsetFP16, x2OffsetGlobal_[offset],
-            {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(half)), 0, 0, 0},
-            {false, 0, 0, 0});
+            {/*blk_count*/ 1, /*blk_len*/ uint32_t(curAivN * sizeof(half)), 0, 0, 0}, {false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_V>(eX2Offset_);
     }
 
-    __aicore__ inline void CopyInX1INT8(uint32_t kidx, uint32_t midx, uint32_t curAivM) {
+    __aicore__ inline void CopyInX1INT8(uint32_t kidx, uint32_t midx, uint32_t curAivM)
+    {
         // CopyIn X1
         // Copy INT4 as INT8
         // [m, k]
@@ -316,18 +317,22 @@ private:
         int32_t resN = curAivN;
         uint8_t repeatStride = CeilDiv(curAivN, ALIGN_UNIT_8);
         uint32_t repeatTime = 4;
-        if (midx == 0) { WaitFlag<HardEvent::MTE2_V>(eX2Offset_);
-            Cast<float, half, false>(X2Offset, X2OffsetFP16, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ repeatTime,
+        if (midx == 0) {
+            WaitFlag<HardEvent::MTE2_V>(eX2Offset_);
+            Cast<float, half, false>(
+                X2Offset, X2OffsetFP16, RoundMode::CAST_NONE, /*mask*/ 0UL, /*repeatTime*/ repeatTime,
                 {1, 1, dstRepeatStride, srcRepeatStride2});
             PipeBarrier<PIPE_V>();
         }
         while (resN >= NUM_ELEMENTS_PER_ITER) {
-            Mul<float, false>(X1BCastMulX2Offset[curAivN - resN], X2Offset[curAivN - resN], X1BCast[curAivN - resN], 0UL, curAivM,
+            Mul<float, false>(
+                X1BCastMulX2Offset[curAivN - resN], X2Offset[curAivN - resN], X1BCast[curAivN - resN], 0UL, curAivM,
                 {1, 1, 1, repeatStride, 0, repeatStride});
             resN = resN - NUM_ELEMENTS_PER_ITER;
         }
         if (resN > 0) {
-            Mul<float, true>(X1BCastMulX2Offset[curAivN - resN], X2Offset[curAivN - resN], X1BCast[curAivN - resN], resN, curAivM,
+            Mul<float, true>(
+                X1BCastMulX2Offset[curAivN - resN], X2Offset[curAivN - resN], X1BCast[curAivN - resN], resN, curAivM,
                 {1, 1, 1, repeatStride, 0, repeatStride});
         }
         PipeBarrier<PIPE_V>();
@@ -353,19 +358,24 @@ private:
         int32_t resN = curAivN;
         uint8_t repeatStride = CeilDiv(curAivN, ALIGN_UNIT_8);
 
-        if (midx == 0) { WaitFlag<HardEvent::MTE2_V>(eX2Scale_); }
+        if (midx == 0) {
+            WaitFlag<HardEvent::MTE2_V>(eX2Scale_);
+        }
         while (resN >= NUM_ELEMENTS_PER_ITER) {
-            Mul<float, false>(mmOutFp32[curAivN - resN], X2Scale[curAivN - resN], mmOutFp32[curAivN - resN], 0UL, curAivM,
+            Mul<float, false>(
+                mmOutFp32[curAivN - resN], X2Scale[curAivN - resN], mmOutFp32[curAivN - resN], 0UL, curAivM,
                 {1, 1, 1, repeatStride, 0, repeatStride});
             resN = resN - NUM_ELEMENTS_PER_ITER;
         }
         if (resN > 0) {
-            Mul<float, true>(mmOutFp32[curAivN - resN], X2Scale[curAivN - resN], mmOutFp32[curAivN - resN], resN, curAivM,
+            Mul<float, true>(
+                mmOutFp32[curAivN - resN], X2Scale[curAivN - resN], mmOutFp32[curAivN - resN], resN, curAivM,
                 {1, 1, 1, repeatStride, 0, repeatStride});
         }
         PipeBarrier<PIPE_V>();
         uint32_t moffset = ubCalcM_ * midx * curAivN;
-        Add<float, false>(dequantAccu[moffset], mmOutFp32, dequantAccu[moffset], 0UL, FOLD4 * curAivM,
+        Add<float, false>(
+            dequantAccu[moffset], mmOutFp32, dequantAccu[moffset], 0UL, FOLD4 * curAivM,
             {1, 1, 1, dstRepeatStride, src0RepeatStride, src1RepeatStride});
         PipeBarrier<PIPE_ALL>();
     }
@@ -400,7 +410,8 @@ private:
         Cast(dequantOut, dequantAccu, RoundMode::CAST_RINT, curAivM * curAivN);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID7);
         uint64_t stride = DATA_BLOCK / sizeof(yType);
-        DataCopyParams copyParams{uint16_t(curAivM), uint16_t(curAivN / stride), // * sizeof(bfloat16) / 32B
+        DataCopyParams copyParams{
+            uint16_t(curAivM), uint16_t(curAivN / stride), // * sizeof(bfloat16) / 32B
             0, uint16_t((block_.matmulTilingData_->N - curAivN) / stride)};
         uint64_t offset = offset_.offsetC;
         offset += subBlockIdx_ * maxAivM_ * block_.matmulTilingData_->N;
@@ -440,7 +451,9 @@ private:
             nd2nzParamsA.dstNzC0Stride = CeilAlign(CurAicM, ALIGN_UNIT_16);
             nd2nzParamsA.nValue = CurAicM;
             nd2nzParamsA.dValue = (stepka_ * groupSizeK_) >> 1;
-            DataCopy(aL1_.template ReinterpretCast<int8_t>(), x1Global_[(offset_.offsetA + kidx * groupSizeK_) >> 1], nd2nzParamsA);
+            DataCopy(
+                aL1_.template ReinterpretCast<int8_t>(), x1Global_[(offset_.offsetA + kidx * groupSizeK_) >> 1],
+                nd2nzParamsA);
             SetFlag<HardEvent::MTE2_MTE1>(eAL1_21_);
             WaitFlag<HardEvent::MTE2_MTE1>(eAL1_21_);
         }
@@ -455,7 +468,9 @@ private:
             nd2nzParamsB.dstNzC0Stride = CeilAlign(CurAicN, ALIGN_UNIT_16);
             nd2nzParamsB.nValue = CurAicN;
             nd2nzParamsB.dValue = (stepkb_ * groupSizeK_) >> 1;
-            DataCopy(bL1_.template ReinterpretCast<int8_t>(), x2Global_[(offset_.offsetB + kidx * groupSizeK_) >> 1], nd2nzParamsB);
+            DataCopy(
+                bL1_.template ReinterpretCast<int8_t>(), x2Global_[(offset_.offsetB + kidx * groupSizeK_) >> 1],
+                nd2nzParamsB);
             SetFlag<HardEvent::MTE2_MTE1>(eBL1_21_);
             WaitFlag<HardEvent::MTE2_MTE1>(eBL1_21_);
         }
@@ -480,7 +495,9 @@ private:
 
     __aicore__ inline void BasicMMDequantCompute(uint32_t CurAicM, uint32_t CurAicN, uint32_t kidx, int32_t CurAivM)
     {
-        if ASCEND_IS_AIC { CubeProcess(CurAicM, CurAicN, kidx); }
+        if ASCEND_IS_AIC {
+            CubeProcess(CurAicM, CurAicN, kidx);
+        }
         if ASCEND_IS_AIV {
             if (CurAivM > 0) {
                 uint64_t mloop = CeilDiv(CurAivM, ubCalcM_);
@@ -540,7 +557,9 @@ private:
             }
             block_.UpdateBlockIndex();
             if ASCEND_IS_AIV {
-                if (aivM > 0) { CastCopyOut(aivM, block_.params_.singleCoreN); }
+                if (aivM > 0) {
+                    CastCopyOut(aivM, block_.params_.singleCoreN);
+                }
             }
         }
     }

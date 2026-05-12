@@ -30,15 +30,9 @@ using namespace LogSigmoidGradOp;
 namespace optiling {
 static constexpr uint64_t LOGSIGMOID_GRAD_COMMON_TILING_PRIORITY = 0;
 
-ge::graphStatus LogSigmoidGradTiling::GetShapeAttrsInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::GetShapeAttrsInfo() { return ge::GRAPH_SUCCESS; }
 
-bool LogSigmoidGradTiling::IsCapable()
-{
-    return true;
-}
+bool LogSigmoidGradTiling::IsCapable() { return true; }
 
 ge::graphStatus LogSigmoidGradTiling::DoOpTiling()
 {
@@ -90,30 +84,15 @@ ge::graphStatus LogSigmoidGradTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus LogSigmoidGradTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t LogSigmoidGradTiling::GetTilingKey() const
-{
-    return tilingKey;
-}
+uint64_t LogSigmoidGradTiling::GetTilingKey() const { return tilingKey; }
 
-ge::graphStatus LogSigmoidGradTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus LogSigmoidGradTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus LogSigmoidGradTiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LogSigmoidGradTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus TilingForLogSigmoidGrad(gert::TilingContext* context)
 {

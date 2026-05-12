@@ -92,7 +92,7 @@ uint64_t UnsortedSegmentOutFlTiling::GetTilingKey() const
 
 void UnsortedSegmentOutFlTiling::SetTilingData()
 {
-    UnsortedSegment::UnsortedSegmentOutFlTilingData *tilingData = 
+    UnsortedSegment::UnsortedSegmentOutFlTilingData* tilingData =
         context_->GetTilingData<UnsortedSegment::UnsortedSegmentOutFlTilingData>();
 
     tilingData->inputOuterDim = inputOuterDim_;
@@ -113,7 +113,7 @@ ge::graphStatus UnsortedSegmentOutFlTiling::PostTiling()
 
 void UnsortedSegmentOutFlTiling::DumpTilingInfo()
 {
-    UnsortedSegment::UnsortedSegmentOutFlTilingData *tilingData = 
+    UnsortedSegment::UnsortedSegmentOutFlTilingData* tilingData =
         context_->GetTilingData<UnsortedSegment::UnsortedSegmentOutFlTilingData>();
 
     std::ostringstream info;

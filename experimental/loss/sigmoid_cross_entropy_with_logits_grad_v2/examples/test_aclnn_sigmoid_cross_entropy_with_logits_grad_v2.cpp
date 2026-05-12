@@ -192,10 +192,10 @@ int main()
     aclDestroyTensor(predictTensor);
     aclDestroyTensor(targetTensor);
     aclDestroyTensor(doutTensor);
-    if (weightTensor){
+    if (weightTensor) {
         aclDestroyTensor(weightTensor);
     }
-    if (posWeightTensor){
+    if (posWeightTensor) {
         aclDestroyTensor(posWeightTensor);
     }
     aclDestroyTensor(outputTensor);
@@ -204,10 +204,10 @@ int main()
     aclrtFree(predictDeviceAddr);
     aclrtFree(targetDeviceAddr);
     aclrtFree(doutDeviceAddr);
-    if (weightDeviceAddr){
+    if (weightDeviceAddr) {
         aclrtFree(weightDeviceAddr);
     }
-    if (posWeightDeviceAddr){
+    if (posWeightDeviceAddr) {
         aclrtFree(posWeightDeviceAddr);
     }
     aclrtFree(outputDeviceAddr);

@@ -35,9 +35,8 @@ struct WeightQuantBatchMatmulV2TilingMsdTestParam {
     uint64_t tilingKey;
 };
 
-class TestWeightQuantBatchMatmulV2TilingMsd : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingMsdTestParam>
-{
-};
+class TestWeightQuantBatchMatmulV2TilingMsd
+    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingMsdTestParam> {};
 
 using namespace ge;
 using namespace optiling;
@@ -294,14 +293,14 @@ TEST_P(TestWeightQuantBatchMatmulV2TilingMsd, generalTest)
 //       -1: per channel, 1: per tensor, > 1: per group
 
 static WeightQuantBatchMatmulV2TilingMsdTestParam casesParams2040[] = {
-    {"KeyMsdCase_64_2560_5120_1_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40", 20, 365332066075393}, //611200UL
+    {"KeyMsdCase_64_2560_5120_1_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40", 20, 365332066075393}, // 611200UL
     {"KeyMsdCase_1_4320_10240_1_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40", 20, 365332602946305},
     {"KeyMsdCase2_8_10240_8640_1_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40", 17, 365332066075393},
     {"msdCase_1_10240_1536_1_0_0_1_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_20_40", 6, 365332066075393},
 };
 
 static WeightQuantBatchMatmulV2TilingMsdTestParam casesParams2448[] = {
-    {"xf65BCase1_10_8192_3072_1_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48", 24, 356536509924097}, //10611210UL
+    {"xf65BCase1_10_8192_3072_1_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48", 24, 356536509924097}, // 10611210UL
     {"xf13BCase1_32_14336_5120_1_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48", 24, 356536509924097},
     {"msdInt4fuzzCase_64_65504_10208_0_0_0_0_0_1_-1_FLOAT16_INT4_UINT64_FLOAT16_24_48", 24, 356261632017153},
     {"KeyMsdSplitKCase_4_20480_5120_1_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_24_48", 23, 356536509924097},
@@ -351,4 +350,3 @@ TEST_F(TestWeightQuantBatchMatmulV2TilingMsd, multi_thread_2448)
     // 用3个线程测试
     TestMultiThread(casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingMsdTestParam), 3);
 }
-

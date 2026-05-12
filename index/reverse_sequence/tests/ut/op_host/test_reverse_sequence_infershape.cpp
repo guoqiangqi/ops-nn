@@ -22,15 +22,9 @@
 
 class ReverseSequenceInfershapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ReverseSequenceInfershapeTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ReverseSequenceInfershapeTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ReverseSequenceInfershapeTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ReverseSequenceInfershapeTest TearDown" << std::endl; }
 };
 
 TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_float16_2d)
@@ -54,8 +48,9 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_float16_2d)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_x_shape, &input_seq_lengths_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                  {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs(
+                          {{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                           {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -88,8 +83,9 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_float32_4d)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_x_shape, &input_seq_lengths_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                  {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs(
+                          {{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                           {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -124,8 +120,9 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_int32_3d)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_x_shape, &input_seq_lengths_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
-                                  {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs(
+                          {{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(2)},
+                           {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -159,8 +156,9 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_bfloat16_5d)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_x_shape, &input_seq_lengths_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeAttrs(
+                          {{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -196,8 +194,9 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_int8_2d)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&input_x_shape, &input_seq_lengths_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs({{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                  {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs(
+                          {{"seq_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                           {"batch_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)

@@ -7,7 +7,6 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
 
 #include <array>
 #include <vector>
@@ -22,25 +21,13 @@
 using namespace op;
 using namespace std;
 
-enum Reduction
-{
-    NONE,
-    MEAN,
-    SUM,
-    END
-};
+enum Reduction { NONE, MEAN, SUM, END };
 
 class l2_smooth_l1_loss_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "smooth_l1_loss_backward_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "smooth_l1_loss_backward_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "smooth_l1_loss_backward_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "smooth_l1_loss_backward_test TearDown" << std::endl; }
 };
 
 TEST_F(l2_smooth_l1_loss_backward_test, case_normal)

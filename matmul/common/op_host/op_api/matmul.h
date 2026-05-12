@@ -64,15 +64,8 @@ const aclTensor* GemmV3Nd(
     aclOpExecutor* executor);
 
 // 输入ND
-const aclTensor* GemmV3NdWithAlphaBeta(const aclTensor* x1,
-                                       const aclTensor* x2,
-                                       const aclTensor* self,
-                                       float alpha,
-                                       float beta,
-                                       bool transposeX1,
-                                       bool transposeX2,
-                                       bool enableHf32,
-                                       aclOpExecutor* executor);
+const aclTensor* GemmV3NdWithAlphaBeta(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* self, float alpha, float beta, bool transposeX1,
+    bool transposeX2, bool enableHf32, aclOpExecutor* executor);
 
 } // namespace l0op
-

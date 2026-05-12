@@ -20,18 +20,11 @@
 
 using namespace std;
 
-class l2_add_rms_norm_quant_v2_test : public testing::Test
-{
+class l2_add_rms_norm_quant_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "add_rms_norm_quant_v2_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "add_rms_norm_quant_v2_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "add_rms_norm_quant_v2_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "add_rms_norm_quant_v2_test TearDown" << endl; }
 };
 
 TEST_F(l2_add_rms_norm_quant_v2_test, ascend950PR_9589_case_dyn_001)

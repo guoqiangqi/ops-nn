@@ -31,8 +31,7 @@
 
 using namespace Ops::Base;
 
-namespace optiling
-{
+namespace optiling {
 static constexpr int32_t SIZE8 = 8;
 static constexpr int32_t SIZE4 = 4;
 static constexpr int32_t SIZE2 = 2;
@@ -50,7 +49,8 @@ static ge::graphStatus DoTiling(gert::TilingContext* context, ReduceOpInputParam
     OP_TILING_CHECK(
         (status == ge::GRAPH_FAILED),
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context->GetNodeName(), "PReluGradReduce Tiling failed, dtype should be in (bfloat16/float16/float/int32/int64)"),
+            context->GetNodeName(),
+            "PReluGradReduce Tiling failed, dtype should be in (bfloat16/float16/float/int32/int64)"),
         return ge::GRAPH_FAILED);
     return status;
 }
@@ -83,7 +83,7 @@ static ge::graphStatus GetPreluGradReduceAxes(const gert::TilingContext* context
             opInput.axes.push_back(i);
         }
         if (opInput.axes.size() > 1) {
-           opInput.axes.erase(opInput.axes.begin() + 1); 
+            opInput.axes.erase(opInput.axes.begin() + 1);
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -95,22 +95,26 @@ static ge::graphStatus Tiling4PreluGradReduce(gert::TilingContext* context)
     OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     ReduceOpInputParam opInput;
-    OP_TILING_CHECK((ReduceOpTmpl::GetInputParam(context, opInput, 3) == ge::GRAPH_FAILED),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "PReluGradReduce get input param failed"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (ReduceOpTmpl::GetInputParam(context, opInput, 3) == ge::GRAPH_FAILED),
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "PReluGradReduce get input param failed"),
+        return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK((GetPreluGradReduceAxes(context, opInput) == ge::GRAPH_FAILED),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "PReluGradReduce get reduce axes failed"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (GetPreluGradReduceAxes(context, opInput) == ge::GRAPH_FAILED),
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "PReluGradReduce get reduce axes failed"),
+        return ge::GRAPH_FAILED);
 
     ReduceTilingKey key;
-    OP_TILING_CHECK((DoTiling(context, opInput, key) == ge::GRAPH_FAILED),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "DoTiling Failed for PreluGradReduce"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (DoTiling(context, opInput, key) == ge::GRAPH_FAILED),
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "DoTiling Failed for PreluGradReduce"),
+        return ge::GRAPH_FAILED);
     uint64_t tilingKey;
     GEN_REDUCE_TILING_KEY(tilingKey, key);
-    OP_LOGI(context->GetNodeName(), "patternID:%u, loopARCount:%u, loopInnerARCount:%u, Tiling Key is:%lu",
-            key.patternID, key.loopARCount, key.loopInnerARCount, tilingKey);
+    OP_LOGI(
+        context->GetNodeName(), "patternID:%u, loopARCount:%u, loopInnerARCount:%u, Tiling Key is:%lu", key.patternID,
+        key.loopARCount, key.loopInnerARCount, tilingKey);
     context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
@@ -126,46 +130,54 @@ static ge::graphStatus TilingPrepare4PreluGradReduce(gert::TilingParseContext* c
     compileInfo->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(
         (compileInfo->vectorCoreNum == 0UL),
-        OP_LOGE(context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, vectorCoreNum:%lu",
-                                        compileInfo->vectorCoreNum),
+        OP_LOGE(
+            context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, vectorCoreNum:%lu",
+            compileInfo->vectorCoreNum),
         return ge::GRAPH_FAILED);
 
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize <= CACHE_BUF_SIZE,
-                OP_LOGE(context->GetNodeName(),
-                        "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, ubSize:%lu, at least:%lu.",
-                        compileInfo->ubSize, CACHE_BUF_SIZE),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ubSize <= CACHE_BUF_SIZE,
+        OP_LOGE(
+            context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, ubSize:%lu, at least:%lu.",
+            compileInfo->ubSize, CACHE_BUF_SIZE),
+        return ge::GRAPH_FAILED);
     compileInfo->ubSize = ubSize;
 
     compileInfo->cacheLineSize = Ops::Base::GetCacheLineSize(context);
     OP_CHECK_IF(
         compileInfo->cacheLineSize == 0UL,
-        OP_LOGE(context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, cacheLineSize:%lu.",
-                compileInfo->cacheLineSize),
+        OP_LOGE(
+            context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, cacheLineSize:%lu.",
+            compileInfo->cacheLineSize),
         return ge::GRAPH_FAILED);
 
     compileInfo->ubBlockSize = Ops::Base::GetUbBlockSize(context);
     OP_CHECK_IF(
         compileInfo->ubBlockSize == 0UL,
-        OP_LOGE(context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, ubBlockSize:%lu.",
-                compileInfo->ubBlockSize),
+        OP_LOGE(
+            context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, ubBlockSize:%lu.",
+            compileInfo->ubBlockSize),
         return ge::GRAPH_FAILED);
 
     compileInfo->vRegSize = Ops::Base::GetVRegSize(context);
     OP_CHECK_IF(
         compileInfo->vRegSize == 0UL,
-        OP_LOGE(context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, vRegSize:%lu.",
-                compileInfo->vRegSize),
+        OP_LOGE(
+            context->GetNodeName(), "TilingPrepare4PreluGradReduce GetHardwareInfo Failed, vRegSize:%lu.",
+            compileInfo->vRegSize),
         return ge::GRAPH_FAILED);
 
-    OP_LOGD(context->GetNodeName(), "GetCoreNum:%lu, ubSize:%lu, cacheLineSize:%lu, ubBlockSize:%lu, vRegSize:%lu",
-            compileInfo->vectorCoreNum, compileInfo->ubSize, compileInfo->cacheLineSize, compileInfo->ubBlockSize,
-            compileInfo->vRegSize);
+    OP_LOGD(
+        context->GetNodeName(), "GetCoreNum:%lu, ubSize:%lu, cacheLineSize:%lu, ubBlockSize:%lu, vRegSize:%lu",
+        compileInfo->vectorCoreNum, compileInfo->ubSize, compileInfo->cacheLineSize, compileInfo->ubBlockSize,
+        compileInfo->vRegSize);
 
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(PReluGradReduce).Tiling(Tiling4PreluGradReduce).TilingParse<ReduceOpCompileInfo>(TilingPrepare4PreluGradReduce);
-}  // namespace optiling
+IMPL_OP_OPTILING(PReluGradReduce)
+    .Tiling(Tiling4PreluGradReduce)
+    .TilingParse<ReduceOpCompileInfo>(TilingPrepare4PreluGradReduce);
+} // namespace optiling

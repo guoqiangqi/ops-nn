@@ -101,7 +101,7 @@ constexpr int64_t FULL_LOAD_DIM_4_HRESHOLD = 4096;  // 4维进入全载模板的
 
 class NonZeroAscendCTilingImpl {
 public:
-    explicit NonZeroAscendCTilingImpl(gert::TilingContext* context) : context_(context) {};
+    explicit NonZeroAscendCTilingImpl(gert::TilingContext* context) : context_(context){};
 
     ge::graphStatus Init(const NonZeroCompileInfo* compileInfo);
     ge::graphStatus DoTiling();
@@ -209,8 +209,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::Init(const NonZeroCompileInfo* compile
 
 void NonZeroAscendCTilingImpl::CalcMaskUbSize(int64_t inputDtypeSize)
 {
-    maskUbSize_ =
-        CeilDiv(numPerCore_, vRegSize_ / inputDtypeSize) * (UNPACK_NUM / inputDtypeSize) * UB_REG_SIZE;
+    maskUbSize_ = CeilDiv(numPerCore_, vRegSize_ / inputDtypeSize) * (UNPACK_NUM / inputDtypeSize) * UB_REG_SIZE;
 }
 
 void NonZeroAscendCTilingImpl::MatchTilingStrategyAndCalcUbSizeInfo(int64_t inputDataSize)
@@ -377,7 +376,8 @@ void NonZeroAscendCTilingImpl::CalcMaskLoopNum(int64_t numInput)
 
 void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
 {
-    inputUbSize_ = FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - maskUbSize_) / DIV_NUM), static_cast<uint64_t>(ALIGN_UB_32)) * ALIGN_UB_32;
+    inputUbSize_ = FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - maskUbSize_) / DIV_NUM), static_cast<uint64_t>(ALIGN_UB_32)) *
+                   ALIGN_UB_32;
     int64_t numInput = inputUbSize_ / intputDtypeSize_;
 
     CalcMaskLoopNum(numInput);
@@ -392,7 +392,8 @@ void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
         loopNumTailCore_ = loopNumTailCore_ - 1;
     }
     loopTailTailCore_ = numTailCore_ - loopNumTailCore_ * ubFactorNum_;
-    inputUbSize_ = FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - maskUbSize_) / DIV_NUM), static_cast<uint64_t>(ALIGN_UB_32)) * ALIGN_UB_32;
+    inputUbSize_ = FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - maskUbSize_) / DIV_NUM), static_cast<uint64_t>(ALIGN_UB_32)) *
+                   ALIGN_UB_32;
     int32_t inputDimsNew = inputDims_;
     // 输出是int32且需要转置场景
     if ((inputDims_ != 1) && outputDtypeSize_ == B32_BYTES && (needTranspose_ == 1)) {

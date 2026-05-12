@@ -21,21 +21,19 @@ namespace AddRmsNormQuant {
 
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbaseSpiltReduce {
-#define HAS_BETA (((TILING_KEY % 1000)/100) == 1)
+#define HAS_BETA (((TILING_KEY % 1000) / 100) == 1)
 #define INPUT_KEY ((TILING_KEY % 100) / 10)
 #define HAS_ZEROPOINTS1 ((INPUT_KEY >> 2) % 2 == 1)
 #define HAS_SCALE2 ((INPUT_KEY >> 1) % 2 == 1)
 #define HAS_ZEROPOINTS2 (INPUT_KEY % 2 == 1)
 #define HAS_Y2 (HAS_SCALE2 || HAS_ZEROPOINTS2)
 public:
-    __aicore__ inline KernelAddRmsNormQuantRegbaseSpiltReduce(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormQuantRegbaseSpiltReduce(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const AddRmsNormQuantRegbaseTilingData* tilingData)
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
+        const AddRmsNormQuantRegbaseTilingData* tilingData)
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
@@ -72,22 +70,22 @@ public:
     }
 
     __aicore__ inline void SetGlobalBuffers(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, 
-        GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x)
     {
         SetQuantGlobalBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
-            x1Gm_, x2Gm_, gammaGm_, betaGm_, scales1Gm_, scales2Gm_, zeroPoints1Gm_, zeroPoints2Gm_,
-            y1Gm_, y2Gm_, xGm_, x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x,
-            blockIdx_, mPerCore_, mCore_, numN_);
+            x1Gm_, x2Gm_, gammaGm_, betaGm_, scales1Gm_, scales2Gm_, zeroPoints1Gm_, zeroPoints2Gm_, y1Gm_, y2Gm_, xGm_,
+            x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x, blockIdx_, mPerCore_, mCore_,
+            numN_);
     }
 
     __aicore__ inline void InitPipeBuffers()
     {
         InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
-            pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
-            inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_,
-            rstdBuf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, baseN_, reduceBufAlign_);
-    
+            pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_, inQueueScales2_,
+            inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_, rstdBuf_, reduceBuf_, baseNReduceAlign_,
+            baseNDtypeAlign_, baseNB8Align_, baseN_, reduceBufAlign_);
+
         pipe_->InitBuffer(level1Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
         pipe_->InitBuffer(level2Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
         pipe_->InitBuffer(level3Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
@@ -146,7 +144,8 @@ public:
                 uint64_t gmOffset = mIdx * numN_ + nIdx * baseN_;
                 CopyInX(inQueueX1_, xGm_, gmOffset, realN, 0, realNDtypeAlign - realN);
                 Compute(
-                    rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local, mIdx, nIdx);
+                    rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local,
+                    mIdx, nIdx);
                 CopyOutY(y1Gm_, outQueueY1_, gmOffset, realN);
                 if constexpr (HAS_Y2) {
                     CopyOutY(y2Gm_, outQueueY2_, gmOffset, realN);
@@ -304,8 +303,8 @@ private:
     __aicore__ inline void Compute(
         LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal, LocalTensor<T_X>& betaLocal,
         LocalTensor<T_SCALES>& scales1Local, LocalTensor<T_SCALES>& scales2Local,
-        LocalTensor<T_ZEROPOINTS>& zeroPoints1Local, LocalTensor<T_ZEROPOINTS>& zeroPoints2Local,
-        uint64_t mIdx, uint64_t nIdx)
+        LocalTensor<T_ZEROPOINTS>& zeroPoints1Local, LocalTensor<T_ZEROPOINTS>& zeroPoints2Local, uint64_t mIdx,
+        uint64_t nIdx)
     {
         LocalTensor<T_X> x1Local = inQueueX1_.DeQue<T_X>();
         LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
@@ -317,17 +316,21 @@ private:
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx,
+                baseNDtypeAlign_);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
+                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx,
+                    baseNDtypeAlign_);
             }
         } else {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx,
+                baseNDtypeAlign_);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
+                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx,
+                    baseNDtypeAlign_);
             }
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);

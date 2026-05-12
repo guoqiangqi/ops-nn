@@ -108,7 +108,8 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
         shape_x1 == nullptr || shape_x2 == nullptr || shape_out == nullptr || tensor_x1 == nullptr || attrs == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "shape or attrs is null"), return ge::GRAPH_FAILED);
     auto shape_bias = context->GetOptionalInputShape(MATMUL_BIAS_IDX);
-    if (CheckIsUnknownDimNum(*shape_x1) && CheckIsUnknownDimNum(*shape_x2) && (shape_bias == nullptr || CheckIsUnknownDimNum(*shape_bias))) {
+    if (CheckIsUnknownDimNum(*shape_x1) && CheckIsUnknownDimNum(*shape_x2) &&
+        (shape_bias == nullptr || CheckIsUnknownDimNum(*shape_bias))) {
         shape_out->SetDimNum(1);
         shape_out->SetDim(0, UNKNOWN_DIM_NUM);
         return ge::GRAPH_SUCCESS;
@@ -156,7 +157,7 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
     OP_LOGD(op_name, "check the input shape length.");
     size_t dimNumX1 = shape_x1_new.GetDimNum();
     // dimX1= 2, 3(slice), 4(NZ)
-    if (dimNumX1 < MATMUL_MIN_SHAPE_SIZE ||  dimNumX1 > MATMUL_MAX_SHAPE_SIZE) {
+    if (dimNumX1 < MATMUL_MIN_SHAPE_SIZE || dimNumX1 > MATMUL_MAX_SHAPE_SIZE) {
         CUBE_INNER_ERR_REPORT(op_name, "first input dim num[%zu] is not between [2, 4]!", shape_x1_new.GetDimNum());
         return ge::GRAPH_FAILED;
     }
@@ -170,7 +171,7 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
         idx_m = 1;
         idx_k_a = 0;
     } else if (dimNumX1 == MATMUL_SLICE_SHAPE_SIZE) {
-        idx_k_a = 2;  // k in dim 2
+        idx_k_a = 2; // k in dim 2
         idx_m = 1;
     }
 
@@ -204,5 +205,5 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
 
 } // namespace
 namespace ops {
-    IMPL_OP_INFERSHAPE(MatMulV3).InferShape(InferShapeForMatMulV3);
+IMPL_OP_INFERSHAPE(MatMulV3).InferShape(InferShapeForMatMulV3);
 }

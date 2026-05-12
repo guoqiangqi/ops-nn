@@ -22,8 +22,7 @@ using namespace AscendC;
 template <typename T, typename T_GAMMA>
 class KernelRmsNorm : KernelRmsNormBase<T, T_GAMMA> {
 public:
-    __aicore__ inline KernelRmsNorm()
-    {}
+    __aicore__ inline KernelRmsNorm() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim2 can not be zero!");

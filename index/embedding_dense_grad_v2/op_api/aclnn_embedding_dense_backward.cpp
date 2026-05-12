@@ -192,8 +192,7 @@ static bool CheckIsSmallDimMode(const aclTensor* grad, const uint64_t embeddingD
 
 static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights, const bool scaleGradByFreq)
 {
-    bool is910BSocVersion =
-        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
     if (!is910BSocVersion && !Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
@@ -207,13 +206,13 @@ static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights, cons
         return (gradRow <= static_cast<int64_t>(INT32_MAX_LIMIT)) && (numWeights <= INT32_MAX_LIMIT);
     }
 
-    int64_t gradRowLimit = (grad->GetDataType() == ge::DT_FLOAT) ? \
-                            GRAD_ROW_LIMIT : (GRAD_ROW_LIMIT + GRAD_ROW_LIMIT);
+    int64_t gradRowLimit = (grad->GetDataType() == ge::DT_FLOAT) ? GRAD_ROW_LIMIT : (GRAD_ROW_LIMIT + GRAD_ROW_LIMIT);
 
     return (gradRow <= static_cast<int64_t>(INT32_MAX_LIMIT)) &&
            ((gradRow > embeddingDim && gradRow > gradRowLimit) ||
             ((numWeights > embeddingDim * MULTIPLES ||
-            (embeddingDim / numWeights < SCALE_LIMIT_RATIO && scaleGradByFreq)) && embeddingDim > LIMIT_EMBEDDING_DIM_SIZE));
+              (embeddingDim / numWeights < SCALE_LIMIT_RATIO && scaleGradByFreq)) &&
+             embeddingDim > LIMIT_EMBEDDING_DIM_SIZE));
 }
 
 static int64_t ComputeGradRow(const aclTensor* grad)
@@ -333,8 +332,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
     auto gradCasted = gradContiguous;
     bool is950 = Ops::NN::AclnnUtil::IsRegbase();
     bool needCast = IsNeedCast(grad, out, scaleGradByFreq);
-    bool is910BSocVersion =
-        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
     needCast = (is910BSocVersion && needCast) || !is910BSocVersion;
     if (!is950 && needCast) {
         // grad如果是float16/bfloat16，需要cast为float32

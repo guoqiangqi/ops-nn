@@ -33,14 +33,10 @@ constexpr static int64_t SWI_FACTOR = 2;
 constexpr static float DYNAMIC_QUANT_FACTOR = 1.0 / 127.0;
 
 TEMPLATE_DSQ_DECLARE
-class DequantSwigluQuantBase
-{
+class DequantSwigluQuantBase {
 public:
     static constexpr bool hasGroupIndex_ = !IsSameType<TGroup, float>::value;
-    __aicore__ inline DequantSwigluQuantBase(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline DequantSwigluQuantBase(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weightScale, GM_ADDR activationScale, GM_ADDR bias, GM_ADDR quantScale, GM_ADDR quantOffset,
@@ -70,9 +66,11 @@ public:
     __aicore__ inline void CopyOut(int32_t proDimsx, int64_t xDimxOffset);
     __aicore__ inline void ParamFree();
     __aicore__ inline void CastFloatToInt8(
-        const LocalTensor<float>& tmpUbF32Act, const LocalTensor<float>& tmpUbF32Gate, uint32_t proDimsx, LocalTensor<int8_t>& yOut);
-    template<typename T>
-    __aicore__ inline void CopyReshape(LocalTensor<T>& dstTensor, LocalTensor<T>& oriTensor, uint32_t rowNum, uint32_t colNum, CopyRepeatParams param);
+        const LocalTensor<float>& tmpUbF32Act, const LocalTensor<float>& tmpUbF32Gate, uint32_t proDimsx,
+        LocalTensor<int8_t>& yOut);
+    template <typename T>
+    __aicore__ inline void CopyReshape(
+        LocalTensor<T>& dstTensor, LocalTensor<T>& oriTensor, uint32_t rowNum, uint32_t colNum, CopyRepeatParams param);
 
 protected:
     /* global memory address */
@@ -352,10 +350,11 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeDequant
     LocalTensor<int32_t> tmpUbI32 = tmpUbF32.template ReinterpretCast<int32_t>();
 
     if constexpr (std::is_same_v<TXGm, int32_t>) {
-        if constexpr (std::is_same_v<TBias, int32_t>){
+        if constexpr (std::is_same_v<TBias, int32_t>) {
             // Copy bias: [1,2H] -> [proDimsx,2H]
             // params: dstStride: 1, srcStride: 1, dstRepStride: tl_->UbFactorDimy * 2 / 8, srcRepStride: 0
-            CopyReshape<int32_t>(tmpUbI32, biasLocal_, proDimsx, tl_->UbFactorDimy * SWI_FACTOR,
+            CopyReshape<int32_t>(
+                tmpUbI32, biasLocal_, proDimsx, tl_->UbFactorDimy * SWI_FACTOR,
                 {1, 1, static_cast<uint16_t>((tl_->UbFactorDimy * SWI_FACTOR) / BLOCK_ELEM), 0});
             PipeBarrier<PIPE_V>();
             Add(xActLocal, xActLocal, tmpUbI32, proDimsx * tl_->inDimy);
@@ -364,7 +363,8 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeDequant
 
         // Copy weight scale: [1,2H] -> [proDimsx,2H]
         // params: dstStride: 1, srcStride: 1, dstRepStride: tl_->UbFactorDimy * 2 / 8, srcRepStride: 0
-        CopyReshape<float>(tmpUbF32, weightScaleLocal_, proDimsx, tl_->UbFactorDimy * SWI_FACTOR,
+        CopyReshape<float>(
+            tmpUbF32, weightScaleLocal_, proDimsx, tl_->UbFactorDimy * SWI_FACTOR,
             {1, 1, static_cast<uint16_t>((tl_->UbFactorDimy * SWI_FACTOR) / BLOCK_ELEM), 0});
     }
 
@@ -377,7 +377,8 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeDequant
         PipeBarrier<PIPE_V>();
         if (!tl_->activationScaleIsEmpty) {
             // Copy act scale: [proDimsx,8] -> [proDimsx,2H]
-            CopyReshape<float>(tmpUbF32, activationScaleLocal, proDimsx, tl_->UbFactorDimy * SWI_FACTOR,
+            CopyReshape<float>(
+                tmpUbF32, activationScaleLocal, proDimsx, tl_->UbFactorDimy * SWI_FACTOR,
                 {1, 0, static_cast<uint16_t>((tl_->UbFactorDimy * SWI_FACTOR) / BLOCK_ELEM), 1});
             PipeBarrier<PIPE_V>();
             // Calc dequant: xLocalF32 = activationScaleLocal * xLocalF32
@@ -389,7 +390,8 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeDequant
     if constexpr (std::is_same_v<TXGm, int32_t> && !std::is_same_v<TBias, int32_t>) {
         if (tl_->hasBias == 1) {
             // Copy bias: [1,2H] -> [proDimsx,2H]
-            CopyReshape<float>(tmpUbF32, biasLocalF32_, proDimsx, tl_->UbFactorDimy * SWI_FACTOR,
+            CopyReshape<float>(
+                tmpUbF32, biasLocalF32_, proDimsx, tl_->UbFactorDimy * SWI_FACTOR,
                 {1, 1, static_cast<uint16_t>((tl_->UbFactorDimy * SWI_FACTOR) / BLOCK_ELEM), 0});
             PipeBarrier<PIPE_V>();
             Add(xLocalF32, xLocalF32, tmpUbF32, proDimsx * tl_->inDimy);
@@ -749,7 +751,8 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::StaticQuant(
 
 TEMPLATE_DSQ_DECLARE
 __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::CastFloatToInt8(
-    const LocalTensor<float>& tmpUbF32Act, const LocalTensor<float>& tmpUbF32Gate, uint32_t proDimsx, LocalTensor<int8_t>& yOut)
+    const LocalTensor<float>& tmpUbF32Act, const LocalTensor<float>& tmpUbF32Gate, uint32_t proDimsx,
+    LocalTensor<int8_t>& yOut)
 {
     LocalTensor<int32_t> tmpUbF32ActI32 = tmpUbF32Act.ReinterpretCast<int32_t>();
     Cast(tmpUbF32ActI32, tmpUbF32Act, RoundMode::CAST_RINT, tl_->UbFactorDimy * proDimsx);
@@ -764,7 +767,7 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::CastFloatToInt
 }
 
 TEMPLATE_DSQ_DECLARE
-template<typename T>
+template <typename T>
 __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::CopyReshape(
     LocalTensor<T>& dstTensor, LocalTensor<T>& oriTensor, uint32_t rowNum, uint32_t colNum, CopyRepeatParams param)
 {

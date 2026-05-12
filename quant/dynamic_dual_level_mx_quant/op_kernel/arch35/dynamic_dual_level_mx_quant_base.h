@@ -64,14 +64,16 @@ public:
 private:
     __aicore__ inline void InitParams();
     __aicore__ inline void ProcessOneLoop(
-        int64_t xGmAddr, int64_t smoothScaleGmAddr, int64_t level0ScaleGmOffset, int64_t level1ScaleGmOffset, int64_t inBlockLen, int64_t inBurst);
+        int64_t xGmAddr, int64_t smoothScaleGmAddr, int64_t level0ScaleGmOffset, int64_t level1ScaleGmOffset,
+        int64_t inBlockLen, int64_t inBurst);
     __aicore__ inline void CopyOut(
         int64_t yGmAddr, int64_t level0ScaleGmAddr, int64_t level1ScaleGmAddr, int64_t outBlockLen, int64_t outBurst);
     __aicore__ inline void CopyIn(int64_t xGmAddr, int64_t inBlockLen, int64_t inBurst);
     __aicore__ inline void CopySmoothScale(int64_t smoothScaleGmAddr, int64_t inBlockLen);
     __aicore__ inline void ComputeAll(int64_t dataLen, int64_t inBurst);
     __simd_vf__ inline void ComputeSmoothScaleLevel0Quant(
-        int64_t LoopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* smoothScaleUbAddr, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ float* level0ScaleUbAddr);
+        int64_t LoopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* smoothScaleUbAddr, __ubuf__ xDtype* xTmpUbAddr,
+        __ubuf__ float* level0ScaleUbAddr);
     __simd_callee__ inline void CalcXTmp(
         __ubuf__ xDtype* xTmpUbAddr, MicroAPI::RegTensor<float> level0ScaleReg, MicroAPI::RegTensor<xDtype> xReg,
         MicroAPI::RegTensor<float>& xZeroFP32, MicroAPI::RegTensor<float>& xOneFP32);
@@ -277,8 +279,9 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
                 level0ScaleGmOffset = i * tilingData_->rowBlockNum + j * (normalBlockLen / blockSizeRow_);
                 level1ScaleGmOffset = i * level1BlockRowNum_ + j * (normalBlockLen / DIGIT_32);
                 ProcessOneLoop(
-                    xGmAddr + xGmOffset, smoothScaleGmAddr + smoothScaleGmOffset, level0ScaleGmAddr + level0ScaleGmOffset,
-                    level1ScaleGmAddr + level1ScaleGmOffset, normalBlockLen, normalBurst);
+                    xGmAddr + xGmOffset, smoothScaleGmAddr + smoothScaleGmOffset,
+                    level0ScaleGmAddr + level0ScaleGmOffset, level1ScaleGmAddr + level1ScaleGmOffset, normalBlockLen,
+                    normalBurst);
             }
             for (int64_t j = 0; j < tailRowLoopNum; j++) {
                 // 对齐尾块场景
@@ -289,8 +292,9 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
                 level1ScaleGmOffset = i * level1BlockRowNum_ + headRowLoopNum * (normalBlockLen / DIGIT_32) +
                                       j * (tailBlockLen / DIGIT_32);
                 ProcessOneLoop(
-                    xGmAddr + xGmOffset, smoothScaleGmAddr + smoothScaleGmOffset, level0ScaleGmAddr + level0ScaleGmOffset,
-                    level1ScaleGmAddr + level1ScaleGmOffset, tailBlockLen, normalBurst);
+                    xGmAddr + xGmOffset, smoothScaleGmAddr + smoothScaleGmOffset,
+                    level0ScaleGmAddr + level0ScaleGmOffset, level1ScaleGmAddr + level1ScaleGmOffset, tailBlockLen,
+                    normalBurst);
             }
             // 非对齐尾块
             xGmOffset = i * tilingData_->rowSize + headRowLoopNum * normalBlockLen + tailRowLoopNum * tailBlockLen;
@@ -300,7 +304,8 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
             level1ScaleGmOffset = i * level1BlockRowNum_ + headRowLoopNum * (normalBlockLen / DIGIT_32) +
                                   tailRowLoopNum * (tailBlockLen / DIGIT_32);
             ProcessOneLoop(
-                xGmAddr + xGmOffset, smoothScaleGmAddr + smoothScaleGmOffset, level0ScaleGmAddr + level0ScaleGmOffset, level1ScaleGmAddr + level1ScaleGmOffset,
+                xGmAddr + xGmOffset, smoothScaleGmAddr + smoothScaleGmOffset, level0ScaleGmAddr + level0ScaleGmOffset,
+                level1ScaleGmAddr + level1ScaleGmOffset,
                 curRowTileSize_ - headRowLoopNum * normalBlockLen - tailRowLoopNum * tailBlockLen, normalBurst);
         }
     } else {
@@ -318,8 +323,8 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
             level0ScaleGmOffset = i * normalBurst * tilingData_->rowBlockNum;
             level1ScaleGmOffset = i * normalBurst * level1BlockRowNum_;
             ProcessOneLoop(
-                xGmAddr + xGmOffset, smoothScaleGmAddr, level0ScaleGmAddr + level0ScaleGmOffset, level1ScaleGmAddr + level1ScaleGmOffset,
-                normalBlockLen, normalBurst);
+                xGmAddr + xGmOffset, smoothScaleGmAddr, level0ScaleGmAddr + level0ScaleGmOffset,
+                level1ScaleGmAddr + level1ScaleGmOffset, normalBlockLen, normalBurst);
         }
         for (int64_t i = headColLoopNum; i < curColLoopNum_; i++) {
             // 尾块
@@ -330,15 +335,16 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
             level1ScaleGmOffset = headColLoopNum * normalBurst * level1BlockRowNum_ +
                                   (i - headColLoopNum) * tailBurst * level1BlockRowNum_;
             ProcessOneLoop(
-                xGmAddr + xGmOffset, smoothScaleGmAddr, level0ScaleGmAddr + level0ScaleGmOffset, level1ScaleGmAddr + level1ScaleGmOffset,
-                normalBlockLen, tailBurst);
+                xGmAddr + xGmOffset, smoothScaleGmAddr, level0ScaleGmAddr + level0ScaleGmOffset,
+                level1ScaleGmAddr + level1ScaleGmOffset, normalBlockLen, tailBurst);
         }
     }
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale>::ProcessOneLoop(
-    int64_t xGmAddr, int64_t smoothScaleGmAddr, int64_t level0ScaleGmAddr, int64_t level1ScaleGmAddr, int64_t dataLen, int64_t inBurst)
+    int64_t xGmAddr, int64_t smoothScaleGmAddr, int64_t level0ScaleGmAddr, int64_t level1ScaleGmAddr, int64_t dataLen,
+    int64_t inBurst)
 {
     CopyIn(xGmAddr, dataLen, inBurst);
     if constexpr (needSmoothScale) {
@@ -376,7 +382,7 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
 
 template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale>
 __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale>::CopySmoothScale(
-        int64_t smoothScaleGmAddr, int64_t dataLen)
+    int64_t smoothScaleGmAddr, int64_t dataLen)
 {
     int64_t rightPadding =
         ops::CeilAlign(static_cast<int64_t>(dataLen * sizeof(xDtype)), UBBlockSize_) / sizeof(xDtype) - dataLen;
@@ -401,7 +407,8 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
 }
 
 template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale>
-__aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale>::ComputeAll(int64_t dataLen, int64_t inBurst)
+__aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale>::ComputeAll(
+    int64_t dataLen, int64_t inBurst)
 {
     LocalTensor<xDtype> x = inQueue.DeQue<xDtype>();
     LocalTensor<xDtype> smoothScale;
@@ -444,7 +451,8 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
         level1ScaleReciprocalUbOffset = i * rowLoopNum * UBBlockSize_ / sizeof(bfloat16_t) * DIGIT_TWO;
         xTmpUbOffset = xUbOffset;
         ComputeSmoothScaleLevel0Quant(
-            rowLoopNum, xUbAddr + xUbOffset, smoothScaleUbAddr, xTmpUbAddr + xTmpUbOffset, level0ScaleUbAddr + level0ScaleUbOffset);
+            rowLoopNum, xUbAddr + xUbOffset, smoothScaleUbAddr, xTmpUbAddr + xTmpUbOffset,
+            level0ScaleUbAddr + level0ScaleUbOffset);
         ComputeLevel1Scale(
             rowLoopNum * DIGIT_TWO, xTmpUbAddr + xTmpUbOffset, level1ScaleUbAddr + level1ScaleUbOffset,
             level1ScaleReciprocalUbAddr + level1ScaleReciprocalUbOffset); // 256
@@ -463,7 +471,8 @@ __aicore__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmooth
 
 template <typename xDtype, AscendC::RoundMode roundMode, bool needSmoothScale>
 __simd_vf__ inline void DynamicDualLevelMxQuantBase<xDtype, roundMode, needSmoothScale>::ComputeSmoothScaleLevel0Quant(
-    int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* smoothScaleUbAddr, __ubuf__ xDtype* xTmpUbAddr, __ubuf__ float* level0ScaleUbAddr)
+    int64_t loopNum, __ubuf__ xDtype* xUbAddr, __ubuf__ xDtype* smoothScaleUbAddr, __ubuf__ xDtype* xTmpUbAddr,
+    __ubuf__ float* level0ScaleUbAddr)
 {
     MicroAPI::RegTensor<xDtype> x0, x1, x2, x3;
     MicroAPI::RegTensor<xDtype> smoothScale0, smoothScale1, smoothScale2, smoothScale3;

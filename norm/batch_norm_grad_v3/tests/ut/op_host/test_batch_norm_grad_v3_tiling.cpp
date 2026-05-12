@@ -39,15 +39,9 @@ using namespace ge;
 
 class BatchNormGradV3Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "BatchNormGradV3Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BatchNormGradV3Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "BatchNormGradV3Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BatchNormGradV3Tiling TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -1804,7 +1798,8 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_full_load)
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "4 0 1637 0 1 0 0 0 64 0 37 0 25 0 26 0 0 0 0 0 0 0 63 0 26 0 25 0 62 0 1 0 26 0 32 0 25 0 32 0 1 0 2 0 0 0 2 0 0 0 2 0 0 0 1 0 ");
+        "4 0 1637 0 1 0 0 0 64 0 37 0 25 0 26 0 0 0 0 0 0 0 63 0 26 0 25 0 62 0 1 0 26 0 32 0 25 0 32 0 1 0 2 0 0 0 2 "
+        "0 0 0 2 0 0 0 1 0 ");
     dlog_setlevel(0, 3, 0);
 }
 
@@ -1917,7 +1912,8 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_recompute)
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "1088 0 2880 0 1 0 0 0 64 0 0 0 45 0 46 0 0 0 0 0 0 0 64 0 45 0 0 0 64 0 0 0 64 0 64 0 64 0 17 0 0 0 16 0 17 0 0 0 5 0 980480241 0 ");
+        "1088 0 2880 0 1 0 0 0 64 0 0 0 45 0 46 0 0 0 0 0 0 0 64 0 45 0 0 0 64 0 0 0 64 0 64 0 64 0 17 0 0 0 16 0 17 0 "
+        "0 0 5 0 980480241 0 ");
     dlog_setlevel(0, 3, 0);
 }
 

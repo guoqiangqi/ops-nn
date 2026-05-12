@@ -21,15 +21,13 @@
 #include "../../op_kernel/arch35/inplace_index_fill_struct.h"
 
 namespace optiling {
-const uint64_t MAX_THREAD_NUM = 2048;         // 最大线程数
-const uint64_t MIN_THREAD_NUM = 128;          // 最小线程数
+const uint64_t MAX_THREAD_NUM = 2048; // 最大线程数
+const uint64_t MIN_THREAD_NUM = 128;  // 最小线程数
 
 class InplaceIndexFillTilingSimt : public InplaceIndexFillTilingBase {
 public:
-    explicit InplaceIndexFillTilingSimt(gert::TilingContext* context) : InplaceIndexFillTilingBase(context)
-    {}
-    ~InplaceIndexFillTilingSimt()
-    {}
+    explicit InplaceIndexFillTilingSimt(gert::TilingContext* context) : InplaceIndexFillTilingBase(context) {}
+    ~InplaceIndexFillTilingSimt() {}
 
 protected:
     InplaceIndexFill::InplaceIndexFillSimtTilingData* tilingData_ =

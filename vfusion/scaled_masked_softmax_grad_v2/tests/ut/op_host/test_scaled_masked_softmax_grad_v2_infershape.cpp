@@ -20,18 +20,11 @@
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
 
-class ScaledMaskedSoftmaxGradV2Proto : public testing::Test
-{
+class ScaledMaskedSoftmaxGradV2Proto : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ScaledMaskedSoftmaxGradV2 Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ScaledMaskedSoftmaxGradV2 Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ScaledMaskedSoftmaxGradV2 Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ScaledMaskedSoftmaxGradV2 Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(ScaledMaskedSoftmaxGradV2Proto, scaled_masked_softmax_grad_v2_infershape_test)

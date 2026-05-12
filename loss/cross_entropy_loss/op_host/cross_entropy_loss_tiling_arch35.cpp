@@ -102,8 +102,7 @@ int64_t countOnes(uint64_t num)
     return count - 1;
 }
 
-class CrossEntropyLossRegbaseTiling
-{
+class CrossEntropyLossRegbaseTiling {
 public:
     explicit CrossEntropyLossRegbaseTiling(gert::TilingContext* context) : context_(context){};
 
@@ -158,16 +157,14 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputDtype()
     OP_CHECK_IF(
         !validDtype,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x",
-            ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+            context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
             "BF16, FLOAT or FLOAT16"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         (targetDtype != ge::DT_INT64 && targetDtype != ge::DT_INT32),
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "target",
-            ge::TypeUtils::DataTypeToSerialString(targetDtype).c_str(),
+            context_->GetNodeName(), "target", ge::TypeUtils::DataTypeToSerialString(targetDtype).c_str(),
             "INT64 or INT32"),
         return ge::GRAPH_FAILED);
     dtypeTarget = targetDtype == ge::DT_INT64 ? DTYPE_LEN_INT64 : DTYPE_LEN_FP32;
@@ -179,9 +176,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputDtype()
         OP_CHECK_IF(
             (weightDtype != ge::DT_FLOAT),
             OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "weight",
-                ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str(),
-                "FP32"),
+                context_->GetNodeName(), "weight", ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str(), "FP32"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -213,23 +208,22 @@ bool CrossEntropyLossRegbaseTiling::IsAllC()
     auto shape = ge::Shape({aNum_db2, cAligned});
     uint32_t maxValue = 0;
     uint32_t minValue = 0;
-    AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DT_FLOAT,
-        AscendC::ReducePattern::AR, true, false, maxValue, minValue);
+    AscendC::GetReduceSumMaxMinTmpSize(
+        shape, ge::DT_FLOAT, AscendC::ReducePattern::AR, true, false, maxValue, minValue);
     int64_t aNum_res = (allUbSize - static_cast<int64_t>(maxValue) - cAligned * DTYPE_LEN_FP32 - SUM_NUM * blockSize) /
-        (arBuf_db2 + aBuf_db2);
+                       (arBuf_db2 + aBuf_db2);
     OP_LOGI(
-        context_,
-        "blockNum:%ld, cAligned:%ld, allUbSize:%ld, aBuf_db2:%ld, aNum_db2:%ld, maxValue:%u, aNum_res:%ld",
+        context_, "blockNum:%ld, cAligned:%ld, allUbSize:%ld, aBuf_db2:%ld, aNum_db2:%ld, maxValue:%u, aNum_res:%ld",
         blockNum, cAligned, allUbSize, aBuf_db2, aNum_db2, maxValue, aNum_res);
     if (aNum_res < perBlock) {
         int64_t arBuf_db1 = DOUBLE_BUFFER_1 * AR_DB_NUM * cAligned * dtypeX + AR_NUM * cAligned * DTYPE_LEN_FP32;
         int64_t aBuf_db1 = dtypeX + dtypeTarget + A_NUM * DTYPE_LEN_FP32;
         int64_t aNum_db1 = (allUbSize - cAligned * DTYPE_LEN_FP32 - SUM_NUM * blockSize) / (arBuf_db1 + aBuf_db1);
         shape = ge::Shape({aNum_db1, cAligned});
-        AscendC::GetReduceSumMaxMinTmpSize(shape, ge::DT_FLOAT,
-            AscendC::ReducePattern::AR, true, false, maxValue, minValue);
+        AscendC::GetReduceSumMaxMinTmpSize(
+            shape, ge::DT_FLOAT, AscendC::ReducePattern::AR, true, false, maxValue, minValue);
         aNum_res = (allUbSize - static_cast<int64_t>(maxValue) - cAligned * DTYPE_LEN_FP32 - SUM_NUM * blockSize) /
-            (arBuf_db1 + aBuf_db1);
+                   (arBuf_db1 + aBuf_db1);
         OP_LOGI(
             context_,
             "blockNum:%ld, cAligned:%ld, allUbSize:%ld, aBuf_db1:%ld, aNum_db1:%ld, maxValue:%u, aNum_res:%ld",
@@ -255,10 +249,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
     auto inputShape = input->GetStorageShape();
     OP_CHECK_IF(
         inputShape.GetDimNum() != DIM_2,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x",
-            std::to_string(inputShape.GetDimNum()).c_str(),
-            "2"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(inputShape.GetDimNum()).c_str(), "2"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         inputShape.GetDim(DIM_0) != 0 && inputShape.GetDim(DIM_1) == 0,
@@ -274,9 +265,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
     OP_CHECK_IF(
         targetShape.GetDimNum() != DIM_1,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "target",
-            std::to_string(targetShape.GetDimNum()).c_str(),
-            "1"),
+            context_->GetNodeName(), "target", std::to_string(targetShape.GetDimNum()).c_str(), "1"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (targetShape.GetDim(0) != inputShape.GetDim(DIM_0)),
@@ -292,7 +281,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CheckInputShape()
         OP_CHECK_IF(
             (weightShape.GetDim(0) != inputShape.GetDim(DIM_1)),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context_->GetNodeName(), "x and weight",
+                context_->GetNodeName(), "x and weight",
                 (std::to_string(inputShape.GetDim(DIM_1)) + " and " + std::to_string(weightShape.GetDim(0))).c_str(),
                 "The dim 1 of input should be the same as the shape size of weight"),
             return ge::GRAPH_FAILED);
@@ -325,8 +314,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::GetAttrTilingData()
     labelSmoothing = labelSmoothingAttr == nullptr ? 0.0 : *labelSmoothingAttr;
     if (labelSmoothing < 0.0 || labelSmoothing > 1.0) {
         OP_LOGE_FOR_INVALID_VALUE(
-            context_->GetNodeName(), "label_smoothing", std::to_string(labelSmoothing).c_str(),
-            "in [0.0, 1.0]");
+            context_->GetNodeName(), "label_smoothing", std::to_string(labelSmoothing).c_str(), "in [0.0, 1.0]");
         return ge::GRAPH_FAILED;
     }
     labelS = labelSmoothing > 0.0f ? REDUCTION_MEAN : static_cast<uint64_t>(0);
@@ -348,8 +336,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::CalTilingData()
     dtypeX = inputDtype == ge::DT_FLOAT ? DTYPE_LEN_FP32 : DTYPE_LEN_FP16;
 
     OP_CHECK_IF(
-        GetAttrTilingData() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_, "Get attr tilingData failed"),
+        GetAttrTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "Get attr tilingData failed"),
         return ge::GRAPH_FAILED);
     GetTilingKey();
     return ge::GRAPH_SUCCESS;
@@ -372,8 +359,8 @@ void CrossEntropyLossRegbaseTiling::GetTilingKey()
         ComputeNotAllC(); // 具体计算非全载模板的tilingdata值
     }
     OP_LOGI(
-        context_, "schId is %lu, reduction is %lu, isWeight is %lu, labelS is %lu, ignorex is %lu",
-        schId, reduction, isWeight, labelS, ignorex);
+        context_, "schId is %lu, reduction is %lu, isWeight is %lu, labelS is %lu, ignorex is %lu", schId, reduction,
+        isWeight, labelS, ignorex);
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(schId, reduction, isWeight, labelS, ignorex);
     OP_LOGI(context_, "tilingKey is %ld", tilingKey);
@@ -402,10 +389,7 @@ int64_t CrossEntropyLossRegbaseTiling::CalculateTail(int64_t a, int64_t b, int64
     }
 }
 
-int64_t CrossEntropyLossRegbaseTiling::CeilDivMul(int64_t a, int64_t b) const
-{
-    return ((a + b - 1) / b) * b;
-}
+int64_t CrossEntropyLossRegbaseTiling::CeilDivMul(int64_t a, int64_t b) const { return ((a + b - 1) / b) * b; }
 
 void CrossEntropyLossRegbaseTiling::ComputeUbTiling(
     int64_t reserveUb, int64_t isWeightQue, int64_t isWeightUb, int64_t isCleanUb, int64_t isSmoothUb)
@@ -431,8 +415,8 @@ void CrossEntropyLossRegbaseTiling::ComputeUbTiling(
     BaseTiling_.cacheStart = countOnes(static_cast<uint64_t>(result));
     int64_t cacheUb = (BaseTiling_.cacheStart + 1) * DTYPE_LEN_INT64 * DTYPE_LEN_FP32;
     OP_LOGI(
-        context_, "needNub is %ld, cUbParams is %ld, tailUb is %ld, cacheStart %ld", needNub, cUbParams,
-        tailUb, BaseTiling_.cacheStart);
+        context_, "needNub is %ld, cUbParams is %ld, tailUb is %ld, cacheStart %ld", needNub, cUbParams, tailUb,
+        BaseTiling_.cacheStart);
     while (cacheUb > tailUb) { // 这里注意，如果剩余ub不够cacheUb,那么上面的需要重新计算
         BaseTiling_.cOnceNum = BaseTiling_.cOnceNum - oneBlock;
         tailUb = static_cast<int64_t>(ubSize) - needNub - cUbParams * BaseTiling_.cOnceNum;
@@ -446,8 +430,8 @@ void CrossEntropyLossRegbaseTiling::ComputeUbTiling(
         BaseTiling_.cacheStart = countOnes(static_cast<uint64_t>(result));
         cacheUb = (BaseTiling_.cacheStart + 1) * DTYPE_LEN_INT64 * DTYPE_LEN_FP32;
         OP_LOGI(
-            context_, "cOnceNum %ld, tailUb %ld, cacheStart %ld, cacheUb %ld", BaseTiling_.cOnceNum,
-            tailUb, BaseTiling_.cacheStart, cacheUb);
+            context_, "cOnceNum %ld, tailUb %ld, cacheStart %ld, cacheUb %ld", BaseTiling_.cOnceNum, tailUb,
+            BaseTiling_.cacheStart, cacheUb);
     }
     BaseTiling_.cOnceNumTail = CalculateTail(BaseTiling_.C, BaseTiling_.cOnceNum, BaseTiling_.cLoopTimes);
 }
@@ -540,24 +524,17 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::Init()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     coreNum = ascendcPlatform.GetCoreNumAiv();
     blockSize = Ops::Base::GetUbBlockSize(context_);
-    OP_CHECK_IF((blockSize <= 0), OP_LOGE(context_, "block size is invalid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((blockSize <= 0), OP_LOGE(context_, "block size is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        coreNum <= 0,
-        OP_LOGE(context_, "coreNum must greater than zero, but is %ld", coreNum),
+        coreNum <= 0, OP_LOGE(context_, "coreNum must greater than zero, but is %ld", coreNum),
         return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(
-        ubSize <= 0UL,
-        OP_LOGE(context_, "ubSize must greater than zero, but is %lu", ubSize),
-        return ge::GRAPH_FAILED);
+        ubSize <= 0UL, OP_LOGE(context_, "ubSize must greater than zero, but is %lu", ubSize), return ge::GRAPH_FAILED);
     OP_LOGI(context_, "coreNum is %ld, ubSize is %lu", coreNum, ubSize);
     if (tilingData_ == nullptr) {
         tilingData_ = context_->GetTilingData<CrossEntropyLossRegBaseTilingData>();
-        OP_CHECK_IF(
-            tilingData_ == nullptr,
-            OP_LOGE(context_, "get tilingdata ptr failed"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(tilingData_ == nullptr, OP_LOGE(context_, "get tilingdata ptr failed"), return ge::GRAPH_FAILED);
     }
     OP_CHECK_IF(
         (memset_s(
@@ -573,16 +550,13 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::DoTiling()
     OP_LOGD(context_, "Enter CrossEntropyLossRegbaseTiling DoTiling");
 
     OP_CHECK_IF(
-        CheckInputDtype() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_, "CheckInputParams is failed"),
+        CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CheckInputParams is failed"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        CheckInputShape() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_, "CheckInputShapes is failed"),
+        CheckInputShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CheckInputShapes is failed"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        CalTilingData() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_, "CalTilingData failed"), return ge::GRAPH_FAILED);
+        CalTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CalTilingData failed"), return ge::GRAPH_FAILED);
     FillTilingData();
     PrintTilingData();
     context_->SetBlockDim(tilingData_->realCoreNum);

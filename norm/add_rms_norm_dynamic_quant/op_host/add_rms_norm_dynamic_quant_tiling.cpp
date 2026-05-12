@@ -226,8 +226,9 @@ bool AddRmsNormDynamicQuantTilingHelper::ValidateBaseParameters()
 {
     OP_TILING_CHECK(
         this->eps_ <= 0,
-        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "epsilon", std::to_string(this->eps_).c_str(),
-            "greater than zero"), return false);
+        OP_LOGE_FOR_INVALID_VALUE(
+            context_->GetNodeName(), "epsilon", std::to_string(this->eps_).c_str(), "greater than zero"),
+        return false);
     OP_TILING_CHECK(
         (this->ubSize_ <= 0), OP_LOGE(context_->GetNodeName(), "ubSize less or equal than zero, please check."),
         return false);
@@ -260,7 +261,8 @@ bool AddRmsNormDynamicQuantTilingHelper::ValidateInputOutput()
     std::vector<ge::DataType> supportedYDtypes = {ge::DataType::DT_INT8, ge::DataType::DT_INT4};
     if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes)) ||
         (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes)) || (y1DataType != y2DataType)) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y1 and y2",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "y1 and y2",
             (Ops::Base::ToString(y1DataType) + " and " + Ops::Base::ToString(y2DataType)).c_str(),
             "The dtypes of y1 and y2 should be int8 or int4, and y1, y2 should have the same dtype");
         return false;
@@ -530,16 +532,19 @@ bool AddRmsNormDynamicQuantTilingHelper::CheckInputOutputShape()
     bool hasZeroDimTensor = x1DimNum <= 0 || x2DimNum <= 0 || gammaDimNum <= 0;
     OP_TILING_CHECK(
         (hasZeroDimTensor),
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(this->context_->GetNodeName(), "x1, x2 and gamma",
-            (std::to_string(x1DimNum) + ", " + std::to_string(x2DimNum) + " and " +
-             std::to_string(gammaDimNum)).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            this->context_->GetNodeName(), "x1, x2 and gamma",
+            (std::to_string(x1DimNum) + ", " + std::to_string(x2DimNum) + " and " + std::to_string(gammaDimNum))
+                .c_str(),
             "The shape dims of x1, x2 and gamma should be greater than 0"),
         return false);
     OP_TILING_CHECK(
         ((x1DimNum != x2DimNum)),
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(this->context_->GetNodeName(), "x1 and x2",
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            this->context_->GetNodeName(), "x1 and x2",
             (std::to_string(x1DimNum) + " and " + std::to_string(x2DimNum)).c_str(),
-            "The shape dims of x1 and x2 should be equal"), return false);
+            "The shape dims of x1 and x2 should be equal"),
+        return false);
     OP_TILING_CHECK(
         ((gammaDimNum != 1)),
         OP_LOGE_FOR_INVALID_SHAPEDIM(this->context_->GetNodeName(), "gamma", std::to_string(gammaDimNum).c_str(), "1"),

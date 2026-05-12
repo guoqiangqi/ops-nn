@@ -203,21 +203,23 @@ ge::graphStatus MaxPoolV3BaseTiling::GetKernelInfo()
         inputData.kernelSize = {hKernelSize, wKernelSize};
         OP_CHECK_IF(
             hKernelSize <= 0 || wKernelSize <= 0,
-            OP_LOGE(context_->GetNodeName(),
+            OP_LOGE(
+                context_->GetNodeName(),
                 "MaxPoolV2: The ksize of the H and W dimensions should be greater than 0, not support [%d, %d]",
                 hKernelSize, wKernelSize),
             return ge::GRAPH_FAILED);
         auto stride = context_->GetInputTensor(INPUT_STRIDES_IDX);
         OP_CHECK_NULL_WITH_CONTEXT(context_, stride);
-        OP_CHECK_IF(stride->GetShapeSize() != NCHW_DIMS,
-            OP_LOGE(context_, "MaxPoolV2: stride must have %d elements ", NCHW_DIMS),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            stride->GetShapeSize() != NCHW_DIMS,
+            OP_LOGE(context_, "MaxPoolV2: stride must have %d elements ", NCHW_DIMS), return ge::GRAPH_FAILED);
 
         int32_t hStride = stride->GetData<int32_t>()[hDim_];
         int32_t wStride = stride->GetData<int32_t>()[wDim_];
 
         inputData.stride = {hStride, wStride};
-        OP_CHECK_IF(hStride <= 0 || wStride <= 0,
+        OP_CHECK_IF(
+            hStride <= 0 || wStride <= 0,
             OP_LOGE(context_->GetNodeName(), "MaxPoolV2: not support stride shape [%d, %d]", hStride, wStride),
             return ge::GRAPH_FAILED);
     } else {
@@ -266,8 +268,7 @@ ge::graphStatus MaxPoolV3BaseTiling::GetPadInfo()
         auto padding = runtimeAttrs->GetListInt(PADDING_POS);
         OP_CHECK_NULL_WITH_CONTEXT(context_, padding);
         OP_CHECK_IF(
-            padding->GetSize() != NCHW_DIMS,
-            OP_LOGE(context_, "MaxPoolV3: pad list must have %d elements ", NCHW_DIMS),
+            padding->GetSize() != NCHW_DIMS, OP_LOGE(context_, "MaxPoolV3: pad list must have %d elements ", NCHW_DIMS),
             return ge::GRAPH_FAILED);
         int64_t topPad = padding->GetData()[TOP_PAD_INDEX];
         int64_t bottomPad = padding->GetData()[BOTTOM_PAD_INDEX];
@@ -276,8 +277,9 @@ ge::graphStatus MaxPoolV3BaseTiling::GetPadInfo()
 
         inputData.pad = {topPad, bottomPad, leftPad, rightPad};
         OP_CHECK_IF(
-            topPad >= inputData.kernelSize[H_DIM] || topPad < 0 || bottomPad >= inputData.kernelSize[H_DIM] || bottomPad < 0 ||
-                leftPad >= inputData.kernelSize[W_DIM] || leftPad < 0 || rightPad >= inputData.kernelSize[W_DIM] || rightPad < 0,
+            topPad >= inputData.kernelSize[H_DIM] || topPad < 0 || bottomPad >= inputData.kernelSize[H_DIM] ||
+                bottomPad < 0 || leftPad >= inputData.kernelSize[W_DIM] || leftPad < 0 ||
+                rightPad >= inputData.kernelSize[W_DIM] || rightPad < 0,
             OP_LOGE(
                 context_->GetNodeName(),
                 "MaxPoolV3: not support pad shape [%ld, %ld, %ld, %ld] kernel shape [%ld, %ld], pad should \
@@ -372,10 +374,7 @@ ge::graphStatus MaxPoolV3BaseTiling::CheckOutPutShapeForValid()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolV3BaseTiling::CheckOutPutShapeForSame()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolV3BaseTiling::CheckOutPutShapeForSame() { return ge::GRAPH_SUCCESS; }
 
 int64_t MaxPoolV3BaseTiling::InferCalculateOutShape(
     const int64_t ksize, const int64_t padL, const int64_t padR, const int64_t stride, const bool ceilMode,
@@ -405,8 +404,7 @@ ge::graphStatus MaxPoolV3BaseTiling::CheckOutPutShapeForCalculated()
         inputData.ceilMode, inputData.inputShape[W_DIM]);
     if (inputData.outShape[0] > expectedH || inputData.outShape[1] > expectedW) {
         OP_LOGE(
-            context_,
-            "MaxPoolV3: when padmode is CALCULATED, the outputshape in \
+            context_, "MaxPoolV3: when padmode is CALCULATED, the outputshape in \
 h-dim and w-dim should be [%ld] [%ld], but got [%ld] [%ld]",
             expectedH, expectedW, inputData.outShape[0], inputData.inputShape[1]);
         return ge::GRAPH_FAILED;
@@ -484,25 +482,13 @@ void MaxPoolV3BaseTiling::RefineShape()
     }
 }
 
-bool MaxPoolV3BaseTiling::IsCapable()
-{
-    return true;
-}
+bool MaxPoolV3BaseTiling::IsCapable() { return true; }
 
-ge::graphStatus MaxPoolV3BaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolV3BaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus MaxPoolV3BaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolV3BaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t MaxPoolV3BaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t MaxPoolV3BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolV3BaseTiling::GetWorkspaceSize()
 {
@@ -514,8 +500,5 @@ ge::graphStatus MaxPoolV3BaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolV3BaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolV3BaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

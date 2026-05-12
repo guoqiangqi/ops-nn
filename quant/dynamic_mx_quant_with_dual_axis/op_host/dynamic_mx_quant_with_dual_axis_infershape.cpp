@@ -54,7 +54,7 @@ graphStatus InferShapeForDynamicMxQuantWithDualAxis(gert::InferShapeContext* con
 
     gert::Shape* scaleShape2 = context->GetOutputShape(INDEX_OUTPUT_SCALE2);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape2);
- 
+
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, scale shape to (-2, )");
         Ops::Base::SetUnknownRank(*yShape1);

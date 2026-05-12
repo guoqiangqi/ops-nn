@@ -62,7 +62,7 @@ static bool CheckEnableBlock(const aclTensor* const gradOutput)
     const auto gradShape = gradOutput->GetViewShape();
     const auto gradDimNum = gradShape.GetDimNum();
     const int64_t mergeNC = gradDimNum == static_cast<uint64_t>(CDHW_SHAPE) ? gradShape.GetDim(0) :
-        gradShape.GetDim(0) * gradShape.GetDim(1);
+                                                                              gradShape.GetDim(0) * gradShape.GetDim(1);
     if (mergeNC >= NC_LOW && mergeNC < NC_HIGH) {
         return true;
     }
@@ -312,7 +312,7 @@ const aclTensor* TransGrad2CDHW(const aclTensor* gradOutput, aclOpExecutor* exec
     auto gradShape = gradOutput->GetViewShape();
     auto gradDimNum = gradShape.GetDimNum();
     int64_t mergeNC = gradDimNum == static_cast<uint64_t>(CDHW_SHAPE) ? gradShape.GetDim(0) :
-        gradShape.GetDim(0) * gradShape.GetDim(1);
+                                                                        gradShape.GetDim(0) * gradShape.GetDim(1);
     int64_t depth = gradShape.GetDim(gradDimNum - 3);
     int64_t height = gradShape.GetDim(gradDimNum - 2);
     int64_t weight = gradShape.GetDim(gradDimNum - 1);
@@ -325,7 +325,7 @@ const aclTensor* TransGrad2CDHW(const aclTensor* gradOutput, aclOpExecutor* exec
         deterministicValue = 0;
     }
     if (deterministicValue != 0) {
-        for (size_t i = coreNum;i >= 1;i--) {
+        for (size_t i = coreNum; i >= 1; i--) {
             if (mergeNC % i == 0) {
                 usedCoreNum = i;
                 break;
@@ -369,7 +369,7 @@ const aclTensor* CopyShape2OneDim(const aclTensor* self, aclOpExecutor* executor
     auto shapeCopy = executor->ConvertToTensor(shapeVec.data(), shapeVec.size(), DataType::DT_INT32);
     return shapeCopy;
 }
-} //namespace
+} // namespace
 
 aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(
     const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride,

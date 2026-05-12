@@ -105,7 +105,8 @@ private:
 
     __aicore__ inline void computeDWeight()
     {
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         CALC_TWO_TENSOR_REPEAT(Sub, Adds, this->xTensor, this->meanBrcbTensor, CALC_SUB_FLAG, "x_sub_mean");
         PipeBarrier<PIPE_V>();
         CALC_TWO_TENSOR(

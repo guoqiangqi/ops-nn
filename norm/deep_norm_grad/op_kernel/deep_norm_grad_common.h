@@ -28,11 +28,9 @@ struct integral_constant {
 using true_type = integral_constant<bool, true>;
 using false_type = integral_constant<bool, false>;
 template <typename, typename>
-struct is_same : public false_type {
-};
+struct is_same : public false_type {};
 template <typename Tp2>
-struct is_same<Tp2, Tp2> : public true_type {
-};
+struct is_same<Tp2, Tp2> : public true_type {};
 
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr uint32_t BLOCK_ALIGN_SIZE = 32; // 32B
@@ -79,9 +77,9 @@ __aicore__ inline void SafeDataCopy(
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S));
             AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(eventId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(eventId);
-            const int rollbackEleCount = calCount - numAlignedBlocks;          // ������Ҫ���˴���byte��
+            const int rollbackEleCount = calCount - numAlignedBlocks; // ������Ҫ���˴���byte��
             const size_t rollbackDstIdx = numAlignedBlocks - numElemsPerBlock; // �������˵�blockԪ������
-            const size_t rollbackSrcIdx = rollbackDstIdx + rollbackEleCount;   // ������ԴԪ������
+            const size_t rollbackSrcIdx = rollbackDstIdx + rollbackEleCount; // ������ԴԪ������
             if constexpr (!forAtomicAdd) {
                 for (int i = numElemsPerBlock - 1; i >= 0; --i) { // �������Ƕ����β����һ��block��size������䵽ǰһ��block��
                     srcLocal.SetValue((rollbackDstIdx + i), srcLocal.GetValue(rollbackSrcIdx + i)); // ����local buf
@@ -102,9 +100,8 @@ __aicore__ inline void SafeDataCopy(
                 event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(eventId);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(eventId);
-                DataCopy(
-                    srcLocal[rollbackDstIdx], dstGlobal[rollbackDstIdx],
-                    numElemsPerBlock); // ��ԭ���ڻ��˵�block����
+                DataCopy(srcLocal[rollbackDstIdx], dstGlobal[rollbackDstIdx],
+                         numElemsPerBlock); // ��ԭ���ڻ��˵�block����
             }
         }
     }

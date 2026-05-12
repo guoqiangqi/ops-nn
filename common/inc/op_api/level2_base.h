@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -55,7 +55,8 @@ inline static bool CheckNotNull3Tensor(const aclTensor* t0, const aclTensor* t1,
     return true;
 }
 // 检查3个输入和1个输出是否是空指针
-inline static bool CheckNotNull4Tensor(const aclTensor* t0, const aclTensor* t1, const aclTensor* t2, const aclTensor* t3)
+inline static bool CheckNotNull4Tensor(
+    const aclTensor* t0, const aclTensor* t1, const aclTensor* t2, const aclTensor* t3)
 {
     // 检查输入是否是空指针
     OP_CHECK_NULL(t0, return false);
@@ -222,8 +223,7 @@ inline static const std::initializer_list<DataType>& GetDtypeSupportListV1(
 inline static const std::initializer_list<DataType>& GetDtypeSupportListV2(
     const std::initializer_list<op::DataType>& l1, const std::initializer_list<op::DataType>& l2)
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-        Ops::NN::AclnnUtil::IsRegbase()) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
         return l1;
     } else {
         return l2;
@@ -333,7 +333,8 @@ static inline bool CheckDtypeValid1Out1In(const aclTensor* gradOut, const aclTen
     return true;
 }
 
-inline static bool CheckUpsampleShape(const aclTensor* gradOut, const aclIntArray* outputSize, const aclIntArray* inputSize)
+inline static bool CheckUpsampleShape(
+    const aclTensor* gradOut, const aclIntArray* outputSize, const aclIntArray* inputSize)
 {
     size_t outputSizeNum = outputSize->Size();
     size_t inputSizeNum = inputSize->Size();
@@ -350,7 +351,8 @@ inline static bool CheckUpsampleShape(const aclTensor* gradOut, const aclIntArra
     return true;
 }
 
-static inline bool CheckPromoteTypeGeluBackward(const aclTensor* gradOutput, const aclTensor* self, op::DataType &promoteType,
+static inline bool CheckPromoteTypeGeluBackward(
+    const aclTensor* gradOutput, const aclTensor* self, op::DataType& promoteType,
     const std::initializer_list<DataType> dtypeSupportList)
 {
     // 检查self和gradOutput能否做数据类型推导
@@ -362,8 +364,8 @@ static inline bool CheckPromoteTypeGeluBackward(const aclTensor* gradOutput, con
         return false;
     }
 
-    if (!(GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-          Ops::NN::AclnnUtil::IsRegbase()) && (promoteType == op::DataType::DT_BF16)) {
+    if (!(GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) &&
+        (promoteType == op::DataType::DT_BF16)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dtype of gelu is not support bfloat16 in current socversion.");
         return false;
     }

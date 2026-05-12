@@ -37,17 +37,10 @@ constexpr uint8_t PAD_DOUBLE_DIM = 2;
 constexpr uint8_t C0_B16 = 16;
 constexpr uint8_t BF16_SIZE = 2;
 
-class KernelConv3DV2PointWise_test : public testing::Test
-{
+class KernelConv3DV2PointWise_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "KernelConv3DV2PointWise_test SetUp\n" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "KernelConv3DV2PointWise_test TearDown\n" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "KernelConv3DV2PointWise_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "KernelConv3DV2PointWise_test TearDown\n" << std::endl; }
 };
 
 uint32_t CountOutShape(
@@ -115,7 +108,8 @@ void CallSimpleKernel(
     char* path_ = get_current_dir_name();
     std::string path(path_);
 
-    Ops::NN::Conv3dV2::Conv3DV2TilingData* tilingDataFromBin = reinterpret_cast<Ops::NN::Conv3dV2::Conv3DV2TilingData*>(tiling);
+    Ops::NN::Conv3dV2::Conv3DV2TilingData* tilingDataFromBin =
+        reinterpret_cast<Ops::NN::Conv3dV2::Conv3DV2TilingData*>(tiling);
 
     tilingDataFromBin->convRunInfo.batch = inputShapeNew[0];
     tilingDataFromBin->convRunInfo.din = inputShapeNew[2];
@@ -194,8 +188,7 @@ void CallSimpleKernel(
     tilingDataFromBin->convApiTiling.cin1InAL1 = 1;
     tilingDataFromBin->convApiTiling.kAL1Tail = inputShape[2] * inputShape[3] * inputShape[4];
     tilingDataFromBin->convApiTiling.cin1InAL1Tail = 1;
-    tilingDataFromBin->convApiTiling.KBL1Divk0 =
-        weightShape[1] * weightShape[2] * weightShape[3] * weightShape[4] / 16;
+    tilingDataFromBin->convApiTiling.KBL1Divk0 = weightShape[1] * weightShape[2] * weightShape[3] * weightShape[4] / 16;
     tilingDataFromBin->convApiTiling.kBL1Tail = weightShape[1] * weightShape[2] * weightShape[3] * weightShape[4];
     tilingDataFromBin->convApiTiling.KBL1TailDivk0 =
         weightShape[1] * weightShape[2] * weightShape[3] * weightShape[4] / 16;
@@ -214,7 +207,7 @@ void CallSimpleKernel(
     tilingDataFromBin->convApiTiling.coutOpt = outputShapeNew[1];
 
     auto Conv3dv2Kernel = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset, GM_ADDR offset_w,
-                              GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+                             GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
         ::conv3dv2<0, 0, 0, 0>(x, filter, bias, scale, offset, offset_w, y, workspace, tiling);
     };
     ICPU_RUN_KF(

@@ -130,8 +130,8 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     if (isDynamicQuant_) {
         tilingKey += TILING_DYN_MODE;
         if (this->ubTilingPolicy_ == UB_TILING_POLICY::WELFORD) {
-            usrWorkspaceSize = this->sysWorkspaceSize_ +
-                      this->usedCoreNum_ * this->bufferNum_ * this->outQuantNums_ * this->cols_ * sizeof(float);
+            usrWorkspaceSize = this->sysWorkspaceSize_ + this->usedCoreNum_ * this->bufferNum_ * this->outQuantNums_ *
+                                                             this->cols_ * sizeof(float);
         }
     } else if (divMode_) {
         tilingKey += TILING_DIV_MODE;
@@ -140,7 +140,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     // deal with small N case:
     if (1 == rowsPerCore_ && isDynamicQuant_) {
         // every core need 128 Bytes
-        usrWorkspaceSize += static_cast<size_t>(usedCoreNum_* 128U * 2U);
+        usrWorkspaceSize += static_cast<size_t>(usedCoreNum_ * 128U * 2U);
         if (this->ubTilingPolicy_ != UB_TILING_POLICY::WELFORD) {
             usrWorkspaceSize += this->sysWorkspaceSize_;
         }
@@ -156,7 +156,8 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     currentWorkspace[0] = usrWorkspaceSize;
 
     OP_LOGI(
-        "SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata tilingKey = %u, usr Workspace: %zu", tilingKey, usrWorkspaceSize);
+        "SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata tilingKey = %u, usr Workspace: %zu", tilingKey,
+        usrWorkspaceSize);
     OP_LOGI(
         "SetTilingData", "blockSize: %u, usedCoreNum:%u, vlFp32:%u, rowsPerCore:%ld, rowsPerTailCore:%ld",
         this->blockSize_, this->usedCoreNum_, this->vlFp32_, this->rowsPerCore_, this->rowsPerTailCore_);
@@ -246,13 +247,13 @@ bool AddLayerNormQuantRegbaseTiling::GetAttrs()
     this->divMode_ = GetOptionalAttr<bool>(attrs, DIV_MODE_IDX, true);
 
     OP_CHECK_IF(
-        this->eps_ <= 0, OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "epsilon",
-            std::to_string(this->eps_).c_str(), "greater than zero"),
+        this->eps_ <= 0,
+        OP_LOGE_FOR_INVALID_VALUE(
+            context_->GetNodeName(), "epsilon", std::to_string(this->eps_).c_str(), "greater than zero"),
         return false);
     OP_CHECK_IF(
         ((quantModeStr != "dynamic") && (quantModeStr != "static")),
-        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "quant_mode",
-            quantModeStr.c_str(), "'dynamic' or 'static'"),
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "quant_mode", quantModeStr.c_str(), "'dynamic' or 'static'"),
         return false);
 
     OP_LOGW(
@@ -615,13 +616,17 @@ bool AddLayerNormQuantRegbaseTiling::CheckTensorAndAttr()
             "Got x1/x2/y1/x shape not equat OR gamma/beta Shape not equal, tiling FAILED."),
         return false);
 
-    OP_CHECK_IF(HasZeroDim(x1Shape), OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "x1", "0", "greater than 0"), return false);
-    OP_CHECK_IF(HasZeroDim(gammaShape), OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "gamma", "0", "greater than 0"), return false);
+    OP_CHECK_IF(
+        HasZeroDim(x1Shape), OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "x1", "0", "greater than 0"),
+        return false);
+    OP_CHECK_IF(
+        HasZeroDim(gammaShape), OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "gamma", "0", "greater than 0"),
+        return false);
     return true;
 }
 
-static inline bool checkOptionalShape(const size_t x1DimNum, const gert::StorageShape* gammaShape,
-                                      const gert::StorageShape* optionalShape)
+static inline bool checkOptionalShape(
+    const size_t x1DimNum, const gert::StorageShape* gammaShape, const gert::StorageShape* optionalShape)
 {
     if (*optionalShape == *gammaShape) {
         return true;
@@ -633,12 +638,12 @@ static inline bool checkOptionalShape(const size_t x1DimNum, const gert::Storage
     }
     auto gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
     auto diffDimNum = optionalDimNum - gammaDimNum;
-    for (size_t  i = 0; i < diffDimNum; ++i) {
+    for (size_t i = 0; i < diffDimNum; ++i) {
         if (optionalShape->GetStorageShape().GetDim(i) != 1) {
             return false;
         }
     }
-    for (size_t  i = 0; i < gammaDimNum; ++i) {
+    for (size_t i = 0; i < gammaDimNum; ++i) {
         if (optionalShape->GetStorageShape().GetDim(i + diffDimNum) != gammaShape->GetStorageShape().GetDim(i)) {
             return false;
         }
@@ -658,8 +663,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
     bool invalidBias = (nullptr != biasShape) && ((*biasShape) != (*x1Shape)) && ((*biasShape) != (*gammaShape));
     OP_CHECK_IF(
         invalidBias,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "bias",
-            Ops::Base::ToString(biasShape->GetStorageShape()).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "bias", Ops::Base::ToString(biasShape->GetStorageShape()).c_str(),
             "The shape of bias should be equal to the shape of x1 or gamma"),
         return false);
 
@@ -675,26 +680,38 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
 
     OP_CHECK_IF(
         ((this->scale1Exist_) && (!checkOptionalShape(elewiseDimNum, gammaShape, scale1Shape))),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "scale1 and gamma",
-            (Ops::Base::ToString(scale1Shape->GetStorageShape()) + " and " + Ops::Base::ToString(gammaShape->GetStorageShape())).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "scale1 and gamma",
+            (Ops::Base::ToString(scale1Shape->GetStorageShape()) + " and " +
+             Ops::Base::ToString(gammaShape->GetStorageShape()))
+                .c_str(),
             "The shapes of scale1 and gamma should be the same"),
         return false);
     OP_CHECK_IF(
         ((this->scale2Exist_) && (!checkOptionalShape(elewiseDimNum, gammaShape, scale2Shape))),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "scale2 and gamma",
-            (Ops::Base::ToString(scale2Shape->GetStorageShape()) + " and " + Ops::Base::ToString(gammaShape->GetStorageShape())).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "scale2 and gamma",
+            (Ops::Base::ToString(scale2Shape->GetStorageShape()) + " and " +
+             Ops::Base::ToString(gammaShape->GetStorageShape()))
+                .c_str(),
             "The shapes of scale2 and gamma should be the same"),
         return false);
     OP_CHECK_IF(
         ((this->offset1Exist_) && (!checkOptionalShape(elewiseDimNum, gammaShape, offset1Shape))),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "zeroPoints1 and gamma",
-            (Ops::Base::ToString(offset1Shape->GetStorageShape()) + " and " + Ops::Base::ToString(gammaShape->GetStorageShape())).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "zeroPoints1 and gamma",
+            (Ops::Base::ToString(offset1Shape->GetStorageShape()) + " and " +
+             Ops::Base::ToString(gammaShape->GetStorageShape()))
+                .c_str(),
             "The shapes of zeroPoints1 and gamma should be the same"),
         return false);
     OP_CHECK_IF(
         ((this->offset2Exist_) && (!checkOptionalShape(elewiseDimNum, gammaShape, offset2Shape))),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "zeroPoints2 and gamma",
-            (Ops::Base::ToString(offset2Shape->GetStorageShape()) + " and " + Ops::Base::ToString(gammaShape->GetStorageShape())).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "zeroPoints2 and gamma",
+            (Ops::Base::ToString(offset2Shape->GetStorageShape()) + " and " +
+             Ops::Base::ToString(gammaShape->GetStorageShape()))
+                .c_str(),
             "The shapes of zeroPoints2 and gamma should be the same"),
         return false);
 
@@ -706,9 +723,13 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, y2Shape);
     OP_CHECK_IF(
         ((this->scale2Exist_) && (*y2Shape) != (*x1Shape)),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("CheckOptionalTensor", "y2 and x1",
-            (Ops::Base::ToString(y2Shape->GetStorageShape()) + " and " + Ops::Base::ToString(x1Shape->GetStorageShape())).c_str(),
-            "The shapes of y2 and x1 should be the same"), return false);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "CheckOptionalTensor", "y2 and x1",
+            (Ops::Base::ToString(y2Shape->GetStorageShape()) + " and " +
+             Ops::Base::ToString(x1Shape->GetStorageShape()))
+                .c_str(),
+            "The shapes of y2 and x1 should be the same"),
+        return false);
 
     const gert::StorageShape* outScale1Shape = this->context_->GetOutputShape(OUT_SCALE1_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, outScale1Shape);
@@ -720,16 +741,22 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
         // elewiseDimNum等于weightDimNum时，有场景会把outScale shape由[]转换为[1]
         OP_CHECK_IF(
             ((outScaleDimNum != elewiseDimNum - weightDimNum) && (elewiseDimNum != weightDimNum)),
-            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x1 and outScale1",
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                context_->GetNodeName(), "x1 and outScale1",
                 (std::to_string(elewiseDimNum) + " and " + std::to_string(outScaleDimNum)).c_str(),
                 (std::string("The shape dim of x1 should be equal to the sum of the shape dim of weight(") +
-                 std::to_string(weightDimNum) + ") and the shape dim of outScale1").c_str()),
+                 std::to_string(weightDimNum) + ") and the shape dim of outScale1")
+                    .c_str()),
             return false);
         OP_CHECK_IF(
             (this->scale2Exist_) && ((*outScale1Shape) != (*outScale2Shape)),
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "outScale1 and outScale2",
-                (Ops::Base::ToString(outScale1Shape->GetStorageShape()) + " and " + Ops::Base::ToString(outScale2Shape->GetStorageShape())).c_str(),
-                "The shape of outScale1 should be equal to the shape of outScale2"), return false);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), "outScale1 and outScale2",
+                (Ops::Base::ToString(outScale1Shape->GetStorageShape()) + " and " +
+                 Ops::Base::ToString(outScale2Shape->GetStorageShape()))
+                    .c_str(),
+                "The shape of outScale1 should be equal to the shape of outScale2"),
+            return false);
 
         for (size_t i = 0; i < outScaleDimNum; i++) {
             OP_CHECK_IF(
@@ -737,9 +764,11 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context_->GetNodeName(), "outScale1 and x1",
                     (Ops::Base::ToString(outScale1Shape->GetStorageShape()) + " and " +
-                     Ops::Base::ToString(x1Shape->GetStorageShape())).c_str(),
+                     Ops::Base::ToString(x1Shape->GetStorageShape()))
+                        .c_str(),
                     ("The shape of outScale1 must be the same as the shape consisting of the first " +
-                     std::to_string(outScaleDimNum) + " axes of x").c_str()),
+                     std::to_string(outScaleDimNum) + " axes of x")
+                        .c_str()),
                 return false);
         }
     }

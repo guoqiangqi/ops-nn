@@ -21,18 +21,9 @@
 
 using namespace AscendC;
 
-__aicore__ inline uint64_t FloorValue(uint64_t x, uint64_t y)
-{
-    return y == 0 ? x : x / y * y;
-}
-__aicore__ inline uint64_t CeilValue(uint64_t x, uint64_t y)
-{
-    return y == 0 ? x : (x + y - 1) / y * y;
-}
-__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y)
-{
-    return y == 0 ? x : (x + y - 1) / y;
-}
+__aicore__ inline uint64_t FloorValue(uint64_t x, uint64_t y) { return y == 0 ? x : x / y * y; }
+__aicore__ inline uint64_t CeilValue(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y * y; }
+__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y; }
 template <typename T1, typename T2, const uint32_t IS_PAD = 0>
 class MaxPool3DWithArgmaxV2NoExpandIndices {
 public:

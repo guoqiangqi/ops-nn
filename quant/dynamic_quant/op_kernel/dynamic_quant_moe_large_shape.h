@@ -21,13 +21,9 @@ using namespace AscendC;
 
 #if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 template <typename T1, typename T2, typename T3, typename yDtype>
-class DynamicQuantMoeLargeShape : public DynamicQuantBase
-{
+class DynamicQuantMoeLargeShape : public DynamicQuantBase {
 public:
-    __aicore__ inline DynamicQuantMoeLargeShape(TPipe* pipe)
-    {
-        pPipe = pipe;
-    }
+    __aicore__ inline DynamicQuantMoeLargeShape(TPipe* pipe) { pPipe = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_indexs, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
@@ -79,7 +75,7 @@ public:
             }
             LoopProcess(offsetBase, smoothBaseOffset, scale);
             scaleLocal.SetValue(i % scaleMaxLength, 1 / scale);
-            if ((i +1) % scaleMaxLength == 0 || i == loopCnt - 1) {
+            if ((i + 1) % scaleMaxLength == 0 || i == loopCnt - 1) {
                 scaleQueue.EnQue<float>(scaleLocal);
                 if (i == loopCnt - 1) {
                     CopyScalesOut(loopCnt - scaleIdx * scaleMaxLength, scaleIdx * scaleMaxLength);
@@ -119,7 +115,7 @@ public:
             scaleLocal.SetValue(i % scaleMaxLength, scale);
             offsetLocal.SetValue(i % scaleMaxLength, offset);
 
-            if ((i +1) % scaleMaxLength == 0 || i == loopCnt - 1) {
+            if ((i + 1) % scaleMaxLength == 0 || i == loopCnt - 1) {
                 offsetQueue.EnQue<float>(offsetLocal);
                 scaleQueue.EnQue<float>(scaleLocal);
 
@@ -142,7 +138,8 @@ private:
     __aicore__ inline void InitAndSetBuffer(
         GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_indexs, GM_ADDR y, GM_ADDR scale, GM_ADDR offset)
     {
-        scaleMaxLength = tilingData_.ubSize - UB_RESERVED_LENGTH - THIRTY_TWO - tilingData_.innerLoopEle * sizeof(float) * DOUBLE;
+        scaleMaxLength =
+            tilingData_.ubSize - UB_RESERVED_LENGTH - THIRTY_TWO - tilingData_.innerLoopEle * sizeof(float) * DOUBLE;
 
         smoothGm.SetGlobalBuffer((__gm__ T2*)smooth_scales);
         pPipe->InitBuffer(smoothQueue, BUFFER_NUM, tilingData_.innerLoopEle * sizeof(T2));
@@ -160,7 +157,8 @@ private:
             }
         } else {
             inGm.SetGlobalBuffer(
-                (__gm__ T1*)x + tilingData_.headCoreNum * static_cast<int64_t>(lenHead) + (blockIdx - tilingData_.headCoreNum) * static_cast<int64_t>(lenTail),
+                (__gm__ T1*)x + tilingData_.headCoreNum * static_cast<int64_t>(lenHead) +
+                    (blockIdx - tilingData_.headCoreNum) * static_cast<int64_t>(lenTail),
                 lenTail);
             baseRow = tilingData_.headCoreNum * rowPerHeadCore + (blockIdx - tilingData_.headCoreNum) * rowPerTailCore;
             outGm.SetGlobalBuffer(

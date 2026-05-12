@@ -24,16 +24,12 @@ namespace optiling {
 
 class QuantBatchMatmulV3CheckerBase {
 public:
-    explicit QuantBatchMatmulV3CheckerBase(gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams)
+    explicit QuantBatchMatmulV3CheckerBase(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
         : context_(context), inputParams_(inputParams)
-    {
-    }
+    {}
 
     virtual ~QuantBatchMatmulV3CheckerBase() = default;
-    virtual bool CheckDtype() const
-    {
-        return false;
-    }
+    virtual bool CheckDtype() const { return false; }
     virtual bool CheckShape(
         const std::vector<gert::Shape*>& /* mandtoryShape */, const gert::StorageShape* /* biasShape */,
         const gert::StorageShape* /* pertokenShape */, const std::vector<int64_t>& /* dimValueOfMKN */) const
@@ -42,7 +38,7 @@ public:
     }
 
 protected:
-    gert::TilingContext *context_ = nullptr;
+    gert::TilingContext* context_ = nullptr;
     QuantBatchMatmulInfo inputParams_;
 
     // input index
@@ -54,30 +50,11 @@ protected:
     constexpr static uint32_t PERTOKEN_SCALE_INDEX = 5;
 
     // 根据V3/V4原型获取输入index
-    virtual uint32_t GetX1Idx() const
-    {
-        return X1_INDEX;
-    }
-    virtual uint32_t GetX2Idx() const
-    {
-        return X2_INDEX;
-    }
-    virtual uint32_t GetScaleIdx() const
-    {
-        return SCALE_INDEX;
-    }
-    virtual uint32_t GetOffsetIdx() const
-    {
-        return OFFSET_INDEX;
-    }
-    virtual uint32_t GetBiasIdx() const
-    {
-        return BIAS_INDEX;
-    }
-    virtual uint32_t GetPertokenIdx() const
-    {
-        return PERTOKEN_SCALE_INDEX;
-    }
+    virtual uint32_t GetX1Idx() const { return X1_INDEX; }
+    virtual uint32_t GetX2Idx() const { return X2_INDEX; }
+    virtual uint32_t GetScaleIdx() const { return SCALE_INDEX; }
+    virtual uint32_t GetOffsetIdx() const { return OFFSET_INDEX; }
+    virtual uint32_t GetBiasIdx() const { return BIAS_INDEX; }
+    virtual uint32_t GetPertokenIdx() const { return PERTOKEN_SCALE_INDEX; }
 };
-}  // namespace optiling
-
+} // namespace optiling

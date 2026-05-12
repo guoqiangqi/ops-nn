@@ -44,8 +44,7 @@ static const int64_t STRIDE_DIM_NUM = SPATIAL_DIM_NUM;
 static const int64_t PADDING_DIM_NUM = SPATIAL_DIM_NUM;
 static const int64_t DILATION_DIM_NUM = SPATIAL_DIM_NUM;
 
-bool CheckNotNullPtr(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput)
+bool CheckNotNullPtr(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput)
 {
     // gradOutput, self, indices, kernelSize, stride, padding, dilation, gradInput cannot be null pointers
     OP_CHECK_NULL(gradOutput, return false);
@@ -179,5 +178,4 @@ const aclTensor* selectLevelZeroOperation(
 
     return nullptr;
 }
-}
-
+} // namespace AdaptiveMaxPoolCommon

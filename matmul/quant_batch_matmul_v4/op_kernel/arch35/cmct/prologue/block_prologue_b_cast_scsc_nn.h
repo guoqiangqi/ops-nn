@@ -28,7 +28,7 @@ public:
     using Params = typename PrologueCmct::Params;
 
     __aicore__ inline BlockPrologueNN() = default;
-    __aicore__ inline BlockPrologueNN(const Params &params) : PrologueCmct(params) {}
+    __aicore__ inline BlockPrologueNN(const Params& params) : PrologueCmct(params) {}
 
     template <class ProblemShape>
     __aicore__ inline static Params ToUnderlyingArguments(
@@ -40,17 +40,17 @@ public:
         auto baseK = static_cast<uint32_t>(tiling->matmulTiling.baseK);
         auto baseM = static_cast<uint32_t>(tiling->matmulTiling.baseM);
         auto baseN = static_cast<uint32_t>(tiling->matmulTiling.baseN);
-        return {.ptrB = args.ptrB,
-                .ptrBias = args.ptrBias,
-                .tileShapeL1 = AscendC::MakeShape(baseM, baseN, stepKa * baseK, stepKb * baseK),
-                .layoutB = args.layoutB,
-                .layoutBias = args.layoutBias,
-                .l1BufNum = tiling->BL1Pingpong,
-                .nUbSize = static_cast<int32_t>(tiling->nBubSize),
-                .kUbSize = static_cast<int32_t>(tiling->kBubSize),
-                .hasBias = bool(tiling->matmulTiling.isBias)};
+        return {
+            .ptrB = args.ptrB,
+            .ptrBias = args.ptrBias,
+            .tileShapeL1 = AscendC::MakeShape(baseM, baseN, stepKa * baseK, stepKb * baseK),
+            .layoutB = args.layoutB,
+            .layoutBias = args.layoutBias,
+            .l1BufNum = tiling->BL1Pingpong,
+            .nUbSize = static_cast<int32_t>(tiling->nBubSize),
+            .kUbSize = static_cast<int32_t>(tiling->kBubSize),
+            .hasBias = bool(tiling->matmulTiling.isBias)};
     }
 };
-}  // namespace Prologue
-}  // namespace QuantBatchMatmulV4
-
+} // namespace Prologue
+} // namespace QuantBatchMatmulV4

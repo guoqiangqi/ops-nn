@@ -99,7 +99,7 @@ static bool CheckMaskNotNull(
             outputMask->Size());
         return false;
     }
-  
+
     if ((*outputMask)[AXIS_ZERO]) {
         OP_CHECK_NULL(gradInput, return false);
     }
@@ -518,8 +518,7 @@ static aclnnStatus GradInputProcess(
 
 static const aclTensor* CalDgamma(
     const aclTensor* gradOutReshape, const aclTensor* inputReshape, const aclTensor* mean, const aclTensor* rstd,
-    aclIntArray* AxisZeroShape, aclIntArray* AxisTwoShape, int64_t N, int64_t C, int64_t group,
-    aclOpExecutor* executor)
+    aclIntArray* AxisZeroShape, aclIntArray* AxisTwoShape, int64_t N, int64_t C, int64_t group, aclOpExecutor* executor)
 {
     int64_t cDivGroup = group > 0 ? C / group : C;
     int64_t expandShapeValue[3] = {N, group, cDivGroup};
@@ -551,8 +550,8 @@ static const aclTensor* CalDgamma(
 
 static aclnnStatus GetDgamma(
     const aclTensor* gradOutReshape, const aclTensor* inputReshape, const aclTensor* meanContiguous,
-    const aclTensor* rstdContiguous, int64_t N, int64_t C, int64_t group,
-    aclTensor* gradGammaOut, aclOpExecutor* executor)
+    const aclTensor* rstdContiguous, int64_t N, int64_t C, int64_t group, aclTensor* gradGammaOut,
+    aclOpExecutor* executor)
 {
     int64_t AxisTwoShapeValue[1] = {AXIS_TWO};
     aclIntArray* AxisTwoShape = executor->AllocIntArray(AxisTwoShapeValue, 1);
@@ -580,8 +579,7 @@ static aclnnStatus GetDgamma(
     CHECK_RET(rstdBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto dgamma = CalDgamma(
-        gradOutReshape, inputReshape, meanBroadcast, rstdBroadcast, AxisZeroShape, AxisTwoShape, N, C, group,
-        executor);
+        gradOutReshape, inputReshape, meanBroadcast, rstdBroadcast, AxisZeroShape, AxisTwoShape, N, C, group, executor);
     CHECK_RET(dgamma != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto dgammaReshape = l0op::Reshape(dgamma, gradGammaOut->GetViewShape(), executor);
     CHECK_RET(dgammaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -591,8 +589,7 @@ static aclnnStatus GetDgamma(
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus GetDbeta(
-    const aclTensor* gradOutReshape, aclTensor* gradBetaOut, aclOpExecutor* executor)
+static aclnnStatus GetDbeta(const aclTensor* gradOutReshape, aclTensor* gradBetaOut, aclOpExecutor* executor)
 {
     int64_t AxisTwoShapeValue[1] = {AXIS_TWO};
     aclIntArray* AxisTwoShape = executor->AllocIntArray(AxisTwoShapeValue, 1);
@@ -724,8 +721,9 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
     CHECK_RET(gammaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 空tensor在kernel中支持，91095场景
-    bool isNeedProcessEmpty = (Ops::NN::AclnnUtil::IsRegbase(npuArch) && (gradOut->IsEmpty() || input->IsEmpty()
-                               || mean->IsEmpty() || rstd->IsEmpty()) && !gammaContiguous->IsEmpty());
+    bool isNeedProcessEmpty =
+        (Ops::NN::AclnnUtil::IsRegbase(npuArch) &&
+         (gradOut->IsEmpty() || input->IsEmpty() || mean->IsEmpty() || rstd->IsEmpty()) && !gammaContiguous->IsEmpty());
     if (isNeedProcessEmpty) {
         ret = ComputeGroupNormBackwardEmptyInput(
             gradOutContiguous, inputContiguous, meanContiguous, rstdContiguous, gammaContiguous, N, C, group,
@@ -800,8 +798,8 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(
         // 计算并将结果拷贝到输出gradInput
         if ((*outputMask)[AXIS_ZERO]) {
             ret = GradInputProcess(
-                gradOutReshape, meanContiguous, rstdContiguous, gammaContiguous, inputReshape, N, C, group,
-                gradInput, uniqueExecutor.get());
+                gradOutReshape, meanContiguous, rstdContiguous, gammaContiguous, inputReshape, N, C, group, gradInput,
+                uniqueExecutor.get());
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
         }
         if ((*outputMask)[AXIS_ONE]) {

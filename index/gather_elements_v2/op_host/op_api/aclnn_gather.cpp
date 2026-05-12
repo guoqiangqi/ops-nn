@@ -46,10 +46,10 @@ static const std::initializer_list<DataType> DTYPE_SUPPORT_910B_LIST = {
     DataType::DT_UINT8, DataType::DT_BOOL,  DataType::DT_BF16};
 
 static const std::initializer_list<DataType> DTYPE_SUPPORT_950_LIST = {
-    DataType::DT_FLOAT, DataType::DT_INT32, DataType::DT_FLOAT16, DataType::DT_INT8,   DataType::DT_DOUBLE,
-    DataType::DT_INT16, DataType::DT_INT64, DataType::DT_UINT64,  DataType::DT_UINT32, DataType::DT_UINT16,
-    DataType::DT_UINT8, DataType::DT_BOOL,  DataType::DT_BF16, DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT8_E4M3FN,
-    DataType::DT_FLOAT8_E8M0};
+    DataType::DT_FLOAT,  DataType::DT_INT32,       DataType::DT_FLOAT16,       DataType::DT_INT8,
+    DataType::DT_DOUBLE, DataType::DT_INT16,       DataType::DT_INT64,         DataType::DT_UINT64,
+    DataType::DT_UINT32, DataType::DT_UINT16,      DataType::DT_UINT8,         DataType::DT_BOOL,
+    DataType::DT_BF16,   DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E8M0};
 
 static const std::initializer_list<DataType> INDEX_DTYPE_SUPPORT_LIST = {DataType::DT_INT64, DataType::DT_INT32};
 
@@ -377,7 +377,8 @@ static bool IfMoeUseV2(const int64_t dim, const aclTensor* self, const aclTensor
     auto realOutputDim = index->GetViewShape().GetDim(SECOND_DIM);
 
     auto indexDimNum = index->GetViewShape().GetDimNum();
-    bool dimCheckFlag = indexDimNum == MOE_DIM_NUM && selfDimNum == static_cast<int64_t>(indexDimNum) && dim == FIRST_DIM;
+    bool dimCheckFlag =
+        indexDimNum == MOE_DIM_NUM && selfDimNum == static_cast<int64_t>(indexDimNum) && dim == FIRST_DIM;
     return dimCheckFlag && strideCheckFlag && (inferOutputDim == realOutputDim);
 }
 
@@ -398,20 +399,20 @@ static bool IsUseNoContiguous(const aclTensor* self, const aclTensor* index)
 }
 
 static const aclTensor* CalNoContiguous(
-    const aclTensor* self, const int64_t dimFinal, const aclTensor* index, 
-    aclOpExecutor* executor)
+    const aclTensor* self, const int64_t dimFinal, const aclTensor* index, aclOpExecutor* executor)
 {
     const aclTensor* gatherElementsResult = nullptr;
-    aclTensor *newSelf = executor->CreateView(self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
-    aclTensor *newIndex = executor->CreateView(index, index->GetViewShape(), index->GetStorageShape(), index->GetViewStrides(), index->GetViewOffset());
+    aclTensor* newSelf = executor->CreateView(
+        self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
+    aclTensor* newIndex = executor->CreateView(
+        index, index->GetViewShape(), index->GetStorageShape(), index->GetViewStrides(), index->GetViewOffset());
     gatherElementsResult = l0op::GatherElements(newSelf, dimFinal, newIndex, executor);
     CHECK_RET(gatherElementsResult != nullptr, nullptr);
     return gatherElementsResult;
 }
 
 static const aclTensor* CalGatherV2(
-    const aclTensor* selfContiguous, const int64_t dimFinal, const aclTensor* index, 
-    aclOpExecutor* executor)
+    const aclTensor* selfContiguous, const int64_t dimFinal, const aclTensor* index, aclOpExecutor* executor)
 {
     // calculation by GatherV2
     const aclTensor* gatherElementsResult = nullptr;
@@ -482,14 +483,14 @@ aclnnStatus aclnnGatherGetWorkspaceSize(
 
         // 调用l0算子GatherElements进行计算
         if (IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
-            gatherElementsResult =
-                CalGatherV2(selfReshapeContinuous, dimFinal, indexReshape, uniqueExecutor.get());
+            gatherElementsResult = CalGatherV2(selfReshapeContinuous, dimFinal, indexReshape, uniqueExecutor.get());
         } else {
-            gatherElementsResult = CalGather(selfReshapeContinuous, dimFinal, indexReshape, dimSize, uniqueExecutor.get());
+            gatherElementsResult =
+                CalGather(selfReshapeContinuous, dimFinal, indexReshape, dimSize, uniqueExecutor.get());
         }
     }
 
-     CHECK_RET(gatherElementsResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(gatherElementsResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
     auto viewCopyRes = l0op::ViewCopy(gatherElementsResult, out, uniqueExecutor.get());
     CHECK_RET(viewCopyRes != nullptr, ACLNN_ERR_INNER_NULLPTR);

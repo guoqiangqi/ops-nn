@@ -565,8 +565,7 @@ aclnnStatus FastBatchNormBackwardWeightAndBiasPost(
 {
     if (!isBatchNormSupportAscendC()) {
         if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
-            auto viewCopyWeight =
-                op::ResizeTo1D(bnGradWeight, gradWeight, isBatchNormSupportNcdhw(), executor);
+            auto viewCopyWeight = op::ResizeTo1D(bnGradWeight, gradWeight, isBatchNormSupportNcdhw(), executor);
             CHECK_RET(viewCopyWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
@@ -600,7 +599,8 @@ aclnnStatus aclnnFastBatchNormBackwardGetWorkspaceSize(
 {
     L2_DFX_PHASE_1(
         aclnnFastBatchNormBackward,
-        DFX_IN(gradOut, input, weight, runningMean, runningVar, saveMean, saveInvstd, training, eps, outputMask, version),
+        DFX_IN(
+            gradOut, input, weight, runningMean, runningVar, saveMean, saveInvstd, training, eps, outputMask, version),
         DFX_OUT(gradInput, gradWeight, gradBias));
 
     // 固定写法，创建OpExecutor
@@ -642,7 +642,8 @@ aclnnStatus aclnnFastBatchNormBackwardGetWorkspaceSize(
         gradOutContigous, inputContiguous, weight, runningMean, runningVar, saveMean, saveInvstd, training, eps,
         &bnGradInput, &bnGradWeight, &bnGradBias, uniqueExecutor.get());
     CHECK_RET(bnResult == ACLNN_SUCCESS, bnResult);
-    auto weightResult = FastBatchNormBackwardWeightAndBiasPost(outputMask, bnGradWeight, gradWeight, bnGradBias, gradBias, uniqueExecutor.get());
+    auto weightResult = FastBatchNormBackwardWeightAndBiasPost(
+        outputMask, bnGradWeight, gradWeight, bnGradBias, gradBias, uniqueExecutor.get());
     CHECK_RET(weightResult == ACLNN_SUCCESS, weightResult);
     if ((*outputMask)[0]) {
         auto viewCopyInput = FastBatchNormPost(inputShape, bnGradInput, gradInput, uniqueExecutor.get());

@@ -39,7 +39,7 @@ TILING_DATA_FIELD_DEF(int64_t, loopTailPerCore);  // 每个核循环最后一次
 TILING_DATA_FIELD_DEF(int64_t, loopNumTailCore);  // 尾核ub循环次数
 TILING_DATA_FIELD_DEF(int64_t, loopTailTailCore); // 尾核循环最后一次的数据量
 
-TILING_DATA_FIELD_DEF(int64_t, needTranspose); // 是否转置，默认为false
+TILING_DATA_FIELD_DEF(int64_t, needTranspose);    // 是否转置，默认为false
 TILING_DATA_FIELD_DEF(int64_t, tilingKey);
 TILING_DATA_FIELD_DEF(int64_t, offsetInt32Trans);
 TILING_DATA_FIELD_DEF(int64_t, offsetInt64);

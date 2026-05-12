@@ -28,10 +28,7 @@ InferDataTypeContextFaker& InferDataTypeContextFaker::SetOpType(const std::strin
     return *this;
 }
 
-InferDataTypeContextFaker& InferDataTypeContextFaker::IrInputNum(size_t inputNum)
-{
-    return *this;
-}
+InferDataTypeContextFaker& InferDataTypeContextFaker::IrInputNum(size_t inputNum) { return *this; }
 
 InferDataTypeContextFaker& InferDataTypeContextFaker::NodeIoNum(size_t inputNum, size_t outputNum)
 {

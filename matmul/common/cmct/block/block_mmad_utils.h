@@ -248,4 +248,3 @@ struct GetL0CAndBtType {
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

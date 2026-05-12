@@ -25,7 +25,7 @@ using namespace AscendC;
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
 class RegbaseDxSplitD {
 public:
-        __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
+    __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
         : Ppipe_(pipe), tiling_(tilingData)
     {}
 
@@ -231,7 +231,8 @@ public:
                 if constexpr (IsBody) {
                     DataCopy(reduceAddr + static_cast<uint32_t>(i * oneRepeat), mulReg3, maskReg);
                 } else {
-                    DataCopy(reduceAddr + static_cast<uint32_t>(ubFactorD_ + i * oneRepeat), mulReg3, maskReg); // 注意补零
+                    DataCopy(
+                        reduceAddr + static_cast<uint32_t>(ubFactorD_ + i * oneRepeat), mulReg3, maskReg); // 注意补零
                 }
             }
         }
@@ -308,7 +309,8 @@ public:
                 } else {
                     RegTensor<T_X> dxRegB16;
                     Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                    DataCopy<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegB16, maskReg);
+                    DataCopy<T_X, StoreDist::DIST_PACK_B32>(
+                        dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegB16, maskReg);
                 }
             }
         }

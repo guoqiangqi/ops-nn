@@ -23,8 +23,7 @@ constexpr int32_t BUFFER_NUM = 2;
 constexpr uint32_t BYTE_BLOCK = 32;
 
 template <typename T>
-class ForeachNonFiniteCheckAndUnscaleND
-{
+class ForeachNonFiniteCheckAndUnscaleND {
 public:
     __aicore__ inline ForeachNonFiniteCheckAndUnscaleND(){};
     __aicore__ inline void Init(

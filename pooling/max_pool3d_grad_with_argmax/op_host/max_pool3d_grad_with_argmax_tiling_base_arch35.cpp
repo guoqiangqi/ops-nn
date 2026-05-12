@@ -21,7 +21,7 @@ namespace optiling {
 
 constexpr size_t CDHW_DIM_NUM = 4U;
 constexpr size_t DATA_FORMAT_ATTR_INDEX = 5U;
-constexpr size_t C_DIM_OFFSET = 4;  // pos = dim - offset
+constexpr size_t C_DIM_OFFSET = 4; // pos = dim - offset
 constexpr size_t D_DIM_OFFSET = 3;
 constexpr size_t H_DIM_OFFSET = 2;
 constexpr size_t W_DIM_OFFSET = 1;
@@ -31,11 +31,12 @@ constexpr size_t W_ATTR_INDEX = 2;
 constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 static const gert::Shape g_vec_1_shape = {1};
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
 static inline bool IsGreaterThanInt32Max(const MaxPool3DGradWithArgmaxInputInfo& inputData)
@@ -63,31 +64,36 @@ bool MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputShape()
     std::string data_formatStr = data_format;
 
     // data_format should be NCDHW or NDHWC
-    OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC"),
-                OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW].", data_format),
-                return false);
+    OP_CHECK_IF(
+        !(data_formatStr == "NCDHW" || data_formatStr == "NDHWC"),
+        OP_LOGE(context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW].", data_format),
+        return false);
 
     // xDimNum should be 5 or 4
-    OP_CHECK_IF(((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM) || (argmaxDimNum != NCDHW_DIM_NUM)) &&
-                ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM) || (argmaxDimNum != CDHW_DIM_NUM)),
-                OP_LOGE(context_->GetNodeName(),
-                        "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu, argmaxDim: %lu.",
-                        NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum, argmaxDimNum),
-                return false);
+    OP_CHECK_IF(
+        ((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM) || (argmaxDimNum != NCDHW_DIM_NUM)) &&
+            ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM) || (argmaxDimNum != CDHW_DIM_NUM)),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu, argmaxDim: %lu.",
+            NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum, argmaxDimNum),
+        return false);
     for (uint32_t i = 0; i < xDimNum; i++) {
-        OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0,
-                    OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."), return false);
+        OP_CHECK_IF(
+            xShape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."),
+            return false);
     }
 
     // gradShape&argmaxShape's shape should be equal
     for (size_t i = 0; i < xDimNum; i++) {
         uint64_t gradDimValue = gradShape->GetStorageShape().GetDim(i);
         uint64_t argmaxDimValue = argmaxShape->GetStorageShape().GetDim(i);
-        OP_CHECK_IF(gradDimValue != argmaxDimValue,
-                    OP_LOGE(context_->GetNodeName(),
-                            "Input dim check invalid, grad[%lu] is %lu, argmax[%lu] is %lu, not equal.", i,
-                            gradDimValue, i, argmaxDimValue),
-                    return false);
+        OP_CHECK_IF(
+            gradDimValue != argmaxDimValue,
+            OP_LOGE(
+                context_->GetNodeName(), "Input dim check invalid, grad[%lu] is %lu, argmax[%lu] is %lu, not equal.", i,
+                gradDimValue, i, argmaxDimValue),
+            return false);
     }
 
     // Input NCDim should be equal
@@ -96,10 +102,12 @@ bool MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputShape()
     uint64_t gradNDim = (gradDimNum == CDHW_DIM_NUM) ? 1 : gradShape->GetStorageShape().GetDim(0);
     uint64_t xCDim = xShape->GetStorageShape().GetDim(cPosIdx);
     uint64_t gradCDim = gradShape->GetStorageShape().GetDim(cPosIdx);
-    OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
-                OP_LOGE(context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.",
-                        gradNDim, gradCDim, xNDim, xCDim),
-                return false);
+    OP_CHECK_IF(
+        (xNDim != gradNDim) || (xCDim != gradCDim),
+        OP_LOGE(
+            context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.", gradNDim,
+            gradCDim, xNDim, xCDim),
+        return false);
 
     return true;
 }
@@ -115,18 +123,22 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputDtype()
     auto argmaxDataType = context_->GetInputDesc(ARGMAX_INDEX)->GetDataType();
     auto yOutDataType = context_->GetOutputDesc(Y_INDEX)->GetDataType();
 
-    OP_CHECK_IF(xDataType != gradDataType,
-                OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not equal grad data type."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(xDataType != yOutDataType,
-                OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not equal y data type."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
-                OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not fp32/fp16/bf16."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((argmaxDataType != ge::DT_INT32) && (argmaxDataType != ge::DT_INT64),
-                OP_LOGE(context_->GetNodeName(), "Data type invalid, argmax data type not equal int32/int64."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDataType != gradDataType,
+        OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not equal grad data type."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDataType != yOutDataType,
+        OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not equal y data type."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
+        OP_LOGE(context_->GetNodeName(), "Data type invalid, x data type not fp32/fp16/bf16."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (argmaxDataType != ge::DT_INT32) && (argmaxDataType != ge::DT_INT64),
+        OP_LOGE(context_->GetNodeName(), "Data type invalid, argmax data type not equal int32/int64."),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -140,18 +152,22 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::CheckAttrShape()
     int32_t dilationsDimNum = attrs->GetListInt(DILATION_ATTR_INDEX)->GetSize();
 
     // Check attr dim num
-    OP_CHECK_IF((kSizeDimNum != DHW_DIM_NUM) && (kSizeDimNum != 1),
-                OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 3 or 1."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((stridesDimNum != DHW_DIM_NUM) && (stridesDimNum != 1) && (stridesDimNum != 0),
-                OP_LOGE(context_->GetNodeName(), "Attr strides dim num invalid, dim num should equal 3 or 1 or 0."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((padsDimNum != DHW_DIM_NUM) && (padsDimNum != 1),
-                OP_LOGE(context_->GetNodeName(), "Attr pads dim num invalid, dim num should equal 3 or 1."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((dilationsDimNum != DHW_DIM_NUM) && (dilationsDimNum != 1),
-                OP_LOGE(context_->GetNodeName(), "Attr dilations dim num invalid, dim num should equal 3 or 1."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (kSizeDimNum != DHW_DIM_NUM) && (kSizeDimNum != 1),
+        OP_LOGE(context_->GetNodeName(), "Attr kSize dim num invalid, dim num should equal 3 or 1."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (stridesDimNum != DHW_DIM_NUM) && (stridesDimNum != 1) && (stridesDimNum != 0),
+        OP_LOGE(context_->GetNodeName(), "Attr strides dim num invalid, dim num should equal 3 or 1 or 0."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (padsDimNum != DHW_DIM_NUM) && (padsDimNum != 1),
+        OP_LOGE(context_->GetNodeName(), "Attr pads dim num invalid, dim num should equal 3 or 1."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (dilationsDimNum != DHW_DIM_NUM) && (dilationsDimNum != 1),
+        OP_LOGE(context_->GetNodeName(), "Attr dilations dim num invalid, dim num should equal 3 or 1."),
+        return ge::GRAPH_FAILED);
 
     // Check attr value bigger than 0
     auto kSizeVector = attrs->GetListInt(KSIZE_ATTR_INDEX)->GetData();
@@ -159,28 +175,36 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::CheckAttrShape()
     auto padsVector = attrs->GetListInt(PADS_ATTR_INDEX)->GetData();
     auto dilationsVector = attrs->GetListInt(DILATION_ATTR_INDEX)->GetData();
     for (uint32_t i = 0; i < static_cast<uint32_t>(kSizeDimNum); i++) {
-        OP_CHECK_IF((kSizeVector[i] <= 0),
-                    OP_LOGE(context_->GetNodeName(), "Attr value invalid, kSize[%u] is %ld, should bigger than 0.",
-                            i, kSizeVector[i]),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (kSizeVector[i] <= 0),
+            OP_LOGE(
+                context_->GetNodeName(), "Attr value invalid, kSize[%u] is %ld, should bigger than 0.", i,
+                kSizeVector[i]),
+            return ge::GRAPH_FAILED);
     }
     for (uint32_t i = 0; i < static_cast<uint32_t>(stridesDimNum); i++) {
-        OP_CHECK_IF((stridesVector[i] <= 0),
-                    OP_LOGE(context_->GetNodeName(), "Attr value invalid, strides[%u] is %ld, should bigger than 0.",
-                            i, stridesVector[i]),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (stridesVector[i] <= 0),
+            OP_LOGE(
+                context_->GetNodeName(), "Attr value invalid, strides[%u] is %ld, should bigger than 0.", i,
+                stridesVector[i]),
+            return ge::GRAPH_FAILED);
     }
     for (uint32_t i = 0; i < static_cast<uint32_t>(padsDimNum); i++) {
-        OP_CHECK_IF((padsVector[i] < 0),
-                    OP_LOGE(context_->GetNodeName(), "Attr value invalid, pads[%u] is %ld, should bigger or equal 0.",
-                            i, padsVector[i]),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (padsVector[i] < 0),
+            OP_LOGE(
+                context_->GetNodeName(), "Attr value invalid, pads[%u] is %ld, should bigger or equal 0.", i,
+                padsVector[i]),
+            return ge::GRAPH_FAILED);
     }
     for (uint32_t i = 0; i < static_cast<uint32_t>(dilationsDimNum); i++) {
-        OP_CHECK_IF((dilationsVector[i] <= 0),
-                    OP_LOGE(context_->GetNodeName(), "Attr value invalid, dilations[%u] is %ld, should bigger than 0.",
-                            i, dilationsVector[i]),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (dilationsVector[i] <= 0),
+            OP_LOGE(
+                context_->GetNodeName(), "Attr value invalid, dilations[%u] is %ld, should bigger than 0.", i,
+                dilationsVector[i]),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -199,7 +223,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::SetInputParams()
     uint32_t dPosIdx = xDimNum - D_DIM_OFFSET;
     uint32_t hPosIdx = xDimNum - H_DIM_OFFSET;
     uint32_t wPosIdx = xDimNum - W_DIM_OFFSET;
-    
+
     inputData.inputFormat = ge::Format::FORMAT_NCDHW;
 
     if (data_formatStr == "NDHWC") {
@@ -275,15 +299,18 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputValid()
     const uint64_t dilationW = inputData.wDilation;
 
     // check 1
-    OP_CHECK_IF((pDTop > (kd / 2)) || (pHTop > (kh / 2)) || (pWTop > (kw / 2)),
-                OP_LOGE(context_->GetNodeName(), "Attr size invalid, padSize should smaller than kernelSize div 2"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (pDTop > (kd / 2)) || (pHTop > (kh / 2)) || (pWTop > (kw / 2)),
+        OP_LOGE(context_->GetNodeName(), "Attr size invalid, padSize should smaller than kernelSize div 2"),
+        return ge::GRAPH_FAILED);
     // check 2
-    OP_CHECK_IF((pDTop > ((kd - 1) * dilationD + 1) / 2) || (pHTop > ((kh - 1) * dilationH + 1) / 2) ||
-                    (pWTop > ((kw - 1) * dilationW + 1) / 2),
-                OP_LOGE(context_->GetNodeName(),
-                        "Attr size invalid, padSize should smaller than ((kernelSize - 1) * dilation + 1) / 2."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (pDTop > ((kd - 1) * dilationD + 1) / 2) || (pHTop > ((kh - 1) * dilationH + 1) / 2) ||
+            (pWTop > ((kw - 1) * dilationW + 1) / 2),
+        OP_LOGE(
+            context_->GetNodeName(),
+            "Attr size invalid, padSize should smaller than ((kernelSize - 1) * dilation + 1) / 2."),
+        return ge::GRAPH_FAILED);
     // check 3
     // Check outerDim invaild
     int64_t doExpected, hoExpected, woExpected;
@@ -302,8 +329,9 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputValid()
     OP_CHECK_IF(
         (doExpected <= 0) || (doExpected != inputData.dGrad) || (hoExpected <= 0) || (hoExpected != inputData.hGrad) ||
             (woExpected <= 0) || (woExpected != inputData.wGrad),
-        OP_LOGE(context_->GetNodeName(), "OuterDim size invalid, doExpected: %ld, hoExpected: %ld, woExpected: %ld.",
-                doExpected, hoExpected, woExpected),
+        OP_LOGE(
+            context_->GetNodeName(), "OuterDim size invalid, doExpected: %ld, hoExpected: %ld, woExpected: %ld.",
+            doExpected, hoExpected, woExpected),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -324,45 +352,42 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::GetShapeAttrsInfo()
     }
 
     OP_LOGD(context_->GetNodeName(), "Enter MaxPool3DGradWithArgmaxTilingBaseV35 GetShapeAttrsInfo.");
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckAttrShape(), OP_LOGE(context_->GetNodeName(), "The attr shape is invalid."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputValid(), OP_LOGE(context_->GetNodeName(), "The input shape is invalid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ge::GRAPH_SUCCESS != CheckAttrShape(), OP_LOGE(context_->GetNodeName(), "The attr shape is invalid."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ge::GRAPH_SUCCESS != CheckInputValid(), OP_LOGE(context_->GetNodeName(), "The input shape is invalid."),
+        return ge::GRAPH_FAILED);
     SetOtherInputParams();
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPool3DGradWithArgmaxTilingBaseV35::IsCapable()
-{
-    return false;
-}
+bool MaxPool3DGradWithArgmaxTilingBaseV35::IsCapable() { return false; }
 
-ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::GetPlatformInfo()
 {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
-        auto compileInfoPtr =
-            static_cast<const Tiling4MaxPool3DGradWithArgmaxCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
-                    return ge::GRAPH_FAILED);
+        auto compileInfoPtr = static_cast<const Tiling4MaxPool3DGradWithArgmaxCompileInfo*>(context_->GetCompileInfo());
+        OP_CHECK_IF(
+            compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+            return ge::GRAPH_FAILED);
         coreNum_ = compileInfoPtr->totalCoreNum;
         ubSize_ = compileInfoPtr->maxUbSize;
     } else {
@@ -387,13 +412,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t MaxPool3DGradWithArgmaxTilingBaseV35::GetTilingKey() const
-{
-    return 0;
-}
-}  // namespace optiling
+uint64_t MaxPool3DGradWithArgmaxTilingBaseV35::GetTilingKey() const { return 0; }
+} // namespace optiling

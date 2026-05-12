@@ -72,11 +72,11 @@
 
 #define OPT_STATUS ((SCALES1_STATUS) | (SCALES2_STATUS) | (ZERO_OFFSET1_STATUS) | (ZERO_OFFSET2_STATUS))
 
-#define CREATE_EMPTY_INPUT_KRENEL(tilingKeyNum, KernelClass)                                               \
-    do {                                                                                                    \
-        KernelClass<SUCCESSOR_NUMBER_OF_ONE> op(&pipe, tilingData);  \
-        op.Init(outScale1, outScale2);                                                                      \
-        op.Process();                                                                                       \
+#define CREATE_EMPTY_INPUT_KRENEL(tilingKeyNum, KernelClass)        \
+    do {                                                            \
+        KernelClass<SUCCESSOR_NUMBER_OF_ONE> op(&pipe, tilingData); \
+        op.Init(outScale1, outScale2);                              \
+        op.Process();                                               \
     } while (0)
 
 #define CREATE_STATIC_QUANT_KRENEL(tilingKeyNum, KernelClass)                                               \
@@ -179,10 +179,9 @@ extern "C" __global__ __aicore__ void add_layer_norm_quant(
     } else if (TILING_KEY_IS(TILING_WELFORD_BIAS_BRC_DYN_QUANT)) {
         CREATE_DYNAMIC_QUANT_KRENEL(
             TILING_WELFORD_BIAS_BRC_DYN_QUANT, AddLayerNormQuantRegbase::KernelAddLayerNormDynamicQuantRegbaseWelford);
-    } else if(TILING_KEY_IS(TILING_EMPTY_INPUT)) {
+    } else if (TILING_KEY_IS(TILING_EMPTY_INPUT)) {
         GET_TILING_DATA_WITH_STRUCT(AddLayerNormQuantEmptyTilingData, tilingDataIn, tiling);
         const AddLayerNormQuantEmptyTilingData* __restrict tilingData = &tilingDataIn;
-        CREATE_EMPTY_INPUT_KRENEL(
-            TILING_EMPTY_INPUT, AddLayerNormQuantEmptyInput::KernelAddLayerNormQuantEmptyInput);
+        CREATE_EMPTY_INPUT_KRENEL(TILING_EMPTY_INPUT, AddLayerNormQuantEmptyInput::KernelAddLayerNormQuantEmptyInput);
     }
 }

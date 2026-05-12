@@ -27,20 +27,18 @@ constexpr int64_t DOUBLE_BUFFER = 1;
 constexpr int64_t DIMENSION_OFFSET_FROM_LAST = 2;
 
 template <typename IDX_T, typename Y_T, typename COMP_T, bool isScalar>
-class SparseToDenseSimt
-{
+class SparseToDenseSimt {
 public:
     __aicore__ inline SparseToDenseSimt(TPipe& pipe, const SparseToDenseTilingData& __restrict tilingData)
         : pipe_(pipe), tilingData_(tilingData){};
-    __aicore__ inline void Init(
-        GM_ADDR indices, GM_ADDR outputShape, GM_ADDR values, GM_ADDR defaultValue, GM_ADDR y);
+    __aicore__ inline void Init(GM_ADDR indices, GM_ADDR outputShape, GM_ADDR values, GM_ADDR defaultValue, GM_ADDR y);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void SetDefaultValue();
     static __simt_vf__ __aicore__ inline void SparseToDenseSimtCompute(
-        COMP_T numDims, COMP_T sparseBlockOffset, COMP_T sparseDataNum,
-        __gm__ IDX_T* indices, __gm__ IDX_T* outputShape, __gm__ Y_T* values, __gm__ Y_T* y);
+        COMP_T numDims, COMP_T sparseBlockOffset, COMP_T sparseDataNum, __gm__ IDX_T* indices,
+        __gm__ IDX_T* outputShape, __gm__ Y_T* values, __gm__ Y_T* y);
 
 private:
     GlobalTensor<IDX_T> indices_;
@@ -69,8 +67,8 @@ __aicore__ inline void SparseToDenseSimt<IDX_T, Y_T, COMP_T, isScalar>::Init(
     y_.SetGlobalBuffer((__gm__ Y_T*)(y));
     pipe_.InitBuffer(outputQue_, DOUBLE_BUFFER, tilingData_.defaultUbFactor * sizeof(Y_T));
     loop_ = tilingData_.normBlockLoop;
-    tailLoopSize_ = tilingData_.normBlockTailLoopSize;  // 尾循环处理的数量
-    if (blockIdx_ == tilingData_.defaultValueUsedCoreNum - 1) {  //  尾核
+    tailLoopSize_ = tilingData_.normBlockTailLoopSize;          // 尾循环处理的数量
+    if (blockIdx_ == tilingData_.defaultValueUsedCoreNum - 1) { //  尾核
         loop_ = tilingData_.tailBlockLoop;
         tailLoopSize_ = tilingData_.tailBlockTailLoopSize;
     }
@@ -112,9 +110,9 @@ __aicore__ inline void SparseToDenseSimt<IDX_T, Y_T, COMP_T, isScalar>::SetDefau
     LocalTensor<Y_T> outputLocal = outputQue_.AllocTensor<Y_T>();
 
     int64_t defaultDataNumBlock = tilingData_.normCoreHandleDefaultValues; //  正常核处理的总数量
-    int64_t defaultUbFactor = tilingData_.defaultUbFactor;                 //  正常循环处理的数量      
+    int64_t defaultUbFactor = tilingData_.defaultUbFactor;                 //  正常循环处理的数量
     Y_T defaultValueScalar = static_cast<Y_T>(((__gm__ Y_T*)(defaultValue_.GetPhyAddr()))[0]);
-    
+
     DataCopyExtParams outputCopyParamsNorm{1, static_cast<uint32_t>(defaultUbFactor * sizeof(Y_T)), 0, 0, 0};
     Duplicate(outputLocal, defaultValueScalar, defaultUbFactor);
     outputQue_.EnQue<Y_T>(outputLocal);
@@ -135,12 +133,11 @@ __aicore__ inline void SparseToDenseSimt<IDX_T, Y_T, COMP_T, isScalar>::SetDefau
 template <typename IDX_T, typename Y_T, typename COMP_T, bool isScalar>
 __simt_vf__ __aicore__
 LAUNCH_BOUND(USED_THREAD) inline void SparseToDenseSimt<IDX_T, Y_T, COMP_T, isScalar>::SparseToDenseSimtCompute(
-    COMP_T numDims, COMP_T sparseBlockOffset, COMP_T sparseDataNum,
-    __gm__ IDX_T* indices, __gm__ IDX_T* outputShape, __gm__ Y_T* values, __gm__ Y_T* y)
+    COMP_T numDims, COMP_T sparseBlockOffset, COMP_T sparseDataNum, __gm__ IDX_T* indices, __gm__ IDX_T* outputShape,
+    __gm__ Y_T* values, __gm__ Y_T* y)
 {
     COMP_T sparseBlockMax = sparseBlockOffset + sparseDataNum;
-    for (COMP_T idx = sparseBlockOffset + Simt::GetThreadIdx(); idx < sparseBlockMax;
-         idx += Simt::GetThreadNum()) {
+    for (COMP_T idx = sparseBlockOffset + Simt::GetThreadIdx(); idx < sparseBlockMax; idx += Simt::GetThreadNum()) {
         COMP_T outputIdx = indices[idx * numDims + numDims - 1]; //  idx索引的坐标的最后一个值
         COMP_T strides = 1;                                      //  每个维度对应的偏移步长
         for (int i = numDims - DIMENSION_OFFSET_FROM_LAST; i >= 0; i--) {

@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file foreach_mul_scalar_regbase.h
  * \brief
@@ -21,8 +20,7 @@
 namespace ForeachMulScalar {
 using namespace AscendC;
 template <typename T, typename ScalarT, typename Tiling>
-class ForeachMulScalarRegbase : public ForeachRegbaseUnary<T, Tiling, ForeachMulScalarRegbase<T, ScalarT, Tiling>>
-{
+class ForeachMulScalarRegbase : public ForeachRegbaseUnary<T, Tiling, ForeachMulScalarRegbase<T, ScalarT, Tiling>> {
 public:
     using Base = ForeachRegbaseUnary<T, Tiling, ForeachMulScalarRegbase<T, ScalarT, Tiling>>;
     using Base::Process;

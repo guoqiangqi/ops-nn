@@ -36,8 +36,6 @@ static ge::graphStatus InferShape4Bnll(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Bnll)
-    .InferShape(InferShape4Bnll)
-    .InferOutDataTypeSameWithFirstInput();
+IMPL_OP_INFERSHAPE(Bnll).InferShape(InferShape4Bnll).InferOutDataTypeSameWithFirstInput();
 
 } // namespace ops

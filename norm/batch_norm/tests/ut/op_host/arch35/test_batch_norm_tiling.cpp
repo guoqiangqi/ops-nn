@@ -31,15 +31,9 @@ using namespace ge;
 
 class BatchNormTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "BatchNormTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BatchNormTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "BatchNormTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BatchNormTiling TearDown" << std::endl; }
 };
 
 TEST_F(BatchNormTilingTest, batch_norm_tiling_ra_full_reduce_arch35_test_0)
@@ -100,32 +94,32 @@ TEST_F(BatchNormTilingTest, batch_norm_tiling_ra_full_reduce_arch35_test_0)
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(5, 6)
-                      .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1})
-                      .InputShapes({&x_shape, &scale_shape, &scale_shape, &scale_shape, &scale_shape})
-                      .OutputShapes({&x_shape, &scale_shape, &scale_shape, &scale_shape, &scale_shape,
-                                     &reserve_space_3_shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
-                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                          {"data_format", Ops::NN::AnyValue::CreateFrom<string>("NHWC")}})
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
+    auto holder =
+        gert::TilingContextFaker()
+            .SetOpType(op_type)
+            .NodeIoNum(5, 6)
+            .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1})
+            .InputShapes({&x_shape, &scale_shape, &scale_shape, &scale_shape, &scale_shape})
+            .OutputShapes({&x_shape, &scale_shape, &scale_shape, &scale_shape, &scale_shape, &reserve_space_3_shape})
+            .CompileInfo(&compile_info)
+            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+            .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+            .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+            .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeAttrs(
+                {{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                 {"data_format", Ops::NN::AnyValue::CreateFrom<string>("NHWC")}})
+            .TilingData(param.get())
+            .Workspace(ws_size)
+            .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);

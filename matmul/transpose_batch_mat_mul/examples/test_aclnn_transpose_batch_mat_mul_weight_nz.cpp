@@ -166,7 +166,7 @@ int main()
     std::vector<uint16_t> x1HostData(GetShapeSize(x1Shape), 0x3C00); // float16的1.0
     std::vector<uint16_t> x2HostData(GetShapeSize(x2Shape), 0x3C00); // float16的1.0
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0);
-    int8_t cubeMathType = 0; // 与BMMV3保持一致
+    int8_t cubeMathType = 0;                                         // 与BMMV3保持一致
     int32_t batchSplitFactor = 1;
 
     // 创建x1 aclTensor (ND格式)
@@ -187,7 +187,8 @@ int main()
     uint64_t transWorkspaceSize = 0;
     aclOpExecutor* transExecutor = nullptr;
     ret = aclnnTransMatmulWeightGetWorkspaceSize(x2, &transWorkspaceSize, &transExecutor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeightGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeightGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* transWorkspaceAddr = nullptr;
@@ -206,7 +207,9 @@ int main()
     ret = aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize(
         x1, x2, (const aclTensor*)nullptr, (const aclTensor*)nullptr, permX1, permX2, permY, cubeMathType,
         batchSplitFactor, out, &tbmmWorkspaceSize, &tbmmExecutor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* tbmmWorkspaceAddr = nullptr;
@@ -230,7 +233,7 @@ int main()
         resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
         ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    
+
     // 打印结果（将uint16_t转换为float显示）
     int64_t max_print_size = 8;
     for (int64_t i = 0; i < max_print_size; i++) {
@@ -250,14 +253,14 @@ int main()
     aclrtFree(x1DeviceAddr);
     aclrtFree(x2DeviceAddr);
     aclrtFree(outDeviceAddr);
-    
+
     if (transWorkspaceSize > 0) {
         aclrtFree(transWorkspaceAddr);
     }
     if (tbmmWorkspaceSize > 0) {
         aclrtFree(tbmmWorkspaceAddr);
     }
-    
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();

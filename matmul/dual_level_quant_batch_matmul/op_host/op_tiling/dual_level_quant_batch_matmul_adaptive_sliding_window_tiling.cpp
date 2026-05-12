@@ -90,10 +90,7 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
 {
@@ -112,10 +109,7 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
     return tilingKey;
 }
 
-ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus DualLevelQuantBatchMatmulTilingASW::PostTiling()
 {
@@ -200,15 +194,14 @@ bool DualLevelQuantBatchMatmulTilingASW::CalcBasicBlock()
 {
     // baseM=256, baseN=256, baseK=512
     adaptiveWin_.baseM = std::min(matmulInfo_.mSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    adaptiveWin_.baseM =
-        ops::CeilAlign(adaptiveWin_.baseM, GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfo_.x1Dtype));
+    adaptiveWin_.baseM = ops::CeilAlign(adaptiveWin_.baseM, GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfo_.x1Dtype));
     adaptiveWin_.baseN = std::min(matmulInfo_.nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
     adaptiveWin_.baseN = ops::CeilAlign(adaptiveWin_.baseN, CUBE_BLOCK);
     adaptiveWin_.baseK =
         ops::CeilAlign(std::min(matmulInfo_.kSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_512)), MXFP_DIVISOR_SIZE);
 
-    uint64_t oriBlock = ops::CeilDiv(matmulInfo_.mSize, adaptiveWin_.baseM) *
-                        ops::CeilDiv(matmulInfo_.nSize, adaptiveWin_.baseN);
+    uint64_t oriBlock =
+        ops::CeilDiv(matmulInfo_.mSize, adaptiveWin_.baseM) * ops::CeilDiv(matmulInfo_.nSize, adaptiveWin_.baseN);
     bool isSmallBlock = oriBlock < compileInfo_.aicNum;
     if (isSmallBlock) {
         AdjustBasicBlock();
@@ -230,10 +223,8 @@ void AdjustMNCoreRatio(
 
 void DualLevelQuantBatchMatmulTilingASW::AdjustBasicBlock()
 {
-    uint64_t baseMAlignNum =
-        matmulInfo_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, matmulInfo_.x1Dtype) : CUBE_BLOCK;
-    uint64_t baseNAlignNum =
-        matmulInfo_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, matmulInfo_.x1Dtype);
+    uint64_t baseMAlignNum = matmulInfo_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, matmulInfo_.x1Dtype) : CUBE_BLOCK;
+    uint64_t baseNAlignNum = matmulInfo_.transB ? CUBE_BLOCK : GetShapeWithDataType(L2_ALIGN_SIZE, matmulInfo_.x1Dtype);
     uint64_t baseKAlignNum = (matmulInfo_.transA && !matmulInfo_.transB) ?
                                  GetShapeWithDataType(BASIC_BLOCK_SIZE_32, matmulInfo_.x1Dtype) :
                                  GetShapeWithDataType(L2_ALIGN_SIZE, matmulInfo_.x1Dtype);
@@ -328,9 +319,8 @@ uint32_t DualLevelQuantBatchMatmulTilingASW::CalBlockDim()
 
 bool DualLevelQuantBatchMatmulTilingASW::IsInvalidWeightNzTailSplit(uint64_t splitCnt, bool isPreSplit) const
 {
-    if (matmulInfo_.x2Format != ge::FORMAT_FRACTAL_NZ ||
-        (((isPreSplit && adaptiveWin_.mTail >= adaptiveWin_.nTail) ||
-          (!isPreSplit && adaptiveWin_.mTail < adaptiveWin_.nTail)))) {
+    if (matmulInfo_.x2Format != ge::FORMAT_FRACTAL_NZ || (((isPreSplit && adaptiveWin_.mTail >= adaptiveWin_.nTail) ||
+                                                           (!isPreSplit && adaptiveWin_.mTail < adaptiveWin_.nTail)))) {
         return false;
     }
     uint64_t tailN = adaptiveWin_.baseN / splitCnt;
@@ -351,8 +341,7 @@ bool DualLevelQuantBatchMatmulTilingASW::OptimizeEdgeBasicBlock()
                    matmulInfo_.x1Level1ScaleDtype == ge::DT_FLOAT8_E8M0 &&
                    matmulInfo_.level1GroupSize == MICROSCALE_GROUP_SIZE;
     bool balanceAfterFixp = matmulInfo_.kSize < static_cast<uint64_t>(BASIC_BLOCK_SIZE_1024);
-    bool isInnerAxisAlign =
-        GetSizeWithDataType(matmulInfo_.kSize, matmulInfo_.x1Dtype) % MTE2_CACHELINE_SIZE == 0UL;
+    bool isInnerAxisAlign = GetSizeWithDataType(matmulInfo_.kSize, matmulInfo_.x1Dtype) % MTE2_CACHELINE_SIZE == 0UL;
     if (mBaseTail > 0UL && !matmulInfo_.transA &&
         (isInnerAxisAlign || (matmulInfo_.mSize >= LOAD_BALANCE_THRESHOLD && !isMxfp4))) {
         if (!GetOuterMAxisTailCnt(adaptiveWin_.mBaseTailSplitCnt, adaptiveWin_.mTailMain)) {
@@ -390,8 +379,8 @@ bool DualLevelQuantBatchMatmulTilingASW::GetOuterMAxisTailCnt(uint64_t& baseTail
         OP_TILING_CHECK(
             mainWindowNum + 1UL < mergeWindowNum,
             CUBE_INNER_ERR_REPORT(
-                matmulInfo_.opName, "Subtraction underflow: mainWindowNum(%lu) + 1UL - mergeWindowNum(%lu).", mainWindowNum,
-                mergeWindowNum),
+                matmulInfo_.opName, "Subtraction underflow: mainWindowNum(%lu) + 1UL - mergeWindowNum(%lu).",
+                mainWindowNum, mergeWindowNum),
             return false);
         uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * adaptiveWin_.baseM + mergeWindowNum * newTailMain;
         if (curPerf <= perfRes) {
@@ -414,8 +403,7 @@ bool DualLevelQuantBatchMatmulTilingASW::GetOuterNAxisTailCnt(uint64_t& baseTail
     OP_TILING_CHECK(
         nCnt == 0UL,
         CUBE_INNER_ERR_REPORT(
-            matmulInfo_.opName,
-            "Subtraction underflow: nCnt(%lu) - 1UL and \
+            matmulInfo_.opName, "Subtraction underflow: nCnt(%lu) - 1UL and \
 the divisor is zero: WINDOW_LEN %% nCnt.",
             nCnt),
         return false);
@@ -432,7 +420,8 @@ the divisor is zero: WINDOW_LEN %% nCnt.",
     OP_TILING_CHECK(
         totalWindows < mainWindows,
         CUBE_INNER_ERR_REPORT(
-            matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - mainWindows(%lu).", totalWindows, mainWindows),
+            matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - mainWindows(%lu).", totalWindows,
+            mainWindows),
         return false);
     uint64_t tailWindows = totalWindows - mainWindows;
     uint64_t perfRes = mainWindows * baseN + tailWindows * nTail;
@@ -460,8 +449,8 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::CalculateCurrentPerf(
     OP_TILING_CHECK(
         adaptiveWin_.baseN < newTailMain,
         CUBE_INNER_ERR_REPORT(
-            matmulInfo_.opName, "Subtraction underflow: adaptiveWin_.baseN(%lu) - newTailMain(%lu).", adaptiveWin_.baseN,
-            newTailMain),
+            matmulInfo_.opName, "Subtraction underflow: adaptiveWin_.baseN(%lu) - newTailMain(%lu).",
+            adaptiveWin_.baseN, newTailMain),
         return static_cast<uint64_t>(-1));
     uint64_t newTailLast = mergeLen * (adaptiveWin_.baseN - newTailMain) + nTail;
     uint64_t newMainRound = 0UL;
@@ -475,7 +464,8 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::CalculateCurrentPerf(
         OP_TILING_CHECK(
             totalWindows < newMainRound,
             CUBE_INNER_ERR_REPORT(
-                matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu).", totalWindows, newMainRound),
+                matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu).", totalWindows,
+                newMainRound),
             return static_cast<uint64_t>(-1));
         newTailRound = std::min(
             ops::CeilDiv<uint64_t>(mergeLen * mCnt + mCnt % compileInfo_.aicNum, compileInfo_.aicNum),
@@ -485,8 +475,8 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::CalculateCurrentPerf(
     OP_TILING_CHECK(
         totalWindows < newMainRound + newTailRound,
         CUBE_INNER_ERR_REPORT(
-            matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu) - newTailRound(%lu).", totalWindows,
-            newMainRound, newTailRound),
+            matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu) - newTailRound(%lu).",
+            totalWindows, newMainRound, newTailRound),
         return static_cast<uint64_t>(-1));
     return newMainRound * adaptiveWin_.baseN + newTailRound * newTailMain +
            (totalWindows - newMainRound - newTailRound) * newTailLast;

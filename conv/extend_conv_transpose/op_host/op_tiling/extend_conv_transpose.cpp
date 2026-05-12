@@ -37,12 +37,12 @@ REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeFullLoadTilin
 REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeInnerProductTiling, 101);
 REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeTiling, 102);
 
-static ge::graphStatus ExtendConvTransposeTilingFunc(gert::TilingContext *context)
+static ge::graphStatus ExtendConvTransposeTilingFunc(gert::TilingContext* context)
 {
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus TilingParseForExtendConvTranspose(gert::TilingParseContext *context)
+static ge::graphStatus TilingParseForExtendConvTranspose(gert::TilingParseContext* context)
 {
     auto platformInfoPtr = context->GetPlatformInfo();
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
@@ -53,7 +53,7 @@ static ge::graphStatus TilingParseForExtendConvTranspose(gert::TilingParseContex
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
     compileInfoPtr->core_num = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->shortSocVersion = ascendcPlatform.GetSocVersion();
-	compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
+    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     OP_LOGD(context->GetNodeName(), "compileInfoPtr npuarch: %d", compileInfoPtr->npuArch);
     return ge::GRAPH_SUCCESS;
 }

@@ -30,7 +30,6 @@ static constexpr int64_t OUTPUT_Y = 0;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 
-
 void SortedSparseSegmentMeanGradBaseTiling::PrintHardwareData() const
 {
     OP_LOGD("SortedSparseSegmentMeanGradBaseTiling", "[SortedSparseSegmentMeanGrad] PrintHardwareData start running");
@@ -46,7 +45,8 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetPlatformInfo()
 {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
-        auto compileInfoPtr = reinterpret_cast<const SortedSparseSegmentMeanGradCompileInfo*>(context_->GetCompileInfo());
+        auto compileInfoPtr =
+            reinterpret_cast<const SortedSparseSegmentMeanGradCompileInfo*>(context_->GetCompileInfo());
         OP_TILING_CHECK(
             compileInfoPtr == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "compile info is null"),
             return ge::GRAPH_FAILED);
@@ -62,8 +62,9 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetPlatformInfo()
     }
 
     OP_TILING_CHECK(
-        hardwareData.coreNum == 0, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
-    
+        hardwareData.coreNum == 0, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "coreNum is 0"),
+        return ge::GRAPH_FAILED);
+
     PrintHardwareData();
     return ge::GRAPH_SUCCESS;
 }
@@ -77,21 +78,24 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetXInfoAndCheck()
     OP_TILING_CHECK(
         xShape_.GetDimNum() < 1,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: input shape dim = %zu, should be greater than or equal to 1",
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: input shape dim = %zu, should be greater than or equal to 1",
             xShape_.GetDimNum()),
         return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         xShape_.GetDim(0) <= 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: dim0 of input x is %ld, cannot less than or equal to zero",
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: dim0 of input x is %ld, cannot less than or equal to zero",
             xShape_.GetDim(0)),
         return ge::GRAPH_FAILED);
-        
+
     OP_TILING_CHECK(
         xShape_.GetShapeSize() <= 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: input shape size %ld less than or equal to zero failed",
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: input shape size %ld less than or equal to zero failed",
             xShape_.GetShapeSize()),
         return ge::GRAPH_FAILED);
     inputData.segmentNum = xShape_.GetDim(0);
@@ -103,8 +107,11 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetXInfoAndCheck()
     auto inputDesc = context_->GetInputDesc(INPUT_X);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
     inputData.inputDtype = inputDesc->GetDataType();
-    if (inputData.inputDtype != ge::DataType::DT_FLOAT16 && inputData.inputDtype != ge::DataType::DT_FLOAT && inputData.inputDtype != ge::DataType::DT_BF16) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "SortedSparseSegmentMeanGrad: invalid dtype! The input x dtype only support float16, float32 and bfloat16");
+    if (inputData.inputDtype != ge::DataType::DT_FLOAT16 && inputData.inputDtype != ge::DataType::DT_FLOAT &&
+        inputData.inputDtype != ge::DataType::DT_BF16) {
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: invalid dtype! The input x dtype only support float16, float32 and bfloat16");
         return ge::GRAPH_FAILED;
     }
 
@@ -127,14 +134,16 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetYInfoAndCheck()
     auto yShapeDimNum = yShape.GetDimNum();
     if (xShape_.GetDimNum() != yShapeDimNum) {
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: input x dim number should be same as output y dim number");
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: input x dim number should be same as output y dim number");
         return ge::GRAPH_FAILED;
     }
 
     for (size_t i = 1; i < yShapeDimNum; i++) {
         if (xShape_.GetDim(i) != yShape.GetDim(i)) {
             VECTOR_INNER_ERR_REPORT_TILIING(
-                context_->GetNodeName(), "SortedSparseSegmentMeanGrad: input x shape must match the shape of output y starting from the first dim");
+                context_->GetNodeName(), "SortedSparseSegmentMeanGrad: input x shape must match the shape of output y "
+                                         "starting from the first dim");
             return ge::GRAPH_FAILED;
         }
     }
@@ -158,7 +167,8 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetIndicesInfoAndCheck()
     OP_TILING_CHECK(
         indicesShape_.GetShapeSize() <= 0,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: indices shape size %ld less than or equal to zero failed",
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: indices shape size %ld less than or equal to zero failed",
             indicesShape_.GetShapeSize()),
         return ge::GRAPH_FAILED);
     inputData.outterSize = indicesShape_.GetShapeSize();
@@ -168,7 +178,8 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetIndicesInfoAndCheck()
     inputData.indicesDtype = inputIndicesDesc->GetDataType();
     if (inputData.indicesDtype != ge::DataType::DT_INT32 && inputData.indicesDtype != ge::DataType::DT_INT64) {
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: indices dtype only support int32, int64, but got [%s].",
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: indices dtype only support int32, int64, but got [%s].",
             Ops::Base::ToString(inputData.indicesDtype).c_str());
         return ge::GRAPH_FAILED;
     }
@@ -185,7 +196,8 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetSegmentIdsInfoAndCheck
     OP_TILING_CHECK(
         indicesShape_.GetShapeSize() != segmentIdsShape.GetShapeSize(),
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: indices shape size is not same as segment_ids shape size"),
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: indices shape size is not same as segment_ids shape size"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         segmentIdsShape.GetDimNum() != 1,
@@ -199,7 +211,8 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetSegmentIdsInfoAndCheck
     inputData.segmentIdsDtype = inputSegmentIdsDesc->GetDataType();
     if (inputData.segmentIdsDtype != ge::DataType::DT_INT32 && inputData.segmentIdsDtype != ge::DataType::DT_INT64) {
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: segment_ids dtype only support int32, int64, but got [%s].",
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: segment_ids dtype only support int32, int64, but got [%s].",
             Ops::Base::ToString(inputData.segmentIdsDtype).c_str());
         return ge::GRAPH_FAILED;
     }
@@ -243,21 +256,25 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetIndicesLocationInfoAnd
     OP_TILING_CHECK(
         indicesShape_.GetShapeSize() != indicesLocationShape.GetShapeSize(),
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: indices shape size is not same as indicesLocation shape size"),
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: indices shape size is not same as indicesLocation shape size"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         indicesLocationShape.GetDimNum() != 1,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: indicesLocation shape dim = %zu, should be equal to 1",
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: indicesLocation shape dim = %zu, should be equal to 1",
             indicesLocationShape.GetDimNum()),
         return ge::GRAPH_FAILED);
 
     auto inputIndicesLocationDesc = context_->GetInputDesc(INPUT_INDICES_LOCATION);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, inputIndicesLocationDesc);
     inputData.indicesLocationDtype = inputIndicesLocationDesc->GetDataType();
-    if (inputData.indicesLocationDtype != ge::DataType::DT_INT32 && inputData.indicesLocationDtype != ge::DataType::DT_INT64) {
+    if (inputData.indicesLocationDtype != ge::DataType::DT_INT32 &&
+        inputData.indicesLocationDtype != ge::DataType::DT_INT64) {
         VECTOR_INNER_ERR_REPORT_TILIING(
-            context_->GetNodeName(), "SortedSparseSegmentMeanGrad: indicesLocation dtype only support int32, int64, but got [%s].",
+            context_->GetNodeName(),
+            "SortedSparseSegmentMeanGrad: indicesLocation dtype only support int32, int64, but got [%s].",
             Ops::Base::ToString(inputData.indicesLocationDtype).c_str());
         return ge::GRAPH_FAILED;
     }
@@ -269,24 +286,28 @@ ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetShapeAttrsInfo()
 {
     OP_LOGD("SortedSparseSegmentMeanGradBaseTiling", "[SortedSparseSegmentMeanGrad] enter GetShapeAttrsInfo");
 
-    OP_TILING_CHECK(GetXInfoAndCheck() != ge::GRAPH_SUCCESS,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input x check failed."),
-                  return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(GetYInfoAndCheck() != ge::GRAPH_SUCCESS,
-                  VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "output y check failed."),
-                  return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(GetIndicesInfoAndCheck() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input indices check failed."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(GetSegmentIdsInfoAndCheck() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input segment_ids check failed."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(GetOutputDim0InfoAndCheck() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input outputDim0 check failed."),
-                    return ge::GRAPH_FAILED);                                               
-    OP_TILING_CHECK(GetIndicesLocationInfoAndCheck() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input indicesLocation check failed."),
-                    return ge::GRAPH_FAILED);  
+    OP_TILING_CHECK(
+        GetXInfoAndCheck() != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input x check failed."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetYInfoAndCheck() != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "output y check failed."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetIndicesInfoAndCheck() != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input indices check failed."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetSegmentIdsInfoAndCheck() != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input segment_ids check failed."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetOutputDim0InfoAndCheck() != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input outputDim0 check failed."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetIndicesLocationInfoAndCheck() != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "input indicesLocation check failed."),
+        return ge::GRAPH_FAILED);
     PrintInputData();
     return ge::GRAPH_SUCCESS;
 }
@@ -308,33 +329,15 @@ void SortedSparseSegmentMeanGradBaseTiling::PrintInputData() const
     OP_LOGI("SortedSparseSegmentMeanGrad", "%s", info.str().c_str());
 }
 
-bool SortedSparseSegmentMeanGradBaseTiling::IsCapable()
-{
-    return true;
-}
+bool SortedSparseSegmentMeanGradBaseTiling::IsCapable() { return true; }
 
-ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t SortedSparseSegmentMeanGradBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t SortedSparseSegmentMeanGradBaseTiling::GetTilingKey() const { return 0; }
 
-ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SortedSparseSegmentMeanGradBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

@@ -26,8 +26,7 @@
 #include "../inc/platform.h"
 #include "op_kernel/math_util.h"
 
-namespace LogSoftmaxGradOps
-{
+namespace LogSoftmaxGradOps {
 using namespace AscendC;
 
 constexpr static AscendC::MicroAPI::CastTrait castTraitFp16ToFp32 = {
@@ -56,8 +55,7 @@ constexpr static int64_t CONST_EIGHT = 8;
 constexpr static int64_t CONST_SIXTY_THREE = 63;
 constexpr static uint32_t VL_FP32 = static_cast<int64_t>(platform::GetVRegSize()) / sizeof(float);
 
-class LogSoftmaxGradOpsBase
-{
+class LogSoftmaxGradOpsBase {
 public:
     __aicore__ inline LogSoftmaxGradOpsBase() : pipe_(nullptr){};
 
@@ -67,76 +65,77 @@ protected:
 
 protected:
     template <typename T>
-    __aicore__ inline static void CastToFp32From(const LocalTensor<float>& dstTensor, const LocalTensor<T>& srcTensor,
-                                                 const int64_t count);
+    __aicore__ inline static void CastToFp32From(
+        const LocalTensor<float>& dstTensor, const LocalTensor<T>& srcTensor, const int64_t count);
     template <typename T>
-    __aicore__ inline static void CastToFp32From(const LocalTensor<float>& dstTensor, const LocalTensor<T>& srcTensor,
-                                                 const int64_t rowSize, const int64_t colSize, const int64_t stride);
+    __aicore__ inline static void CastToFp32From(
+        const LocalTensor<float>& dstTensor, const LocalTensor<T>& srcTensor, const int64_t rowSize,
+        const int64_t colSize, const int64_t stride);
     template <typename T>
-    __aicore__ inline static void CastFromFp32To(const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor,
-                                                 const int64_t count);
+    __aicore__ inline static void CastFromFp32To(
+        const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
     template <typename T>
-    __aicore__ inline static void CastFromFp32To(const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor,
-                                                 const int64_t rowSize, const int64_t colSize, const int64_t stride);
+    __aicore__ inline static void CastFromFp32To(
+        const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t rowSize,
+        const int64_t colSize, const int64_t stride);
     template <typename T>
-    __aicore__ inline static void CopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
-                                         const int64_t rowSize, const int64_t colSize, const int64_t dstStride,
-                                         const int64_t srcStride);
+    __aicore__ inline static void CopyIn(
+        const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize, const int64_t colSize,
+        const int64_t dstStride, const int64_t srcStride);
     template <typename T>
-    __aicore__ inline static void CopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
-                                         const int64_t rowSize);
+    __aicore__ inline static void CopyIn(
+        const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize);
     template <typename T>
-    __aicore__ inline static void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor,
-                                          const int64_t rowSize);
+    __aicore__ inline static void CopyOut(
+        const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor, const int64_t rowSize);
     template <typename T>
-    __aicore__ inline static void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor,
-                                          const int64_t rowSize, const int64_t colSize, const int64_t dstStride,
-                                          const int64_t srcStride);
-    __aicore__ inline static void CopyUB2UB(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                            const int64_t count);
-    __aicore__ inline static void VectorAdd(const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor,
-                                            const LocalTensor<float>& src1Tensor, const int64_t count);
-    __aicore__ inline static void VectorAdd(const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor,
-                                            const LocalTensor<float>& src1Tensor, const int64_t mSize,
-                                            const int64_t nSize, const int64_t stride);
-    __aicore__ inline static void VectorMul(const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor,
-                                            const LocalTensor<float>& src1Tensor, const int64_t count);
-    __aicore__ inline static void NlastBroadcastMul(const LocalTensor<float>& dstTensor,
-                                                    const LocalTensor<float>& src0Tensor,
-                                                    const LocalTensor<float>& src1Tensor, const int64_t bSize,
-                                                    const int64_t aSize);
-    __aicore__ inline static void LastReduceSumSmallR(const LocalTensor<float>& dstTensor,
-                                                      const LocalTensor<float>& srcTensor, const int64_t aSize,
-                                                      const int64_t rSize, const int64_t stride);
-    __aicore__ inline static void LastReduceSum(const LocalTensor<float>& dstTensor,
-                                                const LocalTensor<float>& srcTensor,
-                                                const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize,
-                                                const int64_t rSize, const int64_t stride);
+    __aicore__ inline static void CopyOut(
+        const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor, const int64_t rowSize, const int64_t colSize,
+        const int64_t dstStride, const int64_t srcStride);
+    __aicore__ inline static void CopyUB2UB(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
+    __aicore__ inline static void VectorAdd(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
+        const int64_t count);
+    __aicore__ inline static void VectorAdd(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
+        const int64_t mSize, const int64_t nSize, const int64_t stride);
+    __aicore__ inline static void VectorMul(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
+        const int64_t count);
+    __aicore__ inline static void NlastBroadcastMul(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
+        const int64_t bSize, const int64_t aSize);
+    __aicore__ inline static void LastReduceSumSmallR(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t aSize,
+        const int64_t rSize, const int64_t stride);
+    __aicore__ inline static void LastReduceSum(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+        const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize, const int64_t rSize, const int64_t stride);
     template <uint32_t RSize>
-    __aicore__ inline static void NlastReduceSumSmallR(const LocalTensor<float>& dstTensor,
-                                                       const LocalTensor<float>& srcTensor, const int64_t aSize,
-                                                       const int64_t stride);
-    __aicore__ inline static void NlastReduceSumSmallR(const LocalTensor<float>& dstTensor,
-                                                       const LocalTensor<float>& srcTensor, const int64_t rSize,
-                                                       const int64_t aSize, const int64_t stride);
+    __aicore__ inline static void NlastReduceSumSmallR(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t aSize,
+        const int64_t stride);
+    __aicore__ inline static void NlastReduceSumSmallR(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t rSize,
+        const int64_t aSize, const int64_t stride);
     template <int32_t TailCount>
-    __aicore__ inline static void NlastReduceSumLargeR(const LocalTensor<float>& dstTensor,
-                                                       const LocalTensor<float>& srcTensor,
-                                                       const LocalTensor<float>& reduceSumTempTensor,
-                                                       const int64_t rSize, const int64_t aSize, const int64_t stride);
-    __aicore__ inline static void NlastReduceSum(const LocalTensor<float>& dstTensor,
-                                                 const LocalTensor<float>& srcTensor,
-                                                 const LocalTensor<float>& reduceSumTempTensor, const int64_t rSize,
-                                                 const int64_t aSize, const int64_t stride);
-    __aicore__ inline static void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                              const int64_t cacheID, const int64_t stride, const int64_t count);
-    __aicore__ inline static void Normalize(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                            const LocalTensor<float>& meanTensor, const LocalTensor<float>& rstdTensor,
-                                            const int64_t rowSize, const int64_t colSize);
+    __aicore__ inline static void NlastReduceSumLargeR(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+        const LocalTensor<float>& reduceSumTempTensor, const int64_t rSize, const int64_t aSize, const int64_t stride);
+    __aicore__ inline static void NlastReduceSum(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+        const LocalTensor<float>& reduceSumTempTensor, const int64_t rSize, const int64_t aSize, const int64_t stride);
+    __aicore__ inline static void UpdateCache(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheID,
+        const int64_t stride, const int64_t count);
+    __aicore__ inline static void Normalize(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const LocalTensor<float>& meanTensor,
+        const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize);
 
 protected:
     TPipe* pipe_;
-};  // class LogSoftmaxGradOpsBase
+}; // class LogSoftmaxGradOpsBase
 
 // IMPL
 __aicore__ inline int64_t LogSoftmaxGradOpsBase::FindNearestPower2(const int64_t value)
@@ -160,22 +159,22 @@ __aicore__ inline int64_t LogSoftmaxGradOpsBase::GetCacheID(const int64_t idx)
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradOpsBase::CastToFp32From(const LocalTensor<float>& dstTensor,
-                                                        const LocalTensor<T>& srcTensor, const int64_t count)
+__aicore__ inline void LogSoftmaxGradOpsBase::CastToFp32From(
+    const LocalTensor<float>& dstTensor, const LocalTensor<T>& srcTensor, const int64_t count)
 {
     // CastToFp32From T
     CastToFp32From<T>(dstTensor, srcTensor, CONST_ONE, count, CONST_ZERO);
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradOpsBase::CastToFp32From(const LocalTensor<float>& dstTensor,
-                                                        const LocalTensor<T>& srcTensor, const int64_t rowSize,
-                                                        const int64_t colSize, const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::CastToFp32From(
+    const LocalTensor<float>& dstTensor, const LocalTensor<T>& srcTensor, const int64_t rowSize, const int64_t colSize,
+    const int64_t stride)
 {
     // CastToFp32From T
     uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
-    uint16_t innerLoopTimes = static_cast<uint16_t>(
-        Ops::Base::CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize())));
+    uint16_t innerLoopTimes = static_cast<uint16_t>(Ops::Base::CeilDiv(
+        static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize())));
     uint32_t outerLoopSrcStride = static_cast<uint32_t>(stride * CONST_TWO);
     uint32_t outerLoopDstStride = static_cast<uint32_t>(stride);
     uint32_t innerLoopStride = VL_FP32;
@@ -203,22 +202,22 @@ __aicore__ inline void LogSoftmaxGradOpsBase::CastToFp32From(const LocalTensor<f
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradOpsBase::CastFromFp32To(const LocalTensor<T>& dstTensor,
-                                                        const LocalTensor<float>& srcTensor, const int64_t count)
+__aicore__ inline void LogSoftmaxGradOpsBase::CastFromFp32To(
+    const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count)
 {
     // CastFromFp32To T
     CastFromFp32To<T>(dstTensor, srcTensor, CONST_ONE, count, CONST_ZERO);
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradOpsBase::CastFromFp32To(const LocalTensor<T>& dstTensor,
-                                                        const LocalTensor<float>& srcTensor, const int64_t rowSize,
-                                                        const int64_t colSize, const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::CastFromFp32To(
+    const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t rowSize, const int64_t colSize,
+    const int64_t stride)
 {
     // CastFromFp32To T
     uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
-    uint16_t innerLoopTimes = static_cast<uint16_t>(
-        Ops::Base::CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize())));
+    uint16_t innerLoopTimes = static_cast<uint16_t>(Ops::Base::CeilDiv(
+        static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize())));
     uint32_t outerLoopSrcStride = static_cast<uint32_t>(stride);
     uint32_t outerLoopDstStride = static_cast<uint32_t>(stride * CONST_TWO);
     uint32_t innerLoopStride = VL_FP32;
@@ -246,26 +245,27 @@ __aicore__ inline void LogSoftmaxGradOpsBase::CastFromFp32To(const LocalTensor<T
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradOpsBase::CopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
-                                                const int64_t rowSize, const int64_t colSize, const int64_t dstStride,
-                                                const int64_t srcStride)
+__aicore__ inline void LogSoftmaxGradOpsBase::CopyIn(
+    const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize, const int64_t colSize,
+    const int64_t dstStride, const int64_t srcStride)
 {
     // CopyIn
     DataCopyExtParams params;
     params.blockCount = rowSize;
     params.blockLen = colSize * sizeof(T);
     params.srcStride = srcStride * sizeof(T) - params.blockLen;
-    params.dstStride = (dstStride * sizeof(T) - ops::Aligned(static_cast<int64_t>(params.blockLen),
-                                                             static_cast<int64_t>(platform::GetUbBlockSize()))) /
-                       platform::GetUbBlockSize();
+    params.dstStride =
+        (dstStride * sizeof(T) -
+         ops::Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(platform::GetUbBlockSize()))) /
+        platform::GetUbBlockSize();
     DataCopyPadExtParams<T> padParams;
     padParams.isPad = false;
     DataCopyPad(dstTensor, srcTensor, params, padParams);
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradOpsBase::CopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
-                                                const int64_t rowSize)
+__aicore__ inline void LogSoftmaxGradOpsBase::CopyIn(
+    const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize)
 {
     // CopyIn
     DataCopyExtParams params;
@@ -277,8 +277,8 @@ __aicore__ inline void LogSoftmaxGradOpsBase::CopyIn(const LocalTensor<T>& dstTe
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradOpsBase::CopyOut(const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor,
-                                                 const int64_t rowSize)
+__aicore__ inline void LogSoftmaxGradOpsBase::CopyOut(
+    const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor, const int64_t rowSize)
 {
     // CopyOut
     DataCopyExtParams params;
@@ -288,23 +288,24 @@ __aicore__ inline void LogSoftmaxGradOpsBase::CopyOut(const GlobalTensor<T>& dst
 }
 
 template <typename T>
-__aicore__ inline void LogSoftmaxGradOpsBase::CopyOut(const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor,
-                                                 const int64_t rowSize, const int64_t colSize, const int64_t dstStride,
-                                                 const int64_t srcStride)
+__aicore__ inline void LogSoftmaxGradOpsBase::CopyOut(
+    const GlobalTensor<T>& dstTensor, const LocalTensor<T>& srcTensor, const int64_t rowSize, const int64_t colSize,
+    const int64_t dstStride, const int64_t srcStride)
 {
     // CopyOut
     DataCopyExtParams params;
     params.blockCount = rowSize;
     params.blockLen = colSize * sizeof(T);
     params.dstStride = dstStride * sizeof(T) - params.blockLen;
-    params.srcStride = (srcStride * sizeof(T) - ops::Aligned(static_cast<int64_t>(params.blockLen),
-                                                             static_cast<int64_t>(platform::GetUbBlockSize()))) /
-                       platform::GetUbBlockSize();
+    params.srcStride =
+        (srcStride * sizeof(T) -
+         ops::Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(platform::GetUbBlockSize()))) /
+        platform::GetUbBlockSize();
     DataCopyPad(dstTensor, srcTensor, params);
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::CopyUB2UB(const LocalTensor<float>& dstTensor,
-                                                   const LocalTensor<float>& srcTensor, const int64_t count)
+__aicore__ inline void LogSoftmaxGradOpsBase::CopyUB2UB(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count)
 {
     // CopyUB2UB
     DataCopy(
@@ -312,9 +313,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::CopyUB2UB(const LocalTensor<float>
         ops::Aligned(static_cast<int64_t>(count), static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(float))));
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::VectorAdd(const LocalTensor<float>& dstTensor,
-                                                   const LocalTensor<float>& src0Tensor,
-                                                   const LocalTensor<float>& src1Tensor, const int64_t count)
+__aicore__ inline void LogSoftmaxGradOpsBase::VectorAdd(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
+    const int64_t count)
 {
     // VectorAdd
     if (count <= 0) {
@@ -341,10 +342,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::VectorAdd(const LocalTensor<float>
     }
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::VectorAdd(const LocalTensor<float>& dstTensor,
-                                                   const LocalTensor<float>& src0Tensor,
-                                                   const LocalTensor<float>& src1Tensor, const int64_t mSize,
-                                                   const int64_t nSize, const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::VectorAdd(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
+    const int64_t mSize, const int64_t nSize, const int64_t stride)
 {
     // VectorAdd
     uint16_t outerLoopTimes =
@@ -373,9 +373,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::VectorAdd(const LocalTensor<float>
     }
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::VectorMul(const LocalTensor<float>& dstTensor,
-                                                   const LocalTensor<float>& src0Tensor,
-                                                   const LocalTensor<float>& src1Tensor, const int64_t count)
+__aicore__ inline void LogSoftmaxGradOpsBase::VectorMul(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
+    const int64_t count)
 {
     // VectorMul
     if (count <= 0) {
@@ -402,10 +402,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::VectorMul(const LocalTensor<float>
     }
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::NlastBroadcastMul(const LocalTensor<float>& dstTensor,
-                                                           const LocalTensor<float>& src0Tensor,
-                                                           const LocalTensor<float>& src1Tensor, const int64_t bSize,
-                                                           const int64_t aSize)
+__aicore__ inline void LogSoftmaxGradOpsBase::NlastBroadcastMul(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
+    const int64_t bSize, const int64_t aSize)
 {
     // NlastBroadcastMul
     if (bSize <= 0) {
@@ -439,9 +438,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::NlastBroadcastMul(const LocalTenso
     }
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::LastReduceSumSmallR(const LocalTensor<float>& dstTensor,
-                                                             const LocalTensor<float>& srcTensor, const int64_t aSize,
-                                                             const int64_t rSize, const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::LastReduceSumSmallR(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t aSize, const int64_t rSize,
+    const int64_t stride)
 {
     // LastReduceSumSmallR
     if (aSize <= 0) {
@@ -496,10 +495,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::LastReduceSumSmallR(const LocalTen
     }
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::LastReduceSum(const LocalTensor<float>& dstTensor,
-                                                       const LocalTensor<float>& srcTensor,
-                                                       const LocalTensor<float>& reduceSumTempTensor,
-                                                       const int64_t aSize, const int64_t rSize, const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::LastReduceSum(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+    const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize, const int64_t rSize, const int64_t stride)
 {
     // LastReduceSum
     if (aSize <= 0) {
@@ -580,32 +578,32 @@ __aicore__ inline void LogSoftmaxGradOpsBase::LastReduceSum(const LocalTensor<fl
 
 template <uint32_t RSize, int32_t TailCount = -1, int32_t Index = 0, int32_t Depth = 1>
 struct NlastDichotomyAdd {
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg;
         __local_mem__ float* srcAOffset = srcA + stride * CONST_TWO;
         __local_mem__ float* srcBOffset = srcB + stride * CONST_TWO;
         if constexpr (TailCount <= 0) {
-            NlastDichotomyAdd<(RSize + 1) / CONST_TWO>::LoadAndAccumulate(aReg, srcA, srcAOffset, pMask,
-                                                                          stride * CONST_TWO);
+            NlastDichotomyAdd<(RSize + 1) / CONST_TWO>::LoadAndAccumulate(
+                aReg, srcA, srcAOffset, pMask, stride * CONST_TWO);
             NlastDichotomyAdd<RSize / CONST_TWO>::LoadAndAccumulate(bReg, srcB, srcBOffset, pMask, stride * CONST_TWO);
         }
         Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(acc, aReg, bReg, pMask);
     }
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg;
         __local_mem__ float* srcAOffset = srcA + stride * CONST_TWO;
         __local_mem__ float* srcBOffset = srcB + stride * CONST_TWO;
         if constexpr (TailCount <= 0) {
-            NlastDichotomyAdd<(RSize + 1) / CONST_TWO>::LoadAndAccumulate(aReg, srcA, srcAOffset, pMask,
-                                                                          stride * CONST_TWO, offset);
-            NlastDichotomyAdd<RSize / CONST_TWO>::LoadAndAccumulate(bReg, srcB, srcBOffset, pMask, stride * CONST_TWO,
-                                                                    offset);
+            NlastDichotomyAdd<(RSize + 1) / CONST_TWO>::LoadAndAccumulate(
+                aReg, srcA, srcAOffset, pMask, stride * CONST_TWO, offset);
+            NlastDichotomyAdd<RSize / CONST_TWO>::LoadAndAccumulate(
+                bReg, srcB, srcBOffset, pMask, stride * CONST_TWO, offset);
         } else {
             NlastDichotomyAdd<(RSize + 1) / CONST_TWO, TailCount, Index, Depth * CONST_TWO>::LoadAndAccumulate(
                 aReg, srcA, srcAOffset, pMask, stride * CONST_TWO, offset);
@@ -618,18 +616,18 @@ struct NlastDichotomyAdd {
 
 template <int32_t TailCount, int32_t Index, int32_t Depth>
 struct NlastDichotomyAdd<CONST_TWO, TailCount, Index, Depth> {
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg;
         DataCopy(aReg, (__local_mem__ float*)srcA);
         DataCopy(bReg, (__local_mem__ float*)srcB);
         Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(acc, aReg, bReg, pMask);
     }
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
     {
         if constexpr (TailCount <= 0) {
             AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg;
@@ -669,18 +667,18 @@ struct NlastDichotomyAdd<CONST_TWO, TailCount, Index, Depth> {
 
 template <>
 struct NlastDichotomyAdd<CONST_TWO> {
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg;
         DataCopy(aReg, (__local_mem__ float*)srcA);
         DataCopy(bReg, (__local_mem__ float*)srcB);
         Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(acc, aReg, bReg, pMask);
     }
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg;
         DataCopy(aReg, (__local_mem__ float*)srcA);
@@ -695,18 +693,17 @@ struct NlastDichotomyAdd<CONST_TWO> {
 
 template <>
 struct NlastDichotomyAdd<1> {
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
     {
         DataCopy(acc, (__local_mem__ float*)srcA);
     }
 };
 
 template <uint32_t RSize>
-__aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumSmallR(const LocalTensor<float>& dstTensor,
-                                                              const LocalTensor<float>& srcTensor, const int64_t aSize,
-                                                              const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumSmallR(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t aSize, const int64_t stride)
 {
     // NlastReduceSumSmallR
     uint16_t loopTimes =
@@ -745,9 +742,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumSmallR(const LocalTe
     }
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumSmallR(const LocalTensor<float>& dstTensor,
-                                                              const LocalTensor<float>& srcTensor, const int64_t rSize,
-                                                              const int64_t aSize, const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumSmallR(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t rSize, const int64_t aSize,
+    const int64_t stride)
 {
     // NlastReduceSumSmallR
     if (aSize <= CONST_ZERO) {
@@ -773,11 +770,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumSmallR(const LocalTe
 }
 
 template <int32_t TailCount>
-__aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumLargeR(const LocalTensor<float>& dstTensor,
-                                                              const LocalTensor<float>& srcTensor,
-                                                              const LocalTensor<float>& reduceSumTempTensor,
-                                                              const int64_t rSize, const int64_t aSize,
-                                                              const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumLargeR(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+    const LocalTensor<float>& reduceSumTempTensor, const int64_t rSize, const int64_t aSize, const int64_t stride)
 {
     // NlastReduceSumLargeR
     constexpr static uint32_t COMPRESSION = 8;
@@ -787,13 +782,16 @@ __aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumLargeR(const LocalTe
     uint16_t mainFoldLoopTimes =
         ops::FloorDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION));
     uint16_t tailFoldLoopTimes =
-        Ops::Base::CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION)) - mainFoldLoopTimes;
-    uint16_t unFoldLoopTimes = (foldPoint / COMPRESSION) -
-                               Ops::Base::CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION));
+        Ops::Base::CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION)) -
+        mainFoldLoopTimes;
+    uint16_t unFoldLoopTimes =
+        (foldPoint / COMPRESSION) -
+        Ops::Base::CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION));
     uint32_t foldOffset = foldPoint * stride;
     uint32_t srcStride = COMPRESSION * stride;
     uint32_t unFoldSrcOffset =
-        Ops::Base::CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION)) * COMPRESSION * stride;
+        Ops::Base::CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION)) * COMPRESSION *
+        stride;
     uint32_t unFoldDstOffset =
         Ops::Base::CeilDiv(static_cast<int64_t>(rSize - foldPoint), static_cast<int64_t>(COMPRESSION)) * stride;
     uint32_t outerLoopStride = VL_FP32;
@@ -824,8 +822,8 @@ __aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumLargeR(const LocalTe
                     (__local_mem__ float*)srcTensor.GetPhyAddr() + i * outerLoopStride + mainFoldLoopTimes * srcStride;
                 __local_mem__ float* srcB = (__local_mem__ float*)srcTensor.GetPhyAddr() + stride +
                                             i * outerLoopStride + mainFoldLoopTimes * srcStride;
-                NlastDichotomyAdd<COMPRESSION, TailCount>::LoadAndAccumulate(aReg, srcA, srcB, pMask, stride,
-                                                                             foldOffset);
+                NlastDichotomyAdd<COMPRESSION, TailCount>::LoadAndAccumulate(
+                    aReg, srcA, srcB, pMask, stride, foldOffset);
                 DataCopy((__local_mem__ float*)dst, aReg, pMask);
             }
             for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
@@ -843,10 +841,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSumLargeR(const LocalTe
     NlastReduceSumSmallR(dstTensor, reduceSumTempTensor, (foldPoint / COMPRESSION), aSize, stride);
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSum(const LocalTensor<float>& dstTensor,
-                                                        const LocalTensor<float>& srcTensor,
-                                                        const LocalTensor<float>& reduceSumTempTensor,
-                                                        const int64_t rSize, const int64_t aSize, const int64_t stride)
+__aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSum(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+    const LocalTensor<float>& reduceSumTempTensor, const int64_t rSize, const int64_t aSize, const int64_t stride)
 {
     // NlastReduceSum
     if (rSize <= 0) {
@@ -884,9 +881,9 @@ __aicore__ inline void LogSoftmaxGradOpsBase::NlastReduceSum(const LocalTensor<f
     }
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::UpdateCache(const LocalTensor<float>& dstTensor,
-                                                     const LocalTensor<float>& srcTensor, const int64_t cacheID,
-                                                     const int64_t stride, const int64_t count)
+__aicore__ inline void LogSoftmaxGradOpsBase::UpdateCache(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheID,
+    const int64_t stride, const int64_t count)
 {
     // UpdateCache
     uint16_t outerLoopTimes =
@@ -914,16 +911,14 @@ __aicore__ inline void LogSoftmaxGradOpsBase::UpdateCache(const LocalTensor<floa
     }
 }
 
-__aicore__ inline void LogSoftmaxGradOpsBase::Normalize(const LocalTensor<float>& dstTensor,
-                                                   const LocalTensor<float>& srcTensor,
-                                                   const LocalTensor<float>& meanTensor,
-                                                   const LocalTensor<float>& rstdTensor, const int64_t rowSize,
-                                                   const int64_t colSize)
+__aicore__ inline void LogSoftmaxGradOpsBase::Normalize(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const LocalTensor<float>& meanTensor,
+    const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize)
 {
     // Normalize
     uint16_t outerLoopTimes = rowSize;
-    uint16_t innerLoopTimes =
-        Ops::Base::CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize()));
+    uint16_t innerLoopTimes = Ops::Base::CeilDiv(
+        static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize()));
     uint32_t outerLoopStride = colSize;
     uint32_t innerLoopStride = VL_FP32;
     __VEC_SCOPE__
@@ -950,6 +945,5 @@ __aicore__ inline void LogSoftmaxGradOpsBase::Normalize(const LocalTensor<float>
         }
     }
 }
-}  // namespace LogSoftmaxGradOps
+} // namespace LogSoftmaxGradOps
 #endif
-

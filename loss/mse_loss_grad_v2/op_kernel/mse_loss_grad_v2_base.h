@@ -38,11 +38,9 @@ const constexpr TPosition tp[8] = {TPosition::MAX, TPosition::MAX, TPosition::MA
 constexpr TQueConfig conf = GetMyTQueConfig(false, false, false, 0, 1, 0, tp);
 
 template <typename inType>
-class KernelMseLossGradBase
-{
+class KernelMseLossGradBase {
 public:
-    __aicore__ inline KernelMseLossGradBase()
-    {}
+    __aicore__ inline KernelMseLossGradBase() {}
     template <typename T1>
     __aicore__ inline T1 CeilAlign(T1 a)
     {

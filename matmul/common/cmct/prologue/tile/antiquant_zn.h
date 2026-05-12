@@ -31,9 +31,8 @@ template <
     bool HasAntiQuantOffset>
 struct AntiquantImpl<
     // fix n to 64
-    DAV3510, AntiquantFixTilePrivate<64, K, BufNum, HasAntiQuantOffset>, TensorOut,
-    AscendC::LocalTensor<TensorTraitIn>, AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>,
-    Shape,
+    DAV3510, AntiquantFixTilePrivate<64, K, BufNum, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
+    AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>, Shape,
     typename AscendC::Std::enable_if_t<
         IsZn2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t> &&
@@ -112,9 +111,8 @@ template <
     int32_t N, int32_t K, int32_t BufNum, class TensorOut, class TensorTraitIn, class Shape, typename TensorTraitScale,
     bool HasAntiQuantOffset>
 struct AntiquantImpl<
-    DAV3510, AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>, TensorOut,
-    AscendC::LocalTensor<TensorTraitIn>, AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>,
-    Shape,
+    DAV3510, AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
+    AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>, Shape,
     typename AscendC::Std::enable_if_t<
         IsZn2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t> &&
@@ -352,8 +350,8 @@ template <
     int32_t N, int32_t K, int32_t BufNum, class TensorOut, class TensorTraitIn, class TensorTraitScale,
     class TensorOffset, class Shape, bool HasAntiQuantOffset>
 struct AntiquantImpl<
-    DAV3510, AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>, TensorOut,
-    AscendC::LocalTensor<TensorTraitIn>, AscendC::LocalTensor<TensorTraitScale>, TensorOffset, Shape,
+    DAV3510, AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
+    AscendC::LocalTensor<TensorTraitScale>, TensorOffset, Shape,
     typename AscendC::Std::enable_if_t<
         IsZn2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp4x2_e2m1_t> &&
@@ -378,8 +376,8 @@ struct AntiquantImpl<
         uint64_t groupDstStride = loopInnerNum * innerDstStride;
         bool isGroupAligned = (Cmct::Gemm::Get<1>(shape) == Cmct::Gemm::Get<2>(shape) * loopGroupNum);
         uint64_t loopN1DstStride =
-            isGroupAligned ? loopGroupNum * groupDstStride
-                           : Cmct::CeilAlign(Cmct::Gemm::Get<1>(shape), BLOCK_CUBE) * BLOCK_CUBE * Policy::BUF_NUM;
+            isGroupAligned ? loopGroupNum * groupDstStride :
+                             Cmct::CeilAlign(Cmct::Gemm::Get<1>(shape), BLOCK_CUBE) * BLOCK_CUBE * Policy::BUF_NUM;
         Params p = Params{
             .antiQuantScaleBasePhyAddr = antiQuantScaleBasePhyAddr,
             .weightLowBitPhyAddr = weightLowBitPhyAddr,
@@ -437,8 +435,9 @@ private:
                     CastLowBitToF16(weightF16Vreg, weightFp4Vreg, maskAll);
                     MicroAPI::Mul(weightF16Vreg, weightF16Vreg, antiQuantScaleVreg, maskAll);
 
-                    MicroAPI::AddrReg weightHighBitPhyAddrReg = MicroAPI::CreateAddrReg<DtypeOut>(loopN1Idx, 
-                        p.loopN1DstStride, loopGroupIdx, p.groupDstStride, loopGroupInnerIdx, p.innerDstStride);
+                    MicroAPI::AddrReg weightHighBitPhyAddrReg = MicroAPI::CreateAddrReg<DtypeOut>(
+                        loopN1Idx, p.loopN1DstStride, loopGroupIdx, p.groupDstStride, loopGroupInnerIdx,
+                        p.innerDstStride);
                     MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(
                         p.weightHighBitPhyAddr, weightF16Vreg, weightHighBitPhyAddrReg, maskAll);
                 }
@@ -473,8 +472,9 @@ private:
                     CastLowBitToF16(weightF16Vreg, weightFp4Vreg, maskAll);
                     MicroAPI::Mul(weightF16Vreg, weightF16Vreg, antiQuantScaleVreg, maskAll);
 
-                    MicroAPI::AddrReg weightHighBitPhyAddrReg = MicroAPI::CreateAddrReg<DtypeOut>(loopN1Idx, 
-                        p.loopN1DstStride, loopGroupIdx, p.groupDstStride, loopGroupInnerIdx, p.innerDstStride);
+                    MicroAPI::AddrReg weightHighBitPhyAddrReg = MicroAPI::CreateAddrReg<DtypeOut>(
+                        loopN1Idx, p.loopN1DstStride, loopGroupIdx, p.groupDstStride, loopGroupInnerIdx,
+                        p.innerDstStride);
                     MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(
                         p.weightHighBitPhyAddr, weightF16Vreg, weightHighBitPhyAddrReg, maskAll);
                 }
@@ -485,4 +485,3 @@ private:
 };
 } // namespace detail
 } // namespace Cmct::Prologue::Tile
-

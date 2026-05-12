@@ -21,10 +21,7 @@
 template <typename T, typename T_Y, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddRmsNormDynamicQuantSingleRow : public KernelAddRmsNormDynamicQuantBase<T, T_Y, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelAddRmsNormDynamicQuantSingleRow(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormDynamicQuantSingleRow(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
@@ -44,9 +41,9 @@ public:
         Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, 2 * this->numLastDimAligned * sizeof(T)); // 2 * D * 2
         Ppipe->InitBuffer(yQue, BUFFER_NUM, this->numLastDimAligned * sizeof(T));          // D * 2
 
-        Ppipe->InitBuffer(xBufFp32, this->numLastDimAligned * sizeof(float)); // D * 4
-        Ppipe->InitBuffer(yBufFp32, this->numLastDimAligned * sizeof(float)); // D * 4
-        Ppipe->InitBuffer(smoothBuf, this->numLastDimAligned * sizeof(T));    // D * 2
+        Ppipe->InitBuffer(xBufFp32, this->numLastDimAligned * sizeof(float));              // D * 4
+        Ppipe->InitBuffer(yBufFp32, this->numLastDimAligned * sizeof(float));              // D * 4
+        Ppipe->InitBuffer(smoothBuf, this->numLastDimAligned * sizeof(T));                 // D * 2
 
         // 2 dynamic quant operator required 2 scale buffer.
         Ppipe->InitBuffer(scalesQue, BUFFER_NUM, 2 * ROW_FACTOR * sizeof(float));
@@ -146,7 +143,7 @@ private:
 
         Cast(yLocalFp32V1, gammaLocal, RoundMode::CAST_NONE, this->numLastDim); // yLocalB16 <- Cast(gamma)
         inRowsQue.FreeTensor(gammaLocal);
-        Mul(xLocalFp32, xLocalFp32, yLocalFp32V1, this->numLastDim); // xLocalFp32 <- x * rstd * gamma
+        Mul(xLocalFp32, xLocalFp32, yLocalFp32V1, this->numLastDim);            // xLocalFp32 <- x * rstd * gamma
         PipeBarrier<PIPE_V>();
         if (this->betaFlag == 1) {
             CopyInBeta();
@@ -175,7 +172,7 @@ private:
             if (this->smooth2Exist) {
                 Cast(yLocalFp32, smooth2Local, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <-- smooth2
                 PipeBarrier<PIPE_V>();
-                Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth2
+                Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim);              // yLocalFp32 <-- y * smooth2
                 PipeBarrier<PIPE_V>();
             } else {
                 Muls(yLocalFp32, xLocalFp32, (float)1.0, this->numLastDim); // yLocalFp32 <-- y * 1
@@ -193,7 +190,7 @@ private:
             if (this->smooth1Exist) {
                 Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <-- smooth1
                 PipeBarrier<PIPE_V>();
-                Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth1
+                Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim);              // yLocalFp32 <-- y * smooth1
                 PipeBarrier<PIPE_V>();
             } else {
                 Muls(yLocalFp32, xLocalFp32, (float)1.0, this->numLastDim); // yLocalFp32 <-- y * smooth1

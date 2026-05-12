@@ -54,11 +54,9 @@ inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape, const gert
     return inShape;
 }
 
-class RIGDavidTilingImpl
-{
+class RIGDavidTilingImpl {
 public:
-    explicit RIGDavidTilingImpl(gert::TilingContext* context) : context_(context)
-    {}
+    explicit RIGDavidTilingImpl(gert::TilingContext* context) : context_(context) {}
 
     ge::graphStatus Init(const RepeatInterleaveGradCompileInfo* compileInfo);
 
@@ -118,14 +116,14 @@ private:
     int32_t repeatBufferSize_ = 0;
     int32_t repeatSumBufferSize_ = 0; // Repeat计算各个核的sum时，所需要的bufferSize
     int32_t inutDataBufSzie_ = 0;
-    int32_t basicBlockSize_ = 0; // 单位：B
-    int32_t rFactor_ = 1;        // 进行二分累加时，切分的RA块数据的R.i的大小
-    int32_t nFactor_ = 1;        // 进行二分累加时，切分的RA块数据的n.i的大小
+    int32_t basicBlockSize_ = 0;      // 单位：B
+    int32_t rFactor_ = 1;             // 进行二分累加时，切分的RA块数据的R.i的大小
+    int32_t nFactor_ = 1;             // 进行二分累加时，切分的RA块数据的n.i的大小
     bool dtCast_ = false;
     uint32_t templateNum_ = 0;
     gert::TilingContext* context_;
     size_t workspaceSizeExt_ = 0; // 额外的workspace，用于block切Repeat时使用
-}; // class RIGDavidTilingImpl
+};                                // class RIGDavidTilingImpl
 
 ge::graphStatus RIGDavidTilingImpl::Init(const RepeatInterleaveGradCompileInfo* compileInfo)
 {
@@ -134,8 +132,8 @@ ge::graphStatus RIGDavidTilingImpl::Init(const RepeatInterleaveGradCompileInfo* 
     vRegSize_ = static_cast<int32_t>(compileInfo->vRegSize);
     ubSize_ = static_cast<int32_t>(compileInfo->ubSize);
     coreNum_ = static_cast<int32_t>(compileInfo->coreNum);
-    workspaceSizeExt_ = CeilAlign(static_cast<size_t>(coreNum_ * INT64_SIZE), 
-                                    static_cast<size_t>(SINGLE_CACHE_LINE_SIZE));
+    workspaceSizeExt_ =
+        CeilAlign(static_cast<size_t>(coreNum_ * INT64_SIZE), static_cast<size_t>(SINGLE_CACHE_LINE_SIZE));
 
     // 获取y_grad
     auto xStorage = context_->GetInputShape(INPUT_X_INDEX);
@@ -156,8 +154,7 @@ ge::graphStatus RIGDavidTilingImpl::Init(const RepeatInterleaveGradCompileInfo* 
     auto repeatShapeSize = repeatShape.GetShapeSize();
 
     OP_CHECK_IF(
-        repeatShapeSize == 0L, OP_LOGE(context_->GetNodeName(), "The repeat shape is empty!"),
-        return ge::GRAPH_FAILED);
+        repeatShapeSize == 0L, OP_LOGE(context_->GetNodeName(), "The repeat shape is empty!"), return ge::GRAPH_FAILED);
 
     // 获取axis 如果axis为null，处理逻辑不同
     auto attrs = context_->GetAttrs();
@@ -171,8 +168,7 @@ ge::graphStatus RIGDavidTilingImpl::Init(const RepeatInterleaveGradCompileInfo* 
 
     int64_t xDimNum = xShape.GetDimNum();
     OP_CHECK_IF(
-        xDimNum > MAX_YGRAD_DIM,
-        OP_LOGE(context_->GetNodeName(), "The yGrad Dim should not be greater than 8!"),
+        xDimNum > MAX_YGRAD_DIM, OP_LOGE(context_->GetNodeName(), "The yGrad Dim should not be greater than 8!"),
         return ge::GRAPH_FAILED);
     if (!isAxisNone_ && axis_ < 0) {
         axis_ = axis_ + xDimNum;
@@ -180,8 +176,7 @@ ge::graphStatus RIGDavidTilingImpl::Init(const RepeatInterleaveGradCompileInfo* 
 
     // 校验axis是none时，输入的长度是否为1
     OP_CHECK_IF(
-        (isAxisNone_ && xDimNum != 1),
-        OP_LOGE(context_->GetNodeName(), "Axis is none, yGrad shape length should be 1"),
+        (isAxisNone_ && xDimNum != 1), OP_LOGE(context_->GetNodeName(), "Axis is none, yGrad shape length should be 1"),
         return ge::GRAPH_FAILED);
     // 合轴
     MergeAxis(xShape, yShape, repeatShape, xDimNum);
@@ -247,9 +242,9 @@ ge::graphStatus RIGDavidTilingImpl::DoTiling(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = templateNum_ == RIG::BLOCK_SPLIT_R ? RIG_WORKSPACE_SIZE + workspaceSizeExt_ : RIG_WORKSPACE_SIZE;
     if (templateNum_ == RIG::BLOCK_SPLIT_R) {
-        OP_CHECK_IF(context_->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "Fail to set schedulemode."),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            context_->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+            OP_LOGE(context_->GetNodeName(), "Fail to set schedulemode."), return ge::GRAPH_FAILED);
     }
 
     OP_LOGD(context_->GetNodeName(), "Exit RIGDavidTilingImpl DoTiling");
@@ -270,7 +265,7 @@ void RIGDavidTilingImpl::TilingStrategy()
     } else {
         basicBlockSize_ = inutDataBufSzie_ / DOUBLE_BUFFER;
     }
-    basicBlockSize_ = basicBlockSize_ / blockSize_ * blockSize_; // 32B对齐
+    basicBlockSize_ = basicBlockSize_ / blockSize_ * blockSize_;                              // 32B对齐
 
     if (lenM_ > static_cast<int64_t>(coreNum_ / nTwo) || (alignN_ * lenRepeat_ <= ubSize_)) { // M 开核
         // N,  repeat不切核
@@ -285,12 +280,12 @@ void RIGDavidTilingImpl::TilingStrategy()
             repeatBlockPara_.blockTailFactor, static_cast<int64_t>(repeatBufferSize_ / rtSize_),
             repeatLoopPara_.tailCoreUbPara); // repeat.o repeat.i
 
-        if (lenN_ != 1) { // RA pattern
+        if (lenN_ != 1) {                    // RA pattern
             nFactor_ = BASE_SPLIT_LENGTH;
             rFactor_ = basicBlockSize_ / nFactor_ / dtSize_;
-            DoUbSplit(nBlockPara_.blockTailFactor, nFactor_, nUbPara_.tailCoreUbPara); // N.o  N.i
+            DoUbSplit(nBlockPara_.blockTailFactor, nFactor_, nUbPara_.tailCoreUbPara);          // N.o  N.i
             templateNum_ = RIG::BLOCK_SPLIT_M;
-        } else { // AR pattern
+        } else {                                                                                // AR pattern
             nFactor_ = 1;
             DoUbSplit(mBlockPara_.blockFactor, BASE_SPLIT_LENGTH, mUbPara_.mainCoreUbPara);     // main M.i.o  M.i.i
             DoUbSplit(mBlockPara_.blockTailFactor, BASE_SPLIT_LENGTH, mUbPara_.tailCoreUbPara); // M.i.o  M.i.i
@@ -309,7 +304,7 @@ void RIGDavidTilingImpl::TilingStrategy()
             coreNumPerM_ = coreNum_ / static_cast<int32_t>(lenM_);
             DoBlockSplit(lenN_, coreNumPerM_, nBlockPara_); // N.o N.i
             coreNumPerM_ = nBlockPara_.blockCount;
-            DoBlockSplit(lenM_, lenM_, mBlockPara_); // M.o M.i
+            DoBlockSplit(lenM_, lenM_, mBlockPara_);        // M.o M.i
 
             DoUbSplit(
                 repeatBlockPara_.blockTailFactor, static_cast<int64_t>(repeatBufferSize_ / rtSize_),
@@ -474,32 +469,21 @@ static ge::graphStatus TilingGetCompileInfo(gert::TilingContext* context, Repeat
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
 
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(
-        (compileInfo->coreNum <= 0), OP_LOGE(context, "core num is negative."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "core num is negative."), return ge::GRAPH_FAILED);
 
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF(
-        (compileInfo->ubSize <= 0L), OP_LOGE(context, "fail to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSize <= 0L), OP_LOGE(context, "fail to get ub size."), return ge::GRAPH_FAILED);
 
     compileInfo->clSize = GetCacheLineSize(context);
-    OP_CHECK_IF(
-        (compileInfo->clSize <= 0U),
-        OP_LOGE(context, "fail to get cache line size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->clSize <= 0U), OP_LOGE(context, "fail to get cache line size."), return ge::GRAPH_FAILED);
 
     compileInfo->blockSize = GetUbBlockSize(context);
-    OP_CHECK_IF(
-        (compileInfo->blockSize <= 0),
-        OP_LOGE(context, "fail to get block size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->blockSize <= 0), OP_LOGE(context, "fail to get block size."), return ge::GRAPH_FAILED);
 
     compileInfo->vRegSize = GetVRegSize(context);
-    OP_CHECK_IF(
-        (compileInfo->vRegSize <= 0U),
-        OP_LOGE(context, "fail to get vReg size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->vRegSize <= 0U), OP_LOGE(context, "fail to get vReg size."), return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "Exit TilingPrepare4CumsumAscendc.");
     return ge::GRAPH_SUCCESS;

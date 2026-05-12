@@ -219,9 +219,8 @@ bool CheckInputs(
         OP_TILING_CHECK(
             biasShape.GetShapeSize() == 0,
             VECTOR_INNER_ERR_REPORT_TILIING(
-                context,
-                "Optional input bias is not yet support empty tensor, "
-                "if the meaning is that no bias is needed, please use a null pointer"),
+                context, "Optional input bias is not yet support empty tensor, "
+                         "if the meaning is that no bias is needed, please use a null pointer"),
             return false);
         if (!CheckInputShape(context, "bias", biasShape, {inputParams.nSize})) {
             return false;
@@ -230,4 +229,4 @@ bool CheckInputs(
     return true;
 }
 
-} // Ops::NN::DLQBMMChecker
+} // namespace Ops::NN::DLQBMMChecker

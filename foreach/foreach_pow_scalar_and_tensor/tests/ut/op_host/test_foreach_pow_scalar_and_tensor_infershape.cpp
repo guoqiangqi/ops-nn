@@ -19,18 +19,11 @@
 #include "log/log.h"
 #include "../../../op_graph/foreach_pow_scalar_and_tensor_proto.h"
 
-class ForeachPowScalarAndTensorTest : public testing::Test
-{
+class ForeachPowScalarAndTensorTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ForeachPowScalarAndTensor SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ForeachPowScalarAndTensor SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ForeachPowScalarAndTensor TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ForeachPowScalarAndTensor TearDown" << std::endl; }
 };
 
 TEST_F(ForeachPowScalarAndTensorTest, infer_shape_known_success)

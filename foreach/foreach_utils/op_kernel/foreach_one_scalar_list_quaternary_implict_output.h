@@ -95,39 +95,21 @@ private:
         InQueue_3.EnQue(inLocal3);
     }
 
-    __aicore__ inline void BeforeProcess()
-    {}
+    __aicore__ inline void BeforeProcess() {}
 
-    __aicore__ inline void AfterProcess()
-    {}
+    __aicore__ inline void AfterProcess() {}
 
-    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
-    {
-        return false;
-    }
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
 
-    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
-    {}
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
 
-    __aicore__ inline void valueScalar(const bfloat16_t& bVal)
-    {
-        scalarValue = ToFloat(bVal);
-    }
+    __aicore__ inline void valueScalar(const bfloat16_t& bVal) { scalarValue = ToFloat(bVal); }
 
-    __aicore__ inline void valueScalar(const half& bVal)
-    {
-        scalarValue = (float)bVal;
-    }
+    __aicore__ inline void valueScalar(const half& bVal) { scalarValue = (float)bVal; }
 
-    __aicore__ inline void valueScalar(const int& bVal)
-    {
-        scalarValue = static_cast<float>(bVal);
-    }
+    __aicore__ inline void valueScalar(const int& bVal) { scalarValue = static_cast<float>(bVal); }
 
-    __aicore__ inline void valueScalar(const float& bVal)
-    {
-        scalarValue = bVal;
-    }
+    __aicore__ inline void valueScalar(const float& bVal) { scalarValue = bVal; }
 
     friend Base;
 };

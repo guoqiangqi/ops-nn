@@ -110,7 +110,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 算子属性
-    double sigma = 1.0; // 原始 beta 参数
+    double sigma = 1.0;    // 原始 beta 参数
     float beta = static_cast<float>(sigma);
     int64_t reduction = 0; // 0: "none", 1: "mean", 2: "sum"
 

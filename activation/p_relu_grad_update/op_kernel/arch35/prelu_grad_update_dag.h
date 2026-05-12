@@ -51,7 +51,7 @@ struct PReluGradDxCustom : public Vec::ElemwiseTernaryOP<T, T, T, T> {
         __VEC_SCOPE__
         {
             MicroAPI::Duplicate(vRegTensorInputZero, FP32_ZERO);
-            uint32_t sregMask=count;
+            uint32_t sregMask = count;
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                 mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(sregMask);
                 // OpCopyIn

@@ -23,15 +23,9 @@ using namespace std;
 
 class l2_dynamic_quant_v3_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_dynamic_quant_v3_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_dynamic_quant_v3_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_dynamic_quant_v3_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_dynamic_quant_v3_test TearDown" << endl; }
 };
 
 TEST_F(l2_dynamic_quant_v3_test, ascend950PR_9589_dynamic_quant_v3_bf16_int8_fail_01)

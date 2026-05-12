@@ -21,13 +21,9 @@ using namespace AscendC;
 
 #if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 template <typename T1, typename T3, typename yDtype>
-class DynamicQuantMoe : public DynamicQuantBase
-{
+class DynamicQuantMoe : public DynamicQuantBase {
 public:
-    __aicore__ inline DynamicQuantMoe(TPipe* pipe)
-    {
-        pPipe = pipe;
-    }
+    __aicore__ inline DynamicQuantMoe(TPipe* pipe) { pPipe = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,

@@ -22,8 +22,7 @@
 #include "util/shape_util.h"
 
 using namespace ge;
-namespace ops
-{
+namespace ops {
 static constexpr size_t INDEX_KSIZE = 0;
 static constexpr size_t INDEX_STRIDES = 1;
 static constexpr size_t INDEX_PADS = 2;
@@ -43,7 +42,6 @@ static constexpr size_t INDEX_TWO = 2;
 static constexpr size_t INDEX_THREE = 3;
 static constexpr size_t KSIZE_STRIDES_FIXED_DIM_VALUE = 1;
 static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
-
 
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
 {
@@ -69,34 +67,34 @@ ge::graphStatus InferShapeForMaxPoolWithArgmax(gert::InferShapeContext* context)
     auto indices_dtype = indices_td->GetDataType();
     OP_LOGD(context->GetNodeName(), "indices_dtype = %d", indices_dtype);
 
-    OP_CHECK_IF(input_format != FORMAT_ND && input_format != FORMAT_NCHW && input_format != FORMAT_NHWC,
-                OP_LOGE(context->GetNodeName(), "format only supports ND, NCHW, NHWC"),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        input_format != FORMAT_ND && input_format != FORMAT_NCHW && input_format != FORMAT_NHWC,
+        OP_LOGE(context->GetNodeName(), "format only supports ND, NCHW, NHWC"), return GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
     OPS_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    OP_CHECK_IF(ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
-                OP_LOGE(context->GetNodeName(), "Length of ksize %lu must be 4!", ksize->GetSize()),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
+        OP_LOGE(context->GetNodeName(), "Length of ksize %lu must be 4!", ksize->GetSize()), return GRAPH_FAILED);
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
 
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
     OPS_CHECK_NULL_WITH_CONTEXT(context, strides);
-    OP_CHECK_IF(strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
-                OP_LOGE(context->GetNodeName(), "Length of strides %lu must be 4!", strides->GetSize()),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
+        OP_LOGE(context->GetNodeName(), "Length of strides %lu must be 4!", strides->GetSize()), return GRAPH_FAILED);
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
 
     const char* dataFormatPtr = attrs->GetAttrPointer<char>(INDEX_DATA_FORMAT);
     OP_LOGE_IF(dataFormatPtr == nullptr, GRAPH_FAILED, context->GetNodeName(), "Get dataFormat failed.");
     std::string dataFormatStr(dataFormatPtr);
-    OP_CHECK_IF(ksize_data[INDEX_ZERO] != KSIZE_STRIDES_FIXED_DIM_VALUE &&
-                strides_data[INDEX_ZERO] != KSIZE_STRIDES_FIXED_DIM_VALUE,
-                OP_LOGE(context->GetNodeName(), "Pooling ksize[0] / strides[0] must be 1."),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        ksize_data[INDEX_ZERO] != KSIZE_STRIDES_FIXED_DIM_VALUE &&
+            strides_data[INDEX_ZERO] != KSIZE_STRIDES_FIXED_DIM_VALUE,
+        OP_LOGE(context->GetNodeName(), "Pooling ksize[0] / strides[0] must be 1."), return GRAPH_FAILED);
     if (dataFormatStr == "NHWC") {
         OP_CHECK_IF(
             ksize_data[INDEX_THREE] != KSIZE_STRIDES_FIXED_DIM_VALUE,
@@ -154,9 +152,9 @@ ge::graphStatus InferShapeForMaxPoolWithArgmax(gert::InferShapeContext* context)
     if (padStr == "SAME") {
         int64_t outH = (in_shape->GetDim(h_dim) + strides_data[h_dim] - 1) / strides_data[h_dim];
         int64_t outW = (in_shape->GetDim(w_dim) + strides_data[w_dim] - 1) / strides_data[w_dim];
-        OP_CHECK_IF(outH < 0 || outW < 0,
-                    OP_LOGE(context->GetNodeName(), "Pooling outShape H and W must > 0."),
-                    return GRAPH_FAILED);
+        OP_CHECK_IF(
+            outH < 0 || outW < 0, OP_LOGE(context->GetNodeName(), "Pooling outShape H and W must > 0."),
+            return GRAPH_FAILED);
         out_shape->SetDim(h_dim, outH);
         out_shape->SetDim(w_dim, outW);
         out_indices_shape->SetDim(h_dim, outH);
@@ -164,9 +162,9 @@ ge::graphStatus InferShapeForMaxPoolWithArgmax(gert::InferShapeContext* context)
     } else {
         int64_t outH = (in_shape->GetDim(h_dim) - ksize_data[h_dim] + strides_data[h_dim]) / strides_data[h_dim];
         int64_t outW = (in_shape->GetDim(w_dim) - ksize_data[w_dim] + strides_data[w_dim]) / strides_data[w_dim];
-        OP_CHECK_IF(outH < 0 || outW < 0,
-                    OP_LOGE(context->GetNodeName(), "Pooling outShape H and W must > 0."),
-                    return GRAPH_FAILED);
+        OP_CHECK_IF(
+            outH < 0 || outW < 0, OP_LOGE(context->GetNodeName(), "Pooling outShape H and W must > 0."),
+            return GRAPH_FAILED);
         out_shape->SetDim(h_dim, outH);
         out_shape->SetDim(w_dim, outW);
         out_indices_shape->SetDim(h_dim, outH);
@@ -200,4 +198,4 @@ static ge::graphStatus InferDataTypeForMaxPoolWithArgmax(gert::InferDataTypeCont
 IMPL_OP_INFERSHAPE(MaxPoolWithArgmax)
     .InferShape(InferShapeForMaxPoolWithArgmax)
     .InferDataType(InferDataTypeForMaxPoolWithArgmax);
-}  // namespace ops
+} // namespace ops

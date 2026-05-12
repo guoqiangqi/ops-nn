@@ -34,8 +34,9 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr,
- 	                const std::vector<float>& selfXHostData, const std::vector<float>& selfYHostData)
+void PrintOutResult(
+    std::vector<int64_t>& shape, void** deviceAddr, const std::vector<float>& selfXHostData,
+    const std::vector<float>& selfYHostData)
 {
     // If you want to print more data, please modify the code.
     auto size = std::min(GetShapeSize(shape), static_cast<int64_t>(10));
@@ -46,7 +47,9 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr,
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     LOG_PRINT("Notice: Only printing the first 10 elements. If you need to print more, please modify the code.\n");
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("add_example first input[%ld] is: %f, second input[%ld] is: %f, result[%ld] is: %f\n", i, selfXHostData[i], i, selfYHostData[i], i, resultData[i]);
+        LOG_PRINT(
+            "add_example first input[%ld] is: %f, second input[%ld] is: %f, result[%ld] is: %f\n", i, selfXHostData[i],
+            i, selfYHostData[i], i, resultData[i]);
     }
 }
 

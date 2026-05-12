@@ -94,19 +94,14 @@ inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, co
     return (supportDtype.count(dtype) != 0);
 }
 
-void EmbeddingTilingBase::Reset()
-{
-    opName_ = nullptr;
-}
+void EmbeddingTilingBase::Reset() { opName_ = nullptr; }
 
 ge::graphStatus EmbeddingTilingBase::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = reinterpret_cast<const EmbeddingCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(
-            compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
         aivNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
         OP_LOGD(opName_, "Get ubSize form compileInfo is: %ld", ubSize_);
@@ -147,8 +142,7 @@ inline ge::graphStatus EmbeddingTilingBase::GetIndicesInfoAndCheck()
     indicesDtypeSize_ = ge::GetSizeByDataType(indicesDtype_);
     OP_CHECK_IF(
         !IsSupportDtype(INDICES_SUPPORT_DTYPE, indicesDtype_),
-        OP_LOGE(
-            context_->GetNodeName(), "The dtype only support int32, int64 currently, please check."),
+        OP_LOGE(context_->GetNodeName(), "The dtype only support int32, int64 currently, please check."),
         return ge::GRAPH_FAILED);
 
     indicesShape_ = context_->GetInputShape(INPUT_INDICES_INDEX)->GetStorageShape();
@@ -159,11 +153,10 @@ ge::graphStatus EmbeddingTilingBase::GetShapeAttrsInfo()
 {
     opName_ = context_->GetNodeName();
     OP_CHECK_IF(
-        GetXInfoAndCheck() != ge::GRAPH_SUCCESS, OP_LOGE(opName_, "input x check failed."),
-        return ge::GRAPH_FAILED);
+        GetXInfoAndCheck() != ge::GRAPH_SUCCESS, OP_LOGE(opName_, "input x check failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        GetIndicesInfoAndCheck() != ge::GRAPH_SUCCESS,
-        OP_LOGE(opName_, "input indices check failed."), return ge::GRAPH_FAILED);
+        GetIndicesInfoAndCheck() != ge::GRAPH_SUCCESS, OP_LOGE(opName_, "input indices check failed."),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -262,7 +255,8 @@ void EmbeddingTilingBase::ShowBaseTilingData()
 bool EmbeddingTilingBase::IsSimtTwoDim()
 {
     bool isTwoDim = batchSize_ == 1 && outerSize_ == 1;
-    bool isSimd = innerSize_ * improveDtypeSize_ >= SIMD_TWO_DIM_THRES && batchSize_ * outerSize_ * gatherSize_ >= RATIO_THRES;
+    bool isSimd =
+        innerSize_ * improveDtypeSize_ >= SIMD_TWO_DIM_THRES && batchSize_ * outerSize_ * gatherSize_ >= RATIO_THRES;
     return isTwoDim && (!isSimd);
 }
 
@@ -282,10 +276,7 @@ ge::graphStatus EmbeddingTilingBase::DoOpTiling()
     }
 }
 
-ge::graphStatus EmbeddingTilingBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus EmbeddingTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t EmbeddingTilingBase::GetTilingKey() const
 {
@@ -297,10 +288,7 @@ uint64_t EmbeddingTilingBase::GetTilingKey() const
     return tilingKey;
 }
 
-void EmbeddingTilingBase::DumpTilingInfo()
-{
-    ShowBaseTilingData();
-}
+void EmbeddingTilingBase::DumpTilingInfo() { ShowBaseTilingData(); }
 ge::graphStatus EmbeddingTilingBase::GetWorkspaceSize()
 {
     // 计算workspace大小

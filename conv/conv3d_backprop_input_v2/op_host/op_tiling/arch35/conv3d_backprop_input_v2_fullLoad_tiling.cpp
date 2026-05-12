@@ -30,8 +30,7 @@ namespace Conv {
 
 bool Conv3DDXV2FullLoadTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
-        NpuArch::DAV_3510 &&
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
     }
@@ -41,7 +40,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     }
 
     // 暂不支持fp16/bfp16以外类型
- 	if (tilingRunInfo_.tilingHkWkMode != 0) {
+    if (tilingRunInfo_.tilingHkWkMode != 0) {
         return false;
     }
     // 8bit时只在filter_format=NDHWC放开基本块tiling，否则理论建模对8bit容易失效。
@@ -86,7 +85,9 @@ ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable full load tiling");
     if (isGetTilingFromRepo) {
-        OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: FullLoad get tiling from knowledge_tiling success.");
+        OP_LOGD(
+            context_->GetNodeName(),
+            "Conv3DBackpropInputV2 AscendC: FullLoad get tiling from knowledge_tiling success.");
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
@@ -109,7 +110,7 @@ ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
     if (!Conv3DDXV2InnerProductTiling::IsL1ParamsValid(l1Params, l0Params)) {
         Conv3DDXV2InnerProductTiling::LegalProtection(l1Params, l0Params); // L1合法性兜底, 兜底也不行就报错
         if (Conv3DDXV2InnerProductTiling::IsL1ParamsValid(l1Params, l0Params)) {
-            SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
+            SetSingleCoreInfo(coreParams, l0Params);                       // 重新设置核间切分数据
         } else {
             OP_LOGE(context_, "params exceed max L1 limit size");
             return ge::GRAPH_FAILED;
@@ -153,7 +154,7 @@ void Conv3DDXV2FullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
     }
     bestBaseM = platformInfo_.l0_c_size / (bestBaseN * FOUR_U32 * l0Params.cl0Pbuffer); // 4: size of float
     uint32_t maxL0ABaseM = platformInfo_.l0_ab_size / (tilingRunInfo_.k0 * l0Params.al0Pbuffer * dtypeByteL0a_);
-    bestBaseM = std::min(bestBaseM, maxL0ABaseM); // L0A_SIZE的上界保护
+    bestBaseM = std::min(bestBaseM, maxL0ABaseM);                                       // L0A_SIZE的上界保护
     bestBaseK = platformInfo_.l0_ab_size / (bestBaseN * dtypeByteL0b_ * l0Params.bl0Pbuffer);
     l0Params.baseM = bestBaseM;
     l0Params.baseN = bestBaseN;
@@ -171,7 +172,9 @@ void Conv3DDXV2FullLoadTiling::CalStepK(L1TilingParams& l1Params, const L0Tiling
     Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params);
 }
 
-void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams, uint64_t& batchDepthCnt, uint64_t& nCnt) {
+void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(
+    CoreTilingParams& coreParams, uint64_t& batchDepthCnt, uint64_t& nCnt)
+{
     coreParams.singleCoreDin = ONE_U32;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;

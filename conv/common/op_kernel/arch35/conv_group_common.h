@@ -23,8 +23,9 @@ class ConvGroupCommon : public ConvCommon<CONV, CONV_TILING> {
 public:
     __aicore__ __forceinline__ void CalcStartAddrFmapHW();
 
-    __aicore__ __forceinline__ void CalcStartAddrOriGroup(const uint64_t din, const uint64_t dout, const uint32_t kd,
-                                                          const uint64_t doIdxStart = 0, const int64_t diIdxStart = 0);
+    __aicore__ __forceinline__ void CalcStartAddrOriGroup(
+        const uint64_t din, const uint64_t dout, const uint32_t kd, const uint64_t doIdxStart = 0,
+        const int64_t diIdxStart = 0);
     __aicore__ __forceinline__ void CalcStartAddrOriGroupHWC(const uint64_t doIdxStart, const int64_t diIdxStart);
     __aicore__ __forceinline__ void CalcStartAddrOriGroupCHW(const uint64_t doIdxStart, const int64_t diIdxStart);
     __aicore__ __forceinline__ void ConvKernelImplOriGroup();
@@ -32,10 +33,13 @@ public:
 
     __aicore__ __forceinline__ void UpdateRealCoutOptGroup();
 
-    __aicore__ __forceinline__ void CalcStartAddrOptGroup(const uint64_t din, const uint64_t dout, const uint32_t kd,
-                                                          const uint64_t doIdxStart = 0, const int64_t diIdxStart = 0);
-    __aicore__ __forceinline__ void CalcStartAddrOptGroupCHW(const uint64_t doIdxStart, const int64_t diIdxStart, const uint32_t kd);
-    __aicore__ __forceinline__ void CalcStartAddrOptGroupHWC(const uint64_t doIdxStart, const int64_t diIdxStart, const uint32_t kd);
+    __aicore__ __forceinline__ void CalcStartAddrOptGroup(
+        const uint64_t din, const uint64_t dout, const uint32_t kd, const uint64_t doIdxStart = 0,
+        const int64_t diIdxStart = 0);
+    __aicore__ __forceinline__ void CalcStartAddrOptGroupCHW(
+        const uint64_t doIdxStart, const int64_t diIdxStart, const uint32_t kd);
+    __aicore__ __forceinline__ void CalcStartAddrOptGroupHWC(
+        const uint64_t doIdxStart, const int64_t diIdxStart, const uint32_t kd);
     __aicore__ __forceinline__ void ConvKernelImplOptGroup();
     __aicore__ __forceinline__ void DealFixpiepParams(uint64_t groupIter, uint64_t coPerGroup);
     __aicore__ __forceinline__ void SetOptGroupTail();
@@ -65,19 +69,19 @@ private:
 };
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    CalcStartAddrFmapHW()
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAddrFmapHW()
 {
     if constexpr (!CONV::isMMode) {
         int64_t hiStartPosTmp = static_cast<int64_t>(convOps->hoIdxStart * convTilingData->convRunInfo.strideH) -
                                 static_cast<int64_t>(convTilingData->convRunInfo.padTop);
         convOps->singleCoreHiStartPos = hiStartPosTmp < 0 ? 0 : hiStartPosTmp;
         if constexpr (CONV::A_FORMAT == ConvFormat::NDHWC || CONV::A_FORMAT == ConvFormat::NHWC) {
-            fmStartAddr += convOps->singleCoreHiStartPos * convTilingData->convRunInfo.win * convTilingData->convRunInfo.cin;
+            fmStartAddr +=
+                convOps->singleCoreHiStartPos * convTilingData->convRunInfo.win * convTilingData->convRunInfo.cin;
         } else {
             fmStartAddr += convOps->singleCoreHiStartPos * convTilingData->convRunInfo.win;
         }
-        
+
         // Conv2D Split W
         convOps->singleCoreHiStartPos = hiStartPosTmp;
         if constexpr (CONV::A_FORMAT == ConvFormat::NCHW || CONV::A_FORMAT == ConvFormat::NHWC) {
@@ -95,17 +99,15 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    CalcStartAddrOriGroupHWC(const uint64_t doIdxStart, const int64_t diIdxStart)
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAddrOriGroupHWC(
+    const uint64_t doIdxStart, const int64_t diIdxStart)
 {
     // fmap: Batch -> Di -> HiWi -> Group -> Ci_perg
     // weight: Kd -> KhKw -> Ci_perg -> group -> Co_perg
     // output: Batch -> Do -> HoWo -> Group -> Co_perg
-    fmStartAddr += convOps->batchIdxStart * convOps->fmapOneBatchSize +
-                   convOps->groupIdxStart * convOps->ciPerGroup;
+    fmStartAddr += convOps->batchIdxStart * convOps->fmapOneBatchSize + convOps->groupIdxStart * convOps->ciPerGroup;
     CalcStartAddrFmapHW();
-    weightStartAddr = convOps->groupIdxStart * convOps->coPerGroup +
-                      convOps->nIdxStart;
+    weightStartAddr = convOps->groupIdxStart * convOps->coPerGroup + convOps->nIdxStart;
     outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
                       convOps->groupIdxStart * convOps->coPerGroup + convOps->nIdxStart;
     if constexpr (CONV::isMMode) {
@@ -123,20 +125,17 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    CalcStartAddrOriGroupCHW(const uint64_t doIdxStart, const int64_t diIdxStart)
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAddrOriGroupCHW(
+    const uint64_t doIdxStart, const int64_t diIdxStart)
 {
     // fmap: Batch -> Group -> Ci_perg -> Di -> HiWi
     // weight: Group -> Co_perg -> Ci_perg -> Kd -> KhKw
     // output: Batch -> Group -> Co_perg -> Do -> HoWo
-    fmStartAddr += convOps->batchIdxStart * convOps->fmapOneBatchSize +
-                   convOps->groupIdxStart * fmapOneGroupSize;
+    fmStartAddr += convOps->batchIdxStart * convOps->fmapOneBatchSize + convOps->groupIdxStart * fmapOneGroupSize;
     CalcStartAddrFmapHW();
-    weightStartAddr = convOps->groupIdxStart * weightOneGroupSize +
-                      convOps->nIdxStart * weightOneCoSize;
+    weightStartAddr = convOps->groupIdxStart * weightOneGroupSize + convOps->nIdxStart * weightOneCoSize;
     outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                      convOps->groupIdxStart * outputOneGroupSize +
-                      convOps->nIdxStart * dhwOut;
+                      convOps->groupIdxStart * outputOneGroupSize + convOps->nIdxStart * dhwOut;
     if constexpr (CONV::isMMode) {
         outputStartAddr += convOps->mIdxStart;
     } else {
@@ -153,9 +152,8 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    CalcStartAddrOriGroup(const uint64_t din, const uint64_t dout, const uint32_t kd, const uint64_t doIdxStart,
-                          const int64_t diIdxStart)
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAddrOriGroup(
+    const uint64_t din, const uint64_t dout, const uint32_t kd, const uint64_t doIdxStart, const int64_t diIdxStart)
 {
     hwIn = convTilingData->convRunInfo.hin * convTilingData->convRunInfo.win;
     hwOut = convTilingData->convRunInfo.hout * convTilingData->convRunInfo.wout;
@@ -189,14 +187,15 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    DealFixpiepParams(uint64_t groupIter, uint64_t coPerGroup)
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::DealFixpiepParams(
+    uint64_t groupIter, uint64_t coPerGroup)
 {
     if constexpr (CONV::isQuant || CONV::IS_EXTEND_CONV2D) {
         if (hasScale) {
             if constexpr (CONV::A_FORMAT == ConvFormat::NCHW || CONV::A_FORMAT == ConvFormat::NHWC) {
                 Extendconv2dFixpipeParams fixpipeParamsCopy(convOps->fixpipeParams);
-                if (convOps->convTilingData->convApiTiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (convOps->convTilingData->convApiTiling.quantMode0 ==
+                    static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     fixpipeParamsCopy.scale0 = convOps->fixpipeParams.scale0[groupIter * coPerGroup];
                 }
                 if constexpr (CONV::IS_EXTEND_CONV2D) {
@@ -204,22 +203,29 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
                         fixpipeParamsCopy.reluWeight0 = convOps->fixpipeParams.reluWeight0[groupIter * coPerGroup];
                     }
                     if (convTilingData->convApiTiling.dualOutput) {
-                        if (convTilingData->convApiTiling.quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                        if (convTilingData->convApiTiling.quantMode1 ==
+                            static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                             fixpipeParamsCopy.scale1 = convOps->fixpipeParams.scale1[groupIter * coPerGroup];
                         }
                         if (convTilingData->convApiTiling.reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
                             fixpipeParamsCopy.reluWeight1 = convOps->fixpipeParams.reluWeight1[groupIter * coPerGroup];
                         }
-                        if (convTilingData->convApiTiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
-                            convTilingData->convApiTiling.quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+                        if (convTilingData->convApiTiling.quantMode0 ==
+                                static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+                            convTilingData->convApiTiling.quantMode1 ==
+                                static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
                             convTilingData->convApiTiling.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ||
                             convTilingData->convApiTiling.reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
                             convOps->conv.SetFixpipeParams(fixpipeParamsCopy);
                         }
-                    } else if (convOps->convTilingData->convApiTiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                    } else if (
+                        convOps->convTilingData->convApiTiling.quantMode0 ==
+                        static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                         convOps->conv.SetFixpipeParams(fixpipeParamsCopy);
                     }
-                } else if (convOps->convTilingData->convApiTiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                } else if (
+                    convOps->convTilingData->convApiTiling.quantMode0 ==
+                    static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     convOps->conv.SetFixpipeParams(fixpipeParamsCopy);
                 }
             } else {
@@ -230,8 +236,7 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    ConvKernelImplOriGroup()
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::ConvKernelImplOriGroup()
 {
     for (uint64_t groupIter = 0; groupIter < convOps->singleGroups; ++groupIter) {
         convOps->conv.SetWeight(convOps->filterGm[groupIter * weightOneGroupSize]);
@@ -244,8 +249,9 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 
         if constexpr (CONV::IS_EXTEND_CONV2D) {
             if (this->convTilingData->convApiTiling.dualOutput) {
-                convOps->conv.IterateAll(convOps->outputGm[groupIter * outputOneGroupSize],
-                                         convOps->output1Gm[groupIter * outputOneGroupSize]);
+                convOps->conv.IterateAll(
+                    convOps->outputGm[groupIter * outputOneGroupSize],
+                    convOps->output1Gm[groupIter * outputOneGroupSize]);
             } else {
                 convOps->conv.IterateAll(convOps->outputGm[groupIter * outputOneGroupSize]);
             }
@@ -257,8 +263,7 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    UpdateRealCoutOptGroup()
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::UpdateRealCoutOptGroup()
 {
     convOps->singleCoreN = convOps->singleCoOpt;
 
@@ -282,25 +287,25 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    CalcStartAddrOptGroupCHW(const uint64_t doIdxStart, const int64_t diIdxStart, const uint32_t kd)
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAddrOptGroupCHW(
+    const uint64_t doIdxStart, const int64_t diIdxStart, const uint32_t kd)
 {
     // fmap: Batch -> Group(enlarge) -> Ci_opt -> Di -> HiWi
     // weight: Group(enlarge) -> Co_opt -> Ci_opt -> Kd -> KhKw
     // output: Batch -> Group(enlarge) -> Co_opt -> Do -> HoWo
-    fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize +
-                  convOps->groupIdxStart * fmapOneGroupSize;
+    fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize + convOps->groupIdxStart * fmapOneGroupSize;
     CalcStartAddrFmapHW();
     if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z) {
-        weightOneGroupSize = convTilingData->convRunInfo.coutOpt * convTilingData->convRunInfo.cinOpt * kd * convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
+        weightOneGroupSize = convTilingData->convRunInfo.coutOpt * convTilingData->convRunInfo.cinOpt * kd *
+                             convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
         weightStartAddr = convOps->groupIdxStart * weightOneGroupSize + convOps->nIdxStart * convOps->k0;
     } else {
-        weightOneGroupSize = convTilingData->convRunInfo.coutOpt * convOps->ciPerGroup * kd * convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
+        weightOneGroupSize = convTilingData->convRunInfo.coutOpt * convOps->ciPerGroup * kd *
+                             convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
         weightStartAddr = convOps->groupIdxStart * weightOneGroupSize;
     }
     outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                      convOps->groupIdxStart * outputOneGroupSize +
-                      convOps->nIdxStart * dhwOut;
+                      convOps->groupIdxStart * outputOneGroupSize + convOps->nIdxStart * dhwOut;
 
     if constexpr (CONV::A_FORMAT == ConvFormat::NCDHW) {
         fmStartAddr += diIdxStart * hwIn;
@@ -318,8 +323,8 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    CalcStartAddrOptGroupHWC(const uint64_t doIdxStart, const int64_t diIdxStart, const uint32_t kd)
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAddrOptGroupHWC(
+    const uint64_t doIdxStart, const int64_t diIdxStart, const uint32_t kd)
 {
     // fmap: Batch -> Di -> HiWi -> Group(enlarge) -> Ci_opt
     // weight: Kd -> KhKw -> Ci_opt -> Group(enlarge) -> Co_opt
@@ -328,15 +333,15 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
                   convOps->groupIdxStart * convTilingData->convRunInfo.cinOpt;
     CalcStartAddrFmapHW();
     if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z) {
-        weightOneGroupSize = convTilingData->convRunInfo.coutOpt * convTilingData->convRunInfo.cinOpt * kd * convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
+        weightOneGroupSize = convTilingData->convRunInfo.coutOpt * convTilingData->convRunInfo.cinOpt * kd *
+                             convTilingData->convRunInfo.kh * convTilingData->convRunInfo.kw;
         weightStartAddr = convOps->groupIdxStart * weightOneGroupSize + convOps->nIdxStart * convOps->k0;
     } else {
         weightOneGroupSize = convTilingData->convRunInfo.coutOpt;
         weightStartAddr = convOps->groupIdxStart * convTilingData->convRunInfo.coutOpt;
     }
     outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                      convOps->groupIdxStart * convTilingData->convRunInfo.coutOpt +
-                      convOps->nIdxStart;
+                      convOps->groupIdxStart * convTilingData->convRunInfo.coutOpt + convOps->nIdxStart;
 
     if constexpr (CONV::A_FORMAT == ConvFormat::NDHWC) {
         fmStartAddr += diIdxStart * hwIn * convTilingData->convRunInfo.cin;
@@ -354,9 +359,8 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    CalcStartAddrOptGroup(const uint64_t din, const uint64_t dout, const uint32_t kd, const uint64_t doIdxStart,
-                          const int64_t diIdxStart)
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::CalcStartAddrOptGroup(
+    const uint64_t din, const uint64_t dout, const uint32_t kd, const uint64_t doIdxStart, const int64_t diIdxStart)
 {
     hwIn = convTilingData->convRunInfo.hin * convTilingData->convRunInfo.win;
     hwOut = convTilingData->convRunInfo.hout * convTilingData->convRunInfo.wout;
@@ -397,8 +401,7 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    ConvKernelImplOptGroup()
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::ConvKernelImplOptGroup()
 {
     convOps->conv.SetWeightStartPosition(convOps->nIdxStart);
     if (CONV::IS_OPTGROUP_PRELOAD) {
@@ -406,7 +409,7 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
         return;
     }
     for (uint64_t groupOptIter = 0; groupOptIter < convOps->singleGroupOpt; ++groupOptIter) {
-        if (unlikely(convOps->isGroupDimTail && enlargeTail != 0 &&  groupOptIter == convOps->singleGroupOpt - 1)) {
+        if (unlikely(convOps->isGroupDimTail && enlargeTail != 0 && groupOptIter == convOps->singleGroupOpt - 1)) {
             if (unlikely(convOps->singleCoOpt == 0)) {
                 break;
             }
@@ -427,8 +430,9 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 
         if constexpr (CONV::IS_EXTEND_CONV2D) {
             if (this->convTilingData->convApiTiling.dualOutput) {
-                convOps->conv.IterateAll(convOps->outputGm[groupOptIter * outputOneGroupSize],
-                                         convOps->output1Gm[groupOptIter * outputOneGroupSize]);
+                convOps->conv.IterateAll(
+                    convOps->outputGm[groupOptIter * outputOneGroupSize],
+                    convOps->output1Gm[groupOptIter * outputOneGroupSize]);
             } else {
                 convOps->conv.IterateAll(convOps->outputGm[groupOptIter * outputOneGroupSize]);
             }
@@ -440,18 +444,18 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    ConvKernelImplOptGroupPreload()
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::ConvKernelImplOptGroupPreload()
 {
     uint64_t groupOptIter = 0;
-    
+
     if (convOps->isGroupDimTail && enlargeTail != 0) {
         if (unlikely(convOps->singleCoOpt == 0 && convOps->singleGroupOpt == 1)) {
             return;
         }
         convOps->conv.SetOptGroupParams(enlargeTail, convOps->singleGroupOpt, convOps->singleCoOpt);
     } else {
-        convOps->conv.SetOptGroupParams(convTilingData->convRunInfo.enlarge, convOps->singleGroupOpt, convOps->singleCoOpt);
+        convOps->conv.SetOptGroupParams(
+            convTilingData->convRunInfo.enlarge, convOps->singleGroupOpt, convOps->singleCoOpt);
     }
 
     convOps->conv.SetIterIndex(groupOptIter);
@@ -462,7 +466,7 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
     if (convTilingData->convRunInfo.hasBias) {
         convOps->conv.SetBias(convOps->biasGm);
     }
-    
+
     // quant need, current not care
     DealFixpiepParams(groupOptIter, convTilingData->convRunInfo.coutOpt);
 
@@ -479,24 +483,25 @@ __aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
 }
 
 template <class CONV, class CONV_TILING>
-__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::
-    SetOptGroupTail()
+__aicore__ __forceinline__ void ConvGroupCommon<CONV, CONV_TILING>::SetOptGroupTail()
 {
     if (convOps->singleCoOpt != convOps->singleCoreN) {
         if constexpr (CONV::A_FORMAT == ConvFormat::NCDHW || CONV::A_FORMAT == ConvFormat::NDHWC) {
             if constexpr (CONV::isMMode) {
-                convOps->conv.SetSingleOutputShape(convOps->singleCoOpt, convOps->singleCoreDout, convOps->singleCoreM,
-                                                   convOps->singleCoreBatch);
+                convOps->conv.SetSingleOutputShape(
+                    convOps->singleCoOpt, convOps->singleCoreDout, convOps->singleCoreM, convOps->singleCoreBatch);
             } else {
-                convOps->conv.SetSingleOutputShape(convOps->singleCoOpt, convOps->singleCoreDout, convOps->singleCoreHo,
-                                                   convTilingData->convRunInfo.wout, convOps->singleCoreBatch);
+                convOps->conv.SetSingleOutputShape(
+                    convOps->singleCoOpt, convOps->singleCoreDout, convOps->singleCoreHo,
+                    convTilingData->convRunInfo.wout, convOps->singleCoreBatch);
             }
         } else {
             if constexpr (CONV::isMMode) {
-                convOps->conv.SetSingleOutputShape(convOps->singleCoOpt, convOps->singleCoreM, convOps->singleCoreBatch);
+                convOps->conv.SetSingleOutputShape(
+                    convOps->singleCoOpt, convOps->singleCoreM, convOps->singleCoreBatch);
             } else {
-                convOps->conv.SetSingleOutputShape(convOps->singleCoOpt, convOps->singleCoreHo, convOps->singleCoreWo,
-                                                   convOps->singleCoreBatch);
+                convOps->conv.SetSingleOutputShape(
+                    convOps->singleCoOpt, convOps->singleCoreHo, convOps->singleCoreWo, convOps->singleCoreBatch);
             }
         }
     }

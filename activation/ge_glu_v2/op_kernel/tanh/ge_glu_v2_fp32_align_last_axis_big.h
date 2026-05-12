@@ -21,8 +21,7 @@ namespace GeGluV2 {
 using namespace AscendC;
 
 template <typename T>
-class GeGluV2Fp32AlignLastAxisBig : public GeGluV2Base<T>
-{
+class GeGluV2Fp32AlignLastAxisBig : public GeGluV2Base<T> {
 public:
     __aicore__ inline GeGluV2Fp32AlignLastAxisBig(){};
     __aicore__ inline void Init(

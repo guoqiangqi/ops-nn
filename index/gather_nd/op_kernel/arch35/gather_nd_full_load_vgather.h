@@ -30,8 +30,7 @@ constexpr int32_t HELP_BUFFER_SIZE_VG = 256;
 constexpr int32_t HELP_RANK_SIZE = 32;
 
 template <typename INDICES_T, const bool NIS>
-class GatherNdAllLoadV
-{
+class GatherNdAllLoadV {
 public:
     __aicore__ inline GatherNdAllLoadV(){};
     __aicore__ inline void Init(
@@ -55,7 +54,7 @@ private:
     GlobalTensor<int8_t> xGm_;
     GlobalTensor<INDICES_T> indicesGm_;
     GlobalTensor<int8_t> yGm_;
-    TPipe *pipe_;
+    TPipe* pipe_;
     TBuf<QuePosition::VECCALC> xBuf_;
     TBuf<QuePosition::VECCALC> indicesBuf_;
     TBuf<QuePosition::VECCALC> tmpIndexBuf_;
@@ -81,7 +80,8 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::Init(
     // 先分核再分UB
     int64_t indicesIndex = blockIdx_ % tilingData_->indicesOuter;
     indicesGmOffset_ = indicesIndex * tilingData_->normalCoreIndicesNum;
-    curCoreIndicesNum_ = (indicesIndex + 1 == tilingData_->indicesOuter) ? tilingData_->tailCoreIndicesNum : tilingData_->normalCoreIndicesNum;
+    curCoreIndicesNum_ = (indicesIndex + 1 == tilingData_->indicesOuter) ? tilingData_->tailCoreIndicesNum :
+                                                                           tilingData_->normalCoreIndicesNum;
 
     if (blockIdx_ >= tilingData_->usedCoreNum) {
         return;
@@ -143,8 +143,7 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::IndicesColBuf()
 }
 
 template <typename INDICES_T, const bool NIS>
-__aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::IndicesProcess(
-    int32_t indicesNum, int32_t indicesNumOffset)
+__aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::IndicesProcess(int32_t indicesNum, int32_t indicesNumOffset)
 {
     event_t eventIdMTE3toMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
     SetFlag<HardEvent::MTE3_MTE2>(eventIdMTE3toMTE2);
@@ -204,13 +203,12 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::yProcess(int32_t indice
     for (int32_t y = 0; y < yloopCountWithGa; y++) {
         LocalTensor<int8_t> yLocal = yQueue_.AllocTensor<int8_t>();
         __local_mem__ int8_t* yAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
-        int32_t curIndicesNum = y == (yloopCountWithGa - 1) ?
-                                        indicesNum - (yloopCountWithGa - 1) * indicesNumByVGa :
-                                        indicesNumByVGa;
+        int32_t curIndicesNum =
+            y == (yloopCountWithGa - 1) ? indicesNum - (yloopCountWithGa - 1) * indicesNumByVGa : indicesNumByVGa;
         int32_t indicesUbOffset = y * indicesNumByVGa;
         __local_mem__ int32_t* curIndicesAddr = (__local_mem__ int32_t*)indicesAddr + indicesUbOffset;
         DealByVgather(curIndicesNum, (__local_mem__ int32_t*)curIndicesAddr, xAddr, yAddr);
-        
+
         yQueue_.EnQue<int8_t>(yLocal);
         CopyOutY(curIndicesNum, indicesOffset + y * indicesNumByVGa);
     }
@@ -266,8 +264,7 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::DealByVgather(
 
                 MicroAPI::Add(indicesReg, indicesReg, curUpIndex, preg);
                 MicroAPI::DataCopyGather(vd0, curXAddr, indicesReg, preg);
-                MicroAPI::DataCopy<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(
-                    curYAddr, vd0, blockStride, preg);
+                MicroAPI::DataCopy<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, preg);
                 indicesAddr += vRegBlockNum;
                 curYAddr += yInnerOffset;
             }
@@ -304,7 +301,7 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::DealIndicesBound(
 
     LocalTensor<int32_t> rankTensor = tmpRankBuf_.Get<int32_t>();
     __local_mem__ int32_t* rankAddr = (__local_mem__ int32_t*)rankTensor.GetPhyAddr();
-    for (int16_t x=0; x < tilingData_->rank; x++) {
+    for (int16_t x = 0; x < tilingData_->rank; x++) {
         rankAddr[x] = tilingData_->xShape[x];
     }
 
@@ -323,7 +320,7 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::DealIndicesBound(
         AscendC::MicroAPI::RegTensor<int32_t> tmpIndicesReg;
 
         uint32_t indicesMask = indicesNum;
-        
+
         MicroAPI::DataCopy<uint32_t>(upIndex, helpAddr);
         MicroAPI::MaskReg preg0 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int32_t>(indicesMask);
@@ -331,7 +328,8 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::DealIndicesBound(
         for (uint16_t i = 0; i < repeatimes; i++) {
             AscendC::MicroAPI::RegTensor<uint32_t> indicesOffset;
             AscendC::MicroAPI::Duplicate(indicesOffset, uint32_t(i * computeSizeT * indicesStride));
-            AscendC::MicroAPI::MaskReg fixMask = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALLF>(); // 当前repeat的最终mask，初始为全0
+            AscendC::MicroAPI::MaskReg fixMask =
+                MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALLF>(); // 当前repeat的最终mask，初始为全0
             AscendC::MicroAPI::Duplicate(indicesReg, int32_t(0));
 
             for (uint16_t k = 0; k < rank; k++) {
@@ -343,7 +341,7 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::DealIndicesBound(
                 AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
 
                 MicroAPI::Adds(curUpIndex, curUpIndex, k, preg0);
-                
+
                 MicroAPI::Add(indexIndicesReg, indicesOffset, curUpIndex, preg);
                 MicroAPI::DataCopyGather(tmpIndicesReg, curIndicesAddr, indexIndicesReg, preg);
 
@@ -353,10 +351,12 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::DealIndicesBound(
                     Copy<int32_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(tmpIndicesReg, tmpReg, tmpFixMask);
                 }
 
-                AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpIndicesReg, zeroConstReg, preg); // 负越界
+                AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(
+                    tmpFixMask, tmpIndicesReg, zeroConstReg, preg); // 负越界
                 AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
 
-                AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(tmpFixMask, tmpIndicesReg, tmpLimitConstReg, preg); // 正越界
+                AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(
+                    tmpFixMask, tmpIndicesReg, tmpLimitConstReg, preg); // 正越界
                 AscendC::MicroAPI::MaskOr(fixMask, fixMask, tmpFixMask, preg);
 
                 AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
@@ -367,7 +367,9 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::DealIndicesBound(
 
             AscendC::MicroAPI::Adds(indicesReg, indicesReg, 1, preg);
             AscendC::MicroAPI::Muls(indicesReg, indicesReg, aSizeAligned, preg);
-            AscendC::MicroAPI::DataCopy((__local_mem__ int32_t*)indicesAddr + i * computeSizeT, indicesReg, preg); // k合1的indices拷出到indicesBuf
+            AscendC::MicroAPI::DataCopy(
+                (__local_mem__ int32_t*)indicesAddr + i * computeSizeT, indicesReg,
+                preg); // k合1的indices拷出到indicesBuf
         }
     }
 }
@@ -384,10 +386,12 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::CopyInIndices(
 
     DataCopyExtParams dataCopyExtParams;
     dataCopyExtParams.blockCount = burstLen;
-    dataCopyExtParams.blockLen =  tilingData_->rank * sizeof(INDICES_T);
+    dataCopyExtParams.blockLen = tilingData_->rank * sizeof(INDICES_T);
     dataCopyExtParams.srcStride = 0;
     dataCopyExtParams.dstStride = 0;
-    DataCopyPad(indicesLocal, indicesGm_[(indicesGmOffset_ + coreOffset) * tilingData_->rank], dataCopyExtParams, dataCopyPadExtParams);
+    DataCopyPad(
+        indicesLocal, indicesGm_[(indicesGmOffset_ + coreOffset) * tilingData_->rank], dataCopyExtParams,
+        dataCopyPadExtParams);
 }
 
 template <typename INDICES_T, const bool NIS>
@@ -439,13 +443,13 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::Process()
     CopyInX();
     for (int32_t i = 0; i < indicesLoopCount; i++) {
         int32_t indicesNums = i == (indicesLoopCount - 1) ?
-                                    curCoreIndicesNum_ - (indicesLoopCount - 1) * indicesBufEleNum :
-                                    indicesBufEleNum;
+                                  curCoreIndicesNum_ - (indicesLoopCount - 1) * indicesBufEleNum :
+                                  indicesBufEleNum;
         int32_t indicesNumOffset = i * indicesBufEleNum;
         IndicesProcess(indicesNums, indicesNumOffset);
 
         yProcess(indicesNums, indicesNumOffset);
     }
 }
-} // namespace gatherNd
+} // namespace GatherNd
 #endif // GATHER_ND_GA_FULL_LOAD_H

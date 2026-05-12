@@ -49,8 +49,7 @@ constexpr uint32_t FP16_BLOCK_NUM = 16;
 constexpr uint32_t INT8_BLOCK_NUM = 32;
 constexpr uint32_t FP32_VECTOR_CAPACITY_ONE_CYCLE = 64;
 constexpr uint32_t MAX_ROWS_NUM = 1024;
-class GeluQuantBase
-{
+class GeluQuantBase {
 public:
     __aicore__ inline GeluQuantBase(){};
 
@@ -158,21 +157,21 @@ __aicore__ inline void GeluQuantBase::ComputeGeluErf(
 __aicore__ inline void GeluQuantBase::ComputeGeluTanh(
     const LocalTensor<float>& castFp32, const LocalTensor<float>& tempRes, const int32_t& calCount)
 {
-    Mul(tempRes, castFp32, castFp32, calCount); // x^2
+    Mul(tempRes, castFp32, castFp32, calCount);   // x^2
     PipeBarrier<PIPE_V>();
-    Mul(tempRes, castFp32, tempRes, calCount); // x^3
+    Mul(tempRes, castFp32, tempRes, calCount);    // x^3
     PipeBarrier<PIPE_V>();
-    Muls(tempRes, tempRes, BETA, calCount); // 0.044715 * x^3
+    Muls(tempRes, tempRes, BETA, calCount);       // 0.044715 * x^3
     PipeBarrier<PIPE_V>();
-    Add(tempRes, castFp32, tempRes, calCount); // x + 0.044715 * x^3
+    Add(tempRes, castFp32, tempRes, calCount);    // x + 0.044715 * x^3
     PipeBarrier<PIPE_V>();
-    Muls(tempRes, tempRes, ALPHA, calCount); // -sqrt(8/pi)(x + 0.044715 * x^3)
+    Muls(tempRes, tempRes, ALPHA, calCount);      // -sqrt(8/pi)(x + 0.044715 * x^3)
     PipeBarrier<PIPE_V>();
-    Exp(tempRes, tempRes, calCount); // exp(-sqrt(8/pi)(x + 0.044715 * x^3))
+    Exp(tempRes, tempRes, calCount);              // exp(-sqrt(8/pi)(x + 0.044715 * x^3))
     PipeBarrier<PIPE_V>();
     Adds(tempRes, tempRes, SCALAR_ONE, calCount); // 1 + exp(-sqrt(8/pi)(x + 0.044715 * x^3))
     PipeBarrier<PIPE_V>();
-    Div(tempRes, castFp32, tempRes, calCount); // x / (1 + exp(-sqrt(8/pi)(x + 0.044715 * x^3)))
+    Div(tempRes, castFp32, tempRes, calCount);    // x / (1 + exp(-sqrt(8/pi)(x + 0.044715 * x^3)))
     PipeBarrier<PIPE_V>();
 }
 

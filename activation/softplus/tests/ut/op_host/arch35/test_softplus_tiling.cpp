@@ -28,15 +28,9 @@ using namespace ge;
 
 class SoftplusTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SoftplusTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SoftplusTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SoftplusTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SoftplusTilingTest TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -131,7 +125,7 @@ static void DoTilingTest(
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), expect_status);
-    if(expect_status != ge::GRAPH_SUCCESS){
+    if (expect_status != ge::GRAPH_SUCCESS) {
         return;
     }
     // todo check tiling result
@@ -165,15 +159,18 @@ TEST_F(SoftplusTilingTest, test_tiling_fp32_03)
     DoTilingTest(Shape, Shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, expect_tilingKey, expect_tiling_data);
 }
 
-TEST_F(SoftplusTilingTest, test_tiling_failed_diff_shape_04) {
+TEST_F(SoftplusTilingTest, test_tiling_failed_diff_shape_04)
+{
     gert::StorageShape input_shape = {{1, 1024}, {1, 1024}};
     gert::StorageShape output_shape = {{2, 1024}, {2, 1024}};
     int expect_tilingKey = 0;
     string expect_tiling_data = "";
-    DoTilingTest(input_shape, output_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, expect_tilingKey, expect_tiling_data);
+    DoTilingTest(
+        input_shape, output_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, expect_tilingKey, expect_tiling_data);
 }
 
-TEST_F(SoftplusTilingTest, test_tiling_failed_diff_dtype_05) {
+TEST_F(SoftplusTilingTest, test_tiling_failed_diff_dtype_05)
+{
     gert::StorageShape Shape = {{1, 1024}, {1, 1024}};
     int expect_tilingKey = 0;
     string expect_tiling_data = "";

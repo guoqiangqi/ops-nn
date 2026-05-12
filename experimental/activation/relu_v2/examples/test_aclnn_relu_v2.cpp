@@ -55,7 +55,7 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
         // LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);       // float
-        LOG_PRINT("mean result[%ld] is: %d\n", i, resultData[i]);       // int
+        LOG_PRINT("mean result[%ld] is: %d\n", i, resultData[i]); // int
     }
 }
 
@@ -125,12 +125,14 @@ int main()
     aclOpExecutor* executor;
 
     LOG_PRINT("Before GetWorkspaceSize: selfX=%p, out=%p\n", (void*)selfX, (void*)out);
-    LOG_PRINT("Before GetWorkspaceSize: selfXDeviceAddr=%p, selfYDeviceAddr=%p, outDeviceAddr=%p\n",
-          selfXDeviceAddr,outDeviceAddr);
+    LOG_PRINT(
+        "Before GetWorkspaceSize: selfXDeviceAddr=%p, selfYDeviceAddr=%p, outDeviceAddr=%p\n", selfXDeviceAddr,
+        outDeviceAddr);
     // 4. 调用aclnnAddExample第一段接口
-    ret = aclnnReluV2GetWorkspaceSize(selfX,  out, &workspaceSize, &executor);
-    LOG_PRINT("aclnnReluV2GetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n",
-          ret, (unsigned long long)workspaceSize, (void*)executor);
+    ret = aclnnReluV2GetWorkspaceSize(selfX, out, &workspaceSize, &executor);
+    LOG_PRINT(
+        "aclnnReluV2GetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n", ret,
+        (unsigned long long)workspaceSize, (void*)executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnReluV2ExampleGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存

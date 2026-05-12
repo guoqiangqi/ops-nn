@@ -12,7 +12,6 @@
 
 #include <cstdint>
 
-
 constexpr uint16_t MAX_TENSOR_CONT = 256;
 constexpr uint16_t MAX_CORE_CONT = 64;
 

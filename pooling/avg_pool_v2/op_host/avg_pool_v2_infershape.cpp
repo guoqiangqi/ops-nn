@@ -15,16 +15,14 @@
 #include "pooling/avg_pool/op_host/avg_pool_infershape_common.h"
 
 template <class T>
-bool CheckPoolingPadsPositive(const std::string& opName,
-                              const std::string& paddingModeStr,
-                              T& inputs)
+bool CheckPoolingPadsPositive(const std::string& opName, const std::string& paddingModeStr, T& inputs)
 {
     int64_t pad_needed_h = 0;
     int64_t pad_needed_w = 0;
     if (paddingModeStr == "SAME") {
         pad_needed_h = (inputs.outH - 1) * inputs.strideH + inputs.windowH - inputs.inH;
         pad_needed_w = (inputs.outW - 1) * inputs.strideW + inputs.windowW - inputs.inW;
-        if (pad_needed_h < 0  or pad_needed_w < 0) {
+        if (pad_needed_h < 0 or pad_needed_w < 0) {
             std::string err_msg = OtherErrMsg("pad_needed should be positive");
             OP_LOGE(opName.c_str(), "%s", err_msg.c_str());
             return false;
@@ -84,11 +82,9 @@ struct AvgPoolV2Inputs {
     int64_t padright = 0;
 };
 
-static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorDescIn,
-                                      const std::string& opName,
-                                      const InferShapeContext* context,
-                                      const char* dataFormatArray,
-                                      AvgPoolV2Inputs& inputs)
+static graphStatus GetAvgPoolV2XShape(
+    const gert::CompileTimeTensorDesc* tensorDescIn, const std::string& opName, const InferShapeContext* context,
+    const char* dataFormatArray, AvgPoolV2Inputs& inputs)
 {
     // Get fmap Dim
     const Format xdataFormat = tensorDescIn->GetOriginFormat();
@@ -116,8 +112,9 @@ static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorD
 
     const gert::Shape* shapeIn = context->GetInputShape(X_IDX_AVGPOOLV2);
     OP_LOGE_IF(shapeIn == nullptr, GRAPH_FAILED, opName, "fmap is null.");
-    OP_LOGE_IF(shapeIn->GetDimNum() != SUPPORTED_DIM_NUM, GRAPH_FAILED, opName,
-        "Not support input xShape dimnum %lu.", shapeIn->GetDimNum());
+    OP_LOGE_IF(
+        shapeIn->GetDimNum() != SUPPORTED_DIM_NUM, GRAPH_FAILED, opName, "Not support input xShape dimnum %lu.",
+        shapeIn->GetDimNum());
 
     // Set x shape into structure
     inputs.inN = shapeIn->GetDim(inputs.xnPosition);
@@ -125,8 +122,9 @@ static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorD
     inputs.inH = shapeIn->GetDim(inputs.xhPosition);
     inputs.inW = shapeIn->GetDim(inputs.xwPosition);
 
-    OP_LOGE_IF(inputs.inC < 1, GRAPH_FAILED, opName,
-        "x channel should be greater than or equal to 1. actual is: %ld", inputs.inC);
+    OP_LOGE_IF(
+        inputs.inC < 1, GRAPH_FAILED, opName, "x channel should be greater than or equal to 1. actual is: %ld",
+        inputs.inC);
 
     return GRAPH_SUCCESS;
 }
@@ -215,8 +213,9 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
     OP_LOGE_IF(padsArray == nullptr, GRAPH_FAILED, opName, "pads is null.");
 
     auto pSize = padsPtr->GetSize();
-    OP_LOGE_IF(pSize != PAD_SIZE_LIMIT, GRAPH_FAILED, context->GetNodeName(),
-        "pads list should be 4D, actual is: %ld.", pSize);
+    OP_LOGE_IF(
+        pSize != PAD_SIZE_LIMIT, GRAPH_FAILED, context->GetNodeName(), "pads list should be 4D, actual is: %ld.",
+        pSize);
 
     // Set pads into structure-[AvgPoolV2Inputs]
     inputs.padtop = padsArray[TOP_IDX_PAD];
@@ -251,39 +250,48 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
         inputs.windowW = ksizeArray[inputs.xwPosition];
         inputs.strideH = stridesArray[inputs.xhPosition];
         inputs.strideW = stridesArray[inputs.xwPosition];
-        OP_CHECK_IF(inputs.windowH <= 0 || inputs.windowW <= 0,
-            OP_LOGE(opName.c_str(), "%s", "ksize should be more than 0."), return GRAPH_FAILED);
-        OP_CHECK_IF(inputs.strideH <= 0 || inputs.strideW <= 0,
-            OP_LOGE(opName.c_str(), "%s", "stride should be more than 0."), return GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputs.windowH <= 0 || inputs.windowW <= 0, OP_LOGE(opName.c_str(), "%s", "ksize should be more than 0."),
+            return GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputs.strideH <= 0 || inputs.strideW <= 0, OP_LOGE(opName.c_str(), "%s", "stride should be more than 0."),
+            return GRAPH_FAILED);
     }
     inputs.outN = inputs.inN;
     inputs.outC = inputs.inC;
 
     if (paddingModeStr == "SAME") {
-        OP_CHECK_IF(inputs.strideH == 0 || inputs.strideW == 0,
-            OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputs.strideH == 0 || inputs.strideW == 0, OP_LOGE(opName.c_str(), "%s", "stride should not be 0."),
+            return GRAPH_FAILED);
         inputs.outH = (inputs.inH + inputs.strideH - 1) / inputs.strideH;
         inputs.outW = (inputs.inW + inputs.strideW - 1) / inputs.strideW;
     } else if (paddingModeStr == "VALID") {
-        OP_CHECK_IF(inputs.strideH == 0 || inputs.strideW == 0,
-            OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputs.strideH == 0 || inputs.strideW == 0, OP_LOGE(opName.c_str(), "%s", "stride should not be 0."),
+            return GRAPH_FAILED);
         if (*ceilModeFlag) {
-            inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1)
-                / inputs.strideH + 1;
-            inputs.outW = (inputs.inW - inputs.windowW + inputs.padleft + inputs.padright + inputs.strideW - 1)
-                / inputs.strideW + 1;
+            inputs.outH =
+                (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1) / inputs.strideH +
+                1;
+            inputs.outW =
+                (inputs.inW - inputs.windowW + inputs.padleft + inputs.padright + inputs.strideW - 1) / inputs.strideW +
+                1;
         } else {
             inputs.outH = (inputs.inH - inputs.windowH + inputs.strideH) / inputs.strideH;
             inputs.outW = (inputs.inW - inputs.windowW + inputs.strideW) / inputs.strideW;
         }
-    } else if (paddingModeStr == "CALCULATED"){
-        OP_CHECK_IF(inputs.strideH == 0 || inputs.strideW == 0,
-            OP_LOGE(opName.c_str(), "%s", "stride should not be 0."), return GRAPH_FAILED);
+    } else if (paddingModeStr == "CALCULATED") {
+        OP_CHECK_IF(
+            inputs.strideH == 0 || inputs.strideW == 0, OP_LOGE(opName.c_str(), "%s", "stride should not be 0."),
+            return GRAPH_FAILED);
         if (*ceilModeFlag) {
-            inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1)
-                / inputs.strideH + 1;
-            inputs.outW = (inputs.inW - inputs.windowW + inputs.padleft + inputs.padright + inputs.strideW - 1)
-                / inputs.strideW + 1;
+            inputs.outH =
+                (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1) / inputs.strideH +
+                1;
+            inputs.outW =
+                (inputs.inW - inputs.windowW + inputs.padleft + inputs.padright + inputs.strideW - 1) / inputs.strideW +
+                1;
         } else {
             inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom) / inputs.strideH + 1;
             inputs.outW = (inputs.inW - inputs.windowW + inputs.padleft + inputs.padright) / inputs.strideW + 1;
@@ -294,8 +302,7 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
 
     // TBE not support postive actual_pads now
     bool positive = CheckPoolingPadsPositive(opName, paddingModeStr, inputs);
-    OP_CHECK_IF(!positive, OP_LOGE(opName.c_str(), "%s", "check pooing pads positive failed."),
-        return GRAPH_FAILED);
+    OP_CHECK_IF(!positive, OP_LOGE(opName.c_str(), "%s", "check pooing pads positive failed."), return GRAPH_FAILED);
     // Set output shape
     if (SetAvgPoolV2Output(context, inputs, opName) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
@@ -304,4 +311,4 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 IMPL_OP_INFERSHAPE(AvgPoolV2).InferShape(InferShapeForAvgPoolV2);
-}
+} // namespace ops

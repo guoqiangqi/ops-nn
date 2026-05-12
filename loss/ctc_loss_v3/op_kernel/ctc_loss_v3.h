@@ -47,8 +47,7 @@ __aicore__ inline T1 CeilAlign(T1 a, T2 b)
 };
 
 template <typename TProb, typename TIndices>
-class CTCLossV3
-{
+class CTCLossV3 {
 private:
     TPipe* pipe;
     GlobalTensor<TProb> logProbsGm;

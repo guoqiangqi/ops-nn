@@ -27,15 +27,9 @@ using namespace ut_util;
 
 class MseLossDavidTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MseLossDavidTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MseLossDavidTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MseLossDavidTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MseLossDavidTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

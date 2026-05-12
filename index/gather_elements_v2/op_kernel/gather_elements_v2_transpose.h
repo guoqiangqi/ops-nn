@@ -24,8 +24,7 @@ constexpr int32_t RIGHT_SHIFT_LEN = 31;
 
 namespace AscendC {
 template <typename T_X, typename T_IDX>
-class GatherElementsV2TransposeKernel : public GatherElementsV2KernelBase<T_X, T_IDX>
-{
+class GatherElementsV2TransposeKernel : public GatherElementsV2KernelBase<T_X, T_IDX> {
 public:
     __aicore__ inline GatherElementsV2TransposeKernel() = delete;
     __aicore__ inline GatherElementsV2TransposeKernel(
@@ -485,14 +484,17 @@ private:
         }
     }
 
-    __aicore__ inline void DoNegativeIndices(const uint64_t &xGatherDimSlice, const uint64_t &idxGatherDimSlice)
+    __aicore__ inline void DoNegativeIndices(const uint64_t& xGatherDimSlice, const uint64_t& idxGatherDimSlice)
     {
         LocalTensor<T_X> xLocal = dataInQue_.DeQue<T_X>();
-        LocalTensor<T_IDX> idxLocal = xLocal[CeilAlign(xGatherDimSlice, this->xAlign_)].template ReinterpretCast<T_IDX>();
+        LocalTensor<T_IDX> idxLocal =
+            xLocal[CeilAlign(xGatherDimSlice, this->xAlign_)].template ReinterpretCast<T_IDX>();
         uint64_t idxCountAlign = CeilAlign(idxGatherDimSlice, this->idxAlign_);
 
         ShiftRight(idxLocal[idxCountAlign], idxLocal, RIGHT_SHIFT_LEN, idxGatherDimSlice);
-        Muls(idxLocal[idxCountAlign], idxLocal[idxCountAlign], -static_cast<int32_t>(this->xGatherDim_), idxGatherDimSlice);
+        Muls(
+            idxLocal[idxCountAlign], idxLocal[idxCountAlign], -static_cast<int32_t>(this->xGatherDim_),
+            idxGatherDimSlice);
         Add(idxLocal, idxLocal, idxLocal[idxCountAlign], idxGatherDimSlice);
 
         dataInQue_.EnQue<T_X>(xLocal);

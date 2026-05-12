@@ -31,15 +31,9 @@ using namespace ge;
 
 class ApplyAdamWQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ApplyAdamWQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyAdamWQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ApplyAdamWQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ApplyAdamWQuantTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -84,15 +78,15 @@ void TilingTest(
     float gnorm_scale_in,                            // attr的输入
     int64_t block_size_in,                           // attr的输入
     string quantModeOptiona_in,
-    const int32_t inputNum,       // 输入个数
-    const int32_t outputNum,      // 输出个数
-    ge::DataType datatype1,       // 输入var和grad的dtype
-    ge::DataType datatype2,       // 输入mRef和vRef的dtype
-    ge::DataType datatype3,       // 输入其余所有的dtype，float32
-    ge::DataType datatype4,       // 输入step的dtype，int64
-    ge::Format format,            // 所有的format都一样
-    const ge::graphStatus status, // 成功的结果
-    uint64_t tilingKeyValue       // Tiling Key 值
+    const int32_t inputNum,                          // 输入个数
+    const int32_t outputNum,                         // 输出个数
+    ge::DataType datatype1,                          // 输入var和grad的dtype
+    ge::DataType datatype2,                          // 输入mRef和vRef的dtype
+    ge::DataType datatype3,                          // 输入其余所有的dtype，float32
+    ge::DataType datatype4,                          // 输入step的dtype，int64
+    ge::Format format,                               // 所有的format都一样
+    const ge::graphStatus status,                    // 成功的结果
+    uint64_t tilingKeyValue                          // Tiling Key 值
 )
 {
     std::string op_type(opName);

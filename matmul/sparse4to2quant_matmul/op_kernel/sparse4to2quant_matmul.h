@@ -24,8 +24,7 @@ template <
     bool bTrans = true, class UPDATE_TYPE = Sparse4to2QuantMatmulUpdate>
 class Sparse4to2QuantMatmul {
 public:
-    __aicore__ inline Sparse4to2QuantMatmul()
-    {}
+    __aicore__ inline Sparse4to2QuantMatmul() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR sparseWeight, GM_ADDR index, GM_ADDR bias, GM_ADDR xScale, GM_ADDR sparseWeightScale,
         GM_ADDR y, GM_ADDR workSpace, const SparseQmm::Sparse4to2QuantMatmulTilingData* __restrict tilingData,

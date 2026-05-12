@@ -51,16 +51,12 @@ protected:
         SetAscend950GlobalPlatformInfo();
     }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AdaptiveAvgPool2dTiling950Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AdaptiveAvgPool2dTiling950Test TearDown" << std::endl; }
 };
 
-static void ExecuteAdaptiveAvgPool2d950TestCase(gert::StorageShape xShape, gert::StorageShape yShape, 
-                                                    std::vector<int64_t> outputSize, 
-                                                    ge::DataType dtype,
-                                                    uint64_t expect_tiling_key)
+static void ExecuteAdaptiveAvgPool2d950TestCase(
+    gert::StorageShape xShape, gert::StorageShape yShape, std::vector<int64_t> outputSize, ge::DataType dtype,
+    uint64_t expect_tiling_key)
 {
     dlog_setlevel(0, 0, 0);
 
@@ -80,10 +76,7 @@ static void ExecuteAdaptiveAvgPool2d950TestCase(gert::StorageShape xShape, gert:
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    std::map<std::string, std::string> soc_version_infos = {
-        {"Short_SoC_version", "Ascend950"},
-        {"NpuArch", "3510"}
-    };
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -128,9 +121,7 @@ static void ExecuteAdaptiveAvgPool2d950TestCase(gert::StorageShape xShape, gert:
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, dtype, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeOutputTd(0, dtype, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
-                      .NodeAttrs({
-                          {"output_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(outputSize)}
-                      })
+                      .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(outputSize)}})
                       .TilingData(tiling_data.get())
                       .Workspace(ws_size)
                       .Build();
@@ -140,10 +131,8 @@ static void ExecuteAdaptiveAvgPool2d950TestCase(gert::StorageShape xShape, gert:
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     auto ret = tiling_func(tiling_context);
 

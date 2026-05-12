@@ -104,8 +104,7 @@ __aicore__ inline void CheckDataCopyNd2nzParams(
     ascendc_assert(srcDValue >= SRC_DVALUE_MIN, "srcDValue should >= 1 ");
     ascendc_assert(srcDValue <= SRC_DVALUE_MAX, "srcDValue should <= 65535");
     ascendc_assert(dstNzC0Stride >= DST_NZ_C0_STRIDE_MIN, "dstNzC0Stride should >= 1");
-    ascendc_assert(
-        dstNzC0Stride <= DST_NZ_C0_STRIDE_MAX, "dstNzC0Stride should <= 16384");
+    ascendc_assert(dstNzC0Stride <= DST_NZ_C0_STRIDE_MAX, "dstNzC0Stride should <= 16384");
 }
 
 __aicore__ inline void SetDataCopyNd2nzParams(
@@ -512,11 +511,9 @@ __aicore__ inline void WaitForCube()
 }
 
 template <typename T, PrecisionType precisionType = PrecisionType::NONE>
-class PreprocessKernel
-{
+class PreprocessKernel {
 public:
-    __aicore__ inline PreprocessKernel()
-    {}
+    __aicore__ inline PreprocessKernel() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR workspace, const WeightQuantBatchMatmulV2MsdTilingData* tilingData, TPipe* tPipe);
     __aicore__ inline void Process();
@@ -728,11 +725,9 @@ template <
     typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
     QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType, CubeFormat weightFormat,
     PrecisionType precisionType = PrecisionType::NONE>
-class WeightQuantBatchMatmulV2MsdMultiCoreKernel
-{
+class WeightQuantBatchMatmulV2MsdMultiCoreKernel {
 public:
-    __aicore__ inline WeightQuantBatchMatmulV2MsdMultiCoreKernel()
-    {}
+    __aicore__ inline WeightQuantBatchMatmulV2MsdMultiCoreKernel() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,

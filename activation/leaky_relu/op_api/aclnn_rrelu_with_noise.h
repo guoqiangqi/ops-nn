@@ -21,34 +21,32 @@ extern "C" {
  * @brief aclnnRReluWithNoise的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  */
-ACLNN_API aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const aclTensor* noise,
-                                                          const aclScalar* lower, const aclScalar* upper, bool training,
-                                                          int64_t seed, int64_t offset, aclTensor* out,
-                                                          uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(
+    const aclTensor* self, const aclTensor* noise, const aclScalar* lower, const aclScalar* upper, bool training,
+    int64_t seed, int64_t offset, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnInplaceRReluWithNoise的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  */
-ACLNN_API aclnnStatus aclnnInplaceRReluWithNoiseGetWorkspaceSize(const aclTensor* self, const aclTensor* noise,
-                                                                 const aclScalar* lower, const aclScalar* upper,
-                                                                 bool training, int64_t seed, int64_t offset,
-                                                                 uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnInplaceRReluWithNoiseGetWorkspaceSize(
+    const aclTensor* self, const aclTensor* noise, const aclScalar* lower, const aclScalar* upper, bool training,
+    int64_t seed, int64_t offset, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnRReluWithNoise的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus aclnnRReluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                          const aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnRReluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 /**
  * @brief aclnnInplaceRReluWithNoise的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus aclnnInplaceRReluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                                 const aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnInplaceRReluWithNoise(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_BINARY_CROSS_ENTROPY_H_
+#endif // OP_API_INC_BINARY_CROSS_ENTROPY_H_

@@ -31,7 +31,8 @@ static const aclTensor* AdaptiveAvgPool3dAiCore(
 {
     L0_DFX(AdaptiveAvgPool3dAiCore, self, outputSize, out);
     std::string dataFormat = (Ops::NN::AclnnUtil::IsRegbase()) ? "NCDHW" : "NDHWC";
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3d, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(outputSize, dataFormat));
+    auto ret =
+        ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3d, OP_INPUT(self), OP_OUTPUT(out), OP_ATTR(outputSize, dataFormat));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AdaptiveAvgPool3dAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
@@ -47,8 +48,8 @@ const aclTensor* AdaptiveAvgPool3d(const aclTensor* self, const aclIntArray* out
         uint64_t size = outShape.GetDimNum();
         outShape.SetDim(size + SUB_DIM_D, (*outputSize)[DIM_D]);
         outShape.SetDim(size + SUB_DIM_H, (*outputSize)[DIM_H]);
-        outShape.SetDim(size + SUB_DIM_W, (*outputSize)[DIM_W]); 
-    }else {
+        outShape.SetDim(size + SUB_DIM_W, (*outputSize)[DIM_W]);
+    } else {
         outShape.SetDim(DIM_D + 1, (*outputSize)[DIM_D]);
         outShape.SetDim(DIM_H + 1, (*outputSize)[DIM_H]);
         outShape.SetDim(DIM_W + 1, (*outputSize)[DIM_W]);

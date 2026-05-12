@@ -25,8 +25,7 @@ using namespace AscendC;
 template <typename Tdy, typename Tgamma, bool isDeterministic>
 class LayerNormGradV3Transpose {
 public:
-    __aicore__ inline LayerNormGradV3Transpose()
-    {}
+    __aicore__ inline LayerNormGradV3Transpose() {}
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX, GM_ADDR pdGamma, GM_ADDR pdBeta,
         GM_ADDR workspace, const LayerNormGradV3TilingDataTranspose* __restrict tilingData, TPipe& pipeIn)
@@ -365,7 +364,8 @@ private:
                     if constexpr (std::is_same<T_RESHAPE, float>::value) {
                         Copy(
                             dstTensor[i * TRANSPOSE_C0_SIZE + B32_BLOCK_ALIGN_NUM],
-                            srcTensor[i * TRANSPOSE_C0_SIZE * lastAxisSize + B32_BLOCK_ALIGN_NUM], gradMask, repeatTimes,
+                            srcTensor[i * TRANSPOSE_C0_SIZE * lastAxisSize + B32_BLOCK_ALIGN_NUM], gradMask,
+                            repeatTimes,
                             {(uint16_t)(bFormerFactor * gradLineBlockNum), (uint16_t)gradLineBlockNum,
                              (uint8_t)(BLOCK_NUM_PER_REP * bFormerFactor * gradLineBlockNum),
                              (uint8_t)(BLOCK_NUM_PER_REP * gradLineBlockNum)});
@@ -395,7 +395,8 @@ private:
                             srcTensor
                                 [i * TRANSPOSE_C0_SIZE * lastAxisSize + B32_BLOCK_ALIGN_NUM +
                                  repeatTimes * TRANSPOSE_C0_SIZE * BLOCK_NUM_PER_REP],
-                            gradMask, 1, {(uint16_t)(bFormerFactor * gradLineBlockNum), (uint16_t)gradLineBlockNum, 0, 0});
+                            gradMask, 1,
+                            {(uint16_t)(bFormerFactor * gradLineBlockNum), (uint16_t)gradLineBlockNum, 0, 0});
                     }
                 }
             }
@@ -442,7 +443,8 @@ private:
         }
     }
 
-    __aicore__ inline void DoLastAxisReduce(LocalTensor<float>& dstTensor, LocalTensor<float>& srcTensor, LocalTensor<float>& tmpTensor)
+    __aicore__ inline void DoLastAxisReduce(
+        LocalTensor<float>& dstTensor, LocalTensor<float>& srcTensor, LocalTensor<float>& tmpTensor)
     {
         /*
         srcTensor为reduce之前的Tensor: col * colLineElements
@@ -450,7 +452,8 @@ private:
         */
         LocalTensor<float> TempReduceResult = tmpBuf0.Get<float>();
         for (int64_t i = 0; i < col; i++) {
-            ReduceSum(TempReduceResult[i], srcTensor[i * colLineElements], tmpTensor[i * colLineElements], colLineElements);
+            ReduceSum(
+                TempReduceResult[i], srcTensor[i * colLineElements], tmpTensor[i * colLineElements], colLineElements);
         }
         PipeBarrier<PIPE_V>();
         Add(dstTensor, dstTensor, TempReduceResult, col);
@@ -593,7 +596,8 @@ private:
                             srcTensor
                                 [i * TRANSPOSE_C0_SIZE + B32_BLOCK_ALIGN_NUM +
                                  repeatTimes * TRANSPOSE_C0_SIZE * BLOCK_NUM_PER_REP * bFormerFactor],
-                            postMask, 1, {(uint16_t)postLineBlockNum, (uint16_t)(bFormerFactor * postLineBlockNum), 0, 0});
+                            postMask, 1,
+                            {(uint16_t)postLineBlockNum, (uint16_t)(bFormerFactor * postLineBlockNum), 0, 0});
                     }
                 }
             }
@@ -651,8 +655,8 @@ private:
         if constexpr (std::is_same<T_POST_TRANS, float>::value) {
             for (uint32_t i = 0; i < TRANSPOSE_C0_SIZE; i++) {
                 postSrcLocalList[i] = postSrcAddr + TRANSPOSE_C0_SIZE * i + B32_BLOCK_ALIGN_NUM;
-                postDstLocalList[i] = postDstAddr + B32_BLOCK_ALIGN_NUM * lineAlignSize + lineAlignSize * (i / TWO_NUM) +
-                                  B32_BLOCK_ALIGN_NUM * (i % TWO_NUM);
+                postDstLocalList[i] = postDstAddr + B32_BLOCK_ALIGN_NUM * lineAlignSize +
+                                      lineAlignSize * (i / TWO_NUM) + B32_BLOCK_ALIGN_NUM * (i % TWO_NUM);
             }
             TransDataTo5HDImpl(postDstLocalList, postSrcLocalList, postTransDataParams);
         }

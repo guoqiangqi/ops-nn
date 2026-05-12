@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 /*!
  * \file dynamic_quant_tiling_310P.cpp
  * \brief
@@ -54,10 +54,10 @@ const static float DYNAMIC_QUANT_EPSINON = 1e-12;
 const static uint32_t DYNAMIC_QUANT_BF16_LAST_DIM_LIMITATION = 7552;      // This formula is summarized after testing.
 const static uint32_t DYNAMIC_QUANT_FP16_LAST_DIM_LIMITATION_310P = 4096; // This formula is summarized after testing.
 const static uint32_t DYNAMIC_QUANT_TILING_KEY_BASE = 10000;
-const static uint32_t DYNAMIC_QUANT_TILING_KEY_UNALIGN_MODE = 1000; // 0: 800I unalign, 300I unalign
-const static uint32_t DYNAMIC_QUANT_TILING_KEY_ALIGN = 100;         // 0:DynamicQuantUnAlign; 1:DynamicQuantAlign
-const static uint32_t DYNAMIC_QUANT_TILING_KEY_DTYPE = 10;          // 0:fp16; 1:bf16
-const static uint32_t DYNAMIC_QUANT_TILING_KEY_LARGE = 1;           // 0:small; 1:large
+const static uint32_t DYNAMIC_QUANT_TILING_KEY_UNALIGN_MODE = 1000;       // 0: 800I unalign, 300I unalign
+const static uint32_t DYNAMIC_QUANT_TILING_KEY_ALIGN = 100;               // 0:DynamicQuantUnAlign; 1:DynamicQuantAlign
+const static uint32_t DYNAMIC_QUANT_TILING_KEY_DTYPE = 10;                // 0:fp16; 1:bf16
+const static uint32_t DYNAMIC_QUANT_TILING_KEY_LARGE = 1;                 // 0:small; 1:large
 
 inline size_t RoundUp(size_t size, size_t divisor = 32)
 {
@@ -189,8 +189,7 @@ uint64_t DynamicQuantTiling310P::ComputeTilingKey(const gert::TilingContext* con
         tilingKey += DYNAMIC_QUANT_TILING_KEY_UNALIGN_MODE;
     }
     if (tiling.get_sizeH() > DYNAMIC_QUANT_FP16_LAST_DIM_LIMITATION_310P &&
-        (npuArch == NpuArch::DAV_1001 ||
-         npuArch == NpuArch::DAV_2002)) {
+        (npuArch == NpuArch::DAV_1001 || npuArch == NpuArch::DAV_2002)) {
         tilingKey += DYNAMIC_QUANT_TILING_KEY_LARGE;
     }
 

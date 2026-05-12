@@ -41,21 +41,15 @@ struct Tiling4MaxPool3DGradWithArgmaxCompileInfo {
 
 class MaxPool3dGradWithArgmaxTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPool3dGradWithArgmaxTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPool3dGradWithArgmaxTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPool3dGradWithArgmaxTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPool3dGradWithArgmaxTiling TearDown" << std::endl; }
 };
 
 void TestMaxPool3dGradWithArgmaxTiling(
     gert::StorageShape& xShape, gert::StorageShape& gradShape, gert::StorageShape& argmaxShape,
-    gert::StorageShape& dxShape, std::vector<std::pair<std::string, Ops::NN::AnyValue>>& AttrList, ge::DataType dataType,
-    uint64_t expectTilingKey)
+    gert::StorageShape& dxShape, std::vector<std::pair<std::string, Ops::NN::AnyValue>>& AttrList,
+    ge::DataType dataType, uint64_t expectTilingKey)
 {
     // dlog_setlevel(0, 0, 0);
     map<string, string> socInfos;
@@ -137,7 +131,8 @@ void TestMaxPool3dGradWithArgmaxTiling(
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
     gert::StorageShape xShape = {{1, 40, 16, 90, 160}, {1, 40, 16, 90, 160}};
     gert::StorageShape gradShape = {{1, 40, 16, 45, 80}, {1, 40, 16, 45, 80}};
     gert::StorageShape argmaxShape = {{1, 40, 16, 45, 80}, {1, 40, 16, 45, 80}};
@@ -153,7 +148,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0)
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_case_1)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
     gert::StorageShape xShape = {{1, 40, 16, 9, 9}, {1, 40, 16, 9, 9}};
     gert::StorageShape gradShape = {{1, 40, 16, 4, 4}, {1, 40, 16, 4, 4}};
     gert::StorageShape argmaxShape = {{1, 40, 16, 4, 4}, {1, 40, 16, 4, 4}};
@@ -169,7 +165,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_case_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
     gert::StorageShape xShape = {{1, 40, 16, 16, 16}, {1, 40, 16, 16, 16}};
     gert::StorageShape gradShape = {{1, 40, 16, 8, 8}, {1, 40, 16, 8, 8}};
     gert::StorageShape argmaxShape = {{1, 40, 16, 8, 8}, {1, 40, 16, 8, 8}};
@@ -185,7 +182,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_case_3)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
     gert::StorageShape xShape = {{1, 40, 16, 32, 32}, {1, 40, 16, 32, 32}};
     gert::StorageShape gradShape = {{1, 40, 16, 16, 16}, {1, 40, 16, 16, 16}};
     gert::StorageShape argmaxShape = {{1, 40, 16, 16, 16}, {1, 40, 16, 16, 16}};
@@ -201,7 +199,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_case_4)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
     gert::StorageShape xShape = {{64, 40, 1, 4, 4}, {64, 40, 1, 4, 4}};
     gert::StorageShape gradShape = {{64, 40, 1, 2, 2}, {64, 40, 1, 2, 2}};
     gert::StorageShape argmaxShape = {{64, 40, 1, 2, 2}, {64, 40, 1, 2, 2}};
@@ -217,7 +216,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_case_5)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_0_case_5" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_0_case_5" << std::endl;
     gert::StorageShape xShape = {{64, 40, 1, 15, 15}, {64, 40, 1, 15, 15}};
     gert::StorageShape gradShape = {{64, 40, 1, 15, 15}, {64, 40, 1, 15, 15}};
     gert::StorageShape argmaxShape = {{64, 40, 1, 15, 15}, {64, 40, 1, 15, 15}};
@@ -233,7 +233,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_case_cut_w)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_0" << std::endl;
     gert::StorageShape xShape = {{64, 1, 1, 4, 400}, {64, 1, 1, 4, 400}};
     gert::StorageShape gradShape = {{64, 1, 1, 2, 200}, {64, 1, 1, 2, 200}};
     gert::StorageShape argmaxShape = {{64, 1, 1, 2, 200}, {64, 1, 1, 2, 200}};
@@ -249,7 +250,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_0_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_31_networkcase_0)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_31_networkcase_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_31_networkcase_0" << std::endl;
     // network case
     gert::StorageShape xShape = {{64, 48, 10, 78, 146}, {64, 48, 10, 78, 146}};
     gert::StorageShape gradShape = {{64, 48, 1, 6, 8}, {64, 48, 1, 6, 8}};
@@ -266,7 +268,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_31_n
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_31_networkcase_1)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_31_networkcase_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_31_networkcase_0" << std::endl;
     // network case
     gert::StorageShape xShape = {{64, 1, 10, 78, 146}, {64, 1, 10, 78, 146}};
     gert::StorageShape gradShape = {{64, 1, 1, 6, 8}, {64, 1, 1, 6, 8}};
@@ -283,7 +286,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_31_n
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_100000_to_0)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_100000_to_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_100000_to_0" << std::endl;
     gert::StorageShape xShape = {{1, 8, 6, 6, 6}, {1, 8, 6, 6, 6}};
     gert::StorageShape gradShape = {{1, 8, 3, 3, 3}, {1, 8, 3, 3, 3}};
     gert::StorageShape argmaxShape = {{1, 8, 3, 3, 3}, {1, 8, 3, 3, 3}};
@@ -299,7 +303,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1000
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_100001_to_0)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_100001_to_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_100001_to_0" << std::endl;
     gert::StorageShape xShape = {{1, 16, 6, 6, 6}, {1, 16, 6, 6, 6}};
     gert::StorageShape gradShape = {{1, 16, 3, 3, 3}, {1, 16, 3, 3, 3}};
     gert::StorageShape argmaxShape = {{1, 16, 3, 3, 3}, {1, 16, 3, 3, 3}};
@@ -315,7 +320,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1000
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_100002_to_0)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_100002_to_0" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_100002_to_0" << std::endl;
     gert::StorageShape xShape = {{1, 8, 6, 6, 6}, {1, 8, 6, 6, 6}};
     gert::StorageShape gradShape = {{1, 8, 3, 3, 3}, {1, 8, 3, 3, 3}};
     gert::StorageShape argmaxShape = {{1, 8, 3, 3, 3}, {1, 8, 3, 3, 3}};
@@ -331,7 +337,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1000
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_110000_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_110000_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_110000_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 8, 16, 16, 16}, {1, 8, 16, 16, 16}};
     gert::StorageShape gradShape = {{1, 8, 5, 5, 4}, {1, 8, 5, 5, 4}};
     gert::StorageShape argmaxShape = {{1, 8, 5, 5, 4}, {1, 8, 5, 5, 4}};
@@ -347,7 +354,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1100
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_210001_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_210001_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_210001_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 8, 16, 16, 16}, {1, 8, 16, 16, 16}};
     gert::StorageShape gradShape = {{1, 8, 5, 5, 4}, {1, 8, 5, 5, 4}};
     gert::StorageShape argmaxShape = {{1, 8, 5, 5, 4}, {1, 8, 5, 5, 4}};
@@ -363,7 +371,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2100
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_110002_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_110002_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_110002_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 8, 16, 16, 16}, {1, 8, 16, 16, 16}};
     gert::StorageShape gradShape = {{1, 8, 5, 5, 4}, {1, 8, 5, 5, 4}};
     gert::StorageShape argmaxShape = {{1, 8, 5, 5, 4}, {1, 8, 5, 5, 4}};
@@ -379,7 +388,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1100
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_111000_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_111000_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_111000_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 8, 64, 64, 64}, {1, 8, 64, 64, 64}};
     gert::StorageShape gradShape = {{1, 8, 32, 32, 31}, {1, 8, 32, 32, 31}};
     gert::StorageShape argmaxShape = {{1, 8, 32, 32, 31}, {1, 8, 32, 32, 31}};
@@ -395,7 +405,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1110
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_211001_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_211001_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_211001_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 16, 64, 64, 64}, {1, 16, 64, 64, 64}};
     gert::StorageShape gradShape = {{1, 16, 32, 32, 31}, {1, 16, 32, 32, 31}};
     gert::StorageShape argmaxShape = {{1, 16, 32, 32, 31}, {1, 16, 32, 32, 31}};
@@ -411,7 +422,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2110
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_111002_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_111002_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_111002_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 8, 64, 64, 64}, {1, 8, 64, 64, 64}};
     gert::StorageShape gradShape = {{1, 8, 32, 32, 31}, {1, 8, 32, 32, 31}};
     gert::StorageShape argmaxShape = {{1, 8, 32, 32, 31}, {1, 8, 32, 32, 31}};
@@ -427,7 +439,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1110
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_111100_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_111100_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_111100_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 8, 16, 16, 1024}, {1, 8, 16, 16, 1024}};
     gert::StorageShape gradShape = {{1, 8, 8, 8, 511}, {1, 8, 8, 8, 511}};
     gert::StorageShape argmaxShape = {{1, 8, 8, 8, 511}, {1, 8, 8, 8, 511}};
@@ -443,7 +456,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1111
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_211101_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_211101_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_211101_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 16, 16, 16, 1024}, {1, 16, 16, 16, 1024}};
     gert::StorageShape gradShape = {{1, 16, 8, 8, 511}, {1, 16, 8, 8, 511}};
     gert::StorageShape argmaxShape = {{1, 16, 8, 8, 511}, {1, 16, 8, 8, 511}};
@@ -459,7 +473,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2111
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_111102_to_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_111102_to_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_111102_to_2" << std::endl;
     gert::StorageShape xShape = {{1, 8, 16, 16, 1024}, {1, 8, 16, 16, 1024}};
     gert::StorageShape gradShape = {{1, 8, 8, 8, 511}, {1, 8, 8, 8, 511}};
     gert::StorageShape argmaxShape = {{1, 8, 8, 8, 511}, {1, 8, 8, 8, 511}};
@@ -475,7 +490,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_1111
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_case_nc_small)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
     gert::StorageShape xShape = {{4, 1, 190, 126, 96}, {4, 1, 190, 126, 96}};
     gert::StorageShape gradShape = {{4, 1, 8, 6, 24}, {4, 1, 8, 6, 24}};
     gert::StorageShape argmaxShape = {{4, 1, 8, 6, 24}, {4, 1, 8, 6, 24}};
@@ -491,7 +507,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_case_cut_do)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
     gert::StorageShape xShape = {{256, 4, 190, 126, 96}, {256, 4, 190, 126, 96}};
     gert::StorageShape gradShape = {{256, 4, 8, 6, 24}, {256, 4, 8, 6, 24}};
     gert::StorageShape argmaxShape = {{256, 4, 8, 6, 24}, {256, 4, 8, 6, 24}};
@@ -507,7 +524,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_case_cut_ho)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
     gert::StorageShape xShape = {{1, 1, 3200, 126, 96}, {1, 1, 3200, 126, 96}};
     gert::StorageShape gradShape = {{1, 1, 160, 6, 24}, {1, 1, 160, 6, 24}};
     gert::StorageShape argmaxShape = {{1, 1, 160, 6, 24}, {1, 1, 160, 6, 24}};
@@ -523,7 +541,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_case_cut_wo_1)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
     gert::StorageShape xShape = {{1, 1, 1, 26000, 960}, {1, 1, 1, 26000, 960}};
     gert::StorageShape gradShape = {{1, 1, 1, 1300, 20}, {1, 1, 1, 1300, 20}};
     gert::StorageShape argmaxShape = {{1, 1, 1, 1300, 20}, {1, 1, 1, 1300, 20}};
@@ -539,7 +558,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_ca
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_case_cut_wo_2)
 {
-    std::cout << "run case: " << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
+    std::cout << "run case: "
+              << "max_pool3d_grad_with_argmax_tilingkey_2" << std::endl;
     gert::StorageShape xShape = {{1, 1, 1, 40, 2400000}, {1, 1, 1, 40, 2400000}};
     gert::StorageShape gradShape = {{1, 1, 1, 1, 60000}, {1, 1, 1, 1, 60000}};
     gert::StorageShape argmaxShape = {{1, 1, 1, 1, 60000}, {1, 1, 1, 1, 60000}};
@@ -553,11 +573,11 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, max_pool3d_grad_with_argmax_tilingkey_2_ca
     TestMaxPool3dGradWithArgmaxTiling(xShape, gradShape, argmaxShape, dxShape, attrList, ge::DT_FLOAT, 2);
 }
 
-static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape gradShape,gert::StorageShape argmaxShape,
-                            gert::StorageShape yShape, std::vector<int64_t> ksize, std::vector<int64_t> strides,
-                            std::vector<int64_t> pads, std::vector<int64_t> dilation, ge::DataType dtype,
-                            int64_t index_dtype, bool ceil_mode, std::string data_format, uint64_t except_tilingkey,
-                            std::string expect)
+static void ExecuteTestCase(
+    gert::StorageShape xShape, gert::StorageShape gradShape, gert::StorageShape argmaxShape, gert::StorageShape yShape,
+    std::vector<int64_t> ksize, std::vector<int64_t> strides, std::vector<int64_t> pads, std::vector<int64_t> dilation,
+    ge::DataType dtype, int64_t index_dtype, bool ceil_mode, std::string data_format, uint64_t except_tilingkey,
+    std::string expect)
 {
     dlog_setlevel(0, 0, 0);
 
@@ -600,10 +620,10 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape gradSh
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -625,13 +645,14 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape gradSh
                       .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilation)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(ceil_mode)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
-                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(index_dtype)}})
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilation)},
+                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(ceil_mode)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(index_dtype)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -642,7 +663,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape gradSh
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    
+
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
@@ -654,120 +675,126 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape gradSh
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simt_test_0001_NCDHW)
 {
-    gert::StorageShape xShape = {{2,4,5,6,3}, {2,4,5,6,3}};
-    gert::StorageShape gradShape = {{2,2,2,3,3}, {2,2,2,3,3}};
-    gert::StorageShape argmaxShape = {{2,2,2,3,3}, {2,2,2,3,3}};
-    gert::StorageShape yShape = {{2,4,5,6,3}, {2,4,5,6,3}};
-    std::vector<int64_t> ksize = {2,2,2};
-    std::vector<int64_t> strides = {2,2,2};
-    std::vector<int64_t> pads = {0,0,0};
-    std::vector<int64_t> dilation = {1,1,1};
+    gert::StorageShape xShape = {{2, 4, 5, 6, 3}, {2, 4, 5, 6, 3}};
+    gert::StorageShape gradShape = {{2, 2, 2, 3, 3}, {2, 2, 2, 3, 3}};
+    gert::StorageShape argmaxShape = {{2, 2, 2, 3, 3}, {2, 2, 2, 3, 3}};
+    gert::StorageShape yShape = {{2, 4, 5, 6, 3}, {2, 4, 5, 6, 3}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
     ge::DataType dtype = ge::DT_FLOAT;
     int64_t index_dtype = 3;
     bool ceil_mode = false;
     std::string data_format = "NDHWC";
     uint64_t except_tilingkey = 769;
     std::string expect = " ";
-    ExecuteTestCase(xShape, gradShape, argmaxShape,  yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+        data_format, except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0001_NCDHW)
 {
-    gert::StorageShape xShape = {{1,2,8,10,514}, {1,2,8,10,514}};
-    gert::StorageShape gradShape = {{1,2,4,5,257}, {1,2,4,5,257}};
-    gert::StorageShape argmaxShape = {{1,2,4,5,257}, {1,2,4,5,257}};
-    gert::StorageShape yShape = {{1,2,8,10,514}, {1,2,8,10,514}};
-    std::vector<int64_t> ksize = {2,2,2};
-    std::vector<int64_t> strides = {2,2,2};
-    std::vector<int64_t> pads = {0,0,0};
-    std::vector<int64_t> dilation = {1,1,1};
+    gert::StorageShape xShape = {{1, 2, 8, 10, 514}, {1, 2, 8, 10, 514}};
+    gert::StorageShape gradShape = {{1, 2, 4, 5, 257}, {1, 2, 4, 5, 257}};
+    gert::StorageShape argmaxShape = {{1, 2, 4, 5, 257}, {1, 2, 4, 5, 257}};
+    gert::StorageShape yShape = {{1, 2, 8, 10, 514}, {1, 2, 8, 10, 514}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
     ge::DataType dtype = ge::DT_FLOAT;
     int64_t index_dtype = 3;
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 1;
     std::string expect = " ";
-    ExecuteTestCase(xShape, gradShape, argmaxShape,  yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+        data_format, except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0002_NCDHW)
 {
-    gert::StorageShape xShape = {{2,2,10,11,1024}, {2,2,10,11,1024}};
-    gert::StorageShape gradShape = {{2,2,11,6,342}, {2,2,11,6,342}};
-    gert::StorageShape argmaxShape = {{2,2,11,6,342}, {2,2,11,6,342}};
-    gert::StorageShape yShape = {{2,2,10,11,1024}, {2,2,10,11,1024}};
-    std::vector<int64_t> ksize = {2,4,5};
-    std::vector<int64_t> strides = {1,2,3};
-    std::vector<int64_t> pads = {1,2,2};
-    std::vector<int64_t> dilation = {1,1,1};
+    gert::StorageShape xShape = {{2, 2, 10, 11, 1024}, {2, 2, 10, 11, 1024}};
+    gert::StorageShape gradShape = {{2, 2, 11, 6, 342}, {2, 2, 11, 6, 342}};
+    gert::StorageShape argmaxShape = {{2, 2, 11, 6, 342}, {2, 2, 11, 6, 342}};
+    gert::StorageShape yShape = {{2, 2, 10, 11, 1024}, {2, 2, 10, 11, 1024}};
+    std::vector<int64_t> ksize = {2, 4, 5};
+    std::vector<int64_t> strides = {1, 2, 3};
+    std::vector<int64_t> pads = {1, 2, 2};
+    std::vector<int64_t> dilation = {1, 1, 1};
     ge::DataType dtype = ge::DT_FLOAT;
     int64_t index_dtype = 3;
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 1025;
     std::string expect = " ";
-    ExecuteTestCase(xShape, gradShape, argmaxShape,  yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+        data_format, except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0003_NCDHW)
 {
-    gert::StorageShape xShape = {{38,235,4,4,4}, {38,235,4,4,4}};
-    gert::StorageShape gradShape = {{38,235,3,3,3}, {38,235,3,3,3}};
-    gert::StorageShape argmaxShape = {{38,235,3,3,3}, {38,235,3,3,3}};
-    gert::StorageShape yShape = {{38,235,4,4,4}, {38,235,4,4,4}};
-    std::vector<int64_t> ksize = {2,2,2};
-    std::vector<int64_t> strides = {2,2,2};
-    std::vector<int64_t> pads = {1,1,1};
-    std::vector<int64_t> dilation = {1,1,1};
+    gert::StorageShape xShape = {{38, 235, 4, 4, 4}, {38, 235, 4, 4, 4}};
+    gert::StorageShape gradShape = {{38, 235, 3, 3, 3}, {38, 235, 3, 3, 3}};
+    gert::StorageShape argmaxShape = {{38, 235, 3, 3, 3}, {38, 235, 3, 3, 3}};
+    gert::StorageShape yShape = {{38, 235, 4, 4, 4}, {38, 235, 4, 4, 4}};
+    std::vector<int64_t> ksize = {2, 2, 2};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {1, 1, 1};
+    std::vector<int64_t> dilation = {1, 1, 1};
     ge::DataType dtype = ge::DT_FLOAT;
     int64_t index_dtype = 3;
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 1;
     std::string expect = " ";
-    ExecuteTestCase(xShape, gradShape, argmaxShape,  yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+        data_format, except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0004_NCDHW)
 {
-    gert::StorageShape xShape = {{2,2,9,10,960}, {2,2,9,10,960}};
-    gert::StorageShape gradShape = {{2,2,9,5,240}, {2,2,9,5,240}};
-    gert::StorageShape argmaxShape = {{2,2,9,5,240}, {2,2,9,5,240}};
-    gert::StorageShape yShape = {{2,2,9,10,960}, {2,2,9,10,960}};
-    std::vector<int64_t> ksize = {3,2,7};
-    std::vector<int64_t> strides = {1,2,4};
-    std::vector<int64_t> pads = {1,0,2};
-    std::vector<int64_t> dilation = {1,1,1};
+    gert::StorageShape xShape = {{2, 2, 9, 10, 960}, {2, 2, 9, 10, 960}};
+    gert::StorageShape gradShape = {{2, 2, 9, 5, 240}, {2, 2, 9, 5, 240}};
+    gert::StorageShape argmaxShape = {{2, 2, 9, 5, 240}, {2, 2, 9, 5, 240}};
+    gert::StorageShape yShape = {{2, 2, 9, 10, 960}, {2, 2, 9, 10, 960}};
+    std::vector<int64_t> ksize = {3, 2, 7};
+    std::vector<int64_t> strides = {1, 2, 4};
+    std::vector<int64_t> pads = {1, 0, 2};
+    std::vector<int64_t> dilation = {1, 1, 1};
     ge::DataType dtype = ge::DT_FLOAT;
     int64_t index_dtype = 3;
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 1025;
     std::string expect = " ";
-    ExecuteTestCase(xShape, gradShape, argmaxShape,  yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+        data_format, except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0005_NCDHW)
 {
-    gert::StorageShape xShape = {{1,8,12,14,1152}, {1,8,12,14,1152}};
-    gert::StorageShape gradShape = {{1,8,11,7,287}, {1,8,11,7,287}};
-    gert::StorageShape argmaxShape = {{1,8,11,7,287}, {1,8,11,7,287}};
-    gert::StorageShape yShape = {{1,8,12,14,1152}, {1,8,12,14,1152}};
-    std::vector<int64_t> ksize = {4,3,7};
-    std::vector<int64_t> strides = {1,2,4};
-    std::vector<int64_t> pads = {1,1,1};
-    std::vector<int64_t> dilation = {1,1,1};
+    gert::StorageShape xShape = {{1, 8, 12, 14, 1152}, {1, 8, 12, 14, 1152}};
+    gert::StorageShape gradShape = {{1, 8, 11, 7, 287}, {1, 8, 11, 7, 287}};
+    gert::StorageShape argmaxShape = {{1, 8, 11, 7, 287}, {1, 8, 11, 7, 287}};
+    gert::StorageShape yShape = {{1, 8, 12, 14, 1152}, {1, 8, 12, 14, 1152}};
+    std::vector<int64_t> ksize = {4, 3, 7};
+    std::vector<int64_t> strides = {1, 2, 4};
+    std::vector<int64_t> pads = {1, 1, 1};
+    std::vector<int64_t> dilation = {1, 1, 1};
     ge::DataType dtype = ge::DT_FLOAT;
     int64_t index_dtype = 3;
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 1025;
     std::string expect = " ";
-    ExecuteTestCase(xShape, gradShape, argmaxShape,  yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+        data_format, except_tilingkey, expect);
 }

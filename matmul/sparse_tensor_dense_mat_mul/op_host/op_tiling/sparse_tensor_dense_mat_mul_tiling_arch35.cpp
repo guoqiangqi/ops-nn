@@ -69,13 +69,9 @@ constexpr int64_t DIM0_x1_SHAPE = 2;
 namespace Ops::NN::Optiling {
 class SparseTensorDenseMatMulTilingArch35 : public TilingBaseClass {
 public:
-    explicit SparseTensorDenseMatMulTilingArch35(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
+    explicit SparseTensorDenseMatMulTilingArch35(gert::TilingContext* context) : TilingBaseClass(context) {}
 
-    void Reset(gert::TilingContext* context) override
-    {
-        TilingBaseClass::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { TilingBaseClass::Reset(context); }
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -86,10 +82,7 @@ protected:
         return true;
     }
     ge::graphStatus DoOpTiling() override;
-    ge::graphStatus DoLibApiTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
+    ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; }
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
@@ -97,14 +90,14 @@ protected:
 private:
     bool IsEmptyOutput() const;
     bool IsZeroingOutput() const;
-    bool IsValuesTypeB16() const; // 输入的Values类型是否为B16（目前仅float16）
-    void LogTilingInfo() const;   // 用LOGI打印tiling计算的各种值的日志
+    bool IsValuesTypeB16() const;               // 输入的Values类型是否为B16（目前仅float16）
+    void LogTilingInfo() const;                 // 用LOGI打印tiling计算的各种值的日志
 
     ge::graphStatus GetValueDependTensorInfo(); // 获取x_shape这个ValueDepend输入携带的x1的shape信息
     ge::graphStatus CheckInputShapes();         // 校验输入tensor的shape信息是否正确
     ge::graphStatus CheckInputDTypes();
-    ge::graphStatus GetAndCheckInputParams(); // 获取nnz、m、n、p等输入的shape信息，并做校验
-    ge::graphStatus CheckOutputShapes();      // 校验输出tensor的shape信息是否正确
+    ge::graphStatus GetAndCheckInputParams();   // 获取nnz、m、n、p等输入的shape信息，并做校验
+    ge::graphStatus CheckOutputShapes();        // 校验输出tensor的shape信息是否正确
     ge::graphStatus CheckOutputDTypes();
 
     void TilingForInit();    // 计算init阶段需要的tilingData
@@ -370,15 +363,9 @@ uint64_t SparseTensorDenseMatMulTilingArch35::GetTilingKey() const
     return tilingKey;
 }
 
-inline bool SparseTensorDenseMatMulTilingArch35::IsEmptyOutput() const
-{
-    return m_ == 0 || p_ == 0;
-}
+inline bool SparseTensorDenseMatMulTilingArch35::IsEmptyOutput() const { return m_ == 0 || p_ == 0; }
 
-inline bool SparseTensorDenseMatMulTilingArch35::IsZeroingOutput() const
-{
-    return n_ == 0;
-}
+inline bool SparseTensorDenseMatMulTilingArch35::IsZeroingOutput() const { return n_ == 0; }
 
 inline bool SparseTensorDenseMatMulTilingArch35::IsValuesTypeB16() const
 {
@@ -411,8 +398,8 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     OP_CHECK_IF(
         x1IndicesRanks != RANKS_X1_INDICES,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x1_indices", 
-            std::to_string(x1IndicesRanks).c_str(), std::to_string(RANKS_X1_INDICES).c_str()),
+            context_->GetNodeName(), "x1_indices", std::to_string(x1IndicesRanks).c_str(),
+            std::to_string(RANKS_X1_INDICES).c_str()),
         return ge::GRAPH_FAILED);
     auto x1IndicesDim0 = static_cast<int64_t>(x1IndicesShape_.GetDim(0));
     auto x1IndicesDim1 = static_cast<int64_t>(x1IndicesShape_.GetDim(1));
@@ -428,8 +415,8 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     OP_CHECK_IF(
         x1ValuesRanks != RANKS_X1_VALUES,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x1_values", 
-            std::to_string(x1ValuesRanks).c_str(), std::to_string(RANKS_X1_VALUES).c_str()),
+            context_->GetNodeName(), "x1_values", std::to_string(x1ValuesRanks).c_str(),
+            std::to_string(RANKS_X1_VALUES).c_str()),
         return ge::GRAPH_FAILED);
     auto x1valuesDim0 = static_cast<int64_t>(x1ValuesShape_.GetDim(0));
     if (x1valuesDim0 != x1IndicesDim0) {
@@ -460,8 +447,8 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputShapes()
     auto x2Ranks = static_cast<int64_t>(x2Shape_.GetDimNum());
     OP_CHECK_IF(
         x2Ranks != RANKS_X2,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), 
-            "x2", std::to_string(x2Ranks).c_str(), std::to_string(RANKS_X2).c_str()),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context_->GetNodeName(), "x2", std::to_string(x2Ranks).c_str(), std::to_string(RANKS_X2).c_str()),
         return ge::GRAPH_FAILED);
     // 对x2的dim0、dim1的check延后到GetAndCheckInputParams，因为要先取得m、n的值
 
@@ -494,8 +481,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckInputDTypes()
     // x1_shape
     OP_CHECK_IF(
         x1ShapeDType_ != ge::DataType::DT_INT64,
-        OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x1_shape", ToString(x1ShapeDType_).c_str(), "INT64"),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x1_shape", ToString(x1ShapeDType_).c_str(), "INT64"),
         return ge::GRAPH_FAILED);
 
     // x2
@@ -525,12 +511,14 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
         if (x2Col != n_) {
             std::string shapeMsg = x1OriginMatrix + " and " + x2OriginMatrix;
             std::string reasonMsg =
-                "Matrix multiplication failed because the N-axis (inner dimension) of x2 does not match the N-axis of x1, "
+                "Matrix multiplication failed because the N-axis (inner dimension) of x2 does not match the N-axis of "
+                "x1, "
                 "where the N-axis of x2 is the 1st dim of x2's original shape, and the N-axis of x1 is the " +
-                std::string(adjointA_?"0th":"1st") + " dim of x1's original shape."
+                std::string(adjointA_ ? "0th" : "1st") +
+                " dim of x1's original shape."
                 "Currently, x2 needs to be transposed before matrix multiplication";
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(),
-                reasonMsg.c_str());
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
         p_ = static_cast<int64_t>(x2Row);
@@ -538,11 +526,12 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
         if (x2Row != n_) {
             std::string shapeMsg = x1OriginMatrix + " and " + x2OriginMatrix;
             std::string reasonMsg =
-                "Matrix multiplication failed because the N-axis (inner dimension) of x2 does not match the N-axis of x1, "
+                "Matrix multiplication failed because the N-axis (inner dimension) of x2 does not match the N-axis of "
+                "x1, "
                 "where the N-axis of x2 is the 0th dim of x2's original shape, and the N-axis of x1 is the " +
-                std::string(adjointA_?"0th":"1st") + " dim of x1's original shape";
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(),
-                reasonMsg.c_str());
+                std::string(adjointA_ ? "0th" : "1st") + " dim of x1's original shape";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
         p_ = static_cast<int64_t>(x2Col);
@@ -552,57 +541,58 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::GetAndCheckInputParams()
     std::string x2Matrix = "[" + std::to_string(n_) + ", " + std::to_string(p_) + "]";
     if (nnz_ < 0 || nnz_ >= INT32_MAX_INTEGER) {
         std::string reasonMsg = "The 0th axis of input x1_indices must be in the range of [0, INT32_MAX)";
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x1_indices", ToString(x1IndicesShape_).c_str(),
-            reasonMsg.c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "x1_indices", ToString(x1IndicesShape_).c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 
-    if (m_ < 0 || n_ < 0 || p_ < 0 || m_ >= INT32_MAX_INTEGER || n_ >= INT32_MAX_INTEGER || p_ >= INT32_MAX_INTEGER){
+    if (m_ < 0 || n_ < 0 || p_ < 0 || m_ >= INT32_MAX_INTEGER || n_ >= INT32_MAX_INTEGER || p_ >= INT32_MAX_INTEGER) {
         std::string shapeMsg = x1Matrix + " and " + x2Matrix;
         std::string reasonMsg = "The m, n and p (derived from x1 matrix [m, n] and x2 matrix [n, p]) "
-            "must be in the range of [0, INT32_MAX)";
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(),
-            reasonMsg.c_str());
+                                "must be in the range of [0, INT32_MAX)";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 
-    if(p_ > 0) {
+    if (p_ > 0) {
         if (m_ >= INT32_MAX_FLOATING / p_) {
             std::string shapeMsg = x1Matrix + " and " + x2Matrix;
             std::string reasonMsg =
                 "The total element count of resulting matrix (product of x1 and x2) must not exceed INT32_MAX, "
-                "but now it is m * p (" + std::to_string(m_) + " * " + std::to_string(p_) +
+                "but now it is m * p (" +
+                std::to_string(m_) + " * " + std::to_string(p_) +
                 "), which is derived from x1 matrix [m, n] and x2 matrix [n, p])";
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1_shape and x2",
-                shapeMsg.c_str(), reasonMsg.c_str());
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), "x1_shape and x2", shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
         if (n_ >= INT32_MAX_FLOATING / p_) {
-            std::string reasonMsg =
-                "The total element count of x2 matrix must not exceed INT32_MAX, "
-                "but now it is n * p (" + std::to_string(n_) + " * " + std::to_string(p_) +
-                "), which is derived from x2 matrix [n, p])";
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x2",
-                x2Matrix.c_str(), reasonMsg.c_str());
+            std::string reasonMsg = "The total element count of x2 matrix must not exceed INT32_MAX, "
+                                    "but now it is n * p (" +
+                                    std::to_string(n_) + " * " + std::to_string(p_) +
+                                    "), which is derived from x2 matrix [n, p])";
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x2", x2Matrix.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
         if (nnz_ >= INT32_MAX_INTEGER / p_) {
             std::string shapeMsg = x2Matrix + " and " + ToString(x1IndicesShape_);
             std::string reasonMsg =
                 "The compute workload of matrix multiplication from x1 and x2 must not exceed INT32_MAX, "
-                "but now it is nnz * p (" + std::to_string(nnz_) + " * " + std::to_string(p_) +
+                "but now it is nnz * p (" +
+                std::to_string(nnz_) + " * " + std::to_string(p_) +
                 "), where p is derived from x2 matrix [n, p], "
                 "and nnz (i.e., the number of non-zero elements of x1) is the 0th dim of input x1_indices";
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x2 and x1_indices",
-                shapeMsg.c_str(), reasonMsg.c_str());
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), "x2 and x1_indices", shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
     }
 
     if ((m_ > 0 && static_cast<double>(nnz_) / m_ > n_) || (n_ > 0 && static_cast<double>(nnz_) / n_ > m_)) {
         std::string shapeMsg = ToString(x1IndicesShape_);
-        std::string reasonMsg = "nnz cannot be greater than m * n, where m and n is derived from x1 matrix [m, n]: "
-            + x1Matrix +
+        std::string reasonMsg =
+            "nnz cannot be greater than m * n, where m and n is derived from x1 matrix [m, n]: " + x1Matrix +
             ", and nnz (i.e., the number of non-zero elements of x1) is the 1st dim of input x1_indices";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "x1_indices", shapeMsg.c_str(), reasonMsg.c_str());
@@ -620,15 +610,16 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckOutputShapes()
     auto yRanks = static_cast<int64_t>(yShape_.GetDimNum());
     OP_CHECK_IF(
         yRanks != RANKS_Y,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y", 
-            std::to_string(yRanks).c_str(), std::to_string(RANKS_Y).c_str()),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context_->GetNodeName(), "y", std::to_string(yRanks).c_str(), std::to_string(RANKS_Y).c_str()),
         return ge::GRAPH_FAILED);
 
     // y dims
     auto yDim0 = static_cast<int64_t>(yShape_.GetDim(0));
     if (yDim0 != m_) {
         std::string shapeMsg = ToString(yShape_) + " and [" + std::to_string(m_) + ", " + std::to_string(n_) + "]";
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y and x1_shape", shapeMsg.c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "y and x1_shape", shapeMsg.c_str(),
             "The 1st axis of output y must be equal to m (derived from x1 matrix [m, n])");
         return ge::GRAPH_FAILED;
     }
@@ -636,7 +627,8 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckOutputShapes()
     auto yDim1 = static_cast<int64_t>(yShape_.GetDim(1));
     if (yDim1 != p_) {
         std::string shapeMsg = ToString(yShape_) + " and [" + std::to_string(n_) + ", " + std::to_string(p_) + "]";
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y and x2", shapeMsg.c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "y and x2", shapeMsg.c_str(),
             "The 2nd axis of output y must be equal to p (derived from x2 matrix [n, p])");
         return ge::GRAPH_FAILED;
     }
@@ -651,7 +643,7 @@ ge::graphStatus SparseTensorDenseMatMulTilingArch35::CheckOutputDTypes()
     if (yDType_ != x1ValuesDType_) {
         std::string dtypeMsg = ToString(yDType_) + " and " + ToString(x1ValuesDType_);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context_->GetNodeName(), "y and x1_values", dtypeMsg.c_str(), 
+            context_->GetNodeName(), "y and x1_values", dtypeMsg.c_str(),
             "The dtypes of output y and input x1_values must be the same");
         return ge::GRAPH_FAILED;
     }

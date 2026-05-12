@@ -59,9 +59,7 @@ struct ASWOffsetParam {
 
 class WeightQuantBmmAswBlock {
 public:
-    __aicore__ inline WeightQuantBmmAswBlock()
-    {
-    }
+    __aicore__ inline WeightQuantBmmAswBlock() {}
     __aicore__ inline void Init(
         const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
@@ -73,7 +71,7 @@ public:
 public:
     ASWTilingParam params_;
     ASWOffsetParam offset_;
-    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams *tilingData_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams* tilingData_;
 
 private:
     const uint64_t WINDOW_LEN = 4;
@@ -87,10 +85,10 @@ __aicore__ inline void WeightQuantBmmAswBlock::Init(
     params_.nSplitAddrOffset = 0;
     blockIdx_ = blockIdx;
     tilingData_ = tilingData;
-    params_.mCnt = CeilDiv(static_cast<uint64_t>(tilingData_->matmulTiling.M),
-                           static_cast<uint64_t>(tilingData_->matmulTiling.baseM));
-    params_.nCnt = CeilDiv(static_cast<uint64_t>(tilingData_->matmulTiling.N),
-                           static_cast<uint64_t>(tilingData_->matmulTiling.baseN));
+    params_.mCnt = CeilDiv(
+        static_cast<uint64_t>(tilingData_->matmulTiling.M), static_cast<uint64_t>(tilingData_->matmulTiling.baseM));
+    params_.nCnt = CeilDiv(
+        static_cast<uint64_t>(tilingData_->matmulTiling.N), static_cast<uint64_t>(tilingData_->matmulTiling.baseN));
     params_.totalCnt = params_.mCnt * params_.nCnt;
     params_.mBaseTail = tilingData_->matmulTiling.M - (params_.mCnt - 1) * tilingData_->matmulTiling.baseM;
     params_.nBaseTail = tilingData_->matmulTiling.N - (params_.nCnt - 1) * tilingData_->matmulTiling.baseN;
@@ -183,11 +181,10 @@ __aicore__ inline void WeightQuantBmmAswBlock::CalcGMOffset()
     offset_.offsetScale = nOffset;
     if (tilingData_->matmulTiling.isBias) {
         offset_.offsetBias = nOffset;
-        if (static_cast<bool>(tilingData_->params.biasWithBatch)){
+        if (static_cast<bool>(tilingData_->params.biasWithBatch)) {
             offset_.offsetBias += offset_.batchCOffset * tilingData_->matmulTiling.N;
         }
     }
 }
 
-}  // namespace WeightQuantBatchMatmulV2::Arch35
-
+} // namespace WeightQuantBatchMatmulV2::Arch35

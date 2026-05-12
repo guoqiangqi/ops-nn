@@ -46,29 +46,29 @@ using std::map;
 using std::string;
 using std::vector;
 
-#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                \
-    vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                               \
-    auto placeholder##inputIndex = op::Data("placeholder" #inputIndex).set_attr_index(inputIndex - 1);          \
-    TensorDesc placeholder##inputIndex##_desc =                                                                 \
-        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND, inputDtype);                          \
-    placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                            \
-    placeholder##inputIndex##_desc.SetFormat(FORMAT_ND);                                                        \
-    Tensor tensor_placeholder##inputIndex;                                                                      \
-    ret = GenInputData(                                                                                         \
-        placeholder##inputIndex##_shape, tensor_placeholder##inputIndex, placeholder##inputIndex##_desc,        \
-        inputDtype, inputIndex);                                                                                \
-    if (ret != SUCCESS) {                                                                                       \
-        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                          \
-        return FAILED;                                                                                          \
-    }                                                                                                           \
-    placeholder##inputIndex.update_input_desc_x(placeholder##inputIndex##_desc);                                \
-    input.push_back(tensor_placeholder##inputIndex);                                                            \
-    graph.AddOp(placeholder##inputIndex);                                                                       \
-    softsignGradOp.set_input_##inputName(placeholder##inputIndex);                                              \
+#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                     \
+    vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                    \
+    auto placeholder##inputIndex = op::Data("placeholder" #inputIndex).set_attr_index(inputIndex - 1);               \
+    TensorDesc placeholder##inputIndex##_desc =                                                                      \
+        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_ND, inputDtype);                               \
+    placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                 \
+    placeholder##inputIndex##_desc.SetFormat(FORMAT_ND);                                                             \
+    Tensor tensor_placeholder##inputIndex;                                                                           \
+    ret = GenInputData(                                                                                              \
+        placeholder##inputIndex##_shape, tensor_placeholder##inputIndex, placeholder##inputIndex##_desc, inputDtype, \
+        inputIndex);                                                                                                 \
+    if (ret != SUCCESS) {                                                                                            \
+        printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                               \
+        return FAILED;                                                                                               \
+    }                                                                                                                \
+    placeholder##inputIndex.update_input_desc_x(placeholder##inputIndex##_desc);                                     \
+    input.push_back(tensor_placeholder##inputIndex);                                                                 \
+    graph.AddOp(placeholder##inputIndex);                                                                            \
+    softsignGradOp.set_input_##inputName(placeholder##inputIndex);                                                   \
     inputs.push_back(placeholder##inputIndex);
 
-#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                            \
-    TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype);     \
+#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                       \
+    TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \
     softsignGradOp.update_output_desc_##outputName(outputName##outputIndex##_desc);
 
 string GetTime()
@@ -228,9 +228,9 @@ int main(int argc, char* argv[])
     printf("%s - INFO - [XIR]: Number of outputs: %d\n", GetTime().c_str(), output_num);
     for (int i = 0; i < output_num; i++) {
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        printf("%s - INFO - [XIR]: output %d shape size = %ld, dtype = %d\n",
-               GetTime().c_str(), i, output_shape,
-               static_cast<int>(output[i].GetTensorDesc().GetDataType()));
+        printf(
+            "%s - INFO - [XIR]: output %d shape size = %ld, dtype = %d\n", GetTime().c_str(), i, output_shape,
+            static_cast<int>(output[i].GetTensorDesc().GetDataType()));
 
         if (output[i].GetTensorDesc().GetDataType() == DT_FLOAT && output_shape > 0) {
             float* outData = reinterpret_cast<float*>(output[i].GetData());

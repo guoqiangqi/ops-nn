@@ -27,8 +27,7 @@ using namespace AscendC;
 template <typename T, typename U, bool isDeterministic>
 class AdaLayerNormGradCommon {
 public:
-    __aicore__ inline AdaLayerNormGradCommon()
-    {}
+    __aicore__ inline AdaLayerNormGradCommon() {}
 
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR scale, GM_ADDR gamma, GM_ADDR beta, GM_ADDR pdX,

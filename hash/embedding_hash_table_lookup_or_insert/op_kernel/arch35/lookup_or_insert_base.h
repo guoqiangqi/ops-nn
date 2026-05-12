@@ -111,8 +111,7 @@ public:
         pipe_->InitBuffer(threadInsertCountsBuf_, bufSize);
     }
 
-    __aicore__ void Process()
-    {}
+    __aicore__ void Process() {}
 
 protected:
     uint32_t blockIdx_{0};

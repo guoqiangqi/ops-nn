@@ -93,4 +93,3 @@ __aicore__ inline void AntiQuantYB32(
     }
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

@@ -32,8 +32,7 @@ constexpr int32_t PP_ELEMENT_NUM = 8 * 1024;
 constexpr int32_t ONE_REPEAT_BYTES = 256;
 
 template <typename T>
-class HeavisideND
-{
+class HeavisideND {
 public:
     TPipe pipe;
     __aicore__ inline HeavisideND(){};

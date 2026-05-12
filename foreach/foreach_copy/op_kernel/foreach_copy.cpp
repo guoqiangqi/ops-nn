@@ -23,8 +23,8 @@ using namespace ForeachCast;
     op.Init(x, y, userWS, &tilingData); \
     op.Process()
 
-#define FOREACH_COPY_OP(T) \
-    ForeachCopyND<T> op; \
+#define FOREACH_COPY_OP(T)              \
+    ForeachCopyND<T> op;                \
     op.Init(x, y, userWS, &tilingData); \
     op.Process()
 

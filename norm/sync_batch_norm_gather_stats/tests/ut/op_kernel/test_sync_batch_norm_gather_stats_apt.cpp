@@ -40,14 +40,8 @@ extern "C" __global__ __aicore__ void sync_batch_norm_gather_stats(
 
 class sync_batch_norm_gather_stats_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "sync_batch_norm_gather_stats_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "sync_batch_norm_gather_stats_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "sync_batch_norm_gather_stats_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "sync_batch_norm_gather_stats_test TearDown\n" << endl; }
 };
 
 std::string Shape2Str(const std::vector<int64_t>& shape)

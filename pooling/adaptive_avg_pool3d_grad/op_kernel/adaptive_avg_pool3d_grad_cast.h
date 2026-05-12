@@ -21,14 +21,12 @@
 using namespace AscendC;
 
 template <typename T>
-class KernelAdaptiveAvgPool3DGradCast
-{
+class KernelAdaptiveAvgPool3DGradCast {
 public:
-    __aicore__ inline KernelAdaptiveAvgPool3DGradCast()
-    {}
+    __aicore__ inline KernelAdaptiveAvgPool3DGradCast() {}
     __aicore__ inline void Init(
-        GM_ADDR input_grad, GM_ADDR output_grad, GM_ADDR workspace, const AdaptiveAvgPool3dGradTilingData* __restrict__ tiling_data,
-        TPipe* tmpPipe)
+        GM_ADDR input_grad, GM_ADDR output_grad, GM_ADDR workspace,
+        const AdaptiveAvgPool3dGradTilingData* __restrict__ tiling_data, TPipe* tmpPipe)
     {
         pipe = tmpPipe;
         curBlockIdx = GetBlockIdx();

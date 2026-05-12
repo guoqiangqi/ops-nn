@@ -24,15 +24,9 @@ using namespace ge;
 
 class DeformableOffsetsGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DeformableOffsetsGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DeformableOffsetsGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DeformableOffsetsGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DeformableOffsetsGradTiling TearDown" << std::endl; }
 };
 
 TEST_F(DeformableOffsetsGradTiling, deformable_offsets_grad_test_0)

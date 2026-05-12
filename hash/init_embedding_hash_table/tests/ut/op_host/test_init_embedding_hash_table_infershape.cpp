@@ -29,15 +29,9 @@ namespace {
 // ----------------InitEmbeddingHashTable-------------------
 class InitEmbeddingHashTableProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "InitEmbeddingHashTable Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "InitEmbeddingHashTable Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "InitEmbeddingHashTable Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "InitEmbeddingHashTable Proto Test TearDown" << std::endl; }
 };
 
 //   pass cases
@@ -63,10 +57,11 @@ TEST_F(InitEmbeddingHashTableProtoTest, init_embedding_hash_table_infer_shape_te
                       .OutputShapes({&table_handle})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(4)},
-                                  {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(4)},
-                                  {"initializer_mode", Ops::NN::AnyValue::CreateFrom<string>("random")},
-                                  {"constant_value", Ops::NN::AnyValue::CreateFrom<float>(0.0)}})
+                      .NodeAttrs(
+                          {{"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(4)},
+                           {"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(4)},
+                           {"initializer_mode", Ops::NN::AnyValue::CreateFrom<string>("random")},
+                           {"constant_value", Ops::NN::AnyValue::CreateFrom<float>(0.0)}})
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);

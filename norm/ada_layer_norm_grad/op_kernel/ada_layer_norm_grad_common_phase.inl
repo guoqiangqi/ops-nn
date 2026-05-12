@@ -13,7 +13,6 @@
  * \brief
  */
 
-
 #ifndef ADA_LAYER_NORM_GRAD_COMMON_PHASE_INL
 #define ADA_LAYER_NORM_GRAD_COMMON_PHASE_INL
 
@@ -24,12 +23,10 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::Process(
     const AdaLayerNormGradTilingDataCommon* tilingData)
 {
     if (GetBlockIdx() < tilingData->blockNum) {
-        int64_t ubLoopCount = (GetBlockIdx() == tilingData->blockNum - 1)
-                                  ? tilingData->ubLoopOfTailBlock
-                                  : tilingData->ubLoopOfFormerBlock;
-        int64_t tailRowsNum = (GetBlockIdx() == tilingData->blockNum - 1)
-                                  ? tilingData->ubTailOfTailBlock
-                                  : tilingData->ubTailOfFormerBlock;
+        int64_t ubLoopCount = (GetBlockIdx() == tilingData->blockNum - 1) ? tilingData->ubLoopOfTailBlock :
+                                                                            tilingData->ubLoopOfFormerBlock;
+        int64_t tailRowsNum = (GetBlockIdx() == tilingData->blockNum - 1) ? tilingData->ubTailOfTailBlock :
+                                                                            tilingData->ubTailOfFormerBlock;
         int64_t blockStartRow = GetBlockIdx() * tilingData->blockFormer;
         blockStartBatch_ = blockStartRow / tilingData->seq;
 
@@ -176,7 +173,9 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::CopyInPhas
     intriParams.dstStride = 0;
 
     if constexpr (IsSameType<T, float>::value) {
-        DataCopyPad(buffer5_.ReinterpretCast<T>(), scaleInTensorGM_[(cpStartBatch - blockStartBatch_) * tilingData->col], intriParams, padParams);
+        DataCopyPad(
+            buffer5_.ReinterpretCast<T>(), scaleInTensorGM_[(cpStartBatch - blockStartBatch_) * tilingData->col],
+            intriParams, padParams);
     } else {
         DataCopyPad(
             buffer5_.ReinterpretCast<T>()[tilingData->blockFormerScaleBufferElemNums],
@@ -193,8 +192,7 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::ComputePha
     buffer5_ = queue5_.DeQue<float>();
 
     if constexpr (!IsSameType<T, float>::value) {
-        CastToFloat(
-            buffer5_, buffer11_, ScaleReRowNum_, tilingData, tilingData->blockFormerScaleBufferElemNums);
+        CastToFloat(buffer5_, buffer11_, ScaleReRowNum_, tilingData, tilingData->blockFormerScaleBufferElemNums);
         PipeBarrier<PIPE_V>();
     }
 
@@ -307,8 +305,8 @@ __aicore__ inline void AdaLayerNormGradCommon<T, U, isDeterministic>::CopyInPhas
 
     if constexpr (IsSameType<T, float>::value) {
         DataCopyPad(
-            buffer0_.ReinterpretCast<T>(), xInTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx],
-            intriParams, padParams);
+            buffer0_.ReinterpretCast<T>(), xInTensorGM_[tilingData->ubFormer * tilingData->col * outerIdx], intriParams,
+            padParams);
     } else {
         DataCopyPad(
             buffer0_.ReinterpretCast<T>()[tilingData->wholeBufferElemNums],

@@ -22,16 +22,13 @@
 
 class BidirectionLSTMV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "BidirectionLSTMV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BidirectionLSTMV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase() {
-        std::cout << "BidirectionLSTMV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BidirectionLSTMV2Tiling TearDown" << std::endl; }
 };
 
-TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_1) {
+TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_1)
+{
     std::string op_type("BidirectionLSTMV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -78,8 +75,8 @@ TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_1) {
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -103,38 +100,40 @@ TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_1) {
     gert::StorageShape outShape = {{20, 160}, {20, 160}};
     gert::StorageShape outHShape = {{2, 10, 80}, {2, 10, 80}};
     gert::StorageShape outCShape = {{2, 10, 80}, {2, 10, 80}};
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(12, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&xShapes, &initHShapes, &initCShapes,
-                                    &wHIShapes, &wHHShapes, &biasHIShapes, &biasHHShapes,
-                                    &wHIReverseShapes, &wHHReverseShapes, &biasHIReverseShapes, &biasHHReverseShapes, &batchSizeShapes})
-                      .OutputShapes({&outShape, &outHShape, &outCShape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(7, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(8, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(9, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(10, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(11, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"num_layers", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                {"isbias", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_first", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"bidirection", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                {"packed", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
+    auto holder =
+        gert::TilingContextFaker()
+            .NodeIoNum(12, 3)
+            .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+            .InputShapes(
+                {&xShapes, &initHShapes, &initCShapes, &wHIShapes, &wHHShapes, &biasHIShapes, &biasHHShapes,
+                 &wHIReverseShapes, &wHHReverseShapes, &biasHIReverseShapes, &biasHHReverseShapes, &batchSizeShapes})
+            .OutputShapes({&outShape, &outHShape, &outCShape})
+            .CompileInfo(&compile_info)
+            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+            .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(7, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(8, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(9, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(10, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(11, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeAttrs(
+                {{"num_layers", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                 {"isbias", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                 {"batch_first", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                 {"bidirection", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                 {"packed", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+            .TilingData(param.get())
+            .Workspace(ws_size)
+            .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -150,7 +149,8 @@ TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_1) {
     ASSERT_EQ(tiling_key, 10000001);
 }
 
-TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_2) {
+TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_2)
+{
     std::string op_type("BidirectionLSTMV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -197,8 +197,8 @@ TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_2) {
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -224,9 +224,9 @@ TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_2) {
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(11, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&xShapes, &initHShapes, &initCShapes,
-                                    &wHIShapes, &wHHShapes, &biasHIShapes, &biasHHShapes,
-                                    &wHIReverseShapes, &wHHReverseShapes, &biasHIReverseShapes, &biasHHReverseShapes})
+                      .InputShapes(
+                          {&xShapes, &initHShapes, &initCShapes, &wHIShapes, &wHHShapes, &biasHIShapes, &biasHHShapes,
+                           &wHIReverseShapes, &wHHReverseShapes, &biasHIReverseShapes, &biasHHReverseShapes})
                       .OutputShapes({&outShape, &outHShape, &outCShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -244,11 +244,12 @@ TEST_F(BidirectionLSTMV2Tiling, test_tiling_float16_2) {
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"num_layers", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                                {"isbias", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                {"batch_first", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"bidirection", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                {"packed", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs(
+                          {{"num_layers", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                           {"isbias", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"batch_first", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"bidirection", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"packed", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

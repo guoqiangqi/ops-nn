@@ -43,8 +43,7 @@ __aicore__ inline T1 CeilAlign(T1 a, T2 b)
 };
 
 template <typename TGrad, typename TIndices>
-class CTCLossV3Grad
-{
+class CTCLossV3Grad {
 private:
     TPipe* pipe;
     GlobalTensor<TGrad> gradOutGm;
@@ -581,9 +580,11 @@ private:
             }
             SToVSync();
             Exp(scalarLcabTensor, scalarLcabTensor, DOUBLE);
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             ReduceSum<float>(scalarLcabTensor, scalarLcabTensor, scalarLcabTensor, DOUBLE);
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             Log(logScalarLcabTensor, scalarLcabTensor, 1);
             VToSSync();
             float lcabNew = logScalarLcabTensor.GetValue(0) + maxTmp;
@@ -606,7 +607,8 @@ private:
         logBeta3Tensor.SetValue(DOUBLE * targetLength, -INFINITY);
         SToVSync();
         Compare(gtBeta1MaskTensor, logBeta2Tensor, logBeta1Tensor, CMPMODE::GT, doubleSiAlign);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Select(
             maxBetaTensor, gtBeta1MaskTensor, logBeta2Tensor, logBeta1Tensor, SELMODE::VSEL_TENSOR_TENSOR_MODE,
             doubleSiAlign); // Take the maximum value of logbeta1 and logbeta2
@@ -615,34 +617,44 @@ private:
             logBeta3Tensor, ifHaveThreeMaskTensor, allNeginfTensor, logBeta3Tensor, SELMODE::VSEL_TENSOR_TENSOR_MODE,
             NUM_PER_REPEAT, doubleSiAlign / NUM_PER_REPEAT, repeatNeginfSelect);
         // Correct the position of -inf in logbeta3
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Compare(gtBeta2MaskTensor, logBeta3Tensor, maxBetaTensor, CMPMODE::GT, doubleSiAlign);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Select(
             maxBetaTensor, gtBeta2MaskTensor, logBeta3Tensor, maxBetaTensor, // Correct maxBetaTensor
             SELMODE::VSEL_TENSOR_TENSOR_MODE, doubleSiAlign);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         CompareScalar(ifNeginfMaskTensor, maxBetaTensor, -INFINITY, CMPMODE::EQ, doubleSiAlign);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Select(
             maxBetaTensor, ifNeginfMaskTensor, allZeroTensor, maxBetaTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE,
             NUM_PER_REPEAT, doubleSiAlign / NUM_PER_REPEAT, repeatNeginfSelect);
 
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Sub(logBeta1Tensor, logBeta1Tensor, maxBetaTensor, doubleSi);
         Sub(logBeta2Tensor, logBeta2Tensor, maxBetaTensor, doubleSi);
         Sub(logBeta3Tensor, logBeta3Tensor, maxBetaTensor, doubleSi);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Exp(logBeta1Tensor, logBeta1Tensor, doubleSi);
         Exp(logBeta2Tensor, logBeta2Tensor, doubleSi);
         Exp(logBeta3Tensor, logBeta3Tensor, doubleSi);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Add(logBeta2Tensor, logBeta1Tensor, logBeta2Tensor, doubleSi);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Add(logBeta3Tensor, logBeta2Tensor, logBeta3Tensor, doubleSi);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Log(logBetaTensor, logBeta3Tensor, doubleSi);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Add(logBetaTensor, logBetaTensor, maxBetaTensor, doubleSi);
     }
 
@@ -737,7 +749,8 @@ private:
             SToVSync();
             // logbeta + log_prob
             Add(logBetaTensor, logBetaTensor, intResProbTensor.ReinterpretCast<float>(), doubleSi);
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             VToMTE3Sync();
         } else if ((t < inputLength - 1) && (targetLength == 0)) {
             DataCopyParams copyParamsOneBeta = {1, static_cast<uint16_t>(FLOAT_SIZE), 0, 0};
@@ -781,7 +794,8 @@ private:
             DataCopyPad(dstTensor.ReinterpretCast<TGrad>()[ubOffset], srcGm[gmOffset], copyParamsProb, padParamsProb);
             MTE2ToVSync();
             Cast(dstTensor, dstTensor.ReinterpretCast<TGrad>()[ubOffset], RoundMode::CAST_NONE, castLength);
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
         }
     }
 
@@ -790,7 +804,8 @@ private:
     {
         int64_t sliceLengthCur = sliceLength;
         Cast(castFloatTargetsTensor, targetsTensor, RoundMode::CAST_ROUND, targetLength);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Muls(castFloatTargetsTensor, castFloatTargetsTensor, GATHER_FLOAT_SIZE, targetLength);
         for (int64_t sliceId = 0; sliceId < probSliceNum; sliceId++) {
             float upLimit =
@@ -800,35 +815,42 @@ private:
             if (sliceId >= probSliceNum - 1) {
                 sliceLengthCur = sliceLengthTail;
             }
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             CompareScalar(downMaskTensor, castFloatTargetsTensor, downLimit, CMPMODE::GE, siAlign);
             CompareScalar(upMaskTensor, castFloatTargetsTensor, upLimit, CMPMODE::LT, siAlign);
             // Determine the positions of valid data through comparison.
             Adds(changedTargetsTensor, castFloatTargetsTensor, negDownLimit, targetLength);
             // Subtract the threshold from uintTargetsTensor
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             Select(
                 changedTargetsTensor, downMaskTensor, changedTargetsTensor, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE,
                 siAlign);
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             Select(
                 changedTargetsTensor, upMaskTensor, changedTargetsTensor, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE,
                 siAlign);
             // Correct invalid data
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             Cast(intTargetsTensor, changedTargetsTensor, RoundMode::CAST_ROUND, targetLength);
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             LocalTensor<uint32_t> uintTargetsTensor = intTargetsTensor.ReinterpretCast<uint32_t>();
             CopyInCast(
                 batchOffsetProb + t * symbolSet * batchSize + sliceLength * sliceId, sliceLengthAlign, sliceLengthCur,
                 logProbSliceTensor, logProbsGm);
             Gather(resPartProbTensor, logProbSliceTensor, uintTargetsTensor, 0, targetLength);
             VToMTE2Sync();
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             Select(
                 resPartProbTensor, downMaskTensor, resPartProbTensor, resProbTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE,
                 siAlign);
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             Select(
                 resProbTensor, upMaskTensor, resPartProbTensor, resProbTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE,
                 siAlign);
@@ -838,7 +860,8 @@ private:
         }
 
         Cast(intResProbTensor, resProbTensor.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE, targetLength);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Select(
             intResProbTensor.ReinterpretCast<float>(), evenMaskTensor, intResProbTensor.ReinterpretCast<float>(),
             logProbBlank, SELMODE::VSEL_TENSOR_SCALAR_MODE, doubleSiAlign);
@@ -853,22 +876,29 @@ private:
             batchOffsetProb + t * symbolSet * batchSize + sliceLength * sliceId, sliceLengthAlign, sliceLengthCur,
             logProbSliceTensor, logProbsGm);
         MTE2ToVSync();
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Adds(gradSliceTensor, gradSliceTensor, nll, sliceLengthCur);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Sub(gradSliceTensor, gradSliceTensor, logProbSliceTensor, sliceLengthCur);
         Exp(logProbSliceTensor, logProbSliceTensor, sliceLengthCur);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Exp(gradSliceTensor, gradSliceTensor, sliceLengthCur);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Sub(gradSliceTensor, logProbSliceTensor, gradSliceTensor, sliceLengthCur);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Muls(gradSliceTensor, gradSliceTensor, gradOutCurBatch, sliceLengthCur);
         if constexpr (std::is_same<TGrad, half>::value) {
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             Cast(gradSliceTensor.ReinterpretCast<TGrad>(), gradSliceTensor, RoundMode::CAST_NONE, sliceLength);
         } else if constexpr (std::is_same<TGrad, bfloat16_t>::value) {
-            PipeBarrier<PIPE_V>();;
+            PipeBarrier<PIPE_V>();
+            ;
             Cast(gradSliceTensor.ReinterpretCast<TGrad>(), gradSliceTensor, RoundMode::CAST_RINT, sliceLength);
         }
         VToMTE3Sync();
@@ -911,11 +941,13 @@ private:
         Duplicate<int32_t>(
             allOneTensor.ReinterpretCast<int32_t>()[CeilAlign(maxTargetLength + 1, HALF_NUM_PER_REPEAT)], 1,
             maxTargetLength + 1);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         Cast(
             allOneTensor, allOneTensor.ReinterpretCast<int32_t>()[CeilAlign(maxTargetLength + 1, HALF_NUM_PER_REPEAT)],
             RoundMode::CAST_NONE, maxTargetLength + 1);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
         CompareScalar(
             evenMaskTensor, allOneTensor.ReinterpretCast<int32_t>(), 1, CMPMODE::EQ,
             CeilAlign(maxTargetLength + 1, HALF_NUM_PER_REPEAT) * DOUBLE);
@@ -985,7 +1017,8 @@ private:
         Compare(
             ifHaveThreeMaskTensor, targetsDoubleTensor, targetsShiftTensor.template ReinterpretCast<int32_t>(),
             CMPMODE::EQ, doubleSiAlign);
-        PipeBarrier<PIPE_V>();;
+        PipeBarrier<PIPE_V>();
+        ;
     }
 };
 } // namespace CTCLossV3GradNS

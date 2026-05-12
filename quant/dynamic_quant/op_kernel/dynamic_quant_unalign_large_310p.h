@@ -22,11 +22,9 @@ namespace DynamicQuantNDOpt {
 #if __CCE_AICORE__ < 220
 constexpr uint32_t BLOCK_SIZE = 32;
 
-class DynamicQuantUnalignLarge310P : public DynamicQuantAlign310p
-{
+class DynamicQuantUnalignLarge310P : public DynamicQuantAlign310p {
 public:
-    __aicore__ inline DynamicQuantUnalignLarge310P()
-    {}
+    __aicore__ inline DynamicQuantUnalignLarge310P() {}
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, const DynamicQuantTilingData* __restrict tilingData)
@@ -134,7 +132,8 @@ private:
         inQueue_.FreeTensor(inLocal);
     }
 
-    __aicore__ inline void QuantCompute(AscendC::LocalTensor<float>& scaleLocal, uint32_t calRow, uint32_t calCol, uint32_t startRow)
+    __aicore__ inline void QuantCompute(
+        AscendC::LocalTensor<float>& scaleLocal, uint32_t calRow, uint32_t calCol, uint32_t startRow)
     {
         // 尾块只需要搬运一次，直接量化生成结果
         // deque input tensors from VECIN queue
@@ -226,8 +225,8 @@ private:
                 static_cast<uint16_t>(safeCalRow), static_cast<uint16_t>(innerLoopTail_ * sizeof(half) / BLOCK_SIZE),
                 static_cast<uint16_t>((this->sizeH_ - innerLoopTail_) * sizeof(half) / BLOCK_SIZE), 0};
             splitCopyoutParams = {
-                static_cast<uint16_t>(safeCalRow), static_cast<uint16_t>(innerLoopTail_ * sizeof(int8_t) / BLOCK_SIZE), 0,
-                static_cast<uint16_t>((this->sizeH_ - innerLoopTail_) * sizeof(int8_t) / BLOCK_SIZE)};
+                static_cast<uint16_t>(safeCalRow), static_cast<uint16_t>(innerLoopTail_ * sizeof(int8_t) / BLOCK_SIZE),
+                0, static_cast<uint16_t>((this->sizeH_ - innerLoopTail_) * sizeof(int8_t) / BLOCK_SIZE)};
 
             for (uint32_t rowIndex = 0; rowIndex < calRow; rowIndex += safeCalRow) {
                 innerOffsetBase = offsetBase + this->innerLoopTimes_ * calCol + rowIndex * this->sizeH_;
@@ -248,7 +247,7 @@ private:
         AscendC::LocalTensor<float> scaleLocal = scaleQueue_.DeQue<float>();
         // 量化计算
         for (uint32_t innerLoopIndex = 0; innerLoopIndex < this->innerLoopTimes_; innerLoopIndex++) {
-            for (uint32_t rowIndex = 0; rowIndex < calRow; rowIndex+=safeCalRow) {
+            for (uint32_t rowIndex = 0; rowIndex < calRow; rowIndex += safeCalRow) {
                 innerOffsetBase = offsetBase + innerLoopIndex * calCol + rowIndex * this->sizeH_;
                 CopyIn(innerOffsetBase, splitCopyinParams);
                 QuantCompute(scaleLocal, safeCalRow, calCol, rowIndex);

@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <gtest/gtest.h> // NOLINT
+#include <gtest/gtest.h>          // NOLINT
 #include <iostream>
 #include "infershape_test_util.h" // NOLINT
 #include "ut_op_common.h"
@@ -16,15 +16,9 @@
 
 class ApplyAdam : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ApplyAdam SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyAdam SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ApplyAdam TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ApplyAdam TearDown" << std::endl; }
 };
 
 TEST_F(ApplyAdam, ApplyAdam_infershape_case_0)

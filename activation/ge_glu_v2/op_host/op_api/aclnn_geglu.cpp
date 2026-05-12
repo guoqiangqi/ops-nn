@@ -29,16 +29,14 @@ using namespace op;
 extern "C" {
 #endif
 
-static const std::initializer_list<DataType> dtype_support_list = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
+static const std::initializer_list<DataType> dtype_support_list = {op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 
 static const std::initializer_list<DataType> dtype_support_list_with_bf16 = {
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-        Ops::NN::AclnnUtil::IsRegbase()) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
         return dtype_support_list_with_bf16;
     }
     return dtype_support_list;

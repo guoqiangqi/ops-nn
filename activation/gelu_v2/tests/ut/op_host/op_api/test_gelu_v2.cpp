@@ -15,15 +15,9 @@
 
 class l2GeluV2Test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2GeluV2Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2GeluV2Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2GeluV2Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2GeluV2Test TearDown" << std::endl; }
 };
 
 // x为空

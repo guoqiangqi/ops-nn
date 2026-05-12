@@ -174,32 +174,33 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     }
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({tensor, &x_shape, &filter_shape})
-                      .OutputShapes(output_shapes_ref)
-                      .PlatformInfo(reinterpret_cast<void*>(&platform_info))
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
-                           {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
-                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)},
-                           {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(param._op_impl_mode_enum)}})
-                      .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
-                      .NodeInputTd(1, test_dtype, param.x_ori_format, param.x_format)
-                      .NodeInputTd(2, test_dtype, param.filter_ori_format, param.filter_format)
-                      .NodeOutputTd(0, test_dtype, param.y_ori_format, param.y_format)
-                      .CompileInfo(&compile_info)
-                      .Workspace(workspace)
-                      .TilingData(tiling_data.get())
-                      .Build();
+    auto holder =
+        gert::TilingContextFaker()
+            .SetOpType(op_type)
+            .NodeIoNum(3, 1)
+            .IrInstanceNum({1, 1, 1})
+            .InputShapes({tensor, &x_shape, &filter_shape})
+            .OutputShapes(output_shapes_ref)
+            .PlatformInfo(reinterpret_cast<void*>(&platform_info))
+            .NodeAttrs(
+                {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                 {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                 {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+                 {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+                 {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                 {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
+                 {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
+                 {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
+                 {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)},
+                 {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(param._op_impl_mode_enum)}})
+            .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
+            .NodeInputTd(1, test_dtype, param.x_ori_format, param.x_format)
+            .NodeInputTd(2, test_dtype, param.filter_ori_format, param.filter_format)
+            .NodeOutputTd(0, test_dtype, param.y_ori_format, param.y_format)
+            .CompileInfo(&compile_info)
+            .Workspace(workspace)
+            .TilingData(tiling_data.get())
+            .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
 
@@ -530,10 +531,7 @@ static void TestMultiThread(const Conv3DTransposeV2TilingTestParam* params, size
     }
 }
 
-TEST_P(Conv3DTransposeV2TilingRunTime2, general_cases)
-{
-    TestOneParamCase(GetParam());
-}
+TEST_P(Conv3DTransposeV2TilingRunTime2, general_cases) { TestOneParamCase(GetParam()); }
 
 TEST_F(Conv3DTransposeV2TilingRunTime2, general_cases_params_multi_thread)
 {
@@ -543,8 +541,7 @@ TEST_F(Conv3DTransposeV2TilingRunTime2, general_cases_params_multi_thread)
         sizeof(general_20_core_num_cases_params) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
 }
 
-INSTANTIATE_TEST_CASE_P(
-    MilanBinary, Conv3DTransposeV2TilingRunTime2, testing::ValuesIn(general_cases_params));
+INSTANTIATE_TEST_CASE_P(MilanBinary, Conv3DTransposeV2TilingRunTime2, testing::ValuesIn(general_cases_params));
 INSTANTIATE_TEST_CASE_P(
     MilanBinary2, Conv3DTransposeV2TilingRunTime2, testing::ValuesIn(general_20_core_num_cases_params));
-}
+} // namespace

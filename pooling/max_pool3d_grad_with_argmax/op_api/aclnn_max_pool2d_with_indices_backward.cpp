@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 #include "aclnn_max_pool2d_with_indices_backward.h"
 #include "max_pool_grad_with_argmax_v1.h"
@@ -319,24 +319,21 @@ static bool CheckGradInputAndIndicesShape(
     OP_CHECK(
         ((nInputPlane != 0) && (height != 0) && (width != 0)),
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected tensor\
+            ACLNN_ERR_PARAM_INVALID, "Expected tensor\
         with optional 0 dim batch size, but got nInputPlane:%ld, height:%ld, width:%ld",
             nInputPlane, height, width),
         return false);
     OP_CHECK(
         padH <= ((kH - 1) * dilationH + 1) / 2,
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "pad should be at most half of\
+            ACLNN_ERR_PARAM_INVALID, "pad should be at most half of\
         effective kernel size, but got padH=%ld, kH=%ld and dilationH=%ld",
             padH, kH, dilationH),
         return false);
     OP_CHECK(
         padW <= ((kW - 1) * dilationW + 1) / 2,
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "pad should be at most half of\
+            ACLNN_ERR_PARAM_INVALID, "pad should be at most half of\
         effective kernel size, but got padW=%ld, kW=%ld and dilationW=%ld",
             padW, kW, dilationW),
         return false);
@@ -921,8 +918,7 @@ aclnnStatus aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(
     OP_CHECK(
         CheckAttrSize1Or2(kernelSize),
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "param size must be a single int, or a tuple of two ints.\
+            ACLNN_ERR_PARAM_INVALID, "param size must be a single int, or a tuple of two ints.\
                     stride can be empty. kernelSize:%zu, stride:%zu, padding:%zu dilation:%zu",
             kernelSize->Size(), stride->Size(), padding->Size(), dilation->Size()),
         return ACLNN_ERR_PARAM_NULLPTR);

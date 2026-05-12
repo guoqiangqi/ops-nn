@@ -187,10 +187,7 @@ ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool DualLevelQuantBatchMatmulBaseTiling::IsCapable()
-{
-    return true;
-}
+bool DualLevelQuantBatchMatmulBaseTiling::IsCapable() { return true; }
 
 // 2. 获取硬件平台信息，在构造函数中优先初始化CompileInfo
 void DualLevelQuantBatchMatmulBaseTiling::InitCompileInfo()

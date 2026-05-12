@@ -195,8 +195,7 @@ struct TilingBestBaseBlock {
     uint32_t baseN;
 };
 
-enum class IterateOrder
-{
+enum class IterateOrder {
     ORDER_M = 0,
     ORDER_N,
     ORDER_K,
@@ -205,10 +204,7 @@ enum class IterateOrder
 
 class Conv3DBackpropInputV2TilingArch35 : public TilingBaseClass {
 public:
-    explicit Conv3DBackpropInputV2TilingArch35(gert::TilingContext* context) : TilingBaseClass(context)
-    {
-        Reset();
-    }
+    explicit Conv3DBackpropInputV2TilingArch35(gert::TilingContext* context) : TilingBaseClass(context) { Reset(); }
     ~Conv3DBackpropInputV2TilingArch35() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -281,7 +277,7 @@ protected:
     uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     platform_ascendc::SocVersion shortSocVersion_;
-	NpuArch npuArch_;
+    NpuArch npuArch_;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
@@ -301,10 +297,11 @@ protected:
 private:
     Conv3dBackpropV2TBETilingData tbeTiling_ = {};
     TilingBestBaseBlock GetBestBaseBlock(uint32_t baseBlockId);
-    bool AnalyzeFuseDtype(const bool f16flag, const ge::DataType outputBackpropDtype,
-        const ge::DataType filterDtype, const ge::DataType yDtype) const;
-    DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
+    bool AnalyzeFuseDtype(
+        const bool f16flag, const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
         const ge::DataType yDtype) const;
+    DtypeFlags ComputeDtypeFlags(
+        const ge::DataType outputBackpropDtype, const ge::DataType filterDtype, const ge::DataType yDtype) const;
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
     bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling);
 };

@@ -39,11 +39,9 @@ struct computeParam {
     uint64_t tailDataNum = 0;
 };
 
-class LinearIndexV2Tiling
-{
+class LinearIndexV2Tiling {
 public:
-    explicit LinearIndexV2Tiling(gert::TilingContext* context) : tilingContext_(context)
-    {}
+    explicit LinearIndexV2Tiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
@@ -93,10 +91,7 @@ void LinearIndexV2Tiling::TilingCompute(const uint64_t idxNum, const uint64_t co
     OP_LOGD(tilingContext_, "common tiling end");
 }
 
-void LinearIndexV2Tiling::SetTilingKeyMode(bool isInt32Dtype)
-{
-    tilingKey_ = isInt32Dtype ? 1 : 0;
-}
+void LinearIndexV2Tiling::SetTilingKeyMode(bool isInt32Dtype) { tilingKey_ = isInt32Dtype ? 1 : 0; }
 
 ge::graphStatus LinearIndexV2Tiling::Init()
 {
@@ -131,10 +126,10 @@ ge::graphStatus LinearIndexV2Tiling::Init()
     // 1. 取出tensorList中第一个tensor的shape, aclnn中保证了第一个tensor是非空的(For ascend950, need find a valid
     // shape)
     auto idxTensorShapePtr = compileInfo->isAscend950 ? tilingContext_->GetDynamicInputShape(0, validIdx) :
-                                                           tilingContext_->GetDynamicInputShape(0, 0);
+                                                        tilingContext_->GetDynamicInputShape(0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorShapePtr);
     auto idxTensorDtypePtr = compileInfo->isAscend950 ? tilingContext_->GetDynamicInputDesc(0, validIdx) :
-                                                           tilingContext_->GetDynamicInputDesc(0, 0);
+                                                        tilingContext_->GetDynamicInputDesc(0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
     auto idxDtype = idxTensorDtypePtr->GetDataType();
     if (idxDtype != ge::DT_INT32 && idxDtype != ge::DT_INT64) {

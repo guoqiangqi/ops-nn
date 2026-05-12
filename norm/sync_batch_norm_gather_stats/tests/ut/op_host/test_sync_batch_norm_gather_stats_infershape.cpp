@@ -19,15 +19,9 @@
 
 class SyncBatchNormGatherStatsInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SyncBatchNormGatherStats Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SyncBatchNormGatherStats Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SyncBatchNormGatherStats Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SyncBatchNormGatherStats Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infershape_case_0)

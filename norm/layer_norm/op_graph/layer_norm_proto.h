@@ -44,7 +44,7 @@ namespace ge {
 *@par Outputs
 *Three outputs, including:
 * @li y: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.
-* Has the same dtype, shape and format as x. 
+* Has the same dtype, shape and format as x.
 * @li mean: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.
 * Has the same shape as variance, which is [A1,...,Ai,1,...,1], where there are j 1's after Ai.
 * @li variance: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.

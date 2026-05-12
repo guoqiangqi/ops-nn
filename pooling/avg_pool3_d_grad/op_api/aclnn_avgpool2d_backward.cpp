@@ -69,10 +69,10 @@ static aclnnStatus CheckArrayDataAvgPoolBackWard(
 
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         if (kernelSize->Size() != padding->Size()) {
-        return ACLNN_ERR_PARAM_INVALID;
+            return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    
+
     for (uint64_t i = 0; i < kernelSize->Size(); i++) {
         auto halfKsize = (*kernelSize)[i] / 2;
         auto padSize = (*padding)[i];
@@ -89,34 +89,39 @@ static aclnnStatus CheckArrayDataAvgPoolBackWard(
     }
     return ACLNN_SUCCESS;
 }
-static bool CheckPaddingValidAvgPool2D(const aclIntArray *kernelSize, const aclIntArray *padding) {
-  const int64_t kKernelSizeHIdx = 0;
-  const int64_t kKernelSizeWIdx = 1;
-  const int64_t kPaddingUpIdx = 0;
-  const int64_t kPaddingLeftIdx = 1;
-  const int64_t kernelH = (*kernelSize)[kKernelSizeHIdx];
-  const int64_t kernelPaddingSize = 1;
-  const int64_t MULTIPLIER = 2;
-  // 1表示kernelSize长度为1
-  const int64_t kernelW = kernelSize->Size() == kernelPaddingSize ? (*kernelSize)[kKernelSizeHIdx] : (*kernelSize)[kKernelSizeWIdx];
-  OP_CHECK(padding->Size() != 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "padding is empty"), return false);
-  const int64_t paddingH = (*padding)[kPaddingUpIdx];
-  const int64_t paddingW = padding->Size() == kernelPaddingSize ? (*padding)[kPaddingUpIdx] : (*padding)[kPaddingLeftIdx];
-  // MULTIPLIER 表示paddingH不能大于kernelH的一半，下同
-  if (kernelH < MULTIPLIER * paddingH) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+static bool CheckPaddingValidAvgPool2D(const aclIntArray* kernelSize, const aclIntArray* padding)
+{
+    const int64_t kKernelSizeHIdx = 0;
+    const int64_t kKernelSizeWIdx = 1;
+    const int64_t kPaddingUpIdx = 0;
+    const int64_t kPaddingLeftIdx = 1;
+    const int64_t kernelH = (*kernelSize)[kKernelSizeHIdx];
+    const int64_t kernelPaddingSize = 1;
+    const int64_t MULTIPLIER = 2;
+    // 1表示kernelSize长度为1
+    const int64_t kernelW =
+        kernelSize->Size() == kernelPaddingSize ? (*kernelSize)[kKernelSizeHIdx] : (*kernelSize)[kKernelSizeWIdx];
+    OP_CHECK(padding->Size() != 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "padding is empty"), return false);
+    const int64_t paddingH = (*padding)[kPaddingUpIdx];
+    const int64_t paddingW =
+        padding->Size() == kernelPaddingSize ? (*padding)[kPaddingUpIdx] : (*padding)[kPaddingLeftIdx];
+    // MULTIPLIER 表示paddingH不能大于kernelH的一半，下同
+    if (kernelH < MULTIPLIER * paddingH) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
             "value of paddingH should be at most half of kernelH. Actual: paddingH is [%ld],kernelH is [%ld].",
             paddingH, kernelH);
-    return false;
-  }
-  if (kernelW < MULTIPLIER * paddingW) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+        return false;
+    }
+    if (kernelW < MULTIPLIER * paddingW) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
             "value of paddingW should be at most half of kernelW. Actual: paddingW is [%ld],"
             "kernelW is [%ld].",
             paddingW, kernelW);
-    return false;
-  }
-  return true;
+        return false;
+    }
+    return true;
 }
 
 } // namespace op
@@ -273,7 +278,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
         return DTYPE_SUPPORT_LIST_WITH_BF16;
-    } 
+    }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return DTYPE_SUPPORT_LIST_WITH_BF16;
     }
@@ -1190,13 +1195,14 @@ aclnnStatus aclnnAvgPool2dBackwardGetWorkspaceSize(
         // global avg pool走div算子，提高性能
         bool globalAvgPool = IsGlobalAvgPool(gradOutput, self, divisorOverride, kernelSizeNCHW);
         if (globalAvgPool) {
-            auto result = BuildGlobalAvgPoolGraph(gradOutput, kernelSize, gradInput, cubeMathType, uniqueExecutor.get());
+            auto result =
+                BuildGlobalAvgPoolGraph(gradOutput, kernelSize, gradInput, cubeMathType, uniqueExecutor.get());
             CHECK_RET(result == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
             *workspaceSize = uniqueExecutor->GetWorkspaceSize();
             uniqueExecutor.ReleaseTo(executor);
             return ACLNN_SUCCESS;
         }
-    
+
         // 校验输入ksize、stride、pad
         auto arrayRet = CheckArrayDataAvgPoolBackWard(kernelSize, stride, padding);
         CHECK_RET(arrayRet == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
@@ -1205,8 +1211,8 @@ aclnnStatus aclnnAvgPool2dBackwardGetWorkspaceSize(
         static const std::string paddingMode = "CALCULATED";
         const bool globalPooling = false;
         auto avgPool2dBackwardResult = l0op::AvgPoolV2Grad(
-            self4d, shapeOrigInput, gradOutput4d, kernelSize, stride, paddingMode, padding, dataFormats, 
-            globalPooling, ceilMode, !countIncludePad, divisorOverride, uniqueExecutor.get());
+            self4d, shapeOrigInput, gradOutput4d, kernelSize, stride, paddingMode, padding, dataFormats, globalPooling,
+            ceilMode, !countIncludePad, divisorOverride, uniqueExecutor.get());
         CHECK_RET(avgPool2dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 类型转换NCHW->NCL
         auto arrayTransOutRet = HandleGradInput(gradInput, avgPool2dBackwardResult, uniqueExecutor.get());

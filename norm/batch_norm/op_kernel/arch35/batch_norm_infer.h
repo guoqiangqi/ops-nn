@@ -18,8 +18,7 @@
 
 #include "batch_norm_base.h"
 
-namespace BatchNormOps
-{
+namespace BatchNormOps {
 using namespace AscendC;
 
 using AscendC::MicroAPI::LoadDist;
@@ -29,19 +28,15 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 
 template <typename T1, typename T2>
-class BatchNormInfer
-{
+class BatchNormInfer {
 public:
     __aicore__ inline BatchNormInfer(){};
 
-    __aicore__ inline BatchNormInfer(const BatchNormInferTilingData* tilingDataIn)
-    {
-        tilingData_ = tilingDataIn;
-    }
+    __aicore__ inline BatchNormInfer(const BatchNormInferTilingData* tilingDataIn) { tilingData_ = tilingDataIn; }
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y,
-                                GM_ADDR batch_mean, GM_ADDR batch_variance, GM_ADDR reserve_space_1,
-                                GM_ADDR reserve_space_2, TPipe* pipeIn)
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y, GM_ADDR batch_mean,
+        GM_ADDR batch_variance, GM_ADDR reserve_space_1, GM_ADDR reserve_space_2, TPipe* pipeIn)
     {
         pipe_ = pipeIn;
 
@@ -129,8 +124,8 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyInX(int64_t xGmOffset, int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len,
-                                   int64_t ubStrideT)
+    __aicore__ inline void CopyInX(
+        int64_t xGmOffset, int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len, int64_t ubStrideT)
     {
         LocalTensor<T1> xLocal = xQueue_.AllocTensor<T1>();
         LoopModeParams loopParams;
@@ -200,8 +195,8 @@ private:
         __local_mem__ T2* varLocal = (__local_mem__ T2*)var.GetPhyAddr();
         __local_mem__ T1* yLocal = (__local_mem__ T1*)y.GetPhyAddr();
 
-        VFNormalize(xLocal, gammaLocal, betaLocal, meanLocal, varLocal, yLocal, curTileB0Len, curTileALen,
-                    curTileB1Len);
+        VFNormalize(
+            xLocal, gammaLocal, betaLocal, meanLocal, varLocal, yLocal, curTileB0Len, curTileALen, curTileB1Len);
 
         yQueue_.EnQue(y);
 
@@ -247,10 +242,10 @@ private:
         varOutQueue_.EnQue(varOut);
     }
 
-    __aicore__ inline void VFNormalize(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
-                                       __local_mem__ T2* betaLocal, __local_mem__ T2* meanLocal,
-                                       __local_mem__ T2* varLocal, __local_mem__ T1* yLocal, uint16_t curTileB0Len,
-                                       uint16_t curTileALen, uint16_t curTileB1Len)
+    __aicore__ inline void VFNormalize(
+        __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal,
+        __local_mem__ T2* meanLocal, __local_mem__ T2* varLocal, __local_mem__ T1* yLocal, uint16_t curTileB0Len,
+        uint16_t curTileALen, uint16_t curTileB1Len)
     {
         __VEC_SCOPE__
         {
@@ -297,8 +292,8 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOutY(int64_t yGmOffset, int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len,
-                                    int64_t ubStrideT)
+    __aicore__ inline void CopyOutY(
+        int64_t yGmOffset, int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len, int64_t ubStrideT)
     {
         LocalTensor<T1> y = yQueue_.DeQue<T1>();
         LoopModeParams loopParams;
@@ -364,6 +359,6 @@ private:
     GlobalTensor<T2> reserveSpace1Gm_;
     GlobalTensor<T2> reserveSpace2Gm_;
 };
-}  // namespace BatchNormOps
+} // namespace BatchNormOps
 
 #endif // NORM_BATCH_NORM_INFER_H

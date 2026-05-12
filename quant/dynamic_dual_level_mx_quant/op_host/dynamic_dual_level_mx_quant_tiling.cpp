@@ -72,8 +72,8 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
     OP_CHECK_IF(
         (roundMode == RoundModeList::MODE_UNDEFINED),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_->GetNodeName(), "round_mode",
-            attrRoundMode, "The value of round_mode must be in {rint, floor, round}"),
+            context_->GetNodeName(), "round_mode", attrRoundMode,
+            "The value of round_mode must be in {rint, floor, round}"),
         return ge::GRAPH_FAILED);
     tilingParams.roundMode = static_cast<int64_t>(roundMode);
 
@@ -83,8 +83,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
     OP_CHECK_IF(
         tilingParams.level0BlockSize != DEFAULT_LEVEL0_BLOCK_SIZE,
         OP_LOGE_FOR_INVALID_VALUE(
-            context_->GetNodeName(), "level0_block_size",
-            std::to_string(tilingParams.level0BlockSize).c_str(), "512"),
+            context_->GetNodeName(), "level0_block_size", std::to_string(tilingParams.level0BlockSize).c_str(), "512"),
         return ge::GRAPH_FAILED);
 
     auto* attrLevel1BlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_LEVEL1_BLOCK_SIZE);
@@ -93,8 +92,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::GetAttr()
     OP_CHECK_IF(
         tilingParams.level1BlockSize != DEFAULT_LEVEL1_BLOCK_SIZE,
         OP_LOGE_FOR_INVALID_VALUE(
-            context_->GetNodeName(), "level1_block_size",
-            std::to_string(tilingParams.level1BlockSize).c_str(), "32"),
+            context_->GetNodeName(), "level1_block_size", std::to_string(tilingParams.level1BlockSize).c_str(), "32"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -108,8 +106,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredDtype() const
     OP_CHECK_IF(
         INPUT_SUPPORT_DTYPE_SET.count(xDtype) == 0,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x",
-            ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(), "FLOAT16 or BFLOAT16"),
+            context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(), "FLOAT16 or BFLOAT16"),
         return ge::GRAPH_FAILED);
     auto outputYPtr = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
@@ -117,8 +114,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredDtype() const
     OP_CHECK_IF(
         Y_SUPPORT_DTYPE_FP4_SET.count(yDtype) == 0,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "y",
-            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(), "FLOAT4_E2M1"),
+            context_->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(), "FLOAT4_E2M1"),
         return ge::GRAPH_FAILED);
 
     auto outputLevel0ScalePtr = context_->GetOutputDesc(1);
@@ -127,8 +123,8 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredDtype() const
     OP_CHECK_IF(
         LEVEL0_SCALE_OUTPUT_SUPPORT_DTYPE_SET.count(Level0ScaleDtype) == 0,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "level0_scale",
-            ge::TypeUtils::DataTypeToSerialString(Level0ScaleDtype).c_str(), "DT_FLOAT"),
+            context_->GetNodeName(), "level0_scale", ge::TypeUtils::DataTypeToSerialString(Level0ScaleDtype).c_str(),
+            "DT_FLOAT"),
         return ge::GRAPH_FAILED);
 
     auto outputLevel1ScalePtr = context_->GetOutputDesc(2);
@@ -137,8 +133,8 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredDtype() const
     OP_CHECK_IF(
         LEVEL1_SCALE_OUTPUT_SUPPORT_DTYPE_SET.count(Level1ScaleDtype) == 0,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "level1_scale",
-            ge::TypeUtils::DataTypeToSerialString(Level1ScaleDtype).c_str(), "FLOAT8_E8M0"),
+            context_->GetNodeName(), "level1_scale", ge::TypeUtils::DataTypeToSerialString(Level1ScaleDtype).c_str(),
+            "FLOAT8_E8M0"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -153,8 +149,7 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredShape() const
     OP_CHECK_IF(
         xShape.GetDim(xShape.GetDimNum() - 1) % DIGIT_TWO != 0,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "x",
-            std::to_string(xShape.GetDim(xShape.GetDimNum() - 1)).c_str(),
+            context_->GetNodeName(), "x", std::to_string(xShape.GetDim(xShape.GetDimNum() - 1)).c_str(),
             "The last axis of x should be even when the dtype of y is FLOAT4_E2M1"),
         return ge::GRAPH_FAILED);
 
@@ -188,16 +183,14 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckRequiredShape() const
     OP_CHECK_IF(
         newScale0Shape != level0ScaleShape,
         OP_LOGE_FOR_INVALID_SHAPE(
-            context_->GetNodeName(), "level0_scale",
-            Ops::Base::ToString(level0ScaleShape).c_str(),
+            context_->GetNodeName(), "level0_scale", Ops::Base::ToString(level0ScaleShape).c_str(),
             Ops::Base::ToString(newScale0Shape).c_str()),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         newScale1Shape != level1ScaleShape,
         OP_LOGE_FOR_INVALID_SHAPE(
-            context_->GetNodeName(), "level1_scale",
-            Ops::Base::ToString(level1ScaleShape).c_str(),
+            context_->GetNodeName(), "level1_scale", Ops::Base::ToString(level1ScaleShape).c_str(),
             Ops::Base::ToString(newScale1Shape).c_str()),
         return ge::GRAPH_FAILED);
 
@@ -218,7 +211,8 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckSmoothScaleDtypeShape()
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 context_->GetNodeName(), "smooth_scale and x",
                 (ge::TypeUtils::DataTypeToSerialString(smoothScaleDtype) + " and " +
-                 ge::TypeUtils::DataTypeToSerialString(xDtype)).c_str(),
+                 ge::TypeUtils::DataTypeToSerialString(xDtype))
+                    .c_str(),
                 "The dtypes of smooth_scale and x must be the same"),
             return ge::GRAPH_FAILED);
         auto smoothScaleShape = smoothScale->GetStorageShape();
@@ -226,10 +220,11 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::CheckSmoothScaleDtypeShape()
             smoothScaleShape.IsScalar() || smoothScaleShape.GetDimNum() != 1 ||
                 smoothScaleShape.GetDim(0) != xShape.GetDim(xShape.GetDimNum() - 1),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "smooth_scale",
-                Ops::Base::ToString(smoothScaleShape).c_str(),
-                ("smooth_scale can NOT be scalar and the shape size of smooth_scale should be same as the last axis of x " +
-                 std::to_string(xShape.GetDim(xShape.GetDimNum() - 1))).c_str()),
+                context_->GetNodeName(), "smooth_scale", Ops::Base::ToString(smoothScaleShape).c_str(),
+                ("smooth_scale can NOT be scalar and the shape size of smooth_scale should be same as the last axis of "
+                 "x " +
+                 std::to_string(xShape.GetDim(xShape.GetDimNum() - 1)))
+                    .c_str()),
             return ge::GRAPH_FAILED);
         needSmoothScale = true;
     }
@@ -363,14 +358,13 @@ ge::graphStatus DynamicDualLevelMxQuantTiling::SplitCore()
     uint64_t level1ScaleUbSize = DIGIT_32 * N_BUFFER;
     // ceilAlign(2*512/32,32)
     uint64_t level1ScaleReciprocalUbSize = DIGIT_32;
-    tilingParams.ubFactor =
-        (tilingParams.ubSize - RESERVED_UB_SIZE) /
-        (xUbSize + yUbSize + tempXUbSize + smoothScaleUbSize + level0ScaleUbSize + level1ScaleUbSize + level1ScaleReciprocalUbSize);
+    tilingParams.ubFactor = (tilingParams.ubSize - RESERVED_UB_SIZE) /
+                            (xUbSize + yUbSize + tempXUbSize + smoothScaleUbSize + level0ScaleUbSize +
+                             level1ScaleUbSize + level1ScaleReciprocalUbSize);
     OP_CHECK_IF(
         tilingParams.ubSize <= RESERVED_UB_SIZE || tilingParams.ubFactor <= 0,
         OP_LOGE(
-            context_->GetNodeName(),
-            "Invalid ubSize/ubFactor for SplitCore: ubSize: %ld, ubFactor: %ld",
+            context_->GetNodeName(), "Invalid ubSize/ubFactor for SplitCore: ubSize: %ld, ubFactor: %ld",
             tilingParams.ubSize, tilingParams.ubFactor),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

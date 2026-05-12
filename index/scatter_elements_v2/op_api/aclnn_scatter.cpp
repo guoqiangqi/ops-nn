@@ -43,7 +43,6 @@
 #include "runtime/context.h"
 #include "acl/acl_rt.h"
 
-
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -78,7 +77,7 @@ static const std::initializer_list<op::DataType> SCATTER_ADD_AICORE_REGBASE_DTYP
     op::DataType::DT_INT32, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
 
 static const std::initializer_list<op::DataType> SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,  op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
 {
@@ -185,7 +184,9 @@ static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const 
     auto indexDimSize = index->GetViewShape().GetDimNum();
     auto srcDimSize = src->GetViewShape().GetDimNum();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    OP_LOGD("aclnnScatter CheckTensorDim curArch =%u, selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", curArch, selfDimSize, indexDimSize, srcDimSize);
+    OP_LOGD(
+        "aclnnScatter CheckTensorDim curArch =%u, selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", curArch,
+        selfDimSize, indexDimSize, srcDimSize);
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         if (selfDimSize == 0) {
             selfDimSize = 1;
@@ -196,9 +197,11 @@ static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const 
         if (srcDimSize == 0) {
             srcDimSize = 1;
         }
-        OP_LOGD("aclnnScatter CheckTensorDim selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", selfDimSize, indexDimSize, srcDimSize);
+        OP_LOGD(
+            "aclnnScatter CheckTensorDim selfDimSize:%ld, indexDimSize:%ld, srcDimSize:%ld.", selfDimSize, indexDimSize,
+            srcDimSize);
     }
-    
+
     if (selfDimSize != indexDimSize || selfDimSize != srcDimSize) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expect self, index, src have same number of dimensions.");
         return false;
@@ -334,7 +337,8 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
 
 static aclnnStatus ExecScatterNoTranspose(
     const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, int64_t reduce, aclTensor* out,
-    aclOpExecutor* executor) {
+    aclOpExecutor* executor)
+{
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -351,13 +355,15 @@ static aclnnStatus ExecScatterNoTranspose(
         CHECK_RET(selfCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto copyResult = l0op::TensorMove(selfContiguous, selfCopy, executor);
         CHECK_RET(copyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto scatterRes = l0op::ScatterElementsNoTranspose(selfCopy, indexContiguous, srcContiguous, dim, reduction, executor);
+        auto scatterRes =
+            l0op::ScatterElementsNoTranspose(selfCopy, indexContiguous, srcContiguous, dim, reduction, executor);
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
         CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
         return ACLNN_SUCCESS;
     }
-    auto scatterRes = l0op::ScatterElementsNoTranspose(selfContiguous, indexContiguous, srcContiguous, dim, reduction, executor);
+    auto scatterRes =
+        l0op::ScatterElementsNoTranspose(selfContiguous, indexContiguous, srcContiguous, dim, reduction, executor);
     CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
     CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
@@ -493,17 +499,19 @@ static const aclTensor* DoScatterElements(
     return scatterRes;
 }
 
-static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &indexShape, const op::Shape &updatesShape, size_t boardCastIdx)
+static bool IsMeetUpdateShape(
+    const op::Shape& selfShape, const op::Shape& indexShape, const op::Shape& updatesShape, size_t boardCastIdx)
 {
     int64_t varDimNum = static_cast<int64_t>(selfShape.GetDimNum());
     // scatterElement要求输入3个shape维度相等，scatterUpdate要求update.shape = indicesShape + varShape[1:]
-    if ((static_cast<int64_t>(boardCastIdx) != 0) || (static_cast<int64_t>(updatesShape.GetDim(0)) != static_cast<int64_t>(indexShape.GetDim(0)))) {
+    if ((static_cast<int64_t>(boardCastIdx) != 0) ||
+        (static_cast<int64_t>(updatesShape.GetDim(0)) != static_cast<int64_t>(indexShape.GetDim(0)))) {
         return false;
     }
 
     for (int64_t i = 1; i < varDimNum; i++) {
         if (static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(selfShape.GetDim(i)) ||
-        static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(indexShape.GetDim(i))) {
+            static_cast<int64_t>(updatesShape.GetDim(i)) != static_cast<int64_t>(indexShape.GetDim(i))) {
             return false;
         }
     }
@@ -511,7 +519,8 @@ static bool IsMeetUpdateShape(const op::Shape &selfShape, const op::Shape &index
 }
 
 // 只有broadcast场景路由到update
-static bool IsRouteToUpdate(const aclTensor *x, const op::Shape &selfShape, const op::Shape &updatesShape, size_t &boardCastIdx)
+static bool IsRouteToUpdate(
+    const aclTensor* x, const op::Shape& selfShape, const op::Shape& updatesShape, size_t& boardCastIdx)
 {
     // update和elements shape约束限制了除第一维之外的viewStride维度都为0才brc
     auto viewShape = x->GetViewShape();
@@ -534,7 +543,8 @@ static bool IsRouteToUpdate(const aclTensor *x, const op::Shape &selfShape, cons
     return true;
 }
 
-static bool IsMeetScatterAddShape(const op::Shape &selfShape, const op::Shape &indexShape, const op::Shape &updatesShape, int64_t dim)
+static bool IsMeetScatterAddShape(
+    const op::Shape& selfShape, const op::Shape& indexShape, const op::Shape& updatesShape, int64_t dim)
 {
     int64_t varDimNums = static_cast<int64_t>(selfShape.GetDimNum());
     // scatterElement要求输入3个shape维度相等，scatterAdd要求update.shape = indicesShape + varShape[1:]
@@ -610,7 +620,8 @@ static aclnnStatus ExecScatterBase(
     auto shape = index->GetStorageShape();
 
     bool aicore910b = aicoreSupport && flag910b;
-    // index的步长为[1,0]或者[x,1,0] 且x不为0，是index expand场景，走scatteraddwithsorted, 超过16777216的FP32无法精准表示整数
+    // index的步长为[1,0]或者[x,1,0] 且x不为0，是index expand场景，走scatteraddwithsorted,
+    // 超过16777216的FP32无法精准表示整数
     bool expandFlag =
         aicore910b &&
         ((selfDimNum == TWO_DIM && indexShape[0] < MAX_EXACT_FLOAT && dimFinal != 1) ||
@@ -683,15 +694,17 @@ static aclnnStatus ExecScatterBase(
 
     bool idxNeedBoardCast = false;
     size_t boardCastIdx = strides.size() - 1;
-    idxNeedBoardCast = IsRouteToUpdate(index, selfContiguous->GetViewShape(), srcContiguous->GetViewShape(), boardCastIdx);
-    if (idxNeedBoardCast && aicoreSupport && Ops::NN::AclnnUtil::IsRegbase(curArch) && dim == 0 && reduction == REDUCTION_NONE) {
+    idxNeedBoardCast =
+        IsRouteToUpdate(index, selfContiguous->GetViewShape(), srcContiguous->GetViewShape(), boardCastIdx);
+    if (idxNeedBoardCast && aicoreSupport && Ops::NN::AclnnUtil::IsRegbase(curArch) && dim == 0 &&
+        reduction == REDUCTION_NONE) {
         op::Shape newViewShape;
         newViewShape.SetDimNum(boardCastIdx + 1);
         newViewShape[0] = indexShape[0];
         auto indexTmp = executor->CreateView(index, newViewShape, index->GetViewOffset());
         indexTmp->SetDataType(index->GetDataType());
 
-        const aclTensor *scatterRes = l0op::ScatterUpdate(selfContiguous, indexTmp, srcContiguous, executor, false);
+        const aclTensor* scatterRes = l0op::ScatterUpdate(selfContiguous, indexTmp, srcContiguous, executor, false);
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterRes = needUnsqueeze ? l0op::SqueezeNd(scatterRes, squeezeDim, executor) : scatterRes;
@@ -787,7 +800,8 @@ static aclnnStatus ExecScatterGetWorkspaceSize(
     return ret;
 }
 
-static void CheckFormat(const aclTensor* self) {
+static void CheckFormat(const aclTensor* self)
+{
     ge::Format selfStorageFormat = self->GetStorageFormat();
     if (selfStorageFormat == ge::Format::FORMAT_FRACTAL_NZ) {
         OP_LOGW("aclnnScatterValue/aclnnInplaceScatterValue doesn't support format NZ.");
@@ -816,7 +830,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(
     if (index->IsEmpty()) {
         auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
         CHECK_COND(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!");
-        
+
         auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get());
         CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!");
 

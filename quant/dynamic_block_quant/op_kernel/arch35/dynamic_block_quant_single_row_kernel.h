@@ -28,10 +28,7 @@ using namespace AscendC;
 template <typename IN_TYPE, typename OUT_TYPE, int64_t ROUND_MODE>
 class DynamicBlockQuantSingleRow {
 public:
-    __aicore__ inline DynamicBlockQuantSingleRow(TPipe* pipe)
-    {
-        tPipe_ = pipe;
-    }
+    __aicore__ inline DynamicBlockQuantSingleRow(TPipe* pipe) { tPipe_ = pipe; }
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR scale, const DynamicBlockQuantTilingData* tilingData);
     __aicore__ inline void Process();
 
@@ -60,14 +57,14 @@ private:
 
     int32_t blockIdx_ = 0;
 
-    int64_t rowCoreNum_ = 0; // 核内行数
-    int64_t colCoreNum_ = 0; // 核内列数
+    int64_t rowCoreNum_ = 0;                              // 核内行数
+    int64_t colCoreNum_ = 0;                              // 核内列数
 
-    int32_t rowUbNum_ = 0; // 单次UB行数
-    int32_t colUbNum_ = 0; // 单次UB列数
+    int32_t rowUbNum_ = 0;                                // 单次UB行数
+    int32_t colUbNum_ = 0;                                // 单次UB列数
 
-    int32_t rowUbBlockNum_ = 0; // UB内行方向循环次数
-    int32_t colUbBlockNum_ = 0; // UB内列方向循环次数
+    int32_t rowUbBlockNum_ = 0;                           // UB内行方向循环次数
+    int32_t colUbBlockNum_ = 0;                           // UB内列方向循环次数
 
     int32_t colAlign_ = BLOCK_BYTE_32 / sizeof(OUT_TYPE); // col 32Byte对齐
     uint16_t maxValue_ = 0x7fff;
@@ -97,9 +94,9 @@ __aicore__ inline void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
         return;
     }
 
-    #if (__NPU_ARCH__ == 3510)
-        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-    #endif
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
     infValue_ = FP32_INF_VALUE;
     // Compute BlockOffset
     int32_t coreRowIdx = blockIdx_ / tilingData_->colTileNum;
@@ -171,8 +168,7 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
     } else if constexpr (IsSameType<OUT_TYPE, hifloat8_t>::value) {
         if (tilingData_->dstTypeMax != 0) {
             fp8MaxValue_ = tilingData_->dstTypeMax;
-        }
-        else {
+        } else {
             fp8MaxValue_ = HIFP8_MAX_VALUE;
         }
     }
@@ -244,7 +240,7 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
     __local_mem__ float* scaleLocalPtr = (__local_mem__ float*)scaleLocal.GetPhyAddr();
 
     ComputeVF(yLocalPtr, scaleLocalPtr, xLocalPtr, colSize, rowBlockSize, colBlockSize);
-    
+
     inQueue_.FreeTensor(xLocal);
     outQueue_.EnQue(yLocal);
     scaleQueue_.EnQue(scaleLocal);
@@ -270,7 +266,8 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
     LocalTensor<float> scaleLocal = scaleQueue_.DeQue<float>();
     int64_t scaleLocalOffset = 0;
     DataCopyExtParams dataCopyExtParams = {
-        static_cast<uint16_t>(rowSize), static_cast<uint32_t>(1 * sizeof(float) * colSize), 0, static_cast<uint32_t>((tilingData_->colBlockLoopNum - colSize) * sizeof(float)), 0};
+        static_cast<uint16_t>(rowSize), static_cast<uint32_t>(1 * sizeof(float) * colSize), 0,
+        static_cast<uint32_t>((tilingData_->colBlockLoopNum - colSize) * sizeof(float)), 0};
     DataCopyPad<float, PaddingMode::Compact>(scaleGm_[offset], scaleLocal[scaleLocalOffset], dataCopyExtParams);
     scaleQueue_.FreeTensor(scaleLocal);
 }
@@ -342,21 +339,26 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
             AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
         static constexpr AscendC::MicroAPI::DivSpecificMode mode = {AscendC::MicroAPI::MaskMergeMode::ZEROING, false};
         AscendC::MicroAPI::Div<float, &mode>(reciprocalScale, reciprocalScale, minScaleReg, defaultMaskReg);
-        
+
         for (uint16_t rowIdx = 0; rowIdx < vfRowBlockSize; rowIdx++) {
             for (uint16_t colIdx = 0; colIdx < normalColBlockLoop; colIdx++) {
                 AscendC::MicroAPI::Duplicate(vReg2, 0);
                 curSize = tilingData_->blockSizeCol;
-                for(uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
+                for (uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
                     inputMaskReg = AscendC::MicroAPI::UpdateMask<IN_TYPE>(curSize);
-                    AscendC::MicroAPI::DataCopy(vReg0, xLocal + rowIdx * inputColAlign + colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
-                    AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vReg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg0,
-             (AscendC::MicroAPI::RegTensor<uint16_t>&)vRegFp16Max, inputMaskReg);
+                    AscendC::MicroAPI::DataCopy(
+                        vReg0, xLocal + rowIdx * inputColAlign + colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
+                    AscendC::MicroAPI::And(
+                        (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg0,
+                        (AscendC::MicroAPI::RegTensor<uint16_t>&)vRegFp16Max, inputMaskReg);
 
-                    AscendC::MicroAPI::Max<IN_TYPE, AscendC::MicroAPI::MaskMergeMode::MERGING>(vReg2, vReg2, vReg3, inputMaskReg);
+                    AscendC::MicroAPI::Max<IN_TYPE, AscendC::MicroAPI::MaskMergeMode::MERGING>(
+                        vReg2, vReg2, vReg3, inputMaskReg);
                 }
 
-                AscendC::MicroAPI::ReduceMax((AscendC::MicroAPI::RegTensor<uint16_t>&)vReg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg2, defaultMaskReg);
+                AscendC::MicroAPI::ReduceMax(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg2,
+                    defaultMaskReg);
 
                 // brc(input_max)
                 AscendC::MicroAPI::Duplicate(vReg4, vReg3, defaultMaskReg);
@@ -366,20 +368,23 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
 
                 // input_max / FP_MAX
                 AscendC::MicroAPI::Div<float, &mode>(vReg8, vReg5, fp8MaxValue, defaultMaskReg);
-                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
+                AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(
+                    scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
                 // Min(input_max / FP_MAX, 1 / minScale)
-                AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vReg8, vReg8, reciprocalScale, scaleMaskReg);
+                AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(
+                    vReg8, vReg8, reciprocalScale, scaleMaskReg);
 
                 // copy out scale
                 MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     scaleLocal, vReg8, ureg, static_cast<uint32_t>(1));
                 MicroAPI::StoreUnAlignPost<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     scaleLocal, ureg, static_cast<int32_t>(0));
-                
+
                 curSize = tilingData_->blockSizeCol;
-                for(uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
+                for (uint16_t vlLoopIdx = 0; vlLoopIdx < normalLoopNum; vlLoopIdx++) {
                     inputMaskReg = AscendC::MicroAPI::UpdateMask<IN_TYPE>(curSize);
-                    AscendC::MicroAPI::DataCopy(vReg0, xLocal + rowIdx * inputColAlign + colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
+                    AscendC::MicroAPI::DataCopy(
+                        vReg0, xLocal + rowIdx * inputColAlign + colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL);
                     AscendC::MicroAPI::Cast<float, IN_TYPE, castTraitZero>(vReg9, vReg0, defaultMaskReg);
                     AscendC::MicroAPI::Cast<float, IN_TYPE, castTraitOne>(vReg10, vReg0, defaultMaskReg);
                     AscendC::MicroAPI::Interleave(vReg11, vReg12, vReg9, vReg10);
@@ -398,24 +403,32 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                     AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskReg3, inputMaskReg);
 
                     AscendC::MicroAPI::DataCopy<OUT_TYPE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                        outLocal + rowIdx * colSizeAlign + colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL, vReg15, maskReg2);
+                        outLocal + rowIdx * colSizeAlign + colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL, vReg15,
+                        maskReg2);
                     AscendC::MicroAPI::DataCopy<OUT_TYPE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                        outLocal + rowIdx * colSizeAlign + colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL + 64, vReg16, maskReg3);
+                        outLocal + rowIdx * colSizeAlign + colIdx * tilingData_->blockSizeCol + vlLoopIdx * VL + 64,
+                        vReg16, maskReg3);
                 }
             }
 
             AscendC::MicroAPI::Duplicate(vReg2, 0);
             curSize = tailBlockSize;
-            for(uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
+            for (uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
                 inputMaskReg = AscendC::MicroAPI::UpdateMask<IN_TYPE>(curSize);
-                AscendC::MicroAPI::DataCopy(vReg0, xLocal + rowIdx * inputColAlign + normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL);
-                AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vReg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg0,
-            (AscendC::MicroAPI::RegTensor<uint16_t>&)vRegFp16Max, inputMaskReg);
+                AscendC::MicroAPI::DataCopy(
+                    vReg0,
+                    xLocal + rowIdx * inputColAlign + normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL);
+                AscendC::MicroAPI::And(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg0,
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vRegFp16Max, inputMaskReg);
 
-                AscendC::MicroAPI::Max<IN_TYPE, AscendC::MicroAPI::MaskMergeMode::MERGING>(vReg2, vReg2, vReg3, inputMaskReg);
+                AscendC::MicroAPI::Max<IN_TYPE, AscendC::MicroAPI::MaskMergeMode::MERGING>(
+                    vReg2, vReg2, vReg3, inputMaskReg);
             }
 
-            AscendC::MicroAPI::ReduceMax((AscendC::MicroAPI::RegTensor<uint16_t>&)vReg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg2, defaultMaskReg);
+            AscendC::MicroAPI::ReduceMax(
+                (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg3, (AscendC::MicroAPI::RegTensor<uint16_t>&)vReg2,
+                defaultMaskReg);
 
             // brc(input_max)
             AscendC::MicroAPI::Duplicate(vReg4, vReg3, defaultMaskReg);
@@ -425,20 +438,24 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
 
             // input_max / FP_MAX
             AscendC::MicroAPI::Div<float, &mode>(vReg8, vReg5, fp8MaxValue, defaultMaskReg);
-            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
+            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(
+                scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)vReg8, infValue_, defaultMaskReg);
             // Min(input_max / FP_MAX, 1 / minScale)
-            AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vReg8, vReg8, reciprocalScale, scaleMaskReg);
+            AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(
+                vReg8, vReg8, reciprocalScale, scaleMaskReg);
 
             // copy out scale
             MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 scaleLocal, vReg8, ureg, static_cast<uint32_t>(1));
             MicroAPI::StoreUnAlignPost<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 scaleLocal, ureg, static_cast<int32_t>(0));
-            
+
             curSize = tailBlockSize;
-            for(uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
+            for (uint16_t vlLoopIdx = 0; vlLoopIdx < tailLoopNum; vlLoopIdx++) {
                 inputMaskReg = AscendC::MicroAPI::UpdateMask<IN_TYPE>(curSize);
-                AscendC::MicroAPI::DataCopy(vReg0, xLocal + rowIdx * inputColAlign + normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL);
+                AscendC::MicroAPI::DataCopy(
+                    vReg0,
+                    xLocal + rowIdx * inputColAlign + normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL);
                 AscendC::MicroAPI::Cast<float, IN_TYPE, castTraitZero>(vReg9, vReg0, defaultMaskReg);
                 AscendC::MicroAPI::Cast<float, IN_TYPE, castTraitOne>(vReg10, vReg0, defaultMaskReg);
                 AscendC::MicroAPI::Interleave(vReg11, vReg12, vReg9, vReg10);
@@ -457,9 +474,12 @@ inline __aicore__ void DynamicBlockQuantSingleRow<IN_TYPE, OUT_TYPE, ROUND_MODE>
                 AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskReg3, inputMaskReg);
 
                 AscendC::MicroAPI::DataCopy<OUT_TYPE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    outLocal + rowIdx * colSizeAlign + normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL, vReg15, maskReg2);
+                    outLocal + rowIdx * colSizeAlign + normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL,
+                    vReg15, maskReg2);
                 AscendC::MicroAPI::DataCopy<OUT_TYPE, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    outLocal + rowIdx * colSizeAlign + normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL + 64, vReg16, maskReg3);
+                    outLocal + rowIdx * colSizeAlign + normalColBlockLoop * tilingData_->blockSizeCol + vlLoopIdx * VL +
+                        64,
+                    vReg16, maskReg3);
             }
         }
     }

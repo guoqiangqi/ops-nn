@@ -102,4 +102,3 @@ __aicore__ inline T Min(T a, T b)
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

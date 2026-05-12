@@ -85,16 +85,8 @@ enum class TILING_TYPE : uint32_t {
     NORMAL_BIG_N_SPECIAL_REDUCE,
     SINGLE_ROW_LESS_TENSOR
 };
-enum class BIAS_TYPE : uint32_t {
-    NO_BIAS,
-    BROADCAST_BIAS,
-    PRESENT_BIAS
-};
-enum class DATA_TYPE : uint32_t {
-    FP16 = 1,
-    FP32 = 2,
-    BF16 = 3
-};
+enum class BIAS_TYPE : uint32_t { NO_BIAS, BROADCAST_BIAS, PRESENT_BIAS };
+enum class DATA_TYPE : uint32_t { FP16 = 1, FP32 = 2, BF16 = 3 };
 
 /**
  * TILING TRY WITH OPTIONS BUFFER_NUMBER AND ENABLE_X_OUT BY FOLLOW SEQUENCE:
@@ -232,12 +224,12 @@ inline TILING_TYPE AddLayerNormTilingImpl(
     // try normal tiling special case, 2 is fp16 or bf16 dtype size
     bool isSpecialTiling = (!is310P) && (isBroadcastBias) && isAllInputFP16;
     // beta, gamma, bias on ub, count(beta, gamma) = 2, mul(4, 64) required by mean and rstd
-    int64_t ubCacheSize = sizeof(float) * 2 * numColAligned * bufferNum +
-                          dtSize * numColAligned * bufferNum + 4 * 64 + UB_RESERVED_BYTE;
+    int64_t ubCacheSize =
+        sizeof(float) * 2 * numColAligned * bufferNum + dtSize * numColAligned * bufferNum + 4 * 64 + UB_RESERVED_BYTE;
     // ubsize for one row compute, we have 3 TQue and 2 fp32 TBuf, and count(mean, rstd) = 2 TQues, which size is 4
     // Bytes
-    int64_t preRowSize = dtSize * 3 * numColAligned * bufferNum + sizeof(float) * 2 * bufferNum +
-                         sizeof(float) * 2 * numColAligned;
+    int64_t preRowSize =
+        dtSize * 3 * numColAligned * bufferNum + sizeof(float) * 2 * bufferNum + sizeof(float) * 2 * numColAligned;
     double tmpRowSpecial =
         (static_cast<double>(maxUbSize) - static_cast<double>(ubCacheSize)) / (static_cast<double>(preRowSize));
     // apply BetterUB opt when Normal tiling process 1.x rows per loop and Normal Special process 2.0 rows per loop.
@@ -361,12 +353,14 @@ static bool CheckDimLimit(size_t x1DimNum, size_t gammaDimNum)
 {
     OP_CHECK_IF(
         x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
-        OP_LOGE_FOR_INVALID_SHAPEDIM("CheckDimLimit", "x1",
-            std::to_string(x1DimNum).c_str(), "within the range [1, 8]"), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            "CheckDimLimit", "x1", std::to_string(x1DimNum).c_str(), "within the range [1, 8]"),
+        return false);
     OP_CHECK_IF(
         gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE_FOR_INVALID_SHAPEDIM("CheckDimLimit", "gamma",
-            std::to_string(gammaDimNum).c_str(), "within the range [1, 8]"), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            "CheckDimLimit", "gamma", std::to_string(gammaDimNum).c_str(), "within the range [1, 8]"),
+        return false);
     return true;
 }
 
@@ -398,7 +392,7 @@ static inline bool CheckEqualsAll(std::initializer_list<T> eleList)
 static inline bool HasNoZero(const gert::StorageShape* shapePtr, size_t shapeDim)
 {
     for (uint32_t i = 0; i < shapeDim; i++) {
-        if(shapePtr->GetStorageShape().GetDim(i) == 0) {
+        if (shapePtr->GetStorageShape().GetDim(i) == 0) {
             return false;
         }
     }
@@ -415,7 +409,8 @@ static inline bool CheckX1GammaMean(
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 "AddLayerNorm", "gamma and x1",
                 (Ops::Base::ToString(gammaShape->GetStorageShape()) + " and " +
-                 Ops::Base::ToString(x1Shape->GetStorageShape())).c_str(),
+                 Ops::Base::ToString(x1Shape->GetStorageShape()))
+                    .c_str(),
                 ("The " + std::to_string(i) + " dim of gamma should be equal to the " +
                  std::to_string(x1DimNum - gammaDimNum + i) + " dim of x1")
                     .c_str()),
@@ -428,7 +423,8 @@ static inline bool CheckX1GammaMean(
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     "AddLayerNorm", "mean and x1",
                     (Ops::Base::ToString(meanShape->GetStorageShape()) + " and " +
-                     Ops::Base::ToString(x1Shape->GetStorageShape())).c_str(),
+                     Ops::Base::ToString(x1Shape->GetStorageShape()))
+                        .c_str(),
                     ("The " + std::to_string(i) + " dim of mean should be equal to the " + std::to_string(i) +
                      " dim of x1")
                         .c_str()),
@@ -455,7 +451,9 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     const gert::StorageShape* meanShape = context->GetOutputShape(OUTPUT_MEAN_INDEX);
     const gert::StorageShape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
     const gert::StorageShape* xShape = context->GetOutputShape(OUTPUT_X_INDEX);
-    OP_CHECK_IF(!CheckNotNullAll({x1Shape, x2Shape, gammaShape, betaShape, yShape, meanShape, rstdShape, xShape}), OP_LOGE("CheckAddLn", "In/Out have Null."), return false);
+    OP_CHECK_IF(
+        !CheckNotNullAll({x1Shape, x2Shape, gammaShape, betaShape, yShape, meanShape, rstdShape, xShape}),
+        OP_LOGE("CheckAddLn", "In/Out have Null."), return false);
     size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
     size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
@@ -464,8 +462,12 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     size_t meanDimNum = meanShape->GetStorageShape().GetDimNum();
     size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
-    OP_LOGI("CheckAddLn", "x1 DimNum = %zu, x2 DimNum = %zu, gamma DimNum = %zu, beta DimNum = %zu.", x1DimNum, x2DimNum, gammaDimNum, betaDimNum);
-    OP_LOGI("CheckAddLn", "y DimNum = %zu, mean DimNum = %zu, rstd DimNum = %zu, x DimNum = %zu.", yDimNum, meanDimNum, rstdDimNum, xDimNum);
+    OP_LOGI(
+        "CheckAddLn", "x1 DimNum = %zu, x2 DimNum = %zu, gamma DimNum = %zu, beta DimNum = %zu.", x1DimNum, x2DimNum,
+        gammaDimNum, betaDimNum);
+    OP_LOGI(
+        "CheckAddLn", "y DimNum = %zu, mean DimNum = %zu, rstd DimNum = %zu, x DimNum = %zu.", yDimNum, meanDimNum,
+        rstdDimNum, xDimNum);
     OP_CHECK_IF(!CheckDimLimit(x1DimNum, gammaDimNum), OP_LOGE("CheckAddLn", "Bad Input DimNum."), return false);
     OP_CHECK_IF(
         !CheckEqualsAll<size_t>({x1DimNum, x2DimNum, yDimNum, xDimNum, meanDimNum, rstdDimNum}),
@@ -500,7 +502,8 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
             context->GetNodeName(), "x1, x2, y and x",
             (Ops::Base::ToString(x1Shape->GetStorageShape()) + ", " + Ops::Base::ToString(x2Shape->GetStorageShape()) +
              ", " + Ops::Base::ToString(yShape->GetStorageShape()) + " and " +
-             Ops::Base::ToString(xShape->GetStorageShape())).c_str(),
+             Ops::Base::ToString(xShape->GetStorageShape()))
+                .c_str(),
             "The shapes of x1, x2, y and x should be the same"),
         return false);
     OP_CHECK_IF(
@@ -508,7 +511,8 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context->GetNodeName(), "gamma and beta",
             (Ops::Base::ToString(gammaShape->GetStorageShape()) + " and " +
-             Ops::Base::ToString(betaShape->GetStorageShape())).c_str(),
+             Ops::Base::ToString(betaShape->GetStorageShape()))
+                .c_str(),
             "The shapes of gamma and beta should be the same"),
         return false);
     OP_CHECK_IF(
@@ -516,7 +520,8 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context->GetNodeName(), "mean and rstd",
             (Ops::Base::ToString(meanShape->GetStorageShape()) + " and " +
-             Ops::Base::ToString(rstdShape->GetStorageShape())).c_str(),
+             Ops::Base::ToString(rstdShape->GetStorageShape()))
+                .c_str(),
             "The shapes of mean and rstd should be the same"),
         return false);
     OP_CHECK_IF(
@@ -529,27 +534,36 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context->GetNodeName(), "x1 and mean",
             (Ops::Base::ToString(x1Shape->GetStorageShape()) + " and " +
-             Ops::Base::ToString(meanShape->GetStorageShape())).c_str(),
+             Ops::Base::ToString(meanShape->GetStorageShape()))
+                .c_str(),
             "When x1 is an empty tensor, mean should also be an empty tensor");
         return false;
     }
-    OP_CHECK_IF(x1ShapeEmpty,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
-            Ops::Base::ToString(x1Shape->GetStorageShape()).c_str(), "x1 cannot be an empty tensor"), return false);
-    OP_CHECK_IF(gammaShapeEmpty,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "gamma",
-            Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(), "gamma cannot be an empty tensor"), return false);
-    OP_CHECK_IF(meanShapeEmpty,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "mean",
-            Ops::Base::ToString(meanShape->GetStorageShape()).c_str(), "mean cannot be an empty tensor"), return false);
+    OP_CHECK_IF(
+        x1ShapeEmpty,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "x1", Ops::Base::ToString(x1Shape->GetStorageShape()).c_str(),
+            "x1 cannot be an empty tensor"),
+        return false);
+    OP_CHECK_IF(
+        gammaShapeEmpty,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "gamma", Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(),
+            "gamma cannot be an empty tensor"),
+        return false);
+    OP_CHECK_IF(
+        meanShapeEmpty,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "mean", Ops::Base::ToString(meanShape->GetStorageShape()).c_str(),
+            "mean cannot be an empty tensor"),
+        return false);
     return true;
 }
 
 static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
 {
     OP_CHECK_IF(
-        !CheckInputShape4AddLayerNorm(context), OP_LOGE(context, "Input shape invalid."),
-        return ge::GRAPH_FAILED);
+        !CheckInputShape4AddLayerNorm(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
     AddLayerNormTilingData tiling;
     float eps = *context->GetAttrs()->GetFloat(0);
     auto enableAdditionalOutput = *context->GetAttrs()->GetBool(1);
@@ -630,8 +644,7 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     }
     tiling.set_firstDimPerTime(rowPerTime);
     int64_t colMoveCnt = CEIL_DIV(numCol, colPerTime);
-    int64_t colTail =
-        (numCol % colPerTime == 0U) ? colPerTime : (numCol % colPerTime);
+    int64_t colTail = (numCol % colPerTime == 0U) ? colPerTime : (numCol % colPerTime);
     OP_CHECK_IF(dataTypeSize == 0, OP_LOGE(context, "dataTypeSize is zero."), return ge::GRAPH_FAILED);
     auto blockElementNum = BLOCK_SIZE / dataTypeSize;
     if (is310P) {
@@ -645,9 +658,7 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
         if (colTail < blockElementNum) {
             auto colSliceNum = CEIL_DIV(numCol, colPerTime);
             colPerTime = CEIL_DIV(numCol, (colSliceNum * blockElementNum)) * blockElementNum;
-            colTail = (numCol % colPerTime == 0U) ?
-                                 colPerTime :
-                                 (numCol % colPerTime);
+            colTail = (numCol % colPerTime == 0U) ? colPerTime : (numCol % colPerTime);
         }
     }
     tiling.set_lastDimPerTime(colPerTime);
@@ -707,12 +718,8 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     OP_LOGD("AddLayerNorm", "numRow = %ld", numRow);
     OP_LOGD("AddLayerNorm", "numCol = %ld", numCol);
     OP_LOGD("AddLayerNorm", "workspaceSize = %ld, numCore = %ld", workspaceSize, numCore);
-    OP_LOGD(
-        "AddLayerNorm", "firstDimPerCore = %ld",
-        CEIL_DIV(numRow, numCore));
-    OP_LOGD(
-        "AddLayerNorm", "firstDimPerCoreTail = %ld",
-        (numRow - nlFirstdimPerCoreNum * numCore - 1U));
+    OP_LOGD("AddLayerNorm", "firstDimPerCore = %ld", CEIL_DIV(numRow, numCore));
+    OP_LOGD("AddLayerNorm", "firstDimPerCoreTail = %ld", (numRow - nlFirstdimPerCoreNum * numCore - 1U));
     OP_LOGD("AddLayerNorm", "tempAve = %f", tempAve);
     OP_LOGD("AddLayerNorm", "rowPerTime = %ld", rowPerTime);
     OP_LOGD("AddLayerNorm", "colPerTime = %ld", colPerTime);
@@ -735,8 +742,7 @@ static ge::graphStatus TilingAddLayerNorm(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto curArch = ascendcPlatform.GetCurNpuArch();
-    bool isAscendRegbase = (IsRegbaseSocVersion(context) ||
-                         curArch == NpuArch::DAV_5102) ? true : false;
+    bool isAscendRegbase = (IsRegbaseSocVersion(context) || curArch == NpuArch::DAV_5102) ? true : false;
     if (isAscendRegbase) {
         OP_LOGD(context, "AddLayerNorm Regbase tiling start");
         AddLayerNormRegbaseTiling addLayerNormTiling(context);
@@ -756,17 +762,14 @@ static ge::graphStatus TilingPrepare4AddLayerNorm(gert::TilingParseContext* cont
     compileInfo->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
     compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo->isAscend950_ =
-        (IsRegbaseSocVersion(context) ||
-         npuArch == NpuArch::DAV_5102) ? true : false;
+    compileInfo->isAscend950_ = (IsRegbaseSocVersion(context) || npuArch == NpuArch::DAV_5102) ? true : false;
     uint64_t ubSizePlatform;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     compileInfo->ubSize_ = ubSizePlatform;
     compileInfo->vecRegSize_ = Ops::Base::GetVRegSize(context);
     compileInfo->blockSize_ = Ops::Base::GetUbBlockSize(context);
     OP_LOGD(
-        context,
-        "aivCoreNum %ld, ubSize %lu, blockSize %ld, vecRegSize %ld, sysWorkspaceSize %ld, isAscend950 %d",
+        context, "aivCoreNum %ld, ubSize %lu, blockSize %ld, vecRegSize %ld, sysWorkspaceSize %ld, isAscend950 %d",
         compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
         compileInfo->sysWorkspaceSize_, compileInfo->isAscend950_);
     return ge::GRAPH_SUCCESS;

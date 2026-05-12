@@ -78,10 +78,7 @@ static bool CheckNotNull(
     return true;
 }
 
-static bool IsDynamicQuant(const char* quantMode)
-{
-    return (strncmp(quantMode, "dynamic", strlen("dynamic")) == 0);
-}
+static bool IsDynamicQuant(const char* quantMode) { return (strncmp(quantMode, "dynamic", strlen("dynamic")) == 0); }
 
 static bool GetQuantMode(const char* quantMode, bool& isDynQuant)
 {
@@ -297,18 +294,18 @@ aclnnStatus ComputeAddLayerNormQuantEmptyInput(
 
     outScales1ComputeOut = std::get<IDX_3>(addLayerNormQuantOuts);
     outScales2ComputeOut = std::get<IDX_4>(addLayerNormQuantOuts);
-    
+
     bool isDyn = IsDynamicQuant(quantMode);
     bool isDual = (nullptr != scales2Optional);
-    
-    if(isDyn){
+
+    if (isDyn) {
         OP_LOGD("Copy the scales1Out to the outputScales1.");
         // 将 outScales1ComputeOut 结果拷贝到 outScales1 上
         CHECK_RET(outScales1ComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyOutScales1Result = l0op::ViewCopy(outScales1ComputeOut, outScales1Out, executor);
         CHECK_RET(viewCopyOutScales1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        
-        if(isDual){
+
+        if (isDual) {
             OP_LOGD("Copy the scales2Out to the outputScales2.");
             // 将 outScales2ComputeOut 结果拷贝到 outScales2 上
             CHECK_RET(outScales2ComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -415,7 +412,8 @@ aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
     bool hasEmptyTensor =
         x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty() || outScales1Out->IsEmpty() || outScales2Out->IsEmpty();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((hasEmptyTensor && (!Ops::NN::AclnnUtil::IsRegbase(curArch))) || (outScales1Out->IsEmpty() && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
+    if ((hasEmptyTensor && (!Ops::NN::AclnnUtil::IsRegbase(curArch))) ||
+        (outScales1Out->IsEmpty() && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         OP_LOGW("Got empty tensor in aclnnAddLayerNormQuant!");
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
@@ -444,8 +442,7 @@ aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
             x1Cont, x2Cont, gammaCont, betaCont, biasCont, s1Cont, s2Cont, z1Cont, z2Cont, quantMode, epsilon,
             additionalOutput, divMode, outScales1Out, outScales2Out, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    }
-    else {
+    } else {
         ret = ComputeAddLayerNormQuant(
             x1Cont, x2Cont, gammaCont, betaCont, biasCont, s1Cont, s2Cont, z1Cont, z2Cont, quantMode, epsilon,
             additionalOutput, divMode, y1Out, y2Out, xOut, outScales1Out, outScales2Out, uniqueExecutor.get());

@@ -1,13 +1,13 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
- 
+ */
+
 /*!
  * \file test_aclnn_embedding_bag.cpp
  * \brief
@@ -122,43 +122,43 @@ int main()
     std::vector<int64_t> bagSizeHostData = {0, 0, 0, 0};
     std::vector<int64_t> maxIndicesHostData = {0, 0, 0, 0};
 
-    //创建weight aclTensor
+    // 创建weight aclTensor
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建indices aclTensor
+    // 创建indices aclTensor
     ret = CreateAclTensor(indicesHostData, indicesShape, &indicesDeviceAddr, aclDataType::ACL_INT64, &indices);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建offsets aclTensor
+    // 创建offsets aclTensor
     ret = CreateAclTensor(offsetsHostData, offsetsShape, &offsetsDeviceAddr, aclDataType::ACL_INT64, &offsets);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建perSampleWeights aclTensor
+    // 创建perSampleWeights aclTensor
     ret = CreateAclTensor(
         perSampleWeightsHostData, perSampleWeightsShape, &perSampleWeightsDeviceAddr, aclDataType::ACL_FLOAT,
         &perSampleWeights);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建output aclTensor
+    // 创建output aclTensor
     ret = CreateAclTensor(outputHostData, outputShape, &outputDeviceAddr, aclDataType::ACL_FLOAT, &output);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建offset2bag aclTensor
+    // 创建offset2bag aclTensor
     ret = CreateAclTensor(
         offset2bagHostData, offset2bagShape, &offset2bagDeviceAddr, aclDataType::ACL_INT64, &offset2bag);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建bagSize aclTensor
+    // 创建bagSize aclTensor
     ret = CreateAclTensor(bagSizeHostData, bagSizeShape, &bagSizeDeviceAddr, aclDataType::ACL_INT64, &bagSize);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //创建maxIndices aclTensor
+    // 创建maxIndices aclTensor
     ret = CreateAclTensor(
         maxIndicesHostData, maxIndicesShape, &maxIndicesDeviceAddr, aclDataType::ACL_INT64, &maxIndices);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    //非tensor参数
+    // 非tensor参数
     bool scaleGradByFreq = false;
     int64_t mode = 0;
     bool sparse = false;

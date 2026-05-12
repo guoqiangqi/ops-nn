@@ -27,23 +27,15 @@
 #include "foreach_tiling_def.h"
 
 namespace optiling {
-class ForeachRegbaseTiling : public ForeachBaseClass
-{
+class ForeachRegbaseTiling : public ForeachBaseClass {
 public:
-    explicit ForeachRegbaseTiling(gert::TilingContext* context) : ForeachBaseClass(context)
-    {}
+    explicit ForeachRegbaseTiling(gert::TilingContext* context) : ForeachBaseClass(context) {}
     ~ForeachRegbaseTiling() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachBaseClass::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachBaseClass::Reset(context); }
 
 protected:
-    bool IsCapable() override
-    {
-        return Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
-    }
+    bool IsCapable() override { return Ops::NN::OpTiling::IsRegbaseSocVersion(context_); }
     // 检查output shape
     ge::graphStatus CheckOutput();
     // check scalar shape and dtype
@@ -76,17 +68,12 @@ private:
     const char* GetFirstTensorName() const;
 };
 
-class ForeachRegbaseTilingUnaryScalar : public ForeachRegbaseTiling
-{
+class ForeachRegbaseTilingUnaryScalar : public ForeachRegbaseTiling {
 public:
-    explicit ForeachRegbaseTilingUnaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    explicit ForeachRegbaseTilingUnaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context) {}
     ~ForeachRegbaseTilingUnaryScalar() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachRegbaseTiling::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTiling::Reset(context); }
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -94,17 +81,12 @@ protected:
     ge::graphStatus DoOpTiling() override;
 };
 
-class ForeachRegbaseTilingTernaryScalar : public ForeachRegbaseTiling
-{
+class ForeachRegbaseTilingTernaryScalar : public ForeachRegbaseTiling {
 public:
-    explicit ForeachRegbaseTilingTernaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    explicit ForeachRegbaseTilingTernaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context) {}
     ~ForeachRegbaseTilingTernaryScalar() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachRegbaseTiling::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTiling::Reset(context); }
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -116,17 +98,12 @@ private:
     ge::graphStatus CheckShape(uint32_t idx);
 };
 
-class ForeachRegbaseTilingBinaryScalar : public ForeachRegbaseTiling
-{
+class ForeachRegbaseTilingBinaryScalar : public ForeachRegbaseTiling {
 public:
-    explicit ForeachRegbaseTilingBinaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    explicit ForeachRegbaseTilingBinaryScalar(gert::TilingContext* context) : ForeachRegbaseTiling(context) {}
     ~ForeachRegbaseTilingBinaryScalar() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachRegbaseTiling::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTiling::Reset(context); }
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -142,17 +119,12 @@ private:
     ge::graphStatus CheckScalar();
 };
 
-class ForeachRegbaseTilingUnaryScalarList : public ForeachRegbaseTiling
-{
+class ForeachRegbaseTilingUnaryScalarList : public ForeachRegbaseTiling {
 public:
-    explicit ForeachRegbaseTilingUnaryScalarList(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    explicit ForeachRegbaseTilingUnaryScalarList(gert::TilingContext* context) : ForeachRegbaseTiling(context) {}
     ~ForeachRegbaseTilingUnaryScalarList() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachRegbaseTiling::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTiling::Reset(context); }
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -164,17 +136,12 @@ private:
     ge::graphStatus CheckShape(uint32_t idx);
 };
 
-class ForeachRegbaseTilingUnaryScalarList2 : public ForeachRegbaseTiling
-{
+class ForeachRegbaseTilingUnaryScalarList2 : public ForeachRegbaseTiling {
 public:
-    explicit ForeachRegbaseTilingUnaryScalarList2(gert::TilingContext* context) : ForeachRegbaseTiling(context)
-    {}
+    explicit ForeachRegbaseTilingUnaryScalarList2(gert::TilingContext* context) : ForeachRegbaseTiling(context) {}
     ~ForeachRegbaseTilingUnaryScalarList2() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachRegbaseTiling::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTiling::Reset(context); }
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -185,34 +152,25 @@ private:
     ge::graphStatus CheckScalarList(int64_t scalarIdx);
 };
 
-class ForeachRegbaseTilingUnaryScalarListWithInt : public ForeachRegbaseTilingUnaryScalarList
-{
+class ForeachRegbaseTilingUnaryScalarListWithInt : public ForeachRegbaseTilingUnaryScalarList {
 public:
     explicit ForeachRegbaseTilingUnaryScalarListWithInt(gert::TilingContext* context)
         : ForeachRegbaseTilingUnaryScalarList(context)
     {}
     ~ForeachRegbaseTilingUnaryScalarListWithInt() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachRegbaseTilingUnaryScalarList::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTilingUnaryScalarList::Reset(context); }
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };
 
-class ForeachRegbaseTilingUnary : public ForeachRegbaseTilingUnaryScalar
-{
+class ForeachRegbaseTilingUnary : public ForeachRegbaseTilingUnaryScalar {
 public:
-    explicit ForeachRegbaseTilingUnary(gert::TilingContext* context) : ForeachRegbaseTilingUnaryScalar(context)
-    {}
+    explicit ForeachRegbaseTilingUnary(gert::TilingContext* context) : ForeachRegbaseTilingUnaryScalar(context) {}
     ~ForeachRegbaseTilingUnary() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachRegbaseTiling::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTiling::Reset(context); }
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;

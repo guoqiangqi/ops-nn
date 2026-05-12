@@ -16,8 +16,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class AdaptiveMaxPool3DGrad : public OpDef
-{
+class AdaptiveMaxPool3DGrad : public OpDef {
 public:
     explicit AdaptiveMaxPool3DGrad(const char* name) : OpDef(name)
     {

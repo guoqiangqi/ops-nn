@@ -59,7 +59,7 @@ static bool CheckSupportV1(const aclTensor* self, const aclTensor* mask, const a
 
     if (maskShape.GetDim(maskDimNum - 1) != selfShape.GetDim(selfDimNum - 1) &&
         !(maskShape.GetDim(maskDimNum - 1) == 1 &&
-        selfShape.GetDim(selfDimNum - 1) == sourceShape.GetDim(sourceDimNum - 1))) {
+          selfShape.GetDim(selfDimNum - 1) == sourceShape.GetDim(sourceDimNum - 1))) {
         return false;
     }
     return true;
@@ -75,7 +75,7 @@ static bool CheckShapeLimit(const aclTensor* self, const aclTensor* mask, const 
 static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* mask, const aclTensor* source)
 {
     // 只需要判断dtype
-    auto supportList = Ops::NN::AclnnUtil::IsRegbase() ?     // 判断芯片架构
+    auto supportList = Ops::NN::AclnnUtil::IsRegbase() ? // 判断芯片架构
                            AICORE_DTYPE_SUPPORT_LIST_REGBASE :
                            AICORE_DTYPE_SUPPORT_LIST;
     bool result = CheckType(self->GetDataType(), supportList);

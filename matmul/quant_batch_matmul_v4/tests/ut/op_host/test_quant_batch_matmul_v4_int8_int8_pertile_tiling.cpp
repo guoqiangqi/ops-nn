@@ -56,7 +56,8 @@ static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
     std::vector<QuantBatchMatmulV4TilingTestParam> params;
     const std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     const std::string casePath(
-        rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_int8_int8_pertile_tiling.csv");
+        rootPath +
+        "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_int8_int8_pertile_tiling.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;

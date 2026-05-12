@@ -202,8 +202,7 @@ static bool CheckParamsValid(
         ((paddingD <= (kernelD / ratioKernelPad)) && (paddingH <= (kernelH / ratioKernelPad)) &&
          (paddingW <= (kernelW / ratioKernelPad))),
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "padding should be smaller than or equal to half of kernel size,\
+            ACLNN_ERR_PARAM_INVALID, "padding should be smaller than or equal to half of kernel size,\
                     but got kernelD:%ld, kernelH:%ld, kernelW:%ld, paddingD:%ld, paddingH:%ld, paddingW:%ld",
             kernelD, kernelH, kernelW, paddingD, paddingH, paddingW),
         return false);
@@ -314,12 +313,14 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize(
                                      l0op::ReFormat(selfContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
     CHECK_RET(selfUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto gradOutputUnsqueezed = isSelf4D ? ViewCDHWas5D(gradOutputContiguous, uniqueExecutor.get()) :
-                                           l0op::ReFormat(gradOutputContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
+    auto gradOutputUnsqueezed =
+        isSelf4D ? ViewCDHWas5D(gradOutputContiguous, uniqueExecutor.get()) :
+                   l0op::ReFormat(gradOutputContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
     CHECK_RET(gradOutputUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto indicesUnsqueezed = isSelf4D ? ViewCDHWas5D(indicesContiguous, uniqueExecutor.get()) :
-                                        l0op::ReFormat(indicesContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
+    auto indicesUnsqueezed = isSelf4D ?
+                                 ViewCDHWas5D(indicesContiguous, uniqueExecutor.get()) :
+                                 l0op::ReFormat(indicesContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
     CHECK_RET(indicesUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto gradInputResult = l0op::MaxPool3DGradWithArgmax(

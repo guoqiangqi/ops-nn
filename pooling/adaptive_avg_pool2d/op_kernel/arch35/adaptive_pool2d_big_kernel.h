@@ -22,7 +22,7 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 
-namespace AdaptivePool2dOp{
+namespace AdaptivePool2dOp {
 using namespace AscendC;
 using namespace AdaptiveAvgPool2dOp;
 
@@ -46,19 +46,18 @@ constexpr uint16_t MIN_FLOAT16 = 0xFC00;     // float16(half)'s -inf
 constexpr uint16_t MIN_BFLOAT16 = 0xFF80;    // bfloat16's -inf
 constexpr int32_t HALF_OVERFLOW_MODE_CTRL = 48;
 
-constexpr MicroAPI::CastTrait CASTB4TOB2 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-constexpr MicroAPI::CastTrait CASTB2TOB4 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-constexpr MicroAPI::CastTrait CASTB4TOB8 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                            MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr MicroAPI::CastTrait CASTB4TOB2 = {
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr MicroAPI::CastTrait CASTB2TOB4 = {
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr MicroAPI::CastTrait CASTB4TOB8 = {
+    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename T>
-class AdaptivePool2dBigKernel
-{
+class AdaptivePool2dBigKernel {
 public:
-    __aicore__ inline AdaptivePool2dBigKernel(const AdaptivePool2dBigKernelTilingData &tilingData, TPipe &pipe) :
-        tilingData_(tilingData), pipe_(pipe) {};
+    __aicore__ inline AdaptivePool2dBigKernel(const AdaptivePool2dBigKernelTilingData& tilingData, TPipe& pipe)
+        : tilingData_(tilingData), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CalcWindowSize(int64_t curIdx);
@@ -98,7 +97,7 @@ protected:
 
 template <typename T>
 template <typename U>
-__aicore__ inline U AdaptivePool2dBigKernel<T>::GetDtypeMinValue() //取min操作
+__aicore__ inline U AdaptivePool2dBigKernel<T>::GetDtypeMinValue() // 取min操作
 {
     U minValue = 0;
     if constexpr (IsSameType<U, half>::value) {
@@ -115,8 +114,7 @@ __aicore__ inline U AdaptivePool2dBigKernel<T>::GetDtypeMinValue() //取min操�
 }
 
 template <typename T>
-__aicore__ inline void AdaptivePool2dBigKernel<T>::CopyIn(
-    int64_t offset, int64_t blockLen, int64_t blockCount)
+__aicore__ inline void AdaptivePool2dBigKernel<T>::CopyIn(int64_t offset, int64_t blockLen, int64_t blockCount)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     // NDDMA loopInfo init
@@ -133,12 +131,11 @@ __aicore__ inline void AdaptivePool2dBigKernel<T>::CopyIn(
     loopInfo.loopDstStride[DIM1] = blockLen;
     loopInfo.loopDstStride[DIM2] = blockLen * blockCount;
 
-    static constexpr MultiCopyConfig mulConfig = { false };
-    MultiCopyParams<T, DIM3> paramsMain = { loopInfo };
+    static constexpr MultiCopyConfig mulConfig = {false};
+    MultiCopyParams<T, DIM3> paramsMain = {loopInfo};
     DataCopy<T, DIM3, mulConfig>(xLocal, xGm_[offset], paramsMain);
     inputQue_.EnQue(xLocal);
 }
-
 
 template <typename T>
 __aicore__ inline void AdaptivePool2dBigKernel<T>::CopyOut(int64_t copyCount, int64_t offset)
@@ -198,5 +195,5 @@ __aicore__ inline void AdaptivePool2dBigKernel<T>::CalcWindowSize(int64_t curOut
     // calc output idx offset on whole input data
     curInOffset_ = curNc_ * inHW_ + curOriginIndex;
 }
-} // namespace AdaptivePool2d
+} // namespace AdaptivePool2dOp
 #endif // ADAPTIVE_POOL2D_BIG_KERNEL_H

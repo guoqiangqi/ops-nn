@@ -26,10 +26,7 @@ using namespace AscendC::MicroAPI;
 template <typename T_X, typename T_GAMMA, typename T_Y, bool isOptimizeMode = false>
 class RmsNormDynamicMxQuantRecompute {
 public:
-    __aicore__ inline RmsNormDynamicMxQuantRecompute(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline RmsNormDynamicMxQuantRecompute(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mxScale, GM_ADDR rstd,
@@ -175,10 +172,7 @@ private:
     // ============================================================
     // 辅助：获取 ub 间二分合并的 cache slot id
     // ============================================================
-    __aicore__ inline int64_t GetCacheId(const int64_t idx)
-    {
-        return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1;
-    }
+    __aicore__ inline int64_t GetCacheId(const int64_t idx) { return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1; }
 
     // ============================================================
     // 搬入 gamma / beta（分块拷贝）

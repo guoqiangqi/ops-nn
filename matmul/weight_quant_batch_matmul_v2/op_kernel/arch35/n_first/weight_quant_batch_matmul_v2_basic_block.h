@@ -37,8 +37,7 @@ namespace WeightQuantBatchMatmulV2::Arch35 {
 template <
     typename xType, typename wType, typename antiQuantScaleType, typename biasType, typename yType,
     const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
-class WeightQuantMatmulBasicBlock
-{
+class WeightQuantMatmulBasicBlock {
 public:
     __aicore__ inline WeightQuantMatmulBasicBlock(){};
     __aicore__ inline void Init(uint64_t aPreloadSize, const TCubeTiling* __restrict matmulTiling, TPipe* tPipe);
@@ -82,13 +81,13 @@ WeightQuantMatmulBasicBlock<xType, wType, antiQuantScaleType, biasType, yType, w
     uint64_t weightL1Space = matmulTiling->baseN * matmulTiling->stepKb * matmulTiling->baseK; // weight单块大小
     uint64_t totalSize = 0;
     if constexpr (IsSameType<yType, int8_t>::value) {
-        totalSize = 504 * 1024;  // 除去quantScale, 共使用504KB
+        totalSize = 504 * 1024; // 除去quantScale, 共使用504KB
         weightF16L1DbOffset_ = 504 * GetKBUnit<half>() - weightL1Space;
     } else {
         totalSize = 512 * 1024;
         weightF16L1DbOffset_ = 512 * GetKBUnit<half>() - weightL1Space;
     }
-    weightF16L1_ = LocalTensor<xType>(TPosition::TSCM, 0, totalSize / sizeof(xType)); 
+    weightF16L1_ = LocalTensor<xType>(TPosition::TSCM, 0, totalSize / sizeof(xType));
     if ASCEND_IS_AIC {
         cubeCompute_.Init(totalSize, weightL1Space, aPreloadSize, matmulTiling, tPipe);
     } else {
@@ -341,4 +340,3 @@ WeightQuantMatmulBasicBlock<xType, wType, antiQuantScaleType, biasType, yType, w
 #endif
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

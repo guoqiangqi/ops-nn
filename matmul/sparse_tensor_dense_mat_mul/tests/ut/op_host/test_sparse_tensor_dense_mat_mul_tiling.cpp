@@ -19,13 +19,9 @@ using namespace ge;
 
 class SparseTensorDenseMatMulTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "SparseTensorDenseMatMulTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SparseTensorDenseMatMulTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase() {
-        std::cout << "SparseTensorDenseMatMulTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SparseTensorDenseMatMulTiling TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -149,10 +145,23 @@ void TestSparseTensorDenseMatMulTiling(
     }
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_001) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_001)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{13, 25}, {13, 25}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {25, 33};
@@ -162,10 +171,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_001) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, true, true, ge::GRAPH_SUCCESS, 20001);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_002) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_002)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {25, 33};
@@ -175,10 +197,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_002) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, true, false, ge::GRAPH_SUCCESS, 20002);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_003) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_003)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{13, 25}, {13, 25}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -188,10 +223,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_003) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, true, ge::GRAPH_SUCCESS, 20003);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_004) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_004)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -201,10 +249,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_004) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_SUCCESS, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_005) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_005)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -214,10 +275,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_005) {
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_FLOAT16, ge::DT_FLOAT16, false, false, ge::GRAPH_SUCCESS, 10004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_006) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_006)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 0}, {25, 0}};
     gert::StorageShape y_shape = {{33, 0}, {33, 0}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -227,10 +301,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_006) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_SUCCESS, 30000);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_007) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_007)
+{
     gert::StorageShape x1_indices_shape = {{0, 2}, {0, 2}};
-    gert::StorageShape x1_values_shape = {{0,}, {0,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            0,
+        },
+        {
+            0,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{0, 13}, {0, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 0};
@@ -240,10 +327,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_007) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_SUCCESS, 40000);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_008) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_008)
+{
     gert::StorageShape x1_indices_shape = {{88, 2, 2}, {88, 2, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -253,10 +353,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_008) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_009) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_009)
+{
     gert::StorageShape x1_indices_shape = {{88, 3}, {88, 3}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -266,10 +379,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_009) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_010) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_010)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{100,}, {100,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            100,
+        },
+        {
+            100,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -279,9 +405,16 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_010) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_011) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_011)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
     gert::StorageShape x1_shape_shape = {{2, 3}, {2, 3}};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
@@ -292,10 +425,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_011) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_012) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_012)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{5,}, {5,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            5,
+        },
+        {
+            5,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -305,10 +451,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_012) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_013) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_013)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13, 2}, {25, 13, 2}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -318,10 +477,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_013) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_014) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_014)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -331,10 +503,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_014) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_015) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_015)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -344,10 +529,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_015) {
         ge::DT_INT64, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_016) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_016)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -357,10 +555,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_016) {
         ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_017) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_017)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -370,10 +581,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_017) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_INT32, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_018) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_018)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -383,10 +607,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_018) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, true, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_019) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_019)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -396,10 +633,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_019) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, true, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_020) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_020)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, -13}, {25, -13}};
     gert::StorageShape y_shape = {{33, 13}, {33, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -409,10 +659,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_020) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_021) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_021)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 13, 2}, {33, 13, 2}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -422,10 +685,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_021) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_022) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_022)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{2, 13}, {2, 13}};
     int64_t x1_shape_value[2] = {33, 25};
@@ -435,10 +711,23 @@ TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_022) {
         ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT, false, false, ge::GRAPH_FAILED, 20004);
 }
 
-TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_023) {
+TEST_F(SparseTensorDenseMatMulTiling, sparse_tensor_dense_mat_mul_tiling_023)
+{
     gert::StorageShape x1_indices_shape = {{88, 2}, {88, 2}};
-    gert::StorageShape x1_values_shape = {{88,}, {88,}};
-    gert::StorageShape x1_shape_shape = {{2,}, {2,}};
+    gert::StorageShape x1_values_shape = {
+        {
+            88,
+        },
+        {
+            88,
+        }};
+    gert::StorageShape x1_shape_shape = {
+        {
+            2,
+        },
+        {
+            2,
+        }};
     gert::StorageShape x2_shape = {{25, 13}, {25, 13}};
     gert::StorageShape y_shape = {{33, 2}, {33, 2}};
     int64_t x1_shape_value[2] = {33, 25};

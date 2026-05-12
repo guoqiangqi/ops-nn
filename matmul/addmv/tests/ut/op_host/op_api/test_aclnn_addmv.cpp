@@ -23,15 +23,9 @@ using namespace op;
 
 class l2_addmv_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "addmv_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "addmv_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "addmv_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "addmv_test TearDown" << endl; }
 };
 
 // 输入float

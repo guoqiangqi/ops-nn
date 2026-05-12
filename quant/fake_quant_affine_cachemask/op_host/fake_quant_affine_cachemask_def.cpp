@@ -13,12 +13,10 @@
  * \brief
  */
 
-
 #include "register/op_def_registry.h"
 
 namespace ops {
-class FakeQuantAffineCachemask : public OpDef
-{
+class FakeQuantAffineCachemask : public OpDef {
 public:
     explicit FakeQuantAffineCachemask(const char* name) : OpDef(name)
     {

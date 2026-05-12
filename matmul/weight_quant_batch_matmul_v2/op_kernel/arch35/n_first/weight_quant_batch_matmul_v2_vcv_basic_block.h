@@ -36,8 +36,7 @@ namespace WeightQuantBatchMatmulV2::Arch35 {
 template <
     typename xType, typename wType, typename biasType, typename yType, const WqmmConfig& wqmmConfig,
     const VecAntiQuantConfig& vecConfig>
-class WeightQuantVcvMatmulBasicBlock
-{
+class WeightQuantVcvMatmulBasicBlock {
 public:
     __aicore__ inline WeightQuantVcvMatmulBasicBlock(){};
     __aicore__ inline void Init(
@@ -296,4 +295,3 @@ __aicore__ inline void WeightQuantVcvMatmulBasicBlock<xType, wType, biasType, yT
     }
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

@@ -42,12 +42,13 @@ WQBMM_EXP_MSD_CONTROLLER_TEMPLATE_PARAM
 class WqbmmExpMsdController {
 public:
     __aicore__ inline WqbmmExpMsdController(){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR y, GM_ADDR workspace,
-                                const WeightQuantBatchMatmulExperimentTilingData *tilingData, TPipe *tPipe);
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR y, GM_ADDR workspace,
+        const WeightQuantBatchMatmulExperimentTilingData* tilingData, TPipe* tPipe);
     __aicore__ inline void Process();
 
 private:
-    const WeightQuantBatchMatmulExperimentTilingData *tilingData_;
+    const WeightQuantBatchMatmulExperimentTilingData* tilingData_;
     WqbmmExpCubeCompute<xType, wType, int32_t> cubeCompute_;
     WqbmmExpVecCompute<xType, wType, int32_t> vecCompute_;
 
@@ -56,13 +57,13 @@ private:
     GlobalTensor<int32_t> yS32Gm_;
     GlobalTensor<wType> aUnfoldS4Global_;
     GlobalTensor<int8_t> aUnfoldS8Global_;
-    __aicore__ inline void BasicMsd(uint64_t nGmOffset, uint64_t kGmOffset, const A16W4MsdConstParam &constParams);
+    __aicore__ inline void BasicMsd(uint64_t nGmOffset, uint64_t kGmOffset, const A16W4MsdConstParam& constParams);
     __aicore__ inline void BasicEnd();
 
-    __aicore__ inline void PreloadMsd(uint64_t nGmOffset, uint64_t curKGmOffset, uint64_t lastKGmOffset,
-                                      const A16W4MsdConstParam &constParams);
-    __aicore__ inline void PreloadEnd(uint64_t nGmOffset, uint64_t lastKGmOffset,
-                                      const A16W4MsdConstParam &constParams);
+    __aicore__ inline void PreloadMsd(
+        uint64_t nGmOffset, uint64_t curKGmOffset, uint64_t lastKGmOffset, const A16W4MsdConstParam& constParams);
+    __aicore__ inline void PreloadEnd(
+        uint64_t nGmOffset, uint64_t lastKGmOffset, const A16W4MsdConstParam& constParams);
     uint64_t cvLoopIdx_ = 0;
     uint64_t aMaxWsOffset_;
     uint64_t aUnfoldWsS4Offset_;
@@ -73,7 +74,7 @@ private:
 WQBMM_EXP_MSD_CONTROLLER_TEMPLATE_PARAM
 __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::Init(
     GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR y, GM_ADDR workspace,
-    const WeightQuantBatchMatmulExperimentTilingData *tilingData, TPipe *tPipe)
+    const WeightQuantBatchMatmulExperimentTilingData* tilingData, TPipe* tPipe)
 {
     uint64_t bufferNum = 1;
     if constexpr (msdMode == PRELOAD_MSD) {
@@ -81,24 +82,26 @@ __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::Init(
     }
 
     // 设置workspace地址
-    xGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ xType *>(x));
+    xGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ xType*>(x));
 
     uint64_t wsB8Offset = 0;
-    aMaxWorkspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace));
-    aMaxWsOffset_ = CeilAlign(tilingData->matmulTiling.M * FP32_BLOCK_SIZE,
-                              512UL / sizeof(float));  // 空间分配按照512B对齐
+    aMaxWorkspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
+    aMaxWsOffset_ = CeilAlign(
+        tilingData->matmulTiling.M * FP32_BLOCK_SIZE,
+        512UL / sizeof(float)); // 空间分配按照512B对齐
     wsB8Offset += bufferNum * aMaxWsOffset_ * sizeof(float);
 
     // 实际表示同一个gm地址
-    aUnfoldS4Global_.SetGlobalBuffer(reinterpret_cast<__gm__ wType *>(workspace + wsB8Offset));
-    aUnfoldS8Global_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(workspace + wsB8Offset));
+    aUnfoldS4Global_.SetGlobalBuffer(reinterpret_cast<__gm__ wType*>(workspace + wsB8Offset));
+    aUnfoldS8Global_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(workspace + wsB8Offset));
 
-    aUnfoldWsS8Offset_ = CeilAlign(tilingData->matmulTiling.M * UNFLOD_TIMES * (tilingData->matmulTiling.Ka >> 1),
-                                   512UL);  // 空间分配按照512B对齐;
+    aUnfoldWsS8Offset_ = CeilAlign(
+        tilingData->matmulTiling.M * UNFLOD_TIMES * (tilingData->matmulTiling.Ka >> 1),
+        512UL); // 空间分配按照512B对齐;
     aUnfoldWsS4Offset_ = aUnfoldWsS8Offset_ << 1;
     wsB8Offset += 3 * aUnfoldWsS8Offset_;
 
-    yS32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(workspace + wsB8Offset));
+    yS32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(workspace + wsB8Offset));
     yS32WsOffset_ = tilingData->matmulTiling.singleCoreM * tilingData->matmulTiling.N;
 
     // 初始化计算单元
@@ -148,8 +151,8 @@ __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::Process()
     uint64_t kGmOffset = 0;
     for (; kGmOffset < tilingData_->matmulTiling.Ka; kGmOffset += tilingData_->matmulTiling.baseK, cvLoopIdx_++) {
         if constexpr (msdMode == PRELOAD_MSD) {
-            PreloadMsd(nGmOffset, kGmOffset, cvLoopIdx_ > 0 ? kGmOffset - tilingData_->matmulTiling.baseK : 0,
-                       constParams);
+            PreloadMsd(
+                nGmOffset, kGmOffset, cvLoopIdx_ > 0 ? kGmOffset - tilingData_->matmulTiling.baseK : 0, constParams);
         } else {
             BasicMsd(nGmOffset, kGmOffset, constParams);
         }
@@ -163,16 +166,16 @@ __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::Process()
 }
 
 WQBMM_EXP_MSD_CONTROLLER_TEMPLATE_PARAM
-__aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::BasicMsd(uint64_t nGmOffset, uint64_t kGmOffset,
-                                                                const A16W4MsdConstParam &constParams)
+__aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::BasicMsd(
+    uint64_t nGmOffset, uint64_t kGmOffset, const A16W4MsdConstParam& constParams)
 {
     if ASCEND_IS_AIV {
         CrossCoreWaitFlag(SYNC_AIV_ONLY_AMAX_FLAG);
         if (GetBlockIdx() < tilingData_->matmulTiling.M) {
-            vecCompute_.UnfoldA(1, GetBlockIdx(), constParams,
-                                xGlobal_[GetBlockIdx() * tilingData_->matmulTiling.Ka + kGmOffset],
-                                aMaxWorkspaceGlobal_[GetBlockIdx() * FP32_BLOCK_SIZE],
-                                aUnfoldS4Global_[GetBlockIdx() * constParams.groupSize]);
+            vecCompute_.UnfoldA(
+                1, GetBlockIdx(), constParams, xGlobal_[GetBlockIdx() * tilingData_->matmulTiling.Ka + kGmOffset],
+                aMaxWorkspaceGlobal_[GetBlockIdx() * FP32_BLOCK_SIZE],
+                aUnfoldS4Global_[GetBlockIdx() * constParams.groupSize]);
         }
         CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_ONLY_A_UNFOLD_FLAG);
         CrossCoreWaitFlag(SYNC_AIV_ONLY_A_UNFOLD_FLAG);
@@ -180,9 +183,9 @@ __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::BasicMsd(uint64_t nGmOffs
         CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
 
         CrossCoreWaitFlag(SYNC_AIC_AIV_FLAG);
-        vecCompute_.MergeY(0, nGmOffset, kGmOffset,
-                           kGmOffset + tilingData_->matmulTiling.baseK >= tilingData_->matmulTiling.Ka,
-                           aMaxWorkspaceGlobal_, yS32Gm_[nGmOffset], constParams);
+        vecCompute_.MergeY(
+            0, nGmOffset, kGmOffset, kGmOffset + tilingData_->matmulTiling.baseK >= tilingData_->matmulTiling.Ka,
+            aMaxWorkspaceGlobal_, yS32Gm_[nGmOffset], constParams);
         CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE2>(SYNC_AIV_ONLY_AMAX_FLAG);
     } else {
         CrossCoreWaitFlag(SYNC_AIV_AIC_FLAG);
@@ -195,12 +198,11 @@ __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::BasicMsd(uint64_t nGmOffs
 }
 
 WQBMM_EXP_MSD_CONTROLLER_TEMPLATE_PARAM
-__aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::PreloadMsd(uint64_t nGmOffset, uint64_t curKGmOffset,
-                                                                  uint64_t lastKGmOffset,
-                                                                  const A16W4MsdConstParam &constParams)
+__aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::PreloadMsd(
+    uint64_t nGmOffset, uint64_t curKGmOffset, uint64_t lastKGmOffset, const A16W4MsdConstParam& constParams)
 {
     if ASCEND_IS_AIV {
-        CrossCoreWaitFlag(SYNC_AIV_ONLY_AMAX_FLAG);  // 等待AMax的写入flag
+        CrossCoreWaitFlag(SYNC_AIV_ONLY_AMAX_FLAG); // 等待AMax的写入flag
         if (GetBlockIdx() < tilingData_->matmulTiling.M) {
             vecCompute_.UnfoldA(
                 1, GetBlockIdx(), constParams, xGlobal_[GetBlockIdx() * tilingData_->matmulTiling.Ka + curKGmOffset],
@@ -214,20 +216,21 @@ __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::PreloadMsd(uint64_t nGmOf
 
         if (cvLoopIdx_ > 0) {
             CrossCoreWaitFlag(SYNC_AIC_AIV_FLAG);
-            vecCompute_.MergeY(0, nGmOffset, lastKGmOffset,
-                               lastKGmOffset + tilingData_->matmulTiling.baseK >= tilingData_->matmulTiling.Ka,
-                               aMaxWorkspaceGlobal_[(cvLoopIdx_ - 1) % DOUBLE_BUFFER_NUM * aMaxWsOffset_],
-                               yS32Gm_[(cvLoopIdx_ - 1) % DOUBLE_BUFFER_NUM * yS32WsOffset_ + nGmOffset], constParams);
+            vecCompute_.MergeY(
+                0, nGmOffset, lastKGmOffset,
+                lastKGmOffset + tilingData_->matmulTiling.baseK >= tilingData_->matmulTiling.Ka,
+                aMaxWorkspaceGlobal_[(cvLoopIdx_ - 1) % DOUBLE_BUFFER_NUM * aMaxWsOffset_],
+                yS32Gm_[(cvLoopIdx_ - 1) % DOUBLE_BUFFER_NUM * yS32WsOffset_ + nGmOffset], constParams);
             CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE2>(SYNC_AIV_ONLY_AMAX_FLAG);
         }
     } else {
         CrossCoreWaitFlag(SYNC_AIV_AIC_FLAG);
 
-        cubeCompute_.LaunchMatmul(nGmOffset, curKGmOffset, constParams,
-                                  aUnfoldS8Global_[cvLoopIdx_ % 3 * aUnfoldWsS8Offset_],
-                                  yS32Gm_[cvLoopIdx_ % DOUBLE_BUFFER_NUM * yS32WsOffset_ + nGmOffset]);
+        cubeCompute_.LaunchMatmul(
+            nGmOffset, curKGmOffset, constParams, aUnfoldS8Global_[cvLoopIdx_ % 3 * aUnfoldWsS8Offset_],
+            yS32Gm_[cvLoopIdx_ % DOUBLE_BUFFER_NUM * yS32WsOffset_ + nGmOffset]);
 
-        CrossCoreWaitFlag(SYNC_AIC_ONLY_AUNFOLD_FLAG);  // 等上一轮的AIC消费完
+        CrossCoreWaitFlag(SYNC_AIC_ONLY_AUNFOLD_FLAG); // 等上一轮的AIC消费完
 
         CrossCoreSetFlag<SYNC_MODE2, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
 
@@ -236,16 +239,17 @@ __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::PreloadMsd(uint64_t nGmOf
 }
 
 WQBMM_EXP_MSD_CONTROLLER_TEMPLATE_PARAM
-__aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::PreloadEnd(uint64_t nGmOffset, uint64_t lastKGmOffset,
-                                                                  const A16W4MsdConstParam &constParams)
+__aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::PreloadEnd(
+    uint64_t nGmOffset, uint64_t lastKGmOffset, const A16W4MsdConstParam& constParams)
 {
     if ASCEND_IS_AIV {
         if (cvLoopIdx_ > 0) {
             CrossCoreWaitFlag(SYNC_AIC_AIV_FLAG);
-            vecCompute_.MergeY(0, nGmOffset, lastKGmOffset,
-                               lastKGmOffset + tilingData_->matmulTiling.baseK >= tilingData_->matmulTiling.Ka,
-                               aMaxWorkspaceGlobal_[(cvLoopIdx_ - 1) % DOUBLE_BUFFER_NUM * aMaxWsOffset_],
-                               yS32Gm_[(cvLoopIdx_ - 1) % DOUBLE_BUFFER_NUM * yS32WsOffset_ + nGmOffset], constParams);
+            vecCompute_.MergeY(
+                0, nGmOffset, lastKGmOffset,
+                lastKGmOffset + tilingData_->matmulTiling.baseK >= tilingData_->matmulTiling.Ka,
+                aMaxWorkspaceGlobal_[(cvLoopIdx_ - 1) % DOUBLE_BUFFER_NUM * aMaxWsOffset_],
+                yS32Gm_[(cvLoopIdx_ - 1) % DOUBLE_BUFFER_NUM * yS32WsOffset_ + nGmOffset], constParams);
             CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE2>(SYNC_AIV_ONLY_AMAX_FLAG);
         }
 
@@ -265,5 +269,5 @@ __aicore__ inline void WQBMM_EXP_MSD_CONTROLLER_CLASS::BasicEnd()
         vecCompute_.End();
     }
 }
-}  // namespace WeightQuantBatchMatmulExperimental
-#endif  // weight_quant_batch_matmul_experimental_msd_controller
+} // namespace WeightQuantBatchMatmulExperimental
+#endif // weight_quant_batch_matmul_experimental_msd_controller

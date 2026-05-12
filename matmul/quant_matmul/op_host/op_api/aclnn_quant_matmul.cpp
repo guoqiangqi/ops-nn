@@ -437,7 +437,8 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
     CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, unique_executor.get()), ACLNN_ERR_INNER_NULLPTR);
 
     // 构建matmul计算图
-    auto matmulOut = BuildQuantMatMulGraph(x1, x2, bias, deqScaleTensor, x1TransposeValue, x2TransposeValue, out, unique_executor.get());
+    auto matmulOut = BuildQuantMatMulGraph(
+        x1, x2, bias, deqScaleTensor, x1TransposeValue, x2TransposeValue, out, unique_executor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (matmulOut->IsEmpty()) {
         // 当输出为空tensor的场景，空tensor处理
@@ -467,7 +468,8 @@ aclnnStatus aclnnQuantMatmulV2GetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* deqScale, bool adjX1, bool adjX2,
     aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    DEPRECATED_API_WARN_ONCE("aclnnQuantMatmulV2GetWorkspaceSize", "December 2026", "aclnnQuantMatmulV5GetWorkspaceSize");
+    DEPRECATED_API_WARN_ONCE(
+        "aclnnQuantMatmulV2GetWorkspaceSize", "December 2026", "aclnnQuantMatmulV5GetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnQuantMatmulV2, DFX_IN(x1, x2, bias, deqScale, adjX1, adjX2), DFX_OUT(out));
 
     // 固定写法，创建OpExecutor
@@ -495,7 +497,8 @@ aclnnStatus aclnnQuantMatmulV2GetWorkspaceSize(
     bool biasTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, unique_executor.get()), ACLNN_ERR_INNER_NULLPTR);
     bool deqScaleTransposeValue = false;
-    CHECK_RET(TensorContiguousProcess(deqScale, deqScaleTransposeValue, unique_executor.get()), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(
+        TensorContiguousProcess(deqScale, deqScaleTransposeValue, unique_executor.get()), ACLNN_ERR_INNER_NULLPTR);
 
     // 构建matmul计算图
     auto matmulOut = BuildQuantMatMulGraph(x1, x2, bias, deqScale, adjX1, adjX2, out, unique_executor.get());

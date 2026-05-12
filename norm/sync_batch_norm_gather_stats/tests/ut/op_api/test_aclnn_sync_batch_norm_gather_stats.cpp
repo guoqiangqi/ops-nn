@@ -21,15 +21,9 @@ using namespace std;
 
 class l2_sync_batch_norm_gather_stats_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_sync_batch_norm_gather_stats_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_sync_batch_norm_gather_stats_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_sync_batch_norm_gather_stats_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_sync_batch_norm_gather_stats_test TearDown" << endl; }
 };
 
 TEST_F(l2_sync_batch_norm_gather_stats_test, batch_norm_stats_Dim_Check_0)

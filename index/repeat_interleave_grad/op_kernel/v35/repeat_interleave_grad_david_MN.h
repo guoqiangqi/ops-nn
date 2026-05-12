@@ -24,8 +24,7 @@ namespace RepeatInterleaveGrad {
 using namespace AscendC;
 
 template <typename DataT, typename PromoteDataT, typename IndexT>
-class RepeatInterleaveGradDavidMN
-{
+class RepeatInterleaveGradDavidMN {
 public:
     constexpr static int32_t DOUBLE_BUFFER = 2;
     constexpr static uint64_t BLOCK_SIZE_BYTE = platform::GetUbBlockSize();
@@ -36,8 +35,7 @@ public:
     constexpr static float INIT_FLOAT_VALUE = 0.0;
 
 public:
-    __aicore__ inline RepeatInterleaveGradDavidMN(TPipe& pipe) : pipe_(pipe)
-    {}
+    __aicore__ inline RepeatInterleaveGradDavidMN(TPipe& pipe) : pipe_(pipe) {}
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,

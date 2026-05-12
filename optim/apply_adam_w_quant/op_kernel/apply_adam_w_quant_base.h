@@ -45,7 +45,7 @@ __aicore__ inline void DataCopyOut(
     const AscendC::GlobalTensor<T>& dst, const AscendC::LocalTensor<T>& src, uint32_t count)
 {
     AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
-    
+
     AscendC::DataCopyPad(dst, src, copyParams);
 }
 
@@ -85,6 +85,6 @@ __aicore__ inline float PowS(
     return ret;
 }
 
-}
+} // namespace ApplyAdamWQuantNS
 
 #endif // _APPLY_ADAM_W_QUANT_BASE_H_

@@ -46,8 +46,7 @@ constexpr uint64_t HALF_SIZE = 2;
 
 class EmbeddingDenseGradV2Tiling {
 public:
-    explicit EmbeddingDenseGradV2Tiling(gert::TilingContext* context) : tilingContext_(context)
-    {}
+    explicit EmbeddingDenseGradV2Tiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
     ge::graphStatus SetKernelTiling();
     void TilingDataPrint() const;
@@ -232,7 +231,8 @@ inline size_t EmbeddingDenseGradV2Tiling::CalcWorkSpaceSize()
     size_t alignNum = BLOCK_SIZE / sizeof(int32_t);
     uint64_t gradAlignNum = BLOCK_SIZE / sizeof(float);
     scaleWorkspaceLength_ = scaleGrad_ ? (((numWeights_ + alignNum - 1UL) / alignNum) * alignNum) : 0;
-    outStageWorkspaceLength_ = ((formerEmbeddingDim_ * coreNum_ * DOUBLE_PRE_CORE + gradAlignNum -1UL) / gradAlignNum) * gradAlignNum;
+    outStageWorkspaceLength_ =
+        ((formerEmbeddingDim_ * coreNum_ * DOUBLE_PRE_CORE + gradAlignNum - 1UL) / gradAlignNum) * gradAlignNum;
     outIndexWorkspaceLength_ = coreNum_ * DOUBLE_PRE_CORE;
     outCastedWorkspaceLength_ = numWeights_ * embeddingDim_;
     size_t scaleWorkspaceSize = scaleWorkspaceLength_ * sizeof(int32_t);
@@ -243,11 +243,11 @@ inline size_t EmbeddingDenseGradV2Tiling::CalcWorkSpaceSize()
     size_t baseWorkspaceSize = sysWorkspaceSize + scaleWorkspaceSize;
     if (dataTypeSize_ == sizeof(float)) {
         return baseWorkspaceSize;
-    }else if(isDeterministMode_) {
+    } else if (isDeterministMode_) {
         return baseWorkspaceSize;
-    }else if(CheckIsSmallDim(embeddingDim_)) {
+    } else if (CheckIsSmallDim(embeddingDim_)) {
         return baseWorkspaceSize + outCastedWorkspaceSize;
-    }else {
+    } else {
         return baseWorkspaceSize + outStageWorkspaceSize + outIndexWorkspaceSize;
     }
 }

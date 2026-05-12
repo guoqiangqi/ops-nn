@@ -184,17 +184,9 @@ int CreateOppInGraph(
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto add1 = op::DeformableOffsetsGrad("deformable_offsets_grad");
-    std::vector<std::vector<int64_t>> shapes = {
-        {72, 2, 45, 64}, 
-        {72, 1, 17, 64}, 
-        {72, 1, 9, 240}, 
-        {72, 1, 17, 64}, 
-        {72, 1, 9, 240}, 
-        {1, 1, 2, 1}, 
-        {1, 1, 2, 2},
-        {2, 5}, 
-        {1, 2, 1, 1}
-        };
+    std::vector<std::vector<int64_t>> shapes = {{72, 2, 45, 64}, {72, 1, 17, 64}, {72, 1, 9, 240},
+                                                {72, 1, 17, 64}, {72, 1, 9, 240}, {1, 1, 2, 1},
+                                                {1, 1, 2, 2},    {2, 5},          {1, 2, 1, 1}};
 
     ADD_INPUT(1, grad, inDtype, shapes[0]);
     ADD_INPUT(2, x, inDtype, shapes[1]);

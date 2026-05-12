@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
@@ -23,17 +23,10 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void glu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
-class glu_test : public testing::Test
-{
+class glu_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "glu_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "glu_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "glu_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "glu_test TearDown\n" << endl; }
 };
 
 TEST_F(glu_test, test_glu_case_1)
@@ -47,7 +40,7 @@ TEST_F(glu_test, test_glu_case_1)
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6*1024*1024+40*32*4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6 * 1024 * 1024 + 40 * 32 * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 40;
     system("cp -r ../../../../activation/glu/tests/ut/op_kernel/glu_data ./");
@@ -97,7 +90,7 @@ TEST_F(glu_test, test_glu_case_2)
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6*1024*1024+40*32*4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6 * 1024 * 1024 + 40 * 32 * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 40;
     system("cp -r ../../../../activation/glu/tests/ut/op_kernel/glu_data ./");
@@ -147,7 +140,7 @@ TEST_F(glu_test, test_glu_case_3)
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6*1024*1024+40*32*4);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(6 * 1024 * 1024 + 40 * 32 * 4);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 40;
     system("cp -r ../../../../activation/glu/tests/ut/op_kernel/glu_data ./");

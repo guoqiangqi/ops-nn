@@ -35,8 +35,7 @@ static int64_t SameUpdateDim(const int64_t ksize, const int64_t strides, int64_t
     return (strides == 0) ? (dimSize - ksize + 1) : ((dimSize - ksize + strides) / strides);
 }
 
-static ge::graphStatus InferShapePaddingValid(
-    gert::InferShapeContext* context, size_t hDim, size_t wDim)
+static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, size_t hDim, size_t wDim)
 {
     auto inShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
@@ -54,7 +53,8 @@ static ge::graphStatus InferShapePaddingValid(
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
     OP_CHECK_IF(
         strides->GetShapeSize() != SHAPE_NHWC_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of strides %ld must be 4!", strides->GetShapeSize()), return GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "Length of strides %ld must be 4!", strides->GetShapeSize()),
+        return GRAPH_FAILED);
     int64_t hstridesData = static_cast<int64_t>(strides->GetData<int32_t>()[hDim]);
     int64_t wstridesData = static_cast<int64_t>(strides->GetData<int32_t>()[wDim]);
     OP_CHECK_IF(
@@ -69,8 +69,7 @@ static ge::graphStatus InferShapePaddingValid(
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShapePaddingSame(
-    gert::InferShapeContext* context, size_t hDim, size_t wDim)
+static ge::graphStatus InferShapePaddingSame(gert::InferShapeContext* context, size_t hDim, size_t wDim)
 {
     auto inShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
@@ -81,7 +80,9 @@ static ge::graphStatus InferShapePaddingSame(
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
     OP_CHECK_IF(
         static_cast<uint64_t>(strides->GetShapeSize()) != SHAPE_NHWC_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of strides %lu must be 4!", static_cast<uint64_t>(strides->GetShapeSize())), return GRAPH_FAILED);
+        OP_LOGE(
+            context->GetNodeName(), "Length of strides %lu must be 4!", static_cast<uint64_t>(strides->GetShapeSize())),
+        return GRAPH_FAILED);
     int64_t hstridesData = static_cast<int64_t>(strides->GetData<int32_t>()[hDim]);
     int64_t wstridesData = static_cast<int64_t>(strides->GetData<int32_t>()[wDim]);
     OP_CHECK_IF(
@@ -123,13 +124,12 @@ static ge::graphStatus InferShape4MaxPoolV2(gert::InferShapeContext* context)
     auto paddingMode = attrs->GetAttrPointer<char>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, paddingMode);
     auto it = std::find_if(
-        kFuncMap.begin(), kFuncMap.end(), 
-        [&paddingMode](const std::pair<std::string, InferShapePaddingFunc>& item)->bool{
-          return item.first == paddingMode;
+        kFuncMap.begin(), kFuncMap.end(),
+        [&paddingMode](const std::pair<std::string, InferShapePaddingFunc>& item) -> bool {
+            return item.first == paddingMode;
         });
     OP_CHECK_IF(
-        it == kFuncMap.end(),
-        OP_LOGE(context->GetNodeName(), "paddingMode %s must in (VALID, SAME).", paddingMode),
+        it == kFuncMap.end(), OP_LOGE(context->GetNodeName(), "paddingMode %s must in (VALID, SAME).", paddingMode),
         return GRAPH_FAILED);
 
     // when paddingMode in (VALID, SAME)
@@ -148,5 +148,8 @@ static ge::graphStatus InferDtype4MaxPoolV2(gert::InferDataTypeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MaxPoolV2).InputsDataDependency({INPUT_KSIZE_IDX, INPUT_STRIDES_IDX}).InferShape(InferShape4MaxPoolV2).InferDataType(InferDtype4MaxPoolV2);
-}  // namespace ops
+IMPL_OP_INFERSHAPE(MaxPoolV2)
+    .InputsDataDependency({INPUT_KSIZE_IDX, INPUT_STRIDES_IDX})
+    .InferShape(InferShape4MaxPoolV2)
+    .InferDataType(InferDtype4MaxPoolV2);
+} // namespace ops

@@ -22,10 +22,10 @@
 
 namespace optiling {
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
-using Ops::Base::FloorDiv;
+using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
@@ -58,8 +58,9 @@ static ge::graphStatus BnllTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize;
     int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
 
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
@@ -71,7 +72,8 @@ static ge::graphStatus BnllTilingFunc(gert::TilingContext* context)
 
     BnllTilingData* tiling = context->GetTilingData<BnllTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(BnllTilingData), 0, sizeof(BnllTilingData)) != EOK,
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(BnllTilingData), 0, sizeof(BnllTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -87,8 +89,8 @@ static ge::graphStatus BnllTilingFunc(gert::TilingContext* context)
         usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
         useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
         int64_t bufferNum = useDoubleBuffer ? 9 : 7;
-        tiling->ubFactor = FloorAlign(
-            FloorDiv(static_cast<int64_t>(ubSize) / COMPUTE_TYPE_SIZE, bufferNum), ubBlockSize);
+        tiling->ubFactor =
+            FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / COMPUTE_TYPE_SIZE, bufferNum), ubBlockSize);
         currentWorkspace[0] = WS_SYS_SIZE;
     } else {
         currentWorkspace[0] = 0;

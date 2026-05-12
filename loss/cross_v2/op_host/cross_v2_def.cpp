@@ -16,8 +16,7 @@
 
 namespace ops {
 static constexpr int32_t DEFAULT_DIM = -65530;
-class CrossV2 : public OpDef
-{
+class CrossV2 : public OpDef {
 public:
     explicit CrossV2(const char* name) : OpDef(name)
     {

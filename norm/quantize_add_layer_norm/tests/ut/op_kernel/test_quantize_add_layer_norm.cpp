@@ -25,17 +25,10 @@ extern "C" void quantize_add_layer_norm(
     uint8_t* x1, uint8_t* x2, uint8_t* gamma, uint8_t* beta, uint8_t* bias, uint8_t* scales, uint8_t* zeroPoints,
     uint8_t* y, uint8_t* x, uint8_t* workspace, uint8_t* tiling);
 
-class quantize_add_layer_norm_test : public testing::Test
-{
+class quantize_add_layer_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "quantize_add_layer_norm_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "quantize_add_layer_norm_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "quantize_add_layer_norm_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "quantize_add_layer_norm_test TearDown\n" << endl; }
 };
 
 TEST_F(quantize_add_layer_norm_test, test_case_bf16_per_channel)

@@ -23,23 +23,16 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class DeepNormTiling : public testing::Test
-{
+class DeepNormTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DeepNormTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DeepNormTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DeepNormTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DeepNormTiling TearDown" << std::endl; }
 };
 
 TEST_F(DeepNormTiling, Deep_norm_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_x_shape = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape input_gx_shape = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape beta_shape = {
@@ -76,8 +69,7 @@ TEST_F(DeepNormTiling, Deep_norm_tiling_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct DeepNormCompileInfo {
-    };
+    struct DeepNormCompileInfo {};
     DeepNormCompileInfo compile_info;
 
     std::string op_type("DeepNorm");
@@ -141,5 +133,5 @@ TEST_F(DeepNormTiling, Deep_norm_tiling_001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }

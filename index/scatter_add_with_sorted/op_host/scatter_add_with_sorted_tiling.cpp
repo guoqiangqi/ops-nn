@@ -53,10 +53,9 @@ const int INPUT_3 = 3;
 } // namespace
 
 namespace optiling {
-class ScatterAddWithSortedTiling
-{
+class ScatterAddWithSortedTiling {
 public:
-    explicit ScatterAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit ScatterAddWithSortedTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
@@ -332,7 +331,7 @@ ge::graphStatus TilingScatterAddWithSorted(gert::TilingContext* context)
         OP_LOGD(context->GetNodeName(), "ScatterAddWithSorted is ascendc. runing ascendc tiling.");
         return ScatterAddWithSortedTilingForAscendC(context);
     }
-        
+
     ScatterAddWithSortedTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;

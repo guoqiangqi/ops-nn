@@ -23,7 +23,7 @@ namespace TopKTopPSample {
 
 constexpr uint32_t INNER_LOOP_ELE = 8 * 1024;
 constexpr uint32_t TOPP_K_FIX = 32;
-constexpr uint32_t ROW_LEN_MAX = 128;   // max batch size processed for single core under CUT_B template
+constexpr uint32_t ROW_LEN_MAX = 128; // max batch size processed for single core under CUT_B template
 constexpr uint32_t TOPK_MAX = 1 * 1024;
 constexpr uint32_t SORT32_PER_LEN = 2 * 1024;
 constexpr uint32_t SORT32_MAX_LOOP = INNER_LOOP_ELE / SORT32_PER_LEN;
@@ -34,8 +34,7 @@ constexpr float TOPP_MAX = 1.0f;
 constexpr uint32_t FP32_NEG_INF_BITS = 0b11111111100000000000000000000000;
 
 template <typename T>
-class TopKTopPSampleKernel
-{
+class TopKTopPSampleKernel {
 public:
     TOPKPParams params{};
     TopKTopPSampleSortKernel<T> sortOp;
@@ -53,7 +52,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (g_coreType == AscendC::AIC){
+        if (g_coreType == AscendC::AIC) {
             return;
         }
 
@@ -62,9 +61,9 @@ public:
             uint32_t kCount = 0;
             this->p = topPGlobal.GetValue(rowId); // 取p值
             float fp32P = 0;
-            if constexpr (std::is_same<T, bfloat16_t>::value){
+            if constexpr (std::is_same<T, bfloat16_t>::value) {
                 fp32P = ToFloat(this->p);
-            }else {
+            } else {
                 fp32P = static_cast<float>(this->p);
             }
             // float fp32P = std::is_same<T, bfloat16_t>::value ? ToFloat(this->p) : static_cast<float>(this->p);
@@ -80,7 +79,7 @@ public:
                 // classic topK and topP
                 this->k = topKGlobal.GetValue(rowId);
                 kCount = this->k;
-                this->k_pad = Align(this->k, EIGHT);  // logits转成float32后，需满足32字节对齐，k值必须为8的整倍数
+                this->k_pad = Align(this->k, EIGHT); // logits转成float32后，需满足32字节对齐，k值必须为8的整倍数
                 TopKLoopProcess(rowId, kCount);       // 排序且取前k个，存在了localValueRs中
                 SoftMaxCompute(kCount, localValueRs); // SoftMaxCompute的计算结果固定存在了sampleLogitsLocal中
                 if (fp32P > 0 && fp32P < TOPP_MAX) {
@@ -89,28 +88,37 @@ public:
                 } else {
                     this->topPNum = kCount; // 不使能TopP
                 }
-                if(this->ifQSampleCompute){
-                    QSampleCompute(rowId, this->k_pad, this->topPNum); // 从sampleLogitsLocal中取值计算Q，计算结果存在了sampleLogitsLocal中
+                if (this->ifQSampleCompute) {
+                    QSampleCompute(
+                        rowId, this->k_pad,
+                        this->topPNum); // 从sampleLogitsLocal中取值计算Q，计算结果存在了sampleLogitsLocal中
                 }
                 ArgMaxAndGather(this->topPNum, maxIndex); // ReduceMax softMax的结果（sampleLogitsLocal）找到maxIndex
-                CopyOut(rowId, this->k_pad, maxIndex, true, this->isNeedLogits); // 存maxIndex, 如果isNeedLogits==true,将源Logits搬出到dstGM，源Logits存在localValueRs里，前面计算不会污染源Logits
+                CopyOut(
+                    rowId, this->k_pad, maxIndex, true,
+                    this->isNeedLogits); // 存maxIndex,
+                                         // 如果isNeedLogits==true,将源Logits搬出到dstGM，源Logits存在localValueRs里，前面计算不会污染源Logits
             } else if (fp32P <= 0 || fp32P >= TOPP_MAX) {
-                // 无 topK 和 topP : Performance preservation using vector softmax and argmax          
+                // 无 topK 和 topP : Performance preservation using vector softmax and argmax
                 kCount = TOPP_K_FIX;
                 this->k_pad = Align(kCount, EIGHT);
                 bool ifGetIndex = false;
                 // 不做排序，全长度Softmax取maxIndex
-                SoftMaxAll(rowId, kCount, logitsGlobal, this->ifQSampleCompute, maxIndex, this->isNeedLogits); //不做Qsample时，拿到的是sortmax全排序后的一行
-                if(!this->ifQSampleCompute){
+                SoftMaxAll(
+                    rowId, kCount, logitsGlobal, this->ifQSampleCompute, maxIndex,
+                    this->isNeedLogits); // 不做Qsample时，拿到的是sortmax全排序后的一行
+                if (!this->ifQSampleCompute) {
                     ifGetIndex = true;
                 }
-                CopyOut(rowId, this->rowLen, maxIndex, ifGetIndex, false); 
+                CopyOut(rowId, this->rowLen, maxIndex, ifGetIndex, false);
             } else {
                 // 无topK 有topP 猜topK
                 kCount = this->topKGuess > this->rowLen ? this->rowLen : this->topKGuess;
                 this->k_pad = Align(kCount, EIGHT);
-                SoftMaxAll(rowId, kCount, logitsGlobal, false, maxIndex, false); //做了Softmax但是没做sort的存在了logitsGlobalUser里，做了softmax继续做了sort的存在了buf3里
-                TopPCompute(rowId, kCount, fp32P); // 因为已经做完softmax了 
+                SoftMaxAll(
+                    rowId, kCount, logitsGlobal, false, maxIndex,
+                    false); // 做了Softmax但是没做sort的存在了logitsGlobalUser里，做了softmax继续做了sort的存在了buf3里
+                TopPCompute(rowId, kCount, fp32P); // 因为已经做完softmax了
                 if (this->ifFind == 1) {           // 猜到了
                     SoftMaxCompute(this->topPNum, localValueRs);
                     if (this->ifQSampleCompute) {
@@ -126,9 +134,11 @@ public:
                     params.rowId = rowId;
                     // 全排序，拿到排序结果，也会做topP，拿到toppNum
                     sortOp.SortAll(
-                        params, logitsGlobalUser, sortPartGlobalUser, sortAllGlobalUser, // 从logitsGlobalUser取做了softmax但是没排序的值做sort，然后求topPNum，sort的value结果存在了logitsGlobalUser中，index结果放在了srcIndexGlobalUser中
-                        srcIndexGlobalUser);  
-                    auto loopTime = SafeCeil(params.toppNum, SOFTMAX_PER_LEN); //(params.toppNum + SOFTMAX_PER_LEN - 1) / SOFTMAX_PER_LEN;
+                        params, logitsGlobalUser, sortPartGlobalUser,
+                        sortAllGlobalUser, // 从logitsGlobalUser取做了softmax但是没排序的值做sort，然后求topPNum，sort的value结果存在了logitsGlobalUser中，index结果放在了srcIndexGlobalUser中
+                        srcIndexGlobalUser);
+                    auto loopTime = SafeCeil(
+                        params.toppNum, SOFTMAX_PER_LEN); //(params.toppNum + SOFTMAX_PER_LEN - 1) / SOFTMAX_PER_LEN;
                     auto loopTail = params.toppNum % SOFTMAX_PER_LEN;
                     auto loopTailPad = (loopTail + THIRTY_ONE) / THIRTY_TWO * THIRTY_TWO;
                     params.softmaxLoopTime = loopTime;
@@ -138,7 +148,7 @@ public:
                     // 做softmax
                     this->k_pad = Align(params.toppNum, EIGHT);
                     if (this->ifQSampleCompute) {
-                        SoftMaxAll(rowId, 0, logitsGlobalUser, this->ifQSampleCompute, maxIndex, false); 
+                        SoftMaxAll(rowId, 0, logitsGlobalUser, this->ifQSampleCompute, maxIndex, false);
                     }
                     CopyOut(rowId, params.toppNum, sampleIndexGlobal, maxIndex);
                 }
@@ -190,33 +200,34 @@ private:
         GM_ADDR workspace, TPipe* tPipe)
     {
         // InitGlobalBuffer as '(type *)<ADDR_OFFSET>' where <ELEMENT AMOUNT> is not recommended.
-        uint32_t gmOffset = this->startTaskId * this->rowLen;   // element offset by row-offset * col_size (B_offset * S)
+        uint32_t gmOffset = this->startTaskId * this->rowLen; // element offset by row-offset * col_size (B_offset * S)
 
         // Read-only tensors
-        logitsGlobal.SetGlobalBuffer((__gm__ T*)logits + gmOffset);                 // logits in [B, S]
-        topKGlobal.SetGlobalBuffer((__gm__ uint32_t*)topKs + this->startTaskId);    // top_k in [B, ]
-        topPGlobal.SetGlobalBuffer((__gm__ T*)topPs + this->startTaskId);           // top_p in [B, ]
-        
-        uint32_t coreEle_ = this->rtCoreRowNum == 0 ? this->rowLen : this->rtCoreRowNum * this->rowLen; 
+        logitsGlobal.SetGlobalBuffer((__gm__ T*)logits + gmOffset);              // logits in [B, S]
+        topKGlobal.SetGlobalBuffer((__gm__ uint32_t*)topKs + this->startTaskId); // top_k in [B, ]
+        topPGlobal.SetGlobalBuffer((__gm__ T*)topPs + this->startTaskId);        // top_p in [B, ]
+
+        uint32_t coreEle_ = this->rtCoreRowNum == 0 ? this->rowLen : this->rtCoreRowNum * this->rowLen;
         // Write tensors shall aligned to their batch offset
-        dstLogitsGlobal.SetGlobalBuffer((__gm__ float*)logitsTopKPSelect + gmOffset, coreEle_);           // logits_top_kp_select in [B, S]
-        dstIndexGlobal.SetGlobalBuffer((__gm__ uint64_t*)logitsSelectIdx + this->startTaskId);  // logits_select_idx in [B, ]
+        dstLogitsGlobal.SetGlobalBuffer(
+            (__gm__ float*)logitsTopKPSelect + gmOffset, coreEle_); // logits_top_kp_select in [B, S]
+        dstIndexGlobal.SetGlobalBuffer(
+            (__gm__ uint64_t*)logitsSelectIdx + this->startTaskId); // logits_select_idx in [B, ]
 
         if (q != nullptr) {
-            qGlobal.SetGlobalBuffer((__gm__ float*)q + gmOffset);  // q in [B, S]
+            qGlobal.SetGlobalBuffer((__gm__ float*)q + gmOffset); // q in [B, S]
             this->ifQSampleCompute = true;
-        }
-        else {
+        } else {
             this->ifQSampleCompute = false;
         }
 
         // the workspace seems to be a shared cache for intermediate results from the GM data
         uint32_t count = this->rowNum * this->rowLen;
-        uint32_t offset = 0;    // offsets for different cache blocks shared by ALL kernels
-        uint32_t wsKernelOfs = gmOffset;   // Kernel addr offset in current workspace block
+        uint32_t offset = 0;             // offsets for different cache blocks shared by ALL kernels
+        uint32_t wsKernelOfs = gmOffset; // Kernel addr offset in current workspace block
 
         // If there is NO inter-kernel communications, local workspace shall start from the GM offset of current core.
-        logitsGlobalUser.SetGlobalBuffer((__gm__ float*)workspace + wsKernelOfs);  // global Logits workspace in [B, S]
+        logitsGlobalUser.SetGlobalBuffer((__gm__ float*)workspace + wsKernelOfs); // global Logits workspace in [B, S]
         offset += count;
         wsKernelOfs *= MRG_PER_ELE; // Kernel Addr offset in workspace block is sized by column factor for ONLY ONCE
         sortPartGlobalUser.SetGlobalBuffer((__gm__ float*)workspace + wsKernelOfs + offset);
@@ -226,13 +237,14 @@ private:
         srcIndexGlobalUser.SetGlobalBuffer((__gm__ uint32_t*)workspace + gmOffset + offset);
 
         // Init top_kp_selected_logits GM to zeros when if isNeedLogits
-        if(this->isNeedLogits){
-            AscendC::InitGlobalMemory(dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(SEL_LOGITS_DEF_VAL));
+        if (this->isNeedLogits) {
+            AscendC::InitGlobalMemory(
+                dstLogitsGlobal, this->rtCoreRowNum * this->rowLen, static_cast<float>(SEL_LOGITS_DEF_VAL));
             // Sync single core I/O steps
             SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
             // Prevent dirty write under multi-core scenarios
             SyncAll();
-        } 
+        }
 
         this->pipe = tPipe;
         pipe->InitBuffer(buf0, INNER_LOOP_ELE * sizeof(float));
@@ -248,7 +260,7 @@ private:
         for (uint32_t row = 0; row < this->rtCoreRowNum; row++) {
             uint32_t temp = topKGlobal.GetValue(row); // 自GM取当前行logits的k值
             uint32_t topKMax = this->rowLen > TOPK_MAX ? TOPK_MAX : this->rowLen;
-            if (temp > topKMax) {                    // k值大于1024 or s[b], topK不使能
+            if (temp > topKMax) {                     // k值大于1024 or s[b], topK不使能
                 this->rowIdToppList[row] = 1;
             } else {
                 this->rowIdTopkList[row] = 1;
@@ -378,14 +390,16 @@ private:
                 countLen = this->innerLoopEleTail;
             }
             SoftMaxSecCompute(localValueCast, reduceSumMax, gmOffset, innerCopyLen, countLen);
-            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3); // It should be ok to use SetWaitFlag for flows share the same EVENT_ID.
+            SetWaitFlag<HardEvent::V_MTE3>(
+                HardEvent::V_MTE3); // It should be ok to use SetWaitFlag for flows share the same EVENT_ID.
 
             DataCopyPad(
                 logitsGlobalUser[gmOffset], localValueCast,
                 {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0,
                  0}); // 将softmax结果存储到GMUser里，在SoftMaxAl之后如果没猜到k值，进入全排序分支后会用到
             SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
-            CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset), countLen);
+            CreateVecIndex(
+                localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset), countLen);
             PipeBarrier<PIPE_V>();
             WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
             if (kCount > 0) {
@@ -407,7 +421,7 @@ private:
             DataCopy(localValueCast, localValueRs, this->k_pad);
             PipeBarrier<PIPE_V>();
             SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
-        }        
+        }
     }
 
     __aicore__ inline void SoftMaxAndQSampleCompute(uint32_t rowId, float reduceSumMax, uint32_t& maxIndex)
@@ -440,7 +454,7 @@ private:
             float value = localValueCast.GetValue(0);
             float index = localValueCast.GetValue(1);
             auto tempIndex = *reinterpret_cast<uint32_t*>(&index);
-            if (value > maxValue){
+            if (value > maxValue) {
                 maxIndex = indexOffset + tempIndex;
             }
             maxValue = maxValue > value ? maxValue : value;
@@ -462,20 +476,20 @@ private:
             SoftMaxFstCompute(rowId, rowMax, &reduceSumMax);
             SoftMaxAndQSampleCompute(rowId, reduceSumMax, maxIndex);
         } else {
-            GetRowMax(rowId, &rowMax, src, ifCopyOut); 
+            GetRowMax(rowId, &rowMax, src, ifCopyOut);
             SoftMaxFstCompute(
                 rowId, rowMax, &reduceSumMax); // softFst做softmax中的exp(搬到临时GM中存储) 和 s（reduceSumMax）
             if (ifQSampleCompute) {
                 SoftMaxAndQSampleCompute(rowId, reduceSumMax, maxIndex);
-            }
-            else {
+            } else {
                 SoftMaxAndTopkCompute(rowId, reduceSumMax, kCount);
             }
         }
     }
 
     __aicore__ inline void SortOneTime(
-        LocalTensor<float>&& srcData, LocalTensor<uint32_t>&& srcIndex, uint32_t dataLen, LocalTensor<float>& sortedLocal)
+        LocalTensor<float>&& srcData, LocalTensor<uint32_t>&& srcIndex, uint32_t dataLen,
+        LocalTensor<float>& sortedLocal)
     {
         LocalTensor<float> concatLocal;
         LocalTensor<float> sortTmpLocal = buf5.Get<float>();
@@ -529,8 +543,11 @@ private:
             msgSortLocalResultTemp = msgSortLocalResult[NUM_ZERO];
         }
         if (sort32LoopNum <= 1) {
-            // DataCopy demands 32bytes alignment, immediate call using calCount aligned to 32bytes is valid ONLY WHEN msgSortLocal HAS BEEN ALIGNED to 32bytes yet.   
-            DataCopy(msgSortLocalResultTemp, msgSortLocal[NUM_ZERO], static_cast<uint32_t>(Align(queLen[NUM_ZERO] * NUM_TWO, EIGHT)));
+            // DataCopy demands 32bytes alignment, immediate call using calCount aligned to 32bytes is valid ONLY WHEN
+            // msgSortLocal HAS BEEN ALIGNED to 32bytes yet.
+            DataCopy(
+                msgSortLocalResultTemp, msgSortLocal[NUM_ZERO],
+                static_cast<uint32_t>(Align(queLen[NUM_ZERO] * NUM_TWO, EIGHT)));
             PipeBarrier<PIPE_V>();
             this->queLenGlobal[qid] = queLen[NUM_ZERO];
         } else {
@@ -540,7 +557,9 @@ private:
             }
             localParams = {elementLengths, false, valueBits[sort32LoopNum], 1};
             MrgSort<float>(
-                msgSortLocalResultTemp, {msgSortLocal[NUM_ZERO], msgSortLocal[NUM_ONE], msgSortLocal[NUM_TWO], msgSortLocal[NUM_THREE]}, localParams);
+                msgSortLocalResultTemp,
+                {msgSortLocal[NUM_ZERO], msgSortLocal[NUM_ONE], msgSortLocal[NUM_TWO], msgSortLocal[NUM_THREE]},
+                localParams);
             PipeBarrier<PIPE_V>();
         }
 
@@ -550,7 +569,9 @@ private:
             localParams = {elementLengths, false, valueBits[MRGSORT_PER_NUM_LAST], 1};
             MrgSort<float>(
                 msgSortLocalResult[NUM_TWO],
-                {msgSortLocalResult[NUM_ZERO], msgSortLocalResult[NUM_ONE], msgSortLocalResult[NUM_ONE], msgSortLocalResult[NUM_ONE]}, localParams);
+                {msgSortLocalResult[NUM_ZERO], msgSortLocalResult[NUM_ONE], msgSortLocalResult[NUM_ONE],
+                 msgSortLocalResult[NUM_ONE]},
+                localParams);
             PipeBarrier<PIPE_V>();
             DataCopy(msgSortLocalResult[NUM_ZERO], msgSortLocalResult[NUM_TWO], SORT32_PERGROUP_LEN);
             PipeBarrier<PIPE_V>();
@@ -558,8 +579,8 @@ private:
     }
 
     __aicore__ inline void Sort32BlockNext(
-        LocalTensor<float>& srcData, LocalTensor<uint32_t>& srcIndex, uint32_t dataLen, LocalTensor<float>& mrgSortResult,
-        uint32_t kCount)
+        LocalTensor<float>& srcData, LocalTensor<uint32_t>& srcIndex, uint32_t dataLen,
+        LocalTensor<float>& mrgSortResult, uint32_t kCount)
     {
         uint32_t firstTopkIndex = (kCount - 1) * NUM_TWO;
         uint64_t rsvdCnt = 0;
@@ -608,7 +629,8 @@ private:
                 innerCopyLen = this->innerLoopEleTailPad;
                 countLen = this->innerLoopEleTail;
             }
-            CreateVecIndex(localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset), countLen);
+            CreateVecIndex(
+                localIndex[NUM_ZERO].ReinterpretCast<int32_t>(), static_cast<int32_t>(indexOffset), countLen);
             PipeBarrier<PIPE_V>();
             DataCopy(localValue, logitsGlobal[gmOffset], innerCopyLen);
             SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
@@ -687,9 +709,11 @@ private:
 
     template <typename GDTYPE>
     __aicore__ inline void CopyOut(int32_t rowId, uint32_t calCnt, GDTYPE& dist, uint32_t maxIndex)
-    {   
+    {
         LocalTensor<uint64_t> tempLocalCopy = buf0.Get<uint64_t>();
-        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(srcIndexGlobalUser[rowId * this->rowLen]);
+        AscendC::DataCacheCleanAndInvalid<
+            uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(
+            srcIndexGlobalUser[rowId * this->rowLen]);
         this->outputIdx = static_cast<uint64_t>(dist.GetValue(maxIndex));
         tempLocalCopy.SetValue(0, this->outputIdx);
         SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
@@ -720,7 +744,7 @@ private:
                 while (calCntOri > 0) {
                     auto indexDataLen = calCntOri > maxNum ? maxNum : calCntOri;
                     if constexpr (std::is_same<GDTYPE, LocalTensor<uint32_t>>::value) {
-                        DataCopy(indexValue, dist[indexStartOffset], this->k_pad);  // TOPP_K_FIX
+                        DataCopy(indexValue, dist[indexStartOffset], this->k_pad); // TOPP_K_FIX
                         SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
                     } else {
                         DataCopyPad(
@@ -730,9 +754,10 @@ private:
                     }
                     for (uint32_t num = 0; num < indexDataLen; ++num) {
                         auto index = indexValue.GetValue(num);
-                        int32_t valIdx = index - startOffset;   // get local index in current global index section
+                        int32_t valIdx = index - startOffset;     // get local index in current global index section
                         if (valIdx < dataLen && valIdx >= 0) {
-                            uint32_t offset = startIndex + index;   // adding origin column index on to GM offset of current core batch for dstlogitsIdx  
+                            uint32_t offset = startIndex + index; // adding origin column index on to GM offset of
+                                                                  // current core batch for dstlogitsIdx
                             auto val = localValueCast.GetValue(valIdx);
                             topKPLogitsLocal.SetValue(0, val);
                             SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
@@ -749,7 +774,8 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOut(int32_t rowId, uint32_t copyCnt, uint32_t maxIndex, bool ifGetIndex, bool ifCopyOutValue)
+    __aicore__ inline void CopyOut(
+        int32_t rowId, uint32_t copyCnt, uint32_t maxIndex, bool ifGetIndex, bool ifCopyOutValue)
     {
         // copyOut
         LocalTensor<uint64_t> sampleIndexLocal = buf4.Get<uint64_t>();
@@ -767,7 +793,9 @@ private:
             LocalTensor<float> topKPLogitsLocal = buf5.Get<float>();
             DataCopy(topKPLogitsLocal, localValueRs, copyCnt);
             DataCopyExtParams copyLogitsOutParams{1, (uint32_t)sizeof(float), 0, 0, 0};
-            for (uint32_t num = 0; num < this->topPNum; num++) { // 排好序的前topPNum个数，分别拷贝到dstLogitsGlobal中，offset保证放置的位置和源Logits位置一致，未放置位置数值为0？
+            for (
+                uint32_t num = 0; num < this->topPNum;
+                num++) { // 排好序的前topPNum个数，分别拷贝到dstLogitsGlobal中，offset保证放置的位置和源Logits位置一致，未放置位置数值为0？
                 topKPLogitsLocal.SetValue(0, topKPLogitsLocal.GetValue(num));
                 uint32_t offset = startIndex + localIndexRs.GetValue(num);
                 SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
@@ -815,8 +843,8 @@ private:
     uint32_t softmaxLoopEleTail{0};
     uint32_t softmaxLoopEleTailPad{0};
 
-    uint32_t startTaskId{0};    // start batch index offest of current kernel
-    uint32_t rtCoreRowNum{0};   // batch amount processed by this kernel
+    uint32_t startTaskId{0};  // start batch index offest of current kernel
+    uint32_t rtCoreRowNum{0}; // batch amount processed by this kernel
     uint32_t k{0};
     uint32_t k_pad{0};
     uint32_t topPNum{0};
@@ -835,6 +863,6 @@ private:
 
     const float* FP32_NEG_INF_PTR = reinterpret_cast<const float*>(&FP32_NEG_INF_BITS);
     const float SEL_LOGITS_DEF_VAL = *FP32_NEG_INF_PTR;
-}; // namespace TopKTopPSample
-};
+};     // namespace TopKTopPSample
+};     // namespace TopKTopPSample
 #endif // TOP_K_TOP_P_SAMPLE_H

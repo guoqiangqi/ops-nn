@@ -24,8 +24,8 @@ namespace l0op {
 OP_TYPE_REGISTER(QuantBatchMatmulInplaceAdd);
 
 aclTensor* QuantBatchMatmulInplaceAdd(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* x2Scale, aclTensor* yRef, const aclTensor* x1ScaleOptional,  
-    bool transposeX1, bool transposeX2, int64_t groupSize, aclOpExecutor* executor)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x2Scale, aclTensor* yRef,
+    const aclTensor* x1ScaleOptional, bool transposeX1, bool transposeX2, int64_t groupSize, aclOpExecutor* executor)
 {
     L0_DFX(QuantBatchMatmulInplaceAdd, x1, x2, x2Scale, yRef, x1ScaleOptional, transposeX1, transposeX2, groupSize);
 

@@ -95,8 +95,7 @@ struct GroupNormSiluCompileInfo {
     uint32_t blockSizePlatform = 0;
 };
 
-enum class GroupNormSiluTilingKey : int64_t
-{
+enum class GroupNormSiluTilingKey : int64_t {
     TILINGKEY_SMALL_SHAPE_B16 = 1011,       // small shape and dtype is b16(float16/bfloat16)
     TILINGKEY_SMALL_SHAPE_MIXTYPE = 1012,   // small shape and mixed dtype
     TILINGKEY_SMALL_SHAPE_B32 = 102,        // small shape and dtype is b32(float32)
@@ -114,11 +113,11 @@ enum class GroupNormSiluTilingKey : int64_t
     TILINGKEY_EMPTY_TENSOR_MIX_TYPE = 1001, // arch3510 support empty tensor and not mixed dtype
     TILINGKEY_WELFORD_PERF = 1100,          // arch3510 use welford for mean/rstd, R is partial Load
     TILINGKEY_WELFORD_PERF_MIX_TYPE = 1101,
-    TILINGKEY_TWOPASS_PERF = 1110, // arch3510 use twopass for mean/rstd, R is full Load
+    TILINGKEY_TWOPASS_PERF = 1110,          // arch3510 use twopass for mean/rstd, R is full Load
     TILINGKEY_TWOPASS_PERF_MIX_TYPE = 1111,
-    TILINGKEY_WELFORD_GENERALIZED = 1120, // arch3510 basic template and use welford for mean/rstd, R is partial Load
+    TILINGKEY_WELFORD_GENERALIZED = 1120,   // arch3510 basic template and use welford for mean/rstd, R is partial Load
     TILINGKEY_WELFORD_GENERALIZED_MIX_TYPE = 1121,
-    TILINGKEY_TWOPASS_GENERALIZED = 1130, // arch3510 basic template and use twopass for mean/rstd, R is full Load
+    TILINGKEY_TWOPASS_GENERALIZED = 1130,   // arch3510 basic template and use twopass for mean/rstd, R is full Load
     TILINGKEY_TWOPASS_GENERALIZED_MIX_TYPE = 1131
 };
 ge::graphStatus Tiling4GroupNormSiluRegBase(gert::TilingContext* context);

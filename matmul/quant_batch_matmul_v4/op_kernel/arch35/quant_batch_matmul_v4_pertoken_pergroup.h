@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
+/*!
  * \file quant_batch_matmul_v4_pergroup.h
  * \brief
  */
@@ -211,14 +211,14 @@ private:
     // 不切N ubCalcN_ = BaseN
     // mmOut, mmOutFp32, dequantOut可共享内存
     TBuf<> ubBuf_;
-    LocalTensor<int32_t> mmOut;     // [ubCalcM_, ubCalcN_]
-    LocalTensor<float> mmOutFp32;   // [ubCalcM_, ubCalcN_]
-    LocalTensor<float> dequantAccu; // [AivM_, ubCalcN_]
-    LocalTensor<yType> dequantOut;  // [AivM_, ubCalcN_]
-    LocalTensor<float> X1BrcbScale; // [AivM_, 8]
-    LocalTensor<float> X1Scale;     // [AivM_]
-    LocalTensor<float> X2Scale;     // [ubCalcN_] // 32B align
-    LocalTensor<float> bias;        // [ubCalcN_]
+    LocalTensor<int32_t> mmOut;            // [ubCalcM_, ubCalcN_]
+    LocalTensor<float> mmOutFp32;          // [ubCalcM_, ubCalcN_]
+    LocalTensor<float> dequantAccu;        // [AivM_, ubCalcN_]
+    LocalTensor<yType> dequantOut;         // [AivM_, ubCalcN_]
+    LocalTensor<float> X1BrcbScale;        // [AivM_, 8]
+    LocalTensor<float> X1Scale;            // [AivM_]
+    LocalTensor<float> X2Scale;            // [ubCalcN_] // 32B align
+    LocalTensor<float> bias;               // [ubCalcN_]
 
     LocalTensor<int8_t> X1INT8;            // [ubCalcM_, groupsizeK]
     LocalTensor<float> X2Offset;           // [ubCalcN_]
@@ -314,8 +314,8 @@ private:
         LocalTensor<uint8_t> sharedTmpBuffer = X1BCastMulX2Offset.ReinterpretCast<uint8_t>();
         constexpr int32_t BROADCAST_DIM = 2;
         constexpr int32_t BROADCAST_AXIS = 1;
-        Broadcast<float, BROADCAST_DIM, BROADCAST_AXIS, false>(X1BCast, X1RowSum, dstShape_, srcShape_,
-            sharedTmpBuffer);
+        Broadcast<float, BROADCAST_DIM, BROADCAST_AXIS, false>(
+            X1BCast, X1RowSum, dstShape_, srcShape_, sharedTmpBuffer);
         PipeBarrier<PIPE_V>();
         int32_t resN = curAivN;
         uint8_t repeatStride = CeilDiv(curAivN, ALIGN_UNIT_8);
@@ -535,7 +535,7 @@ private:
             if ASCEND_IS_AIV {
                 if (aivM > 0) {
                     WaitFlag<HardEvent::MTE3_V>(EVENT_ID7);
-                    Duplicate(dequantAccu, float(0), aivM* ubCalcN_);
+                    Duplicate(dequantAccu, float(0), aivM * ubCalcN_);
                     PipeBarrier<PIPE_V>();
                     CopyInX1Scale(aivM);
                 }
@@ -560,4 +560,3 @@ private:
 };
 
 } // namespace AscendC
-

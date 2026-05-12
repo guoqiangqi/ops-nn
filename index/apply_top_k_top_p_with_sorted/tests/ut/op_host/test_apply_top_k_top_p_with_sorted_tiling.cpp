@@ -43,16 +43,11 @@ struct ApplyTopKTopPWithSortedTilingTestParam {
     string expected_tiling_data;
 };
 
-
 class ApplyTopKTopPWithSortedTilingTest : public testing::TestWithParam<ApplyTopKTopPWithSortedTilingTestParam> {
-    protected:
-        static void SetUpTestCase() {
-            std::cout << "ApplyTopKTopPWithSortedTilingTest SetUp" << std::endl;
-        }
+protected:
+    static void SetUpTestCase() { std::cout << "ApplyTopKTopPWithSortedTilingTest SetUp" << std::endl; }
 
-        static void TearDownTestCase() {
-            std::cout << "ApplyTopKTopPWithSortedTilingTest TearDown" << std::endl;
-        }
+    static void TearDownTestCase() { std::cout << "ApplyTopKTopPWithSortedTilingTest TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -280,17 +275,17 @@ static ApplyTopKTopPWithSortedTilingTestParam cases[] = {
      0,
      ""},
     {"test_case_float32_topP_succ",
-    ge::DT_FLOAT,
-    ge::DT_INT32,
-    {4, 152064},
-    {4, 152064},
-    {4},
-    {},
-    {4, 152064},
-    ge::GRAPH_SUCCESS,
-    40,
-    2,
-    "4 152064 0 4 40 1024 1024 1024 1024 512 512 196608 18 0 "},
+     ge::DT_FLOAT,
+     ge::DT_INT32,
+     {4, 152064},
+     {4, 152064},
+     {4},
+     {},
+     {4, 152064},
+     ge::GRAPH_SUCCESS,
+     40,
+     2,
+     "4 152064 0 4 40 1024 1024 1024 1024 512 512 196608 18 0 "},
 };
 
 INSTANTIATE_TEST_CASE_P(ApplyTopKTopPWithSorted, ApplyTopKTopPWithSortedTilingTest, testing::ValuesIn(cases));

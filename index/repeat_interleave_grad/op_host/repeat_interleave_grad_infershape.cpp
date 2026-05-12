@@ -26,15 +26,16 @@ static constexpr size_t INPUT_REPEATS_IDX = 1;
 static constexpr size_t OUTPUT_GRAD_IDX = 0;
 static constexpr size_t ATTR_AXIS_IDX = 0;
 
-inline bool IsConstTensor(const gert::Tensor* input_tensor) {
-  if (input_tensor != nullptr) {
-    if (input_tensor->GetAddr() == nullptr) {
-      // empty tensor
-      return input_tensor->GetShapeSize() == 0;
+inline bool IsConstTensor(const gert::Tensor* input_tensor)
+{
+    if (input_tensor != nullptr) {
+        if (input_tensor->GetAddr() == nullptr) {
+            // empty tensor
+            return input_tensor->GetShapeSize() == 0;
+        }
+        return true;
     }
-    return true;
-  }
-  return false;
+    return false;
 }
 
 template <typename T>
@@ -122,7 +123,8 @@ static ge::graphStatus InferDataType4RepeatInterleaveGrad(gert::InferDataTypeCon
     OP_LOGD(context, "Begin to do InferDataType4RepeatInterleaveGrad");
     OP_LOGD(context, "input y_grad dtype: %s", Ops::Base::ToString(context->GetInputDataType(INPUT_GRAD_IDX)).c_str());
     context->SetOutputDataType(OUTPUT_GRAD_IDX, context->GetInputDataType(INPUT_GRAD_IDX));
-    OP_LOGD(context, "output x_grad dtype: %s", Ops::Base::ToString(context->GetOutputDataType(OUTPUT_GRAD_IDX)).c_str());
+    OP_LOGD(
+        context, "output x_grad dtype: %s", Ops::Base::ToString(context->GetOutputDataType(OUTPUT_GRAD_IDX)).c_str());
     OP_LOGD(context, "End to do InferDataType4RepeatInterleaveGrad");
     return ge::GRAPH_SUCCESS;
 }

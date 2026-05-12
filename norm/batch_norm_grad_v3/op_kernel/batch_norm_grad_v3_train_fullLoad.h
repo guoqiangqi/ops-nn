@@ -115,7 +115,8 @@ private:
 
     __aicore__ inline void computeDWeight()
     {
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         CALC_TWO_TENSOR_REPEAT(Sub, Adds, this->xTensor, this->meanBrcbTensor, CALC_SUB_FLAG, "dyMulx_mul_x");
         PipeBarrier<PIPE_V>();
         CALC_TWO_TENSOR(
@@ -134,30 +135,41 @@ private:
     {
         uint8_t repeatTime = CeilDiv(this->cBlockLength, B32_BLOCK_ALIGN_NUM);
         Brcb(this->meanBrcbTensor, dyMulInputTensor, repeatTime, {1, 8});
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         Div(this->meanBrcbTensor, this->meanBrcbTensor, this->varBrcbTensor, B32_BLOCK_ALIGN_NUM * this->cBlockLength);
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         Div(this->meanBrcbTensor, this->meanBrcbTensor, this->varBrcbTensor, B32_BLOCK_ALIGN_NUM * this->cBlockLength);
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         Muls(this->meanBrcbTensor, this->meanBrcbTensor, meanDenominator, B32_BLOCK_ALIGN_NUM * this->cBlockLength);
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         // 计算dx需要
         CALC_TWO_TENSOR_REPEAT(Mul, Muls, this->xTensor, this->meanBrcbTensor, 0, "x_sub_mean");
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         Muls(this->reduceUbTensor, this->reduceUbTensor, meanDenominator, this->cBlockLength);
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         Brcb(this->meanBrcbTensor, this->reduceUbTensor, repeatTime, {1, 8});
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         CALC_TWO_TENSOR_REPEAT(Sub, Adds, this->dyTensor, this->meanBrcbTensor, CALC_SUB_FLAG, "gradOut_sub_reduceUb");
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         CALC_TWO_TENSOR(
             Sub, this->dyTensor, this->dyTensor, this->xTensor, this->cBlockLength, this->b1DimAlign * this->b0Dim,
             "gradOut_sub_x");
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         CALC_TWO_TENSOR_REPEAT(Div, Muls, this->dyTensor, this->varBrcbTensor, CALC_DIV_FLAG, "gradOut_div_var3");
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         CALC_TWO_TENSOR_REPEAT(Mul, Muls, this->dyTensor, this->weightBrcbTensor, 0, "gradOut_mul_var");
-        PipeBarrier<PIPE_ALL>();;
+        PipeBarrier<PIPE_ALL>();
+        ;
         this->dyQueue_.template EnQue(this->dyTensor);
     }
 

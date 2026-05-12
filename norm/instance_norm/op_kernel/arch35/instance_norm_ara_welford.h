@@ -66,12 +66,12 @@ public:
         this->nCorrectionFactor = static_cast<float>(powerOfTwoForR) / static_cast<float>(this->r);
     }
 
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR beta, GM_ADDR gamma, GM_ADDR y, GM_ADDR mean_out, GM_ADDR var_out)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR beta, GM_ADDR gamma, GM_ADDR y, GM_ADDR mean_out, GM_ADDR var_out)
     {
         blockIdx = GetBlockIdx();
-        this->singleA = (blockIdx == this->usedCoreNum - 1) ? (this->totalTiles - this->tilesPerCore * (this->usedCoreNum - 1)) :
-                                                           this->tilesPerCore;
+        this->singleA = (blockIdx == this->usedCoreNum - 1) ?
+                            (this->totalTiles - this->tilesPerCore * (this->usedCoreNum - 1)) :
+                            this->tilesPerCore;
         xGm.SetGlobalBuffer((__gm__ T*)x);
         betaGm.SetGlobalBuffer((__gm__ T_BETA*)beta);
         gammaGm.SetGlobalBuffer((__gm__ T_BETA*)gamma);
@@ -106,7 +106,7 @@ public:
         int64_t endIdx = beginIdx + this->tilesPerCore;
         endIdx = (endIdx > this->totalTiles) ? this->totalTiles : endIdx;
 
-        for(int64_t curIdx = beginIdx; curIdx < endIdx; ++curIdx) {
+        for (int64_t curIdx = beginIdx; curIdx < endIdx; ++curIdx) {
             int64_t curA0Idx = curIdx % this->a0Outer;
             int64_t curA1Idx = curIdx / this->a0Outer;
             int64_t currentA = (curA0Idx == (this->a0Outer - 1)) ? this->tileA0Tail : this->tileA0Len;
@@ -181,11 +181,13 @@ private:
     }
 
     __aicore__ inline void ProcessWelfordUpdate(
-        int64_t curA0Idx, int64_t curA1Idx, int64_t currentANum, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal)
+        int64_t curA0Idx, int64_t curA1Idx, int64_t currentANum, __local_mem__ float* tmpMeanLocal,
+        __local_mem__ float* tmpVarLocal)
     {
         int64_t quotient = (this->r + this->rFactor - 1) / this->rFactor;
         for (int64_t rLoopIdx = 0; rLoopIdx < quotient; rLoopIdx++) {
-            int64_t copyXOffset = curA1Idx * this->r * this->a0 + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
+            int64_t copyXOffset =
+                curA1Idx * this->r * this->a0 + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
             int64_t currentR =
                 (rLoopIdx == (quotient - 1)) ? (this->r - (quotient - 1) * this->rFactor) : this->rFactor;
 
@@ -199,11 +201,9 @@ private:
             uint16_t updateLoopCount = CEIL_DIV(processNum, VL_F32);
             if (rLoopIdx == 0) {
                 // 第一次更新时，需要将tmp mean和tmp var清0
-                WelfordParallelUpdateWithInitVF(
-                    xLocal, tmpMeanLocal, tmpVarLocal, processNum, updateLoopCount, scale);
+                WelfordParallelUpdateWithInitVF(xLocal, tmpMeanLocal, tmpVarLocal, processNum, updateLoopCount, scale);
             } else {
-                WelfordParallelUpdateVF(
-                    xLocal, tmpMeanLocal, tmpVarLocal, processNum, updateLoopCount, scale);
+                WelfordParallelUpdateVF(xLocal, tmpMeanLocal, tmpVarLocal, processNum, updateLoopCount, scale);
             }
             xQueue.FreeTensor(xInUb);
         }
@@ -245,8 +245,8 @@ private:
     }
 
     __aicore__ inline void WelfordParallelUpdateWithInitVF(
-        __local_mem__ T* x1Local, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
-        uint64_t calLen, uint16_t loopCount, float scale)
+        __local_mem__ T* x1Local, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, uint64_t calLen,
+        uint16_t loopCount, float scale)
     {
         __VEC_SCOPE__
         {
@@ -285,8 +285,8 @@ private:
     }
 
     __aicore__ inline void WelfordParallelUpdateVF(
-        __local_mem__ T* x1Local, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
-        uint64_t calLen, uint16_t loopCount, float scale)
+        __local_mem__ T* x1Local, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, uint64_t calLen,
+        uint16_t loopCount, float scale)
     {
         __VEC_SCOPE__
         {
@@ -354,11 +354,9 @@ private:
         LocalTensor<T> yInUb = yQueue.AllocTensor<T>();
         __local_mem__ float* yInUbAddr = (__local_mem__ float*)yInUb.GetPhyAddr();
         WelfordFinalizeMeanVF(
-            currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchVarInUbAddr,
-            yInUbAddr);
+            currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchVarInUbAddr, yInUbAddr);
         WelfordFinalizeVarVF(
-            currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchVarInUbAddr,
-            yInUbAddr);
+            currentANum, tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchVarInUbAddr, yInUbAddr);
         yQueue.FreeTensor(yInUb);
     }
 
@@ -371,8 +369,10 @@ private:
         uint16_t aLoopCount = this->currentALoopCount;
         uint32_t rLoopStride = currentANumAlign;
 
-        uint16_t remainderLoopCount = (this->rFactor - this->binaryAddQuotient) / SCALE_COEF_EIGHT; // (rubf - 2对齐点) / 4
-        uint16_t quotientLoopCount = (this->binaryAddQuotient / SCALE_COEF_EIGHT) - remainderLoopCount; // 没加对折块剩余四折一
+        uint16_t remainderLoopCount =
+            (this->rFactor - this->binaryAddQuotient) / SCALE_COEF_EIGHT;      // (rubf - 2对齐点) / 4
+        uint16_t quotientLoopCount =
+            (this->binaryAddQuotient / SCALE_COEF_EIGHT) - remainderLoopCount; // 没加对折块剩余四折一
         uint32_t baseLineOffset = SCALE_COEF_EIGHT * rLoopStride;
         uint32_t remainderOffset = this->binaryAddQuotient * currentANumAlign;
         uint32_t remainderCountOffset = this->binaryAddQuotient;
@@ -792,7 +792,8 @@ private:
         __local_mem__ T_BETA* gammaInUbAddr = (__local_mem__ T_BETA*)gammaInUb.GetPhyAddr();
         int64_t quotient = (this->r + this->rFactor - 1) / this->rFactor;
         for (int64_t rLoopIdx = 0; rLoopIdx < quotient; rLoopIdx++) {
-            int64_t copyXOffset = curA1Idx * this->r * this->a0 + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
+            int64_t copyXOffset =
+                curA1Idx * this->r * this->a0 + rLoopIdx * this->rFactor * this->a0 + curA0Idx * this->tileA0Len;
             int64_t currentR =
                 (rLoopIdx == (quotient - 1)) ? (this->r - (quotient - 1) * this->rFactor) : this->rFactor;
 
@@ -805,8 +806,8 @@ private:
     }
 
     __aicore__ inline void NormalizeVF(
-        int64_t currentR, int64_t currentANum, __local_mem__ float* batchMeanInUbAddr,
-        __local_mem__ float* rstdLocal, __local_mem__ T_BETA* betaInUbAddr, __local_mem__ T_BETA* gammaInUbAddr)
+        int64_t currentR, int64_t currentANum, __local_mem__ float* batchMeanInUbAddr, __local_mem__ float* rstdLocal,
+        __local_mem__ T_BETA* betaInUbAddr, __local_mem__ T_BETA* gammaInUbAddr)
     {
         LocalTensor<T> xInUb = xQueue.DeQue<T>();
         LocalTensor<T> yInUb = yQueue.AllocTensor<T>();
@@ -864,7 +865,8 @@ private:
         xQueue.FreeTensor(xInUb);
     }
 
-    __aicore__ inline void CastMeanVar(uint64_t currentANum, LocalTensor<float> batchMeanInUb, LocalTensor<float> batchVarInUb)
+    __aicore__ inline void CastMeanVar(
+        uint64_t currentANum, LocalTensor<float> batchMeanInUb, LocalTensor<float> batchVarInUb)
     {
         __local_mem__ float* batchMeanInAddr = (__local_mem__ float*)batchMeanInUb.GetPhyAddr();
         __local_mem__ float* batchVarInAddr = (__local_mem__ float*)batchVarInUb.GetPhyAddr();
@@ -927,11 +929,11 @@ private:
                 copyInParamsTail.srcStride = 0;
                 copyInParamsTail.dstStride = 0;
                 DataCopyPad(
-                    batchMeanGm[offset + castDmaLoops * VL_F32], batchMeanInUb[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(),
-                    copyInParamsTail);
+                    batchMeanGm[offset + castDmaLoops * VL_F32],
+                    batchMeanInUb[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(), copyInParamsTail);
                 DataCopyPad(
-                    batchVarGm[offset + castDmaLoops * VL_F32], batchVarInUb[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(),
-                    copyInParamsTail);
+                    batchVarGm[offset + castDmaLoops * VL_F32],
+                    batchVarInUb[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(), copyInParamsTail);
             }
             batchMeanQueue.FreeTensor(batchMeanInUb);
             batchVarQueue.FreeTensor(batchVarInUb);

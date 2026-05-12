@@ -149,9 +149,8 @@ static bool CheckShape(
     OP_CHECK(
         GetTensorNumel(self, TWO_DIM) == HxW,
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected the size of self outside the N and C dimensions == HxW to be "
-            "true, but got false."),
+            ACLNN_ERR_PARAM_INVALID, "Expected the size of self outside the N and C dimensions == HxW to be "
+                                     "true, but got false."),
         return false);
 
     // 检查self的元素数量是否等于 N * C * HxW
@@ -258,8 +257,7 @@ static std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNormOutCastProcess(
     aclTensor* yCast = const_cast<aclTensor*>(y);
     aclTensor* meanCast = const_cast<aclTensor*>(mean);
     aclTensor* varianceCast = const_cast<aclTensor*>(variance);
-    if (x->GetDataType() == op::DataType::DT_FLOAT16 &&
-        GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_1001) {
+    if (x->GetDataType() == op::DataType::DT_FLOAT16 && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_1001) {
         yCast = const_cast<aclTensor*>(l0op::Cast(y, op::DataType::DT_FLOAT16, executor));
         meanCast = const_cast<aclTensor*>(l0op::Cast(mean, op::DataType::DT_FLOAT16, executor));
         varianceCast = const_cast<aclTensor*>(l0op::Cast(variance, op::DataType::DT_FLOAT16, executor));

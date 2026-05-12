@@ -23,8 +23,7 @@ namespace RepeatInterleaveGrad {
 using namespace AscendC;
 
 template <typename DataT, typename PromoteDataT, typename IndexT>
-class RepeatInterleaveGradDimNOneDavid
-{
+class RepeatInterleaveGradDimNOneDavid {
 private:
     const RepeatInterleaveGradDavidTilingData* tiling_;
     TPipe& pipe_;
@@ -72,8 +71,7 @@ public:
     constexpr static float INIT_FLOAT_VALUE = 0.0;
 
 public:
-    __aicore__ inline RepeatInterleaveGradDimNOneDavid(TPipe& pipe) : pipe_(pipe)
-    {}
+    __aicore__ inline RepeatInterleaveGradDimNOneDavid(TPipe& pipe) : pipe_(pipe) {}
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,
@@ -94,7 +92,7 @@ public:
         pipe_.InitBuffer(tempScatterOffsetQue_, SCATTER_OFFSET_SIZE);
         scatterOffset_ = tempScatterOffsetQue_.Get<uint32_t>(); // ub内A轴大小
 
-        pipe_.InitBuffer(tempBufQue_, CACHE_BUF_SIZE); // ub内二分需要的buf块
+        pipe_.InitBuffer(tempBufQue_, CACHE_BUF_SIZE);          // ub内二分需要的buf块
         tempBuf_ = tempBufQue_.template Get<PromoteDataT>();
 
         pipe_.InitBuffer(tempUbQue_, BLOCK_SIZE_BYTE);
@@ -148,7 +146,7 @@ private:
         Duplicate<PromoteDataT>(computeRes_, INIT_FLOAT_VALUE, dimA);
         CopyOut(yGm_[outputDataOffset], computeRes_, dimA);
         SetFlag<HardEvent::MTE3_V>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        WaitFlag<HardEvent::MTE3_V>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));    
+        WaitFlag<HardEvent::MTE3_V>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
     }
 
     __aicore__ inline void ProcessRepeatBlock(int32_t repeatFactor, LocalTensor<IndexT>& repeatTensor)

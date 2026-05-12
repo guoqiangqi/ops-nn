@@ -21,8 +21,7 @@ using namespace AscendC;
 constexpr uint32_t SPLIT_COL_DB_BUF = 2;
 
 template <typename X_T, typename IDS_T, uint8_t Mode>
-class KernelSimdSplitCol
-{
+class KernelSimdSplitCol {
 public:
     __aicore__ inline KernelSimdSplitCol(const UnsortedSegmentSimdSplitColTilingData* tiling, TPipe* pipe)
         : td_(tiling), pipe_(pipe){};
@@ -98,7 +97,7 @@ __aicore__ inline void KernelSimdSplitCol<X_T, IDS_T, Mode>::Process()
                     continue;
                 }
                 uint64_t dstOffset = dstIdx * colsAlign;
-                if constexpr (Mode ==0) {
+                if constexpr (Mode == 0) {
                     AscendC::Min(yLocal[dstOffset], yLocal[dstOffset], xLocal[i * colsAlign], cols);
                 }
             }

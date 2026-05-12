@@ -138,10 +138,7 @@ ge::graphStatus GluBaseTiling4RegBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool GluBaseTiling4RegBase::IsCapable()
-{
-    return true;
-}
+bool GluBaseTiling4RegBase::IsCapable() { return true; }
 
 // 3、计算数据切分TilingData
 ge::graphStatus GluBaseTiling4RegBase::DoOpTiling()
@@ -165,21 +162,13 @@ ge::graphStatus GluBaseTiling4RegBase::DoOpTiling()
 }
 
 // 4、计算高阶API的TilingData
-ge::graphStatus GluBaseTiling4RegBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GluBaseTiling4RegBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 // 5、计算TilingKey
 uint64_t GluBaseTiling4RegBase::GetTilingKey() const
 {
     OP_LOGD(opName_, "GluBaseTiling4RegBase GetTilingKey.");
-    enum class DtypeEnum : uint8_t
-    {
-        FLOAT16 = 0,
-        FLOAT32 = 1,
-        BFLOAT16 = 2
-    };
+    enum class DtypeEnum : uint8_t { FLOAT16 = 0, FLOAT32 = 1, BFLOAT16 = 2 };
 
     DtypeEnum inDtype = DtypeEnum::FLOAT16;
     if (dataType_ == ge::DT_BF16) {
@@ -200,10 +189,7 @@ uint64_t GluBaseTiling4RegBase::GetTilingKey() const
 }
 
 // 6、计算Workspace 大小
-ge::graphStatus GluBaseTiling4RegBase::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GluBaseTiling4RegBase::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
 // 7、保存Tiling数据
 ge::graphStatus GluBaseTiling4RegBase::PostTiling()
@@ -262,8 +248,10 @@ void GluBaseTiling4RegBase::AutoTiling()
         // 正常切分块和尾块的差值计算
         int64_t delta = rowNormalBlock * colNormalBlock;
         if (colNormalBlock == 0 || rowNormalBlock == 0) {
-            OP_LOGE(opName_, "GluBaseTiling4RegBase::AutoTiling devide by 0\
-                colNormalBlock:%ld rowNormalBlock:%ld",colNormalBlock, rowNormalBlock);
+            OP_LOGE(
+                opName_, "GluBaseTiling4RegBase::AutoTiling devide by 0\
+                colNormalBlock:%ld rowNormalBlock:%ld",
+                colNormalBlock, rowNormalBlock);
         }
         if (m * n == static_cast<int64_t>(usedCoreNum_)) {
             if (rowTotalNum_ % m == 0 && colNumAlign % n == 0) {

@@ -63,8 +63,9 @@ protected:
     __aicore__ inline void VfComputeIds(
         int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize, LocalTensor<uint32_t>& maskUbSize,
         uint64_t& arNum);
-    __aicore__ inline void VfComputeIdsB64(int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t> &outUbSize,
-        LocalTensor<uint32_t> &maskUbSize, uint64_t &arNum);
+    __aicore__ inline void VfComputeIdsB64(
+        int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize, LocalTensor<uint32_t>& maskUbSize,
+        uint64_t& arNum);
     __aicore__ inline void VfPerCoreNonZeroNum1(
         int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
         LocalTensor<uint32_t>& addUbSize);
@@ -74,8 +75,9 @@ protected:
     __aicore__ inline void VfPerCoreNonZeroNum3(
         int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
         LocalTensor<uint32_t>& addUbSize);
-    __aicore__ inline void VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum, LocalTensor<T1> &xUbSize,
-        LocalTensor<uint32_t> &maskUbSize, LocalTensor<uint32_t> &addUbSize);
+    __aicore__ inline void VfPerCoreNonZeroNum4(
+        int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
+        LocalTensor<uint32_t>& addUbSize);
     __aicore__ inline void CopyOut(uint64_t arNum, int32_t loopOffset, int32_t alignInt32, LocalTensor<T2>& outUbSize);
     __aicore__ inline void CopyOutTrans(uint64_t arNum, uint64_t looOffset, LocalTensor<T2>& outUbSize);
 
@@ -266,14 +268,15 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIds(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIdsB64(int32_t loopIndex, int32_t loopNum,
-    LocalTensor<int32_t> &outUbSize, LocalTensor<uint32_t> &maskUbSize, uint64_t &arNum)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIdsB64(
+    int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize, LocalTensor<uint32_t>& maskUbSize,
+    uint64_t& arNum)
 {
     uint32_t sreg = (uint32_t)loopNum;
     uint32_t repeatElm = (uint32_t)VF_LEN_INT64;
     uint16_t repeatTimes = CeilDivision(loopNum, repeatElm);
-    auto dstPtr = (__ubuf__ int32_t *)outUbSize.GetPhyAddr() + tilingData_->offsetInt32Trans;
-    auto maskUbPtr = (__ubuf__ uint64_t *)maskUbSize.GetPhyAddr() + loopIndex * tilingData_->maskLoopNumO;
+    auto dstPtr = (__ubuf__ int32_t*)outUbSize.GetPhyAddr() + tilingData_->offsetInt32Trans;
+    auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() + loopIndex * tilingData_->maskLoopNumO;
     int32_t numPerCore1 = tilingData_->numPerCore;
     int32_t beforeNumO1 = tilingData_->beforeNumO;
     int32_t scalar = loopIndex * beforeNumO1;
@@ -291,9 +294,10 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIdsB64(
             AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<int64_t>(i, 4);
             AscendC::MicroAPI::DataCopy(maskReg, maskUbPtr, offset);
             AscendC::MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(maskHalf, maskReg);
-            
+
             AscendC::MicroAPI::GatherMask<int32_t, MicroAPI::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskHalf);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstPtr, vsqzReg, ureg0);
+            AscendC::MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                dstPtr, vsqzReg, ureg0);
 
             AscendC::MicroAPI::Adds(idsReg, idsReg, repeatElm, preg);
         }
@@ -476,12 +480,14 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum,
-    LocalTensor<T1> &xUbSize, LocalTensor<uint32_t> &maskUbSize, LocalTensor<uint32_t> &addUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(
+    int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
+    LocalTensor<uint32_t>& addUbSize)
 {
-    auto xUbPtr = (__ubuf__ T1 *)xUbSize.GetPhyAddr();
-    auto maskUbPtr = (__ubuf__ uint64_t *)maskUbSize.GetPhyAddr() + static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    auto dstUbPtr = (__ubuf__ uint64_t *)addUbSize.GetPhyAddr();
+    auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
+    auto maskUbPtr =
+        (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() + static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
+    auto dstUbPtr = (__ubuf__ uint64_t*)addUbSize.GetPhyAddr();
     uint32_t sreg = (uint32_t)computeNum;
     uint32_t repeatElm = (uint32_t)vfLenT1_;
     uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);

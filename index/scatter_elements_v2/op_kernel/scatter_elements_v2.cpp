@@ -19,9 +19,10 @@
 #include "scatter_elements_v2_low_memory/exec_transpose_and_scatter_elements.h"
 
 template <typename T, typename U, uint32_t MODE, bool IsScalar>
-__aicore__ inline void ExecScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
-                                      ScatterElementsV2TilingData* tiling_data,
-                                      AscendC::TPipe* pipe, GM_ADDR workspace) {
+__aicore__ inline void ExecScatterOp(
+    GM_ADDR var, GM_ADDR indices, GM_ADDR updates, ScatterElementsV2TilingData* tiling_data, AscendC::TPipe* pipe,
+    GM_ADDR workspace)
+{
     if constexpr (MODE == 1) {
         if constexpr (!(std::is_same<T, int32_t>::value || std::is_same<T, float>::value ||
                         std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value)) {
@@ -44,9 +45,11 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
 #if (defined(DTYPE_VAR))
     if (TILING_KEY_IS(0)) {
-        ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
+        ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(
+            var, indices, updates, &tiling_data, &pipe);
     } else if (TILING_KEY_IS(1)) {
-        ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
+        ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(
+            var, indices, updates, &tiling_data, &pipe);
     }
 #endif
 #else

@@ -30,15 +30,9 @@
 using namespace std;
 class RepeatInterleaveTilingAscendC : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "RepeatInterleaveTilingAscendC SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "RepeatInterleaveTilingAscendC SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "RepeatInterleaveTilingAscendC TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "RepeatInterleaveTilingAscendC TearDown" << std::endl; }
 };
 
 template <typename T>

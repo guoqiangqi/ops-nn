@@ -55,11 +55,9 @@ struct OffsetParam {
 template <
     typename antiquantOffsetType, typename biasType, bool aTrans, bool bTrans, QuantType antiquantType,
     QuantType quantType, bool hasAntiquantOffset, bool hasBias, CubeFormat weightFormat, bool aFullLoad>
-class WeightQuantBatchMatmulV2FixpipeKernel
-{
+class WeightQuantBatchMatmulV2FixpipeKernel {
 public:
-    __aicore__ inline WeightQuantBatchMatmulV2FixpipeKernel()
-    {}
+    __aicore__ inline WeightQuantBatchMatmulV2FixpipeKernel() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
@@ -398,14 +396,14 @@ __aicore__ inline void WeightQuantBatchMatmulV2FixpipeKernel<
         WeightQuantBatchMatmulV2FixpipeStage1<hasAntiquantOffset>& stage1,
         WeightQuantBatchMatmulV2FixpipeStage2<hasBias>& stage2, const OffsetParam& offsetParam)
 {
-    LocalTensor<int32_t> antiquantOffsetBT = biasTableTBuf_.Get<int32_t>(); // 0-512B给antiquantOffset
-    LocalTensor<float> biasBt = biasTableTBuf_.Get<float>()[128];           // 512B-1024B给antiquantOffset
+    LocalTensor<int32_t> antiquantOffsetBT = biasTableTBuf_.Get<int32_t>();             // 0-512B给antiquantOffset
+    LocalTensor<float> biasBt = biasTableTBuf_.Get<float>()[128];                       // 512B-1024B给antiquantOffset
 
     LocalTensor<int32_t> weightS32L0c = l0cTBuf_.Get<int32_t>();                        // 0-64k给weightS32
     LocalTensor<float> weightF32L0c = l0cTBuf_.Get<float>()[64 * FLOAT_DATA_BENCHMARK]; // 64 -112k给weightF32
 
-    LocalTensor<int8_t> weightS8L0a = l0aTBuf_.Get<int8_t>();                         // 前16k给weightS8
-    LocalTensor<DTYPE_X> aF16L0a = l0aTBuf_.Get<DTYPE_X>()[16 * HALF_DATA_BENCHMARK]; // 16-64k给AF16
+    LocalTensor<int8_t> weightS8L0a = l0aTBuf_.Get<int8_t>();                           // 前16k给weightS8
+    LocalTensor<DTYPE_X> aF16L0a = l0aTBuf_.Get<DTYPE_X>()[16 * HALF_DATA_BENCHMARK];   // 16-64k给AF16
 
     LocalTensor<DTYPE_X> weightF16L0B = l0bTBuf_.Get<DTYPE_X>()[16 * HALF_DATA_BENCHMARK]; // 16-48k给weightF16
 

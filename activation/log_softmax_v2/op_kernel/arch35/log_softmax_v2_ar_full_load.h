@@ -27,23 +27,18 @@
 #define INFINITY (__builtin_inff())
 #endif
 
-namespace LogSoftmaxV2Ops
-{
+namespace LogSoftmaxV2Ops {
 using namespace AscendC;
 using namespace SoftmaxV2Ops;
 
 constexpr uint32_t DOUBLE_BUFFER = 2;
-constexpr uint32_t BLOCK_SIZE = 32;  // 32B
+constexpr uint32_t BLOCK_SIZE = 32; // 32B
 constexpr uint32_t AR_FULL_LOAD_BINARY_TMP_BYTES = 512;
 
 template <typename T_in, typename T_out>
-class LogSoftmaxV2AR : public SoftmaxV2OpsBase
-{
+class LogSoftmaxV2AR : public SoftmaxV2OpsBase {
 public:
-    __aicore__ inline LogSoftmaxV2AR(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline LogSoftmaxV2AR(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const SoftmaxV2ARTilingData* tilingData);
     __aicore__ inline void Process();
@@ -51,25 +46,25 @@ public:
 private:
     __aicore__ inline void ProcessUB(int64_t ubA, int64_t aOffset);
 
-    __aicore__ inline void FirstNormCompute(int64_t ubA, __local_mem__ T_in* xInAddr,
-                                            __local_mem__ float* xTmpLocalAddr);
-    __aicore__ inline void SecondNormCompute(const LocalTensor<T_out>& dstTensor, const LocalTensor<float>& srcTensor,
-                                             const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize,
-                                             const int64_t rSize, const int64_t stride);
-    __aicore__ inline void SecondNormComputePost(const LocalTensor<T_out>& dstTensor,
-                                                 const LocalTensor<float>& srcTensor,
-                                                 const LocalTensor<float>& oriSrcTensor, const int64_t aSize,
-                                                 const int64_t rSize, const int64_t stride);
-    __aicore__ inline void SecondNormComputeWithExpPost(const LocalTensor<T_out>& dstTensor,
-                                                        const LocalTensor<float>& srcTensor,
-                                                        const LocalTensor<float>& oriSrcTensor, const int64_t aSize,
-                                                        const int64_t rSize, const int64_t stride);
+    __aicore__ inline void FirstNormCompute(
+        int64_t ubA, __local_mem__ T_in* xInAddr, __local_mem__ float* xTmpLocalAddr);
+    __aicore__ inline void SecondNormCompute(
+        const LocalTensor<T_out>& dstTensor, const LocalTensor<float>& srcTensor,
+        const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize, const int64_t rSize, const int64_t stride);
+    __aicore__ inline void SecondNormComputePost(
+        const LocalTensor<T_out>& dstTensor, const LocalTensor<float>& srcTensor,
+        const LocalTensor<float>& oriSrcTensor, const int64_t aSize, const int64_t rSize, const int64_t stride);
+    __aicore__ inline void SecondNormComputeWithExpPost(
+        const LocalTensor<T_out>& dstTensor, const LocalTensor<float>& srcTensor,
+        const LocalTensor<float>& oriSrcTensor, const int64_t aSize, const int64_t rSize, const int64_t stride);
     __aicore__ inline void CopyInX(const LocalTensor<T_in>& xInUb, int64_t ubA, int64_t offset);
     __aicore__ inline void CopyOutY(const LocalTensor<T_out>& yOutUb, int64_t ubA, int64_t offset);
-    __aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T_in* src, AscendC::MicroAPI::RegTensor<float>& dst,
-                                                 AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
-    __aicore__ inline void StoreTensorForDtypeTOut(__local_mem__ T_out* dst, AscendC::MicroAPI::RegTensor<float>& src,
-                                                   AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
+    __aicore__ inline void LoadTensorForDtypeTIn(
+        __local_mem__ T_in* src, AscendC::MicroAPI::RegTensor<float>& dst, AscendC::MicroAPI::MaskReg& preg,
+        uint32_t offset);
+    __aicore__ inline void StoreTensorForDtypeTOut(
+        __local_mem__ T_out* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg,
+        uint32_t offset);
 
 private:
     /* global memory address */
@@ -84,7 +79,7 @@ private:
     TBuf<> xTmpLocalBuffer_;
     TBuf<> binaryTmpLocalBuffer_;
 
-    int64_t blockA_ = 0;  // 获取分块操作中的单个块的大小
+    int64_t blockA_ = 0; // 获取分块操作中的单个块的大小
     const SoftmaxV2ARTilingData* tl_ = nullptr;
 };
 
@@ -94,9 +89,9 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::Init(GM_ADDR x, GM_ADDR y, c
     this->tl_ = tilingData;
     // GM not need align.
     // 获取分块操作中的单个块的大小。判断是否是最后一块，是最后一块，则等于剩余元素的数量，否则等于固定的单核处理的行数
-    this->blockA_ = (AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1)
-                        ? (tl_->a - tl_->aBlockFactor * (AscendC::GetBlockNum() - 1))
-                        : tl_->aBlockFactor;
+    this->blockA_ = (AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1) ?
+                        (tl_->a - tl_->aBlockFactor * (AscendC::GetBlockNum() - 1)) :
+                        tl_->aBlockFactor;
     int64_t aGmOffset = tl_->aBlockFactor * AscendC::GetBlockIdx() * tl_->r;
     // 初始化GM Tensor
     xGm_.SetGlobalBuffer((__gm__ T_in*)x + aGmOffset);
@@ -152,8 +147,8 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::ProcessUB(int64_t ubA, int64
 }
 
 template <typename T_in, typename T_out>
-__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::FirstNormCompute(int64_t ubA, __local_mem__ T_in* xInAddr,
-                                                                     __local_mem__ float* xTmpLocalAddr)
+__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::FirstNormCompute(
+    int64_t ubA, __local_mem__ T_in* xInAddr, __local_mem__ float* xTmpLocalAddr)
 {
     int64_t rAligned = tl_->rAligned;
     int64_t ubActualR = tl_->r;
@@ -212,11 +207,9 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::FirstNormCompute(int64_t ubA
 }
 
 template <typename T_in, typename T_out>
-__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const LocalTensor<T_out>& dstTensor,
-                                                                          const LocalTensor<float>& srcTensor,
-                                                                          const LocalTensor<float>& oriSrcTensor,
-                                                                          const int64_t aSize, const int64_t rSize,
-                                                                          const int64_t stride)
+__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormComputePost(
+    const LocalTensor<T_out>& dstTensor, const LocalTensor<float>& srcTensor, const LocalTensor<float>& oriSrcTensor,
+    const int64_t aSize, const int64_t rSize, const int64_t stride)
 {
     if (aSize <= 0) {
         return;
@@ -380,11 +373,9 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormComputeWithExpPost
 }
 
 template <typename T_in, typename T_out>
-__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTensor<T_out>& dstTensor,
-                                                                      const LocalTensor<float>& srcTensor,
-                                                                      const LocalTensor<float>& reduceSumTempTensor,
-                                                                      const int64_t aSize, const int64_t rSize,
-                                                                      const int64_t stride)
+__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormCompute(
+    const LocalTensor<T_out>& dstTensor, const LocalTensor<float>& srcTensor,
+    const LocalTensor<float>& reduceSumTempTensor, const int64_t aSize, const int64_t rSize, const int64_t stride)
 {
     if (aSize <= 0) {
         return;
@@ -399,8 +390,8 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormCompute(const Loca
 
     int64_t ceilVLCount =
         Ops::Base::CeilDiv(static_cast<int64_t>(rSize * sizeof(float)), static_cast<int64_t>(Ops::Base::GetVRegSize()));
-    int64_t floorVLCount =
-        Ops::Base::FloorDiv(static_cast<int64_t>(rSize * sizeof(float)), static_cast<int64_t>(Ops::Base::GetVRegSize()));
+    int64_t floorVLCount = Ops::Base::FloorDiv(
+        static_cast<int64_t>(rSize * sizeof(float)), static_cast<int64_t>(Ops::Base::GetVRegSize()));
     int64_t foldPoint = FindNearestPower2(ceilVLCount);
 
     uint16_t outerLoopTimes = aSize;
@@ -410,8 +401,8 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormCompute(const Loca
     uint16_t unFoldLoopTimes = foldPoint + foldPoint - ceilVLCount;
     uint32_t outerLoopStride = stride;
     uint32_t innerLoopStride = VL_FP32;
-    uint32_t outerLoopDstStride =
-        ops::Aligned(static_cast<int64_t>(foldPoint), static_cast<int64_t>(Ops::Base::GetUbBlockSize() / sizeof(float)));
+    uint32_t outerLoopDstStride = ops::Aligned(
+        static_cast<int64_t>(foldPoint), static_cast<int64_t>(Ops::Base::GetUbBlockSize() / sizeof(float)));
 
     int64_t foldSrcBOffset = foldPoint * VL_FP32;
     int64_t tailSrcAOffset = mainFoldLoopTimes * VL_FP32;
@@ -469,10 +460,9 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormCompute(const Loca
 }
 
 template <typename T_in, typename T_out>
-__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::LoadTensorForDtypeTIn(__local_mem__ T_in* src,
-                                                                          AscendC::MicroAPI::RegTensor<float>& dst,
-                                                                          AscendC::MicroAPI::MaskReg& preg,
-                                                                          uint32_t offset)
+__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::LoadTensorForDtypeTIn(
+    __local_mem__ T_in* src, AscendC::MicroAPI::RegTensor<float>& dst, AscendC::MicroAPI::MaskReg& preg,
+    uint32_t offset)
 {
     if constexpr (IsSameType<T_in, float>::value) {
         DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, src + offset);
@@ -484,10 +474,9 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::LoadTensorForDtypeTIn(__loca
 }
 
 template <typename T_in, typename T_out>
-__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::StoreTensorForDtypeTOut(__local_mem__ T_out* dst,
-                                                                            AscendC::MicroAPI::RegTensor<float>& src,
-                                                                            AscendC::MicroAPI::MaskReg& preg,
-                                                                            uint32_t offset)
+__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::StoreTensorForDtypeTOut(
+    __local_mem__ T_out* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg,
+    uint32_t offset)
 {
     if constexpr (IsSameType<T_out, float>::value) {
         DataCopy<T_out, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
@@ -511,8 +500,8 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::CopyInX(const LocalTensor<T_
 }
 
 template <typename T_in, typename T_out>
-__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::CopyOutY(const LocalTensor<T_out>& yOutUb, int64_t ubA,
-                                                             int64_t offset)
+__aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::CopyOutY(
+    const LocalTensor<T_out>& yOutUb, int64_t ubA, int64_t offset)
 {
     DataCopyParams copyOutParams;
     copyOutParams.blockCount = ubA;
@@ -522,5 +511,5 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::CopyOutY(const LocalTensor<T
     DataCopyPad(yGm_[offset], yOutUb, copyOutParams);
 }
 
-}  // namespace LogSoftmaxV2Ops
-#endif  // SOFTMAX_V2_AR_FULL_LOAD_H
+} // namespace LogSoftmaxV2Ops
+#endif // SOFTMAX_V2_AR_FULL_LOAD_H

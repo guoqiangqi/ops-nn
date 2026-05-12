@@ -40,8 +40,8 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
     __local_mem__ T1* xAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr, uint16_t kH, uint16_t kW,
     uint32_t rowStrideInUb, uint16_t alignedC, int32_t gatterIndexOffset, MicroAPI::RegTensor<uint32_t>& gatterStartIdx,
     int32_t count, MicroAPI::RegTensor<T2>& argmaxHStart, MicroAPI::RegTensor<T2>& argmaxWStart, T2 argmaxHOffset,
-    T2 argmaxWOffset, MicroAPI::RegTensor<uint32_t>& scatterStartIdx, int32_t scatterOffset, int32_t padH,
-    int32_t padW, int32_t wInput, MicroAPI::RegTensor<T2>& argmaxCStart, int32_t cInput)
+    T2 argmaxWOffset, MicroAPI::RegTensor<uint32_t>& scatterStartIdx, int32_t scatterOffset, int32_t padH, int32_t padW,
+    int32_t wInput, MicroAPI::RegTensor<T2>& argmaxCStart, int32_t cInput)
 {
     MicroAPI::RegTensor<T1> vd0;
     MicroAPI::RegTensor<T1> vd1;
@@ -74,7 +74,7 @@ __aicore__ inline void MaxPoolWithArgMaxGatherImpl(
     MicroAPI::MaskReg computeU16 = MicroAPI::UpdateMask<uint16_t>(numU16);
     MicroAPI::MaskReg maskAllU32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg maskAllT2 = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg flagMask = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALLF>();  // 标志是否更新过最大值
+    MicroAPI::MaskReg flagMask = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALLF>(); // 标志是否更新过最大值
 
     MicroAPI::Adds(argmaxHRes, argmaxHStart, argmaxHOffset, computeT2);
     MicroAPI::Adds(argmaxWRes, argmaxWStart, argmaxWOffset, computeT2);
@@ -167,8 +167,7 @@ template <typename T1, typename T2, const uint32_t IS_PAD = 0, const uint32_t NA
 class MaxPoolWithArgmaxSmallC : public MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP> {
 public:
     __aicore__ inline MaxPoolWithArgmaxSmallC(
-        TPipe* pipe,
-        const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData* tiling)
+        TPipe* pipe, const MaxPoolWithArgmaxCommonStructNameSpace::MaxPoolWithArgmaxNHWCTilingCommonData* tiling)
         : MaxPoolWithArgmaxNHWC::MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>(pipe, tiling){};
     __aicore__ inline void MaxPoolWithArgmaxSmallCProcess();
     __aicore__ inline void MaxPoolWithArgmaxSmallCCompute();

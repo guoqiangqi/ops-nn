@@ -58,8 +58,7 @@ __aicore__ inline void SetValueAdapter<bfloat16_t>(LocalTensor<bfloat16_t>& outL
 
 // this is actually ord=1
 template <typename P, uint8_t modelCode>
-class NormAdapter
-{
+class NormAdapter {
 public:
     __aicore__ inline void AbsAndPowerAdapt(LocalTensor<P>& dataLocal, int64_t dataCount)
     {
@@ -77,8 +76,7 @@ public:
 };
 
 template <typename P>
-class NormAdapter<P, NORM_MODEL_CODE>
-{
+class NormAdapter<P, NORM_MODEL_CODE> {
 public:
     __aicore__ inline void AbsAndPowerAdapt(LocalTensor<P>& dataLocal, int64_t dataCount)
     {
@@ -95,8 +93,7 @@ public:
 };
 
 template <typename T, typename P, uint8_t modelCode>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void SquareAndReduceRound1Compute(
         NormAdapter<float, modelCode>& normAdapter, LocalTensor<T>& dataLocal, LocalTensor<P>& tempLocal,
@@ -171,8 +168,7 @@ private:
 };
 
 template <typename P, uint8_t modelCode>
-class InnerComputer<float, P, modelCode>
-{
+class InnerComputer<float, P, modelCode> {
 public:
     __aicore__ inline void SquareAndReduceRound1Compute(
         NormAdapter<float, modelCode>& normAdapter, LocalTensor<float>& dataLocal, LocalTensor<P>& tempLocal,
@@ -206,8 +202,7 @@ public:
 };
 
 template <typename T, typename P, uint8_t modelCode>
-class ForeachNormND
-{
+class ForeachNormND {
 public:
     __aicore__ inline ForeachNormND(){};
     __aicore__ inline void Init(

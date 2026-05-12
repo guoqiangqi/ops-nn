@@ -198,34 +198,16 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckUpdatesShape(
     return ge::GRAPH_SUCCESS;
 }
 
-bool ScatterAddWithSortedBaseTiling::IsCapable()
-{
-    return true;
-}
+bool ScatterAddWithSortedBaseTiling::IsCapable() { return true; }
 
-ge::graphStatus ScatterAddWithSortedBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ScatterAddWithSortedBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus ScatterAddWithSortedBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ScatterAddWithSortedBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t ScatterAddWithSortedBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t ScatterAddWithSortedBaseTiling::GetTilingKey() const { return 0; }
 
-ge::graphStatus ScatterAddWithSortedBaseTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ScatterAddWithSortedBaseTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus ScatterAddWithSortedBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ScatterAddWithSortedBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 } // namespace optiling

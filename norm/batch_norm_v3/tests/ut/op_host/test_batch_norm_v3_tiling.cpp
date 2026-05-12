@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 /*!
@@ -32,19 +33,13 @@ using namespace ge;
 
 class BatchNormV3Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "BatchNormV3Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BatchNormV3Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "BatchNormV3Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BatchNormV3Tiling TearDown" << std::endl; }
 };
 
 template <typename T>
-static string to_string(void *buf, size_t size)
+static string to_string(void* buf, size_t size)
 {
     std::string result;
     const T* data = reinterpret_cast<const T*>(buf);
@@ -58,7 +53,7 @@ static string to_string(void *buf, size_t size)
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_1000)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 256, 13, 982}, {1, 256, 13, 982}};
     gert::StorageShape gamma_shape = {{256}, {256}};
     gert::StorageShape beta_shape = {{256}, {256}};
@@ -165,12 +160,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_1000)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "1 0 12766 0 256 0 6 0 4 0 16 0 1 0 6 0 1 0 4 0 9792 0 2 0 2974 0 1 0 1 0 1 0 12768 0 1600 0 925353388 "
         "1036831949 1063675494 1065353873 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_1001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 256, 1, 9000}, {1, 256, 1, 9000}};
     gert::StorageShape gamma_shape = {{256}, {256}};
     gert::StorageShape beta_shape = {{256}, {256}};
@@ -271,12 +266,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_1001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1001);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_1002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{256, 256, 14, 14}, {256, 256, 14, 14}};
     gert::StorageShape gamma_shape = {{256}, {256}};
     gert::StorageShape beta_shape = {{256}, {256}};
@@ -383,12 +378,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_1002)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "256 0 196 0 256 0 6 0 4 0 16 0 1 0 6 0 1 0 4 0 9792 0 1 0 196 0 48 0 6 0 16 0 200 0 1408 0 925353388 "
         "1036831949 1063675494 1065353383 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_1003)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{96, 256, 14, 14}, {96, 256, 14, 14}};
     gert::StorageShape gamma_shape = {{256}, {256}};
     gert::StorageShape beta_shape = {{256}, {256}};
@@ -495,12 +490,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_1003)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "96 0 196 0 256 0 6 0 4 0 16 0 1 0 6 0 1 0 4 0 9792 0 1 0 196 0 48 0 2 0 48 0 200 0 1408 0 925353388 "
         "1036831949 1063675494 1065353662 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_1012)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{256, 256, 14, 16}, {256, 256, 14, 16}};
     gert::StorageShape gamma_shape = {{256}, {256}};
     gert::StorageShape beta_shape = {{256}, {256}};
@@ -607,12 +602,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_1012)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "256 0 224 0 256 0 6 0 4 0 16 0 1 0 6 0 1 0 4 0 9792 0 1 0 224 0 43 0 6 0 41 0 224 0 1440 0 925353388 "
         "1036831949 1063675494 1065353362 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_1013)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{86, 256, 14, 16}, {86, 256, 14, 16}};
     gert::StorageShape gamma_shape = {{256}, {256}};
     gert::StorageShape beta_shape = {{256}, {256}};
@@ -719,12 +714,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_1013)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "86 0 224 0 256 0 6 0 4 0 16 0 1 0 6 0 1 0 4 0 9792 0 1 0 224 0 43 0 2 0 43 0 224 0 1440 0 925353388 "
         "1036831949 1063675494 1065353651 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_1002_full_reduce_not_support)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{4800, 1344, 1, 1}, {4800, 1344, 1, 1}};
     gert::StorageShape gamma_shape = {{1344}, {1344}};
     gert::StorageShape beta_shape = {{1344}, {1344}};
@@ -831,12 +826,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_1002_full_reduce_not_support)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "4800 0 1 0 1344 0 28 0 28 0 32 0 1 0 28 0 1 0 28 0 9760 0 1 0 1 0 1220 0 4 0 1140 0 8 0 1568 0 925353388 "
         "1036831949 1063675494 1065354964 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_2000)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{10, 2048, 15, 15}, {10, 2048, 15, 15}};
     gert::StorageShape gamma_shape = {{2048}, {2048}};
     gert::StorageShape beta_shape = {{2048}, {2048}};
@@ -943,12 +938,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_2000)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "10 0 225 0 2048 0 232 0 43 0 27 0 5 0 9 0 3 0 6 0 2 0 16 0 11600 0 272 0 925353388 964689920 1072235603 "
         "1036831949 1063675494 1065356946 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_2001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{500, 2048, 1, 1}, {500, 2048, 1, 1}};
     gert::StorageShape gamma_shape = {{2048}, {2048}};
     gert::StorageShape beta_shape = {{2048}, {2048}};
@@ -1055,12 +1050,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_2001)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "500 0 1 0 2048 0 8 0 43 0 27 0 24 0 2 0 19 0 2 0 3 0 32 0 12000 0 244 0 925353388 989855744 1065554543 "
         "1036831949 1063675494 1065370027 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 64, 4096, 1}, {1, 64, 4096, 1}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -1171,12 +1166,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "1 0 4096 0 64 0 3 0 1 0 64 0 64 0 2048 0 0 0 32 0 4096 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_NCDHW_FORMAT)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 64, 1, 4096, 1}, {1, 64, 1, 4096, 1}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -1287,12 +1282,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_NCDHW_FORMAT)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "1 0 4096 0 64 0 3 0 1 0 64 0 64 0 2048 0 0 0 32 0 4096 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_attr_default)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 64, 4096, 1}, {1, 64, 4096, 1}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -1399,12 +1394,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_attr_default)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "1 0 4096 0 64 0 3 0 1 0 64 0 64 0 2048 0 0 0 32 0 4096 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_error)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 64, 4096, 1}, {1, 64, 4096, 1}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -1503,12 +1498,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_error)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_tiling_welford_0001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 64, 1, 15521}, {1, 64, 1, 15521}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -1613,12 +1608,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_tiling_welford_0001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 300000);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_tiling_welford_0002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{8, 64, 1, 4096}, {8, 64, 1, 4096}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -1723,12 +1718,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_tiling_welford_0002)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 300000);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 256, 64}, {1, 1, 256, 64}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -1836,12 +1831,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "256 0 64 0 56 0 8 0 8 0 128 0 2 0 0 0 256 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_fp16)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 256, 64}, {1, 1, 256, 64}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -1949,12 +1944,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_fp16)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "256 0 64 0 48 0 16 0 4 0 128 0 2 0 0 0 256 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_large_A)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 70, 8100}, {1, 1, 70, 8100}};
     gert::StorageShape gamma_shape = {{8100}, {8100}};
     gert::StorageShape beta_shape = {{8100}, {8100}};
@@ -2062,12 +2057,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_large_A)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "70 0 8100 0 200 0 127 0 64 0 64 0 1 0 1 0 128 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_large_A_fp16)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 70, 8100}, {1, 1, 70, 8100}};
     gert::StorageShape gamma_shape = {{8100}, {8100}};
     gert::StorageShape beta_shape = {{8100}, {8100}};
@@ -2175,12 +2170,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_large_A_fp16)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "70 0 8100 0 192 0 127 0 64 0 64 0 1 0 1 0 128 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 1500, 4156}, {1, 1, 1500, 4156}};
     gert::StorageShape gamma_shape = {{4156}, {4156}};
     gert::StorageShape beta_shape = {{4156}, {4156}};
@@ -2288,12 +2283,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "1500 0 140 0 4156 0 72 0 72 0 58 0 128 0 2 0 1 0 2048 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford_fp16)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 950, 4111}, {1, 1, 950, 4111}};
     gert::StorageShape gamma_shape = {{4111}, {4111}};
     gert::StorageShape beta_shape = {{4111}, {4111}};
@@ -2401,12 +2396,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford_fp16)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "950 0 188 0 4111 0 80 0 80 0 52 0 128 0 2 0 1 0 1024 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_ra_pattern)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 10000, 5000}, {1, 1, 10000, 5000}};
     gert::StorageShape gamma_shape = {{5000}, {5000}};
     gert::StorageShape beta_shape = {{5000}, {5000}};
@@ -2514,12 +2509,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_ra_pattern)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "10000 0 124 0 5000 0 80 0 80 0 63 0 64 0 2 0 0 0 16384 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_ra_pattern_fp16)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 10000, 5000}, {1, 1, 10000, 5000}};
     gert::StorageShape gamma_shape = {{5000}, {5000}};
     gert::StorageShape beta_shape = {{5000}, {5000}};
@@ -2627,12 +2622,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_ra_pattern_fp16)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "10000 0 188 0 5000 0 80 0 80 0 63 0 128 0 2 0 1 0 16384 0 925353388 1036831949 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_block_split_r_fp16)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 30000, 64}, {1, 1, 30000, 64}};
     gert::StorageShape gamma_shape = {{64}, {64}};
     gert::StorageShape beta_shape = {{64}, {64}};
@@ -2741,12 +2736,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_block_split_r_fp16)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "30000 0 64 0 64 0 188 0 188 0 64 0 1 0 64 0 3 0 2 0 31 0 33 0 108 0 128 0 2 0 1 0 64 0 3 0 0 0 925353388 "
         "1036831949 1063675494 0 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_block_split_r_reuse_case)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 30000, 128}, {1, 1, 30000, 128}};
     gert::StorageShape gamma_shape = {{128}, {128}};
     gert::StorageShape beta_shape = {{128}, {128}};
@@ -2855,12 +2850,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_block_split_r_reuse_case)
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "30000 0 128 0 128 0 28 0 64 0 128 0 1 0 128 0 17 0 16 0 47 0 17 0 12 0 16 0 1 0 0 0 64 0 3 0 0 0 925353388 "
         "1036831949 1063675494 0 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp32_nhwc)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{2495, 2, 2, 319}, {2495, 2, 2, 319}};
     gert::StorageShape gamma_shape = {{319}, {319}};
     gert::StorageShape beta_shape = {{319}, {319}};
@@ -2967,12 +2962,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp32_nhwc)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "210 0 4 0 53 0 319 0 5 0 42 0 64 0 63 0 1 0 238 0 222 0 925353388 0 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_nhwc)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{2495, 2, 2, 319}, {2495, 2, 2, 319}};
     gert::StorageShape gamma_shape = {{319}, {319}};
     gert::StorageShape beta_shape = {{319}, {319}};
@@ -3079,12 +3074,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_nhwc)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "129 0 3 0 43 0 319 0 3 0 43 0 128 0 63 0 65 0 237 0 26 0 925353388 0 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp32_ndhwc)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{2495, 2, 2, 2, 319}, {2495, 2, 2, 2, 319}};
     gert::StorageShape gamma_shape = {{319}, {319}};
     gert::StorageShape beta_shape = {{319}, {319}};
@@ -3191,12 +3186,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp32_ndhwc)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "420 0 7 0 60 0 319 0 5 0 84 0 64 0 63 0 1 0 238 0 206 0 925353388 0 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_ndhwc)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{2495, 2, 2, 2, 319}, {2495, 2, 2, 2, 319}};
     gert::StorageShape gamma_shape = {{319}, {319}};
     gert::StorageShape beta_shape = {{319}, {319}};
@@ -3303,12 +3298,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_ndhwc)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "255 0 4 0 64 0 319 0 3 0 85 0 128 0 63 0 65 0 237 0 52 0 925353388 0 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_ndhwc_smallA)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{2495, 2, 2, 2, 9}, {2495, 2, 2, 2, 9}};
     gert::StorageShape gamma_shape = {{9}, {9}};
     gert::StorageShape beta_shape = {{9}, {9}};
@@ -3415,12 +3410,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_ndhwc_sm
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "85 0 2 0 43 0 9 0 1 0 85 0 128 0 9 0 119 0 237 0 52 0 925353388 0 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 8, 1, 1, 128}, {1, 8, 1, 1, 128}};
     gert::StorageShape gamma_shape = {{8}, {8}};
     gert::StorageShape beta_shape = {{8}, {8}};
@@ -3527,12 +3522,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw)
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
         "1 0 1 0 1 0 1 0 8 0 128 0 1 0 1 0 1 0 1 0 1 0 8 0 8 0 128 0 128 0 0 0 925353388 0 ");
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_to_ab)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 8, 1, 1, 1}, {1, 8, 1, 1, 1}};
     gert::StorageShape gamma_shape = {{8}, {8}};
     gert::StorageShape beta_shape = {{8}, {8}};
@@ -3636,12 +3631,12 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_to_ab)
     ASSERT_EQ(tiling_key, 900000);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_nchw_to_ab)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 8, 1, 1}, {1, 8, 1, 1}};
     gert::StorageShape gamma_shape = {{8}, {8}};
     gert::StorageShape beta_shape = {{8}, {8}};
@@ -3745,13 +3740,13 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_nchw_to_ab)
     ASSERT_EQ(tiling_key, 900000);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 // ubSizeCanUse negative number
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford_ubSizeCanUse)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 1500, 4156}, {1, 1, 1500, 4156}};
     gert::StorageShape gamma_shape = {{4156}, {4156}};
     gert::StorageShape beta_shape = {{4156}, {4156}};
@@ -3855,7 +3850,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford_ubSize
 
 TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford_fp16_ubSizeCanUse)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape x_shape = {{1, 1, 950, 4111}, {1, 1, 950, 4111}};
     gert::StorageShape gamma_shape = {{4111}, {4111}};
     gert::StorageShape beta_shape = {{4111}, {4111}};

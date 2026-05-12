@@ -35,15 +35,9 @@ std::string Shape2String(const T& shape)
 
 class MaxPoolGradInfer : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolGradInferTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolGradInferTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolGradInferTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolGradInferTest TearDown" << std::endl; }
 };
 
 TEST_F(MaxPoolGradInfer, max_pool_grad_infershape_fp32_valid_nchw)

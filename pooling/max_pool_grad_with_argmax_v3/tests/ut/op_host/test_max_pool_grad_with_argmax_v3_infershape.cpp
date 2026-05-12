@@ -36,15 +36,9 @@ std::string Shape2String(const T& shape)
 
 class MaxPoolGradWithArgmaxV3Infer : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolGradWithArgmaxV3InferTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolGradWithArgmaxV3InferTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "max_pool_grad_with_argmax_v3_infer_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "max_pool_grad_with_argmax_v3_infer_test TearDown" << std::endl; }
 };
 
 TEST_F(MaxPoolGradWithArgmaxV3Infer, max_pool_grad_with_argmax_v3_infershape_test_01)

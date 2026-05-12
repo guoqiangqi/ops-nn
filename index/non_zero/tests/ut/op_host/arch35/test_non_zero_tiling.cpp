@@ -24,15 +24,9 @@ using namespace ut_util;
 
 class NonZeroTilingAscendcTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "NonZeroTilingAscendcTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "NonZeroTilingAscendcTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "NonZeroTilingAscendcTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "NonZeroTilingAscendcTest TearDown" << std::endl; }
 };
 
 static void InitPlatForm(

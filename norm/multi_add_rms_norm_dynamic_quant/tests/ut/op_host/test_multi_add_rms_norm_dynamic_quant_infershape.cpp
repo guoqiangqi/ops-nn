@@ -24,18 +24,11 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 
-class MultiAddRmsNormDynamicQuant : public testing::Test
-{
+class MultiAddRmsNormDynamicQuant : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MultiAddRmsNormDynamicQuant Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MultiAddRmsNormDynamicQuant Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MultiAddRmsNormDynamicQuant Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MultiAddRmsNormDynamicQuant Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(MultiAddRmsNormDynamicQuant, MultiAddRmsNormDynamicQuant_infershape_case_dynamic)

@@ -23,8 +23,7 @@ namespace RepeatInterleaveGrad {
 using namespace AscendC;
 
 template <typename DataT, typename PromoteDataT, typename IndexT>
-class RepeatInterleaveGradDavid
-{
+class RepeatInterleaveGradDavid {
 public:
     constexpr static int32_t DOUBLE_BUFFER = 2;
     constexpr static uint64_t CACHE_BUF_SIZE = 16 * 1024;
@@ -34,8 +33,7 @@ public:
     constexpr static int32_t ELEMENT_ONE_REPEAT_COMPUTE = platform::GetVRegSize() / sizeof(PromoteDataT);
     constexpr static float INIT_FLOAT_VALUE = 0.0;
 
-    __aicore__ inline RepeatInterleaveGradDavid(TPipe& pipe) : pipe_(pipe)
-    {}
+    __aicore__ inline RepeatInterleaveGradDavid(TPipe& pipe) : pipe_(pipe) {}
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,
@@ -172,7 +170,6 @@ __aicore__ inline void RepeatInterleaveGradDavid<DataT, PromoteDataT, IndexT>::P
     }
 }
 
-
 template <typename DataT, typename PromoteDataT, typename IndexT>
 __aicore__ inline void RepeatInterleaveGradDavid<DataT, PromoteDataT, IndexT>::ProcessZeroR(
     int64_t outputDataOffset, int32_t dimA)
@@ -180,7 +177,7 @@ __aicore__ inline void RepeatInterleaveGradDavid<DataT, PromoteDataT, IndexT>::P
     Duplicate<PromoteDataT>(computeRes_, INIT_FLOAT_VALUE, dimA);
     CopyOut(yGm_[outputDataOffset], computeRes_, dimA);
     SetFlag<HardEvent::MTE3_V>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-    WaitFlag<HardEvent::MTE3_V>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));    
+    WaitFlag<HardEvent::MTE3_V>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
 }
 
 template <typename DataT, typename PromoteDataT, typename IndexT>

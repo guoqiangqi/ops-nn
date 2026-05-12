@@ -21,8 +21,7 @@ namespace GroupNormSilu {
 using namespace AscendC;
 
 template <typename T1, typename T2>
-class GroupNormSiluSD : public GroupNormSiluBase<T1>
-{
+class GroupNormSiluSD : public GroupNormSiluBase<T1> {
 public:
     __aicore__ inline GroupNormSiluSD(){};
     __aicore__ inline void Init(

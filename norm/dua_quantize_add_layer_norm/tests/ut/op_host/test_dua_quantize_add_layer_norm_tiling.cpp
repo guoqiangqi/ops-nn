@@ -23,23 +23,16 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class DuaQuantizeAddLayerNormTiling : public testing::Test
-{
+class DuaQuantizeAddLayerNormTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DuaQuantizeAddLayerNormTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DuaQuantizeAddLayerNormTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DuaQuantizeAddLayerNormTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DuaQuantizeAddLayerNormTiling TearDown" << std::endl; }
 };
 
 TEST_F(DuaQuantizeAddLayerNormTiling, dua_quantize_add_layer_norm_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1024, 1, 11264}, {1024, 1, 11264}};
     gert::StorageShape gamma_shape = {
         {
@@ -66,8 +59,7 @@ TEST_F(DuaQuantizeAddLayerNormTiling, dua_quantize_add_layer_norm_tiling_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct DuaQuantizeAddLayerNormCompileInfo {
-    };
+    struct DuaQuantizeAddLayerNormCompileInfo {};
     DuaQuantizeAddLayerNormCompileInfo compile_info;
 
     std::string op_type("DuaQuantizeAddLayerNorm");
@@ -139,12 +131,12 @@ TEST_F(DuaQuantizeAddLayerNormTiling, dua_quantize_add_layer_norm_tiling_001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1000);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(DuaQuantizeAddLayerNormTiling, dua_quantize_add_layer_norm_tiling_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1024, 1, 11264}, {1024, 1, 11264}};
     gert::StorageShape gamma_shape = {
         {
@@ -171,8 +163,7 @@ TEST_F(DuaQuantizeAddLayerNormTiling, dua_quantize_add_layer_norm_tiling_002)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct DuaQuantizeAddLayerNormCompileInfo {
-    };
+    struct DuaQuantizeAddLayerNormCompileInfo {};
     DuaQuantizeAddLayerNormCompileInfo compile_info;
 
     std::string op_type("DuaQuantizeAddLayerNorm");
@@ -244,5 +235,5 @@ TEST_F(DuaQuantizeAddLayerNormTiling, dua_quantize_add_layer_norm_tiling_002)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1001);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }

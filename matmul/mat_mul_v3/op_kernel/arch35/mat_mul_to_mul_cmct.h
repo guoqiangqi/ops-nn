@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -55,7 +55,7 @@ __aicore__ inline void MatMulToMulActKernel(
 
     // 定义BlockEpilogue类型
     using BlockEpilogue = Block::BlockEpilogueEmpty;
-    
+
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
 
@@ -65,11 +65,10 @@ __aicore__ inline void MatMulToMulActKernel(
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, yGM, biasGM},                           // gm addr
-        {},                                     // epilogue and fusion args
+        {},                                                // epilogue and fusion args
         {&tilingData}};
-   
+
     MatmulKernel mm;
     mm(params);
 }
-}
-
+} // namespace MatmulV3Advanced

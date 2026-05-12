@@ -36,10 +36,11 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingFixpipe::PostTiling()
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     // 计算aic num n方向分核*m方向分核
     context_->SetBlockDim(
-        tilingData_->nBlockNum *
-        ops::CeilDiv(matmulInfoPtr_->mSize, static_cast<uint64_t>(tilingData_->singleCoreM)));
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(), tilingDataSize);
-    if (ret != EOK){
+        tilingData_->nBlockNum * ops::CeilDiv(matmulInfoPtr_->mSize, static_cast<uint64_t>(tilingData_->singleCoreM)));
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(),
+        tilingDataSize);
+    if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
@@ -57,17 +58,15 @@ bool WeightQuantBatchMatmulV2TilingFixpipe::IsCapable()
     OP_TILING_CHECK(
         !CheckDtypeIsCapable(),
         OP_LOGD(
-            opName_,
-            "check mkn finish, the Fixpipe template doesn't "
-            "support current shape."),
+            opName_, "check mkn finish, the Fixpipe template doesn't "
+                     "support current shape."),
         return false);
 
     OP_TILING_CHECK(
         !CheckShapeIsCapable(),
         OP_LOGD(
-            opName_,
-            "check mkn finish, the Fixpipe template doesn't "
-            "support current shape."),
+            opName_, "check mkn finish, the Fixpipe template doesn't "
+                     "support current shape."),
         return false);
     return true;
 }
@@ -86,9 +85,8 @@ bool WeightQuantBatchMatmulV2TilingFixpipe::CheckDtypeIsCapable() const
     OP_TILING_CHECK(
         matmulInfoPtr_->bDtype == ge::DT_INT4,
         OP_LOGD(
-            opName_,
-            "the Fixpipe template only support bDtype is int8, "
-            "current is [int4]."),
+            opName_, "the Fixpipe template only support bDtype is int8, "
+                     "current is [int4]."),
         return false);
 
     // 仅支持antiquantScale类型是uint64_t/int64_t
@@ -110,9 +108,8 @@ bool WeightQuantBatchMatmulV2TilingFixpipe::CheckShapeIsCapable() const
     OP_TILING_CHECK(
         matmulInfoPtr_->nSize % 64 != 0 || matmulInfoPtr_->kSize % 64 != 0,
         OP_LOGD(
-            opName_,
-            "the Fixpipe template only support n aligned to 64 "
-            "and k aligned to 64."),
+            opName_, "the Fixpipe template only support n aligned to 64 "
+                     "and k aligned to 64."),
         return false);
 
     // 仅支持m轴是在1-96的范围
@@ -212,7 +209,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingFixpipe::DoOpTiling()
 
 // 5、计算TilingKey
 uint64_t WeightQuantBatchMatmulV2TilingFixpipe::GetTilingKey() const
-{   
+{
     uint64_t socVersionType = static_cast<uint64_t>(SocVersionType::SUPPORT_L0C_TO_OUT);
     uint64_t subSocVersionType = 0UL;
     uint64_t antiquantScenario = static_cast<uint64_t>(QuantizationScenario::DEFAULT);
@@ -220,7 +217,8 @@ uint64_t WeightQuantBatchMatmulV2TilingFixpipe::GetTilingKey() const
     uint64_t subAlgorithm = 0UL;
     uint64_t subAlgorithmCustom = 0UL;
     uint64_t innerPrecise = 0UL;
-    uint64_t templateCustom = aFullLoad_ ? static_cast<uint64_t>(FixpipeConfiguration::A_SINGLE_M_SINGLE_K_FULL_LOAD) : static_cast<uint64_t>(FixpipeConfiguration::A_NORMAL_LOAD);
+    uint64_t templateCustom = aFullLoad_ ? static_cast<uint64_t>(FixpipeConfiguration::A_SINGLE_M_SINGLE_K_FULL_LOAD) :
+                                           static_cast<uint64_t>(FixpipeConfiguration::A_NORMAL_LOAD);
     uint64_t apiConstexpr = 0UL;
     bool transA = matmulInfoPtr_->transA;
     bool transB = matmulInfoPtr_->transB;
@@ -229,14 +227,14 @@ uint64_t WeightQuantBatchMatmulV2TilingFixpipe::GetTilingKey() const
     bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
     bool hasBias = matmulInfoPtr_->hasBias;
     bool isBiasFp32 = false;
-    bool isWeightNz = false; // WeightFormat::ND
+    bool isWeightNz = false;      // WeightFormat::ND
     uint64_t templateExtra = 3UL; // 3 means TEMPLATE_EXTRA_NOT_USED
-    uint64_t fullLoadMode = 5UL; // 5 means FULL_LOAD_MODE_NOT_USED
+    uint64_t fullLoadMode = 5UL;  // 5 means FULL_LOAD_MODE_NOT_USED
     uint64_t batch = 0UL;
     return GET_TPL_TILING_KEY(
-        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-        innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-        hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom, innerPrecise,
+        templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset, hasBias, isBiasFp32,
+        isWeightNz, templateExtra, fullLoadMode, batch);
 }
 
 // 6、计算Workspace 大小

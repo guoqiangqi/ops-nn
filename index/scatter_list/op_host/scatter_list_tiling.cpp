@@ -42,10 +42,9 @@ static const int64_t RESERVED_UB_SIZE = 4 * BLOCK_SIZE;
 static const int64_t WORK_SPACE_SIZE = 32;
 static const int64_t NUM_ONE = 1;
 
-class ScatterListTiling
-{
+class ScatterListTiling {
 public:
-    explicit ScatterListTiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
+    explicit ScatterListTiling(gert::TilingContext* tilingContext) : context(tilingContext){};
     ge::graphStatus GetPlatformData();
     ge::graphStatus GetVarTensorNum();
     ge::graphStatus GetVarAndUpdateData();
@@ -138,7 +137,8 @@ ge::graphStatus ScatterListTiling::GetPlatformData()
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     platform_ascendc::SocVersion socVersion = ascendcPlatform.GetSocVersion();
-    supportMovePad = (socVersion == platform_ascendc::SocVersion::ASCEND910B || Ops::NN::OpTiling::IsRegbaseSocVersion(context));
+    supportMovePad =
+        (socVersion == platform_ascendc::SocVersion::ASCEND910B || Ops::NN::OpTiling::IsRegbaseSocVersion(context));
     isAscend910 = (socVersion == platform_ascendc::SocVersion::ASCEND910);
 
     totalCoreNum = ascendcPlatform.GetCoreNumAiv();

@@ -17,7 +17,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
- #include "../inc/platform.h"
+#include "../inc/platform.h"
 
 namespace Embedding {
 using namespace AscendC;
@@ -25,8 +25,7 @@ constexpr uint32_t THREAD_NUM_LAUNCH_BOUND = 2048;
 constexpr int64_t ONE_BLOCK_SIZE = platform::GetUbBlockSize();
 
 template <typename X_T, typename INDICES_T, typename COM_T>
-class EmbeddingKernelNoContiguous
-{
+class EmbeddingKernelNoContiguous {
 public:
     __aicore__ inline EmbeddingKernelNoContiguous(const EmbeddingNoContiguousTilingData* tiling, TPipe* pipe)
         : tilingData_(tiling), pipe_(pipe){};

@@ -210,10 +210,7 @@ static inline bool CheckShape(const aclTensor* self, const aclTensor* out, const
     return true;
 }
 
-static bool IsFloatEqual(float a, float b, float epsilon = 1e-6f)
-{
-    return std::fabs(a - b) < epsilon;
-}
+static bool IsFloatEqual(float a, float b, float epsilon = 1e-6f) { return std::fabs(a - b) < epsilon; }
 
 static float CalculateValP(const aclScalar* pScalar)
 {
@@ -279,31 +276,36 @@ static inline bool CheckOrdValue(const aclScalar* ord)
     std::for_each(attrPSupportValue.cbegin(), attrPSupportValue.cend(), [&](float value) { sStream << value << ", "; });
     OP_CHECK(
         it != attrPSupportValue.cend(),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ord must one of [inf, -inf, %s], but find %f.", sStream.str().c_str(), pValue),
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "ord must one of [inf, -inf, %s], but find %f.", sStream.str().c_str(), pValue),
         return false);
     return true;
 }
 
-
-static aclnnStatus aclnnLinalgVectorA3(const aclTensor* selfContiguous, InputParams& inputParams, aclOpExecutor* executor)
+static aclnnStatus aclnnLinalgVectorA3(
+    const aclTensor* selfContiguous, InputParams& inputParams, aclOpExecutor* executor)
 {
     auto epsilon = static_cast<float>(0);
 
     const aclTensor* lpNormOut;
     bool isOrdValid = CheckOrdValue(inputParams.ord);
     bool isPromoteValid = CheckDtypeConvertValid(inputParams.self, inputParams.out);
-    if(isOrdValid && isPromoteValid) {
+    if (isOrdValid && isPromoteValid) {
         op::DataType promoteType = op::PromoteType(inputParams.self->GetDataType(), inputParams.out->GetDataType());
         auto selfContiguousCast = l0op::Cast(selfContiguous, promoteType, executor);
         CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        lpNormOut = l0op::LpNormV2(selfContiguousCast, selfContiguousCast, inputParams.p, inputParams.dims, inputParams.keepDims, epsilon, executor);
+        lpNormOut = l0op::LpNormV2(
+            selfContiguousCast, selfContiguousCast, inputParams.p, inputParams.dims, inputParams.keepDims, epsilon,
+            executor);
         CHECK_RET(lpNormOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else if (CheckOrdValue(inputParams.ord) && !isPromoteValid) {
         auto selfContiguousCast = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
         CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        lpNormOut = l0op::LpNormV2(selfContiguousCast, selfContiguousCast, inputParams.p, inputParams.dims, inputParams.keepDims, epsilon, executor);
+        lpNormOut = l0op::LpNormV2(
+            selfContiguousCast, selfContiguousCast, inputParams.p, inputParams.dims, inputParams.keepDims, epsilon,
+            executor);
         CHECK_RET(lpNormOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         lpNormOut = l0op::Cast(lpNormOut, inputParams.out->GetDataType(), executor);
@@ -312,7 +314,8 @@ static aclnnStatus aclnnLinalgVectorA3(const aclTensor* selfContiguous, InputPar
         auto selfContiguousCast = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
         CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        auto reduceOut = l0op::LpNormReduceV2(selfContiguousCast, inputParams.p, inputParams.dims, inputParams.keepDims, epsilon, executor);
+        auto reduceOut = l0op::LpNormReduceV2(
+            selfContiguousCast, inputParams.p, inputParams.dims, inputParams.keepDims, epsilon, executor);
         CHECK_RET(reduceOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         auto updateOut = l0op::LpNormUpdateV2(reduceOut, inputParams.p, epsilon, executor);
@@ -321,7 +324,7 @@ static aclnnStatus aclnnLinalgVectorA3(const aclTensor* selfContiguous, InputPar
         lpNormOut = l0op::Cast(updateOut, inputParams.out->GetDataType(), executor);
         CHECK_RET(lpNormOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
-    
+
     auto viewCopyResult = l0op::ViewCopy(lpNormOut, inputParams.out, executor);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;

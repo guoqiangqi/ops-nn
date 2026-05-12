@@ -22,8 +22,7 @@
 #include "op_kernel/math_util.h"
 #include "op_kernel/platform_util.h"
 
-namespace ReverseV2
-{
+namespace ReverseV2 {
 
 using namespace AscendC;
 
@@ -43,8 +42,7 @@ const int32_t INDEX_7 = 7;
 constexpr int64_t TWO_DIMS = 2;
 constexpr int64_t THREE_DIMS = 3;
 
-class ReverseV2Simd
-{
+class ReverseV2Simd {
 public:
     __aicore__ inline ReverseV2Simd(){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReverseV2TilingData4AscendC* tilingData, TPipe* pipe);
@@ -52,14 +50,14 @@ public:
     __aicore__ inline void CopyIn(int64_t srcOffset, int64_t inUbBlockCount, int64_t inUbBlockLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t nBurst, int64_t copyLen);
     __aicore__ inline void Compute(int64_t outBlockOffset, int64_t dimInNum, int64_t splitIdx);
-    __aicore__ inline void AreaReverse(__local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0,
-                                       int32_t dim1, int32_t dim2);
-    __aicore__ inline void AreaReverseSmallTail(__local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0,
-                                                int32_t dim1, int32_t dim2);
+    __aicore__ inline void AreaReverse(
+        __local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0, int32_t dim1, int32_t dim2);
+    __aicore__ inline void AreaReverseSmallTail(
+        __local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0, int32_t dim1, int32_t dim2);
     __aicore__ inline int64_t CalcDimUbStride(int64_t dim, int64_t tailNum);
     __aicore__ inline void CalcUbStride(int64_t tailDimNum);
-    __aicore__ inline int64_t GetOutOffset(int32_t idx, int32_t splitDimRemian, int32_t tailDimNum,
-                                           int32_t splitDimInNum);
+    __aicore__ inline int64_t GetOutOffset(
+        int32_t idx, int32_t splitDimRemian, int32_t tailDimNum, int32_t splitDimInNum);
     __aicore__ inline int64_t GetBlockOffsetAndIdx(int64_t idx, int64_t& inBlockOffset, int64_t& outBlcokOffset);
 
 private:
@@ -78,8 +76,8 @@ private:
     int64_t blockIdx_ = 0;
 };
 
-__aicore__ inline void ReverseV2Simd::Init(GM_ADDR x, GM_ADDR y, const ReverseV2TilingData4AscendC* tilingData,
-                                           TPipe* pipe)
+__aicore__ inline void ReverseV2Simd::Init(
+    GM_ADDR x, GM_ADDR y, const ReverseV2TilingData4AscendC* tilingData, TPipe* pipe)
 {
     pipe_ = pipe;
     tilingData_ = tilingData;
@@ -168,8 +166,8 @@ __aicore__ inline void ReverseV2Simd::Process()
         if ((blockIdx_ == tilingData_->usedCoreNum - 1) && (idx == endIdx - 1)) {
             coreDimInNum = tilingData_->splitDimTailInNum;
         }
-        int64_t inUbBlockLen = tilingData_->splitDim == tilingData_->dimNum - 1 ? coreDimInNum
-                                                                                : xShape_[tilingData_->dimNum - 1];
+        int64_t inUbBlockLen =
+            tilingData_->splitDim == tilingData_->dimNum - 1 ? coreDimInNum : xShape_[tilingData_->dimNum - 1];
         int64_t srcOffset = inBlockOffset * tilingData_->dtypeSize;
         CopyIn(srcOffset, inUbBlockCount, inUbBlockLen);
         Compute(outBlockOffset, splitDimIn, splitIdx);
@@ -248,8 +246,8 @@ __aicore__ inline void ReverseV2Simd::CalcUbStride(int64_t tailDimNum)
     }
 }
 
-__aicore__ inline int64_t ReverseV2Simd::GetOutOffset(int32_t idx, int32_t splitDimRemian, int32_t tailDimNum,
-                                                      int32_t splitDimInNum)
+__aicore__ inline int64_t ReverseV2Simd::GetOutOffset(
+    int32_t idx, int32_t splitDimRemian, int32_t tailDimNum, int32_t splitDimInNum)
 {
     if (tailDimNum == 0) {
         return splitDimRemian;
@@ -284,8 +282,8 @@ __aicore__ inline int64_t ReverseV2Simd::GetOutOffset(int32_t idx, int32_t split
     return outUbOffset;
 }
 
-__aicore__ inline int64_t ReverseV2Simd::GetBlockOffsetAndIdx(int64_t idx, int64_t& inBlockOffset,
-                                                              int64_t& outBlcokOffset)
+__aicore__ inline int64_t ReverseV2Simd::GetBlockOffsetAndIdx(
+    int64_t idx, int64_t& inBlockOffset, int64_t& outBlcokOffset)
 {
     int64_t tmpIdx = idx;
     if (tilingData_->splitDim == 0) {
@@ -306,8 +304,8 @@ __aicore__ inline int64_t ReverseV2Simd::GetBlockOffsetAndIdx(int64_t idx, int64
     return tmpIdx;
 }
 
-__aicore__ inline void ReverseV2Simd::AreaReverseSmallTail(__local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr,
-                                                           int32_t dim0, int32_t dim1, int32_t dim2)
+__aicore__ inline void ReverseV2Simd::AreaReverseSmallTail(
+    __local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0, int32_t dim1, int32_t dim2)
 {
     int32_t dim2Size = dim2 * tilingData_->dtypeSize;
     int32_t dim2Stride = ops::Aligned(dim2Size, static_cast<int32_t>(ubBlockSize_));
@@ -338,8 +336,8 @@ __aicore__ inline void ReverseV2Simd::AreaReverseSmallTail(__local_mem__ int8_t*
     }
 }
 
-__aicore__ inline void ReverseV2Simd::AreaReverse(__local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0,
-                                                  int32_t dim1, int32_t dim2)
+__aicore__ inline void ReverseV2Simd::AreaReverse(
+    __local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0, int32_t dim1, int32_t dim2)
 {
     int32_t dim2Size = dim2 * tilingData_->dtypeSize;
     int32_t dim2Stride = ops::Aligned(dim2Size, static_cast<int32_t>(ubBlockSize_));
@@ -369,6 +367,6 @@ __aicore__ inline void ReverseV2Simd::AreaReverse(__local_mem__ int8_t* xPtr, __
     }
 }
 
-}  // namespace ReverseV2
+} // namespace ReverseV2
 
-#endif  // ASCENDC_REVERSE_V2_SIMD_H
+#endif // ASCENDC_REVERSE_V2_SIMD_H

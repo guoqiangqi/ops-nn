@@ -19,7 +19,7 @@
 namespace Cmct::Prologue {
 using Cmct::Gemm::KB_ELEM;
 
-struct BCastScsc{};
+struct BCastScsc {};
 
 template <
     typename ArchTag_, typename HighBitType, typename ScaleType, bool InnerK, bool WeightNz, uint64_t AivNum,
@@ -59,5 +59,4 @@ struct BAntiquantScmc {
     static constexpr uint64_t HIGH_BIT_DATA_UB_SINGLE_BUFFER_SIZE =
         HIGH_BIT_DATA_UB_TOTAL_SIZE / UB_WEIGHT_OUTPUT_HIGH_BIT_BUFFER_NUM;
 };
-}  // namespace Cmct::Prologue
-
+} // namespace Cmct::Prologue

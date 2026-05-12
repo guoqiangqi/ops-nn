@@ -704,7 +704,7 @@ __aicore__ inline void CopyData2Gm(
     uint64_t dstOffset = static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * self->ctx.hwI_ +
                          (static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM + // M方向偏移
                           static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hwI_ * self->ctx.tiling_->cin1) *
-                             self->ctx.tiling_->c0; // D方向偏移
+                             self->ctx.tiling_->c0;                                                // D方向偏移
     bool enableChannelSplit = false;
     if constexpr (std::is_same<typename Intf::DstT, float>::value) {
         enableChannelSplit = true;
@@ -715,7 +715,7 @@ __aicore__ inline void CopyData2Gm(
             static_cast<uint16_t>(self->ctx.baseUseN_), // nSize
             static_cast<uint16_t>(self->ctx.baseUseM_), // mSize
             static_cast<uint32_t>(self->ctx.hwI_),
-            alingedBaseUseM, // srcStride
+            alingedBaseUseM,                            // srcStride
             quantMode, 0, enableChannelSplit, false);
         DataCopy(output[dstOffset], useC1Buf, dataCopyParams);
     } else {

@@ -97,7 +97,7 @@ static bool CheckInputNotNull(InputParamT* inputParamTensorList, size_t inputLis
 }
 
 // 出参nullptr检查，注意出参受mask控制，如果对应mask为false，则不输出出参，出参可以为空
-namespace{
+namespace {
 static bool CheckOutputNotNull(OutputParamT* outputParamTensorList, size_t outputListSize, const bool* outputMask)
 {
     for (size_t i = 0; i < outputListSize; i++) {
@@ -113,8 +113,7 @@ static bool CheckOutputNotNull(OutputParamT* outputParamTensorList, size_t outpu
 
     return true;
 }
-}
-
+} // namespace
 
 static inline bool CheckDtypeInSupportList(const aclTensor* checkParam, const char* paramName, bool mask)
 {
@@ -245,8 +244,8 @@ static bool CheckShape(
 }
 
 static aclnnStatus CheckParams(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    const bool inputG, const bool weightG, const bool biasG, const aclTensor* sumDy, const aclTensor* sumDyXmu,
+    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd, const bool inputG,
+    const bool weightG, const bool biasG, const aclTensor* sumDy, const aclTensor* sumDyXmu,
     const aclTensor* gradWeight, const aclTensor* gradBias)
 {
     // 0. 参数组装
@@ -440,8 +439,8 @@ static aclnnStatus aclnnBatchNormReduceBackwardNpuImpl(
 }
 
 static aclnnStatus OutputParamFillZeroForEmptyTensor(
-    const aclTensor* input, bool inputG, bool weightG, bool biasG, aclTensor* sumDy,
-    aclTensor* sumDyXmu, aclTensor* gradWeight, aclTensor* gradBias, aclOpExecutor* executor)
+    const aclTensor* input, bool inputG, bool weightG, bool biasG, aclTensor* sumDy, aclTensor* sumDyXmu,
+    aclTensor* gradWeight, aclTensor* gradBias, aclOpExecutor* executor)
 {
     auto dimC = input->GetViewShape()[1];
     aclnnStatus outFillRet = ACLNN_SUCCESS;
@@ -452,8 +451,8 @@ static aclnnStatus OutputParamFillZeroForEmptyTensor(
         aclTensor* fillZeroTensorTmp = FillScalar(dimC, 0, executor);
         CHECK_RET(fillZeroTensorTmp != nullptr, ACLNN_ERR_INNER_NULLPTR);
         outFillRet = OutputParamCastAndViewCopy(
-            fillZeroTensorTmp, fillZeroTensorTmp, fillZeroTensorTmp, inputG, weightG, biasG, sumDy, sumDyXmu, gradWeight, gradBias,
-            executor);
+            fillZeroTensorTmp, fillZeroTensorTmp, fillZeroTensorTmp, inputG, weightG, biasG, sumDy, sumDyXmu,
+            gradWeight, gradBias, executor);
         CHECK_RET((outFillRet == ACLNN_SUCCESS), outFillRet);
     }
 

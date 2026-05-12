@@ -75,8 +75,7 @@ struct is_same<Tp, Tp> : public true_type {};
 // index assignment function
 template <typename T, typename T2>
 struct IndexAssign {
-    __simt_callee__ __aicore__ inline IndexAssign()
-    {}
+    __simt_callee__ __aicore__ inline IndexAssign() {}
     __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, T2 i, T2 idx)
     {
         output[i] = input[idx];
@@ -86,8 +85,7 @@ struct IndexAssign {
 // indexPut assignment function
 template <typename T>
 struct IndexPutAssign {
-    __simt_callee__ __aicore__ inline IndexPutAssign()
-    {}
+    __simt_callee__ __aicore__ inline IndexPutAssign() {}
     __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, uint64_t i, uint64_t idx)
     {
         output[idx] = input[i];
@@ -97,12 +95,11 @@ struct IndexPutAssign {
 // indexPut add function for accumulate mode
 template <typename T>
 struct IndexPutAdd {
-    __simt_callee__ __aicore__ inline IndexPutAdd()
-    {}
+    __simt_callee__ __aicore__ inline IndexPutAdd() {}
     __simt_callee__ __aicore__ inline void operator()(__gm__ T* output, __gm__ T* input, uint64_t i, uint64_t idx)
     {
         if constexpr (is_same<bool, T>::value) {
-            if(input[i]){
+            if (input[i]) {
                 output[idx] = true;
             }
         } else {
@@ -133,9 +130,8 @@ compute logic：
 */
 template <typename T, typename F, typename P, int Dim, typename T2, uint16_t LAUNCH_BOUND_LIMIT>
 __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeContinue(
-    uint32_t blockId_, T2 outputLength_, uint32_t blockNums_, uint32_t secondThirdLoopLength_,
-    T2 formerNonIndexStride_, uint32_t thirdLoopLength_, __gm__ T* outputGm_, __gm__ T* inputXGm_,
-    __ubuf__ calcParams<T2>* calcParamsPtr_)
+    uint32_t blockId_, T2 outputLength_, uint32_t blockNums_, uint32_t secondThirdLoopLength_, T2 formerNonIndexStride_,
+    uint32_t thirdLoopLength_, __gm__ T* outputGm_, __gm__ T* inputXGm_, __ubuf__ calcParams<T2>* calcParamsPtr_)
 {
     const __gm__ P* localIndexList[Dim];
     T2 localIndexedShape[Dim];
@@ -196,7 +192,8 @@ compute logic：
         }
     }
 */
-template <typename T, typename F, typename P, int IndexedDim, int NoneIndexedDim, typename T2, uint16_t LAUNCH_BOUND_LIMIT>
+template <
+    typename T, typename F, typename P, int IndexedDim, int NoneIndexedDim, typename T2, uint16_t LAUNCH_BOUND_LIMIT>
 __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeNonContinue(
     uint32_t blockId_, T2 outputLength_, uint32_t blockNums_, T2 innerLoopLength_, T2 m3_, T2 shift3_,
     __gm__ T* outputGm_, __gm__ T* inputXGm_, __ubuf__ calcParams<T2>* calcParamsPtr_)
@@ -440,7 +437,7 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             }
         } else if (indexedDimNum_ == DIM_NUMS_THREE) {
-            if(isSmallIndexSize) {
+            if (isSmallIndexSize) {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_THREE, T2, THREAD_DIM_SMALL>>(
                     AscendC::Simt::Dim3{threadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
                     formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
@@ -452,7 +449,7 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             }
         } else if (indexedDimNum_ == DIM_NUMS_FOUR) {
-            if(isSmallIndexSize) {
+            if (isSmallIndexSize) {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_FOUR, T2, THREAD_DIM_SMALL>>(
                     AscendC::Simt::Dim3{threadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
                     formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
@@ -466,49 +463,49 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
         } else if (indexedDimNum_ == DIM_NUMS_FIVE) {
             if (isSmallIndexSize) {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_FIVE, T2, SMALL_THREAD_DIM>>(
-                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
-                    secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
+                    formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             } else {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_FIVE, T2, SMALL_THREAD_DIM_LAUNCH_BOUND>>(
-                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
-                    secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
+                    formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             }
         } else if (indexedDimNum_ == DIM_NUMS_SIX) {
             if (isSmallIndexSize) {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_SIX, T2, SMALL_THREAD_DIM>>(
-                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
-                    secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
+                    formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             } else {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_SIX, T2, SMALL_THREAD_DIM_LAUNCH_BOUND>>(
-                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
-                    secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
+                    formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             }
         } else if (indexedDimNum_ == DIM_NUMS_SEVEN) {
             if (isSmallIndexSize) {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_SEVEN, T2, SMALL_THREAD_DIM>>(
-                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
-                    secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
+                    formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             } else {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_SEVEN, T2, SMALL_THREAD_DIM_LAUNCH_BOUND>>(
-                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
-                    secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
+                    formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             }
         } else if (indexedDimNum_ == DIM_NUMS_EIGHT) {
             if (isSmallIndexSize) {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_EIGHT, T2, SMALL_THREAD_DIM>>(
-                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
-                    secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
+                    formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             } else {
                 AscendC::Simt::VF_CALL<SimtComputeContinue<T, F, P, DIM_NUMS_EIGHT, T2, SMALL_THREAD_DIM_LAUNCH_BOUND>>(
-                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_,
-                    secondThirdLoopLength_, formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
+                    AscendC::Simt::Dim3{smallThreadDim_}, blockId_, outputLength_, blockNums_, secondThirdLoopLength_,
+                    formerNonIndexStride_, thirdLoopLength_, (__gm__ T*)outputGm_.GetPhyAddr(),
                     (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
             }
         }

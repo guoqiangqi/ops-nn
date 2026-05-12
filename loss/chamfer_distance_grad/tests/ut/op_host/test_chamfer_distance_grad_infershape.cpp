@@ -24,15 +24,9 @@
 
 class ChamferDistanceGradTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ChamferDistanceGradTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ChamferDistanceGradTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ChamferDistanceGradTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ChamferDistanceGradTest TearDown" << std::endl; }
 };
 TEST_F(ChamferDistanceGradTest, chamfer_distance_grad_infer_shape_fp32)
 {

@@ -23,14 +23,10 @@
 using namespace ge;
 
 class smooth_l1_loss_grad_v2 : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "smooth_l1_loss_grad_v2 SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase() { std::cout << "smooth_l1_loss_grad_v2 SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "smooth_l1_loss_grad_v2 TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "smooth_l1_loss_grad_v2 TearDown" << std::endl; }
 };
 
 TEST_F(smooth_l1_loss_grad_v2, smooth_l1_loss_grad_v2_test1)

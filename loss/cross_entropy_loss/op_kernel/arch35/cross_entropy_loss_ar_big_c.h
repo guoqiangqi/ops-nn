@@ -18,7 +18,6 @@
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 
-
 namespace CrossEntropyLoss {
 using namespace AscendC;
 using AscendC::MicroAPI::AddrReg;
@@ -49,8 +48,7 @@ constexpr static CastTrait castB16ToB32 = {
     AscendC::RoundMode::UNKNOWN};
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-class CrossEntropyLossBigC
-{
+class CrossEntropyLossBigC {
 public:
     __aicore__ inline CrossEntropyLossBigC(){};
     __aicore__ inline void Init(

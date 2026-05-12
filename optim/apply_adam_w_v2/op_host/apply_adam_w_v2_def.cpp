@@ -21,8 +21,7 @@ static constexpr float BETA2 = 0.1;
 static constexpr float WEIGHTDECAY = 0.1;
 static constexpr float GNORMSCALE = 1.0;
 static constexpr float EPS = 1e-8;
-class ApplyAdamWV2 : public OpDef
-{
+class ApplyAdamWV2 : public OpDef {
 public:
     explicit ApplyAdamWV2(const char* name) : OpDef(name)
     {

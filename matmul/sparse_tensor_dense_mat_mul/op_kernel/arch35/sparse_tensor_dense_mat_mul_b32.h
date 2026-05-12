@@ -126,4 +126,3 @@ __aicore__ inline void SparseTensorDenseMatMulB32<T_IDX, T_VAL, ADJ_A, ADJ_B>::P
 }
 
 } // namespace SparseTensorDenseMatMul
-

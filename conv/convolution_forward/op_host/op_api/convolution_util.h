@@ -23,9 +23,9 @@
 
 namespace Ops {
 namespace NN {
-    const bool NAMESPACE_PLACEHOLDER = true;
+const bool NAMESPACE_PLACEHOLDER = true;
 }
-}
+} // namespace Ops
 
 namespace ConvolutionUtil {
 
@@ -44,8 +44,9 @@ struct ConvolutionOpInfo {
 
 class Conv2DSplitWInfo {
 public:
-    void InitConv2DSplitWInfo(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride,
-                            const aclIntArray* padding, const aclIntArray* dilation);
+    void InitConv2DSplitWInfo(
+        const aclTensor* input, const aclTensor* weight, const aclIntArray* stride, const aclIntArray* padding,
+        const aclIntArray* dilation);
     bool CanSwitchSplitW(const aclTensor* bias, aclTensor* output, int64_t groups, const ConvolutionOpInfo& opInfo);
 
 private:
@@ -73,9 +74,9 @@ private:
     int64_t k0 = 0;
 };
 
-aclnnStatus ChangeConv2dAttrToConv3d(const aclIntArray* &stride, const aclIntArray* &padding,
-                                    const aclIntArray* &dilation, aclOpExecutor* executor);
-aclnnStatus ChangeConv2dInputToConv3d(const aclTensor* &input, const aclTensor* &weight, aclOpExecutor* executor);
+aclnnStatus ChangeConv2dAttrToConv3d(
+    const aclIntArray*& stride, const aclIntArray*& padding, const aclIntArray*& dilation, aclOpExecutor* executor);
+aclnnStatus ChangeConv2dInputToConv3d(const aclTensor*& input, const aclTensor*& weight, aclOpExecutor* executor);
 const aclTensor* View4dAs5dForInput(const aclTensor* input, aclOpExecutor* executor);
 const aclTensor* View5dAs4dForOutput(const aclTensor* input, aclOpExecutor* executor);
 aclIntArray* View2dAs3dForAttr(const aclIntArray* intArray, int64_t expendValue, aclOpExecutor* executor, bool isPad);
@@ -84,11 +85,12 @@ const aclTensor* View4DSwapHWForTensor(const aclTensor* input, aclOpExecutor* ex
 bool CheckDisContinuousStride(const aclTensor* input, const std::vector<int64_t>& newStrides, uint32_t dims);
 void GetUbSize();
 void GetL1Size();
-bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* input, const aclTensor* weight,
-    const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, const aclTensor* bias);
+bool CheckDmaLimits(
+    const struct ConvolutionOpInfo* opInfo, const aclTensor* input, const aclTensor* weight, const aclIntArray* stride,
+    const aclIntArray* padding, const aclIntArray* dilation, const aclTensor* bias);
 bool CheckL1SizeLimitsDma(uint32_t inputDtypeSize, uint64_t biasL1Size, uint32_t weightDtypeSize, int64_t k0);
 uint64_t Conv2DInferHiL1(uint64_t inputHoL1, uint64_t khDilated, uint64_t hi, uint64_t strideH);
 uint64_t ConvAlignB(uint64_t a, uint64_t b);
 } // namespace ConvolutionUtil
 
-#endif  // OP_API_SRC_CONVOLUTION_UTIL_H
+#endif // OP_API_SRC_CONVOLUTION_UTIL_H

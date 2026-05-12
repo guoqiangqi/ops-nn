@@ -18,15 +18,9 @@
 
 class RmsNormQuantV2 : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "RmsNormQuantV2 Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "RmsNormQuantV2 Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "RmsNormQuantV2 Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "RmsNormQuantV2 Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(RmsNormQuantV2, RmsNormQuantV2_infershape_case_0)

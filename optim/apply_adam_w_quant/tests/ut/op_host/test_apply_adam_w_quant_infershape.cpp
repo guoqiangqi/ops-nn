@@ -15,15 +15,9 @@
 
 class ApplyAdamWQuantTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ApplyAdamWQuantTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyAdamWQuantTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ApplyAdamWQuantTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ApplyAdamWQuantTest TearDown" << std::endl; }
 };
 
 TEST_F(ApplyAdamWQuantTest, apply_adam_w_quant_infershape_verify_test_01)

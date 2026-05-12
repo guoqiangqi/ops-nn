@@ -27,15 +27,9 @@ using namespace Ops::Base;
 
 class EluGradV2TilingUT : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "EluGradV2TilingUT SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "EluGradV2TilingUT SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "EluGradV2TilingUT TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "EluGradV2TilingUT TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

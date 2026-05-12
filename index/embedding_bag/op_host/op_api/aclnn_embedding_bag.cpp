@@ -49,8 +49,7 @@ static const std::initializer_list<op::DataType> WEIGHT_DTYPE_SUPPORT_LIST_910 =
 static inline const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2002 ||
-        curArch == NpuArch::DAV_1001) {
+    if (curArch == NpuArch::DAV_2002 || curArch == NpuArch::DAV_1001) {
         return WEIGHT_DTYPE_SUPPORT_LIST_910;
     } else {
         return WEIGHT_DTYPE_SUPPORT_LIST_910B;
@@ -140,7 +139,8 @@ static bool CheckDtypeValid(
 
 static bool CheckDims(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights,
-    const std::string& modeStr, const aclTensor* output, const aclTensor* offset2bag, const aclTensor* bagSize, const aclTensor* maxIndices)
+    const std::string& modeStr, const aclTensor* output, const aclTensor* offset2bag, const aclTensor* bagSize,
+    const aclTensor* maxIndices)
 {
     if (weight != nullptr) {
         OP_CHECK_MAX_DIM(weight, MAX_SUPPORT_DIM, return false);
@@ -160,7 +160,7 @@ static bool CheckDims(
     }
 
     if (perSampleWeights != nullptr) {
-        if (Ops::NN::AclnnUtil::IsRegbase()){
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             OP_CHECK_MAX_DIM(perSampleWeights, MAX_SUPPORT_DIM, return false);
             OP_CHECK_MIN_DIM(perSampleWeights, MIN_SUPPORT_DIM, return false);
         } else {
@@ -183,7 +183,7 @@ static bool CheckDims(
     }
 
     if (maxIndices != nullptr) {
-        if (Ops::NN::AclnnUtil::IsRegbase()){
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             OP_CHECK_MAX_DIM(maxIndices, MAX_SUPPORT_DIM, return false);
         } else {
             if (modeStr == "max") {
@@ -197,8 +197,7 @@ static bool CheckDims(
     return true;
 }
 
-static op::Shape GetOutPutShape(
-    const aclTensor* weight, const aclTensor* offsets, bool includeLastOffset)
+static op::Shape GetOutPutShape(const aclTensor* weight, const aclTensor* offsets, bool includeLastOffset)
 {
     op::Shape outputShape;
     int64_t offsetSize = offsets->GetViewShape().GetShapeSize();
@@ -214,20 +213,19 @@ static bool CheckShape(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights,
     const std::string& modeStr, bool includeLastOffset, const aclTensor* output, const aclTensor* offset2bag,
     const aclTensor* bagSize, const aclTensor* maxIndices)
-{   
+{
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         if (modeStr != "sum" && perSampleWeights != nullptr) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "per_sample_weights only supported with mode='sum'");
             return false;
         }
     }
-    
+
     if (perSampleWeights != nullptr &&
         indices->GetViewShape().GetShapeSize() != perSampleWeights->GetViewShape().GetShapeSize()) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected indices->GetViewShape().GetShapeSize() == perSampleWeights"
-            "->GetViewShape().GetShapeSize() to be true, but got false");
+            ACLNN_ERR_PARAM_INVALID, "Expected indices->GetViewShape().GetShapeSize() == perSampleWeights"
+                                     "->GetViewShape().GetShapeSize() to be true, but got false");
         return false;
     }
 
@@ -240,15 +238,15 @@ static bool CheckShape(
             ACLNN_ERR_PARAM_INVALID, "offset2bag shape size should be %ld,but got %ld.",
             indices->GetViewShape().GetShapeSize(), offset2bag->GetViewShape().GetShapeSize());
         return false;
-    }   
+    }
 
-    if (Ops::NN::AclnnUtil::IsRegbase()){
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (bagSize->GetViewShape().GetShapeSize() != offsets->GetViewShape().GetDim(0)) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "bagSize shape size should be %ld,but got %ld.",
                 offsets->GetViewShape().GetShapeSize(), bagSize->GetViewShape().GetShapeSize());
             return false;
-        }  
+        }
     } else {
         if (includeLastOffset) {
             if (bagSize->GetViewShape().GetShapeSize() != offsets->GetViewShape().GetDim(0) - 1) {
@@ -266,16 +264,18 @@ static bool CheckShape(
             }
         }
     }
-    
+
     if (modeStr == "max") {
         auto maxIndicesShape = GetOutPutShape(weight, offsets, includeLastOffset);
         OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(maxIndices, maxIndicesShape, return false);
     } else {
         if (!Ops::NN::AclnnUtil::IsRegbase()) {
-            int64_t expectedSize = includeLastOffset ? offsets->GetViewShape().GetDim(0) - 1 : offsets->GetViewShape().GetDim(0);
+            int64_t expectedSize =
+                includeLastOffset ? offsets->GetViewShape().GetDim(0) - 1 : offsets->GetViewShape().GetDim(0);
             if (maxIndices->GetViewShape().GetShapeSize() != expectedSize) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "maxIndices shape size should be %ld, but got %ld.",expectedSize,
-                maxIndices->GetViewShape().GetShapeSize());
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "maxIndices shape size should be %ld, but got %ld.", expectedSize,
+                    maxIndices->GetViewShape().GetShapeSize());
                 return false;
             }
         }
@@ -394,7 +394,7 @@ aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(
     CHECK_RET(bagSizeL0Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyBagSizeL0CastResult = l0op::ViewCopy(bagSizeL0Cast, bagSize, uniqueExecutor.get());
     auto maxIndicesShapeSize = std::get<3>(result)->GetViewShape().GetShapeSize();
-    if (maxIndicesShapeSize != 0){
+    if (maxIndicesShapeSize != 0) {
         auto maxIndicesL0Cast = l0op::Cast(std::get<3>(result), maxIndices->GetDataType(), uniqueExecutor.get());
         CHECK_RET(maxIndicesL0Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyMaxIndicesL0CastResult = l0op::ViewCopy(maxIndicesL0Cast, maxIndices, uniqueExecutor.get());
@@ -403,7 +403,7 @@ aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(
                 viewCopyBagSizeL0CastResult != nullptr,
             ACLNN_ERR_INNER_NULLPTR);
     }
-    
+
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor

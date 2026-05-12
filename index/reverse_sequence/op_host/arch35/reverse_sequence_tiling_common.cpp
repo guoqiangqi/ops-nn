@@ -19,10 +19,8 @@
 using namespace AscendC;
 using namespace ge;
 
- 
-namespace optiling
-{
-static constexpr int64_t BATCH_AXIS_IDX = 1;  
+namespace optiling {
+static constexpr int64_t BATCH_AXIS_IDX = 1;
 static constexpr int64_t SEQ_AXIS_IDX = 0;
 static constexpr int64_t X_IDX = 0;
 static constexpr int64_t SEQ_LEN_IDX = 1;
@@ -44,9 +42,9 @@ static constexpr int64_t TYPE_SAB = 7;
 static constexpr int64_t TYPE_OTHER = 8;
 static constexpr int64_t TYPE_A1SBA = 9;
 
-static const std::set<ge::DataType> X_DTYPES = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT8, ge::DT_UINT8,
-                                                   ge::DT_INT16, ge::DT_UINT16, ge::DT_INT32, ge::DT_INT64,
-                                                   ge::DT_BOOL, ge::DT_DOUBLE, ge::DT_COMPLEX64};
+static const std::set<ge::DataType> X_DTYPES = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,   ge::DT_INT8,
+                                                ge::DT_UINT8,   ge::DT_INT16, ge::DT_UINT16, ge::DT_INT32,
+                                                ge::DT_INT64,   ge::DT_BOOL,  ge::DT_DOUBLE, ge::DT_COMPLEX64};
 static const std::set<ge::DataType> SEQ_LENGTHS_DTYPES = {ge::DT_INT32, ge::DT_INT64};
 
 static ge::graphStatus CheckDTypeParams(gert::TilingContext* context, ReverseInputInfo& inputData)
@@ -55,29 +53,38 @@ static ge::graphStatus CheckDTypeParams(gert::TilingContext* context, ReverseInp
     auto xDescPtr = context->GetInputDesc(X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDescPtr);
     ge::DataType xDtype = xDescPtr->GetDataType();
-    OP_CHECK_IF(X_DTYPES.find(xDtype) == X_DTYPES.end(),
-        OP_LOGE(context->GetNodeName(), "Input x dtype not supports %d", static_cast<int32_t>(xDtype)), return ge::GRAPH_FAILED);
-    
+    OP_CHECK_IF(
+        X_DTYPES.find(xDtype) == X_DTYPES.end(),
+        OP_LOGE(context->GetNodeName(), "Input x dtype not supports %d", static_cast<int32_t>(xDtype)),
+        return ge::GRAPH_FAILED);
+
     inputData.xDtypeSize = ge::GetSizeByDataType(xDtype);
-    OP_CHECK_IF(inputData.xDtypeSize <= 0, 
-        OP_LOGE(context->GetNodeName(), "Get xDtypeSize[%ld] failed.", inputData.xDtypeSize), return ge::GRAPH_FAILED);
-    
+    OP_CHECK_IF(
+        inputData.xDtypeSize <= 0, OP_LOGE(context->GetNodeName(), "Get xDtypeSize[%ld] failed.", inputData.xDtypeSize),
+        return ge::GRAPH_FAILED);
+
     auto seqLengthsDescPtr = context->GetInputDesc(SEQ_LEN_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, seqLengthsDescPtr);
     auto seqLengthsDtype = seqLengthsDescPtr->GetDataType();
-    OP_CHECK_IF(SEQ_LENGTHS_DTYPES.find(seqLengthsDtype) == SEQ_LENGTHS_DTYPES.end(),
-        OP_LOGE(context->GetNodeName(), "Input seqLengths dtype not supports %d.", static_cast<int32_t>(seqLengthsDtype)), return ge::GRAPH_FAILED);
-    
+    OP_CHECK_IF(
+        SEQ_LENGTHS_DTYPES.find(seqLengthsDtype) == SEQ_LENGTHS_DTYPES.end(),
+        OP_LOGE(
+            context->GetNodeName(), "Input seqLengths dtype not supports %d.", static_cast<int32_t>(seqLengthsDtype)),
+        return ge::GRAPH_FAILED);
+
     inputData.seqLengthsDtypeSize = ge::GetSizeByDataType(seqLengthsDtype);
-    OP_CHECK_IF(inputData.seqLengthsDtypeSize <= 0, 
-        OP_LOGE(context->GetNodeName(), "Get seqLengthsDtypeSize[%ld] failed.", inputData.seqLengthsDtypeSize), return ge::GRAPH_FAILED);
-    
+    OP_CHECK_IF(
+        inputData.seqLengthsDtypeSize <= 0,
+        OP_LOGE(context->GetNodeName(), "Get seqLengthsDtypeSize[%ld] failed.", inputData.seqLengthsDtypeSize),
+        return ge::GRAPH_FAILED);
+
     auto yDescPtr = context->GetOutputDesc(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yDescPtr);
     ge::DataType yDtype = yDescPtr->GetDataType();
-    OP_CHECK_IF(yDtype != xDtype, 
-        OP_LOGE(context->GetNodeName(), "The dtype of y and x must be the same."), return ge::GRAPH_FAILED);
-    
+    OP_CHECK_IF(
+        yDtype != xDtype, OP_LOGE(context->GetNodeName(), "The dtype of y and x must be the same."),
+        return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -91,7 +98,7 @@ static void ComputeCombineType(ReverseInputInfo& inputData)
         }
     } else if (inputData.comBineDims == THREE_DIM) {
         if (inputData.batchAxis == inputData.seqAxis - 1) {
-           if (inputData.batchAxis == 0) {
+            if (inputData.batchAxis == 0) {
                 inputData.comBineType = TYPE_BSA; // BSA
             } else {
                 inputData.comBineType = TYPE_ABS; // ABS
@@ -107,14 +114,16 @@ static void ComputeCombineType(ReverseInputInfo& inputData)
         } else {
             inputData.comBineType = TYPE_SAB; // SAB
         }
-    } else if (inputData.comBineDims == FOUR_DIM && inputData.batchAxis == inputData.seqAxis + 1 && inputData.seqAxis == ONE_DIM) {
+    } else if (
+        inputData.comBineDims == FOUR_DIM && inputData.batchAxis == inputData.seqAxis + 1 &&
+        inputData.seqAxis == ONE_DIM) {
         inputData.comBineType = TYPE_A1SBA; // A1SBA
     } else {
         inputData.comBineType = TYPE_OTHER;
     }
 }
 
-static int64_t ComBineAxis(const gert::Shape& xShape, int64_t& i, int64_t k) 
+static int64_t ComBineAxis(const gert::Shape& xShape, int64_t& i, int64_t k)
 {
     int64_t comBineRes = 1;
     for (; i < k; i++) {
@@ -144,7 +153,7 @@ static void ComputeComBineAxis(const gert::Shape& xShape, int64_t rank, ReverseI
 
     inputData.inputDim[j++] = xShape.GetDim(i++);
     inputData.comBineDims++;
-    
+
     if (secondAxis == i) {
         if (inputData.seqAxis > inputData.batchAxis) {
             inputData.seqAxis = j;
@@ -197,8 +206,10 @@ static ge::graphStatus CheckAttrParams(gert::TilingContext* context, ReverseInpu
     const auto* batchAxisPtr = attrs->GetAttrPointer<int64_t>(BATCH_AXIS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, batchAxisPtr);
     inputData.batchAxis = static_cast<int64_t>(*batchAxisPtr);
-    OP_LOGD(context, "CheckShapeParams inputData.batchAxis=%ld, inputData.seqAxis=%ld", inputData.batchAxis, inputData.seqAxis);
-    
+    OP_LOGD(
+        context, "CheckShapeParams inputData.batchAxis=%ld, inputData.seqAxis=%ld", inputData.batchAxis,
+        inputData.seqAxis);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -210,47 +221,65 @@ static ge::graphStatus CheckShapeParams(gert::TilingContext* context, ReverseInp
     auto xShape = xShapePtr->GetStorageShape();
     inputData.xShapeSize = xShape.GetShapeSize();
     int64_t rank = static_cast<int64_t>(xShape.GetDimNum());
-    OP_CHECK_IF(rank < X_MIN_DIM_CNT,
-        OP_LOGE(context->GetNodeName(), "Input x dim count[%ld] must >= %ld.", rank, X_MIN_DIM_CNT), return ge::GRAPH_FAILED);
-    
+    OP_CHECK_IF(
+        rank < X_MIN_DIM_CNT,
+        OP_LOGE(context->GetNodeName(), "Input x dim count[%ld] must >= %ld.", rank, X_MIN_DIM_CNT),
+        return ge::GRAPH_FAILED);
+
     inputData.seqAxis = inputData.seqAxis < 0 ? inputData.seqAxis + rank : inputData.seqAxis;
     inputData.batchAxis = inputData.batchAxis < 0 ? inputData.batchAxis + rank : inputData.batchAxis;
-    OP_LOGD(context, "CheckShapeParams inputData.batchAxis=%ld, inputData.seqAxis=%ld", inputData.batchAxis, inputData.seqAxis);
-    
-    OP_CHECK_IF(inputData.seqAxis == inputData.batchAxis,
+    OP_LOGD(
+        context, "CheckShapeParams inputData.batchAxis=%ld, inputData.seqAxis=%ld", inputData.batchAxis,
+        inputData.seqAxis);
+
+    OP_CHECK_IF(
+        inputData.seqAxis == inputData.batchAxis,
         OP_LOGE(context->GetNodeName(), "batchAxis == seqAxis == %ld.", inputData.seqAxis), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputData.batchAxis < 0 || inputData.batchAxis >= rank,
+    OP_CHECK_IF(
+        inputData.batchAxis < 0 || inputData.batchAxis >= rank,
         OP_LOGE(context->GetNodeName(), "Invalid batchAxis: %ld.", inputData.batchAxis), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputData.seqAxis < 0 || inputData.seqAxis >= rank,
+    OP_CHECK_IF(
+        inputData.seqAxis < 0 || inputData.seqAxis >= rank,
         OP_LOGE(context->GetNodeName(), "Invalid seqAxis: %ld.", inputData.seqAxis), return ge::GRAPH_FAILED);
-    
+
     inputData.batchDim = xShape.GetDim(inputData.batchAxis);
     inputData.seqDim = xShape.GetDim(inputData.seqAxis);
 
     auto seqLenShapePtr = context->GetInputShape(SEQ_LEN_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, seqLenShapePtr);
     auto seqLenShape = seqLenShapePtr->GetStorageShape();
-    OP_CHECK_IF(seqLenShape.GetDimNum() != SEQ_LENGTHS_DIM_CNT,
-        OP_LOGE(context->GetNodeName(), "seq_length must be 1-dim, not:%d.", static_cast<int16_t>(seqLenShape.GetDimNum())), return ge::GRAPH_FAILED);
-    
-    OP_CHECK_IF(static_cast<int64_t>(seqLenShape.GetDim(0)) != inputData.batchDim,
-        OP_LOGE(context->GetNodeName(), "Length of seq_length(%ld) != input.dims(batchAxis):%ld.",
-         static_cast<int64_t>(seqLenShape.GetDim(0)), inputData.batchDim), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        seqLenShape.GetDimNum() != SEQ_LENGTHS_DIM_CNT,
+        OP_LOGE(
+            context->GetNodeName(), "seq_length must be 1-dim, not:%d.", static_cast<int16_t>(seqLenShape.GetDimNum())),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(xShape.GetShapeSize() == 0 || seqLenShape.GetShapeSize() == 0,
+    OP_CHECK_IF(
+        static_cast<int64_t>(seqLenShape.GetDim(0)) != inputData.batchDim,
+        OP_LOGE(
+            context->GetNodeName(), "Length of seq_length(%ld) != input.dims(batchAxis):%ld.",
+            static_cast<int64_t>(seqLenShape.GetDim(0)), inputData.batchDim),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        xShape.GetShapeSize() == 0 || seqLenShape.GetShapeSize() == 0,
         OP_LOGE(context->GetNodeName(), "Input x or seqLengths not support empty tensor."), return ge::GRAPH_FAILED);
 
     auto yShapePtr = context->GetOutputShape(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
 
-    OP_CHECK_IF(yShape != xShape, 
-        OP_LOGE(context->GetNodeName(), "The shape of y and x must be the same."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        yShape != xShape, OP_LOGE(context->GetNodeName(), "The shape of y and x must be the same."),
+        return ge::GRAPH_FAILED);
 
     ComputeAfterAxisSize(xShape, rank, inputData);
     ComputeComBineAxis(xShape, rank, inputData);
     ComputeCombineType(inputData);
-    OP_LOGD(context, "ComputeComBineAxis inputData.comBineType=%ld, inputData.comBineDims=%ld, inputData.batchAxis=%ld, inputData.seqAxis=%ld", 
+    OP_LOGD(
+        context,
+        "ComputeComBineAxis inputData.comBineType=%ld, inputData.comBineDims=%ld, inputData.batchAxis=%ld, "
+        "inputData.seqAxis=%ld",
         inputData.comBineType, inputData.comBineDims, inputData.batchAxis, inputData.seqAxis);
 
     return ge::GRAPH_SUCCESS;
@@ -258,13 +287,16 @@ static ge::graphStatus CheckShapeParams(gert::TilingContext* context, ReverseInp
 
 ge::graphStatus GetReverseSequenceShapeAttrsInfo(gert::TilingContext* context, ReverseInputInfo& inputData)
 {
-    OP_CHECK_IF(CheckDTypeParams(context, inputData) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        CheckDTypeParams(context, inputData) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "CheckDTypeParams failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckAttrParams(context, inputData) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        CheckAttrParams(context, inputData) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "CheckAttrParams failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckShapeParams(context, inputData) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        CheckShapeParams(context, inputData) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "CheckShapeParams failed."), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -280,4 +312,4 @@ ge::graphStatus GetReverseSequencePlatformInfo(gert::TilingContext* context, uin
     return ge::GRAPH_SUCCESS;
 }
 
-}  // namespace optiling
+} // namespace optiling

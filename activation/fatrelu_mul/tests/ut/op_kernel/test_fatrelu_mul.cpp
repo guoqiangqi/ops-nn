@@ -23,24 +23,16 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void fatrelu_mul(
     GM_ADDR input, GM_ADDR scalar, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
-class fatrelu_mul_test : public testing::Test
-{
+class fatrelu_mul_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "fatrelu_mul SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "fatrelu_mul TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "fatrelu_mul SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "fatrelu_mul TearDown\n" << endl; }
 };
 
 TEST_F(fatrelu_mul_test, test_fatrelu_mul_float_0)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
+    system("cp -rf "
+           "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
     system("chmod -R 755 ./fatrelu_mul_data/");
     system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float32'");
     size_t M = 2;
@@ -88,9 +80,8 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float_0)
 
 TEST_F(fatrelu_mul_test, test_fatrelu_mul_float16_1)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
+    system("cp -rf "
+           "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
     system("chmod -R 755 ./fatrelu_mul_data/");
     system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float16'");
     size_t M = 2;
@@ -138,9 +129,8 @@ TEST_F(fatrelu_mul_test, test_fatrelu_mul_float16_1)
 
 TEST_F(fatrelu_mul_test, test_fatrelu_mul_bfloat16_2)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
+    system("cp -rf "
+           "../../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data ./");
     system("chmod -R 755 ./fatrelu_mul_data/");
     system("cd ./fatrelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'bfloat16_t'");
     size_t M = 2;

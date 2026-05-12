@@ -23,17 +23,10 @@
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 
-class ScaledMaskedSoftmaxGradV2TilingData : public testing::Test
-{
+class ScaledMaskedSoftmaxGradV2TilingData : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ScaledMaskedSoftmaxGradV2TilingData  SetUp" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "ScaledMaskedSoftmaxGradV2TilingData  TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ScaledMaskedSoftmaxGradV2TilingData  SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ScaledMaskedSoftmaxGradV2TilingData  TearDown" << std::endl; }
 };
 
 TEST_F(ScaledMaskedSoftmaxGradV2TilingData, ScaledMaskedSoftmaxGradV2TilingData_test_norm_d_bf16_success)

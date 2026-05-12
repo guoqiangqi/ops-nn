@@ -27,15 +27,17 @@ namespace TransposeBatchMatMulAdvanced {
 using namespace AscendC;
 using namespace matmul;
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE,
-          class BLOCK_TYPE = TransposeBatchMatMulAswBlock, const MatmulConfig& MM_CFG = MM_CFG_NO_PRELOAD>
+template <
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE,
+    class BLOCK_TYPE = TransposeBatchMatMulAswBlock, const MatmulConfig& MM_CFG = MM_CFG_NO_PRELOAD>
 class TransposeBatchMatMulAswKernel {
 public:
     __aicore__ inline TransposeBatchMatMulAswKernel() {}
-    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR scalesGM,
-        GM_ADDR workspaceGM, const void *tilingData, TPipe *pipe);
-    __aicore__ inline void UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR scalesGM,
-        GM_ADDR workspaceGM);
+    __aicore__ inline void Init(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR workspaceGM,
+        const void* tilingData, TPipe* pipe);
+    __aicore__ inline void UpdateGlobalTensor(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR workspaceGM);
     __aicore__ inline void InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR scalesGM);
     __aicore__ inline void Process(uint8_t enAtomic = 0);
     __aicore__ inline void End() { mm_.End(); }
@@ -54,11 +56,12 @@ protected:
     GlobalTensor<C_T> cGlobal_;
     GlobalTensor<BiasT> biasGlobal_;
     GlobalTensor<uint64_t> scalesGlobal_;
-    TPipe *pipe_;
+    TPipe* pipe_;
 };
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
-          const MatmulConfig& MM_CFG>
+template <
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
+    const MatmulConfig& MM_CFG>
 __aicore__ inline void TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYPE, MM_CFG>::Init(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR workspaceGM,
     const void* tilingData, TPipe* pipe)
@@ -71,23 +74,30 @@ __aicore__ inline void TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIA
     SetOrgShape();
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
-          const MatmulConfig& MM_CFG>
+template <
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
+    const MatmulConfig& MM_CFG>
 __aicore__ inline void
 TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYPE, MM_CFG>::InitInputs(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR scalesGM)
 {
-    aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ A_T *>(aGM), block_.params_.aBatchDimAll *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M) *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka));
-    bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ B_T *>(bGM), block_.params_.bBatchDimAll *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb) *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N));
-    cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ C_T *>(cGM), block_.params_.cBatchDimAll *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M) *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N));
-    biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT *>(biasGM),
-        block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N);
+    aGlobal_.SetGlobalBuffer(
+        reinterpret_cast<__gm__ A_T*>(aGM),
+        block_.params_.aBatchDimAll *
+            static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M) *
+            static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka));
+    bGlobal_.SetGlobalBuffer(
+        reinterpret_cast<__gm__ B_T*>(bGM),
+        block_.params_.bBatchDimAll *
+            static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.Kb) *
+            static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N));
+    cGlobal_.SetGlobalBuffer(
+        reinterpret_cast<__gm__ C_T*>(cGM),
+        block_.params_.cBatchDimAll *
+            static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.M) *
+            static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N));
+    biasGlobal_.SetGlobalBuffer(
+        reinterpret_cast<__gm__ BiasT*>(biasGM), block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N);
     if constexpr (sizeof(C_T) == 1) {
         auto scalesSize = block_.params_.cBatchDimAll *
                           static_cast<uint64_t>(block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.N);
@@ -95,8 +105,9 @@ TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYP
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
-          const MatmulConfig& MM_CFG>
+template <
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
+    const MatmulConfig& MM_CFG>
 __aicore__ inline void
 TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYPE, MM_CFG>::SetOrgShape()
 {
@@ -137,8 +148,9 @@ TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYP
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
-          const MatmulConfig& MM_CFG>
+template <
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
+    const MatmulConfig& MM_CFG>
 __aicore__ inline void
 TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYPE, MM_CFG>::UpdateGlobalTensor(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR workspaceGM)
@@ -146,8 +158,9 @@ TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYP
     InitInputs(aGM, bGM, cGM, biasGM, scalesGM);
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
-          const MatmulConfig& MM_CFG>
+template <
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, TBMM_MODE MODE, class BLOCK_TYPE,
+    const MatmulConfig& MM_CFG>
 __aicore__ inline void
 TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYPE, MM_CFG>::Process(uint8_t enAtomic)
 {
@@ -165,7 +178,8 @@ TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYP
             if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
                 block_.template CalcGMOffset<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE>();
 
-                mm_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
+                mm_.SetSingleShape(
+                    block_.params_.singleCoreM, block_.params_.singleCoreN,
                     block_.batchMatmulTilingData_->matMulTilingData.tCubeTiling.singleCoreK);
                 if constexpr (sizeof(C_T) == 1) {
                     mm_.SetQuantVector(scalesGlobal_[block_.offset_.offsetScales]);
@@ -185,4 +199,3 @@ TransposeBatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MODE, BLOCK_TYP
 }
 
 } // namespace TransposeBatchMatMulAdvanced
-

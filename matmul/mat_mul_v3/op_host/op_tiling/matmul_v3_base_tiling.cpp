@@ -30,9 +30,9 @@
 #include "platform/platform_infos_def.h"
 
 using namespace optiling::matmul_v3;
+using Ops::NN::GenTiling;
 using Ops::NN::MathUtil;
 using Ops::NN::TilingPrepareForOpCache;
-using Ops::NN::GenTiling;
 
 namespace tuningtiling {
 REGISTER_TUNING_TILING_CLASS(MatMulV3, MatMulV3TunnerTiling);
@@ -46,8 +46,8 @@ constexpr double CORE_RATIO = 0.9;
 const std::vector<std::vector<uint64_t>> CALC_M_BASIC = {{128, 256, 128}, {128, 128, 256}, {64, 512, 64}};
 const std::vector<std::vector<uint64_t>> CALC_MN_BASIC = {{64, 64, 512}, {128, 128, 256}, {128, 256, 128}};
 const std::vector<std::vector<uint64_t>> CALC_M_BASIC_L0C_256 = {{256, 256, 128}, {128, 128, 256}, {128, 512, 64}};
-const std::vector<std::vector<uint64_t>> CALC_MN_BASIC_L0C_256 = {{16, 16, 2048}, {32, 32, 1024}, {64, 64, 512},
-                                                          {128, 128, 256}, {256, 256, 128}};
+const std::vector<std::vector<uint64_t>> CALC_MN_BASIC_L0C_256 = {
+    {16, 16, 2048}, {32, 32, 1024}, {64, 64, 512}, {128, 128, 256}, {256, 256, 128}};
 const std::vector<uint64_t> CALC_ND_BASIC = {6144, 4096, 2048};
 const std::vector<uint64_t> SUPPORT_ND2NZ_GM2L0 = {32, 64, 96, 128, 160, 192, 224, 256, 384};
 constexpr uint64_t SMALL_SHAPE_LOWER_THRES = 128;
@@ -94,7 +94,10 @@ static const int64_t SINGLE_CORE_SPLIT_SMALL_K = 1536;
 static const int64_t SINGLE_CORE_SPLIT_SMALL_MN = 384;
 static const int64_t SINGLE_CORE_SPLIT_LARGE_MN = 49152; // 128 * 384
 
-#define DO_CACL_TILING_ENABLE(func) if (func) { break; }
+#define DO_CACL_TILING_ENABLE(func) \
+    if (func) {                     \
+        break;                      \
+    }
 
 inline uint64_t CalBaseSize(uint64_t cnt, uint64_t totalCoreNum, uint64_t size, uint64_t maxBase)
 {
@@ -109,12 +112,12 @@ inline uint64_t CalBaseSize(uint64_t cnt, uint64_t totalCoreNum, uint64_t size, 
     base = std::min(base, maxBase);
     return base;
 }
-}
+} // namespace
 
 namespace optiling {
 namespace matmul_v3 {
 using ge::float32_t;
-bool MatmulV3BaseTiling::CheckAoeTilingEnable(uint32_t aoeTilingEnable, const std::string &opName)
+bool MatmulV3BaseTiling::CheckAoeTilingEnable(uint32_t aoeTilingEnable, const std::string& opName)
 {
     if (aoeTilingEnable <= 1U) {
         return true;
@@ -155,7 +158,7 @@ bool MatmulV3BaseTiling::CheckAoeTilingEnable(uint32_t aoeTilingEnable, const st
 ge::graphStatus MatmulV3BaseTiling::GetPlatformInfo() // 检查平台信息是否支持
 {
     if (!compileInfoInit_) {
-        auto compileInfoPtr = reinterpret_cast<const MatmulV3CompileInfo *>(context_->GetCompileInfo());
+        auto compileInfoPtr = reinterpret_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
         OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
         compileInfo_ = *compileInfoPtr;
     }
@@ -187,7 +190,7 @@ void MatmulV3BaseTiling::InitCompileInfo() // 检查输入属性是否支持
     compileInfo.aivNum = static_cast<uint64_t>(ascendcPlatform.GetCoreNumAiv());
     compileInfo.socVersion = ascendcPlatform.GetSocVersion();
     compileInfo.npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo.btSize = compileInfo.supportL0c2out ? 1024UL : 0UL;                    // 1024 is btSize
+    compileInfo.btSize = compileInfo.supportL0c2out ? 1024UL : 0UL;                // 1024 is btSize
     compileInfo.btSize = compileInfo.supportL12BtBf16 ? 4096 : compileInfo.btSize; // 4096 is btSize
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo.ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo.l1Size);
@@ -197,7 +200,8 @@ void MatmulV3BaseTiling::InitCompileInfo() // 检查输入属性是否支持
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfo.l2Size);
 
     TilingPrepareForOpCache(context_);
-    OP_LOGI(context_->GetNodeName(),
+    OP_LOGI(
+        context_->GetNodeName(),
         "parse compile info soc:%d, l1Size:%lu, l2Size:%lu, coreNum:%lu, supportL0c2out:%d, supportL12BtBf16:%d",
         static_cast<int32_t>(compileInfo.socVersion), compileInfo.l1Size, compileInfo.l2Size, compileInfo.aicNum,
         compileInfo.supportL0c2out, compileInfo.supportL12BtBf16);
@@ -205,14 +209,14 @@ void MatmulV3BaseTiling::InitCompileInfo() // 检查输入属性是否支持
     compileInfo_ = compileInfo;
 }
 
-
 ge::graphStatus MatmulV3BaseTiling::GetShapeAttrsInfo() // 检查输入属性是否支持
 {
     args_.opName = context_->GetNodeName();
-    OP_TILING_CHECK(args_.opName == nullptr, CUBE_INNER_ERR_REPORT("matmul", "get op name invalid"),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        args_.opName == nullptr, CUBE_INNER_ERR_REPORT("matmul", "get op name invalid"), return ge::GRAPH_FAILED);
     OP_LOGI(args_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK((CheckArgs() != ge::GRAPH_SUCCESS) || (GetArgs() != ge::GRAPH_SUCCESS),
+    OP_TILING_CHECK(
+        (CheckArgs() != ge::GRAPH_SUCCESS) || (GetArgs() != ge::GRAPH_SUCCESS),
         CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -232,8 +236,8 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
     idx++;
     // 区分Matmul和GemmV2，只有3个输入的为Matmul，并设置bias标志
     if (std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
-        std::string(context_->GetNodeType()) != "GemmV3" &&
-        context_->GetInputDesc(idx) != nullptr && context_->GetInputDesc(idx + 1) == nullptr) {
+        std::string(context_->GetNodeType()) != "GemmV3" && context_->GetInputDesc(idx) != nullptr &&
+        context_->GetInputDesc(idx + 1) == nullptr) {
         args_.hasBias = true;
     }
 
@@ -245,7 +249,7 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
     return ge::GRAPH_SUCCESS;
 }
 
-static inline void GetFormat(const gert::TilingContext &context, MatmulV3Args &args)
+static inline void GetFormat(const gert::TilingContext& context, MatmulV3Args& args)
 {
     ge::Format formatA = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(0)->GetStorageFormat()));
     ge::Format formatB = static_cast<ge::Format>(ge::GetPrimaryFormat(context.GetInputDesc(1)->GetStorageFormat()));
@@ -255,7 +259,7 @@ static inline void GetFormat(const gert::TilingContext &context, MatmulV3Args &a
     args.outFormat = (formatOut != ge::FORMAT_FRACTAL_NZ) ? ge::FORMAT_ND : formatOut;
 }
 
-static inline void GetDtype(const gert::TilingContext &context, MatmulV3Args &args)
+static inline void GetDtype(const gert::TilingContext& context, MatmulV3Args& args)
 {
     // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
     // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
@@ -280,7 +284,7 @@ static inline void GetDtype(const gert::TilingContext &context, MatmulV3Args &ar
     }
 }
 
-static ge::graphStatus GetInputDims(const gert::Shape &storageShape, ge::Format format, int64_t (&dims)[TWO_BATCH_DIM])
+static ge::graphStatus GetInputDims(const gert::Shape& storageShape, ge::Format format, int64_t (&dims)[TWO_BATCH_DIM])
 {
     const size_t dimNum = storageShape.GetDimNum();
     if (format == ge::FORMAT_ND) {
@@ -299,7 +303,7 @@ static ge::graphStatus GetInputDims(const gert::Shape &storageShape, ge::Format 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const MatmulV3Args &args)
+static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const MatmulV3Args& args)
 {
     const bool isMatMulV3 = (strcmp(context.GetNodeType(), "MatMulV3") == 0);
     const bool isBatchMatMulV3 = (strcmp(context.GetNodeType(), "BatchMatMulV3") == 0);
@@ -310,9 +314,7 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const
 
     // check input dim num equals to 2
     if (isMatMulV3) {
-        auto isMatrix = [](const gert::Shape &oriShape) {
-            return oriShape.GetDimNum() == TWO_BATCH_DIM;
-        };
+        auto isMatrix = [](const gert::Shape& oriShape) { return oriShape.GetDimNum() == TWO_BATCH_DIM; };
         if (!isMatrix(context.GetInputShape(0)->GetOriginShape()) ||
             !isMatrix(context.GetInputShape(1)->GetOriginShape())) {
             OP_LOGE(args.opName, "invalid input dim num");
@@ -322,7 +324,7 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const
 
     // check bias
     if (args.hasBias) {
-        const gert::Shape &biasShape = context.GetInputShape(BIAS_IDX)->GetOriginShape();
+        const gert::Shape& biasShape = context.GetInputShape(BIAS_IDX)->GetOriginShape();
         const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
         if (args.nOriValue != static_cast<uint64_t>(biasValue)) {
             OP_LOGE(args.opName, "illegal value: bias[%ld], n[%lu]", biasValue, args.nOriValue);
@@ -332,24 +334,26 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext &context, const
 
     // dtype check
     std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
-    if (args.hasBias) { dtype.push_back(args.biasType); }
-    auto isValidDtype = [&args](const std::vector<ge::DataType> &dtypeList) -> ge::graphStatus {
-        const std::vector<std::vector<ge::DataType> > dtypeSuportList = {
+    if (args.hasBias) {
+        dtype.push_back(args.biasType);
+    }
+    auto isValidDtype = [&args](const std::vector<ge::DataType>& dtypeList) -> ge::graphStatus {
+        const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
             // x1,              x2,             y,              bias
-            {ge::DT_FLOAT16,    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-            {ge::DT_FLOAT16,    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
-            {ge::DT_FLOAT,      ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT},
-            {ge::DT_BF16,       ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT},
-            {ge::DT_FLOAT16,    ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_FLOAT16},
-            {ge::DT_BF16,       ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_BF16}
-        };
-        for (auto &supported : dtypeSuportList) {
+            {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+            {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
+            {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
+            {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT},
+            {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16},
+            {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16}};
+        for (auto& supported : dtypeSuportList) {
             if (std::equal(dtypeList.begin(), dtypeList.end(), supported.begin())) {
                 return ge::GRAPH_SUCCESS;
             }
         }
-        OP_LOGE(args.opName, "Unsupported data type: x1[%d], x2[%d], y[%d], bias[%d], hasBias[%d]",
-                args.aType, args.bType, args.cType, args.biasType, args.hasBias);
+        OP_LOGE(
+            args.opName, "Unsupported data type: x1[%d], x2[%d], y[%d], bias[%d], hasBias[%d]", args.aType, args.bType,
+            args.cType, args.biasType, args.hasBias);
         return ge::GRAPH_FAILED;
     };
     return isValidDtype(dtype);
@@ -388,7 +392,7 @@ static ge::graphStatus SetMatmulDimensions(
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args &args)
+static ge::graphStatus GetShape(const gert::TilingContext& context, MatmulV3Args& args)
 {
     // get transpose
     if (strcmp(context.GetNodeType(), "GemmV3") == 0) {
@@ -400,7 +404,7 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
         args.isATrans = *context.GetAttrs()->GetAttrPointer<bool>(0);
         args.isBTrans = *context.GetAttrs()->GetAttrPointer<bool>(1);
     }
-    
+
     // get (m, k, n)
     int64_t mkDims[TWO_BATCH_DIM];
     int64_t knDims[TWO_BATCH_DIM];
@@ -420,7 +424,7 @@ static ge::graphStatus GetShape(const gert::TilingContext &context, MatmulV3Args
     if (args.bFormat == ge::FORMAT_FRACTAL_NZ) {
         auto bOriginShape = context.GetInputShape(1)->GetOriginShape();
         int64_t bDimNum = bOriginShape.GetDimNum();
-        kRight = bOriginShape.GetDim(args.isBTrans ? bDimNum - ONE_BATCH_DIM: bDimNum - TWO_BATCH_DIM);
+        kRight = bOriginShape.GetDim(args.isBTrans ? bDimNum - ONE_BATCH_DIM : bDimNum - TWO_BATCH_DIM);
     } else {
         int64_t dimIndex = args.isBTrans ? 1 : 0;
         kRight = knDims[dimIndex];
@@ -476,7 +480,7 @@ ge::graphStatus MatmulV3BaseTiling::GetMoreArgs()
     aDtypeSize_ = GetSizeByDataType(args_.aType);
     bDtypeSize_ = GetSizeByDataType(args_.bType);
     cDtypeSize_ = GetSizeByDataType(args_.cType);
-    m256Align_ = Is256BAlign(args_.mValue, aDtypeSize_); // A矩阵 m轴256B对齐
+    m256Align_ = Is256BAlign(args_.mValue, aDtypeSize_);  // A矩阵 m轴256B对齐
     kA256Align_ = Is256BAlign(args_.kValue, aDtypeSize_); // A矩阵 k轴256B对齐
     kB256Align_ = Is256BAlign(args_.kValue, bDtypeSize_); // B矩阵 k轴256B对齐
     n256Align_ = Is256BAlign(args_.nValue, bDtypeSize_);  // B矩阵 n轴256B对齐
@@ -510,29 +514,33 @@ ge::graphStatus MatmulV3BaseTiling::GetMoreArgs()
     // check the size is equaled to {32, 64, 96, 128, 160, 192, 224, 256, 384}.
     bool supportNd2NzOnTheWayA = IsOnTheWay(args_.aFormat, innerSizeA, aDtypeSize_, SUPPORT_ND2NZ_GM2L0);
     bool supportNd2NzOnTheWayB = IsOnTheWay(args_.bFormat, innerSizeB, bDtypeSize_, SUPPORT_ND2NZ_GM2L0);
-    args_.nd2nzA = ((!innerAlignA || innerSizeA > ND2NZ_ON_THE_FLY_LIMIT) && (args_.aFormat == ge::FORMAT_ND) &&
-        (!supportNd2NzOnTheWayA) &&
-        !(args_.aType == ge::DT_FLOAT && !args_.isHf32 && innerSizeA < ND2NZ_ON_THE_FLY_LIMIT) &&
-        !(args_.aType == ge::DT_FLOAT && args_.isHf32 && innerSizeA * aDtypeSize_ < CACHELINE));
-    args_.nd2nzB = ((!innerAlignB || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT) && (args_.bFormat == ge::FORMAT_ND) &&
-        (!supportNd2NzOnTheWayB) &&
-        !(args_.bType == ge::DT_FLOAT && !args_.isHf32 && innerSizeB < ND2NZ_ON_THE_FLY_LIMIT) &&
-        !(args_.bType == ge::DT_FLOAT && args_.isHf32 && innerSizeB * bDtypeSize_ < CACHELINE));
+    args_.nd2nzA =
+        ((!innerAlignA || innerSizeA > ND2NZ_ON_THE_FLY_LIMIT) && (args_.aFormat == ge::FORMAT_ND) &&
+         (!supportNd2NzOnTheWayA) &&
+         !(args_.aType == ge::DT_FLOAT && !args_.isHf32 && innerSizeA < ND2NZ_ON_THE_FLY_LIMIT) &&
+         !(args_.aType == ge::DT_FLOAT && args_.isHf32 && innerSizeA * aDtypeSize_ < CACHELINE));
+    args_.nd2nzB =
+        ((!innerAlignB || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT) && (args_.bFormat == ge::FORMAT_ND) &&
+         (!supportNd2NzOnTheWayB) &&
+         !(args_.bType == ge::DT_FLOAT && !args_.isHf32 && innerSizeB < ND2NZ_ON_THE_FLY_LIMIT) &&
+         !(args_.bType == ge::DT_FLOAT && args_.isHf32 && innerSizeB * bDtypeSize_ < CACHELINE));
 
-    OP_LOGD(args_.opName, "After judging nd2nz tiling condition, matrix A need normal mode nd2nz = %u, matrix B = %u.",
-            static_cast<uint32_t>(args_.nd2nzA), static_cast<uint32_t>(args_.nd2nzB));
-    args_.nd2nzA = args_.nd2nzA || NeedNd2NzVnchw(outerSizeA, innerSizeA, supportNd2NzOnTheWayA,
-                                                  aDtypeSize_, args_.aFormat);
-    args_.nd2nzB = args_.nd2nzB || NeedNd2NzVnchw(outerSizeB, innerSizeB, supportNd2NzOnTheWayB,
-                                                  bDtypeSize_, args_.bFormat);
+    OP_LOGD(
+        args_.opName, "After judging nd2nz tiling condition, matrix A need normal mode nd2nz = %u, matrix B = %u.",
+        static_cast<uint32_t>(args_.nd2nzA), static_cast<uint32_t>(args_.nd2nzB));
+    args_.nd2nzA =
+        args_.nd2nzA || NeedNd2NzVnchw(outerSizeA, innerSizeA, supportNd2NzOnTheWayA, aDtypeSize_, args_.aFormat);
+    args_.nd2nzB =
+        args_.nd2nzB || NeedNd2NzVnchw(outerSizeB, innerSizeB, supportNd2NzOnTheWayB, bDtypeSize_, args_.bFormat);
     // (k, n) n为16384的倍数时，mata冲突严重，m越大，右矩阵重复载入越多，冲突影响越大，将右矩阵先做nd2nz
     // 限制为fp16、bf16场景
     bool mataConflictFlag = GetNd2nzA(args_, compileInfo_);
     //  B 矩阵转置场景
     bool mataConflictFlag2 = GetNd2nzB(args_, compileInfo_);
     args_.nd2nzB = args_.nd2nzB || mataConflictFlag || mataConflictFlag2;
-    OP_LOGI(args_.opName, "After judging nd2nz tiling condition, matrix A need vnchw mode nd2nz = %u, matrix B = %u.",
-            static_cast<uint32_t>(args_.nd2nzA), static_cast<uint32_t>(args_.nd2nzB));
+    OP_LOGI(
+        args_.opName, "After judging nd2nz tiling condition, matrix A need vnchw mode nd2nz = %u, matrix B = %u.",
+        static_cast<uint32_t>(args_.nd2nzA), static_cast<uint32_t>(args_.nd2nzB));
     if (args_.nd2nzA && NeedNd2NzVnchw(outerSizeA, innerSizeA, supportNd2NzOnTheWayA, aDtypeSize_, args_.aFormat)) {
         args_.unAlignProcessType = 1;
     } else {
@@ -541,7 +549,7 @@ ge::graphStatus MatmulV3BaseTiling::GetMoreArgs()
     return ge::GRAPH_SUCCESS;
 }
 
-inline void ResetBase(MatmulV3RunInfo &runInfo, const uint64_t l0CSize, const uint64_t dTypeSize = 2)
+inline void ResetBase(MatmulV3RunInfo& runInfo, const uint64_t l0CSize, const uint64_t dTypeSize = 2)
 {
     runInfo.baseM = (l0CSize == L0C_SIZE_256_KB) ? BASIC_BLOCK_SIZE_256 : BASIC_BLOCK_SIZE_128;
     runInfo.baseN = BASIC_BLOCK_SIZE_256; // 256 is better base
@@ -552,18 +560,19 @@ inline void ResetBase(MatmulV3RunInfo &runInfo, const uint64_t l0CSize, const ui
     runInfo.dbL0c = DB_OFF_SIZE;
 }
 
-bool MatmulV3BaseTiling::IsOnTheWay(ge::Format matFormat, uint64_t innerSize, uint64_t dtypeSize,
-                                    const std::vector<uint64_t> supportNd2nzList) const
+bool MatmulV3BaseTiling::IsOnTheWay(
+    ge::Format matFormat, uint64_t innerSize, uint64_t dtypeSize, const std::vector<uint64_t> supportNd2nzList) const
 {
     if (matFormat == ge::FORMAT_ND) {
-        return (std::find(supportNd2nzList.begin(), supportNd2nzList.end(), innerSize * dtypeSize) !=
-                supportNd2nzList.end());
+        return (
+            std::find(supportNd2nzList.begin(), supportNd2nzList.end(), innerSize * dtypeSize) !=
+            supportNd2nzList.end());
     }
     return false;
 }
 
-bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, bool supportNd2NzOnTheWay,
-                                        uint64_t dtypeSize, ge::Format matFormat) const
+bool MatmulV3BaseTiling::NeedNd2NzVnchw(
+    uint64_t outerSize, uint64_t innerSize, bool supportNd2NzOnTheWay, uint64_t dtypeSize, ge::Format matFormat) const
 {
     if (dtypeSize == 0UL) {
         return false;
@@ -571,28 +580,30 @@ bool MatmulV3BaseTiling::NeedNd2NzVnchw(uint64_t outerSize, uint64_t innerSize, 
     if (matFormat == ge::FORMAT_ND) {
         bool innerAlign = Is256BAlign(innerSize, dtypeSize);
         // 外轴<=8192 会导致数据量增大减慢搬运, 192B为最大奇数内轴长度, 384B为最大偶数内轴长度
-        bool willFitVnchwCond = outerSize > 8192UL && (innerSize > 1UL) && (innerSize * dtypeSize <= 192UL ||
-                                (innerSize * dtypeSize <= 384UL && innerSize % 2UL == 0) ||
-                                (innerSize * dtypeSize <= CACHELINE && innerSize % 4UL == 0UL));
+        bool willFitVnchwCond =
+            outerSize > 8192UL && (innerSize > 1UL) &&
+            (innerSize * dtypeSize <= 192UL || (innerSize * dtypeSize <= 384UL && innerSize % 2UL == 0) ||
+             (innerSize * dtypeSize <= CACHELINE && innerSize % 4UL == 0UL));
         bool willInnerSizeEqualC0 = (innerSize == (32UL / dtypeSize));
         return (willFitVnchwCond && !innerAlign && !supportNd2NzOnTheWay && !willInnerSizeEqualC0);
     }
     return false;
 }
 
-ge::graphStatus MatmulV3BaseTiling::SelectNZTiling() 
-{ 
-    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT && (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) { 
-        if (tilingSelect_ == TilingCalcSelect::ALL) { 
-            tilingSelect_ = TilingCalcSelect::BASE; 
-        } else if (tilingSelect_ != TilingCalcSelect::BASE) { 
-            OP_LOGE(args_.opName, "weightNz don't support this tiling select yet."); 
-            return ge::GRAPH_FAILED; 
-        } 
-    } 
+ge::graphStatus MatmulV3BaseTiling::SelectNZTiling()
+{
+    if (args_.bFormat == ge::FORMAT_FRACTAL_NZ && args_.bType != ge::DT_FLOAT &&
+        (compileInfo_.supportL12BtBf16 || compileInfo_.supportL0c2out)) {
+        if (tilingSelect_ == TilingCalcSelect::ALL) {
+            tilingSelect_ = TilingCalcSelect::BASE;
+        } else if (tilingSelect_ != TilingCalcSelect::BASE) {
+            OP_LOGE(args_.opName, "weightNz don't support this tiling select yet.");
+            return ge::GRAPH_FAILED;
+        }
+    }
 
-    return ge::GRAPH_SUCCESS; 
-} 
+    return ge::GRAPH_SUCCESS;
+}
 
 void MatmulV3BaseTiling::CalL1Tiling()
 {
@@ -656,8 +667,8 @@ void MatmulV3BaseTiling::DoBasicTiling()
     }
 
     if (compileInfo_.supportL12BtBf16) {
-        const gert::Shape &shapeA = context_->GetInputShape(0)->GetStorageShape();
-        const gert::Shape &shapeB = context_->GetInputShape(1)->GetStorageShape();
+        const gert::Shape& shapeA = context_->GetInputShape(0)->GetStorageShape();
+        const gert::Shape& shapeB = context_->GetInputShape(1)->GetStorageShape();
         const uint64_t dimsA = shapeA.GetDimNum();
         const uint64_t dimsB = shapeB.GetDimNum();
         // isolate bmm which input dims over 2
@@ -674,9 +685,9 @@ void MatmulV3BaseTiling::DoBasicTiling()
     // add nd2nz tiling here
     DoNd2NzVectorTiling();
     if (args_.hasBias) {
-      runInfo_.baseN = std::min(256UL, runInfo_.baseN);  // 有bias时 baseN 小于256
-      if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
-          tilingEnable_.tilingEnableFullLoad != TilingEnableFullLoad::BL1_FULL_LOAD) {
+        runInfo_.baseN = std::min(256UL, runInfo_.baseN); // 有bias时 baseN 小于256
+        if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
+            tilingEnable_.tilingEnableFullLoad != TilingEnableFullLoad::BL1_FULL_LOAD) {
             runInfo_.singleCoreN = runInfo_.baseN;
         }
     }
@@ -684,10 +695,12 @@ void MatmulV3BaseTiling::DoBasicTiling()
 
 ge::graphStatus MatmulV3BaseTiling::DoOpTiling()
 {
-    OP_TILING_CHECK(GetMoreArgs() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"),
+    OP_TILING_CHECK(
+        GetMoreArgs() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"),
         return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(CheckDimsAligned310P() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"),
+    OP_TILING_CHECK(
+        CheckDimsAligned310P() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"),
         return ge::GRAPH_FAILED);
 
     if (InitTilingData() == ge::GRAPH_FAILED) {
@@ -704,41 +717,39 @@ ge::graphStatus MatmulV3BaseTiling::DoOpTiling()
         // check multi_core_split k
         if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::MULTI_CORE_SPLIT_K) {
             bool isSingleRound =
-                MathUtil::CeilDivision(args_.mValue,
-                    static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)) *
-                MathUtil::CeilDivision(args_.nValue,
-                    static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN)) *
-                MathUtil::CeilDivision(args_.kValue,
-                    static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreK)) <= compileInfo_.aicNum;
-            OP_TILING_CHECK(args_.isATrans || !args_.isBTrans || !isSingleRound || args_.aType != ge::DT_FLOAT,
-                CUBE_INNER_ERR_REPORT(args_.opName, "MULTI_CORE_SPLIT_K only support fp322fp32, "
-                "transA=false and transB=true, and multi round is not permitted."),
+                MathUtil::CeilDivision(args_.mValue, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)) *
+                    MathUtil::CeilDivision(args_.nValue, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN)) *
+                    MathUtil::CeilDivision(args_.kValue, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreK)) <=
+                compileInfo_.aicNum;
+            OP_TILING_CHECK(
+                args_.isATrans || !args_.isBTrans || !isSingleRound || args_.aType != ge::DT_FLOAT,
+                CUBE_INNER_ERR_REPORT(
+                    args_.opName, "MULTI_CORE_SPLIT_K only support fp322fp32, "
+                                  "transA=false and transB=true, and multi round is not permitted."),
                 return ge::GRAPH_FAILED);
         }
         return ge::GRAPH_SUCCESS;
     }
-    OP_TILING_CHECK(SelectNZTiling() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid tiling select"), 
-        return ge::GRAPH_FAILED);   
+    OP_TILING_CHECK(
+        SelectNZTiling() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid tiling select"),
+        return ge::GRAPH_FAILED);
     DoBasicTiling();
     OptimizeBasicKernelStepK();
     SetNd2NzInfo();
     return ge::GRAPH_SUCCESS;
 }
 
-bool MatmulV3BaseTiling::IsPowerOfTwo(uint64_t x) const
-{
-    return x > 0UL && (x & (x - 1UL)) == 0UL;
-}
+bool MatmulV3BaseTiling::IsPowerOfTwo(uint64_t x) const { return x > 0UL && (x & (x - 1UL)) == 0UL; }
 
 void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
 {
     OP_LOGI(args_.opName, "Optimize LoadBalance for BasicKernel");
-    //判决门限
-    //1. 需要tiling_key==10000000000000000001UL或10000000000000000000UL，表示时BasicKernel场景
-    //2. baseM==128或256，baseN==256或128, baseK==128/dtypesize，刚好将L0 cache的利用最大化
-    //3. 要求m,n方向分合小于4轮或调小m可以不增加轮次
-    //4. 暂时适用于24核情况，aicNum == 24，其他核数目未验证
-    //5. 暂适用m为外轴
+    // 判决门限
+    // 1. 需要tiling_key==10000000000000000001UL或10000000000000000000UL，表示时BasicKernel场景
+    // 2. baseM==128或256，baseN==256或128, baseK==128/dtypesize，刚好将L0 cache的利用最大化
+    // 3. 要求m,n方向分合小于4轮或调小m可以不增加轮次
+    // 4. 暂时适用于24核情况，aicNum == 24，其他核数目未验证
+    // 5. 暂适用m为外轴
     constexpr uint64_t baseMNCheck = 32768; // 128 * 256;
     uint64_t baseKCheck = BASIC_BLOCK_SIZE_128 / aDtypeSize_;
     constexpr uint64_t aicNumCheck = 24;
@@ -765,7 +776,8 @@ void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
     bool smallMCheckFlag = args_.mValue <= 672 && args_.mValue > 128;
     if (commonFlag && !smallroundsCheckFlag && smallMCheckFlag) {
         // 调小m不增加mCore
-        while (runInfo_.baseM > BASIC_BLOCK_SIZE_16 && ops::CeilDiv(args_.mValue, runInfo_.baseM - BASIC_BLOCK_SIZE_16) == mCore) {
+        while (runInfo_.baseM > BASIC_BLOCK_SIZE_16 &&
+               ops::CeilDiv(args_.mValue, runInfo_.baseM - BASIC_BLOCK_SIZE_16) == mCore) {
             runInfo_.baseM -= BASIC_BLOCK_SIZE_16;
         }
         runInfo_.singleCoreM = runInfo_.baseM;
@@ -774,16 +786,16 @@ void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
 
 void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
 {
-    //判决门限
-    //1. 需要tiling_key==10000000000000000001UL，表示时BasicKernel场景
-    //2. baseM==128或256，baseN==256或128,baseK==64，刚好将L0 cache的利用最大化
-    //3. 要求m,n是256的倍数且大于等于768, k是256的倍数但不能是2的幂次方 或者m=[10368, 18000] && n,k=[1280, 5120]
-    //   或者k=[13788, 19304] && m,n=[1280, 5120]
-    //   或者m=[320000, 380000] && n=[960, 3500] && k=[1280, 3328]
-    //4. M*N大于128*256*aicNum
-    //5. 暂时适用于24核情况，aicNum == 24，其他核数目未验证
-    //6. M,N,K不能为mata值16384或32768
-    //7. 要求输入输出数据类型为Float16或BF16
+    // 判决门限
+    // 1. 需要tiling_key==10000000000000000001UL，表示时BasicKernel场景
+    // 2. baseM==128或256，baseN==256或128,baseK==64，刚好将L0 cache的利用最大化
+    // 3. 要求m,n是256的倍数且大于等于768, k是256的倍数但不能是2的幂次方 或者m=[10368, 18000] && n,k=[1280, 5120]
+    //    或者k=[13788, 19304] && m,n=[1280, 5120]
+    //    或者m=[320000, 380000] && n=[960, 3500] && k=[1280, 3328]
+    // 4. M*N大于128*256*aicNum
+    // 5. 暂时适用于24核情况，aicNum == 24，其他核数目未验证
+    // 6. M,N,K不能为mata值16384或32768
+    // 7. 要求输入输出数据类型为Float16或BF16
     constexpr uint64_t baseMNCheck = 32768; // 128 * 256;
     constexpr uint64_t baseKCheck = 64;
     constexpr uint64_t alignCheck = 256;
@@ -791,27 +803,30 @@ void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
     constexpr uint64_t mataCheck = 16384;
     constexpr uint64_t aicNumCheck = 24;
     bool baseMNKFlag = runInfo_.baseM * runInfo_.baseN == baseMNCheck && runInfo_.baseK == baseKCheck;
-    bool alignFlag = args_.mValue % alignCheck == 0 && args_.nValue % alignCheck == 0 && args_.kValue % alignCheck == 0 &&
-                    args_.mValue >= MNCheck && args_.nValue >= MNCheck && !IsPowerOfTwo(args_.kValue);
+    bool alignFlag = args_.mValue % alignCheck == 0 && args_.nValue % alignCheck == 0 &&
+                     args_.kValue % alignCheck == 0 && args_.mValue >= MNCheck && args_.nValue >= MNCheck &&
+                     !IsPowerOfTwo(args_.kValue);
     bool middleMShapeFlag = args_.mValue >= 10368 && args_.mValue <= 18000 && args_.nValue >= 1280 &&
-                            args_.nValue <= 5120 && args_.kValue >= 1280 && args_.kValue <= 5120; // "middle-m" dimension is [10368, 18000]
+                            args_.nValue <= 5120 && args_.kValue >= 1280 &&
+                            args_.kValue <= 5120; // "middle-m" dimension is [10368, 18000]
     bool middleKShapeFlag = args_.mValue >= 1280 && args_.mValue <= 5120 && args_.nValue >= 1280 &&
-                            args_.nValue <= 5120 && args_.kValue >= 13788 && args_.kValue <= 19304; // "middle-k" dimension is [13788, 19304]
+                            args_.nValue <= 5120 && args_.kValue >= 13788 &&
+                            args_.kValue <= 19304; // "middle-k" dimension is [13788, 19304]
     bool BigMShapeFlag = args_.mValue >= 320000 && args_.mValue <= 380000 && args_.nValue >= 960 &&
-                         args_.nValue <= 3500 && args_.kValue >= 1280 && args_.kValue <= 3328; // "big-m" dimension is [320000, 380000]
+                         args_.nValue <= 3500 && args_.kValue >= 1280 &&
+                         args_.kValue <= 3328; // "big-m" dimension is [320000, 380000]
     bool globalMNFlag = args_.mValue * args_.nValue > baseMNCheck * compileInfo_.aicNum;
     bool aicNumCheckFlag = compileInfo_.aicNum == aicNumCheck;
     bool notMataFlag = args_.mValue % mataCheck != 0 && args_.nValue % mataCheck != 0;
     bool dtypeFlag = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
-                    (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
-                    (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
+                     (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
+                     (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
     uint64_t disableMixNd2nz = static_cast<uint64_t>(GetMixNd2nzType());
     tilingKey_ = GET_TPL_TILING_KEY(
         static_cast<uint64_t>(tilingEnable_.tilingEnableFullLoad),
         static_cast<uint64_t>(tilingEnable_.tilingEnableSplitCore),
         static_cast<uint64_t>(tilingEnable_.tilingEnableFixOpti), disableMixNd2nz,
-        static_cast<uint64_t>(TilingEnableSpecialOpti::BASE),
-        static_cast<uint64_t>(TilingEnableFp32Addmm::FALSE));
+        static_cast<uint64_t>(TilingEnableSpecialOpti::BASE), static_cast<uint64_t>(TilingEnableFp32Addmm::FALSE));
     if (tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::BASE &&
         tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
         tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE && GetMixNd2nzType() == MixNd2NzType::NO_ND2NZ &&
@@ -934,20 +949,21 @@ bool MatmulV3BaseTiling::GetTilingFromRepo()
         return false;
     }
 
-    auto ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "MatMulV3",
-        compileInfo_.socVersionStr, static_cast<uint32_t>(compileInfo_.aicNum), tuningTiling);
+    auto ret = Ops::NN::QueryBank(
+        inputArgs.get(), inputArgsSize, "MatMulV3", compileInfo_.socVersionStr,
+        static_cast<uint32_t>(compileInfo_.aicNum), tuningTiling);
     if (ret != 0U || tuningTiling == nullptr) {
         return false;
     }
     return TranslateAoeTiling(tuningTiling);
 }
 
-bool MatmulV3BaseTiling::GetTilingInputArgs(std::shared_ptr<void> &inputArgs, size_t &size)
+bool MatmulV3BaseTiling::GetTilingInputArgs(std::shared_ptr<void>& inputArgs, size_t& size)
 {
     std::shared_ptr<tuningtiling::MatMulV3InputArgs> matmulInputArgs = nullptr;
     try {
         matmulInputArgs = std::make_shared<tuningtiling::MatMulV3InputArgs>();
-    } catch(const std::bad_alloc &) {
+    } catch (const std::bad_alloc&) {
         OP_LOGI(args_.opName, "get tiling from repo error: input args is nullptr.");
         return false;
     }
@@ -995,9 +1011,10 @@ bool MatmulV3BaseTiling::GetTilingInputArgs(std::shared_ptr<void> &inputArgs, si
     return true;
 }
 
-void MatmulV3BaseTiling::DebugLog(const std::shared_ptr<tuningtiling::MatMulV3InputArgs> &inputArgs)
+void MatmulV3BaseTiling::DebugLog(const std::shared_ptr<tuningtiling::MatMulV3InputArgs>& inputArgs)
 {
-    OP_LOGD(args_.opName,
+    OP_LOGD(
+        args_.opName,
         "Binary tiling info dict, "
         "a_dtype: %d, a_format: %d, aub_double_num: %f, "
         "b_dtype: %d, b_format: %d, "
@@ -1022,8 +1039,7 @@ void MatmulV3BaseTiling::DebugLog(const std::shared_ptr<tuningtiling::MatMulV3In
         static_cast<int32_t>(inputArgs->trans_a_flag), static_cast<int32_t>(inputArgs->trans_b_flag));
 }
 
-
-bool MatmulV3BaseTiling::TranslateAoeTiling(tuningtiling::TuningTilingDefPtr &tuningTiling)
+bool MatmulV3BaseTiling::TranslateAoeTiling(tuningtiling::TuningTilingDefPtr& tuningTiling)
 {
     auto aoeTiling = std::dynamic_pointer_cast<tuningtiling::MatMulV3TunnerTiling>(tuningTiling);
     if (aoeTiling == nullptr) {
@@ -1096,9 +1112,9 @@ void MatmulV3BaseTiling::SetBaseBlockTiling()
     bool nEnableLarge = args_.nValue >= (compileInfo_.aicNum >> 1) * BASIC_BLOCK_SIZE_256;
     if (mEnableLarge && nEnableLarge) {
         uint64_t sizeMLarge = MathUtil::CeilDivision(args_.mValue, BASIC_BLOCK_SIZE_256) * args_.nValue +
-            MathUtil::CeilDivision(args_.nValue, BASIC_BLOCK_SIZE_128) * args_.mValue;
+                              MathUtil::CeilDivision(args_.nValue, BASIC_BLOCK_SIZE_128) * args_.mValue;
         uint64_t sizeNLarge = MathUtil::CeilDivision(args_.mValue, BASIC_BLOCK_SIZE_128) * args_.nValue +
-            MathUtil::CeilDivision(args_.nValue, BASIC_BLOCK_SIZE_256) * args_.mValue;
+                              MathUtil::CeilDivision(args_.nValue, BASIC_BLOCK_SIZE_256) * args_.mValue;
         if (sizeMLarge < sizeNLarge) {
             runInfo_.baseM = BASIC_BLOCK_SIZE_256;
             runInfo_.baseN = BASIC_BLOCK_SIZE_128;
@@ -1119,8 +1135,9 @@ void MatmulV3BaseTiling::SetBaseBlockTiling()
     return;
 }
 
-inline void Convert2AscendCTiling(CacheTilingData &tbeTiling, const BatchmatmulRunParas &runParams, const MatmulV3Args &args,
-    uint64_t aicNum, MatmulV3RunInfo &runInfo)
+inline void Convert2AscendCTiling(
+    CacheTilingData& tbeTiling, const BatchmatmulRunParas& runParams, const MatmulV3Args& args, uint64_t aicNum,
+    MatmulV3RunInfo& runInfo)
 {
     if (tbeTiling.al1_full_load && !runParams.pattern_flag) {
         tbeTiling.kal1_16 = runParams.k / tbeTiling.k_dim;
@@ -1157,8 +1174,8 @@ inline void Convert2AscendCTiling(CacheTilingData &tbeTiling, const BatchmatmulR
     runInfo.l2Info.nTileBlock = 1;
 }
 
-inline void InitRunParams(const BatchmatmulCompileParas &compileParams, const MatmulV3Args &args,
-                          BatchmatmulRunParas &runParams)
+inline void InitRunParams(
+    const BatchmatmulCompileParas& compileParams, const MatmulV3Args& args, BatchmatmulRunParas& runParams)
 {
     runParams.trans_a_flag = args.isATrans;
     runParams.trans_b_flag = args.isBTrans;
@@ -1184,10 +1201,9 @@ inline void InitRunParams(const BatchmatmulCompileParas &compileParams, const Ma
     runParams.b_have_batch = false;
     runParams.is_batch_matmul_mode = false;
     runParams.is_batch_matmul_op = false;
-    uint64_t blockCube = 16;                                  // 16元素为32B对齐
-    uint64_t reduce = (args.aType == ge::DT_FLOAT) ? 8 : 16;  // fp32元素数为8，fp16元素数16，用于32B对齐
-    bool alignedMKN =
-        (args.mValue % blockCube == 0) && (args.kValue % reduce == 0) && (args.nValue % blockCube == 0);
+    uint64_t blockCube = 16;                                 // 16元素为32B对齐
+    uint64_t reduce = (args.aType == ge::DT_FLOAT) ? 8 : 16; // fp32元素数为8，fp16元素数16，用于32B对齐
+    bool alignedMKN = (args.mValue % blockCube == 0) && (args.kValue % reduce == 0) && (args.nValue % blockCube == 0);
     runParams.used_aligned_pattern = alignedMKN && runParams.nd_flag;
     runParams.bias_flag = args.hasBias;
     runParams.pattern_flag = compileParams.pattern_flag;
@@ -1228,28 +1244,29 @@ void MatmulV3BaseTiling::GetV2Tiling()
     return;
 }
 
-bool MatmulV3BaseTiling::CheckUbOverFlow(uint64_t nAligned16, uint64_t nValue, const uint64_t &baseN,
-    const uint64_t &baseD, uint64_t dtypeSize)
+bool MatmulV3BaseTiling::CheckUbOverFlow(
+    uint64_t nAligned16, uint64_t nValue, const uint64_t& baseN, const uint64_t& baseD, uint64_t dtypeSize)
 {
     uint64_t nAlignedLoop = MathUtil::CeilDivision(nAligned16, baseN);
     uint64_t nValueLoop = MathUtil::CeilDivision(nValue, baseN);
     if (baseN == 0UL || dtypeSize == 0UL) {
         return false;
     }
-    return ((nAlignedLoop != nValueLoop) &&
+    return (
+        (nAlignedLoop != nValueLoop) &&
         ((nAligned16 - ((nValue / baseN) - 1) * baseN) * baseD > (compileInfo_.ubSize / NUMBER_TWO / dtypeSize)));
 }
 
-void MatmulV3BaseTiling::CalcNd2NzTiling(uint64_t dtypeSize, uint64_t nValue, uint64_t dValue, uint64_t &baseN,
-    uint64_t &baseD)
+void MatmulV3BaseTiling::CalcNd2NzTiling(
+    uint64_t dtypeSize, uint64_t nValue, uint64_t dValue, uint64_t& baseN, uint64_t& baseD)
 {
     constexpr uint64_t mataD = 16384;
     constexpr uint64_t minN = 7168;
     // mata 交织场景
     if (dValue % mataD == 0 && nValue >= minN && compileInfo_.ubSize == UB_SIZE &&
-        (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) && compileInfo_.aicNum >= 24) {  // 24 核最小核数
-        baseN = 96;   // baseN 经验值 96
-        baseD = 512;  // baseD 经验值 512
+        (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) && compileInfo_.aicNum >= 24) { // 24 核最小核数
+        baseN = 96;  // baseN 经验值 96
+        baseD = 512; // baseD 经验值 512
         return;
     }
 
@@ -1286,12 +1303,13 @@ void MatmulV3BaseTiling::CalcNd2NzTiling(uint64_t dtypeSize, uint64_t nValue, ui
         uint64_t dLoop = MathUtil::CeilDivision(dAlignedC0, baseD);
         uint64_t dTail = dAlignedC0 % baseD;
         if (dTail > 0 && dTail < (MIN_TAIL / dtypeSize)) {
-            if (baseD * dtypeSize == CALC_ND_BASIC.at(0)) {  // if dtail < 0.5K && baseD == 3k, give up and return bestbase
+            if (baseD * dtypeSize ==
+                CALC_ND_BASIC.at(0)) { // if dtail < 0.5K && baseD == 3k, give up and return bestbase
                 continue;
             }
             dLoop--;
-            baseD = std::max(ops::CeilAlign(MathUtil::CeilDivision(dAlignedC0, dLoop),
-                c0), uint64_t(1));;  // dtail< 0.5K, make baseD larger
+            baseD = std::max(ops::CeilAlign(MathUtil::CeilDivision(dAlignedC0, dLoop), c0), uint64_t(1));
+            ; // dtail< 0.5K, make baseD larger
         }
         baseN = std::max(compileInfo_.ubSize / NUMBER_TWO / dtypeSize / baseD, NUMBER_SIXTEEN);
         if (baseN * baseD * dtypeSize * NUMBER_TWO > compileInfo_.ubSize) { // check ub overflow
@@ -1327,9 +1345,11 @@ void MatmulV3BaseTiling::CalcNd2NzTiling(uint64_t dtypeSize, uint64_t nValue, ui
     return;
 }
 
-void MatmulV3BaseTiling::DoNd2NzVectorTiling() {
+void MatmulV3BaseTiling::DoNd2NzVectorTiling()
+{
     UpdateNd2nzFlag();
-    OP_LOGI(args_.opName, "args_.nd2nzA = %d, args_.nd2nzB = %d.", static_cast<uint32_t>(args_.nd2nzA),
+    OP_LOGI(
+        args_.opName, "args_.nd2nzA = %d, args_.nd2nzB = %d.", static_cast<uint32_t>(args_.nd2nzA),
         static_cast<uint32_t>(args_.nd2nzB));
     if (args_.nd2nzA) {
         uint64_t nValue = args_.isATrans ? args_.kValue : args_.mValue;
@@ -1353,16 +1373,17 @@ void MatmulV3BaseTiling::DoSmallShapeTiling()
         if (args_.mValue < SMALL_SHAPE_THRES && args_.mValue > SMALL_SHAPE_LOWER_THRES &&
             runInfo_.baseN > SMALL_SHAPE_LOWER_THRES) {
             runInfo_.baseN = SMALL_SHAPE_LOWER_THRES;
-        } else if (args_.nValue < SMALL_SHAPE_THRES && args_.nValue > SMALL_SHAPE_LOWER_THRES &&
+        } else if (
+            args_.nValue < SMALL_SHAPE_THRES && args_.nValue > SMALL_SHAPE_LOWER_THRES &&
             runInfo_.baseM > SMALL_SHAPE_LOWER_THRES) {
             runInfo_.baseM = SMALL_SHAPE_LOWER_THRES;
         } else if (runInfo_.baseM * runInfo_.baseN > L0C_THRES) {
             runInfo_.baseM = runInfo_.baseM > SMALL_SHAPE_LOWER_THRES && runInfo_.baseM < SMALL_SHAPE_THRES ?
-                SMALL_SHAPE_LOWER_THRES :
-                runInfo_.baseM;
+                                 SMALL_SHAPE_LOWER_THRES :
+                                 runInfo_.baseM;
             runInfo_.baseN = runInfo_.baseN > SMALL_SHAPE_LOWER_THRES && runInfo_.baseN < SMALL_SHAPE_THRES ?
-                SMALL_SHAPE_LOWER_THRES :
-                runInfo_.baseN;
+                                 SMALL_SHAPE_LOWER_THRES :
+                                 runInfo_.baseN;
         }
         if (runInfo_.baseM * runInfo_.baseN > L0C_THRES) {
             runInfo_.baseM = L0C_THRES / runInfo_.baseN;
@@ -1571,7 +1592,8 @@ bool MatmulV3BaseTiling::CheckBTSize(uint64_t baseN)
     return true;
 }
 
-template <CalcType T> void MatmulV3BaseTiling::CalcBase(const std::vector<std::vector<uint64_t>> &baseMNK)
+template <CalcType T>
+void MatmulV3BaseTiling::CalcBase(const std::vector<std::vector<uint64_t>>& baseMNK)
 {
     std::vector<std::vector<uint64_t>> calBaseMNK;
     size_t index = 0;
@@ -1609,7 +1631,7 @@ template <CalcType T> void MatmulV3BaseTiling::CalcBase(const std::vector<std::v
     runInfo_.baseK = calBaseMNK[index][2] / aDtypeSize_; // 2: k index
 }
 
-void MatmulV3BaseTiling::CalBaseMBaseN(uint64_t &baseM, uint64_t &baseN, uint64_t maxBaseM, uint64_t maxBaseN)
+void MatmulV3BaseTiling::CalBaseMBaseN(uint64_t& baseM, uint64_t& baseN, uint64_t maxBaseM, uint64_t maxBaseN)
 {
     // 根据 m方向和n方向上谁的基本块多，更新base块的大小
     uint64_t mCore = MathUtil::CeilDivision(args_.mValue, maxBaseM);
@@ -1670,7 +1692,7 @@ void MatmulV3BaseTiling::CalL1TilingV200()
     return;
 }
 
-void MatmulV3BaseTiling::UpdateL1TilingStepK(uint64_t &stepK)
+void MatmulV3BaseTiling::UpdateL1TilingStepK(uint64_t& stepK)
 {
     if (stepK * runInfo_.baseK >= args_.kValue) {
         return;
@@ -1693,7 +1715,7 @@ void MatmulV3BaseTiling::UpdateL1TilingStepK(uint64_t &stepK)
     }
 }
 
-void MatmulV3BaseTiling::InitL2SplitParams(MatmulV3L2SplitParams &l2SplitParams) const
+void MatmulV3BaseTiling::InitL2SplitParams(MatmulV3L2SplitParams& l2SplitParams) const
 {
     l2SplitParams.outBase = std::max(runInfo_.baseM, 1UL);
     l2SplitParams.innerBase = std::max(runInfo_.baseN, 1UL);
@@ -1710,16 +1732,16 @@ void MatmulV3BaseTiling::InitL2SplitParams(MatmulV3L2SplitParams &l2SplitParams)
         l2SplitParams.innerDtypeSize = aDtypeSize_;
     }
 
-    l2SplitParams.maxConflictDim = std::min(compileInfo_.aicNum, 6UL);     // 24核最多冲突6核
-    l2SplitParams.minConflictDim = std::min(compileInfo_.aicNum, 3UL);     // 24核内轴不亲和最多冲突3核
-    if (compileInfo_.aicNum == 20) {      // 针对20核的场景
-        l2SplitParams.maxConflictDim = 5; // 20核最多冲突5核
-        l2SplitParams.minConflictDim = 4; // 20核内轴不亲和最多冲突4核
+    l2SplitParams.maxConflictDim = std::min(compileInfo_.aicNum, 6UL); // 24核最多冲突6核
+    l2SplitParams.minConflictDim = std::min(compileInfo_.aicNum, 3UL); // 24核内轴不亲和最多冲突3核
+    if (compileInfo_.aicNum == 20) {                                   // 针对20核的场景
+        l2SplitParams.maxConflictDim = 5;                              // 20核最多冲突5核
+        l2SplitParams.minConflictDim = 4;                              // 20核内轴不亲和最多冲突4核
     }
 }
 
-bool MatmulV3BaseTiling::IsTailSmall(MatmulV3L2SplitParams &l2SplitParams, uint64_t outL2Split, uint64_t innerL2Split,
-    uint64_t innerMaxConflict) const
+bool MatmulV3BaseTiling::IsTailSmall(
+    MatmulV3L2SplitParams& l2SplitParams, uint64_t outL2Split, uint64_t innerL2Split, uint64_t innerMaxConflict) const
 {
     if (outL2Split == 0UL || innerL2Split == 0UL) {
         return false;
@@ -1733,8 +1755,8 @@ bool MatmulV3BaseTiling::IsTailSmall(MatmulV3L2SplitParams &l2SplitParams, uint6
     return (isOutTailSmall || isInnerTailSmall);
 }
 
-bool MatmulV3BaseTiling::CalcTile(uint64_t &outTile, uint64_t &innerTile, uint64_t &outL2Split, uint64_t &innerL2Split,
-    const bool isInnerBad) const
+bool MatmulV3BaseTiling::CalcTile(
+    uint64_t& outTile, uint64_t& innerTile, uint64_t& outL2Split, uint64_t& innerL2Split, const bool isInnerBad) const
 {
     MatmulV3L2SplitParams l2SplitParams;
     InitL2SplitParams(l2SplitParams);
@@ -1753,10 +1775,10 @@ bool MatmulV3BaseTiling::CalcTile(uint64_t &outTile, uint64_t &innerTile, uint64
             uint64_t innerTileTmp = std::max(innerOriShape / (l2SplitParams.innerBase * innerUseDim), 1UL);
             uint64_t outL2SplitTmp =
                 MathUtil::Align(MathUtil::CeilDivision(l2SplitParams.outValue, outTileTmp), l2SplitParams.outBase);
-            uint64_t innerL2SplitTmp = MathUtil::Align(MathUtil::CeilDivision(l2SplitParams.innerValue, innerTileTmp),
-                l2SplitParams.innerBase);
-            uint64_t totalSize = GetTotalSize(outL2SplitTmp, args_.kValue, innerL2SplitTmp, l2SplitParams.outDtypeSize,
-                l2SplitParams.innerDtypeSize);
+            uint64_t innerL2SplitTmp = MathUtil::Align(
+                MathUtil::CeilDivision(l2SplitParams.innerValue, innerTileTmp), l2SplitParams.innerBase);
+            uint64_t totalSize = GetTotalSize(
+                outL2SplitTmp, args_.kValue, innerL2SplitTmp, l2SplitParams.outDtypeSize, l2SplitParams.innerDtypeSize);
             if (totalSize <= args_.l2Ratio * 100 * MB_SIZE) { // 100M为实验数据，确保不会出现L2数据置换
                 if (IsTailSmall(l2SplitParams, outL2SplitTmp, innerL2SplitTmp, innerMaxConflict)) {
                     continue;
@@ -1772,7 +1794,8 @@ bool MatmulV3BaseTiling::CalcTile(uint64_t &outTile, uint64_t &innerTile, uint64
                     innerL2Split = innerL2SplitTmp;
                     outConflict = outConflictTmp;
                     innerConflict = innerConflictTmp;
-                    OP_LOGI(args_.opName,
+                    OP_LOGI(
+                        args_.opName,
                         "Update Params! OutTile: %lu, InnerTile: %lu, OutL2Split: %lu, InnerL2Split: %lu, "
                         "outConflict: %lu, innerConflict: %lu",
                         outTile, innerTile, outL2Split, innerL2Split, outConflict, innerConflict);
@@ -1791,7 +1814,8 @@ uint64_t MatmulV3BaseTiling::GetTotalSize(uint64_t m, uint64_t k, uint64_t n, ui
     return sizeA + sizeB + sizeC;
 }
 
-bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
+bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling()
+{
     if (!NeedSolveFixBound() || SupportForceGrpAccForFp32()) {
         return false;
     }
@@ -1799,27 +1823,29 @@ bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
     // baseM / 2(aic: aiv = 1:2) * alignN * dtypesize < ubsize / 2(pingpong buffer)
     uint64_t baseMMax = compileInfo_.ubSize / BIAS_TABLE_NUM / cDtypeSize_;
     // baseM align to 128
-    runInfo_.baseM = ops::FloorAlign(std::min(ops::FloorDiv(compileInfo_.l0CSize, runInfo_.baseN * LOC_DATA_SIZE),
-                                              baseMMax), SMALL_SHAPE_LOWER_THRES);
+    runInfo_.baseM = ops::FloorAlign(
+        std::min(ops::FloorDiv(compileInfo_.l0CSize, runInfo_.baseN * LOC_DATA_SIZE), baseMMax),
+        SMALL_SHAPE_LOWER_THRES);
     uint64_t baseKa = compileInfo_.l0ASize / DB_SIZE / aDtypeSize_ / runInfo_.baseM;
     uint64_t baseKb = compileInfo_.l0BSize / DB_SIZE / bDtypeSize_ / runInfo_.baseN;
     runInfo_.baseK = ops::FloorAlign(std::min(baseKa, baseKb), N_ALIGNED);
     // B full load && Bl1 stay in L1
     runInfo_.depthB1 = ops::CeilDiv(args_.kValue, runInfo_.baseK);
     runInfo_.stepKb = runInfo_.depthB1;
-    runInfo_.depthA1 = ops::FloorDiv((compileInfo_.l1Size / bDtypeSize_ -
-        runInfo_.depthB1 * runInfo_.baseN * runInfo_.baseK), (runInfo_.baseM * runInfo_.baseK));
+    runInfo_.depthA1 = ops::FloorDiv(
+        (compileInfo_.l1Size / bDtypeSize_ - runInfo_.depthB1 * runInfo_.baseN * runInfo_.baseK),
+        (runInfo_.baseM * runInfo_.baseK));
     runInfo_.depthA1 = std::min(runInfo_.depthA1, runInfo_.depthB1);
     runInfo_.stepKa = runInfo_.depthA1;
     // K较大, 设置stepK为4, depthA1为8, 该tiling较优
     if (runInfo_.depthA1 >= 8) {
-        runInfo_.stepKa = 4; // K较大, 设置stepK为4, 该tiling较优
+        runInfo_.stepKa = 4;  // K较大, 设置stepK为4, 该tiling较优
         runInfo_.depthA1 = 8; // K较大, 设置depthA1为8, 该tiling较优
     }
     runInfo_.singleCoreM = runInfo_.baseM;
     runInfo_.singleCoreN = runInfo_.baseN;
-    OP_TILING_CHECK(runInfo_.depthA1 == 0,
-            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "Tiling calculate failed"), return false);
+    OP_TILING_CHECK(
+        runInfo_.depthA1 == 0, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "Tiling calculate failed"), return false);
     tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::BASE_ENABLE_ALIGNOUT;
     tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::BASE;
     tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BL1_FULL_LOAD;
@@ -1827,8 +1853,7 @@ bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
     // VEC_NZ2ND当前仅支持float类型
     if (args_.aType == ge::DT_FLOAT) {
         uint64_t c0 = BLOCK_BYTE_SIZE / aDtypeSize_;
-        bool isSupportVecOptOut = (args_.kValue % c0 == 0) && (args_.nValue <= 192)
-        && !args_.nd2nzA && !args_.isATrans;
+        bool isSupportVecOptOut = (args_.kValue % c0 == 0) && (args_.nValue <= 192) && !args_.nd2nzA && !args_.isATrans;
         if (isSupportVecOptOut) {
             tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT;
         }
@@ -1840,7 +1865,8 @@ bool MatmulV3BaseTiling::DoBL1FullloadWithFixpipeTiling() {
 bool MatmulV3BaseTiling::DoAL1FullLoadTiling()
 {
     // only support fp32, and resreict transpose attrs as network cases
-    if (!compileInfo_.supportL0c2out || args_.aType != ge::DT_FLOAT || args_.isATrans || !args_.isBTrans || SupportForceGrpAccForFp32()) {
+    if (!compileInfo_.supportL0c2out || args_.aType != ge::DT_FLOAT || args_.isATrans || !args_.isBTrans ||
+        SupportForceGrpAccForFp32()) {
         return false;
     }
     if (ShouldUseDeterministicMultiCoreSplitKwithSmallMN() && args_.mValue >= BASIC_ALIGN_8) {
@@ -1848,15 +1874,17 @@ bool MatmulV3BaseTiling::DoAL1FullLoadTiling()
         return false;
     }
     bool kAligned = args_.kValue % (BASIC_ALIGN_512 / aDtypeSize_) == 0;
-    bool isValidMNK = (args_.mValue <= BASIC_ALIGN_16 && args_.nValue > BASIC_ALIGN_16 && args_.nValue <= BASIC_ALIGN_16
-        * compileInfo_.aicNum && args_.kValue >= 4096 && kAligned); // 4096 is k threshold for al1_full_load
+    bool isValidMNK =
+        (args_.mValue <= BASIC_ALIGN_16 && args_.nValue > BASIC_ALIGN_16 &&
+         args_.nValue <= BASIC_ALIGN_16 * compileInfo_.aicNum && args_.kValue >= 4096 &&
+         kAligned); // 4096 is k threshold for al1_full_load
     uint64_t mAlignedValue = ops::CeilAlign(args_.mValue, BASIC_ALIGN_16);
     uint64_t kAlignedValue = ops::CeilAlign(args_.kValue, BLOCK_BYTE_SIZE / aDtypeSize_);
     uint64_t al1Size = mAlignedValue * kAlignedValue * aDtypeSize_;
     uint64_t bl1Size = BASIC_ALIGN_16 * BASIC_ALIGN_256 * bDtypeSize_ * DB_SIZE;
     uint64_t biasSize = args_.hasBias ? BASIC_ALIGN_16 * GetSizeByDataType(args_.biasType) : 0;
     if (!isValidMNK || al1Size > (compileInfo_.l1Size - bl1Size - biasSize)) {
-      return false;
+        return false;
     }
     runInfo_.baseM = BASIC_ALIGN_16;
     runInfo_.baseN = BASIC_ALIGN_16;
@@ -1871,8 +1899,9 @@ bool MatmulV3BaseTiling::DoAL1FullLoadTiling()
     runInfo_.singleCoreN = runInfo_.baseN;
     tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::AL1_FULL_LOAD;
     tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::BASE;
-    runInfo_.dbL0c = runInfo_.baseM * runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) * DB_SIZE <=
-        compileInfo_.l0CSize ? DB_SIZE : 1;
+    runInfo_.dbL0c =
+        runInfo_.baseM * runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE :
+                                                                                                              1;
     runInfo_.l2Info.mTileBlock = 1;
     runInfo_.l2Info.nTileBlock = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
     runInfo_.l2Info.calOrder = 1;
@@ -1881,7 +1910,7 @@ bool MatmulV3BaseTiling::DoAL1FullLoadTiling()
 
 bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
 {
-    if(SupportForceGrpAccForFp32()){
+    if (SupportForceGrpAccForFp32()) {
         return false;
     }
     uint64_t c0 = BLOCK_BYTE_SIZE / aDtypeSize_;
@@ -1896,18 +1925,20 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
         std::find(SUPPORT_ND2NZ_GM2L0.begin(), SUPPORT_ND2NZ_GM2L0.end(), args_.nValue) != SUPPORT_ND2NZ_GM2L0.end() &&
         (!args_.isBTrans ||
          std::find(SUPPORT_ND2NZ_GM2L0.begin(), SUPPORT_ND2NZ_GM2L0.end(), args_.kValue * aDtypeSize_) !=
-         SUPPORT_ND2NZ_GM2L0.end());
+             SUPPORT_ND2NZ_GM2L0.end());
     // mValue should be 16 times more than max of k/nValue, and kValue should be no more than 256
     bool validMK = args_.mValue > 16 * std::max(args_.kValue, args_.nValue) && args_.kValue <= 256;
     uint64_t biasSize = args_.hasBias ? runInfo_.baseN * GetSizeByDataType(ge::DT_FLOAT) : 0; // 默认最高精度保证BF16
-    uint64_t kAlignedValue = args_.isBTrans ? ops::CeilAlign(args_.kValue, BLOCK_BYTE_SIZE / bDtypeSize_) : ops::CeilAlign(args_.kValue, BASIC_ALIGN_16);
-    uint64_t nAlignedValue = args_.isBTrans ? ops::CeilAlign(args_.nValue, BASIC_ALIGN_16) : ops::CeilAlign(args_.nValue, BLOCK_BYTE_SIZE / bDtypeSize_);
+    uint64_t kAlignedValue = args_.isBTrans ? ops::CeilAlign(args_.kValue, BLOCK_BYTE_SIZE / bDtypeSize_) :
+                                              ops::CeilAlign(args_.kValue, BASIC_ALIGN_16);
+    uint64_t nAlignedValue = args_.isBTrans ? ops::CeilAlign(args_.nValue, BASIC_ALIGN_16) :
+                                              ops::CeilAlign(args_.nValue, BLOCK_BYTE_SIZE / bDtypeSize_);
     bool bl1SizeValid = (compileInfo_.l1Size / NUM_HALF - biasSize) > kAlignedValue * nAlignedValue * bDtypeSize_;
     bool alignedBl1FullLoad = (supportNd2NzOnTheFly && !args_.nd2nzB);
     bool bl1FullLoadCheck = !validMK || (!alignedBl1FullLoad && !(nd2nzAUsingVnchwConv && bl1SizeValid));
     uint64_t mTailBlock = (args_.mValue / BASIC_BLOCK_SIZE_128) % 12; // 当baseM为128时，M方向上分核数量为12的尾块数量
     bool mTailBlockCheck = false;
-    if (mTailBlock == 0) { // 尾块数量为0时，特殊处理
+    if (mTailBlock == 0) {                                            // 尾块数量为0时，特殊处理
         // 当baseM为128时，M方向上分核数量为12的尾块数量加127向上取整后是否为1
         mTailBlockCheck = ((args_.mValue + 127) / BASIC_BLOCK_SIZE_128) % 12 == 1;
     } else if (mTailBlock == 6) { // 尾块数量为6时，特殊处理
@@ -1920,7 +1951,7 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTiling()
         ((args_.aType == ge::DT_BF16 && args_.bType == ge::DT_BF16) ||
          (args_.aType == ge::DT_FLOAT16 && args_.bType == ge::DT_FLOAT16)) &&
         (args_.mValue >= mLowerLimit) && (args_.mValue <= mUpperLimit) && (args_.nValue == 512) && // N is 512
-        (args_.kValue == 512) && mTailBlockCheck && !args_.isATrans && args_.isBTrans && // K is 512
+        (args_.kValue == 512) && mTailBlockCheck && !args_.isATrans && args_.isBTrans &&           // K is 512
         (args_.aFormat == ge::FORMAT_ND) && (args_.bFormat == ge::FORMAT_ND) && args_.hasBias == 0;
     if (!bl1FullLoadCheck) {
         return DoBL1FullLoadTilingBase();
@@ -1950,9 +1981,11 @@ bool MatmulV3BaseTiling::DoBL1FullLoadTilingBase()
                         (runInfo_.depthA1 * runInfo_.baseM + runInfo_.depthB1 * runInfo_.baseN) * dtypeSize;
     loadSize += args_.hasBias ? runInfo_.baseN * dtypeSize : 0;
     // Check L1 load size
-    uint64_t totalBSizeL1 = loadSize - (runInfo_.baseM - MIN_BASE_M_VALUE) * runInfo_.baseK * runInfo_.depthA1 * dtypeSize;
+    uint64_t totalBSizeL1 =
+        loadSize - (runInfo_.baseM - MIN_BASE_M_VALUE) * runInfo_.baseK * runInfo_.depthA1 * dtypeSize;
     if (totalBSizeL1 > compileInfo_.l1Size) {
-        OP_LOGI(args_.opName, "min A size in L1 and total B size in L1 is larger than total L1 size, cannot be fullLoad.");
+        OP_LOGI(
+            args_.opName, "min A size in L1 and total B size in L1 is larger than total L1 size, cannot be fullLoad.");
         tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BASE;
         return false;
     }
@@ -2009,8 +2042,9 @@ bool MatmulV3BaseTiling::NeedSolveFixBound()
         return false;
     }
     // K越小，越容易fixpipe_bound， 限制K的大小为256
-    bool fixpipeBound = (args_.kValue <= BASIC_ALIGN_256 && (args_.nValue % (BASIC_ALIGN_256 / cDtypeSize_) != 0) &&
-                        ((BASIC_ALIGN_256 / cDtypeSize_) % args_.nValue != 0));
+    bool fixpipeBound =
+        (args_.kValue <= BASIC_ALIGN_256 && (args_.nValue % (BASIC_ALIGN_256 / cDtypeSize_) != 0) &&
+         ((BASIC_ALIGN_256 / cDtypeSize_) % args_.nValue != 0));
     if (!fixpipeBound) {
         OP_LOGD(args_.opName, "With calculating, this shape may not be fixpipe bound.");
         return false;
@@ -2055,9 +2089,8 @@ bool MatmulV3BaseTiling::DoL2CacheTiling()
 
     args_.l2Ratio = 1.0 * compileInfo_.l2Size / L2_SIZE_2;
     if (totalSize > args_.l2Ratio * 100 * MB_SIZE) { // 100M为实验数据，确保不会出现L2数据置换
-        enableCache_ = (runInfo_.baseN >= runInfo_.baseM) ?
-                      CalcTile(nTile, mTile, nL2Split, mL2Split, args_.isATrans) :
-                      CalcTile(mTile, nTile, mL2Split, nL2Split, !args_.isBTrans);
+        enableCache_ = (runInfo_.baseN >= runInfo_.baseM) ? CalcTile(nTile, mTile, nL2Split, mL2Split, args_.isATrans) :
+                                                            CalcTile(mTile, nTile, mL2Split, nL2Split, !args_.isBTrans);
     }
     uint64_t mTileBlock = MathUtil::CeilDivision(mL2Split, runInfo_.baseM);
     uint64_t nTileBlock = MathUtil::CeilDivision(nL2Split, runInfo_.baseN);
@@ -2102,17 +2135,17 @@ bool MatmulV3BaseTiling::DoL2CacheTiling310P()
     return true;
 }
 
-void MatmulV3BaseTiling::CalTileFactor(uint64_t &nTile)
+void MatmulV3BaseTiling::CalTileFactor(uint64_t& nTile)
 {
     // set the factor of 20 core
-    vector<uint64_t> factor = { 1, 2, 4, 5, 10, 20 };
+    vector<uint64_t> factor = {1, 2, 4, 5, 10, 20};
     // set the factor of 24 core
     if (compileInfo_.aicNum == 24) {
-        factor = { 1, 2, 3, 4, 6, 8, 12, 24 };
+        factor = {1, 2, 3, 4, 6, 8, 12, 24};
     }
     // set the factor of 32 core
     if (compileInfo_.aicNum == 32) {
-        factor = { 1, 2, 4, 8, 16, 32 };
+        factor = {1, 2, 4, 8, 16, 32};
     }
     for (uint64_t i = 0; i < factor.size(); ++i) {
         if (nTile <= factor[i]) {
@@ -2133,7 +2166,7 @@ void MatmulV3BaseTiling::CalTileFactor(uint64_t &nTile)
     return;
 }
 
-void MatmulV3BaseTiling::SetBasicBlockOfNK33(MatmulV3RunInfo &runInfo)
+void MatmulV3BaseTiling::SetBasicBlockOfNK33(MatmulV3RunInfo& runInfo)
 {
     // 128是3*3算法的基本块
     runInfo.baseM = BASIC_BLOCK_SIZE_128;
@@ -2143,15 +2176,15 @@ void MatmulV3BaseTiling::SetBasicBlockOfNK33(MatmulV3RunInfo &runInfo)
     runInfo.usedCoreNum = compileInfo_.aicNum;
     runInfo.depthA1 = 6; // 6 = baseM * stepKa * DB_SIZE  1 * 3 * 2
     runInfo.depthB1 = 9; // 3*3算法, 9 = baseN * stepKb 3 * 3
-    runInfo.stepM = 1; // 3*3算法, stepM需要设置为1
-    runInfo.stepN = 3; // 3*3算法, stepN需要设置为3
+    runInfo.stepM = 1;   // 3*3算法, stepM需要设置为1
+    runInfo.stepN = 3;   // 3*3算法, stepN需要设置为3
 
     runInfo.stepKa = runInfo.depthA1 / runInfo.stepM / DB_SIZE;
     runInfo.stepKb = runInfo.depthB1 / runInfo.stepN;
     runInfo.iterateOrder = ITER_COL_FIRST;
 }
 
-void MatmulV3BaseTiling::SetBasicBlockOfMK33(MatmulV3RunInfo &runInfo)
+void MatmulV3BaseTiling::SetBasicBlockOfMK33(MatmulV3RunInfo& runInfo)
 {
     // 128是3*3算法的基本块
     runInfo.baseM = BASIC_BLOCK_SIZE_128;
@@ -2169,7 +2202,7 @@ void MatmulV3BaseTiling::SetBasicBlockOfMK33(MatmulV3RunInfo &runInfo)
     runInfo.iterateOrder = ITER_ROW_FIRST;
 }
 
-void MatmulV3BaseTiling::SetBasicBlockOf24(MatmulV3RunInfo &runInfo, const uint64_t &mTile, const uint64_t &nTile) const
+void MatmulV3BaseTiling::SetBasicBlockOf24(MatmulV3RunInfo& runInfo, const uint64_t& mTile, const uint64_t& nTile) const
 {
     // 2*4算法
     if (mTile * nTile < compileInfo_.aicNum) {
@@ -2185,9 +2218,9 @@ void MatmulV3BaseTiling::SetBasicBlockOf24(MatmulV3RunInfo &runInfo, const uint6
         runInfo.depthA1 = 8; // 2*4算法, 8 = baseM * stepKa * DB_SIZE
         runInfo.depthB1 = 8; // 2*4算法, 8 = baseN * stepKb
         runInfo.stepM = 1;
-        runInfo.stepKa = 4; // M较小，放大k为4
+        runInfo.stepKa = 4;  // M较小，放大k为4
         runInfo.stepN = 1;
-        runInfo.stepKb = 4; // N较小，放大k为4
+        runInfo.stepKb = 4;  // N较小，放大k为4
     }
 }
 
@@ -2227,7 +2260,8 @@ void MatmulV3BaseTiling::DoIncreTiling()
     tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BASE;
     tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::BASE;
     GetV2Tiling();
-    OP_LOGD(args_.opName,
+    OP_LOGD(
+        args_.opName,
         "Incre convert tbe-tiling: CoreNum(%lu) singleMNK(%lu %lu %lu) baseMNK(%lu %lu %lu) depthAB(%lu %lu) "
         "stepMNKaKb(%lu %lu %lu %lu) dbL0c(%lu)",
         runInfo_.usedCoreNum, runInfo_.singleCoreM, runInfo_.singleCoreN, runInfo_.singleCoreK, runInfo_.baseM,
@@ -2251,12 +2285,13 @@ MixNd2NzType MatmulV3BaseTiling::GetMixNd2nzType() // check different platform
 bool MatmulV3BaseTiling::IsSupportSingleCoreSplitSmallK(uint64_t xDim, uint64_t yDim) const
 {
     // 条件0： A,B 矩阵数据支持 bf16/fp16/fp32, 矩阵格式支持 (ND,ND),(ND,NZ)
-    bool isDTypeFormatSupport = args_.aFormat == ge::FORMAT_ND &&
-                                (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 || args_.aType == ge::DT_FLOAT) &&
-                                (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16 || args_.bType == ge::DT_FLOAT);
+    bool isDTypeFormatSupport =
+        args_.aFormat == ge::FORMAT_ND &&
+        (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16 || args_.aType == ge::DT_FLOAT) &&
+        (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16 || args_.bType == ge::DT_FLOAT);
     // 条件1： M,N 被128整除，K=1536 （对应DeepSeekV3 的Prefill阶段）
-    bool isSmallKwithLargeMN = (args_.kValue == SINGLE_CORE_SPLIT_SMALL_K) &&
-                            (args_.mValue % ALIGN_128 == 0 && args_.nValue % ALIGN_128 == 0);
+    bool isSmallKwithLargeMN =
+        (args_.kValue == SINGLE_CORE_SPLIT_SMALL_K) && (args_.mValue % ALIGN_128 == 0 && args_.nValue % ALIGN_128 == 0);
     // 条件2： N>>M 且 M = 384 或 M>>N 且 N = 384;
     bool isLargeXSmallY = (xDim >= SINGLE_CORE_SPLIT_LARGE_MN && yDim == SINGLE_CORE_SPLIT_SMALL_MN);
     // 条件3： M * N <= 0.65 * l2Size: fixpipe 拷出矩阵占L2缓存的比例过大时，会有读写冲突，导致性能出现劣化
@@ -2282,14 +2317,13 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
         OP_LOGD(args_.opName, "K >= SPLIT_K_THRES, enable SingleCoreSplitK.");
         return true;
     }
-    constexpr uint64_t splitKThres = 1024; // 1024: 切K阈值
+    constexpr uint64_t splitKThres = 1024;                        // 1024: 切K阈值
     constexpr uint64_t splitBaseThres = BASIC_BLOCK_SIZE_128 * 3; // 3*128: 33算法 step=3
-    constexpr uint64_t splitKCubeThres = 5; // 5: cube dound阈值
-    bool isMKNLargeEnough = ((args_.mValue * args_.kValue >= splitKCubeThres * splitBaseThres * splitBaseThres) &&
-        (args_.nValue >= splitKThres) &&
-        (args_.mValue >= splitBaseThres) &&
-        (args_.kValue >= splitBaseThres) &&
-        (args_.mValue * args_.nValue >= splitKThres * splitBaseThres * compileInfo_.aicNum));
+    constexpr uint64_t splitKCubeThres = 5;                       // 5: cube dound阈值
+    bool isMKNLargeEnough =
+        ((args_.mValue * args_.kValue >= splitKCubeThres * splitBaseThres * splitBaseThres) &&
+         (args_.nValue >= splitKThres) && (args_.mValue >= splitBaseThres) && (args_.kValue >= splitBaseThres) &&
+         (args_.mValue * args_.nValue >= splitKThres * splitBaseThres * compileInfo_.aicNum));
     if (!enableCache_ && isMKNLargeEnough) {
         OP_LOGD(args_.opName, "L2cache tile fail, m/k/n is enough to splitk kernel.");
         return true;
@@ -2301,8 +2335,8 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
                           ((args_.mValue % mataThread == 0 && args_.nValue >= tlbThread) ||
                            (args_.nValue % mataThread == 0 && args_.mValue >= tlbThread));
     if (tlbAndMataFlag) {
-      OP_LOGI(args_.opName, "tlb mata issue, enter splitk kernel.");
-      return true;
+        OP_LOGI(args_.opName, "tlb mata issue, enter splitk kernel.");
+        return true;
     }
 
     // (m, k)(n, k),k为16384的倍数，则mata冲突特别严重，走单核切K，减少MTE2搬运量
@@ -2312,13 +2346,12 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitK() const
     constexpr uint64_t mnMaxThread = 8192;
     bool mataFlag = !args_.isATrans && args_.isBTrans && args_.kValue % kThread == 0 &&
                     (args_.mValue >= mnMinThread && args_.mValue <= mnMaxThread) &&
-                    (args_.nValue >= mnMinThread && args_.nValue <= mnMaxThread) &&
-                    args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
-                    (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+                    (args_.nValue >= mnMinThread && args_.nValue <= mnMaxThread) && args_.aFormat == ge::FORMAT_ND &&
+                    args_.bFormat == ge::FORMAT_ND && (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
                     compileInfo_.aicNum == MIX_BLOCK_NUM;
     if (mataFlag && (!args_.nd2nzB)) {
-      OP_LOGD(args_.opName, "The shape is meeting the criteria for mata conflicts.");
-      return true;
+        OP_LOGD(args_.opName, "The shape is meeting the criteria for mata conflicts.");
+        return true;
     }
     return false;
 }
@@ -2329,15 +2362,15 @@ void MatmulV3BaseTiling::IsGmToL1ByShape()
     uint64_t aMatrix;
     uint64_t bMatrix;
     if (disableMixNd2nz) {
-        aMatrix = args_.isATrans ? args_.mValue :args_.kValue;
-        bMatrix = args_.isBTrans ? args_.kValue :args_.nValue;
+        aMatrix = args_.isATrans ? args_.mValue : args_.kValue;
+        bMatrix = args_.isBTrans ? args_.kValue : args_.nValue;
     } else {
         aMatrix = args_.isATrans ? args_.kValue : args_.mValue;
         bMatrix = args_.isBTrans ? args_.nValue : args_.kValue;
     }
     if (!args_.hasBias && aMatrix <= SHAPE_LIMIT && bMatrix <= SHAPE_LIMIT) {
         tilingData_.matmulTiling.shareL1Size = static_cast<uint32_t>(0);
-        if (runInfo_.stepM == STEP_NUM_3 && args_.hasBias){
+        if (runInfo_.stepM == STEP_NUM_3 && args_.hasBias) {
             tilingData_.matmulTiling.shareL1Size = static_cast<uint32_t>(L1_BIAS_SIZE);
         }
         tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_SPLIT_K_GM_TO_L1;
@@ -2345,12 +2378,12 @@ void MatmulV3BaseTiling::IsGmToL1ByShape()
     }
 }
 
-bool MatmulV3BaseTiling::CheckSingleTilingOk(MatmulV3RunInfo &tmpRunInfo)
+bool MatmulV3BaseTiling::CheckSingleTilingOk(MatmulV3RunInfo& tmpRunInfo)
 {
     // 判断是否走NKM模板
-    bool isNKM = args_.aType == ge::DT_FLOAT && args_.nValue <= NMK_N_THERS && args_.mValue >= NMK_M_THERS
-                && args_.kValue >= SPLIT_K_THRES && args_.kValue < ND2NZ_ON_THE_FLY_LIMIT
-                && !args_.isATrans && args_.isBTrans;
+    bool isNKM = args_.aType == ge::DT_FLOAT && args_.nValue <= NMK_N_THERS && args_.mValue >= NMK_M_THERS &&
+                 args_.kValue >= SPLIT_K_THRES && args_.kValue < ND2NZ_ON_THE_FLY_LIMIT && !args_.isATrans &&
+                 args_.isBTrans;
     // 判断是否支持K=1536场景下的单核切K
     bool isMKNsmallK = IsSupportSingleCoreSplitSmallK(args_.nValue, args_.mValue);
     bool isNKMsmallK = IsSupportSingleCoreSplitSmallK(args_.mValue, args_.nValue);
@@ -2359,8 +2392,8 @@ bool MatmulV3BaseTiling::CheckSingleTilingOk(MatmulV3RunInfo &tmpRunInfo)
         return false;
     }
     // singleM切分在256到384之间，使用33算法，但若时fp32的输出非对齐场景，singleK小容易fixpipe_bound
-    if (isMKNsmallK || (tmpRunInfo.singleCoreM > SINGLE_CORE_M_24 &&
-        tmpRunInfo.singleCoreM <= MULTI_CORE_SINGLE_K && !(args_.aType == ge::DT_FLOAT && !n256Align_))) {
+    if (isMKNsmallK || (tmpRunInfo.singleCoreM > SINGLE_CORE_M_24 && tmpRunInfo.singleCoreM <= MULTI_CORE_SINGLE_K &&
+                        !(args_.aType == ge::DT_FLOAT && !n256Align_))) {
         SetBasicBlockOfMK33(tmpRunInfo);
     } else if (isNKMsmallK) {
         SetBasicBlockOfNK33(tmpRunInfo);
@@ -2371,19 +2404,19 @@ bool MatmulV3BaseTiling::CheckSingleTilingOk(MatmulV3RunInfo &tmpRunInfo)
     if ((isNKM || isNKMsmallK) && (!args_.nd2nzA && !args_.nd2nzB)) { // 走51：NKM模板
         tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K;
     } else if (args_.aType != ge::DT_FLOAT && args_.nValue % ALIGN_128 == 0 && !isMKNsmallK) {
-        IsGmToL1ByShape();  // 走61：GM_to_L1分核模板;当前 isMKNsmallK 用例走21模板性能优于61
+        IsGmToL1ByShape(); // 走61：GM_to_L1分核模板;当前 isMKNsmallK 用例走21模板性能优于61
     }
     tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::BASE;
     tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::BASE;
     runInfo_ = tmpRunInfo;
     runInfo_.needUpdate = true;
-    runInfo_.l2Info.calOrder = isNKMsmallK ? 1: 0; // 0: 默认行优先； 1: 列优先
+    runInfo_.l2Info.calOrder = isNKMsmallK ? 1 : 0; // 0: 默认行优先； 1: 列优先
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is SingleCoreSplitK");
     return true;
 }
 
-bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo &tmpRunInfo,
-                                            bool isNKM, bool isMKNsmallK, bool isNKMsmallK)
+bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(
+    const MatmulV3RunInfo& tmpRunInfo, bool isNKM, bool isMKNsmallK, bool isNKMsmallK)
 {
     if (!isNKM && !isMKNsmallK && !isNKMsmallK) {
         // singlen过小场景, A的搬运串行占比过高, N小于512， 一般mac利用率较低
@@ -2392,8 +2425,9 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo &t
             return true;
         }
         // 单核切K负载不均衡
-        float32_t avgRatio = (static_cast<float32_t>(args_.mValue * args_.nValue) /
-            static_cast<float32_t>(tmpRunInfo.singleCoreN * tmpRunInfo.singleCoreM * compileInfo_.aicNum));
+        float32_t avgRatio =
+            (static_cast<float32_t>(args_.mValue * args_.nValue) /
+             static_cast<float32_t>(tmpRunInfo.singleCoreN * tmpRunInfo.singleCoreM * compileInfo_.aicNum));
         if (avgRatio < 0.7f) { // 0.7是经验值
             OP_LOGD(args_.opName, "singleK avg_ratio small than 0.7.");
             return true;
@@ -2401,7 +2435,7 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKEdgeCases(const MatmulV3RunInfo &t
         // singleCoreN 小于等于640 mac利用率小于0.6，多核切K场景下N在896到2048之间mac利用率一般大于0.6
         if (n256Align_ && args_.nValue >= 896UL && args_.nValue <= 2048UL &&
             (tmpRunInfo.singleCoreN <= 640UL || avgRatio < 0.85f)) {
-                OP_LOGD(args_.opName, "multiK may better than singleK");
+            OP_LOGD(args_.opName, "multiK may better than singleK");
             return true;
         }
     }
@@ -2436,9 +2470,10 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
         tmpRunInfo.singleCoreM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mTile), mAlignLength);
         tmpRunInfo.singleCoreM = std::min(tmpRunInfo.singleCoreM, args_.mValue);
         tmpRunInfo.singleCoreN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nTile), nAlignLength);
-        tmpRunInfo.usedCoreNum = std::min(MathUtil::CeilDivision(args_.mValue, tmpRunInfo.singleCoreM) *
-                                          MathUtil::CeilDivision(args_.nValue, tmpRunInfo.singleCoreN),
-                                          compileInfo_.aicNum);
+        tmpRunInfo.usedCoreNum = std::min(
+            MathUtil::CeilDivision(args_.mValue, tmpRunInfo.singleCoreM) *
+                MathUtil::CeilDivision(args_.nValue, tmpRunInfo.singleCoreN),
+            compileInfo_.aicNum);
         if (tmpRunInfo.usedCoreNum == compileInfo_.aicNum) {
             return CheckSingleTilingOk(tmpRunInfo);
         }
@@ -2507,8 +2542,8 @@ bool MatmulV3BaseTiling::SupportMultiSplitK() const
         return true;
     }
 
-    if (args_.kValue >= MIN_SPLITK_K && args_.kValue <= MAX_SPLITK_K &&
-        args_.mValue <= M_THRESHOLD && args_.nValue <= N_THRESHOLD && args_.isATrans && !args_.isBTrans) {
+    if (args_.kValue >= MIN_SPLITK_K && args_.kValue <= MAX_SPLITK_K && args_.mValue <= M_THRESHOLD &&
+        args_.nValue <= N_THRESHOLD && args_.isATrans && !args_.isBTrans) {
         OP_LOGD(args_.opName, "MultiCore splitK is supported");
         return true;
     }
@@ -2546,7 +2581,8 @@ bool MatmulV3BaseTiling::IsNkOrder()
         return false;
     }
     // M非对齐256B && N*dtype <= 256B && N*dtype %32B == 0时走回MK
-    if (!Is256BAlign(args_.mValue, aDtypeSize_) && args_.nValue * bDtypeSize_ <= N_THRESHOLD && Is32BAlign(args_.nValue, bDtypeSize_)) {
+    if (!Is256BAlign(args_.mValue, aDtypeSize_) && args_.nValue * bDtypeSize_ <= N_THRESHOLD &&
+        Is32BAlign(args_.nValue, bDtypeSize_)) {
         return false;
     }
     // N=16时，M超过2048则走回MK
@@ -2558,7 +2594,8 @@ bool MatmulV3BaseTiling::IsNkOrder()
     return true;
 }
 
-void MatmulV3BaseTiling::GetMoreMultiCoreSplitKArgs() {
+void MatmulV3BaseTiling::GetMoreMultiCoreSplitKArgs()
+{
     // 内轴较大时，串行的mixnd2nz相较随路nd2nz场景存在劣化，内轴>512B暂不走mixnd2nz(仅多核切K模板)
     uint64_t inSizeA = args_.isATrans ? args_.mValue : args_.kValue;
     uint64_t inSizeB = args_.isBTrans ? args_.kValue : args_.nValue;
@@ -2591,13 +2628,15 @@ void MatmulV3BaseTiling::GetMoreMultiCoreSplitKArgs() {
 
 bool MatmulV3BaseTiling::ShouldUseDeterministicMultiCoreSplitKwithSmallMN() const
 {
-    if (args_.aType != ge::DT_FLOAT || args_.isHf32){
+    if (args_.aType != ge::DT_FLOAT || args_.isHf32) {
         return false;
     }
-    return args_.mValue <= BASIC_BLOCK_SIZE_64 && args_.nValue <= BASIC_BLOCK_SIZE_64 && args_.kValue >= MIN_SPLITK_MN64;
+    return args_.mValue <= BASIC_BLOCK_SIZE_64 && args_.nValue <= BASIC_BLOCK_SIZE_64 &&
+           args_.kValue >= MIN_SPLITK_MN64;
 }
 
-void MatmulV3BaseTiling::OptCoreNumsDeterministicMultiCoreSplitK(){
+void MatmulV3BaseTiling::OptCoreNumsDeterministicMultiCoreSplitK()
+{
     if (ShouldUseDeterministicMultiCoreSplitKwithSmallMN()) {
         // 经验值
         uint64_t kDeltaCore = ops::FloorDiv(args_.kValue - MIN_SPLITK_MN64, DELTAK_PER_CORE);
@@ -2618,9 +2657,9 @@ bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
     tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::BASE;
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DeterministicMultiCoreSplitK.");
 
-    //MK耗时：(MK + NK) / 1.6 + NK * (M / ML1 - 1) / 7.8
-    //NK耗时：(MK + NK) / 1.6 + MK * (N / NL1 - 1) / 7.8
-    // MK耗时和NK耗时的比较合并为M和N的比较
+    // MK耗时：(MK + NK) / 1.6 + NK * (M / ML1 - 1) / 7.8
+    // NK耗时：(MK + NK) / 1.6 + MK * (N / NL1 - 1) / 7.8
+    //  MK耗时和NK耗时的比较合并为M和N的比较
     uint64_t L2_SIZE_70_pct = compileInfo_.l2Size * 7 / 10;
     if (IsNkOrder()) {
         SetBasicBlockOfNK33(runInfo_);
@@ -2637,7 +2676,7 @@ bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
              runInfo_.singleCoreK * std::min(runInfo_.singleCoreN, args_.nValue) * bDtypeSize_) /
             (runInfo_.singleCoreK * aDtypeSize_ + std::min(runInfo_.singleCoreN, args_.nValue) * DATA_SIZE_FP32);
         if (args_.mValue > mL2Split) {
-            //需要切分L2
+            // 需要切分L2
             mL2Split = ops::CeilAlign(mL2Split, BLOCK);
             uint64_t mCount = ops::CeilDiv(args_.mValue, mL2Split);
             runInfo_.singleCoreM = ops::CeilAlign(ops::CeilDiv(args_.mValue, mCount), BLOCK);
@@ -2645,7 +2684,9 @@ bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
     } else {
         SetBasicBlockOfMK33(runInfo_);
         // 多核切K在k完成分核，n轴不分核, m轴做外层循环进行pingpong
-        runInfo_.singleCoreN = args_.nValue; //Is256BAlign(args_.nValue, DATA_SIZE_FP32) ? args_.nValue : ops::CeilAlign(args_.nValue * DATA_SIZE_FP32, ALIGN_BYTE) / DATA_SIZE_FP32;
+        runInfo_.singleCoreN =
+            args_.nValue; // Is256BAlign(args_.nValue, DATA_SIZE_FP32) ? args_.nValue : ops::CeilAlign(args_.nValue *
+                          // DATA_SIZE_FP32, ALIGN_BYTE) / DATA_SIZE_FP32;
         // singleCoreM * singleCoreK表示基本块大小，一次IterateALL完成singleCoreM * singleCoreN的计算
         runInfo_.singleCoreM = runInfo_.stepM * runInfo_.baseM;
         runInfo_.singleCoreK = runInfo_.stepKa * runInfo_.baseK;
@@ -2654,7 +2695,7 @@ bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
              runInfo_.singleCoreK * std::min(runInfo_.singleCoreM, args_.mValue) * aDtypeSize_) /
             (runInfo_.singleCoreK * bDtypeSize_ + std::min(runInfo_.singleCoreM, args_.mValue) * DATA_SIZE_FP32);
         if (args_.nValue > nL2Split) {
-            //需要切分L2
+            // 需要切分L2
             nL2Split = ops::CeilAlign(nL2Split, BLOCK);
             uint64_t nCount = ops::CeilDiv(args_.nValue, nL2Split);
             runInfo_.singleCoreN = ops::CeilAlign(ops::CeilDiv(args_.nValue, nCount), BLOCK);
@@ -2671,7 +2712,8 @@ bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
 
 bool MatmulV3BaseTiling::CheckMMTilingDataIsVaild()
 {
-    return (CheckNumberIsValid(runInfo_.usedCoreNum, args_.opName, "runInfo_.usedCoreNum") ||
+    return (
+        CheckNumberIsValid(runInfo_.usedCoreNum, args_.opName, "runInfo_.usedCoreNum") ||
         CheckNumberIsValid2(runInfo_.singleCoreM, args_.opName, "runInfo_.singleCoreM") ||
         CheckNumberIsValid2(runInfo_.singleCoreN, args_.opName, "runInfo_.singleCoreN") ||
         CheckNumberIsValid2(runInfo_.singleCoreK, args_.opName, "runInfo_.singleCoreK") ||
@@ -2732,10 +2774,7 @@ ge::graphStatus MatmulV3BaseTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t MatmulV3BaseTiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
+uint64_t MatmulV3BaseTiling::GetTilingKey() const { return tilingKey_; }
 
 void MatmulV3BaseTiling::DoTilingKey()
 {
@@ -2763,7 +2802,7 @@ uint64_t MatmulV3BaseTiling::GetDeterministicSplitKWorkspaceSize(uint64_t aligne
 
 ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
 {
-    uint64_t align256Byte = 256 / aDtypeSize_;  // 256B 对齐shape
+    uint64_t align256Byte = 256 / aDtypeSize_; // 256B 对齐shape
     uint64_t alignedM = ops::CeilAlign(tilingData_.matmulTiling.M, 16);
     uint64_t alignedN = ops::CeilAlign(tilingData_.matmulTiling.N, 16);
 
@@ -2771,22 +2810,23 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
     alignedN = std::max(alignedN, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN));
 
     workspaceSize_ = RPC_WORKSIZE * MB_SIZE; // 20MB reserve > 16MB for rpc
-    if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K || tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K ||
+    if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K ||
+        tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_NKM_SPLIT_K ||
         tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K_GM_TO_L1) {
         workspaceSize_ = args_.mValue * ops::CeilAlign(args_.nValue, align256Byte) * DATA_SIZE_FP32 +
-            RPC_WORKSIZE * MB_SIZE; // 20 means 20MB
+                         RPC_WORKSIZE * MB_SIZE; // 20 means 20MB
     }
-     OP_LOGI(args_.opName, "if tiling enable is deterministic splitk, workspace size is %lu", workspaceSize_);
+    OP_LOGI(args_.opName, "if tiling enable is deterministic splitk, workspace size is %lu", workspaceSize_);
     if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::DETERMINISTIC_SPLIT_K) {
         workspaceSize_ = GetDeterministicSplitKWorkspaceSize(alignedM, alignedN);
     }
     if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::BASE_ENABLE_ALIGNOUT) {
         workspaceSize_ += ops::CeilAlign(args_.nValue, CACHELINE / cDtypeSize_) * tilingData_.matmulTiling.baseM *
-           tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+                          tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
     }
     if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT) {
         workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * tilingData_.matmulTiling.baseM *
-           tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+                          tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
     }
     if (!compileInfo_.supportL0c2out) {
         return ge::GRAPH_SUCCESS;
@@ -2816,24 +2856,27 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
 ge::graphStatus MatmulV3BaseTiling::PostTiling()
 {
     size_t tilingDataSize = sizeof(MatmulTilingData);
-    OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
-        OP_LOGE(args_.opName, "tiling data size[%zu] is not aligned to 8", tilingDataSize),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        tilingDataSize % sizeof(uint64_t) != 0,
+        OP_LOGE(args_.opName, "tiling data size[%zu] is not aligned to 8", tilingDataSize), return ge::GRAPH_FAILED);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), reinterpret_cast<void *>(&tilingData_), tilingDataSize);
-    if (ret != EOK){
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize);
+    if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     context_->SetBlockDim(tilingData_.matmulTiling.usedCoreNum);
     context_->SetScheduleMode(1);
-    size_t *workspaces = context_->GetWorkspaceSizes(1); // set workspace
-    OP_TILING_CHECK(workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
+    size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
+    OP_TILING_CHECK(
+        workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
         return ge::GRAPH_FAILED);
     workspaces[0] = workspaceSize_;
 
     return ge::GRAPH_SUCCESS;
 }
-}
-}
+} // namespace matmul_v3
+} // namespace optiling

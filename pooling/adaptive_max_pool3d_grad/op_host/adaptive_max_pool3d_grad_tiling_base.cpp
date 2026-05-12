@@ -191,20 +191,11 @@ ge::graphStatus AdaptiveMaxPool3DGradTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptiveMaxPool3DGradTilingBase::IsCapable()
-{
-    return false;
-}
+bool AdaptiveMaxPool3DGradTilingBase::IsCapable() { return false; }
 
-ge::graphStatus AdaptiveMaxPool3DGradTilingBase::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveMaxPool3DGradTilingBase::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdaptiveMaxPool3DGradTilingBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveMaxPool3DGradTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AdaptiveMaxPool3DGradTilingBase::GetPlatformInfo()
 {
@@ -214,10 +205,7 @@ ge::graphStatus AdaptiveMaxPool3DGradTilingBase::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveMaxPool3DGradTilingBase::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveMaxPool3DGradTilingBase::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AdaptiveMaxPool3DGradTilingBase::PostTiling()
 {

@@ -37,13 +37,12 @@ using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
-
-#define GET_TILING_VALUE(obj, fieldName) *(int32_t *)(obj.data_ptr_ + obj.fieldName##_offset_)
+#define GET_TILING_VALUE(obj, fieldName) *(int32_t*)(obj.data_ptr_ + obj.fieldName##_offset_)
 
 class FusedQuantMatMulTilingTestParam {
 public:
-    void Prepare(FusedQuantMatMulCompileInfo &compileInfo) const;
-    void InvokeTilingFunc(FusedQuantMatMulCompileInfo &compileInfo) const;
+    void Prepare(FusedQuantMatMulCompileInfo& compileInfo) const;
+    void InvokeTilingFunc(FusedQuantMatMulCompileInfo& compileInfo) const;
     void Test() const;
     std::string socVersion;
     std::string caseName;
@@ -83,10 +82,11 @@ protected:
 
 namespace fqmm_tiling_ut {
 
-static string TilingData2Str(const void *tilingData, size_t tilingSize) {
+static string TilingData2Str(const void* tilingData, size_t tilingSize)
+{
     string result;
     for (size_t i = 0; i < tilingSize; i += sizeof(int32_t)) {
-        result += std::to_string((reinterpret_cast<const int32_t *>(tilingData)[i / sizeof(int32_t)]));
+        result += std::to_string((reinterpret_cast<const int32_t*>(tilingData)[i / sizeof(int32_t)]));
         result += " ";
     }
 
@@ -97,7 +97,8 @@ map<ge::DataType, int64_t> dtypeC0SizeMap = {
     {ge::DT_FLOAT16, 16}, {ge::DT_FLOAT, 8}, {ge::DT_INT8, 32}, {ge::DT_INT4, 64}, {ge::DT_INT2, 64},
 };
 
-static gert::Shape TransNd2Nz(const gert::Shape &inShape, const ge::DataType &dtype) {
+static gert::Shape TransNd2Nz(const gert::Shape& inShape, const ge::DataType& dtype)
+{
     gert::Shape outShape;
     for (size_t idx = 0; idx < inShape.GetDimNum() - 2; ++idx) {
         outShape.AppendDim(inShape.GetDim(idx));
@@ -113,7 +114,8 @@ static gert::Shape TransNd2Nz(const gert::Shape &inShape, const ge::DataType &dt
     return outShape;
 }
 
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output) {
+static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
+{
     auto delimiterLen = delimiter.size();
     std::string::size_type currPos = 0;
     std::string::size_type nextPos = input.find(delimiter, currPos);
@@ -128,7 +130,8 @@ static void SplitStr2Vec(const string &input, const string &delimiter, vector<st
     }
 }
 
-static void InitPlatformInfo(const std::string &socVersion, string &compileInfoStr) {
+static void InitPlatformInfo(const std::string& socVersion, string& compileInfoStr)
+{
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
@@ -169,7 +172,8 @@ static void InitPlatformInfo(const std::string &socVersion, string &compileInfoS
     }
 }
 
-static std::vector<FusedQuantMatMulTilingTestParam> GetParams() {
+static std::vector<FusedQuantMatMulTilingTestParam> GetParams()
+{
     std::vector<FusedQuantMatMulTilingTestParam> params;
     std::string rootPath(GetExeDirPath() + "../../../../");
     std::string casePath(rootPath + "matmul/fused_quant_mat_mul/tests/ut/op_host/test_fused_quant_mat_mul.csv");
@@ -179,20 +183,21 @@ static std::vector<FusedQuantMatMulTilingTestParam> GetParams() {
         return params;
     }
 
-    map<string, ge::DataType> dtypeMap = {{"FLOAT16", ge::DT_FLOAT16},
-                                          {"FLOAT", ge::DT_FLOAT},
-                                          {"BF16", ge::DT_BF16},
-                                          {"INT8", ge::DT_INT8},
-                                          {"INT4", ge::DT_INT4},
-                                          {"UINT64", ge::DT_UINT64},
-                                          {"INT32", ge::DT_INT32},
-                                          {"INT64", ge::DT_INT64},
-                                          {"FLOAT8-E8M0", ge::DT_FLOAT8_E8M0},
-                                          {"HIFLOAT8", ge::DT_HIFLOAT8},
-                                          {"FLOAT8-E5M2", ge::DT_FLOAT8_E5M2},
-                                          {"FLOAT8-E4M3", ge::DT_FLOAT8_E4M3FN},
-                                          {"FLOAT4-E2M1", ge::DT_FLOAT4_E2M1},
-                                          {"FLOAT4-E1M2", ge::DT_FLOAT4_E1M2}};
+    map<string, ge::DataType> dtypeMap = {
+        {"FLOAT16", ge::DT_FLOAT16},
+        {"FLOAT", ge::DT_FLOAT},
+        {"BF16", ge::DT_BF16},
+        {"INT8", ge::DT_INT8},
+        {"INT4", ge::DT_INT4},
+        {"UINT64", ge::DT_UINT64},
+        {"INT32", ge::DT_INT32},
+        {"INT64", ge::DT_INT64},
+        {"FLOAT8-E8M0", ge::DT_FLOAT8_E8M0},
+        {"HIFLOAT8", ge::DT_HIFLOAT8},
+        {"FLOAT8-E5M2", ge::DT_FLOAT8_E5M2},
+        {"FLOAT8-E4M3", ge::DT_FLOAT8_E4M3FN},
+        {"FLOAT4-E2M1", ge::DT_FLOAT4_E2M1},
+        {"FLOAT4-E1M2", ge::DT_FLOAT4_E1M2}};
 
     std::string line;
     while (std::getline(csvData, line)) {
@@ -227,7 +232,7 @@ static std::vector<FusedQuantMatMulTilingTestParam> GetParams() {
         param.scaleDtype = dtypeMap[testParam[idx++]];
         param.biasDtype = dtypeMap[testParam[idx++]];
         param.yDtype = dtypeMap[testParam[idx++]];
-        param.x2Nz =  testParam[idx++] == "NZ";
+        param.x2Nz = testParam[idx++] == "NZ";
         param.fusedTypeOp = testParam[idx++];
         param.tilingResult = (strcasecmp(testParam[idx++].c_str(), "true") == 0) ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
         param.tilingKey = stol(testParam[idx++]);
@@ -237,7 +242,8 @@ static std::vector<FusedQuantMatMulTilingTestParam> GetParams() {
     return params;
 }
 
-static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
+static void TestOneParamCase(const FusedQuantMatMulTilingTestParam& param)
+{
     std::cout << "run case " << param.caseName << std::endl;
 
     gert::StorageShape x1Shape;
@@ -315,7 +321,7 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
-                          .Inputs({const_cast<char *>(compileInfoStr.c_str()), reinterpret_cast<void *>(&platformInfo)})
+                          .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
                           .Outputs({&compileInfo})
                           .Build();
 
@@ -324,16 +330,17 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
     auto rawTilingData = gert::TilingData::CreateCap(4096);
     ASSERT_NE(rawTilingData, nullptr);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(11, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&x1Shape, &x2Shape, param.biasFlag ? &biasShape : nullptr, nullptr, &x2ScaleShape,
-                                    nullptr, nullptr, nullptr, nullptr, nullptr, param.yDtype == ge::DT_INT8 ? &x3Shape : nullptr})
+                      .InputShapes(
+                          {&x1Shape, &x2Shape, param.biasFlag ? &biasShape : nullptr, nullptr, &x2ScaleShape, nullptr,
+                           nullptr, nullptr, nullptr, nullptr, param.yDtype == ge::DT_INT8 ? &x3Shape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, param.x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, param.x2Dtype, ge::FORMAT_ND, param.x2Nz ? ge::FORMAT_FRACTAL_NZ : ge::FORMAT_ND)
                       .NodeInputTd(2, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -346,18 +353,19 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
                       .NodeInputTd(9, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(10, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"compute_type", Ops::NN::AnyValue::CreateFrom<bool>(0)},
-                                  {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transA)},
-                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transB)},
-                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(param.fusedTypeOp)}})
+                      .NodeAttrs(
+                          {{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"compute_type", Ops::NN::AnyValue::CreateFrom<bool>(0)},
+                           {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(param.transA)},
+                           {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(param.transB)},
+                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(param.fusedTypeOp)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
                       .Build();
 
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -384,8 +392,9 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
 
 } // namespace fqmm_tiling_ut
 
-TEST_P(TestFusedQuantMatMulTiling, generalTest) {
-    for (const auto &param : fqmm_tiling_ut::GetParams()) {
+TEST_P(TestFusedQuantMatMulTiling, generalTest)
+{
+    for (const auto& param : fqmm_tiling_ut::GetParams()) {
         fqmm_tiling_ut::TestOneParamCase(param);
     }
 }

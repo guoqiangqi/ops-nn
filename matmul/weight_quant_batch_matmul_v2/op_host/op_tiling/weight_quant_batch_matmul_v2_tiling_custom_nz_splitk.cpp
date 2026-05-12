@@ -56,7 +56,7 @@ void WeightQuantBatchMatmulV2CustomNzSplitK::Reset()
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::PostTiling()
-{   
+{
     size_t tilingDataSize = sizeof(WeightQuantBatchMatmulV2CustomNzSplitKTilingData);
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize);
 
@@ -69,8 +69,10 @@ ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::PostTiling()
 
     uint32_t usedAivNum = compileInfoPtr_->aicNum * 2;
     context_->SetBlockDim(CalcTschBlockDim(usedAivNum, compileInfoPtr_->aicNum, compileInfoPtr_->aivNum));
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(), tilingDataSize);
-    if (ret != EOK){
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(),
+        tilingDataSize);
+    if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
@@ -141,7 +143,7 @@ ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::DoOpTiling()
     tilingData_->nSize = matmulInfoPtr_->nSize;
     tilingData_->mSize = matmulInfoPtr_->mSize;
     tilingData_->nSizeAlign = ops::CeilAlign(matmulInfoPtr_->nSize, static_cast<uint64_t>(BLOCK_CUBE));
-    tilingData_->kSizeAlign = 
+    tilingData_->kSizeAlign =
         ops::CeilAlign(matmulInfoPtr_->kSize, GetBlockAlignSizeByDataType(matmulInfoPtr_->bDtype));
     tilingData_->hasBias = matmulInfoPtr_->hasBias;
     GetMatMulTiling();
@@ -149,15 +151,14 @@ ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::DoOpTiling()
     tilingData_->vecBlockDimK = tilingData_->cubeBlockDimK;
     tilingData_->singleK = SINGLE_K;
     tilingData_->vecSingleN = VECTOR_SINGLE_N;
-    tilingData_->singleCoreKLoop = 
-        ops::CeilDiv(tilingData_->singleCoreK, static_cast<uint64_t>(tilingData_->singleK));
+    tilingData_->singleCoreKLoop = ops::CeilDiv(tilingData_->singleCoreK, static_cast<uint64_t>(tilingData_->singleK));
     tilingData_->vectorSingleCoreN = tilingData_->cubeSingleCoreN / VEC_CUBE_RATIO;
     tilingData_->vectorSingleCoreNTail = tilingData_->cubeSingleCoreNTail / VEC_CUBE_RATIO;
-    tilingData_->vecSingleCoreNLoop = 
+    tilingData_->vecSingleCoreNLoop =
         ops::CeilDiv(tilingData_->vectorSingleCoreN, static_cast<uint64_t>(tilingData_->vecSingleN));
-    tilingData_->vecSingleCoreNTailLoop = 
+    tilingData_->vecSingleCoreNTailLoop =
         ops::CeilDiv(tilingData_->vectorSingleCoreNTail, static_cast<uint64_t>(tilingData_->vecSingleN));
-    tilingData_->singleCoreKTailLoop = 
+    tilingData_->singleCoreKTailLoop =
         ops::CeilDiv(tilingData_->singleCoreKTail, static_cast<uint64_t>(tilingData_->singleK));
     uint64_t usedAivNum = compileInfoPtr_->aivNum;
     uint64_t postSingleCoreN = ops::CeilAlign(ops::CeilDiv(matmulInfoPtr_->nSize, usedAivNum), SHAPE_ALIGNED_FACTOR);
@@ -171,14 +172,11 @@ ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::DoOpTiling()
 }
 
 // 4、计算高阶API的TilingData
-ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 // 5、计算TilingKey
 uint64_t WeightQuantBatchMatmulV2CustomNzSplitK::GetTilingKey() const
-{   
+{
     uint64_t socVersionType = static_cast<uint64_t>(SocVersionType::SUPPORT_L0C_TO_OUT);
     uint64_t subSocVersionType = 0UL;
     uint64_t antiquantScenario = static_cast<uint64_t>(QuantizationScenario::DEFAULT);
@@ -186,7 +184,8 @@ uint64_t WeightQuantBatchMatmulV2CustomNzSplitK::GetTilingKey() const
     uint64_t subAlgorithm = static_cast<uint64_t>(OptimizationAlgorithmSubCategory::SPLIT_K);
     uint64_t subAlgorithmCustom = 0UL;
     uint64_t innerPrecise = 0UL;
-    uint64_t templateCustom = al1FullLoad_ ? static_cast<uint64_t>(CustomSplitKConfiguration::A_MK_FULL_LOAD) : static_cast<uint64_t>(CustomSplitKConfiguration::A_NORMAL_LOAD);
+    uint64_t templateCustom = al1FullLoad_ ? static_cast<uint64_t>(CustomSplitKConfiguration::A_MK_FULL_LOAD) :
+                                             static_cast<uint64_t>(CustomSplitKConfiguration::A_NORMAL_LOAD);
     uint64_t apiConstexpr = 0UL;
     bool transA = matmulInfoPtr_->transA;
     bool transB = matmulInfoPtr_->transB;
@@ -195,14 +194,14 @@ uint64_t WeightQuantBatchMatmulV2CustomNzSplitK::GetTilingKey() const
     bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
     bool hasBias = false;
     bool isBiasFp32 = false;
-    bool isWeightNz = true; // WeightFormat::FRACTAL_NZ
+    bool isWeightNz = true;       // WeightFormat::FRACTAL_NZ
     uint64_t templateExtra = 3UL; // 3 means TEMPLATE_EXTRA_NOT_USED
-    uint64_t fullLoadMode = 5UL; // 5 means FULL_LOAD_MODE_NOT_USED
+    uint64_t fullLoadMode = 5UL;  // 5 means FULL_LOAD_MODE_NOT_USED
     uint64_t batch = 0UL;
     return GET_TPL_TILING_KEY(
-        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-        innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-        hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom, innerPrecise,
+        templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset, hasBias, isBiasFp32,
+        isWeightNz, templateExtra, fullLoadMode, batch);
 }
 
 // 6、计算Workspace 大小
@@ -223,8 +222,8 @@ ge::graphStatus WeightQuantBatchMatmulV2CustomNzSplitK::GetWorkspaceSize()
 void WeightQuantBatchMatmulV2CustomNzSplitK::GetMatMulTiling()
 {
     uint64_t singleCoreK = DEFAULT_SINGLE_CORE_SIZE;
-    uint64_t cubeBlockDimK = std::min(
-        ops::CeilDiv(tilingData_->kSizeAlign, singleCoreK), static_cast<uint64_t>(compileInfoPtr_->aicNum));
+    uint64_t cubeBlockDimK =
+        std::min(ops::CeilDiv(tilingData_->kSizeAlign, singleCoreK), static_cast<uint64_t>(compileInfoPtr_->aicNum));
     singleCoreK = ops::CeilAlign(ops::CeilDiv(tilingData_->kSizeAlign, cubeBlockDimK), DEFAULT_SINGLE_CORE_SIZE);
     cubeBlockDimK = ops::CeilDiv(tilingData_->kSizeAlign, singleCoreK);
     // L1的一半空间256K用来载入A矩阵
@@ -242,7 +241,7 @@ void WeightQuantBatchMatmulV2CustomNzSplitK::GetMatMulTiling()
     tilingData_->singleCoreK = singleCoreK;
     tilingData_->cubeBlockDimK = cubeBlockDimK;
     tilingData_->cubeBlockDimN = cubeBlockDimN;
-    tilingData_->cubeSingleM = 
+    tilingData_->cubeSingleM =
         ops::CeilAlign(std::min(matmulInfoPtr_->mSize, CUBE_BASE_M), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
     tilingData_->cubeSingleN = cubeSingleN_;
     tilingData_->cubeBaseK = CUBE_BASE_K;

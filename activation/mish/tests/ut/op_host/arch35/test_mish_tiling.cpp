@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
-  * \file test_mish_tiling.cpp
-  * \brief mish tiling ut test
-  */
+/*!
+ * \file test_mish_tiling.cpp
+ * \brief mish tiling ut test
+ */
 
 #include <iostream>
 #include <fstream>
@@ -34,15 +34,9 @@ using namespace ge;
 
 class MishTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MishTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MishTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MishTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MishTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(MishTilingTest, test_mish_tiling_fp16_001)

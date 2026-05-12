@@ -26,8 +26,7 @@
 using namespace AscendC;
 using namespace BatchNormOps;
 
-namespace
-{
+namespace {
 #define TILINGKEY_FULL_REDUCE 200000
 #define TILINGKEY_RAR_BLOCK_SPLIT_R 250000
 #define TILINGKEY_RA_FULL_REDUCE 400000
@@ -36,13 +35,12 @@ namespace
 #define TILINGKEY_RA_BLOCK_SPLIT_R 600000
 #define TILINGKEY_INFER_LAST_CHANNEL 900000
 #define TILINGKEY_INFER 910000
-}  // namespace
+} // namespace
 
-extern "C" __global__ __aicore__ void batch_norm(GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR mean,
-                                                 GM_ADDR variance, GM_ADDR y, GM_ADDR batch_mean,
-                                                 GM_ADDR batch_variance, GM_ADDR reserve_space_1,
-                                                 GM_ADDR reserve_space_2, GM_ADDR reserve_space_3, GM_ADDR workspace,
-                                                 GM_ADDR tiling)
+extern "C" __global__ __aicore__ void batch_norm(
+    GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR mean, GM_ADDR variance, GM_ADDR y, GM_ADDR batch_mean,
+    GM_ADDR batch_variance, GM_ADDR reserve_space_1, GM_ADDR reserve_space_2, GM_ADDR reserve_space_3,
+    GM_ADDR workspace, GM_ADDR tiling)
 {
     if (g_coreType == AIC) {
         return;
@@ -79,29 +77,31 @@ extern "C" __global__ __aicore__ void batch_norm(GM_ADDR x, GM_ADDR scale, GM_AD
         GET_TILING_DATA_WITH_STRUCT(BatchNormBlockSplitRTilingData, tiling_data_in, tiling);
         const BatchNormBlockSplitRTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormBlockSplitR<DTYPE_X, DTYPE_SCALE> op(tilingData, &pipe);
-        op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
-                workspace);
+        op.Init(
+            x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
+            workspace);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_INFER_LAST_CHANNEL)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormInferLastChannelTilingData, tiling_data_in, tiling);
         const BatchNormInferLastChannelTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormInferLastChannel<DTYPE_X, DTYPE_SCALE> op(tilingData);
-        op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
-                &pipe);
+        op.Init(
+            x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_INFER)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormInferTilingData, tiling_data_in, tiling);
         const BatchNormInferTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormInfer<DTYPE_X, DTYPE_SCALE> op(tilingData);
-        op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
-                &pipe);
+        op.Init(
+            x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_RAR_BLOCK_SPLIT_R)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormRARBlockSplitRTilingData, tiling_data_in, tiling);
         const BatchNormRARBlockSplitRTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormRARBlockSplitR<DTYPE_X, DTYPE_SCALE> op(tilingData, &pipe);
-        op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
-                workspace);
+        op.Init(
+            x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2,
+            workspace);
         op.Process();
     }
 }

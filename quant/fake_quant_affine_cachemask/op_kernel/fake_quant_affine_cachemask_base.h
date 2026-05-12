@@ -24,11 +24,9 @@ using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 
 template <typename yType>
-class FakeQuantAffineCachemaskBase
-{
+class FakeQuantAffineCachemaskBase {
 public:
-    __aicore__ inline FakeQuantAffineCachemaskBase()
-    {}
+    __aicore__ inline FakeQuantAffineCachemaskBase() {}
     __aicore__ inline void BaseMemberDataInit(const FakeQuantAffineCachemaskTilingData* tilingData)
     {
         loopNum = tilingData->loopNum;

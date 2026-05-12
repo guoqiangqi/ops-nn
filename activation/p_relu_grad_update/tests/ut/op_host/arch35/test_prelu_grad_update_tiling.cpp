@@ -27,15 +27,9 @@ using namespace ge;
 
 class PReluGradUpdateTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "PReluGradUpdateTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "PReluGradUpdateTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "PReluGradUpdateTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "PReluGradUpdateTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(PReluGradUpdateTilingTest, test_prelu_grad_update_tiling_fp16_001)

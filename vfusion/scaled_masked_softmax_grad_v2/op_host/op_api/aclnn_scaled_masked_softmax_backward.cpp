@@ -28,10 +28,10 @@ extern "C" {
 #endif
 
 namespace {
-    constexpr int32_t INPUT_DIM_NUM = 4;
-    constexpr int32_t D_LIMIT = 4096;
-    constexpr int32_t D_LIMIT_D = 8192;
-}
+constexpr int32_t INPUT_DIM_NUM = 4;
+constexpr int32_t D_LIMIT = 4096;
+constexpr int32_t D_LIMIT_D = 8192;
+} // namespace
 
 extern aclnnStatus aclnnInnerScaledMaskedSoftmaxGradV2GetWorkspaceSize(
     const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, double scale, bool fixTriuMask,
@@ -62,7 +62,8 @@ static inline bool CheckDtypeValid(
     OP_CHECK_DTYPE_NOT_SUPPORT(out, TYPE_SUPPORT_LIST, return false);
     return true;
 }
-static inline bool CheckFormat(const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, const aclTensor* out)
+static inline bool CheckFormat(
+    const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, const aclTensor* out)
 {
     bool formatValid = gradOutput->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
                        y->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
@@ -72,7 +73,7 @@ static inline bool CheckFormat(const aclTensor* gradOutput, const aclTensor* y, 
             ACLNN_ERR_PARAM_INVALID,
             "Input and output format only support [ND]. Actual: gradOutput:[%s], y:[%s], out:[%s].",
             op::ToString(gradOutput->GetStorageFormat()).GetString(), op::ToString(y->GetStorageFormat()).GetString(),
-                op::ToString(out->GetStorageFormat()).GetString());
+            op::ToString(out->GetStorageFormat()).GetString());
         return false;
     }
     if (mask != nullptr) {
@@ -80,15 +81,15 @@ static inline bool CheckFormat(const aclTensor* gradOutput, const aclTensor* y, 
     }
     if (!formatValid) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Mask format only support [ND]. Actual: mask:[%s].",
+            ACLNN_ERR_PARAM_INVALID, "Mask format only support [ND]. Actual: mask:[%s].",
             op::ToString(mask->GetStorageFormat()).GetString());
         return false;
     }
     return formatValid;
 }
 
-static inline bool CheckShape(const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, const aclTensor* out)
+static inline bool CheckShape(
+    const aclTensor* gradOutput, const aclTensor* y, const aclTensor* mask, const aclTensor* out)
 {
     if (gradOutput->GetViewShape().GetDimNum() != INPUT_DIM_NUM) {
         OP_LOGE(

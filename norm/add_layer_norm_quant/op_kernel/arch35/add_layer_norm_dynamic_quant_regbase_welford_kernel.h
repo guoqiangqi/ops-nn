@@ -34,10 +34,7 @@ namespace AddLayerNormQuantRegbase {
 template <typename X1_TYPE, typename SCALE_TYPE, int32_t TILING_KEY, int32_t OPT_CODE, int32_t BUFFER_NUM = 1>
 class KernelAddLayerNormDynamicQuantRegbaseWelford {
 public:
-    __aicore__ inline KernelAddLayerNormDynamicQuantRegbaseWelford(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormDynamicQuantRegbaseWelford(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1,
@@ -730,7 +727,7 @@ public:
                     smoothedNorm1Local = (COLS_LOOP_COUNT_ % BUFFER_NUM == 0) ? tmpBufferPing[0] : tmpBufferPong[0];
                     if (IS_SCALE2_EXIST) {
                         smoothedNorm2Local = (COLS_LOOP_COUNT_ % BUFFER_NUM == 0) ? tmpBufferPing[colsPerLoopAlign_] :
-                                                                                  tmpBufferPong[colsPerLoopAlign_];
+                                                                                    tmpBufferPong[colsPerLoopAlign_];
                     }
                     localMte2ToVecID = eIdMte2ToVecPing;
                     localVecToMte2Id = eIdVecToMte2Ping;
@@ -740,7 +737,7 @@ public:
                     smoothedNorm1Local = (COLS_LOOP_COUNT_ % BUFFER_NUM == 0) ? tmpBufferPong[0] : tmpBufferPing[0];
                     if (IS_SCALE2_EXIST) {
                         smoothedNorm2Local = (COLS_LOOP_COUNT_ % BUFFER_NUM == 0) ? tmpBufferPong[colsPerLoopAlign_] :
-                                                                                  tmpBufferPing[colsPerLoopAlign_];
+                                                                                    tmpBufferPing[colsPerLoopAlign_];
                     }
                     localMte2ToVecID = eIdMte2ToVecPong;
                     localVecToMte2Id = eIdVecToMte2Pong;

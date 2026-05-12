@@ -43,8 +43,7 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsCapable()
     computeInfo_.kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
     computeInfo_.kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
 
-    bool isKernelSizeMeet =
-        (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
+    bool isKernelSizeMeet = (computeInfo_.kernelHMax * computeInfo_.kernelWMax < KERNEL_SIZE_LIMIT);
     bool isNcLenEnough = input_.nIn * input_.cIn >= (computeInfo_.vfLen / DOUBLE);
     /* 计算只处理一个窗口占用的UB */
     bool isCapable = isKernelSizeMeet && isNcLenEnough && IsMeetUbSize();
@@ -103,9 +102,9 @@ bool AdaptiveAvgPool2dSmallKernelTiling::IsMeetUbSize()
     CalMaxUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
     uint64_t occupySize = computeInfo_.inputQueSize + computeInfo_.resQue1Size + computeInfo_.resQue2Size +
-                      Ops::Base::CeilAlign(computeInfo_.maxDimOut * sizeof(int32_t), dataBlock) +
-                      Ops::Base::CeilAlign(computeInfo_.hoFactor * sizeof(int32_t), dataBlock) +
-                      Ops::Base::CeilAlign(computeInfo_.woFactor * sizeof(int32_t), dataBlock);
+                          Ops::Base::CeilAlign(computeInfo_.maxDimOut * sizeof(int32_t), dataBlock) +
+                          Ops::Base::CeilAlign(computeInfo_.hoFactor * sizeof(int32_t), dataBlock) +
+                          Ops::Base::CeilAlign(computeInfo_.woFactor * sizeof(int32_t), dataBlock);
     return occupySize <= computeInfo_.availableUbSize;
 }
 
@@ -158,8 +157,7 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::SearchUbFactor()
     }
     BinarySearch(computeInfo_.woFactor);
 
-    OP_LOGI(
-        context_->GetNodeName(), "hoFactor = %lu, woFactor = %lu", computeInfo_.hoFactor, computeInfo_.woFactor);
+    OP_LOGI(context_->GetNodeName(), "hoFactor = %lu, woFactor = %lu", computeInfo_.hoFactor, computeInfo_.woFactor);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -176,8 +174,7 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::SearchOuter()
     }
     SearchOuterSingle(computeInfo_.woFactor);
 
-    OP_LOGI(
-        context_->GetNodeName(), "hoFactor = %lu, woFactor = %lu", computeInfo_.hoFactor, computeInfo_.woFactor);
+    OP_LOGI(context_->GetNodeName(), "hoFactor = %lu, woFactor = %lu", computeInfo_.hoFactor, computeInfo_.woFactor);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -186,8 +183,8 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::InitUbFactor()
     uint64_t kernelH = computeInfo_.kernelHMax;
     uint64_t kernelW = computeInfo_.kernelWMax;
     OP_CHECK_IF(
-        (kernelW <= 0 || kernelH <= 0),
-        OP_LOGE(context_->GetNodeName(), "Kernel size <= 0, not support"), return ge::GRAPH_FAILED);
+        (kernelW <= 0 || kernelH <= 0), OP_LOGE(context_->GetNodeName(), "Kernel size <= 0, not support"),
+        return ge::GRAPH_FAILED);
 
     computeInfo_.ncFactor = computeInfo_.vfLen;
     computeInfo_.woFactor = input_.wOut;

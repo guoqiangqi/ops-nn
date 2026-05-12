@@ -25,7 +25,7 @@ using namespace AscendC;
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
 class RegbaseDxFullLoad {
 public:
-     __aicore__ inline RegbaseDxFullLoad(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
+    __aicore__ inline RegbaseDxFullLoad(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
         : Ppipe_(pipe), tiling_(tilingData)
     {}
 
@@ -156,7 +156,8 @@ public:
                     } else {
                         RegTensor<T_X> dxRegB16;
                         Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                        DataCopy<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
+                        DataCopy<T_X, StoreDist::DIST_PACK_B32>(
+                            dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
                     }
                 }
             }
@@ -172,11 +173,11 @@ public:
     {
         LocalTensor<float> rstdLocal = inQueueRstd_.AllocTensor<float>();
         DataCopyExtParams copyParams{
-            1,                                            // blockCount
-            static_cast<uint32_t>(count * sizeof(float)), // blockLen
-            0,                                            // srcStride
-            0,                                            // dstStride
-            0                                             // rsv
+            1,                                                                // blockCount
+            static_cast<uint32_t>(count * sizeof(float)),                     // blockLen
+            0,                                                                // srcStride
+            0,                                                                // dstStride
+            0                                                                 // rsv
         };
         DataCopyPad(rstdLocal, rstdGm_[rowIdx], copyParams, {true, 0, 0, 0}); // dummy值为0，待确认
         inQueueRstd_.EnQue(rstdLocal);
@@ -243,7 +244,8 @@ public:
                     uint32_t sreg = colsTail;
                     for (uint16_t i = 0; i < repeatCount; i++) {
                         maskReg = UpdateMask<float>(sreg);
-                        DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + cols + i * oneRepeat), srcReg, maskReg);
+                        DataCopy(
+                            srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + cols + i * oneRepeat), srcReg, maskReg);
                     }
                 }
             }

@@ -35,15 +35,15 @@ BEGIN_TILING_DATA_DEF(RmsNormQuantV2RegbaseFullLoadTilingData)
 TILING_DATA_FIELD_DEF(int64_t, a);           // a
 TILING_DATA_FIELD_DEF(int64_t, r);           // r
 TILING_DATA_FIELD_DEF(int64_t, q);           // q 传入的scales值，1或者R
-TILING_DATA_FIELD_DEF(int64_t, blockFactor); //单核处理a行数
-TILING_DATA_FIELD_DEF(int64_t, blockTail);   //尾核处理a行数
+TILING_DATA_FIELD_DEF(int64_t, blockFactor); // 单核处理a行数
+TILING_DATA_FIELD_DEF(int64_t, blockTail);   // 尾核处理a行数
 TILING_DATA_FIELD_DEF(int64_t, ubFactor);    // ub处理a行数
 TILING_DATA_FIELD_DEF(int64_t, binaryAdd);   // r轴二分累加折叠点
 TILING_DATA_FIELD_DEF(uint64_t, optionMask); // scales2  zero_points1  zero_points2 beta是否存在
-TILING_DATA_FIELD_DEF(int64_t, divMode);     //量化参数
-TILING_DATA_FIELD_DEF(int64_t, dstDtype);    //输出类型
+TILING_DATA_FIELD_DEF(int64_t, divMode);     // 量化参数
+TILING_DATA_FIELD_DEF(int64_t, dstDtype);    // 输出类型
 TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(float, avgFactor); // avg_value  1/R
+TILING_DATA_FIELD_DEF(float, avgFactor);     // avg_value  1/R
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(RmsNormQuantV2RegbaseRecomputeTilingData)
@@ -59,10 +59,10 @@ TILING_DATA_FIELD_DEF(int64_t, powerSplit);     // R 轴 二分点
 TILING_DATA_FIELD_DEF(int64_t, mainFoldCount);  // 折叠部分的主块长度
 TILING_DATA_FIELD_DEF(int64_t, foldTail);       // 折叠部分的尾块
 TILING_DATA_FIELD_DEF(uint64_t, optionMask); // 5个可选参数. needBrc | scales2 | zero_points1 | zero_points2 | beta
-TILING_DATA_FIELD_DEF(uint64_t, divMode);  // 量化模式
-TILING_DATA_FIELD_DEF(uint64_t, dstDtype); // 输出类型
+TILING_DATA_FIELD_DEF(uint64_t, divMode);    // 量化模式
+TILING_DATA_FIELD_DEF(uint64_t, dstDtype);   // 输出类型
 TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(float, avgFactor);   // 1 / R
+TILING_DATA_FIELD_DEF(float, avgFactor);     // 1 / R
 END_TILING_DATA_DEF;
 
 constexpr uint32_t RMSNORMQUANTV2_REGBASE_NORMAL = 5000;
@@ -116,7 +116,7 @@ struct RmsNormQuantV2RegbaseTilingParams {
     int64_t rXDtypeAlign{0};
     int64_t rScaleAlign{0};
     int64_t rZeroPointAlign{0};
-    int64_t powerLoop{0};    
+    int64_t powerLoop{0};
     int64_t blockFactor{0};
     int64_t blockTail{0};
     int64_t ubFactor{0};
@@ -141,10 +141,10 @@ struct RmsNormQuantV2RegbaseTilingParams {
 
 class RmsNormQuantV2RegbaseTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit RmsNormQuantV2RegbaseTilingBase(gert::TilingContext* tilingContext) : Ops::NN::Optiling::TilingBaseClass(tilingContext)
+    explicit RmsNormQuantV2RegbaseTilingBase(gert::TilingContext* tilingContext)
+        : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
-    ~RmsNormQuantV2RegbaseTilingBase() override
-    {}
+    ~RmsNormQuantV2RegbaseTilingBase() override {}
 
     ge::graphStatus CheckDtypeVaild(
         ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName);
@@ -154,10 +154,12 @@ public:
     bool CheckInputShapeValue();
     bool CheckInputDtype();
     bool CheckOutputDtype();
-    bool CheckShapeSame(const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape,
-        string inNodeName, string inSrc1Name, string inSrc2Name);
-    bool CheckShapeBC(const gert::StorageShape* srcBcShape, const gert::StorageShape* srcShape,
-        string inNodeName, string inSrcBcName, string inSrcName);
+    bool CheckShapeSame(
+        const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape, string inNodeName, string inSrc1Name,
+        string inSrc2Name);
+    bool CheckShapeBC(
+        const gert::StorageShape* srcBcShape, const gert::StorageShape* srcShape, string inNodeName, string inSrcBcName,
+        string inSrcName);
     bool CheckAllDimsAreOne(const gert::StorageShape* storegeShape);
     ge::graphStatus SetInputParams();
     int64_t CalUBTotalSize(int64_t baseM, int64_t baseN, const uint32_t tilingType);
@@ -169,22 +171,21 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetWorkspaceSize() override; 
+    ge::graphStatus GetWorkspaceSize() override;
     RmsNormQuantV2RegbaseTilingParams tilingParams;
     const std::string nodeName = "RmsNormQuantV2RegbaseTiling";
 };
 
 class RmsNormQuantV2RegbaseTilingFullLoad : public RmsNormQuantV2RegbaseTilingBase {
 public:
-    explicit RmsNormQuantV2RegbaseTilingFullLoad(gert::TilingContext* tilingContext) : RmsNormQuantV2RegbaseTilingBase(tilingContext)
+    explicit RmsNormQuantV2RegbaseTilingFullLoad(gert::TilingContext* tilingContext)
+        : RmsNormQuantV2RegbaseTilingBase(tilingContext)
     {}
     ~RmsNormQuantV2RegbaseTilingFullLoad() override = default;
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormQuantV2RegbaseTilingBase::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { RmsNormQuantV2RegbaseTilingBase::Reset(context); }
     void SetTilingData();
     void PrintTilingData();
+
 protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
@@ -197,14 +198,13 @@ private:
 
 class RmsNormQuantV2RegbaseTilingRecompute : public RmsNormQuantV2RegbaseTilingBase {
 public:
-    explicit RmsNormQuantV2RegbaseTilingRecompute(gert::TilingContext* tilingContext) : RmsNormQuantV2RegbaseTilingBase(tilingContext)
+    explicit RmsNormQuantV2RegbaseTilingRecompute(gert::TilingContext* tilingContext)
+        : RmsNormQuantV2RegbaseTilingBase(tilingContext)
     {}
     ~RmsNormQuantV2RegbaseTilingRecompute() override = default;
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormQuantV2RegbaseTilingBase::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { RmsNormQuantV2RegbaseTilingBase::Reset(context); }
     void PrintTilingData();
+
 protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
@@ -215,7 +215,7 @@ protected:
 
 private:
     int64_t baseN{64};  // 确保 baseN_  是 2次幂
-    int64_t baseM{128};  // 确保 baseM 32B对齐，rstd一个vf
+    int64_t baseM{128}; // 确保 baseM 32B对齐，rstd一个vf
     RmsNormQuantV2RegbaseRecomputeTilingData tilingData;
 };
 

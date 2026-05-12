@@ -64,13 +64,15 @@ __aicore__ inline void ReduceSumForSmallReduceDim(
         uint32_t smallRepElem;
         for (; smallRepIndex + MAX_REP_NUM <= repeat; smallRepIndex += MAX_REP_NUM) {
             ReduceSumForSmallReduceDimPreRepeat(
-                dstLocal[smallRepIndex], srcLocal[smallRepIndex * numLastDimAligned], tmpLocal[smallRepIndex * ELEM_PER_REP_FP32],
-                ELEM_PER_REP_FP32, numLastDim, tailCount, MAX_REP_NUM, repStride);
+                dstLocal[smallRepIndex], srcLocal[smallRepIndex * numLastDimAligned],
+                tmpLocal[smallRepIndex * ELEM_PER_REP_FP32], ELEM_PER_REP_FP32, numLastDim, tailCount, MAX_REP_NUM,
+                repStride);
         }
         if (smallRepTailNum != 0) {
             ReduceSumForSmallReduceDimPreRepeat(
-                dstLocal[smallRepIndex], srcLocal[smallRepIndex * numLastDimAligned], tmpLocal[smallRepIndex * ELEM_PER_REP_FP32],
-                ELEM_PER_REP_FP32, numLastDim, tailCount, smallRepTailNum, repStride);
+                dstLocal[smallRepIndex], srcLocal[smallRepIndex * numLastDimAligned],
+                tmpLocal[smallRepIndex * ELEM_PER_REP_FP32], ELEM_PER_REP_FP32, numLastDim, tailCount, smallRepTailNum,
+                repStride);
         }
     }
 }

@@ -24,18 +24,16 @@ using namespace QUANT_MATMUL_REDUCE_SUM;
 namespace AscendC {
 __aicore__ inline uint64_t CeilDiv(uint64_t a, uint64_t b)
 {
-  if (unlikely(b == 0)) {
-    return a;
-  }
-  return (a + b - 1) / b;
+    if (unlikely(b == 0)) {
+        return a;
+    }
+    return (a + b - 1) / b;
 }
 
 template <typename yType>
-class QuantMatmulReduceSumInitOutput
-{
+class QuantMatmulReduceSumInitOutput {
 public:
-    __aicore__ inline QuantMatmulReduceSumInitOutput()
-    {}
+    __aicore__ inline QuantMatmulReduceSumInitOutput() {}
     __aicore__ inline void Init(
         GM_ADDR y, GM_ADDR workSpace, const QuantMatmulReduceSumTilingData* tilingData, TPipe* tPipe)
     {

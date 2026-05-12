@@ -13,18 +13,11 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/add_rms_norm_dynamic_quant_v2_proto.h"
 
-class AddRmsNormDynamicQuantV2 : public testing::Test
-{
+class AddRmsNormDynamicQuantV2 : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddRmsNormDynamicQuantV2 Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddRmsNormDynamicQuantV2 Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddRmsNormDynamicQuantV2 Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddRmsNormDynamicQuantV2 Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(AddRmsNormDynamicQuantV2, AddRmsNormDynamicQuantV2_infershape_case_dynamic)

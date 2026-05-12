@@ -18,15 +18,9 @@ using namespace op;
 
 class GroupQuantProto : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GroupQuantProto SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GroupQuantProto SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GroupQuantProto TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GroupQuantProto TearDown" << std::endl; }
 };
 
 TEST_F(GroupQuantProto, inferDtype_case_1)

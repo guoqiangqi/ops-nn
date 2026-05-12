@@ -199,7 +199,8 @@ ge::graphStatus QuantUpdateScatterRegbaseTiling::GetTilingNeg2()
     // UB放不下一个-1（aligned）& -2轴的场景
     if ((updateDim23Align * updateDtypeSize_ * BUFFER_NUM) > maxUpdatesSize_) {
         int64_t indicesNeededUb = BYTES_ONE_BLOCK;
-        maxUpdatesSize_ = static_cast<int64_t>((calcUbSize_ - indicesNeededUb - quantScalesUbSize_ - quantZeroPointsUbSize_) * GetUpdateUbRatio(false));
+        maxUpdatesSize_ = static_cast<int64_t>(
+            (calcUbSize_ - indicesNeededUb - quantScalesUbSize_ - quantZeroPointsUbSize_) * GetUpdateUbRatio(false));
         if (maxUpdatesSize_ < 0) {
             OP_LOGD(context_->GetNodeName(), "GetTilingNeg2 maxUpdatesSize is 0");
             maxUpdatesSize_ = 0;
@@ -305,10 +306,12 @@ void QuantUpdateScatterRegbaseTiling::UpdateTilingParam()
 ge::graphStatus QuantUpdateScatterRegbaseTiling::GetTilingParam()
 {
     UpdateTilingParam();
-    int64_t tilingUbReserved = Ops::Base::CeilAlign(static_cast<int64_t>(sizeof(QuantUpdateScatterTilingData)), BYTES_ONE_BLOCK) + RESERVED_BYTES;
+    int64_t tilingUbReserved =
+        Ops::Base::CeilAlign(static_cast<int64_t>(sizeof(QuantUpdateScatterTilingData)), BYTES_ONE_BLOCK) +
+        RESERVED_BYTES;
     calcUbSize_ = ubSize_ - tilingUbReserved;
-    maxUpdatesSize_ =
-        static_cast<int64_t>((calcUbSize_ - indexUbSize_ - quantScalesUbSize_ - quantZeroPointsUbSize_) * GetUpdateUbRatio(false));
+    maxUpdatesSize_ = static_cast<int64_t>(
+        (calcUbSize_ - indexUbSize_ - quantScalesUbSize_ - quantZeroPointsUbSize_) * GetUpdateUbRatio(false));
     if (maxUpdatesSize_ < 0) {
         OP_LOGD(context_->GetNodeName(), "GetTilingParam maxUpdatesSize is 0");
         maxUpdatesSize_ = 0;
@@ -680,7 +683,8 @@ ge::graphStatus QuantUpdateScatterRegbaseTiling::DoTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus Tiling4QuantUpdateScatter(gert::TilingContext* context) {
+static ge::graphStatus Tiling4QuantUpdateScatter(gert::TilingContext* context)
+{
     auto compileInfo = context->GetCompileInfo<QuantUpdateScatterCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     OP_LOGD(context->GetNodeName(), "Enter new QuantUpdateScatterTiling");
@@ -688,9 +692,7 @@ static ge::graphStatus Tiling4QuantUpdateScatter(gert::TilingContext* context) {
     return tiling.DoTiling();
 }
 
-static ge::graphStatus TilingPrepare4QuantUpdateScatter(gert::TilingParseContext* context) {
-    return ge::GRAPH_SUCCESS;
-}
+static ge::graphStatus TilingPrepare4QuantUpdateScatter(gert::TilingParseContext* context) { return ge::GRAPH_SUCCESS; }
 
 IMPL_OP_OPTILING(QuantUpdateScatter)
     .Tiling(Tiling4QuantUpdateScatter)

@@ -553,4 +553,3 @@ __aicore__ inline void AntiQuantInt4NdKn(
 }
 
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

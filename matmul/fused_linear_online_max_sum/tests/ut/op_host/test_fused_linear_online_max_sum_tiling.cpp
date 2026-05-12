@@ -50,16 +50,11 @@ struct FusedLinearOnlineMaxSumTilingTestParam {
     string expected_tiling_data;
 };
 
-
 class FusedLinearOnlineMaxSumTilingTest : public testing::TestWithParam<FusedLinearOnlineMaxSumTilingTestParam> {
-    protected:
-        static void SetUpTestCase() {
-            std::cout << "FusedLinearOnlineMaxSumTilingTest SetUp" << std::endl;
-        }
+protected:
+    static void SetUpTestCase() { std::cout << "FusedLinearOnlineMaxSumTilingTest SetUp" << std::endl; }
 
-        static void TearDownTestCase() {
-            std::cout << "FusedLinearOnlineMaxSumTilingTest TearDown" << std::endl;
-        }
+    static void TearDownTestCase() { std::cout << "FusedLinearOnlineMaxSumTilingTest TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -81,15 +76,16 @@ TEST_P(FusedLinearOnlineMaxSumTilingTest, test_case_fused_linear_online_max_sum_
     gert::StorageShape input_shape = {param.input_shape, param.input_shape};
     gert::StorageShape weight_shape = {param.weight_shape, param.weight_shape};
     gert::StorageShape target_shape = {param.target_shape, param.target_shape};
-    gert::StorageShape logits_max_local_out_shape = {param.logits_max_local_out_shape, param.logits_max_local_out_shape};
-    gert::StorageShape sum_exp_logits_local_out_shape = {param.sum_exp_logits_local_out_shape,
-        param.sum_exp_logits_local_out_shape};
-    gert::StorageShape predicted_logits_local_out_shape = {param.predicted_logits_local_out_shape,
-        param.predicted_logits_local_out_shape};
+    gert::StorageShape logits_max_local_out_shape = {
+        param.logits_max_local_out_shape, param.logits_max_local_out_shape};
+    gert::StorageShape sum_exp_logits_local_out_shape = {
+        param.sum_exp_logits_local_out_shape, param.sum_exp_logits_local_out_shape};
+    gert::StorageShape predicted_logits_local_out_shape = {
+        param.predicted_logits_local_out_shape, param.predicted_logits_local_out_shape};
     gert::StorageShape target_mask_out_shape = {param.target_mask_out_shape, param.target_mask_out_shape};
     gert::StorageShape masked_target_out_shape = {param.masked_target_out_shape, param.masked_target_out_shape};
-    gert::StorageShape vocab_parallel_logits_out_optional_shape = {param.vocab_parallel_logits_out_optional_shape,
-        param.vocab_parallel_logits_out_optional_shape};
+    gert::StorageShape vocab_parallel_logits_out_optional_shape = {
+        param.vocab_parallel_logits_out_optional_shape, param.vocab_parallel_logits_out_optional_shape};
 
     string op_type("FusedLinearOnlineMaxSum");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -136,31 +132,33 @@ TEST_P(FusedLinearOnlineMaxSumTilingTest, test_case_fused_linear_online_max_sum_
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(tiling_data, nullptr);
 
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(3, 6)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&input_shape, &weight_shape, &target_shape})
-                      .OutputShapes({&logits_max_local_out_shape, &sum_exp_logits_local_out_shape,
-                          &predicted_logits_local_out_shape, &target_mask_out_shape, &masked_target_out_shape,
-                          &vocab_parallel_logits_out_optional_shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, param.int_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(3, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(4, param.int_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(5, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"vocab_start_index", Ops::NN::AnyValue::CreateFrom<int64_t>(param.vocab_start_index)},
-                          {"vocab_end_index", Ops::NN::AnyValue::CreateFrom<int64_t>(param.vocab_end_index)},
-                          {"vocab_parallel_logits_out_flag",
-                              Ops::NN::AnyValue::CreateFrom<bool>(param.vocab_parallel_logits_out_flag)}})
-                      .TilingData(tiling_data.get())
-                      .Workspace(ws_size)
-                      .Build();
+    auto holder =
+        gert::TilingContextFaker()
+            .NodeIoNum(3, 6)
+            .IrInstanceNum({1, 1, 1})
+            .InputShapes({&input_shape, &weight_shape, &target_shape})
+            .OutputShapes(
+                {&logits_max_local_out_shape, &sum_exp_logits_local_out_shape, &predicted_logits_local_out_shape,
+                 &target_mask_out_shape, &masked_target_out_shape, &vocab_parallel_logits_out_optional_shape})
+            .CompileInfo(&compile_info)
+            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+            .NodeInputTd(0, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(1, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(2, param.int_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(3, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(4, param.int_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(5, param.fp_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeAttrs(
+                {{"vocab_start_index", Ops::NN::AnyValue::CreateFrom<int64_t>(param.vocab_start_index)},
+                 {"vocab_end_index", Ops::NN::AnyValue::CreateFrom<int64_t>(param.vocab_end_index)},
+                 {"vocab_parallel_logits_out_flag",
+                  Ops::NN::AnyValue::CreateFrom<bool>(param.vocab_parallel_logits_out_flag)}})
+            .TilingData(tiling_data.get())
+            .Workspace(ws_size)
+            .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -183,94 +181,318 @@ TEST_P(FusedLinearOnlineMaxSumTilingTest, test_case_fused_linear_online_max_sum_
 }
 
 static FusedLinearOnlineMaxSumTilingTestParam cases[] = {
-    {"test_case_fp16_int32_hp_success", ge::DT_FLOAT16, ge::DT_INT32,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_SUCCESS, 40, 1,
-     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"test_case_fp16_int64_hp_success", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_SUCCESS, 40, 1,
-     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 980 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"test_case_bf16_int32_hp_success", ge::DT_BF16, ge::DT_INT32,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_SUCCESS, 40, 1,
-     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"test_case_bf16_int64_hp_success", ge::DT_BF16, ge::DT_INT64,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_SUCCESS, 40, 1,
-     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 980 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"test_case_fp16_int32_lm_success", ge::DT_FLOAT16, ge::DT_INT32,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, false,
-     ge::GRAPH_SUCCESS, 40, 0,
-     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"test_case_fp16_int64_lm_success", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, false,
-     ge::GRAPH_SUCCESS, 40, 0,
-     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 980 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"test_case_bf16_int32_lm_success", ge::DT_BF16, ge::DT_INT32,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, false,
-     ge::GRAPH_SUCCESS, 40, 0,
-     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"test_case_bf16_int64_lm_success", ge::DT_BF16, ge::DT_INT32,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, false,
-     ge::GRAPH_SUCCESS, 40, 0,
-     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
-    {"test_case_input_dim_invalid", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096, 1}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_FAILED, 40, 1, ""},
-    {"test_case_weight_dim_invalid", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096}, {19392, 4096, 1}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_FAILED, 40, 1, ""},
-    {"test_case_weight_shape_invalid", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096}, {19392, 1}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_FAILED, 40, 1, ""},
-    {"test_case_target_dim_invalid", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096}, {19392, 4096}, {8192, 1},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_FAILED, 40, 1, ""},
-    {"test_case_target_shape_invalid", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096}, {19392, 4096}, {1},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_FAILED, 40, 1, ""},
-     {"test_case_vocab_start_index_invalid", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     -1, 128, true,
-     ge::GRAPH_FAILED, 40, 1, ""},
-     {"test_case_vocab_end_invalid", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     128, 19, true,
-     ge::GRAPH_FAILED, 40, 1, ""},
-     {"test_case_input_dim_one_size_invalid", ge::DT_FLOAT16, ge::DT_INT64,
-     {8192, 4096, 1}, {19392, 4096}, {8192},
-     {8192}, {8192}, {8192}, {1024}, {8192}, {8192, 19392},
-     0, 128, true,
-     ge::GRAPH_FAILED, 40, 1, ""},
+    {"test_case_fp16_int32_hp_success",
+     ge::DT_FLOAT16,
+     ge::DT_INT32,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_SUCCESS,
+     40,
+     1,
+     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 "
+     "256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"test_case_fp16_int64_hp_success",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_SUCCESS,
+     40,
+     1,
+     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 980 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 "
+     "256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"test_case_bf16_int32_hp_success",
+     ge::DT_BF16,
+     ge::DT_INT32,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_SUCCESS,
+     40,
+     1,
+     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 "
+     "256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"test_case_bf16_int64_hp_success",
+     ge::DT_BF16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_SUCCESS,
+     40,
+     1,
+     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 980 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 "
+     "256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"test_case_fp16_int32_lm_success",
+     ge::DT_FLOAT16,
+     ge::DT_INT32,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     false,
+     ge::GRAPH_SUCCESS,
+     40,
+     0,
+     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 "
+     "256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"test_case_fp16_int64_lm_success",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     false,
+     ge::GRAPH_SUCCESS,
+     40,
+     0,
+     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 980 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 "
+     "256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"test_case_bf16_int32_lm_success",
+     ge::DT_BF16,
+     ge::DT_INT32,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     false,
+     ge::GRAPH_SUCCESS,
+     40,
+     0,
+     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 "
+     "256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"test_case_bf16_int64_lm_success",
+     ge::DT_BF16,
+     ge::DT_INT32,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     false,
+     ge::GRAPH_SUCCESS,
+     40,
+     0,
+     "8192 0 4096 0 19392 0 188416 0 40 0 40 0 25 0 24 0 1960 0 0 1124073472 4096 0 0 0 0 0 1 8192 19392 4096 4096 128 "
+     "256 4096 128 256 64 4 8 1 1 0 0 0 0 327680 131072 0 1 1 1 1 2 4 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+    {"test_case_input_dim_invalid",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096, 1},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_FAILED,
+     40,
+     1,
+     ""},
+    {"test_case_weight_dim_invalid",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 4096, 1},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_FAILED,
+     40,
+     1,
+     ""},
+    {"test_case_weight_shape_invalid",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 1},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_FAILED,
+     40,
+     1,
+     ""},
+    {"test_case_target_dim_invalid",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 4096},
+     {8192, 1},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_FAILED,
+     40,
+     1,
+     ""},
+    {"test_case_target_shape_invalid",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 4096},
+     {1},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_FAILED,
+     40,
+     1,
+     ""},
+    {"test_case_vocab_start_index_invalid",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     -1,
+     128,
+     true,
+     ge::GRAPH_FAILED,
+     40,
+     1,
+     ""},
+    {"test_case_vocab_end_invalid",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     128,
+     19,
+     true,
+     ge::GRAPH_FAILED,
+     40,
+     1,
+     ""},
+    {"test_case_input_dim_one_size_invalid",
+     ge::DT_FLOAT16,
+     ge::DT_INT64,
+     {8192, 4096, 1},
+     {19392, 4096},
+     {8192},
+     {8192},
+     {8192},
+     {8192},
+     {1024},
+     {8192},
+     {8192, 19392},
+     0,
+     128,
+     true,
+     ge::GRAPH_FAILED,
+     40,
+     1,
+     ""},
 };
 
 INSTANTIATE_TEST_CASE_P(FusedLinearOnlineMaxSum, FusedLinearOnlineMaxSumTilingTest, testing::ValuesIn(cases));

@@ -60,7 +60,9 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
         GammaBetaTypeSize = WELFORD_B16_SIZE;
     }
     int64_t a0Inner = WELFORD_CONSTANT_TWO * vectorLength / GammaBetaTypeSize;
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: class member vectorLength is %lu !", vectorLength);
+    OP_LOGI(
+        context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: class member vectorLength is %lu !",
+        vectorLength);
     int64_t a0Outer = Ops::Base::CeilDiv(a0, a0Inner);
     int64_t a0Tail = a0 - a0Inner * (a0Outer - 1);
 
@@ -76,10 +78,12 @@ ge::graphStatus InstanceNormARWelfordTiling::DoOpTiling()
     td_.a0Inner = a0Inner;
     td_.a0Tail = a0Tail;
 
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoOpTiling: r is %lu,"
-            " a1 is %lu, a0 is %lu, totalTiles is %lu, tilesPerCore is %lu, blockNum_ is %lu,"
-            " a0Outer is %lu, a0Inner is %lu, a0Tail is %lu !",
-            r, a1, a0, totalTiles, tilesPerCore, blockNum_, a0Outer, a0Inner, a0Tail);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "InstanceNormARWelfordTiling DoOpTiling: r is %lu,"
+        " a1 is %lu, a0 is %lu, totalTiles is %lu, tilesPerCore is %lu, blockNum_ is %lu,"
+        " a0Outer is %lu, a0Inner is %lu, a0Tail is %lu !",
+        r, a1, a0, totalTiles, tilesPerCore, blockNum_, a0Outer, a0Inner, a0Tail);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -134,8 +138,8 @@ bool InstanceNormARWelfordTiling::IsValidwelfordTileLength(int64_t welfordTileLe
     td_.apiTempBufferSize = apiTempSize;
 
     // total size
-    int64_t totalSize =
-        (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize + apiTempSize + cntBufSize;
+    int64_t totalSize = (xSize + ySize) + (meanSize + varianceSize) + (gammaSize + betaSize) + welfordTempSize +
+                        apiTempSize + cntBufSize;
     return (totalSize <= static_cast<int64_t>(aicoreParams_.ubSize));
 }
 
@@ -146,28 +150,34 @@ ge::graphStatus InstanceNormARWelfordTiling::DoLibApiTiling()
     meanDataType = meanDesc->GetDataType();
 
     int64_t welfordTileLength = 0;
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling:  static_cast<int64_t>(aicoreParams_.ubSize) is %lu !",  static_cast<int64_t>(aicoreParams_.ubSize));
+    OP_LOGI(
+        context_->GetNodeName(),
+        "InstanceNormARWelfordTiling DoLibApiTiling:  static_cast<int64_t>(aicoreParams_.ubSize) is %lu !",
+        static_cast<int64_t>(aicoreParams_.ubSize));
     while (IsValidwelfordTileLength(welfordTileLength + WELFORD_CONSTANT_TWO * WELFORD_TILELENGTH_STEP_SIZE)) {
         welfordTileLength += WELFORD_TILELENGTH_STEP_SIZE;
     }
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordTileLength is %lu !", welfordTileLength);
+    OP_LOGI(
+        context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordTileLength is %lu !",
+        welfordTileLength);
 
     int64_t welfordUpdateTimes = r / welfordTileLength;
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTimes is %lu !", welfordUpdateTimes);
+    OP_LOGI(
+        context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTimes is %lu !",
+        welfordUpdateTimes);
 
     int64_t welfordUpdateTail = r - welfordUpdateTimes * welfordTileLength;
-    OP_LOGI(context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTail is %lu !", welfordUpdateTail);
-    
+    OP_LOGI(
+        context_->GetNodeName(), "InstanceNormARWelfordTiling DoLibApiTiling: welfordUpdateTail is %lu !",
+        welfordUpdateTail);
+
     td_.welfordTileLength = welfordTileLength;
     td_.welfordUpdateTimes = welfordUpdateTimes;
     td_.welfordUpdateTail = welfordUpdateTail;
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InstanceNormARWelfordTiling::GetTilingKey() const
-{
-    return TILINGKEY_AR_WELFORD;
-}
+uint64_t InstanceNormARWelfordTiling::GetTilingKey() const { return TILINGKEY_AR_WELFORD; }
 
 ge::graphStatus InstanceNormARWelfordTiling::PostTiling()
 {

@@ -1122,8 +1122,8 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(
 
             // 整块剩余部分vcadd回刷UB
             for (uint16_t j = 0; j < dichotomyAddPowerRemainLoopCount; j++) {
-                LoadInputData<T>(dichotomyAddL, xLocal, pregMain,
-                                 i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32);
+                LoadInputData<T>(
+                    dichotomyAddL, xLocal, pregMain, i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32);
                 Muls(dichotomyAddL, dichotomyAddL, n, pregMain);
                 ReduceSum(mean, dichotomyAddL, pregMain);
                 DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -1155,8 +1155,8 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(
 
             // 整块剩余部分vcadd回刷UB
             for (uint16_t j = 0; j < dichotomyAddPowerRemainLoopCount; j++) {
-                LoadInputData<T>(dichotomyAddL, xLocal, pregMain,
-                                 i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32);
+                LoadInputData<T>(
+                    dichotomyAddL, xLocal, pregMain, i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32);
                 Sub(dichotomyAddL, dichotomyAddL, mean, pregMain);
                 Mul(dichotomyAddL, dichotomyAddL, dichotomyAddL, pregMain);
                 Muls(dichotomyAddL, dichotomyAddL, n, pregMain);

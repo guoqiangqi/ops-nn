@@ -46,10 +46,7 @@ static const std::initializer_list<DataType> ASCEND910_DTYPE_SUPPORT_LIST = {Dat
 static const std::initializer_list<DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 
-static inline bool IsArch2201()
-{
-    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
-}
+static inline bool IsArch2201() { return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201; }
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {

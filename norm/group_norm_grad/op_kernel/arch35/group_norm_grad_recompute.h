@@ -319,7 +319,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::Mode2DbetaDs(
         dataCopyPadExtParamsX.paddingValue = 0;
         DataCopyExtParams copyInParamsX;
         copyInParamsX.blockCount = 1;
-        copyInParamsX.blockLen =  mainReduceNum * sizeof(T);
+        copyInParamsX.blockLen = mainReduceNum * sizeof(T);
         copyInParamsX.srcStride = 0;
         copyInParamsX.dstStride = 0;
         DataCopyPad(xMainTensor, this->xGm_[mainOffset], copyInParamsX, dataCopyPadExtParamsX);
@@ -409,7 +409,7 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::ComputeMode2Dx(
             dataCopyPadExtParamsX.paddingValue = 0;
             DataCopyExtParams copyInParamsX;
             copyInParamsX.blockCount = 1;
-            copyInParamsX.blockLen =  this->mode2UbTailNum_ * sizeof(T);
+            copyInParamsX.blockLen = this->mode2UbTailNum_ * sizeof(T);
             copyInParamsX.srcStride = 0;
             copyInParamsX.dstStride = 0;
             DataCopyPad(xTensor, this->xGm_[offset], copyInParamsX, dataCopyPadExtParamsX);

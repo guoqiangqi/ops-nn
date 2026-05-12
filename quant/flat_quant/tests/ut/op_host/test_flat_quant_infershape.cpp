@@ -20,15 +20,9 @@ using namespace op;
 
 class FlatQuantProto : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "FlatQuantProto SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "FlatQuantProto SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "FlatQuantProto TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "FlatQuantProto TearDown" << std::endl; }
 };
 
 TEST_F(FlatQuantProto, inferDtype_case_1)
@@ -64,7 +58,7 @@ TEST_F(FlatQuantProto, inferDtype_case_1)
                                   .InputDataTypes({&input_x_ref, &input_p1_ref, &input_p2_ref})
                                   .OutputDataTypes({&output_out_ref, &output_scale_ref})
                                   .Build();
- 
+
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
         EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
         ASSERT_NE(context, nullptr);
@@ -109,7 +103,7 @@ TEST_F(FlatQuantProto, inferDtype_950_case_1)
                                   .InputDataTypes({&input_x_ref, &input_p1_ref, &input_p2_ref})
                                   .OutputDataTypes({&output_out_ref, &output_scale_ref})
                                   .Build();
-          
+
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
         EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
         ASSERT_NE(context, nullptr);

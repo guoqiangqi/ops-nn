@@ -56,7 +56,8 @@ public:
         __VEC_SCOPE__
         {
             MaskReg maskReg;
-            if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value || IsSameType<T, float>::value) {
+            if constexpr (
+                IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value || IsSameType<T, float>::value) {
                 RegTensor<float> inRegToFloat;
                 RegTensor<float> outReg;
                 for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {

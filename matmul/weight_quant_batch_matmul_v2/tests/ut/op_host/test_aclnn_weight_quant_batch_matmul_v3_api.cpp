@@ -20,12 +20,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
 
-enum ContiguousType
-{
-    CONTIGUOUS,
-    TRANSPOSE_LAST_TWO_DIMS,
-    NOT_CONTIGUOUS
-};
+enum ContiguousType { CONTIGUOUS, TRANSPOSE_LAST_TWO_DIMS, NOT_CONTIGUOUS };
 
 struct WeightQuantBatchMatmulV3TestParam {
     string caseName;
@@ -64,46 +59,25 @@ struct WeightQuantBatchMatmulV3TestParam {
     ContiguousType ctgsY = CONTIGUOUS;
 };
 
-class l2_weight_quant_batch_matmul_v3_test_910B2 : public testing::TestWithParam<WeightQuantBatchMatmulV3TestParam>
-{
+class l2_weight_quant_batch_matmul_v3_test_910B2 : public testing::TestWithParam<WeightQuantBatchMatmulV3TestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_weight_quant_batch_matmul_v3_test_910B2 SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_weight_quant_batch_matmul_v3_test_910B2 SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_weight_quant_batch_matmul_v3_test_910B2 TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_weight_quant_batch_matmul_v3_test_910B2 TearDown" << endl; }
 };
 
-class l2_weight_quant_batch_matmul_v3_test_310P : public testing::TestWithParam<WeightQuantBatchMatmulV3TestParam>
-{
+class l2_weight_quant_batch_matmul_v3_test_310P : public testing::TestWithParam<WeightQuantBatchMatmulV3TestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_weight_quant_batch_matmul_v3_test_310P SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_weight_quant_batch_matmul_v3_test_310P SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_weight_quant_batch_matmul_v3_test_310P TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_weight_quant_batch_matmul_v3_test_310P TearDown" << endl; }
 };
 
-class l2_weight_quant_batch_matmul_v3_test_910 : public testing::TestWithParam<WeightQuantBatchMatmulV3TestParam>
-{
+class l2_weight_quant_batch_matmul_v3_test_910 : public testing::TestWithParam<WeightQuantBatchMatmulV3TestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_weight_quant_batch_matmul_v3_test_910 SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_weight_quant_batch_matmul_v3_test_910 SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_weight_quant_batch_matmul_v3_test_910 TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_weight_quant_batch_matmul_v3_test_910 TearDown" << endl; }
 };
 
 static vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
@@ -158,7 +132,7 @@ static aclTensor* CreateAclTensor(
     auto tensor = aclCreateTensor(
         viewShape.data(), viewShape.size(), dtype, stride.data(), offset, format, storageShape.data(),
         storageShape.size(), nullptr);
-    if (originalShape.size() == 3) { // 创建3维的tensor
+    if (originalShape.size() == 3) {        // 创建3维的tensor
         tensor->SetOriginalShape(op::Shape{originalShape[0], originalShape[1], originalShape[2]});
     } else if (originalShape.size() == 2) { // 创建2维的tensor
         tensor->SetOriginalShape(op::Shape{originalShape[0], originalShape[1]});

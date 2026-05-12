@@ -55,10 +55,10 @@ static inline bool CheckNotNull(
 static inline bool CheckPlatform()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(curArch),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for nprArch %u is not implemented.",
-                static_cast<uint32_t>(curArch)),
-            return false);
+    OP_CHECK(
+        Ops::NN::AclnnUtil::IsRegbase(curArch),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for nprArch %u is not implemented.", static_cast<uint32_t>(curArch)),
+        return false);
     return true;
 }
 
@@ -107,21 +107,23 @@ static bool CheckRoundMode(const aclTensor* selfRef, const char* roundMode)
     // 检查参数 roundMode 是否合法
     const std::string mode = std::string(roundMode);
     if (dstType == op::DataType::DT_HIFLOAT8) {
-      if (mode != "round" && mode != "hybrid") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+        if (mode != "round" && mode != "hybrid") {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
                 "check roundMode failed, roundMode[%s] not in ['round','hybrid'] for hifloat8.", mode.c_str());
-        return false;
-      }
+            return false;
+        }
     } else {
-      if (mode != "rint") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "check roundMode failed, roundMode[%s] not in ['rint'] for float8_e5m2/float8_e4m3fn/int8.", mode.c_str());
-        return false;
-      }
+        if (mode != "rint") {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "check roundMode failed, roundMode[%s] not in ['rint'] for float8_e5m2/float8_e4m3fn/int8.",
+                mode.c_str());
+            return false;
+        }
     }
     return true;
 }
-
 
 static inline bool CheckDtypeValid(
     const aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates, const aclTensor* quantScales,
@@ -176,7 +178,7 @@ static aclnnStatus CheckParams(
 
     return ACLNN_SUCCESS;
 }
-}
+} // namespace
 aclnnStatus aclnnInplaceQuantScatterV2GetWorkspaceSize(
     aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates, const aclTensor* quantScales,
     const aclTensor* quantZeroPoints, int64_t axis, int64_t quantAxis, int64_t reduction, const char* roundMode,
@@ -184,7 +186,8 @@ aclnnStatus aclnnInplaceQuantScatterV2GetWorkspaceSize(
 {
     L2_DFX_PHASE_1(
         aclnnInplaceQuantScatterV2,
-        DFX_IN(selfRef, indices, updates, quantScales, quantZeroPoints, axis, quantAxis, reduction, roundMode), DFX_OUT(selfRef));
+        DFX_IN(selfRef, indices, updates, quantScales, quantZeroPoints, axis, quantAxis, reduction, roundMode),
+        DFX_OUT(selfRef));
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();

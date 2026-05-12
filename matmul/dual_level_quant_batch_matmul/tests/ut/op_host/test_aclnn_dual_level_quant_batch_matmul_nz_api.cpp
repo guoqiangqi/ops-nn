@@ -18,12 +18,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
 
-enum ContiguousType
-{
-    CONTIGUOUS,
-    TRANSPOSE_LAST_TWO_DIMS,
-    NOT_CONTIGUOUS
-};
+enum ContiguousType { CONTIGUOUS, TRANSPOSE_LAST_TWO_DIMS, NOT_CONTIGUOUS };
 
 struct DualLevelQuantMatmulNzTestParam {
     string caseName;
@@ -61,18 +56,11 @@ struct DualLevelQuantMatmulNzTestParam {
     ContiguousType ctgsY = CONTIGUOUS;
 };
 
-class l2_dual_level_quant_batch_matmul_nz_test_950 : public testing::TestWithParam<DualLevelQuantMatmulNzTestParam>
-{
+class l2_dual_level_quant_batch_matmul_nz_test_950 : public testing::TestWithParam<DualLevelQuantMatmulNzTestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_dual_level_quant_batch_matmul_nz_test_950 SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_dual_level_quant_batch_matmul_nz_test_950 SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_dual_level_quant_batch_matmul_nz_test_950 TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_dual_level_quant_batch_matmul_nz_test_950 TearDown" << endl; }
 };
 
 vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
@@ -128,7 +116,7 @@ aclTensor* CreateAclTensor(
     auto tensor = aclCreateTensor(
         viewShape.data(), viewShape.size(), dtype, stride.data(), offset, format, storageShape.data(),
         storageShape.size(), nullptr);
-    if (originalShape.size() == 3) { // 创建3维的tensor
+    if (originalShape.size() == 3) {        // 创建3维的tensor
         tensor->SetOriginalShape(op::Shape{originalShape[0], originalShape[1], originalShape[2]});
     } else if (originalShape.size() == 2) { // 创建2维的tensor
         tensor->SetOriginalShape(op::Shape{originalShape[0], originalShape[1]});
@@ -214,9 +202,8 @@ static void TestOneParamCase(const DualLevelQuantMatmulNzTestParam& param)
     uint64_t workspaceSize = 0U;
     aclOpExecutor* exe = nullptr;
     aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
-        x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, biasOptional,
-        param.transposeX1, param.transposeX2, param.level0GroupSize, param.level1GroupSize,
-        y, &workspaceSize, &exe);
+        x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, biasOptional, param.transposeX1,
+        param.transposeX2, param.level0GroupSize, param.level1GroupSize, y, &workspaceSize, &exe);
     EXPECT_EQ(aclRet, param.expectRet);
     std::cout << "run case end:" << param.caseName << std::endl;
     if (param.expectRet == ACLNN_SUCCESS) {
@@ -231,30 +218,31 @@ TEST_P(l2_dual_level_quant_batch_matmul_nz_test_950, ascend950_generalTest)
 }
 
 static DualLevelQuantMatmulNzTestParam casesParamsAscend950[] = {
-    {"Ascend950_case_dual_a4w4_weight_nz",
-     {1, 7168},
-     {1536, 3584},
-     {1, 14},
-     {1, 112,2},
-     {14, 1536},
-     {11536, 112, 2},
-     {1536},
-     false,
-     true,
-     512,
-     32,
-     {1, 1536},
-     ACL_FLOAT4_E2M1,
-     ACL_INT8,
-     ACL_FLOAT,
-     ACL_FLOAT8_E8M0,
-     ACL_FLOAT,
-     ACL_FLOAT8_E8M0,
-     ACL_FLOAT,
-     ACL_FLOAT16,
-     ACL_FORMAT_ND,
-     ACL_FORMAT_FRACTAL_NZ,
-     true,
+    {
+        "Ascend950_case_dual_a4w4_weight_nz",
+        {1, 7168},
+        {1536, 3584},
+        {1, 14},
+        {1, 112, 2},
+        {14, 1536},
+        {11536, 112, 2},
+        {1536},
+        false,
+        true,
+        512,
+        32,
+        {1, 1536},
+        ACL_FLOAT4_E2M1,
+        ACL_INT8,
+        ACL_FLOAT,
+        ACL_FLOAT8_E8M0,
+        ACL_FLOAT,
+        ACL_FLOAT8_E8M0,
+        ACL_FLOAT,
+        ACL_FLOAT16,
+        ACL_FORMAT_ND,
+        ACL_FORMAT_FRACTAL_NZ,
+        true,
     },
 };
 
@@ -286,6 +274,5 @@ TEST_F(l2_dual_level_quant_batch_matmul_nz_test_950, ascend950_multi_thread)
 {
     // 用3个线程测试
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    TestMultiThread(
-        casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(DualLevelQuantMatmulNzTestParam), 3);
+    TestMultiThread(casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(DualLevelQuantMatmulNzTestParam), 3);
 }

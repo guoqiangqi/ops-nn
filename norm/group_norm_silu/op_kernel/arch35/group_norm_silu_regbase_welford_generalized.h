@@ -19,8 +19,7 @@
 namespace GroupNormSilu {
 using namespace AscendC;
 template <typename T1, typename T2, int32_t BUFFER_NUM = 2>
-class GroupNormSiluWelfordGeneralized
-{
+class GroupNormSiluWelfordGeneralized {
 public:
     __aicore__ inline GroupNormSiluWelfordGeneralized(){};
     __aicore__ inline void Init(

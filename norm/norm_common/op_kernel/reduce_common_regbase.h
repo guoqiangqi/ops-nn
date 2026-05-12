@@ -64,7 +64,7 @@ __aicore__ inline T Aligned(T value, T alignment)
     return (value + alignment - 1) / alignment * alignment;
 }
 
-} // namespace
+} // namespace NormCommonRegbase
 
 constexpr int32_t VL_SIZE = NormCommonRegbase::GetVRegSize();
 constexpr int32_t V_LENGTH = (VL_SIZE / static_cast<int32_t>(sizeof(float)));
@@ -153,9 +153,10 @@ __aicore__ inline void CastStoreTwoCloseRegVF(
  *        Use float32 VL_LENGTH
  */
 template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
-__aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U>& xOutLocal,
-    LocalTensor<float>& xOutFp32Local, LocalTensor<U>& x1Local, LocalTensor<U>& x2Local, LocalTensor<float>& workLocal,
-    uint32_t dstOffset, uint32_t count, uint32_t powerSplit, float avgFactor = 1.0f, float epsilon = 0.0f)
+__aicore__ inline void ReduceSumRstd(
+    LocalTensor<float>& dstLocal, LocalTensor<U>& xOutLocal, LocalTensor<float>& xOutFp32Local, LocalTensor<U>& x1Local,
+    LocalTensor<U>& x2Local, LocalTensor<float>& workLocal, uint32_t dstOffset, uint32_t count, uint32_t powerSplit,
+    float avgFactor = 1.0f, float epsilon = 0.0f)
 {
     uint32_t remainTile = count - powerSplit;
     uint32_t remainSreg = remainTile;

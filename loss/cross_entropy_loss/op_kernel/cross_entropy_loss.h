@@ -21,8 +21,7 @@ using namespace AscendC;
 namespace CrossEntropyLossCustom {
 
 template <typename OriT>
-class CrossEntropyLoss : public CrossEntropyLossBase<OriT>
-{
+class CrossEntropyLoss : public CrossEntropyLossBase<OriT> {
 public:
     __aicore__ inline CrossEntropyLoss(){};
     __aicore__ inline void Init(

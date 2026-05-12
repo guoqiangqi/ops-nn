@@ -28,8 +28,7 @@ constexpr int32_t oneBlockSize = 32;
 
 template <typename T1, typename T2>
 
-class GroupNormSwishBase
-{
+class GroupNormSwishBase {
 public:
     __aicore__ inline GroupNormSwishBase(){};
 
@@ -62,10 +61,7 @@ protected:
     __aicore__ inline void TwoPassSumMulLoop(const int64_t loopTimesBegin, const int64_t loopTimesEnd);
 
 protected:
-    __aicore__ inline int64_t CeilDiv(int64_t a, int64_t b)
-    {
-        return b == 0 ? 0 : (a + b - 1) / b;
-    };
+    __aicore__ inline int64_t CeilDiv(int64_t a, int64_t b) { return b == 0 ? 0 : (a + b - 1) / b; };
     __aicore__ inline int64_t CeilRem(int64_t a, int64_t b)
     {
         if (b == 0) {
@@ -73,10 +69,7 @@ protected:
         }
         return a % b == 0 ? b : a % b;
     };
-    __aicore__ inline int64_t GetMin(int64_t a, int64_t b)
-    {
-        return a > b ? b : a;
-    };
+    __aicore__ inline int64_t GetMin(int64_t a, int64_t b) { return a > b ? b : a; };
     __aicore__ inline RoundMode GetRoundMode()
     {
 #if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))

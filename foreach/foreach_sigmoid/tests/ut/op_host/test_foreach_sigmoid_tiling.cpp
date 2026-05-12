@@ -21,18 +21,11 @@
 #include "test_cube_util.h"
 #include "../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
-class ForeachSoloTiling : public testing::Test
-{
+class ForeachSoloTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ForeachSoloTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ForeachSoloTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ForeachSoloTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ForeachSoloTiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

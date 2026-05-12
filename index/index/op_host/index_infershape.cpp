@@ -30,7 +30,7 @@ constexpr size_t IDX_STRIDES = 2;
 constexpr size_t IDX_INDICES_START = 3;
 constexpr size_t IDX_Y = 0;
 } // namespace
- 
+
 namespace ops {
 
 static graphStatus CanBroadcast(const string& name, const vector<vector<int64_t>>& shapes)
@@ -90,7 +90,8 @@ static vector<int64_t> ComputeBroadcastShape(const vector<vector<int64_t>>& shap
 }
 
 // 将单个形状广播到目标形状
-static vector<int64_t> BroadcastSingleShape(const vector<int64_t>& original_shape, const vector<int64_t>& broadcast_shape)
+static vector<int64_t> BroadcastSingleShape(
+    const vector<int64_t>& original_shape, const vector<int64_t>& broadcast_shape)
 {
     size_t prepend = broadcast_shape.size() - original_shape.size();
 

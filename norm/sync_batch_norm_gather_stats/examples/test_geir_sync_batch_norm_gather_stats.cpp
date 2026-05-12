@@ -56,7 +56,7 @@ using std::vector;
     placeholder##inputIndex.update_output_desc_y(placeholder##inputIndex##_desc);                            \
     input.push_back(tensor_placeholder##inputIndex);                                                         \
     graph.AddOp(placeholder##inputIndex);                                                                    \
-    SyncBatchNormGatherStats_1.set_input_##inputName(placeholder##inputIndex);                                            \
+    SyncBatchNormGatherStats_1.set_input_##inputName(placeholder##inputIndex);                               \
     inputs.push_back(placeholder##inputIndex);
 
 #define ADD_INPUT_ATTR(attrName, attrValue) SyncBatchNormGatherStats_1.set_attr_##attrName(attrValue);
@@ -79,8 +79,8 @@ using std::vector;
     placeholder##inputIndex.SetAttr("value", tensor_placeholder##inputIndex);                                        \
     placeholder##inputIndex.update_output_desc_y(placeholder##inputIndex##_desc);                                    \
     graph.AddOp(placeholder##inputIndex);                                                                            \
-    SyncBatchNormGatherStats_1.set_input_##inputName(placeholder##inputIndex);                                                    \
-    SyncBatchNormGatherStats_1.update_input_desc_##inputName(placeholder##inputIndex##_desc);                                     \
+    SyncBatchNormGatherStats_1.set_input_##inputName(placeholder##inputIndex);                                       \
+    SyncBatchNormGatherStats_1.update_input_desc_##inputName(placeholder##inputIndex##_desc);                        \
     inputs.push_back(placeholder##inputIndex);
 
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                        \

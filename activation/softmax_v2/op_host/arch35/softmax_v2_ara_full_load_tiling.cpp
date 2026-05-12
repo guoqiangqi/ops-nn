@@ -21,16 +21,17 @@
 using namespace ge;
 
 using namespace Ops::Base;
-namespace optiling
-{
+namespace optiling {
 
 bool SoftmaxV2ARATiling::IsCapable()
 {
     // a0_为1的场景走AR模板
-    OP_CHECK_IF(a0_ == DIM_NUM_ONE,
-                    OP_LOGI(context_->GetNodeName(),
-                            "ARA full load template is not capable. merged shape is (%ld, %ld, %ld).", a1_, r_, a0_),
-                    return false);
+    OP_CHECK_IF(
+        a0_ == DIM_NUM_ONE,
+        OP_LOGI(
+            context_->GetNodeName(), "ARA full load template is not capable. merged shape is (%ld, %ld, %ld).", a1_, r_,
+            a0_),
+        return false);
     return true;
 }
 
@@ -97,8 +98,9 @@ ge::graphStatus SoftmaxV2ARATiling::BinaryAddTiling()
     tilingData_.set_remainderTailOffset6(remainderTailOffset6);
     tilingData_.set_remainderTailOffset7(remainderTailOffset7);
 
-    OP_LOGI(context_->GetNodeName(), "Binary add K: %ld, binary add quotient: %ld, binary addLast: %d", binaryAddK,
-            binaryAddQuotient_, curBinaryAddNum == binaryAddNum ? 0 : 1);
+    OP_LOGI(
+        context_->GetNodeName(), "Binary add K: %ld, binary add quotient: %ld, binary addLast: %d", binaryAddK,
+        binaryAddQuotient_, curBinaryAddNum == binaryAddNum ? 0 : 1);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -112,12 +114,14 @@ ge::graphStatus SoftmaxV2ARATiling::DoOpTiling()
                         ((xDtypeSize_ * DOUBLE_BUFFER + FLOAT32_BYTES * DOUBLE_BUFFER + FLOAT32_BYTES) * r_ +
                          FLOAT32_BYTES + FLOAT32_BYTES) /
                         a0TileBase_;
-    OP_CHECK_IF(factorMax <= 0,
-                    OP_LOGI(context_->GetNodeName(),
-                            "ARA full load template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
-                            "tileBase: %ld, ub factor: %ld.",
-                            a1_, r_, a0_, aicoreParams_.ubSize, a0TileBase_, factorMax),
-                    return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(
+        factorMax <= 0,
+        OP_LOGI(
+            context_->GetNodeName(),
+            "ARA full load template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
+            "tileBase: %ld, ub factor: %ld.",
+            a1_, r_, a0_, aicoreParams_.ubSize, a0TileBase_, factorMax),
+        return ge::GRAPH_PARAM_INVALID);
 
     int64_t a0FactorMax = CeilDiv(a0_, a0TileBase_);
     int64_t totalTilesMax = a1_ * a0FactorMax;
@@ -156,10 +160,7 @@ ge::graphStatus SoftmaxV2ARATiling::DoOpTiling()
     return BinaryAddTiling();
 }
 
-uint64_t SoftmaxV2ARATiling::GetTilingKey() const
-{
-    return TILINGKEY_ARA;
-}
+uint64_t SoftmaxV2ARATiling::GetTilingKey() const { return TILINGKEY_ARA; }
 
 ge::graphStatus SoftmaxV2ARATiling::PostTiling()
 {
@@ -173,4 +174,4 @@ ge::graphStatus SoftmaxV2ARATiling::PostTiling()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(SoftmaxV2, SoftmaxV2ARATiling, TEMPLATE_ARA_FULL_LOAD_PRIORITY);
-}  // namespace optiling
+} // namespace optiling

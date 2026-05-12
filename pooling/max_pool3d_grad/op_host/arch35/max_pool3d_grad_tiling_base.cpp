@@ -381,9 +381,15 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
         hoExpected = (inputData.hX + inputData.hStride - 1) / inputData.hStride;
         woExpected = (inputData.wX + inputData.wStride - 1) / inputData.wStride;
     } else if (padModeStr == "CALCULATED") {
-        doExpected = (inputData.dX + inputData.dPad * 2  - inputData.dDilation * (inputData.dKernel - 1) - 1) / inputData.dStride + 1;
-        hoExpected = (inputData.hX + inputData.hPad * 2  - inputData.hDilation * (inputData.hKernel - 1) - 1) / inputData.hStride + 1;
-        woExpected = (inputData.wX + inputData.wPad * 2  - inputData.wDilation * (inputData.wKernel - 1) - 1) / inputData.wStride + 1;
+        doExpected = (inputData.dX + inputData.dPad * 2 - inputData.dDilation * (inputData.dKernel - 1) - 1) /
+                         inputData.dStride +
+                     1;
+        hoExpected = (inputData.hX + inputData.hPad * 2 - inputData.hDilation * (inputData.hKernel - 1) - 1) /
+                         inputData.hStride +
+                     1;
+        woExpected = (inputData.wX + inputData.wPad * 2 - inputData.wDilation * (inputData.wKernel - 1) - 1) /
+                         inputData.wStride +
+                     1;
     }
 
     OP_CHECK_IF(
@@ -440,20 +446,11 @@ ge::graphStatus MaxPool3DGradTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPool3DGradTilingBase::IsCapable()
-{
-    return false;
-}
+bool MaxPool3DGradTilingBase::IsCapable() { return false; }
 
-ge::graphStatus MaxPool3DGradTilingBase::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradTilingBase::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus MaxPool3DGradTilingBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus MaxPool3DGradTilingBase::GetPlatformInfo()
 {
@@ -487,13 +484,7 @@ ge::graphStatus MaxPool3DGradTilingBase::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DGradTilingBase::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradTilingBase::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t MaxPool3DGradTilingBase::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t MaxPool3DGradTilingBase::GetTilingKey() const { return 0; }
 } // namespace optiling

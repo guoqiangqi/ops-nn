@@ -164,10 +164,9 @@ int aclnnRotateQuantTest(int32_t deviceId, aclrtStream& stream)
     float alpha = 0.0f;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, alpha, yTensor, scaleTensor,
-                                            &workspaceSize, &executor);
-    CHECK_FREE_RET(ret == ACL_SUCCESS,
-                   LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnRotateQuantGetWorkspaceSize(xTensor, rotTensor, alpha, yTensor, scaleTensor, &workspaceSize, &executor);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRotateQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
+                   return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -189,14 +188,15 @@ int aclnnRotateQuantTest(int32_t deviceId, aclrtStream& stream)
     // 获取输出的值，将device侧内存上的结果拷贝至host侧
     auto ySize = GetShapeSize(yShape);
     std::vector<int8_t> yResult(ySize, 0);
-    ret = aclrtMemcpy(yResult.data(), ySize * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(
+        yResult.data(), ySize * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed.\n"); return ret);
 
     auto scaleSize = GetShapeSize(scaleShape);
     std::vector<float> scaleResult(scaleSize, 0.0f);
-    ret = aclrtMemcpy(scaleResult.data(), scaleSize * sizeof(float), scaleDeviceAddr, scaleSize * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(
+        scaleResult.data(), scaleSize * sizeof(float), scaleDeviceAddr, scaleSize * sizeof(float),
+        ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result failed.\n"); return ret);
 
     // 打印部分结果

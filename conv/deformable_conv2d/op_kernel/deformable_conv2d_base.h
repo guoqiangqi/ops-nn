@@ -18,8 +18,7 @@
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
 
-namespace DeformableConv2dNS
-{
+namespace DeformableConv2dNS {
 using namespace AscendC;
 
 constexpr MatmulConfig MDL_CFG = GetNormalConfig();
@@ -60,20 +59,21 @@ struct SlideRange {
 };
 
 template <typename T>
-class DeformableConv2dND
-{
+class DeformableConv2dND {
 public:
     TPipe pipe;
     SlideRange range;
-    matmul::Matmul<matmul::MatmulType<TPosition::GM, CubeFormat::ND, T, false>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, T, true>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>,
-                   matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>, MDL_CFG>
+    matmul::Matmul<
+        matmul::MatmulType<TPosition::GM, CubeFormat::ND, T, false>,
+        matmul::MatmulType<TPosition::GM, CubeFormat::ND, T, true>,
+        matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>, matmul::MatmulType<TPosition::GM, CubeFormat::ND, T>,
+        MDL_CFG>
         matmulObj;
 
     __aicore__ inline DeformableConv2dND(){};
-    __aicore__ inline void Init(GM_ADDR input, GM_ADDR weight, GM_ADDR offset, GM_ADDR bias, GM_ADDR out,
-                                GM_ADDR deform_out, GM_ADDR workspace, DeformableConv2dTilingData* tilingData);
+    __aicore__ inline void Init(
+        GM_ADDR input, GM_ADDR weight, GM_ADDR offset, GM_ADDR bias, GM_ADDR out, GM_ADDR deform_out, GM_ADDR workspace,
+        DeformableConv2dTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -100,8 +100,8 @@ private:
     __aicore__ inline void CalculateWeight(SlideRange range);
     __aicore__ inline void ProcessZero(SlideRange range);
     __aicore__ inline void BilinearInterp(SlideRange range);
-    __aicore__ inline void ComputeEntireC(int64_t gmOffset, int64_t idx, int64_t deformOutOffset,
-                                          int64_t convInputOffset);
+    __aicore__ inline void ComputeEntireC(
+        int64_t gmOffset, int64_t idx, int64_t deformOutOffset, int64_t convInputOffset);
     __aicore__ inline void CopyInAndCalculate(int64_t gmOffset, int64_t idx, int64_t cLen);
     __aicore__ inline void CopyOut(int64_t deformOutOffset, int64_t convInputOffset, int64_t cLen);
     __aicore__ inline void Conv2d(SlideRange range);
@@ -112,18 +112,18 @@ private:
     __aicore__ inline void DeformOutSmallC(int64_t deformOutOffset, int64_t outOffset);
 
 private:
-    TBuf<TPosition::VECCALC> xyBuf;       // 2 * 8K
-    TBuf<TPosition::VECCALC> offsetBuf;   // 3 * 8K
-    TBuf<TPosition::VECCALC> xyFloorBuf;  // 2 * 8K
-    TBuf<TPosition::VECCALC> xyCeilBuf;   // 2 * 8K
-    TBuf<TPosition::VECCALC> weightBuf;   // 4 * 8K
-    TBuf<TPosition::VECCALC> indexBuf;    // 4 * 8K
-    TBuf<TPosition::VECCALC> maskBuf;     // 2K
+    TBuf<TPosition::VECCALC> xyBuf;      // 2 * 8K
+    TBuf<TPosition::VECCALC> offsetBuf;  // 3 * 8K
+    TBuf<TPosition::VECCALC> xyFloorBuf; // 2 * 8K
+    TBuf<TPosition::VECCALC> xyCeilBuf;  // 2 * 8K
+    TBuf<TPosition::VECCALC> weightBuf;  // 4 * 8K
+    TBuf<TPosition::VECCALC> indexBuf;   // 4 * 8K
+    TBuf<TPosition::VECCALC> maskBuf;    // 2K
     // 138K
-    TBuf<TPosition::VECCALC> inputBuf;      // 2 * 4 * 4K
-    TBuf<TPosition::VECCALC> bilinearBuf;   // 4K
-    TBuf<TPosition::VECCALC> srcOffsetBuf;  // 4K
-    TBuf<TPosition::VECCALC> gatherBuf;     // 4K
+    TBuf<TPosition::VECCALC> inputBuf;     // 2 * 4 * 4K
+    TBuf<TPosition::VECCALC> bilinearBuf;  // 4K
+    TBuf<TPosition::VECCALC> srcOffsetBuf; // 4K
+    TBuf<TPosition::VECCALC> gatherBuf;    // 4K
     // 44K
 
     GlobalTensor<T> inputGm;
@@ -456,6 +456,6 @@ __aicore__ inline void DeformableConv2dND<T>::ReleaseEventId()
     pipe.ReleaseEventID<HardEvent::S_V>(eventIdSToV);
     pipe.ReleaseEventID<HardEvent::MTE3_V>(eventIdMte3ToV);
 }
-}  // namespace DeformableConv2dNS
+} // namespace DeformableConv2dNS
 
-#endif  // DEFORMABLE_CONV2D_BASE_H
+#endif // DEFORMABLE_CONV2D_BASE_H

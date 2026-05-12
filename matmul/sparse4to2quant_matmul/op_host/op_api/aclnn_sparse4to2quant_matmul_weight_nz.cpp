@@ -17,8 +17,8 @@
 #include "util/math_util.h"
 
 using namespace op;
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
 using Ops::NN::IsTransposeLastTwoDims;
 using Ops::NN::SwapLastTwoDimValue;
 
@@ -135,7 +135,8 @@ static inline bool CheckFormatValid(const Sparse4to2QuantMatmulParams& params)
              , return false);
 
     if (params.xScale != nullptr) {
-        OP_CHECK(params.xScale->GetStorageFormat() == op::Format::FORMAT_ND,
+        OP_CHECK(
+            params.xScale->GetStorageFormat() == op::Format::FORMAT_ND,
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "Format of xScale must be ND, actual is %s.",
                 op::ToString(params.xScale->GetStorageFormat()).GetString()),
@@ -143,7 +144,8 @@ static inline bool CheckFormatValid(const Sparse4to2QuantMatmulParams& params)
     }
 
     if (params.sparseWeightScale != nullptr) {
-        OP_CHECK(params.sparseWeightScale->GetStorageFormat() == op::Format::FORMAT_ND,
+        OP_CHECK(
+            params.sparseWeightScale->GetStorageFormat() == op::Format::FORMAT_ND,
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "Format of sparseWeightScale must be ND, actual is %s.",
                 op::ToString(params.sparseWeightScale->GetStorageFormat()).GetString()),
@@ -159,7 +161,8 @@ static inline bool CheckFormatValid(const Sparse4to2QuantMatmulParams& params)
             return false);
     }
 
-    OP_CHECK(params.out->GetStorageFormat() == op::Format::FORMAT_ND,
+    OP_CHECK(
+        params.out->GetStorageFormat() == op::Format::FORMAT_ND,
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Format of out must be ND, actual is %s.",
             op::ToString(params.out->GetStorageFormat()).GetString()),
@@ -283,7 +286,8 @@ static inline bool CheckShape(const Sparse4to2QuantMatmulParams& params)
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "The k dim of x (8-aligned) should be twice that k of sparseWeight, but k dim of x is %lu, "
-            "sparseWeight is %ld.", xKDimAlign, weightKDim),
+            "sparseWeight is %ld.",
+            xKDimAlign, weightKDim),
         return false);
 
     CHECK_RET(MaxDimCheck(xDimNum, weightDimNum, xShape, weightShape), false);

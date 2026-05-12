@@ -29,15 +29,9 @@ using namespace ge;
 
 class RmsNormAtbTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "RmsNormAtbTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "RmsNormAtbTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "RmsNormAtbTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "RmsNormAtbTiling TearDown" << std::endl; }
 };
 
 struct NormCommonCompileInfo {
@@ -142,12 +136,11 @@ void TilingTest(
                              .NodeInputTd(4, ge::DT_INT8, format, format)
                              .NodeOutputTd(0, resdatatype, format, format)
                              .TilingData(param.get())
-                             .NodeAttrs({
-                                 {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
-                                 {"high_precision_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                 {"gemma_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                 {"dstType", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}
-                             })
+                             .NodeAttrs(
+                                 {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
+                                  {"high_precision_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"gemma_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"dstType", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
                              .Workspace(ws_size)
                              .Build();
 

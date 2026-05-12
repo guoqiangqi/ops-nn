@@ -26,17 +26,10 @@ extern "C" void ctc_loss_v3(
     GM_ADDR log_probs, GM_ADDR targets, GM_ADDR input_lengths, GM_ADDR target_lengths, GM_ADDR neg_log_likelihood,
     GM_ADDR log_alpha, GM_ADDR workspace, GM_ADDR tiling);
 
-class CTCLossV3Kernel : public testing::Test
-{
+class CTCLossV3Kernel : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "CTCLossV3 Kernel SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "CTCLossV3 Kernel TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "CTCLossV3 Kernel SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "CTCLossV3 Kernel TearDown\n" << endl; }
 };
 
 template <typename T>

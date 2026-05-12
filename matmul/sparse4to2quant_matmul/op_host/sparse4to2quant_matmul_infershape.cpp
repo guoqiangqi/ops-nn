@@ -20,8 +20,9 @@ constexpr int64_t UNKNOWN_DIM_NUM = -2L;
 constexpr int64_t SPARSE_ATOMIC_SIZE = 8L;
 static ge::graphStatus InferShapeForSparse4to2QuantMatmul(gert::InferShapeContext* context)
 {
-    OP_CHECK_IF(context == nullptr,
-        CUBE_INNER_ERR_REPORT("Sparse4to2QuantMatmul", "Context of infershape is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        context == nullptr, CUBE_INNER_ERR_REPORT("Sparse4to2QuantMatmul", "Context of infershape is null"),
+        return ge::GRAPH_FAILED);
     auto xShape = context->GetInputShape(0);
     auto weightShape = context->GetInputShape(1);
     auto yShape = context->GetOutputShape(0);

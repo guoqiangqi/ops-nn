@@ -21,8 +21,7 @@
 namespace GroupNormSilu {
 using namespace AscendC;
 template <typename T1, typename T2, int32_t BUFFER_NUM = 2>
-class GroupNormSiluTwoPass
-{
+class GroupNormSiluTwoPass {
 public:
     __aicore__ inline GroupNormSiluTwoPass(){};
     __aicore__ inline void Init(
@@ -321,8 +320,9 @@ private:
         }
 
         if (hasGamma) {
-            int32_t gammaSize = isFold ? RoundUp<T1>(static_cast<unsigned long>(numGroups * elemNumAlign) * (sizeof(T2) / sizeof(T1))) :
-                                         RoundUp<T1>(static_cast<unsigned long>(shapeC) * (sizeof(T2) / sizeof(T1)));
+            int32_t gammaSize =
+                isFold ? RoundUp<T1>(static_cast<unsigned long>(numGroups * elemNumAlign) * (sizeof(T2) / sizeof(T1))) :
+                         RoundUp<T1>(static_cast<unsigned long>(shapeC) * (sizeof(T2) / sizeof(T1)));
             gammaTensor = ubTensor[curOffset].template ReinterpretCast<T2>();
             curOffset += gammaSize;
         }

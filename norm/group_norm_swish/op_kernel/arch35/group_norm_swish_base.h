@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 /*!
  * \file group_norm_swish_base.h
@@ -28,8 +28,7 @@ constexpr int32_t oneBlockSize = 32;
 
 template <typename T1, typename T2>
 
-class GroupNormSwishBase
-{
+class GroupNormSwishBase {
 public:
     __aicore__ inline GroupNormSwishBase(){};
 
@@ -62,10 +61,7 @@ protected:
     __aicore__ inline void TwoPassSumMulLoop(const int64_t loopTimesBegin, const int64_t loopTimesEnd);
 
 protected:
-    __aicore__ inline int64_t CeilDiv(int64_t a, int64_t b)
-    {
-        return b == 0 ? 0 : (a + b - 1) / b;
-    };
+    __aicore__ inline int64_t CeilDiv(int64_t a, int64_t b) { return b == 0 ? 0 : (a + b - 1) / b; };
     __aicore__ inline int64_t CeilRem(int64_t a, int64_t b)
     {
         if (b == 0) {
@@ -73,10 +69,7 @@ protected:
         }
         return a % b == 0 ? b : a % b;
     };
-    __aicore__ inline int64_t GetMin(int64_t a, int64_t b)
-    {
-        return a > b ? b : a;
-    };
+    __aicore__ inline int64_t GetMin(int64_t a, int64_t b) { return a > b ? b : a; };
     __aicore__ inline RoundMode GetRoundMode()
     {
 #if __CCE_AICORE__ == 220 or __CCE_AICORE__ == 310

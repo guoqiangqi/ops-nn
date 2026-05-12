@@ -24,18 +24,11 @@
 using namespace op;
 using namespace std;
 
-class l2_geglu_test : public testing::Test
-{
+class l2_geglu_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_geglu_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_geglu_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_geglu_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_geglu_test TearDown" << endl; }
 };
 
 TEST_F(l2_geglu_test, geglu_self_nullptr)

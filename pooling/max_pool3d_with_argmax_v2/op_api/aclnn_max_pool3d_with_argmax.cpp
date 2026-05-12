@@ -35,7 +35,8 @@ static const std::initializer_list<DataType> NULL_SUPPORT_LIST = {};
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = {
     DataType::DT_BF16, DataType::DT_FLOAT16, DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
-static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST_REGBASE = {op::DataType::DT_INT32, op::DataType::DT_INT64};
+static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST_REGBASE = {
+    op::DataType::DT_INT32, op::DataType::DT_INT64};
 
 static const size_t CDHW_DIMS = 4;
 static const size_t NCDHW_DIMS = 5;
@@ -189,8 +190,8 @@ static bool CheckParamsValid(
             ((dilationD == 1) && (dilationH == 1) && (dilationW == 1)),
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID,
-                "The value of dilation should be equal 1, but got dilationD:%ld, dilationH:%ld, dilationW:%ld", dilationD,
-                dilationH, dilationW),
+                "The value of dilation should be equal 1, but got dilationD:%ld, dilationH:%ld, dilationW:%ld",
+                dilationD, dilationH, dilationW),
             return false);
     }
 
@@ -292,7 +293,8 @@ aclnnStatus aclnnMaxPool3dWithArgmaxGetWorkspaceSize(
     // Returns a tuple containing out and indices
     auto indicesDtype = indices->GetDataType();
     auto [outResult, indicesResult] = l0op::MaxPool3DWithArgmaxV2Ncdhw(
-        selfUnsqueezed, kernelSize, stride, padding, dilation, ceilMode, dataFormat, uniqueExecutor.get(), indicesDtype);
+        selfUnsqueezed, kernelSize, stride, padding, dilation, ceilMode, dataFormat, uniqueExecutor.get(),
+        indicesDtype);
 
     CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(indicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);

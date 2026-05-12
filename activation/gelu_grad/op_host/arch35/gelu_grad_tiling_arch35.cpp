@@ -31,15 +31,9 @@ static constexpr uint64_t GELU_GRAD_COMMON_TILING_PRIORITY = 0;
 const int64_t ASCEND_WORKSPACE = 16777216; // 16M
 const int64_t INPUT_Y_INDEX = 2;
 
-ge::graphStatus GeluGradTiling::GetShapeAttrsInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GeluGradTiling::GetShapeAttrsInfo() { return ge::GRAPH_SUCCESS; }
 
-bool GeluGradTiling::IsCapable()
-{
-    return true;
-}
+bool GeluGradTiling::IsCapable() { return true; }
 
 ge::graphStatus GeluGradTiling::DoOpTiling()
 {
@@ -122,30 +116,15 @@ ge::graphStatus GeluGradTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GeluGradTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GeluGradTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t GeluGradTiling::GetTilingKey() const
-{
-    return tilingKey;
-}
+uint64_t GeluGradTiling::GetTilingKey() const { return tilingKey; }
 
-ge::graphStatus GeluGradTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GeluGradTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus GeluGradTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GeluGradTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus GeluGradTiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GeluGradTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 static ge::graphStatus Tiling4GeluGrad(gert::TilingContext* tilingContextGen)
 {

@@ -22,8 +22,7 @@
 extern "C" {
 #endif
 
-namespace op
-{
+namespace op {
 // 针对reduction!='none'且self为空tensor场景，对out按照给定值进行填充
 inline static aclnnStatus CheckFillScalarLoss(aclTensor* out, float val, aclOpExecutor* executor)
 {
@@ -51,17 +50,18 @@ inline static aclIntArray* GetBroadcastShapeLossBackward(const op::Shape broadca
     return executor->AllocIntArray(tensorShape.data(), tensorSize);
 }
 
-inline static bool CheckDtypeValidMseLoss(const aclTensor* self, const aclTensor* target, const aclTensor* out,
-                                          const std::initializer_list<op::DataType>& l1,
-                                          const std::initializer_list<op::DataType>& l2)
+inline static bool CheckDtypeValidMseLoss(
+    const aclTensor* self, const aclTensor* target, const aclTensor* out, const std::initializer_list<op::DataType>& l1,
+    const std::initializer_list<op::DataType>& l2)
 {
     auto supportList = GetDtypeSupportListV2(l1, l2);
     // 检查self和target做数据类型推导后的数据类型是否在支持列表内
     op::DataType promoteType = op::PromoteType(self->GetDataType(), target->GetDataType());
     if (!CheckType(promoteType, supportList)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected self dtype [%s] and target dtype [%s] to be promotable but check failed.",
-                ToString(self->GetDataType()).GetString(), ToString(target->GetDataType()).GetString());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Expected self dtype [%s] and target dtype [%s] to be promotable but check failed.",
+            ToString(self->GetDataType()).GetString(), ToString(target->GetDataType()).GetString());
         return false;
     }
 
@@ -81,8 +81,8 @@ inline static bool CheckReductionMseLoss(int64_t reduction, int64_t REDUCTION_SU
     return true;
 }
 
-}  // namespace op
+} // namespace op
 #ifdef __cplusplus
 }
 #endif
-#endif  // LEVEL2_BASE_LOSS_H_
+#endif // LEVEL2_BASE_LOSS_H_

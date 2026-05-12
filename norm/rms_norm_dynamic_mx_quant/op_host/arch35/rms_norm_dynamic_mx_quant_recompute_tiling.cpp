@@ -76,10 +76,7 @@ int64_t RmsNormDynamicMxQuantRecomputeTiling::GetCacheId(int64_t idx) const
 // ============================================================
 // IsCapable: recompute 至少需要 numN >= baseN(64) 才能做一次 ub 间二分
 // ============================================================
-bool RmsNormDynamicMxQuantRecomputeTiling::IsCapable()
-{
-    return numN_ > baseN_;
-}
+bool RmsNormDynamicMxQuantRecomputeTiling::IsCapable() { return numN_ > baseN_; }
 
 // ============================================================
 // CalcMxQuantParams: 计算 mx quant 相关参数

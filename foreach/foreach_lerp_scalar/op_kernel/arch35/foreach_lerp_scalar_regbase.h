@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file foreach_lerp_scalar_regbase.h
  * \brief
@@ -31,8 +30,7 @@ constexpr float FLOAT_NUM_NEG = -0.5f;
 constexpr float FLOAT_NUM_POS = 0.5f;
 constexpr float FLOAT_NUM_ONE = 1.0f;
 template <typename T, typename Tiling>
-class ForeachLerpScalarRegbase : public ForeachRegbaseBinary<T, Tiling, ForeachLerpScalarRegbase<T, Tiling>>
-{
+class ForeachLerpScalarRegbase : public ForeachRegbaseBinary<T, Tiling, ForeachLerpScalarRegbase<T, Tiling>> {
 public:
     using Base = ForeachRegbaseBinary<T, Tiling, ForeachLerpScalarRegbase<T, Tiling>>;
     using Base::Process;

@@ -20,8 +20,7 @@
 using namespace AscendC;
 
 template <typename T, typename Tiling, typename Predicate>
-class ForeachRegbaseTernary
-{
+class ForeachRegbaseTernary {
 public:
     __aicore__ inline ForeachRegbaseTernary(Predicate& p) : pred_(p){};
     __aicore__ inline void Init(

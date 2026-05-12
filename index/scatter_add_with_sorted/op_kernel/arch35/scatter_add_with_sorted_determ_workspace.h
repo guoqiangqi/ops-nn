@@ -22,8 +22,7 @@ using namespace AscendC;
 template <typename T, typename U>
 class ScatterAddWithSortedSimdDtermWorkspace {
 public:
-    __aicore__ inline ScatterAddWithSortedSimdDtermWorkspace(void)
-    {}
+    __aicore__ inline ScatterAddWithSortedSimdDtermWorkspace(void) {}
 
     __aicore__ inline void Init(
         GM_ADDR var, GM_ADDR varRef, GM_ADDR workspace, TPipe& pipeIn,

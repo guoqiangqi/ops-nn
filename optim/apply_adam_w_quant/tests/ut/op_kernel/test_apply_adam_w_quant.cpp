@@ -31,14 +31,8 @@ extern "C" __global__ __aicore__ void apply_adam_w_quant(
 
 class apply_adam_w_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "apply_adam_w_quant_test SetUp\n" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "apply_adam_w_quant_test TearDown\n" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "apply_adam_w_quant_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "apply_adam_w_quant_test TearDown\n" << std::endl; }
 };
 
 TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey100_true)
@@ -184,7 +178,6 @@ TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey200_true)
     AscendC::GmFree((void*)out_absmax_v_ref);
     AscendC::GmFree(tiling);
 }
-
 
 TEST_F(apply_adam_w_quant_test, test_case_float32_tilingkey300_true)
 {

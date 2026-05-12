@@ -60,8 +60,7 @@ const std::string MAX = "max";
 
 class EmbeddingBagTiling {
 public:
-    explicit EmbeddingBagTiling(gert::TilingContext* context) : tilingContext_(context)
-    {}
+    explicit EmbeddingBagTiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
     void GetUsedCore();
     void getTilingKeyAndComputeRepTime(ge::DataType weightDtype, std::string mode);

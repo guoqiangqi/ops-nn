@@ -51,17 +51,13 @@ uint32_t BatchNormV3WelfordTiling::FindDichotomizeAddDiffSize(uint32_t parallelN
 
 bool BatchNormV3WelfordTiling::IsCapable()
 {
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_) ||
-        socVersion == platform_ascendc::SocVersion::MC62CM12A) {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_) || socVersion == platform_ascendc::SocVersion::MC62CM12A) {
         return false;
     }
     return true;
 }
 
-uint64_t BatchNormV3WelfordTiling::GetTilingKey() const
-{
-    return welfordTilingkey;
-}
+uint64_t BatchNormV3WelfordTiling::GetTilingKey() const { return welfordTilingkey; }
 
 void BatchNormV3WelfordTiling::DoUbTiling(int64_t& aUbFactor, int64_t& r0UbFactor)
 {
@@ -142,7 +138,7 @@ ge::graphStatus BatchNormV3WelfordTiling::PostTiling()
     td_.set_momentum(commonParams.momentum);
     td_.set_momentumReverse(commonParams.momentumReverse);
     context_->SetBlockDim(usedCoreNum);
-    
+
     // Save tiling data to context
     auto welfordRawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(

@@ -23,14 +23,8 @@ using namespace std;
 
 class l2_hardshrink_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "Hardshrink Test Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "Hardshrink Test TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Hardshrink Test Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "Hardshrink Test TearDown" << std::endl; }
 };
 
 TEST_F(l2_hardshrink_test, case_1)

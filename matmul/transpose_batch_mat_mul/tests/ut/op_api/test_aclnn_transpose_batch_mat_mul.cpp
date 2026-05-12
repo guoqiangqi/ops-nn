@@ -27,15 +27,9 @@ using namespace std;
 
 class l2_transpose_batch_mat_mul_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_transpose_batch_mat_mul_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_transpose_batch_mat_mul_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_transpose_batch_mat_mul_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_transpose_batch_mat_mul_test TearDown" << endl; }
 };
 
 TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_01)
@@ -57,10 +51,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_01)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -84,10 +80,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_02)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -111,10 +109,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_03)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -139,10 +139,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_04)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, bias_desc, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc,
-                              cubeMathType, batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, bias_desc, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -166,10 +168,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_05)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -193,10 +197,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_06)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -220,10 +226,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_07)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -247,10 +255,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_08)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -275,10 +285,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_09)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, 1, Batch * N}, ACL_INT8, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc,
-                              cubeMathType, batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -302,10 +314,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_10)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -330,10 +344,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_11)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, 1, Batch * N}, ACL_INT8, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc,
-                              cubeMathType, batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -358,10 +374,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_12)
     int32_t batch_split_factor = 7;
     TensorDesc out_desc = TensorDesc({M, 1, Batch * N}, ACL_INT8, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc,
-                              cubeMathType, batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -385,10 +403,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_13)
     int32_t batch_split_factor = 4;
     TensorDesc out_desc = TensorDesc({4, M, Batch * N / 4}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -412,10 +432,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_14)
     int32_t batch_split_factor = 5;
     TensorDesc out_desc = TensorDesc({5, M, Batch * N / 5}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -440,10 +462,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_15)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, 1, Batch * N}, ACL_INT8, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc,
-                              cubeMathType, batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, scale_desc, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -467,10 +491,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_16)
     int32_t batch_split_factor = 8;
     TensorDesc out_desc = TensorDesc({8, M, Batch * N / 8}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -494,10 +520,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_17)
     int32_t batch_split_factor = 8;
     TensorDesc out_desc = TensorDesc({8, M, Batch * N / 8}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -521,10 +549,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_18)
     int32_t batch_split_factor = 8;
     TensorDesc out_desc = TensorDesc({8, M, Batch * N / 8}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -548,10 +578,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_19)
     int32_t batch_split_factor = -1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
 }
@@ -576,10 +608,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_20)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -604,10 +638,12 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend91095_tbmm_case_1)
     int32_t batch_split_factor = 1;
     TensorDesc out_desc = TensorDesc({M, Batch, N}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnTransposeBatchMatMul,
-                        INPUT(x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
-                              batch_split_factor),
-                        OUTPUT(out_desc));
+    auto ut = OP_API_UT(
+        aclnnTransposeBatchMatMul,
+        INPUT(
+            x1_desc, x2_desc, nullptr, nullptr, perm_x1_desc, perm_x2_desc, perm_y_desc, cubeMathType,
+            batch_split_factor),
+        OUTPUT(out_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);

@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -58,7 +58,7 @@ public:
     __aicore__ inline void Init(const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams();
-    template  <bool bTrans>
+    template <bool bTrans>
     __aicore__ inline void CalcGMOffset(bool isMxType);
 
 public:
@@ -73,18 +73,21 @@ private:
     uint32_t blockIdx_;
 };
 
-__aicore__ inline void TransposeQuantBatchMatMulAswBlock::Init(const BatchMatMulV3TilingData* tilingData,
-                                                               uint32_t blockIdx)
+__aicore__ inline void TransposeQuantBatchMatMulAswBlock::Init(
+    const BatchMatMulV3TilingData* tilingData, uint32_t blockIdx)
 {
     blockIdx_ = blockIdx;
     tilingData_ = tilingData;
-    params_.mCnt = CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.M),
-                           static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.baseM));
-    params_.nCnt = CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.N),
-                           static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.baseN));
+    params_.mCnt = CeilDiv(
+        static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.M),
+        static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.baseM));
+    params_.nCnt = CeilDiv(
+        static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.N),
+        static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.baseN));
     params_.totalCnt = params_.mCnt * params_.nCnt * tilingData_->cBatchDimAll;
-    params_.round = CeilDiv(static_cast<uint64_t>(params_.totalCnt),
-                            static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.usedCoreNum));
+    params_.round = CeilDiv(
+        static_cast<uint64_t>(params_.totalCnt),
+        static_cast<uint64_t>(tilingData_->matMulTilingData.tCubeTiling.usedCoreNum));
     params_.mCoreNum = AscendC::Std::min(WINDOW_LEN, params_.mCnt);
     params_.mainRow = params_.mCnt / params_.mCoreNum - 1UL;
     params_.mTailCoreNum = params_.mCnt - params_.mCoreNum * params_.mainRow;
@@ -121,7 +124,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBlockParams()
     params_.singleCoreN =
         params_.nIndex != (params_.nCnt - 1UL) ? tilingData_->matMulTilingData.tCubeTiling.baseN : params_.nBaseTail;
 }
-template  <bool bTrans>
+template <bool bTrans>
 __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMxType)
 {
     uint64_t mOffset = params_.mIndex * tilingData_->matMulTilingData.tCubeTiling.baseM;
@@ -155,4 +158,3 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMx
 }
 
 } // namespace TransposeQuantBatchMatMulAdvanced
-

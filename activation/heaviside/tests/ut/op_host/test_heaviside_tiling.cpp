@@ -29,15 +29,9 @@ using namespace ge;
 
 class HeavisideTilingData : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "HeavisideTilingData SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "HeavisideTilingData SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "HeavisideTilingData TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "HeavisideTilingData TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

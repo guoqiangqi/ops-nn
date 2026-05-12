@@ -31,10 +31,9 @@ constexpr uint64_t TILING_KEY_BFLOAT16 = 3;
 const static int64_t SIZE_16 = 16;
 const static int64_t LENGTH_1024 = 1024;
 
-class LogitGradTiling
-{
+class LogitGradTiling {
 public:
-    explicit LogitGradTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit LogitGradTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus RunBigKernelTiling();
 
 private:

@@ -47,20 +47,16 @@ public:
     bool initFlag = false;
     ge::DataType xDtype = ge::DT_BF16;
     ge::DataType yDtype = ge::DT_INT8;
-    const char *opName = "RotateQuant";
+    const char* opName = "RotateQuant";
 };
 
 class RotateQuantTiling : public TilingBaseClass {
 public:
-    explicit RotateQuantTiling(gert::TilingContext* context) : TilingBaseClass(context){
-        InitCompileInfo();
-    };
+    explicit RotateQuantTiling(gert::TilingContext* context) : TilingBaseClass(context) { InitCompileInfo(); };
     ~RotateQuantTiling() override = default;
 
 protected:
-    bool IsCapable() override {
-        return true;
-    }
+    bool IsCapable() override { return true; }
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
     // 2、获取INPUT/OUTPUT/ATTR信息
@@ -87,13 +83,13 @@ protected:
     bool SetMatmulTiling();
     bool SetRotateQuantTiling();
     uint32_t CalcMaxHandleRowsPerUb(uint32_t ubSize);
-    ge::graphStatus CalcStepLoop(uint32_t maxHandleRowsPerUb, uint32_t loopPerHeadCore,
-                                  uint32_t loopPerHeadCubeCore, uint32_t& stepLoop);
+    ge::graphStatus CalcStepLoop(
+        uint32_t maxHandleRowsPerUb, uint32_t loopPerHeadCore, uint32_t loopPerHeadCubeCore, uint32_t& stepLoop);
 
     RotateQuantTilingData tilingData_;
     RotateQuantInfo inputParams_;
     RotateQuantCompileInfo compileInfo_;
     size_t tilingDataSize_ = 0;
 };
-}  // namespace optiling
-#endif  // __OP_HOST_ROTATE_QUANT_TILING_H__
+} // namespace optiling
+#endif // __OP_HOST_ROTATE_QUANT_TILING_H__

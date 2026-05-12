@@ -42,15 +42,9 @@ static constexpr int64_t INT32_COMPARE_FLOAT = 1;
 }; // namespace
 
 namespace optiling {
-bool QuantizedBatchNormWelfordTiling::IsCapable()
-{
-    return true;
-}
+bool QuantizedBatchNormWelfordTiling::IsCapable() { return true; }
 
-uint64_t QuantizedBatchNormWelfordTiling::GetTilingKey() const
-{
-    return welfordTilingkey;
-}
+uint64_t QuantizedBatchNormWelfordTiling::GetTilingKey() const { return welfordTilingkey; }
 
 void QuantizedBatchNormWelfordTiling::DoUbTiling(int64_t& aUbFactor, int64_t& r0UbFactor)
 {
@@ -129,7 +123,7 @@ ge::graphStatus QuantizedBatchNormWelfordTiling::PostTiling()
     td_.set_patternR0Align(commonParams.patternR0Align);
     td_.set_epsilon(commonParams.epsilon);
     context_->SetBlockDim(usedCoreNum);
-    
+
     // Save tiling data for quantized batch norm
     auto quantRawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(

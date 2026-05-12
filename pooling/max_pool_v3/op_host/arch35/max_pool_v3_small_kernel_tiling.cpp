@@ -65,8 +65,9 @@ void MaxPoolV3SmallKernelTiling::InitializationVars()
     } else {
         maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / dtypeSize;
     }
-    indiceUbSize_ = Ops::Base::CeilDiv(inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM], maxGatherScatterElm_) *
-                    Ops::Base::GetVRegSize(context_);
+    indiceUbSize_ =
+        Ops::Base::CeilDiv(inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM], maxGatherScatterElm_) *
+        Ops::Base::GetVRegSize(context_);
     availableUb_ = static_cast<int64_t>(ubSize - UB_RESVERVED_SIZE - indiceUbSize_) / dtypeSize;
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / dtypeSize;
     // 并发度

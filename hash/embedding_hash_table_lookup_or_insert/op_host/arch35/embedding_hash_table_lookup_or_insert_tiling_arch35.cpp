@@ -111,19 +111,19 @@ inline ge::graphStatus GetCheckLookupOrInsertInputs(
     const gert::TilingContext* context, LookupOrInsertTilingData* pTiling)
 {
     // 获取shape信息
-    const auto *inShape = context->GetInputShape(1);
+    const auto* inShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     const auto inShapeVal = inShape->GetStorageShape();
     int64_t keyNum = inShapeVal.GetShapeSize();
     pTiling->set_keyNum(keyNum);
 
     // 校验dtype
-    auto *keyDtypePtr = context->GetInputDesc(1);
+    auto* keyDtypePtr = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, keyDtypePtr);
     ge::DataType keyType = keyDtypePtr->GetDataType();
     if (keyType != ge::DT_INT64) {
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "keys",
-            ge::TypeUtils::DataTypeToSerialString(keyType).c_str(), "int64");
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "keys", ge::TypeUtils::DataTypeToSerialString(keyType).c_str(), "int64");
         return ge::GRAPH_FAILED;
     }
 

@@ -14,18 +14,11 @@
 #include "ut_op_common.h"
 #include "log/log.h"
 
-class GroupNormSwishGradProto : public testing::Test
-{
+class GroupNormSwishGradProto : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GroupNormSwishGrad Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GroupNormSwishGrad Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GroupNormSwishGrad Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GroupNormSwishGrad Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(GroupNormSwishGradProto, group_norm_swish_grad_infershape_test)

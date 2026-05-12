@@ -33,8 +33,7 @@ constexpr float FLOAT_NUM_POS = 0.5;
 constexpr float FLOAT_NUM_ONE = 1.0;
 
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         LocalTensor<T>& x1Local, LocalTensor<T>& x2Local, LocalTensor<float>& float32Tensor, float weightVal,
@@ -87,8 +86,7 @@ private:
     }
 };
 template <>
-class InnerComputer<float>
-{
+class InnerComputer<float> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<float>& x1Local, LocalTensor<float>& x2Local, LocalTensor<float>& float32Tensor, float weightVal,
@@ -113,8 +111,7 @@ public:
 };
 
 template <typename T>
-class ForeachLerpScalarND
-{
+class ForeachLerpScalarND {
 public:
     __aicore__ inline ForeachLerpScalarND(){};
     __aicore__ inline void Init(

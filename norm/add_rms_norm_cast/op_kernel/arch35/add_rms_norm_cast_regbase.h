@@ -20,10 +20,7 @@ namespace AddRmsNormCast {
 template <typename T_X>
 class KernelAddRmsNormCastRegBaseNormal {
 public:
-    __aicore__ inline KernelAddRmsNormCastRegBaseNormal(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormCastRegBaseNormal(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y1, GM_ADDR y2, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace,
@@ -123,7 +120,7 @@ private:
                 {0, 0, 0, 0, 0},                                      // leftPad = 0
                 {0, 0, 0, 0, (uint8_t)(blockLenAlign - blockLen)}     // rightPad, can pad bigger than 32B.
             },
-            0}; // pad value
+            0};                                                       // pad value
         DataCopy(xLocal, srcGm[gmOffset], dmaParam);
         inQueueX.EnQue(xLocal);
     }

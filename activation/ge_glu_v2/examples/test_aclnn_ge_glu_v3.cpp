@@ -140,8 +140,8 @@ int main()
     ret = aclrtMemcpy(
         resultGeluData.data(), resultGeluData.size() * sizeof(resultGeluData[0]), outGeluDeviceAddr,
         size * sizeof(resultGeluData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("copy resultGelu from device to host failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy resultGelu from device to host failed. ERROR: %d\n", ret);
+              return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultGeluData[i]);
     }

@@ -21,8 +21,7 @@ using namespace AscendC;
 template <typename T, bool IF_ALIGN>
 class KernelRmsNormWholeReduceSum {
 public:
-    __aicore__ inline KernelRmsNormWholeReduceSum()
-    {}
+    __aicore__ inline KernelRmsNormWholeReduceSum() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim3 can not be zero!");
@@ -350,9 +349,9 @@ private:
     uint8_t col_align_blk;
     uint32_t once_reduce_max_cols; // number of calculations rows on each core
     uint32_t reduce_repeat_time;
-    uint32_t reduce_mask; // number of calculations rows on each core
+    uint32_t reduce_mask;          // number of calculations rows on each core
     uint32_t left_num;
-    uint32_t block_factor; // number of calculations rows on each core
+    uint32_t block_factor;         // number of calculations rows on each core
     uint32_t row_factor;
     uint32_t ub_factor;
     uint32_t mul_mask;

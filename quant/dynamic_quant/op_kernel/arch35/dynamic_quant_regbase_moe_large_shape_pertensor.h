@@ -49,10 +49,7 @@ template <typename T, typename yDtype, bool hasSmooth, bool isSymmetrical>
 class DynamicQuantMoeLargeShapePertensor {
 public:
     using yCopyDtype = std::conditional_t<IsSameType<yDtype, int4b_t>::value, uint8_t, yDtype>;
-    __aicore__ inline DynamicQuantMoeLargeShapePertensor(TPipe* pipe)
-    {
-        pPipe = pipe;
-    }
+    __aicore__ inline DynamicQuantMoeLargeShapePertensor(TPipe* pipe) { pPipe = pipe; }
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
         GM_ADDR workSpace, const DynamicQuantTilingDataArch35& tilingData);

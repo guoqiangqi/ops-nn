@@ -16,15 +16,9 @@
 
 class DeformableConv2dV2Test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2DeformableConv2dTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2DeformableConv2dTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2DeformableConv2dTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2DeformableConv2dTest TearDown" << std::endl; }
 };
 
 TEST_F(DeformableConv2dV2Test, deformable_conv2dv2_float32)

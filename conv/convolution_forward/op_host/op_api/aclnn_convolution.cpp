@@ -112,10 +112,7 @@ using CONV_WITHDTYPE_FUNCTION = const aclTensor* (*)(const aclTensor* input, con
                                                      aclOpExecutor* executor);
 
 namespace op {
-std::string CharToString(const char* a)
-{
-    return std::string(a);
-}
+std::string CharToString(const char* a) { return std::string(a); }
 } // namespace op
 
 #define GET_FUNC_ID(inputDtype, inputFormat, outputDtype, outputFormat)                                         \
@@ -184,10 +181,7 @@ static const aclTensor* ConvL0Warper(
 
 namespace op {
 
-static bool IsSupportND()
-{
-    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
-}
+static bool IsSupportND() { return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510; }
 
 static const aclTensor* L0FuncWarperByOpType(
     std::map<std::string, L0FUNCTION> l0Functions, std::string functionType, const aclTensor* input,
@@ -453,43 +447,16 @@ public:
         channelLast_ = formatStr.find('C') == formatStr.length() - 1;
         isZeroTensor_ = tensor->IsEmpty();
     }
-    explicit TensorMeta(const aclTensor* tensor)
-    {
-        this->SetFromTensor(tensor);
-    }
+    explicit TensorMeta(const aclTensor* tensor) { this->SetFromTensor(tensor); }
     // candy access functions
-    int64_t N() const
-    {
-        return n_;
-    }
-    int64_t C() const
-    {
-        return c_;
-    }
-    int64_t D() const
-    {
-        return d_;
-    }
-    int64_t H() const
-    {
-        return h_;
-    }
-    int64_t W() const
-    {
-        return w_;
-    }
-    int64_t L() const
-    {
-        return l_;
-    }
-    bool ChannelLast() const
-    {
-        return channelLast_;
-    }
-    bool IsZeroTensor() const
-    {
-        return isZeroTensor_;
-    }
+    int64_t N() const { return n_; }
+    int64_t C() const { return c_; }
+    int64_t D() const { return d_; }
+    int64_t H() const { return h_; }
+    int64_t W() const { return w_; }
+    int64_t L() const { return l_; }
+    bool ChannelLast() const { return channelLast_; }
+    bool IsZeroTensor() const { return isZeroTensor_; }
     FVector<int64_t> ToFVector(op::Shape& shapeT) const
     {
         FVector<int64_t> vShape;
@@ -632,14 +599,8 @@ public:
     ConvParams params;
     // 存储输入输出的元数据，可被直接访问，避免多次调用Get函数带来性能损失
     ConvMeta meta;
-    explicit ConvEngine(ConvParams& convParams) : params(convParams)
-    {
-        meta.FromParams(params);
-    }
-    FVector<int64_t> CalcOutputShape()
-    {
-        return InferShape();
-    }
+    explicit ConvEngine(ConvParams& convParams) : params(convParams) { meta.FromParams(params); }
+    FVector<int64_t> CalcOutputShape() { return InferShape(); }
 
 private:
     FVector<int64_t> InferShape()
@@ -647,7 +608,7 @@ private:
         FVector<int64_t> output;
         FVector<int64_t> inputShape = meta.input.shape;
         int64_t inputSpaceDimIndex =
-            meta.input.ChannelLast() ? 1 : 2;                   // 空间维度在shape中的起始位置，C维度后置时为1，否则为2
+            meta.input.ChannelLast() ? 1 : 2; // 空间维度在shape中的起始位置，C维度后置时为1，否则为2
         int64_t inputSpaceDimNum = meta.input.shape.size() - 2; // 空间维度大小，1d卷积时为1，2d为2，3d为3
         FVector<int64_t> weightShape = meta.weight.shape;
         int64_t weightSpaceDimIndex =
@@ -1445,8 +1406,7 @@ private:
     }
 
     static aclnnStatus CheckPad(
-        TensorMeta& input, TensorMeta& weight, FVector<int64_t>& dilation,
-        FVector<int64_t>& padding, bool transposed)
+        TensorMeta& input, TensorMeta& weight, FVector<int64_t>& dilation, FVector<int64_t>& padding, bool transposed)
     {
         FVector<int64_t> inputShape, weightShape;
         bool inputChannleLast, weightChannleLast;
@@ -1585,7 +1545,7 @@ private:
         FVector<int64_t> inputShape = input.shape;
         bool inputChannleLast = input.ChannelLast();
         int64_t inputSpaceDimIndex = inputChannleLast ? 1 : 2; // 空间维度在shape中的起始位置，C维度后置时为1，否则为2
-        size_t inputSpaceDimNum = input.shape.size() - 2;      // 空间维度大小，1d卷积时为1，2d为2，3d为3
+        size_t inputSpaceDimNum = input.shape.size() - 2; // 空间维度大小，1d卷积时为1，2d为2，3d为3
 
         FVector<int64_t> weightShape = weight.shape;
         bool weightChannleLast = weight.ChannelLast();
@@ -1600,8 +1560,7 @@ private:
                     inputShapeSpace);
                 return ACLNN_ERR_PARAM_INVALID;
             }
-            if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && transposed &&
-                weight.IsZeroTensor()) {
+            if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && transposed && weight.IsZeroTensor()) {
                 continue;
             }
             int64_t weightShapeSpace = weightShape[i + weightSpaceDimIndex]; // 空间维度的值
@@ -2212,9 +2171,10 @@ static aclnnStatus ProcessBias(
 }
 
 // 实现公共数据预处理，将数据准备为L0可接受的形式
-static aclnnStatus CommonPreProcess(const aclTensor*& input, const aclTensor*& weight, const aclTensor*& bias,
-    const int64_t groups, const bool transposed, const ConvolutionOpInfo& opInfo, bool changeFormat, bool contiguous,
-    aclOpExecutor* executor, bool inputDisContinuous = false)
+static aclnnStatus CommonPreProcess(
+    const aclTensor*& input, const aclTensor*& weight, const aclTensor*& bias, const int64_t groups,
+    const bool transposed, const ConvolutionOpInfo& opInfo, bool changeFormat, bool contiguous, aclOpExecutor* executor,
+    bool inputDisContinuous = false)
 {
     // 非连续转连续 + cast + transdata
     // input
@@ -2374,14 +2334,12 @@ static aclnnStatus CommonPreProcessC04(
     return ACLNN_SUCCESS;
 }
 
-enum class ConvToBmmMode : std::uint8_t
-{
+enum class ConvToBmmMode : std::uint8_t {
     CONV_NO_MM = 0,
     CONV_MM_FEATURE_MAP_EQ_FILTER = 1,
 };
 
-enum class ConvTranspose1DToBmmMode : std::uint8_t
-{
+enum class ConvTranspose1DToBmmMode : std::uint8_t {
     CONVTRANSPOSE1D_NO_MM = 0,
     CONVTRANSPOSE1D_MM_FEATURE_MAP_EQ_FILTER = 1,
 };
@@ -2490,728 +2448,726 @@ const size_t CONV2D_WHITE_LIST_CASE_SIZE = 16;
 constexpr int STRIDE_WHITE_LIST_SIZE = 2;
 
 struct Conv2DParams {
-  const aclTensor *input;
-  const aclTensor *weight;
-  const aclIntArray *padding;
-  const aclIntArray *dilation;
-  int64_t groups;
+    const aclTensor* input;
+    const aclTensor* weight;
+    const aclIntArray* padding;
+    const aclIntArray* dilation;
+    int64_t groups;
 };
 
-const vector<vector<int64_t>> CONV2D_WHITE_LIST =
-{
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1600, 3840,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1600, 4000,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1760, 4000,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1600, 4160,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1920, 4160,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2048, 4160,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2144, 4160,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 3520, 4736,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2144, 4672,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2592, 6368,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2912, 5696,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2880, 3840,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1280, 3264,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1760, 2336,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2048, 2048,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2016, 2016,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 960, 4288,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2720, 1504,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2720, 1536,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 832, 4928,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1568, 2624,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1536, 2720,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2336, 1760,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1440, 2880,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 2048, 2016,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 3, 1088, 3744,     // input shape
-    64, 3, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 896, 656,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1008, 784,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 640, 1200,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 688, 1056,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 352, 304,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1024, 2496,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1072, 2096,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 512, 1504,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 2304, 1056,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 784, 496,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1472, 944,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1456, 1936,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 256, 112,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 480, 240,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 320, 320,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1632, 1152,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 816, 1888,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 512, 1088,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 288, 80,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 656, 304,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 432, 752,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1072, 736,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1712, 592,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1056, 848,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1200, 1968,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1168, 1936,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 2192, 1232,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 416, 752,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 624, 1488,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 2144, 1264,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 80, 256,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1280, 3248,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 176, 1456,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1456, 1248,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 208, 496,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 272, 240,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 736, 2720,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1248, 560,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 384, 944,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 608, 960,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 960, 656,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 640, 496,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 832, 1056,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1728, 1200,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 512, 688,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1376, 592,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1680, 1280,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1008, 1968,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 768, 1696,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 784, 1136,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1616, 1008,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 976, 944,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 752, 1104,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 992, 3008,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 512, 800,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1760, 432,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 896, 784,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 656, 480,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 2336, 1312,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 1088, 560,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 432, 1104,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 512, 704,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  },
-  {
-    DataType::DT_BF16, // input data type
-    1, 256, 592, 880,     // input shape
-    256, 256, 3, 3,        // filter shape
-    1, 1, 1, 1,         // padding
-    1, 1,               // dilation
-    1,                  // groups
-  }
-};
+const vector<vector<int64_t>> CONV2D_WHITE_LIST = {
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1600, 3840,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1600, 4000,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1760, 4000,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1600, 4160,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1920, 4160,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2048, 4160,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2144, 4160,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 3520, 4736,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2144, 4672,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2592, 6368,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2912, 5696,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2880, 3840,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1280, 3264,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1760, 2336,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2048, 2048,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2016, 2016,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 960, 4288,   // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2720, 1504,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2720, 1536,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 832, 4928,   // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1568, 2624,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1536, 2720,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2336, 1760,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1440, 2880,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 2048, 2016,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 3, 1088, 3744,  // input shape
+        64, 3, 3, 3,       // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 896, 656,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1008, 784, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 640, 1200, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 688, 1056, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 352, 304,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1024, 2496, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1072, 2096, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 512, 1504, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 2304, 1056, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 784, 496,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1472, 944, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1456, 1936, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 256, 112,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 480, 240,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 320, 320,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1632, 1152, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 816, 1888, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 512, 1088, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 288, 80,   // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 656, 304,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 432, 752,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1072, 736, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1712, 592, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1056, 848, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1200, 1968, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1168, 1936, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 2192, 1232, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 416, 752,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 624, 1488, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 2144, 1264, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 80, 256,   // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1280, 3248, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 176, 1456, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1456, 1248, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 208, 496,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 272, 240,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 736, 2720, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1248, 560, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 384, 944,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 608, 960,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 960, 656,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 640, 496,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 832, 1056, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1728, 1200, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 512, 688,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1376, 592, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1680, 1280, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1008, 1968, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 768, 1696, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 784, 1136, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 1616, 1008, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 976, 944,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 752, 1104, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 992, 3008, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 512, 800,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1760, 432, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 896, 784,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 656, 480,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16,  // input data type
+        1, 256, 2336, 1312, // input shape
+        256, 256, 3, 3,     // filter shape
+        1, 1, 1, 1,         // padding
+        1, 1,               // dilation
+        1,                  // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 1088, 560, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 432, 1104, // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 512, 704,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    },
+    {
+        DataType::DT_BF16, // input data type
+        1, 256, 592, 880,  // input shape
+        256, 256, 3, 3,    // filter shape
+        1, 1, 1, 1,        // padding
+        1, 1,              // dilation
+        1,                 // groups
+    }};
 
 static bool isNotDMAFromPad(bool isDMASpec, const aclIntArray* padding)
 {
@@ -3225,7 +3181,8 @@ static bool isNotDMAFromPad(bool isDMASpec, const aclIntArray* padding)
 }
 // padding = [pad_top, pad_bottom, pad_left, pad_right]
 // 1. 不满足DMA的规格   2. load3d L1最小切分要在L1能够放下
-static bool isNotDMA( const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* output,
+static bool isNotDMA(
+    const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* output,
     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
     struct ConvolutionOpInfo* opInfo = nullptr)
 {
@@ -3236,7 +3193,7 @@ static bool isNotDMA( const aclTensor* input, const aclTensor* weight, const acl
     int64_t outputSize = (int64_t)output->GetViewShape().GetDimNum();
     int64_t outputW = (int64_t)output->GetViewShape().GetDim(2);
     if (outputSize == CONV_2D_DIM_SIZE) {
-      outputW = static_cast<int64_t>(output->GetViewShape().GetDim(3)); // NCH(W) -> 012(3)
+        outputW = static_cast<int64_t>(output->GetViewShape().GetDim(3)); // NCH(W) -> 012(3)
     }
 
     // CUBE_FP16的M, K
@@ -3385,49 +3342,50 @@ void GetConvolutionOpFormatC04(struct ConvolutionOpInfo& opInfo)
     opInfo.biasFormat = Format::FORMAT_ND;
 }
 
-static void AddAclIntArrayToCaseInfo(const aclIntArray &seg, vector<int64_t> &caseInfo)
+static void AddAclIntArrayToCaseInfo(const aclIntArray& seg, vector<int64_t>& caseInfo)
 {
-  size_t len = seg.Size();
-  for (size_t i = 0; i < len; i++) {
-    caseInfo.push_back(seg[i]);
-  }
-}
-
-static void AddTensorShapeToCaseInfo(const aclTensor &seg, vector<int64_t> &caseInfo)
-{
-  auto segShape = seg.GetViewShape();
-  size_t dimNum = segShape.GetDimNum();
-  for (size_t i=0; i < dimNum; i++) {
-    caseInfo.push_back(segShape.GetDim(i));
-  }
-}
-
-static void ConstructCaseInfo(const Conv2DParams &params, vector<int64_t> &caseInfo)
-{
-  caseInfo.reserve(CONV2D_WHITE_LIST_CASE_SIZE);
-  auto inputDataType = params.input->GetDataType();
-  caseInfo.push_back(static_cast<int64_t>(inputDataType));
-  AddTensorShapeToCaseInfo(*(params.input), caseInfo);
-  AddTensorShapeToCaseInfo(*(params.weight), caseInfo);
-  AddAclIntArrayToCaseInfo(*(params.padding), caseInfo);
-  AddAclIntArrayToCaseInfo(*(params.dilation), caseInfo);
-  caseInfo.push_back(params.groups);
-}
-
-static bool IsConv2DWhiteListCase(const vector<int64_t> &caseInfo, const vector<vector<int64_t>> &whiteList, const aclIntArray &stride)
-{
-  if (stride.Size() != STRIDE_WHITE_LIST_SIZE) {
-    return false;
-  }
-  int64_t h = stride[0];
-  int64_t w = stride[1];
-  bool isStrideRight = (h == 1 && w == 1) || (h == 2 && w == 2);
-  for (auto it = whiteList.begin(); it != whiteList.end(); ++it) {
-    if (*it == caseInfo) {
-      return isStrideRight;
+    size_t len = seg.Size();
+    for (size_t i = 0; i < len; i++) {
+        caseInfo.push_back(seg[i]);
     }
-  }
-  return false;
+}
+
+static void AddTensorShapeToCaseInfo(const aclTensor& seg, vector<int64_t>& caseInfo)
+{
+    auto segShape = seg.GetViewShape();
+    size_t dimNum = segShape.GetDimNum();
+    for (size_t i = 0; i < dimNum; i++) {
+        caseInfo.push_back(segShape.GetDim(i));
+    }
+}
+
+static void ConstructCaseInfo(const Conv2DParams& params, vector<int64_t>& caseInfo)
+{
+    caseInfo.reserve(CONV2D_WHITE_LIST_CASE_SIZE);
+    auto inputDataType = params.input->GetDataType();
+    caseInfo.push_back(static_cast<int64_t>(inputDataType));
+    AddTensorShapeToCaseInfo(*(params.input), caseInfo);
+    AddTensorShapeToCaseInfo(*(params.weight), caseInfo);
+    AddAclIntArrayToCaseInfo(*(params.padding), caseInfo);
+    AddAclIntArrayToCaseInfo(*(params.dilation), caseInfo);
+    caseInfo.push_back(params.groups);
+}
+
+static bool IsConv2DWhiteListCase(
+    const vector<int64_t>& caseInfo, const vector<vector<int64_t>>& whiteList, const aclIntArray& stride)
+{
+    if (stride.Size() != STRIDE_WHITE_LIST_SIZE) {
+        return false;
+    }
+    int64_t h = stride[0];
+    int64_t w = stride[1];
+    bool isStrideRight = (h == 1 && w == 1) || (h == 2 && w == 2);
+    for (auto it = whiteList.begin(); it != whiteList.end(); ++it) {
+        if (*it == caseInfo) {
+            return isStrideRight;
+        }
+    }
+    return false;
 }
 
 // 更新convolution所需要的dtype format
@@ -3445,14 +3403,12 @@ void GetConvOpInfo(
     ConstructCaseInfo(params, caseInfo2d);
     bool isConv2DWhiteListCase = IsConv2DWhiteListCase(caseInfo2d, CONV2D_WHITE_LIST, *stride);
     if (!isConv2DWhiteListCase && (weight->GetViewShape() == weightSpecialShape) &&
-        (input->GetViewShape() == inputSpecialShape) &&
-        CanSwitchC04InF16Scene(opInfo) &&
+        (input->GetViewShape() == inputSpecialShape) && CanSwitchC04InF16Scene(opInfo) &&
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering float16 C04 branch");
         GetConvolutionOpFormatC04(opInfo);
     } else if (
-        !isConv2DWhiteListCase &&
-        CanSwitchC04InBF16Scene(opInfo) &&
+        !isConv2DWhiteListCase && CanSwitchC04InBF16Scene(opInfo) &&
         CanSwitchC04(input, weight, bias, output, stride, padding, dilation, groups, transposed)) {
         OP_LOGD("Entering bfloat16 C04 branch");
         GetConvolutionOpFormatC04(opInfo);
@@ -3515,7 +3471,7 @@ static aclIntArray* ViewConv2dPad2dAs4d(const aclIntArray* intArray, aclOpExecut
 
 aclIntArray* View1dAs2d(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor)
 {
-    //将1维改成2维
+    // 将1维改成2维
     constexpr uint64_t newDimSize = 2;
     int64_t data[newDimSize];
     uint64_t size = intArray->Size();
@@ -3530,7 +3486,7 @@ aclIntArray* View1dAs2d(const aclIntArray* intArray, int64_t expandValue, aclOpE
 
 aclIntArray* View1dAs2dw(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor)
 {
-    //将1维改成2维
+    // 将1维改成2维
     constexpr uint64_t newDimSize = 2;
     int64_t data[newDimSize];
     uint64_t size = intArray->Size();
@@ -3778,7 +3734,7 @@ static aclnnStatus GetAndCastConvolutionOpDtype(ConvEngine& engine, aclOpExecuto
         engine.params.input, engine.params.weight, engine.params.bias, engine.params.output, opInfo,
         engine.params.transposed, engine.params.cubeMathType);
     opInfo.biasFormat = Format::FORMAT_ND;
- 	OP_LOGD("Reset bias format=%s", op::ToString(opInfo.biasFormat).GetString());
+    OP_LOGD("Reset bias format=%s", op::ToString(opInfo.biasFormat).GetString());
     return CommonPreProcess(
         engine.params.input, engine.params.weight, engine.params.bias, engine.params.groups, engine.params.transposed,
         opInfo, false, true, executor);
@@ -3908,8 +3864,7 @@ static bool IsSupportConvToBmm(ConvEngine engine)
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
     bool isNotDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510;
-    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
-        isNotDAV3510) {
+    if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 && isNotDAV3510) {
         return false;
     }
 
@@ -4034,7 +3989,7 @@ public:
           output(outputParam),
           useHf32(useHf32Param),
           cubeMathType(cubeMathTypeParam),
-          executor(executorParam) {};
+          executor(executorParam){};
     virtual ~ConvolutionImpl()
     {
         input = nullptr;
@@ -4110,11 +4065,11 @@ static inline void RegisterTransposedConvL0Functions(
 }
 
 #define CONV_CONSTRUCTOR(type)                                                                               \
-    CONCAT(Conv##type, Impl)(                                                                                \
-        const aclTensor* inputParam, const aclTensor* weightParam, const aclTensor* biasParam,               \
-        const aclIntArray* strideParam, const aclIntArray* paddingParam, const aclIntArray* dilationParam,   \
-        const bool transposedParam, const aclIntArray* outputPaddingParam, const int64_t groupsParam,        \
-        aclTensor* outputParam, bool useHf32Param, int8_t cubeMathTypeParam, aclOpExecutor* executorParam)   \
+    CONCAT(Conv##type, Impl)                                                                                 \
+    (const aclTensor* inputParam, const aclTensor* weightParam, const aclTensor* biasParam,                  \
+     const aclIntArray* strideParam, const aclIntArray* paddingParam, const aclIntArray* dilationParam,      \
+     const bool transposedParam, const aclIntArray* outputPaddingParam, const int64_t groupsParam,           \
+     aclTensor* outputParam, bool useHf32Param, int8_t cubeMathTypeParam, aclOpExecutor* executorParam)      \
         : ConvolutionImpl(                                                                                   \
               inputParam, weightParam, biasParam, strideParam, paddingParam, dilationParam, transposedParam, \
               outputPaddingParam, groupsParam, outputParam, useHf32Param, cubeMathTypeParam, executorParam)  \
@@ -4177,15 +4132,17 @@ public:
 
         bool inputDisContinuous = false;
         auto viewShape = input->GetViewShape();
-        std::vector<int64_t> newStrides = {viewShape[C_DIM_NCHW_INDEX], 1,
+        std::vector<int64_t> newStrides = {
+            viewShape[C_DIM_NCHW_INDEX], 1,
             viewShape[N_DIM_NCHW_INDEX] * viewShape[C_DIM_NCHW_INDEX] * viewShape[W_DIM_NCHW_INDEX],
             viewShape[N_DIM_NCHW_INDEX] * viewShape[C_DIM_NCHW_INDEX]};
         bool strideFlag = CheckDisContinuousStride(input, newStrides, CONV_2D_DIMS);
         if (strideFlag && input->GetViewOffset() == 0 && isSupportInputHWNC(input, opInfo, groups) &&
             isNotDMA(input, weight, bias, output, stride, padding, dilation, &opInfo)) {
             OP_LOGD("Conv2d entering disContinuous branch");
-            op::Shape newStorageShapeOp = op::Shape({viewShape[H_DIM_NCHW_INDEX], viewShape[W_DIM_NCHW_INDEX],
-                                                    viewShape[N_DIM_NCHW_INDEX], viewShape[C_DIM_NCHW_INDEX]});
+            op::Shape newStorageShapeOp = op::Shape(
+                {viewShape[H_DIM_NCHW_INDEX], viewShape[W_DIM_NCHW_INDEX], viewShape[N_DIM_NCHW_INDEX],
+                 viewShape[C_DIM_NCHW_INDEX]});
             input = executor->CreateView(input, input->GetViewShape(), newStorageShapeOp, input->GetViewStrides(), 0);
             const_cast<aclTensor*>(input)->SetStorageShape(newStorageShapeOp);
             const_cast<aclTensor*>(input)->SetOriginalShape(viewShape);
@@ -4196,8 +4153,8 @@ public:
         }
         // 调用静态函数PreProcess
         bool needChangeFormat = !op::IsSupportND();
-        return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor,
-                                inputDisContinuous);
+        return CommonPreProcess(
+            input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor, inputDisContinuous);
     };
 
     aclnnStatus Impl() override
@@ -4355,18 +4312,19 @@ public:
         GetConvolutionOpDtype(input, weight, bias, output, opInfo, transposed, cubeMathType);
         auto viewShape = input->GetViewShape();
         bool inputDisContinuous = false;
-        std::vector<int64_t> newStrides =
-            {viewShape[C_DIM_NCL_INDEX], 1, viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX]};
+        std::vector<int64_t> newStrides = {
+            viewShape[C_DIM_NCL_INDEX], 1, viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX]};
         bool strideFlag = CheckDisContinuousStride(input, newStrides, CONV_1D_DIMS);
         if (strideFlag && input->GetViewOffset() == 0 && isSupportInputHWNC(input, opInfo, groups)) {
             op::Shape viewShape2d =
                 op::Shape({viewShape[N_DIM_NCL_INDEX], viewShape[C_DIM_NCL_INDEX], 1, viewShape[L_DIM_NCL_INDEX]});
-            op::Shape storageShape2d = 
+            op::Shape storageShape2d =
                 op::Shape({1, viewShape[L_DIM_NCL_INDEX], viewShape[N_DIM_NCL_INDEX], viewShape[C_DIM_NCL_INDEX]});
-            op::Strides newStridesOp({viewShape[C_DIM_NCL_INDEX], 1,
-                viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX] * viewShape[L_DIM_NCL_INDEX],
-                viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX]});
-            
+            op::Strides newStridesOp(
+                {viewShape[C_DIM_NCL_INDEX], 1,
+                 viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX] * viewShape[L_DIM_NCL_INDEX],
+                 viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX]});
+
             auto inputView = executor->CreateView(input, viewShape2d, input->GetViewShape(), newStridesOp, 0);
             if (isNotDMA(inputView, weight, bias, output, stride, padding, dilation, &opInfo)) {
                 const_cast<aclTensor*>(inputView)->SetStorageShape(storageShape2d);
@@ -4394,8 +4352,8 @@ public:
         specialConv1d = isSpecialConv1d(input, weight, stride, padding, dilation) && (groups == 1);
         // 调用静态函数PreProcess
         bool needChangeFormat = op::IsSupportND() ? false : !specialConv1d;
-        return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor,
-                                inputDisContinuous);
+        return CommonPreProcess(
+            input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor, inputDisContinuous);
     };
 
     aclnnStatus Impl() override
@@ -4747,7 +4705,7 @@ public:
         auto res = CommonPostProcess(groups, needChangeFormat, fakeOutput2d, convOut, executor);
         CHECK_RET(res == ACLNN_SUCCESS, res);
         // 现在Conv1d转为conv2d来做，所以需要转换输出
-        if(ConvTranspose1dSwapHW) {
+        if (ConvTranspose1dSwapHW) {
             convOut = View4dAs3dw(convOut, executor);
         } else {
             convOut = View4dAs3d(convOut, executor);
@@ -4759,15 +4717,15 @@ public:
         return ACLNN_SUCCESS;
     };
     ~ConvTransposed1dImpl() override = default;
+
 private:
     bool ConvTranspose1dSwapHW = false;
     bool isConvTransposed1dSwitchHW() const
     {
-        //针对特定场景进行优化 outW>4096 N=1 inC<=768
-        if(!op::IsSupportND()
-        && output->GetViewShape().GetDim(L_DIM_NCL_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D
-        && input->GetViewShape().GetDim(N_DIM_NCL_INDEX) == 1
-        && input->GetViewShape().GetDim(C_DIM_NCL_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D) {
+        // 针对特定场景进行优化 outW>4096 N=1 inC<=768
+        if (!op::IsSupportND() && output->GetViewShape().GetDim(L_DIM_NCL_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D &&
+            input->GetViewShape().GetDim(N_DIM_NCL_INDEX) == 1 &&
+            input->GetViewShape().GetDim(C_DIM_NCL_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D) {
             return true;
         }
         return false;
@@ -4790,8 +4748,7 @@ public:
             l0Functions, ConvTranspose2d5HdBf16, op::DataType::DT_BF16, op::Format::FORMAT_NHWC, op::DataType::DT_BF16,
             op::Format::FORMAT_NHWC);
         ConvTransposed2dSwitchHW = isConvTransposed2dSwitchHW();
-        if (ConvTransposed2dSwitchHW)
-        {
+        if (ConvTransposed2dSwitchHW) {
             input = View4DSwapHWForTensor(input, executor);
             weight = View4DSwapHWForTensor(weight, executor);
             stride = View2DSwapHWForAttr(stride, executor);
@@ -4845,7 +4802,7 @@ public:
         auto res = CommonPostProcess(groups, needChangeFormat, output, convOut, executor);
         CHECK_RET(res == ACLNN_SUCCESS, res);
 
-        if(ConvTransposed2dSwitchHW){
+        if (ConvTransposed2dSwitchHW) {
             convOut = View4DSwapHWForTensor(convOut, executor);
         }
 
@@ -4855,18 +4812,19 @@ public:
         return ACLNN_SUCCESS;
     };
     ~ConvTransposed2dImpl() override = default;
+
 private:
     bool ConvTransposed2dSwitchHW = false;
     bool isConvTransposed2dSwitchHW() const
     {
-        //针对特定场景进行优化 pad=0 dilation=1 outputPadding=0 outW>4096 N=1 inC<=768
-        if (!op::IsSupportND() && (*stride)[0] == 1 && (*padding)[0] == 0 && (*dilation)[0] == 1 && (*outputPadding)[0] == 0
-        && output->GetViewShape().GetDim(W_DIM_NCHW_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D
-        && input->GetViewShape().GetDim(N_DIM_NCHW_INDEX) == 1
-        && input->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1
-        && weight->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1
-        && input->GetViewShape().GetDim(C_DIM_NCHW_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D)
-        {
+        // 针对特定场景进行优化 pad=0 dilation=1 outputPadding=0 outW>4096 N=1 inC<=768
+        if (!op::IsSupportND() && (*stride)[0] == 1 && (*padding)[0] == 0 && (*dilation)[0] == 1 &&
+            (*outputPadding)[0] == 0 &&
+            output->GetViewShape().GetDim(W_DIM_NCHW_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D &&
+            input->GetViewShape().GetDim(N_DIM_NCHW_INDEX) == 1 &&
+            input->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1 &&
+            weight->GetViewShape().GetDim(H_DIM_NCHW_INDEX) == 1 &&
+            input->GetViewShape().GetDim(C_DIM_NCHW_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D) {
             return true;
         }
         return false;
@@ -4941,18 +4899,18 @@ public:
         }
 
         bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
-        if (bias && !isDAV3510) { 
-            op::Shape biasShape = bias->GetViewShape(); 
-            int64_t biasLength = biasShape.GetDim(0); 
-            if (dstFormat == op::Format::FORMAT_NDHWC) { 
-                bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor); 
-            } else { 
-                bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor); 
-            } 
-            CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR); 
+        if (bias && !isDAV3510) {
+            op::Shape biasShape = bias->GetViewShape();
+            int64_t biasLength = biasShape.GetDim(0);
+            if (dstFormat == op::Format::FORMAT_NDHWC) {
+                bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor);
+            } else {
+                bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor);
+            }
+            CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-            convOut = l0op::Add(convOut, bias, executor); 
-            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR); 
+            convOut = l0op::Add(convOut, bias, executor);
+            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
         if (!op::IsSupportND()) {
@@ -4970,7 +4928,8 @@ public:
         return ACLNN_SUCCESS;
     }
 
-    aclnnStatus ProcessResult() {
+    aclnnStatus ProcessResult()
+    {
         OP_LOGD("Check N2H available.");
         auto storageFormat = convOut->GetStorageFormat();
         auto viewFormat = convOut->GetViewFormat();
@@ -4982,17 +4941,14 @@ public:
             convOut = l0op::Transpose(convOut, perm, executor);
             // change output format
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            const_cast<aclTensor *>(convOut)->SetOriginalFormat(Format::FORMAT_NCDHW);
-            const_cast<aclTensor *>(convOut)->SetStorageFormat(Format::FORMAT_NCDHW);
-            const_cast<aclTensor *>(convOut)->SetViewFormat(Format::FORMAT_NCDHW);
+            const_cast<aclTensor*>(convOut)->SetOriginalFormat(Format::FORMAT_NCDHW);
+            const_cast<aclTensor*>(convOut)->SetStorageFormat(Format::FORMAT_NCDHW);
+            const_cast<aclTensor*>(convOut)->SetViewFormat(Format::FORMAT_NCDHW);
         }
         return ACLNN_SUCCESS;
     }
 
-    virtual aclnnStatus ProcessConvOut()
-    {
-        return ProcessBias(output->GetStorageFormat());
-    }
+    virtual aclnnStatus ProcessConvOut() { return ProcessBias(output->GetStorageFormat()); }
 
     aclnnStatus PostProcess() override
     {
@@ -5101,15 +5057,13 @@ public:
 
 static bool CheckTensorFormatNCDHW(const aclTensor* tensor)
 {
-    return tensor != nullptr &&
-           tensor->GetViewFormat() == op::Format::FORMAT_NCDHW &&
+    return tensor != nullptr && tensor->GetViewFormat() == op::Format::FORMAT_NCDHW &&
            tensor->GetStorageFormat() == op::Format::FORMAT_NCDHW;
 }
 
 static bool CheckConv3dTensorShape(const aclTensor* tensor)
 {
-    return tensor != nullptr &&
-           tensor->GetViewShape().GetDimNum() == CONV_3D_DIM_SIZE &&
+    return tensor != nullptr && tensor->GetViewShape().GetDimNum() == CONV_3D_DIM_SIZE &&
            tensor->GetViewShape().GetDim(D_DIM_NCDHW_INDEX) == 1;
 }
 

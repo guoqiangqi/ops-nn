@@ -15,18 +15,11 @@
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
 
-class SPARSE_TENSOR_DENSE_MAT_MUL_UT : public testing::Test
-{
+class SPARSE_TENSOR_DENSE_MAT_MUL_UT : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SPARSE_TENSOR_DENSE_MAT_MUL_UT SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SPARSE_TENSOR_DENSE_MAT_MUL_UT SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SPARSE_TENSOR_DENSE_MAT_MUL_UT TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SPARSE_TENSOR_DENSE_MAT_MUL_UT TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -105,4 +98,3 @@ TEST_F(SPARSE_TENSOR_DENSE_MAT_MUL_UT, SparseTensorDenseMatMul_InferDtype_test_1
     auto outputDtype = op.GetOutputDesc(0).GetDataType();
     EXPECT_EQ(outputDtype, ge::DT_INT32);
 }
-

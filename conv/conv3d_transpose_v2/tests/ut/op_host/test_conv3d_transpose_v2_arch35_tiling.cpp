@@ -101,15 +101,9 @@ const string COMPILE_INFO_STR_910B = R"({
 
 class Conv3DTransposeV2TilingRunTime3 : public testing::TestWithParam<Conv3DTransposeV2TilingTestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "Conv3DTransposeV2TilingRunTime3 SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Conv3DTransposeV2TilingRunTime3 SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "Conv3DTransposeV2TilingRunTime3 TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "Conv3DTransposeV2TilingRunTime3 TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -178,7 +172,9 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
             .Build();
 
     map<string, string> soc_version_infos = {
-        {"SoC_version", param.soc_version}, {"Short_SoC_version", param.soc_version},{"NpuArch", param.short_soc_version}};
+        {"SoC_version", param.soc_version},
+        {"Short_SoC_version", param.soc_version},
+        {"NpuArch", param.short_soc_version}};
 
     std::string op_type("Conv3DTransposeV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -215,31 +211,32 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
         input_size.size() * sizeof(int64_t));
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({tensor, &x_shape, &filter_shape})
-                      .OutputShapes(output_shapes_ref)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
-                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
-                      .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
-                      .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
-                      .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
-                      .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
-                      .CompileInfo(&compile_info)
-                      .Workspace(workspace)
-                      .TilingData(tiling_data.get())
-                      .Build();
+    auto holder =
+        gert::TilingContextFaker()
+            .SetOpType(op_type)
+            .NodeIoNum(3, 1)
+            .IrInstanceNum({1, 1, 1})
+            .InputShapes({tensor, &x_shape, &filter_shape})
+            .OutputShapes(output_shapes_ref)
+            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+            .NodeAttrs(
+                {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                 {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                 {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+                 {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+                 {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                 {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
+                 {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                 {"offset", Ops::NN::AnyValue::CreateFrom<int64_t>(param.offset)},
+                 {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
+            .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
+            .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
+            .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
+            .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
+            .CompileInfo(&compile_info)
+            .Workspace(workspace)
+            .TilingData(tiling_data.get())
+            .Build();
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
 
@@ -288,7 +285,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      50331648,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 16 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 "
+     "1 1 1 2 16 1 32 16 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_2_group",
      "Ascend910_95",
      "3510",
@@ -318,7 +316,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16842754,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 16 0 0 1 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 16 0 0 1 1 16 16 16 16 1 1 1 1 1 4 4 5 5 5 5 2 2 1 16 1 1 1 0 0 0 0 0 0 4 1 1 "
+     "1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_3_general_group",
      "Ascend910_95",
      "3510",
@@ -348,7 +347,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      20,
      16842754,
-     "1 1 1 1 1 1 20 0 2 2 2 2 2 1 16 4 4 4 0 0 1 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 20 0 2 2 2 2 2 1 16 4 4 4 0 0 1 1 64 64 16 16 4 4 1 1 1 4 4 5 5 5 5 2 2 4 16 1 1 1 0 0 0 0 0 0 4 1 1 "
+     "1 1 1 1 1 1 16 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_4_general_group1_ncdhw_dhwcn",
      "3510",
      "3510",
@@ -378,7 +378,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 "
+     "1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"conv3d_transpose_5_general_group1_ndhwc_dhwcn",
      "3510",
      "3510",
@@ -408,7 +409,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 "
+     "1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
 };
 
 static void ThreadFunc(
@@ -433,14 +435,10 @@ static void TestMultiThread(const Conv3DTransposeV2TilingTestParam* params, size
 
 TEST_F(Conv3DTransposeV2TilingRunTime3, general_cases_params_multi_thread)
 {
-    TestMultiThread(
-        cases_params_950_case, sizeof(cases_params_950_case) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
+    TestMultiThread(cases_params_950_case, sizeof(cases_params_950_case) / sizeof(Conv3DTransposeV2TilingTestParam), 3);
 }
 
-TEST_P(Conv3DTransposeV2TilingRunTime3, general_cases)
-{
-    TestOneParamCase(GetParam());
-}
+TEST_P(Conv3DTransposeV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }
 
 INSTANTIATE_TEST_CASE_P(
     Conv3DTranpose950_case, Conv3DTransposeV2TilingRunTime3, testing::ValuesIn(cases_params_950_case));

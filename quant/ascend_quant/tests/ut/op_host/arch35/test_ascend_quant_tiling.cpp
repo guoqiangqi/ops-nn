@@ -33,15 +33,9 @@ using namespace std;
 
 class AscendQuantRegbaseTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AscendQuantRegbaseTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AscendQuantRegbaseTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AscendQuantRegbaseTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AscendQuantRegbaseTiling TearDown" << std::endl; }
 };
 
 static void ExecuteTestCase(

@@ -44,10 +44,8 @@ constexpr uint32_t LEFT_SHIFT_16 = 16;
 QBMM_CUBE_KERNEL_CLASS_TEMPLATE_DECL_PARAMS
 class QuantMmBatchCube {
 public:
-    __aicore__ inline QuantMmBatchCube()
-    {}
-    __aicore__ inline ~QuantMmBatchCube()
-    {}
+    __aicore__ inline QuantMmBatchCube() {}
+    __aicore__ inline ~QuantMmBatchCube() {}
 
     static constexpr bool transA = BlockMmad::transA;
     static constexpr bool transB = BlockMmad::transB;
@@ -55,8 +53,8 @@ public:
     using BlockMmadParams = typename BlockMmad::Params;
     using AType = typename BlockMmad::AType;
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
-        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, transA,
-        transB, AType>::SchedulerOp;
+        ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape, BlockScheduler, transA, transB,
+        AType>::SchedulerOp;
     using BType = typename BlockMmad::BType;
     using CType = typename BlockMmad::CType;
     using X2ScaleType = typename AscendC::Conditional<
@@ -109,10 +107,7 @@ public:
 public:
     __aicore__ inline void Init(const Params& params);
     __aicore__ inline void Run(const Params& params);
-    __aicore__ inline void operator()(const Params& params)
-    {
-        Run(params);
-    }
+    __aicore__ inline void operator()(const Params& params) { Run(params); }
 
 private:
     __aicore__ inline void ProcessSingleBatch(
@@ -305,9 +300,12 @@ __aicore__ inline void QuantMmBatchCube<QBMM_CUBE_KERNEL_FUNC_TEMPLATE_PARAMS>::
             Get<QuantBatchMatmul::IDX_M_TAIL_SPLIT_TILEIDX>(singleShape),
             Get<QuantBatchMatmul::IDX_N_TAIL_SPLIT_TILEIDX>(singleShape), loadBalanceInfo);
 
-        Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_) += batchAOffset_ * params.problemShape.m * params.problemShape.k;
-        Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_) += batchBOffset_ * params.problemShape.n * params.problemShape.k;
-        Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_) += batchCOffset_ * params.problemShape.m * params.problemShape.n;
+        Get<QuantBatchMatmul::IDX_A_OFFSET>(blockOffset_) +=
+            batchAOffset_ * params.problemShape.m * params.problemShape.k;
+        Get<QuantBatchMatmul::IDX_B_OFFSET>(blockOffset_) +=
+            batchBOffset_ * params.problemShape.n * params.problemShape.k;
+        Get<QuantBatchMatmul::IDX_C_OFFSET>(blockOffset_) +=
+            batchCOffset_ * params.problemShape.m * params.problemShape.n;
 
         if (static_cast<bool>(params.qbmmParams.biasThreeDim)) {
             Get<QuantBatchMatmul::IDX_BIAS_OFFSET>(blockOffset_) += batchCOffset_ * params.problemShape.n;

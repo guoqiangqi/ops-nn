@@ -23,8 +23,7 @@ using namespace AscendC;
 template <typename T>
 class KernelAvgPool3DGradBase {
 public:
-    __aicore__ inline KernelAvgPool3DGradBase()
-    {}
+    __aicore__ inline KernelAvgPool3DGradBase() {}
 
 protected:
     __aicore__ inline int64_t min(int64_t a, int64_t b);

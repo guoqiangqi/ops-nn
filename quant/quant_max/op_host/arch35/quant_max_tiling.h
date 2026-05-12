@@ -23,8 +23,7 @@ struct QuantMaxCompileInfo {
     int32_t vectorCoreNum = 0;
 };
 
-enum class RoundMode
-{
+enum class RoundMode {
     MODE_RINT = 0,
     MODE_ROUND = 1,
     MODE_HYBRID = 2,
@@ -33,7 +32,7 @@ enum class RoundMode
 
 class QuantMaxRegbase {
 public:
-    explicit QuantMaxRegbase(gert::TilingContext* context) : context_(context) {};
+    explicit QuantMaxRegbase(gert::TilingContext* context) : context_(context){};
     ge::graphStatus DoQuantMaxTiling();
 
 protected:

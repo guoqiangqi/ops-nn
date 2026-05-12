@@ -69,8 +69,7 @@ static bool IsFormatSupport(const aclTensor* input, Format format, const std::st
     if (input != nullptr && input->GetStorageFormat() != format) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "%s's format should be [%s]. actual is [%s].", inputName.c_str(),
-            op::ToString(format).GetString(),
-            op::ToString(input->GetStorageFormat()).GetString());
+            op::ToString(format).GetString(), op::ToString(input->GetStorageFormat()).GetString());
         return false;
     }
     return true;
@@ -426,7 +425,8 @@ static aclnnStatus CheckTensorX2Ref(const aclTensor* x2Ref)
 }
 
 static aclnnStatus CheckAttrs(
-    const bool transposeX1Attr, const bool transposeX2Attr, const int64_t level0GroupSize, const int64_t level1GroupSize)
+    const bool transposeX1Attr, const bool transposeX2Attr, const int64_t level0GroupSize,
+    const int64_t level1GroupSize)
 {
     OP_CHECK(
         !transposeX1Attr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1 is not transposed."),

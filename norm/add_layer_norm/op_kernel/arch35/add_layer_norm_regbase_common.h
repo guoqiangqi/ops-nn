@@ -56,10 +56,7 @@ constexpr float POS_INF = 3.40282366920938E+38;
 #define IS_BIAS_ELEWISE ((TILING_KEY % 10) == 1)
 #define IS_BIAS_BROADCAST ((TILING_KEY % 10) == 2)
 
-__aicore__ inline int32_t CEIL_DIV(int32_t x, int32_t y)
-{
-    return (y > 0) ? (x + y - 1) / y : 0;
-}
+__aicore__ inline int32_t CEIL_DIV(int32_t x, int32_t y) { return (y > 0) ? (x + y - 1) / y : 0; }
 
 __aicore__ inline uint32_t BLOCK_ALIGN(uint32_t x, uint32_t blockSize)
 {

@@ -19,8 +19,7 @@
 template <typename T>
 class KernelDeepNormGradMergeN : public KernelDeepNormGradBase<T> {
 public:
-    __aicore__ inline KernelDeepNormGradMergeN()
-    {}
+    __aicore__ inline KernelDeepNormGradMergeN() {}
     __aicore__ inline void InitGM(
         GM_ADDR data_dy, GM_ADDR data_x, GM_ADDR data_gx, GM_ADDR data_rstd, GM_ADDR data_mean, GM_ADDR data_gamma,
         GM_ADDR output_pd_x, GM_ADDR output_pd_gx, GM_ADDR output_pd_gamma, GM_ADDR output_pd_beta)

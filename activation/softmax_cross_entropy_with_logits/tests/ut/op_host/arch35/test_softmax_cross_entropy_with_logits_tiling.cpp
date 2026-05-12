@@ -30,10 +30,7 @@ using namespace ge;
 
 class SoftmaxCrossEntropyWithLogitsRegBaseSplitRTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SoftmaxCrossEntropyWithLogitsRegBaseSplitRTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SoftmaxCrossEntropyWithLogitsRegBaseSplitRTiling SetUp" << std::endl; }
 
     static void TearDownTestCase()
     {

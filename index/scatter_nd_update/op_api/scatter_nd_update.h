@@ -17,8 +17,9 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* ScatterNdUpdate(const aclTensor* self, const aclTensor* indices, const aclTensor* updates,
-                                 bool use_locking, aclOpExecutor* executor);
-}  // namespace l0op
+const aclTensor* ScatterNdUpdate(
+    const aclTensor* self, const aclTensor* indices, const aclTensor* updates, bool use_locking,
+    aclOpExecutor* executor);
+} // namespace l0op
 
-#endif  // OP_API_INC_LEVEL0_OP_SCATTER_ND_UPDATE_OP_H_
+#endif // OP_API_INC_LEVEL0_OP_SCATTER_ND_UPDATE_OP_H_

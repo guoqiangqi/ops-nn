@@ -51,18 +51,11 @@ int64_t GetShapeSize(const std::vector<std::vector<int64_t>>& shapeInfo, const s
     return shapeSize;
 }
 
-class ge_glu_grad_v2_test : public testing::Test
-{
+class ge_glu_grad_v2_test : public testing::Test {
 protected:
-    static void SetUpTestSuite()
-    {
-        std::cout << "ge_glu_grad_v2_test SetUpTestSuite" << std::endl;
-    }
+    static void SetUpTestSuite() { std::cout << "ge_glu_grad_v2_test SetUpTestSuite" << std::endl; }
 
-    static void TearDownTestSuite()
-    {
-        std::cout << "ge_glu_grad_v2_test SetUpTestSuite" << std::endl;
-    }
+    static void TearDownTestSuite() { std::cout << "ge_glu_grad_v2_test SetUpTestSuite" << std::endl; }
 
     template <typename T>
     void SingleCallOperator(

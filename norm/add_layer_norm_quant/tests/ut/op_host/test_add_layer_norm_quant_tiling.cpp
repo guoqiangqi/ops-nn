@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 #include <iostream>
 #include <fstream>
@@ -25,20 +26,14 @@ using namespace ge;
 
 class AddLayerNormQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddLayerNormQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddLayerNormQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddLayerNormQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddLayerNormQuantTiling TearDown" << std::endl; }
 };
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 11264}, {24, 1, 11264}};
     gert::StorageShape gamma_shape = {
         {
@@ -145,12 +140,12 @@ TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_tiling_001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1122);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_tiling_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 30000}, {24, 1, 30000}};
     gert::StorageShape gamma_shape = {
         {
@@ -254,12 +249,12 @@ TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_tiling_002)
 
     // CutD return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_tiling_regbase_fullload_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 768}, {1, 1024, 768}};
     gert::StorageShape gamma_shape = {{768}, {768}};
     gert::StorageShape out_shape = {{1, 1024, 768}, {1, 1024, 768}};
@@ -373,12 +368,12 @@ TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_tiling_regbase_fullload_001
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
 
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_qaunt_tiling_regbase_welford_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 8192}, {1, 1024, 8192}};
     gert::StorageShape gamma_shape = {{8192}, {8192}};
     gert::StorageShape out_shape = {{1, 1024, 8192}, {1, 1024, 8192}};
@@ -487,12 +482,12 @@ TEST_F(AddLayerNormQuantTiling, add_layer_norm_qaunt_tiling_regbase_welford_001)
     ASSERT_EQ(tiling_key, 8112);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_tiling_regbase_dyn_fullload_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 768}, {1, 1024, 768}};
     gert::StorageShape gamma_shape = {{768}, {768}};
     gert::StorageShape out_shape = {{1, 1024, 768}, {1, 1024, 768}};
@@ -604,12 +599,12 @@ TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_tiling_regbase_dyn_fullload
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
 
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_qaunt_tiling_regbase_dyn_welford_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 16000}, {1, 1024, 16000}};
     gert::StorageShape gamma_shape = {{16000}, {16000}};
     gert::StorageShape out_shape = {{1, 1024, 16000}, {1, 1024, 16000}};
@@ -716,12 +711,12 @@ TEST_F(AddLayerNormQuantTiling, add_layer_norm_qaunt_tiling_regbase_dyn_welford_
     ASSERT_EQ(tiling_key, 8122);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_empty_tiling_9)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 24, 0}, {1, 24, 0}};
     gert::StorageShape gamma_shape = {{0}, {0}};
     gert::StorageShape out_shape = {{1, 24, 0}, {1, 24, 0}};
@@ -835,7 +830,7 @@ TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_empty_tiling_9)
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_empty_tiling_9_large_size_240000)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 240000, 0}, {1, 240000, 0}};
     gert::StorageShape gamma_shape = {{0}, {0}};
     gert::StorageShape out_shape = {{1, 240000, 0}, {1, 240000, 0}};
@@ -949,7 +944,7 @@ TEST_F(AddLayerNormQuantTiling, add_layer_norm_quant_empty_tiling_9_large_size_2
 
 TEST_F(AddLayerNormQuantTiling, add_layer_norm_qaunt_tiling_reShape_00)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 8192}, {1, 1024, 8192}};
     gert::StorageShape gamma_shape = {{8192}, {8192}};
     gert::StorageShape optional_shape = {{1, 1, 8192}, {1, 1, 8192}};

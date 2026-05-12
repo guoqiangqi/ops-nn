@@ -26,7 +26,8 @@ constexpr uint64_t ALLOW_COL2 = 4096;
 
 bool LayerNormV4SingleReadTiling::IsCapable()
 {
-    if ((commonParams.rowSize != ALLOW_COL1 && commonParams.rowSize != ALLOW_COL2) || commonParams.tensorDtype != ge::DT_BF16 || commonParams.paramDtype != ge::DT_BF16) {
+    if ((commonParams.rowSize != ALLOW_COL1 && commonParams.rowSize != ALLOW_COL2) ||
+        commonParams.tensorDtype != ge::DT_BF16 || commonParams.paramDtype != ge::DT_BF16) {
         return false;
     }
     if (commonParams.isRegBase) {

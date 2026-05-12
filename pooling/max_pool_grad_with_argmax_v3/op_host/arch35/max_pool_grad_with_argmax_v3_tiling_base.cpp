@@ -285,8 +285,5 @@ ge::graphStatus MaxPoolGradWithArgmaxV3BaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradWithArgmaxV3BaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolGradWithArgmaxV3BaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

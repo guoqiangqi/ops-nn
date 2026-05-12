@@ -24,15 +24,9 @@ using namespace ge;
 
 class LogSigmoidGradTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LogSigmoidGradTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LogSigmoidGradTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LogSigmoidGradTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LogSigmoidGradTest TearDown" << std::endl; }
 };
 
 TEST_F(LogSigmoidGradTest, logsigmoid_grad_infershape_test_float16)

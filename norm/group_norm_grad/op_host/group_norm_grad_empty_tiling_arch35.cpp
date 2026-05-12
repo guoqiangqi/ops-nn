@@ -37,14 +37,7 @@ constexpr uint32_t BYTES_OF_FLOAT = 4;
 constexpr uint32_t BUFFER_NUM = 2;
 const gert::Shape g_vec_1_shape = {1};
 
-enum class GNGDtypeKey : int
-{
-    FLOAT_FLOAT = 1,
-    HALF_HALF = 2,
-    BF16_BF16 = 3,
-    HALF_FLOAT = 4,
-    BF16_FLOAT = 5
-};
+enum class GNGDtypeKey : int { FLOAT_FLOAT = 1, HALF_HALF = 2, BF16_BF16 = 3, HALF_FLOAT = 4, BF16_FLOAT = 5 };
 
 static const std::unordered_map<ge::DataType, uint32_t> DATA_TYPE_TO_INT{
     {ge::DataType::DT_FLOAT, 1}, {ge::DataType::DT_FLOAT16, 2}, {ge::DataType::DT_BF16, 3}};
@@ -86,7 +79,8 @@ ge::graphStatus GroupNormGradEmptyTiling::GetShapeAttrsInfo()
     const int64_t* gValue = attrs->GetAttrPointer<int64_t>(0);
     OP_TILING_CHECK(
         (*gValue <= 0),
-        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "num_groups", std::to_string(*gValue).c_str(), "greater than 0"),
+        OP_LOGE_FOR_INVALID_VALUE(
+            context_->GetNodeName(), "num_groups", std::to_string(*gValue).c_str(), "greater than 0"),
         return ge::GRAPH_FAILED);
     G_ = static_cast<int64_t>(*gValue);
     N_ = dyShape.GetDim(DIM0);
@@ -100,10 +94,7 @@ ge::graphStatus GroupNormGradEmptyTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool GroupNormGradEmptyTiling::IsCapable()
-{
-    return true;
-}
+bool GroupNormGradEmptyTiling::IsCapable() { return true; }
 
 ge::graphStatus GroupNormGradEmptyTiling::InputCheck(gert::Shape& dyShape)
 {
@@ -142,11 +133,11 @@ ge::graphStatus GroupNormGradEmptyTiling::InputCheck(gert::Shape& dyShape)
     }
 
     auto dimNum = dyShape.GetDimNum();
-    if(dimNum < MIN_X_DIM){
-        std::string shapeDimMesg = std::to_string(xShape.GetDimNum()) + ", " + std::to_string(dimNum) + " and " + std::to_string(dxShape.GetDimNum());
-         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context_->GetNodeName(), "x, dy and dx",
-            shapeDimMesg.c_str(),
+    if (dimNum < MIN_X_DIM) {
+        std::string shapeDimMesg = std::to_string(xShape.GetDimNum()) + ", " + std::to_string(dimNum) + " and " +
+                                   std::to_string(dxShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context_->GetNodeName(), "x, dy and dx", shapeDimMesg.c_str(),
             "The shape dims of x, dy and dx must be greater than or equal to 2");
         return ge::GRAPH_FAILED;
     }
@@ -267,9 +258,9 @@ ge::graphStatus GroupNormGradEmptyTiling::CheckShapeAndType()
     OP_TILING_CHECK(
         meanSize != rstdSize || meanSize != this->N_ * this->G_,
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            context_->GetNodeName(), "mean",
-            std::to_string(meanSize).c_str(),
-            ("The shape size of mean must be the same as that of rstd, which equals the sum of num_groups times the size of N axis "
+            context_->GetNodeName(), "mean", std::to_string(meanSize).c_str(),
+            ("The shape size of mean must be the same as that of rstd, which equals the sum of num_groups times the "
+             "size of N axis "
              "(N is the first axis of dy, N is " +
              std::to_string(this->N_) + ", num_groups is " + std::to_string(this->G_) + ")")
                 .c_str()),
@@ -365,15 +356,9 @@ ge::graphStatus GroupNormGradEmptyTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradEmptyTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GroupNormGradEmptyTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t GroupNormGradEmptyTiling::GetTilingKey() const
-{
-    return modeKey_;
-}
+uint64_t GroupNormGradEmptyTiling::GetTilingKey() const { return modeKey_; }
 
 ge::graphStatus GroupNormGradEmptyTiling::GetWorkspaceSize()
 {

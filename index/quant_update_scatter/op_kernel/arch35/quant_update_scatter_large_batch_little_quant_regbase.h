@@ -16,7 +16,7 @@
 #define QUANT_UPDATE_SCATTER_LARGE_BATCH_LITTLE_QUANT_REGBASE_H_
 
 #include "kernel_tiling/kernel_tiling.h"
-#if ASC_DEVKIT_MAJOR >=9
+#if ASC_DEVKIT_MAJOR >= 9
 #include "basic_api/kernel_vec_intf.h"
 #else
 #include "kernel_operator.h"
@@ -29,8 +29,8 @@ template <
     typename VarType, typename IndicesType, typename UpdatesType, typename ScalesType, typename OffsetsType,
     uint64_t DivMode, uint64_t CastRoundMode>
 class QuantUpdateScatterLargeBatchLittleQuantRegbase
-    : public QuantUpdateScatterBase<VarType, IndicesType, UpdatesType, ScalesType, OffsetsType, DivMode, CastRoundMode>
-{
+    : public QuantUpdateScatterBase<
+          VarType, IndicesType, UpdatesType, ScalesType, OffsetsType, DivMode, CastRoundMode> {
 public:
     __aicore__ inline QuantUpdateScatterLargeBatchLittleQuantRegbase(){};
     using Base =
@@ -458,7 +458,7 @@ public:
             axisOffset = iLocal.GetValue(0);
             actualBsIdx = updateDim0Idx * tilingData_.varDim1 + updateDim1Idx;
         }
-        gmVarOffset_ = actualBsIdx * tilingData_.dstBsStride + axisOffset * tilingData_.varDim3 + 
+        gmVarOffset_ = actualBsIdx * tilingData_.dstBsStride + axisOffset * tilingData_.varDim3 +
                        innerLoopIdx * tilingData_.innerLoopEle;
         event_t eventIDSToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
         SetFlag<HardEvent::S_MTE3>(eventIDSToMTE3);

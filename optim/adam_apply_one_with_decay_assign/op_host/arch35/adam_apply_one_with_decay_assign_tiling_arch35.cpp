@@ -90,10 +90,7 @@ ge::graphStatus AdamApplyOneWithDecayAssignTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdamApplyOneWithDecayAssignTiling::IsCapable()
-{
-    return true;
-}
+bool AdamApplyOneWithDecayAssignTiling::IsCapable() { return true; }
 
 ge::graphStatus AdamApplyOneWithDecayAssignTiling::DoOpTiling()
 {
@@ -130,8 +127,7 @@ ge::graphStatus AdamApplyOneWithDecayAssignTiling::DoOpTiling()
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "input0", Ops::Base::ToString(input0DType).c_str(),
-            "fp16, bf16 or fp32");
+            context_->GetNodeName(), "input0", Ops::Base::ToString(input0DType).c_str(), "fp16, bf16 or fp32");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -174,30 +170,15 @@ ge::graphStatus AdamApplyOneWithDecayAssignTiling::CheckShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdamApplyOneWithDecayAssignTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneWithDecayAssignTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t AdamApplyOneWithDecayAssignTiling::GetTilingKey() const
-{
-    return tilingKey;
-}
+uint64_t AdamApplyOneWithDecayAssignTiling::GetTilingKey() const { return tilingKey; }
 
-ge::graphStatus AdamApplyOneWithDecayAssignTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneWithDecayAssignTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdamApplyOneWithDecayAssignTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneWithDecayAssignTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdamApplyOneWithDecayAssignTiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneWithDecayAssignTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 static ge::graphStatus TilingForAdamApplyOneWithDecayAssign(gert::TilingContext* context)
 {

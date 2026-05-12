@@ -29,18 +29,11 @@
 using namespace std;
 using namespace ge;
 
-class LinearIndexV2Tiling : public testing::Test
-{
+class LinearIndexV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LinearIndexV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LinearIndexV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LinearIndexV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LinearIndexV2Tiling TearDown" << std::endl; }
 };
 
 template <typename T>

@@ -54,10 +54,7 @@ inline uint32_t CeilDiv(uint32_t value, uint32_t factor)
 
 class DequantBiasTiling : public TilingBaseClass {
 public:
-    explicit DequantBiasTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {
-        Reset();
-    }
+    explicit DequantBiasTiling(gert::TilingContext* context) : TilingBaseClass(context) { Reset(); }
     ~DequantBiasTiling() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -67,10 +64,7 @@ public:
     }
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    }
+    bool IsCapable() override { return true; }
 
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
@@ -332,10 +326,7 @@ ge::graphStatus DequantBiasTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DequantBiasTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus DequantBiasTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t DequantBiasTiling::GetTilingKey() const
 {

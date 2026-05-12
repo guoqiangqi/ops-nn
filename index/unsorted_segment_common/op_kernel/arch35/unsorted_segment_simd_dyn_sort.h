@@ -25,8 +25,7 @@ constexpr uint32_t HELP_FRE = 2;
 static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
 
 template <typename X_T, typename IDS_T, uint8_t Mode, uint32_t CAST_MODE>
-class KernelSimdDynSort
-{
+class KernelSimdDynSort {
 public:
     __aicore__ inline KernelSimdDynSort(const UnsortedSegmentSimdDynSortTilingData* tiling, TPipe* pipe)
         : td_(tiling), pipe_(pipe){};
@@ -37,6 +36,7 @@ public:
     __aicore__ inline void Compute();
     __aicore__ inline void Process();
     using CAST_T = typename CastType<IDS_T, CAST_MODE>::type;
+
 private:
     AscendC::GlobalTensor<X_T> xGm_;
     AscendC::GlobalTensor<X_T> yGm_;
@@ -56,7 +56,8 @@ private:
 };
 
 template <typename X_T, typename IDS_T, uint8_t Mode, uint32_t CAST_MODE>
-__aicore__ inline void KernelSimdDynSort<X_T, IDS_T, Mode, CAST_MODE>::Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output)
+__aicore__ inline void KernelSimdDynSort<X_T, IDS_T, Mode, CAST_MODE>::Init(
+    GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output)
 {
     InitGm<X_T, Mode>(output, td_->outputOuterDim * td_->innerDim);
 
@@ -116,7 +117,8 @@ __aicore__ inline void KernelSimdDynSort<X_T, IDS_T, Mode, CAST_MODE>::ProcessIn
 }
 
 template <typename X_T, typename IDS_T, uint8_t Mode, uint32_t CAST_MODE>
-__aicore__ inline void KernelSimdDynSort<X_T, IDS_T, Mode, CAST_MODE>::ComputeXSum(uint32_t cols, uint32_t colsAlign, int64_t arNum)
+__aicore__ inline void KernelSimdDynSort<X_T, IDS_T, Mode, CAST_MODE>::ComputeXSum(
+    uint32_t cols, uint32_t colsAlign, int64_t arNum)
 {
     LocalTensor<uint32_t> sortedIdxLocal = sortedIdxBuf_.template Get<uint32_t>();
     LocalTensor<int32_t> noDupRes = noDupBuf_.template Get<int32_t>();

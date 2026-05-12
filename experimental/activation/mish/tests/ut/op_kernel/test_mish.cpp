@@ -38,10 +38,7 @@ protected:
         system(cmd.c_str());
         system("chmod -R 755 ./mish_data/");
     }
-    static void TearDownTestCase()
-    {
-        std::cout << "mish_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "mish_test TearDown" << std::endl; }
 
 private:
     const static std::string rootPath;

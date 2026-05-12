@@ -35,11 +35,9 @@ std::unique_ptr<TilingBaseClass> TILING_CLASS(gert::TilingContext* context)
 
 using TilingClassCase = std::unique_ptr<TilingBaseClass> (*)(gert::TilingContext*);
 
-class TilingCases
-{
+class TilingCases {
 public:
-    explicit TilingCases(std::string op_type) : op_type_(std::move(op_type))
-    {}
+    explicit TilingCases(std::string op_type) : op_type_(std::move(op_type)) {}
 
     template <typename T>
     void AddTiling(int32_t priority)
@@ -52,10 +50,7 @@ public:
             OP_LOGE(op_type_, "Register op tiling func failed, please check the class name."), return);
     }
 
-    const std::map<int32_t, TilingClassCase>& GetTilingCases()
-    {
-        return cases_;
-    }
+    const std::map<int32_t, TilingClassCase>& GetTilingCases() { return cases_; }
 
 private:
     std::map<int32_t, TilingClassCase> cases_;
@@ -90,7 +85,8 @@ public:
             }
         }
 
-        OP_CHECK_IF(registryMap_[arch][opType] == nullptr,
+        OP_CHECK_IF(
+            registryMap_[arch][opType] == nullptr,
             OP_LOGE(opType, "Register tiling func failed, please check the class name."), return nullptr);
         return registryMap_[arch][opType];
     }
@@ -131,9 +127,9 @@ public:
     const std::map<int32_t, TilingClassCase>& GetTilingTemplates(const std::string& opType, int32_t arch)
     {
         auto archIter = registryMap_.find(arch);
-        OP_CHECK_IF(archIter == registryMap_.end(),
-            OP_LOGE(opType, "Get op tiling func failed, please check the npu arch %d", arch),
-            return emptyTilingCase_);
+        OP_CHECK_IF(
+            archIter == registryMap_.end(),
+            OP_LOGE(opType, "Get op tiling func failed, please check the npu arch %d", arch), return emptyTilingCase_);
         auto opIter = archIter->second.find(opType);
         OP_CHECK_IF(
             opIter == archIter->second.end(), OP_LOGE(opType, "Get op tiling func failed, please check the op name."),
@@ -148,8 +144,7 @@ private:
 
 class RegisterArch {
 public:
-    explicit RegisterArch(std::string opType) : opType_(std::move(opType))
-    {}
+    explicit RegisterArch(std::string opType) : opType_(std::move(opType)) {}
 
     template <typename T>
     RegisterArch& tiling(int32_t priority, int32_t arch)
@@ -180,8 +175,7 @@ private:
 };
 
 // --------------------------------Interfacce with soc version --------------------------------
-class TilingRegistryNew
-{
+class TilingRegistryNew {
 public:
     TilingRegistryNew() = default;
 
@@ -304,11 +298,9 @@ private:
     const std::map<int32_t, TilingClassCase> empty_tiling_case_{};
 };
 
-class RegisterNew
-{
+class RegisterNew {
 public:
-    explicit RegisterNew(std::string op_type) : op_type_(std::move(op_type))
-    {}
+    explicit RegisterNew(std::string op_type) : op_type_(std::move(op_type)) {}
 
     template <typename T>
     RegisterNew& tiling(int32_t priority, int32_t soc_version)
@@ -338,8 +330,7 @@ private:
 };
 
 // --------------------------------Interfacce without soc version --------------------------------
-class TilingRegistry
-{
+class TilingRegistry {
 public:
     TilingRegistry() = default;
 
@@ -419,11 +410,9 @@ private:
     const std::map<int32_t, TilingClassCase> empty_tiling_case_;
 };
 
-class Register
-{
+class Register {
 public:
-    explicit Register(std::string op_type) : op_type_(std::move(op_type))
-    {}
+    explicit Register(std::string op_type) : op_type_(std::move(op_type)) {}
 
     template <typename T>
     Register& tiling(int32_t priority)
@@ -440,22 +429,22 @@ private:
 };
 // op_type: 算子名称， class_name: 注册的 tiling 类, arch：芯片架构号
 // priority: tiling 类的优先级, 越小表示优先级越高, 即会优先选择这个tiling类
-#define REGISTER_TILING_TEMPLATE_WITH_ARCH(op_type, class_name, archs, priority)    \
-    [[maybe_unused]] uint32_t op_impl_register_template_##op_type##_##class_name##priority;      \
+#define REGISTER_TILING_TEMPLATE_WITH_ARCH(op_type, class_name, archs, priority)                \
+    [[maybe_unused]] uint32_t op_impl_register_template_##op_type##_##class_name##priority;     \
     static Ops::NN::Optiling::RegisterArch VAR_UNUSED##op_type##class_name##priority_register = \
         Ops::NN::Optiling::RegisterArch(#op_type).tiling<class_name>(priority, archs)
 
 // op_type: 算子名称， class_name: 注册的 tiling 类, soc_version：芯片版本号
 // priority: tiling 类的优先级, 越小表示优先级越高, 即会优先选择这个tiling类
 #define REGISTER_TILING_TEMPLATE_WITH_SOCVERSION(op_type, class_name, soc_versions, priority)  \
-    GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);                \
+    GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);              \
     static Ops::NN::Optiling::RegisterNew VAR_UNUSED##op_type##class_name##priority_register = \
         Ops::NN::Optiling::RegisterNew(#op_type).tiling<class_name>(priority, soc_versions)
 
 // op_type: 算子名称， class_name: 注册的 tiling 类,
 // priority: tiling 类的优先级, 越小表示优先级越高, 即被选中的概率越大
 #define REGISTER_TILING_TEMPLATE(op_type, class_name, priority)                              \
-    GLOBAL_REGISTER_STR_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);         \
+    GLOBAL_REGISTER_STR_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);        \
     static Ops::NN::Optiling::Register VAR_UNUSED##op_type_##class_name##priority_register = \
         Ops::NN::Optiling::Register(op_type).tiling<class_name>(priority)
 
@@ -463,18 +452,18 @@ private:
 // soc_version: soc版本，用于区分不同的soc
 // priority: tiling 类的优先级, 越小表示优先级越高, 即会优先选择这个tiling类
 #define REGISTER_TILING_TEMPLATE_NEW(op_type, class_name, soc_version, priority)               \
-    GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);                \
+    GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);              \
     static Ops::NN::Optiling::RegisterNew VAR_UNUSED##op_type##class_name##priority_register = \
         Ops::NN::Optiling::RegisterNew(#op_type).tiling<class_name>(priority, soc_version)
 
 // op_type: 算子名称， class_name: 注册的 tiling 类,
 // priority: tiling 类的优先级, 越小表示优先级越高, 即被选中的概率越大
 // 取代 REGISTER_TILING_TEMPLATE , 传入的op_type如果是字符串常量，需要去掉引号
-#define REGISTER_OPS_TILING_TEMPLATE(op_type, class_name, priority)                       \
-    GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__);                \
-    static Ops::NN::Optiling::Register                                                    \
-        __attribute__((unused)) tiling_##op_type##_##class_name##_##priority##_register = \
-            Ops::NN::Optiling::Register(#op_type).tiling<class_name>(priority)
+#define REGISTER_OPS_TILING_TEMPLATE(op_type, class_name, priority)               \
+    GLOBAL_REGISTER_SYMBOL(op_type, class_name, priority, __COUNTER__, __LINE__); \
+    static Ops::NN::Optiling::Register __attribute__((unused))                    \
+    tiling_##op_type##_##class_name##_##priority##_register =                     \
+        Ops::NN::Optiling::Register(#op_type).tiling<class_name>(priority)
 } // namespace Optiling
 } // namespace NN
 } // namespace Ops

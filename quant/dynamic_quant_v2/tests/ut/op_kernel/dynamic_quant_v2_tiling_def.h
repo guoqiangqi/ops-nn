@@ -59,7 +59,7 @@ struct DynamicQuantTilingData {
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
-#define GET_TILING_DATA(tilingData, tilingPointer)                                  \
+#define GET_TILING_DATA(tilingData, tilingPointer)                              \
     DynamicQuantTilingData tilingData;                                          \
     INIT_TILING_DATA(DynamicQuantTilingData, tilingDataPointer, tilingPointer); \
     (tilingData).coreNum = tilingDataPointer->coreNum;                          \

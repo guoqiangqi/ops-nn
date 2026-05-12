@@ -24,15 +24,9 @@ using namespace std;
 
 class l2_max_pool2d_with_indices_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2_max_pool2d_with_indices_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2_max_pool2d_with_indices_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2_max_pool2d_with_indices_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2_max_pool2d_with_indices_test TearDown" << std::endl; }
 };
 
 // 正常场景：数据类型为float

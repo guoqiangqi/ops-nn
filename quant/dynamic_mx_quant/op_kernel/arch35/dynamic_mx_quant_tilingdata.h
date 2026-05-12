@@ -47,11 +47,11 @@ struct DynamicMxQuantTilingData {
 };
 
 struct DynamicMxQuant4OptimizeTilingData {
-    int64_t totalCoreNum{0};  // 总核数
-    int64_t usedCoreNum{0};   // 实际使用的核数
-    int64_t blockSize{0};     // 进行微缩的数据块大小
-    int64_t isPad{0};         // 量化轴最后一个block无法被blockSize整除时，为True
-    int64_t tailBlockSize{0}; // 指定量化轴最后一个blockSize大小
+    int64_t totalCoreNum{0};     // 总核数
+    int64_t usedCoreNum{0};      // 实际使用的核数
+    int64_t blockSize{0};        // 进行微缩的数据块大小
+    int64_t isPad{0};            // 量化轴最后一个block无法被blockSize整除时，为True
+    int64_t tailBlockSize{0};    // 指定量化轴最后一个blockSize大小
     int64_t tilingKey{0};
     int64_t quantAxisSize{0};    // 优化非尾轴模板量化轴大小
     int64_t postAxisSize{0};     // 合轴后axis后面轴的大小

@@ -21,14 +21,12 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 
-namespace Pool3D
-{
+namespace Pool3D {
 
 using namespace AscendC;
 
 template <typename T, int32_t OP_TYPE>
-class Pool3dNDHWCBigChannel
-{
+class Pool3dNDHWCBigChannel {
 public:
     __aicore__ inline Pool3dNDHWCBigChannel(TPipe* pipe, const Pool3DSmallKernelNDHWCTilingData* __restrict tiling)
         : pipe_(pipe), tilingData_(tiling){};
@@ -39,12 +37,12 @@ private:
     template <typename M, typename U>
     __aicore__ inline void BaseCompute();
     __aicore__ inline void CopyInMultiChannels(int64_t offset, TensorDescInfo& inputInfo);
-    __aicore__ inline void CopyOutMultiChannels(int64_t offset, int64_t n, int64_t deps, int64_t rows, int64_t cols,
-                                                int64_t channels);
+    __aicore__ inline void CopyOutMultiChannels(
+        int64_t offset, int64_t n, int64_t deps, int64_t rows, int64_t cols, int64_t channels);
     template <typename M, typename U>
-    __aicore__ inline void ComputeSingleChannels(int64_t n, int64_t inDeps, int64_t inRows, int64_t cols,
-                                                 int64_t outDeps, int64_t outRows, int64_t outCols,
-                                                 int64_t alignChannels);
+    __aicore__ inline void ComputeSingleChannels(
+        int64_t n, int64_t inDeps, int64_t inRows, int64_t cols, int64_t outDeps, int64_t outRows, int64_t outCols,
+        int64_t alignChannels);
     TPipe* pipe_;
     // 输入队列
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
@@ -111,10 +109,10 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::BaseCompute()
                         dIdx * tilingData_->hLoop * tilingData_->wLoop) /
                        tilingData_->wLoop;
         int64_t wIdx = idx % tilingData_->wLoop;
-        uint32_t n = nIdx == tilingData_->nLoop - 1 ? tilingData_->nOutDim - nIdx * tilingData_->ubFactorN
-                                                    : tilingData_->ubFactorN;
-        int64_t deps = dIdx == tilingData_->dLoop - 1 ? tilingData_->dOutDim - dIdx * tilingData_->outUbFactorD
-                                                      : tilingData_->outUbFactorD;
+        uint32_t n = nIdx == tilingData_->nLoop - 1 ? tilingData_->nOutDim - nIdx * tilingData_->ubFactorN :
+                                                      tilingData_->ubFactorN;
+        int64_t deps = dIdx == tilingData_->dLoop - 1 ? tilingData_->dOutDim - dIdx * tilingData_->outUbFactorD :
+                                                        tilingData_->outUbFactorD;
         int64_t rows = hIdx == tilingData_->hLoop - 1 ? tilingData_->hOutDim - hIdx * outUbFactorH : outUbFactorH;
         int64_t cols = wIdx == tilingData_->wLoop - 1 ? tilingData_->wOutDim - wIdx * outUbFactorW : outUbFactorW;
         int64_t depStart = dIdx * sD * outUbFactorD;
@@ -129,13 +127,11 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::BaseCompute()
                                 tilingData_->wOutDim * channels +
                             dIdx * outUbFactorD * tilingData_->hOutDim * tilingData_->wOutDim * channels +
                             hIdx * outUbFactorH * tilingData_->wOutDim * channels + wIdx * outUbFactorW * channels;
-        uint32_t inDeps =
-            tilingData_->splitMode == SPLIT_BATCHS ? tilingData_->dInDim : (deps - 1) * sD + effectiveKd;
-        uint32_t inRows = tilingData_->splitMode == SPLIT_DEPTHS || tilingData_->splitMode == SPLIT_BATCHS
-                              ? tilingData_->hInDim
-                              : (rows - 1) * sH + effectiveKh;
-        uint32_t inCols =
-            tilingData_->splitMode != SPLIT_COLS ? tilingData_->wInDim : (cols - 1) * sW + effectiveKw;
+        uint32_t inDeps = tilingData_->splitMode == SPLIT_BATCHS ? tilingData_->dInDim : (deps - 1) * sD + effectiveKd;
+        uint32_t inRows = tilingData_->splitMode == SPLIT_DEPTHS || tilingData_->splitMode == SPLIT_BATCHS ?
+                              tilingData_->hInDim :
+                              (rows - 1) * sH + effectiveKh;
+        uint32_t inCols = tilingData_->splitMode != SPLIT_COLS ? tilingData_->wInDim : (cols - 1) * sW + effectiveKw;
 
         uint32_t oneRowElements = inCols * alignChannels;
         uint32_t onePlaneElements = oneRowElements * inRows;
@@ -179,7 +175,7 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::CopyInMultiChannels(in
         SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
         DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
         ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    } else if (tilingData_->splitMode == SPLIT_ROWS) {  // 切h 跳d
+    } else if (tilingData_->splitMode == SPLIT_ROWS) { // 切h 跳d
         LoopModeParams loopParams;
         loopParams.loop2Size = 1;
         loopParams.loop1Size = inputInfo.size[3];
@@ -191,7 +187,7 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::CopyInMultiChannels(in
         extParams.blockCount = inputInfo.size[1] * inputInfo.size[2];
         DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
         ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    } else {  // 切d n 不跳
+    } else { // 切d n 不跳
         extParams.blockCount = inputInfo.size[1] * inputInfo.size[2] * inputInfo.size[3] * inputInfo.size[4];
         DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
     }
@@ -199,9 +195,8 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::CopyInMultiChannels(in
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::CopyOutMultiChannels(int64_t offset, int64_t n, int64_t deps,
-                                                                               int64_t rows, int64_t cols,
-                                                                               int64_t channels)
+__aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::CopyOutMultiChannels(
+    int64_t offset, int64_t n, int64_t deps, int64_t rows, int64_t cols, int64_t channels)
 {
     LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
     DataCopyExtParams extParams;
@@ -215,10 +210,9 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::CopyOutMultiChannels(i
 
 template <typename T, int32_t OP_TYPE>
 template <typename M, typename U>
-__aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::ComputeSingleChannels(int64_t n, int64_t inDeps,
-                                                                                int64_t inRows, int64_t inCols,
-                                                                                int64_t outDeps, int64_t outRows,
-                                                                                int64_t outCols, int64_t alignChannels)
+__aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::ComputeSingleChannels(
+    int64_t n, int64_t inDeps, int64_t inRows, int64_t inCols, int64_t outDeps, int64_t outRows, int64_t outCols,
+    int64_t alignChannels)
 {
     LocalTensor<M> maxOutLocal = maxUBOutput_.AllocTensor<M>();
     LocalTensor<M> xLocal = inputQue_.DeQue<M>();
@@ -271,21 +265,22 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::ComputeSingleChannels(
                             auto curSrcAddr = srcAddr + m * repeatElm;
                             auto curDstAddr = dstAddr + m * repeatElm;
                             if constexpr (OP_TYPE == Pool3D::OP_TYPE_MAX_POOL_3D) {
-                                MaxPoolSingleChannel<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride,
-                                                           colStride, repeatElm);
+                                MaxPoolSingleChannel<M, U>(
+                                    curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride, colStride, repeatElm);
                             } else {
-                                AvgPoolSingleChannelImpl<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride,
-                                                               colStride, repeatElm, divisor);
+                                AvgPoolSingleChannelImpl<M, U>(
+                                    curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride, colStride, repeatElm,
+                                    divisor);
                             }
                         }
                         auto curSrcAddr = srcAddr + cLoop * repeatElm;
                         auto curDstAddr = dstAddr + cLoop * repeatElm;
                         if constexpr (OP_TYPE == Pool3D::OP_TYPE_MAX_POOL_3D) {
-                            MaxPoolSingleChannel<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride,
-                                                       colStride, tailNum);
+                            MaxPoolSingleChannel<M, U>(
+                                curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride, colStride, tailNum);
                         } else {
-                            AvgPoolSingleChannelImpl<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride,
-                                                           colStride, tailNum, divisor);
+                            AvgPoolSingleChannelImpl<M, U>(
+                                curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride, colStride, tailNum, divisor);
                         }
                     }
                 }
@@ -296,5 +291,5 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::ComputeSingleChannels(
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
 
-}  // namespace Pool3D
-#endif  // MAX_POOL_V3_NDHWC_BIG_CHANNEL_H_
+} // namespace Pool3D
+#endif // MAX_POOL_V3_NDHWC_BIG_CHANNEL_H_

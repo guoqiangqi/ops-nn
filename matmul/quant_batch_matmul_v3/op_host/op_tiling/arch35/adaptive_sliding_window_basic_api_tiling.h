@@ -23,9 +23,9 @@ namespace optiling {
 
 class AdaptiveSlidingWindowBasicAPITiling : public AdaptiveSlidingWindowTiling {
 public:
-    explicit AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context);
-    AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext *context,
-                                        DequantBmm::QuantBatchMatmulV3BasicAPITilingData *out);
+    explicit AdaptiveSlidingWindowBasicAPITiling(gert::TilingContext* context);
+    AdaptiveSlidingWindowBasicAPITiling(
+        gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
     ~AdaptiveSlidingWindowBasicAPITiling() override = default;
 
     // 2、获取INPUT/OUTPUT/ATTR信息
@@ -51,9 +51,8 @@ protected:
     void CalculateNBufferNum4Perblock();
     void CalculateNBufferNum4Cube();
     void CalculateNBufferNum4MX();
-    
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData &tilingData_;
-};
-}
 
+    DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
+    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
+};
+} // namespace optiling

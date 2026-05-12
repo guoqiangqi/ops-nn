@@ -26,8 +26,8 @@
 namespace optiling {
 static ge::graphStatus ScatterElementsV2TilingForArch35(gert::TilingContext* context)
 {
-  OP_LOGD(context->GetNodeName(), "Tiling for ScatterElementsV2 start.");
-  return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+    OP_LOGD(context->GetNodeName(), "Tiling for ScatterElementsV2 start.");
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 ge::graphStatus TilingArch35PrepareForScatterElementsV2(gert::TilingParseContext* context)
@@ -42,9 +42,9 @@ ge::graphStatus TilingArch35PrepareForScatterElementsV2(gert::TilingParseContext
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<uint64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0),
-                    OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+        return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
 
     uint32_t workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
@@ -57,4 +57,4 @@ ge::graphStatus TilingArch35PrepareForScatterElementsV2(gert::TilingParseContext
 IMPL_OP_OPTILING(ScatterElementsV2)
     .Tiling(ScatterElementsV2TilingForArch35)
     .TilingParse<ScatterElementsV2CompileInfoArch35>(TilingArch35PrepareForScatterElementsV2);
-}
+} // namespace optiling

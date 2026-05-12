@@ -24,8 +24,8 @@ public:
     __aicore__ inline KernelConv3DV2HwMode() = default;
 
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset,
-        GM_ADDR y, GM_ADDR workspace, const Ops::NN::Conv3dV2::Conv3DV2TilingData *allTilingData)
+        GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, GM_ADDR workspace,
+        const Ops::NN::Conv3dV2::Conv3DV2TilingData* allTilingData)
     {
         if ASCEND_IS_AIV {
             this->blockIdx = this->blockIdx / this->subblocknum;
@@ -49,7 +49,6 @@ public:
     }
 
 protected:
-
     __aicore__ inline bool InitSingleCoreDataWithHout()
     {
         DataToFill mStruct(this->singleCoreM, this->mIdxStart, this->isMDimTail);
@@ -72,16 +71,17 @@ protected:
         return true;
     }
 
-    __aicore__ inline void InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace)
+    __aicore__ inline void InitBuffer(
+        GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR scale, GM_ADDR workspace)
     {
         this->fmapOneBatchSize =
             this->conv3dRunInfo->din * this->c1In * this->conv3dRunInfo->hin * this->conv3dRunInfo->win * this->c0In;
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            this->outputOneBatchSize =
-                this->conv3dRunInfo->cout * this->conv3dRunInfo->dout * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout;
+            this->outputOneBatchSize = this->conv3dRunInfo->cout * this->conv3dRunInfo->dout *
+                                       this->conv3dRunInfo->hout * this->conv3dRunInfo->wout;
         } else {
-            this->outputOneBatchSize =
-                this->conv3dRunInfo->dout * this->c1Out * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout * this->c0Out;
+            this->outputOneBatchSize = this->conv3dRunInfo->dout * this->c1Out * this->conv3dRunInfo->hout *
+                                       this->conv3dRunInfo->wout * this->c0Out;
         }
 
         int64_t diIdxStart = this->doIdxStart * this->conv3dRunInfo->strideD - this->conv3dRunInfo->padHead;
@@ -98,29 +98,30 @@ protected:
             this->nIdxStart * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
             this->mIdxStart * this->conv3dRunInfo->wout * this->c0Out;
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            outputStartAddr = this->batchIdxStart * this->outputOneBatchSize +
+            outputStartAddr =
+                this->batchIdxStart * this->outputOneBatchSize +
                 this->nIdxStart * this->conv3dRunInfo->dout * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
                 this->doIdxStart * this->conv3dRunInfo->hout * this->conv3dRunInfo->wout +
                 this->mIdxStart * this->conv3dRunInfo->wout;
         }
-        ASC_OP_LOGD("[Conv3DV2HwMode] fmStartAddr %d weightStartAddr %d outputStartAddr %d.\n",
-            fmStartAddr,
-            weightStartAddr,
+        ASC_OP_LOGD(
+            "[Conv3DV2HwMode] fmStartAddr %d weightStartAddr %d outputStartAddr %d.\n", fmStartAddr, weightStartAddr,
             outputStartAddr);
 
-        this->fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ A_T *>(x + fmStartAddr * sizeof(A_T)));
-        this->filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ B_T *>(filter + weightStartAddr * sizeof(B_T)));
-        this->outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ C_T *>(y + outputStartAddr * sizeof(C_T)));
+        this->fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ A_T*>(x + fmStartAddr * sizeof(A_T)));
+        this->filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ B_T*>(filter + weightStartAddr * sizeof(B_T)));
+        this->outputGm.SetGlobalBuffer(reinterpret_cast<__gm__ C_T*>(y + outputStartAddr * sizeof(C_T)));
         if (this->conv3dRunInfo->hasBias) {
             uint64_t biasStartAddr = this->nIdxStart;
             ASC_OP_LOGD("[Conv3DV2HwMode] biasStartAddr %d.\n", biasStartAddr);
-            this->biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BIAS_T *>(bias + biasStartAddr * sizeof(BIAS_T)));
+            this->biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BIAS_T*>(bias + biasStartAddr * sizeof(BIAS_T)));
         }
         if constexpr (CONV_CFG::quantType == static_cast<int8_t>(QuantType::PER_CHANNEL_NO_OFFSET)) {
-            uint64_t wsStartAddr = (this->blockIdx * 4) * this->conv3dApiTiling->mL0 * this->conv3dApiTiling->nL0;  // 4表示workspace的份数
-            this->workspaceGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename conv::GetDstType<A_T>::Type *>(workspace +
-                                              wsStartAddr * sizeof(typename conv::GetDstType<A_T>::Type)));
-            this->scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(scale + this->nIdxStart * sizeof(float)));
+            uint64_t wsStartAddr =
+                (this->blockIdx * 4) * this->conv3dApiTiling->mL0 * this->conv3dApiTiling->nL0; // 4表示workspace的份数
+            this->workspaceGm.SetGlobalBuffer(reinterpret_cast<__gm__ typename conv::GetDstType<A_T>::Type*>(
+                workspace + wsStartAddr * sizeof(typename conv::GetDstType<A_T>::Type)));
+            this->scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale + this->nIdxStart * sizeof(float)));
         }
     }
 
@@ -134,8 +135,8 @@ protected:
 
         int64_t diIdxStart = this->doIdxStart * this->conv3dRunInfo->strideD;
         int64_t hiIdxStart = this->mIdxStart * this->conv3dRunInfo->strideH;
-        ASC_OP_LOGD("[Conv3DV2HwMode] doIdxStart %d diIdxStart %d hiIdxStart %d.\n",
-            this->doIdxStart, diIdxStart, hiIdxStart);
+        ASC_OP_LOGD(
+            "[Conv3DV2HwMode] doIdxStart %d diIdxStart %d hiIdxStart %d.\n", this->doIdxStart, diIdxStart, hiIdxStart);
 
         this->conv.SetFmapStartPosition(this->Max(diIdxStart, 0), this->Max(hiIdxStart, 0), 0, 0);
         this->conv.SetWeight(this->filterGm);

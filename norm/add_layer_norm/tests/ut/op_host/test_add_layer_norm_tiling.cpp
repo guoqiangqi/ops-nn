@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 #include <iostream>
 #include <fstream>
@@ -25,20 +26,14 @@ using namespace ge;
 
 class AddLayerNormTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddLayerNormTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddLayerNormTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddLayerNormTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddLayerNormTiling TearDown" << std::endl; }
 };
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape gamma_shape = {
         {
@@ -137,12 +132,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 0);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_200)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape gamma_shape = {
         {
@@ -241,12 +236,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_200)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 100);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_303)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 11264}, {1, 1024, 11264}};
     gert::StorageShape gamma_shape = {
         {
@@ -345,12 +340,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_303)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 30);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_302)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 10240}, {1, 1024, 10240}};
     gert::StorageShape gamma_shape = {
         {
@@ -449,12 +444,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_302)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 20);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_bc)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 10240}, {1, 1024, 10240}};
     gert::StorageShape gamma_shape = {
         {
@@ -554,12 +549,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias_bc)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 22);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 10240}, {1, 1024, 10240}};
     gert::StorageShape gamma_shape = {
         {
@@ -659,12 +654,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bias)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 21);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_slice)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 12288}, {1, 1024, 12288}};
     gert::StorageShape gamma_shape = {
         {
@@ -764,12 +759,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_slice)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 11);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bign)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 480}, {1, 1024, 480}};
     gert::StorageShape gamma_shape = {
         {
@@ -869,12 +864,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_bign)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 41);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_sliceext)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 58172}, {1, 1024, 58172}};
     gert::StorageShape gamma_shape = {
         {
@@ -974,12 +969,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_sliceext)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 51);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_normal)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 40, 5120}, {1, 40, 5120}};
     gert::StorageShape bias_shape = {
         {
@@ -1090,12 +1085,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_normal)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 62);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_normal310)
 { // network case
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{2, 4096, 320}, {2, 4096, 320}};
     gert::StorageShape gamma_shape = {
         {
@@ -1195,12 +1190,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_normal310)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 180);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_mix_input_x1)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 256, 12288}, {1, 256, 12288}};
     gert::StorageShape gamma_shape = {
         {
@@ -1299,12 +1294,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_mix_input_x1)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 190);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_mix_input_x2)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 256, 12288}, {1, 256, 12288}};
     gert::StorageShape gamma_shape = {
         {
@@ -1403,12 +1398,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_mix_input_x2)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 190);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_mix_input_gamma)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 100, 5120}, {1, 100, 5120}};
     gert::StorageShape gamma_shape = {
         {
@@ -1507,7 +1502,7 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_mix_input_gamma)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 100);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 // TEST_F(AddLayerNormTiling, add_layer_norm_tiling_single_row_less_tensor_with_bc_bias_fp16_mix_input_gamma) {    //
@@ -1603,7 +1598,7 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_mix_input_gamma)
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_reduce_1172)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 640}, {1, 1024, 640}};
     gert::StorageShape gamma_shape = {
         {
@@ -1703,12 +1698,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_reduce_1172)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 172);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_reduce_82)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 320}, {1, 1024, 320}};
     gert::StorageShape gamma_shape = {
         {
@@ -1808,12 +1803,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_reduce_82)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 82);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_reduce_170)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 640}, {1, 1024, 640}};
     gert::StorageShape gamma_shape = {
         {
@@ -1912,12 +1907,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_reduce_170)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 170);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_reduce_80)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 320}, {1, 1024, 320}};
     gert::StorageShape gamma_shape = {
         {
@@ -2016,12 +2011,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_special_reduce_80)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 80);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_error_shape_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 2560}, {24, 1, 2000}};
     gert::StorageShape gamma_shape = {
         {
@@ -2117,12 +2112,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_error_shape_001)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_error_shape_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape gamma_shape = {
         {
@@ -2218,12 +2213,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_error_shape_002)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_error_shape_003)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape gamma_shape = {
         {
@@ -2326,12 +2321,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_error_shape_003)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_fullload_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 512}, {1, 1024, 512}};
     gert::StorageShape gamma_shape = {
         {
@@ -2438,12 +2433,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_fullload_001)
     ASSERT_EQ(tiling_key, 8000);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_fullload_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 512}, {1, 1024, 512}};
     gert::StorageShape gamma_shape = {
         {
@@ -2544,12 +2539,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_fullload_002)
     ASSERT_EQ(tiling_key, 8001);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_fullload_003)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 512}, {1, 1024, 512}};
     gert::StorageShape gamma_shape = {{512}, {512}};
     gert::StorageShape out_shape = {{1, 1024, 512}, {1, 1024, 512}};
@@ -2647,12 +2642,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_fullload_003)
     ASSERT_EQ(tiling_key, 8002);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_welford_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
     gert::StorageShape gamma_shape = {
         {
@@ -2759,12 +2754,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_welford_001)
     ASSERT_EQ(tiling_key, 8100);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_welford_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
     gert::StorageShape gamma_shape = {{16384}, {16384}};
     gert::StorageShape out_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
@@ -2862,12 +2857,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_welford_002)
     ASSERT_EQ(tiling_key, 8101);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_welford_003)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
     gert::StorageShape gamma_shape = {{16384}, {16384}};
     gert::StorageShape out_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
@@ -2964,12 +2959,12 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_welford_003)
     ASSERT_EQ(tiling_key, 8102);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_EQ(block_dim, 64);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_failed_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
     gert::StorageShape gamma_shape = {{16384}, {16384}};
     gert::StorageShape out_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
@@ -3066,7 +3061,7 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_failed_001)
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_failed_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
     gert::StorageShape gamma_shape = {{16384}, {16384}};
     gert::StorageShape out_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
@@ -3163,7 +3158,7 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_failed_002)
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_failed_003)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
     gert::StorageShape gamma_shape = {{16384}, {16384}};
     gert::StorageShape out_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
@@ -3260,7 +3255,7 @@ TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_failed_003)
 
 TEST_F(AddLayerNormTiling, add_layer_norm_tiling_regbase_failed_004)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1024, 16384}, {1, 1024, 16384}};
     gert::StorageShape gamma_shape = {{16384}, {16384}};
     gert::StorageShape out_shape = {{1, 1024, 16384}, {1, 1024, 16384}};

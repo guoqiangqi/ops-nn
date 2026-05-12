@@ -37,10 +37,7 @@ using namespace op;
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_INT32, DataType::DT_BF16};
 
-static bool IsDtypeSupported(DataType dtype)
-{
-    return CheckType(dtype, AICORE_DTYPE_SUPPORT_LIST);
-}
+static bool IsDtypeSupported(DataType dtype) { return CheckType(dtype, AICORE_DTYPE_SUPPORT_LIST); }
 
 static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 {
@@ -51,11 +48,12 @@ static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
-    OP_CHECK(IsDtypeSupported(self->GetDataType()),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "self dtype not supported: dtype=%d. Supports FLOAT/FLOAT16/BF16/INT32.",
-                     static_cast<int>(self->GetDataType())),
-             return false);
+    OP_CHECK(
+        IsDtypeSupported(self->GetDataType()),
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "self dtype not supported: dtype=%d. Supports FLOAT/FLOAT16/BF16/INT32.",
+            static_cast<int>(self->GetDataType())),
+        return false);
     OP_CHECK_DTYPE_NOT_MATCH(out, self->GetDataType(), return false);
     return true;
 }
@@ -67,24 +65,21 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
 
     auto selfShape = self->GetViewShape();
     auto outShape = out->GetViewShape();
-    OP_CHECK(selfShape == outShape,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "self and out must have the same shape."),
-             return false);
+    OP_CHECK(
+        selfShape == outShape, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self and out must have the same shape."),
+        return false);
     return true;
 }
 
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out)
 {
-    CHECK_COND(CheckNotNull(self, out),
-               ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed");
-    CHECK_COND(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID,
-               "CheckDtypeValid failed: self_dtype=%d, out_dtype=%d",
-               static_cast<int>(self->GetDataType()),
-               static_cast<int>(out->GetDataType()));
-    CHECK_COND(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID,
-               "CheckShape failed: self_dim=%zu, out_dim=%zu",
-               self->GetViewShape().GetDimNum(), out->GetViewShape().GetDimNum());
+    CHECK_COND(CheckNotNull(self, out), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed");
+    CHECK_COND(
+        CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed: self_dtype=%d, out_dtype=%d",
+        static_cast<int>(self->GetDataType()), static_cast<int>(out->GetDataType()));
+    CHECK_COND(
+        CheckShape(self, out), ACLNN_ERR_PARAM_INVALID, "CheckShape failed: self_dim=%zu, out_dim=%zu",
+        self->GetViewShape().GetDimNum(), out->GetViewShape().GetDimNum());
     return ACLNN_SUCCESS;
 }
 

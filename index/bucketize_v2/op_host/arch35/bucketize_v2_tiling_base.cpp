@@ -60,8 +60,8 @@ int64_t BucketizeV2BaseTiling::GetUpLog2(int64_t n)
 
 bool BucketizeV2BaseTiling::IsInvalidType(const DataType dataType)
 {
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_INT64,
-                                                   ge::DT_INT32, ge::DT_INT16, ge::DT_INT8, ge::DT_UINT8};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
+                                                   ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
     bool dtypeInValid = (supportedDtype.count(dataType) == 0);
     return dtypeInValid;
 }
@@ -74,7 +74,7 @@ ge::graphStatus BucketizeV2BaseTiling::GetShapeAndDtype()
     xSize_ = xShape.GetShapeSize();
     auto inputXPtr = context_->GetRequiredInputDesc(INPUT_IDX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
-    xDtype_ = inputXPtr->GetDataType();    
+    xDtype_ = inputXPtr->GetDataType();
     xDtypeSize_ = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF(
         xDtypeSize_ <= 0, OP_LOGE(context_, "xDtypeSize must be greater than 0, xDtypeSize: %ld", xDtypeSize_),
@@ -91,10 +91,11 @@ ge::graphStatus BucketizeV2BaseTiling::GetShapeAndDtype()
 
     auto inputBoundPtr = context_->GetRequiredInputDesc(INPUT_BOUND_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputBoundPtr);
-    boundDtype_ = inputBoundPtr->GetDataType();    
+    boundDtype_ = inputBoundPtr->GetDataType();
     boundDtypeSize_ = ge::GetSizeByDataType(boundDtype_);
     OP_CHECK_IF(
-        boundDtypeSize_ <= 0, OP_LOGE(context_, "boundDtypeSize must be greater than 0, boundDtypeSize: %ld", boundDtypeSize_),
+        boundDtypeSize_ <= 0,
+        OP_LOGE(context_, "boundDtypeSize must be greater than 0, boundDtypeSize: %ld", boundDtypeSize_),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
@@ -104,7 +105,7 @@ ge::graphStatus BucketizeV2BaseTiling::GetShapeAndDtype()
     auto yShapePtr = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
-    ySize_ = yShape.GetShapeSize();   
+    ySize_ = yShape.GetShapeSize();
     auto outputYPtr = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
     yDtype_ = outputYPtr->GetDataType();
@@ -114,8 +115,10 @@ ge::graphStatus BucketizeV2BaseTiling::GetShapeAndDtype()
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        IsInvalidType(xDtype_), 
-        OP_LOGE(context_, "input X dtype only support fp16, fp32, bf16 int8, int16, int32, int64, uint8 currently, please check."), 
+        IsInvalidType(xDtype_),
+        OP_LOGE(
+            context_,
+            "input X dtype only support fp16, fp32, bf16 int8, int16, int32, int64, uint8 currently, please check."),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -130,7 +133,7 @@ ge::graphStatus BucketizeV2BaseTiling::GetAttrsInfo()
     const bool* rightPtr = runtimeAttrs->GetAttrPointer<bool>(RIGHT_POS);
     OP_CHECK_NULL_WITH_CONTEXT(context_, rightPtr);
     right_ = *rightPtr;
-    
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -142,25 +145,13 @@ ge::graphStatus BucketizeV2BaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool BucketizeV2BaseTiling::IsCapable()
-{
-    return true;
-}
+bool BucketizeV2BaseTiling::IsCapable() { return true; }
 
-ge::graphStatus BucketizeV2BaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus BucketizeV2BaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus BucketizeV2BaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus BucketizeV2BaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t BucketizeV2BaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t BucketizeV2BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus BucketizeV2BaseTiling::GetWorkspaceSize()
 {
@@ -172,8 +163,5 @@ ge::graphStatus BucketizeV2BaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus BucketizeV2BaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus BucketizeV2BaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

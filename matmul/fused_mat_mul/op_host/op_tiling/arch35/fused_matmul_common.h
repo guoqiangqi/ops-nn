@@ -32,16 +32,14 @@ constexpr size_t ATTR_OP_TYPE_IDX = 3UL;
 
 constexpr size_t TRANS_MODE_BIT_WIDTH = 4UL;
 
-enum class FusedMatmulTrans : std::uint8_t
-{
+enum class FusedMatmulTrans : std::uint8_t {
     NO_TRANS = F_NO_TRANS,
     A_TRANS = F_A_TRANS,
     B_TRANS = F_B_TRANS,
     AB_TRANS = F_AB_TRANS
 };
 
-enum class FusedOpType : std::uint8_t
-{
+enum class FusedOpType : std::uint8_t {
     NONE = F_OPTYPE_NONE,
     ADD = F_OPTYPE_ADD,
     MUL = F_OPTYPE_MUL,
@@ -63,4 +61,3 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {
 const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32"};
 
 } // namespace optiling
-

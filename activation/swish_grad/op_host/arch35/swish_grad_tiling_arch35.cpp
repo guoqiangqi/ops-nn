@@ -147,7 +147,7 @@ ge::graphStatus SwishGradTiling::RunTiling()
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
-    
+
     // get tilingdata address in context
     tiling = tilingContext->GetTilingData<SwishGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);

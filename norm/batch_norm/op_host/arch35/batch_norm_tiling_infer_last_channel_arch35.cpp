@@ -16,29 +16,25 @@
 
 using namespace ge;
 
-namespace
-{
+namespace {
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL = 900000;
-constexpr int64_t SMALL_SHAPE_NUM = 6;  // scale, offset, mean, var, outMean, outVar
-constexpr int64_t BIG_SHAPE_NUM = 2;    // x, y
-}  // namespace
+constexpr int64_t SMALL_SHAPE_NUM = 6; // scale, offset, mean, var, outMean, outVar
+constexpr int64_t BIG_SHAPE_NUM = 2;   // x, y
+} // namespace
 
-namespace optiling
-{
-class BatchNormInferLastChannelTiling : public BatchNormTilingInferBase
-{
+namespace optiling {
+class BatchNormInferLastChannelTiling : public BatchNormTilingInferBase {
 public:
-    explicit BatchNormInferLastChannelTiling(gert::TilingContext* context) : BatchNormTilingInferBase(context)
-    {
-    }
+    explicit BatchNormInferLastChannelTiling(gert::TilingContext* context) : BatchNormTilingInferBase(context) {}
     ~BatchNormInferLastChannelTiling() override = default;
 
 protected:
     bool IsCapable() override
     {
         if (fusedB1Len_ != 1) {
-            OP_LOGD(context_, "BatchNorm Infer channel_last template not support fused shape(%ld, %ld, %ld).",
-                    fusedB0Len_, fusedALen_, fusedB1Len_);
+            OP_LOGD(
+                context_, "BatchNorm Infer channel_last template not support fused shape(%ld, %ld, %ld).", fusedB0Len_,
+                fusedALen_, fusedB1Len_);
             return false;
         }
         return true;
@@ -106,10 +102,7 @@ ge::graphStatus BatchNormInferLastChannelTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormInferLastChannelTiling::GetTilingKey() const
-{
-    return TILINGKEY_INFER_LAST_CHANNEL;
-}
+uint64_t BatchNormInferLastChannelTiling::GetTilingKey() const { return TILINGKEY_INFER_LAST_CHANNEL; }
 
 ge::graphStatus BatchNormInferLastChannelTiling::PostTiling()
 {
@@ -118,11 +111,12 @@ ge::graphStatus BatchNormInferLastChannelTiling::PostTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(tilingData.GetDataSize() > rawTilingData->GetCapacity(),
-                OP_LOGE(context_->GetNodeName(),
-                    "actual tiling data size %zu > context tiling data size %zu",
-                    tilingData.GetDataSize(), rawTilingData->GetCapacity()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingData.GetDataSize() > rawTilingData->GetCapacity(),
+        OP_LOGE(
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+            tilingData.GetDataSize(), rawTilingData->GetCapacity()),
+        return ge::GRAPH_FAILED);
     tilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(tilingData.GetDataSize());
 
@@ -130,4 +124,4 @@ ge::graphStatus BatchNormInferLastChannelTiling::PostTiling()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(BatchNorm, BatchNormInferLastChannelTiling, 90000);
-}  // namespace optiling
+} // namespace optiling

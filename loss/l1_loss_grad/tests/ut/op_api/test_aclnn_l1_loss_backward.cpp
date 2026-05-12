@@ -23,15 +23,9 @@ using namespace std;
 
 class l2_l1_loss_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l1_loss_backward_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l1_loss_backward_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l1_loss_backward_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l1_loss_backward_test TearDown" << std::endl; }
 };
 
 TEST_F(l2_l1_loss_backward_test, aclnnL1LossBackward_01_float_nd_none)
@@ -458,7 +452,7 @@ TEST_F(l2_l1_loss_backward_test, ascend950_aclnnL1LossBackward_input_scalar_grad
     auto gradOutputDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto targetDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
-    
+
     int64_t reduction = 1;
 
     auto outDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);

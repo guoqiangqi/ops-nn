@@ -21,18 +21,11 @@
 
 using namespace std;
 
-class l2BatchNormGatherStatsWithCountsTest : public testing::Test
-{
+class l2BatchNormGatherStatsWithCountsTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2BatchNormGatherStatsWithCountsTest SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2BatchNormGatherStatsWithCountsTest SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2BatchNormGatherStatsWithCountsTest TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2BatchNormGatherStatsWithCountsTest TearDown" << endl; }
 };
 
 TEST_F(l2BatchNormGatherStatsWithCountsTest, l2_batch_norm_gather_stats_with_counts_float32_3d)

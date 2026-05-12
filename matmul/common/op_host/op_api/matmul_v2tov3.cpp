@@ -18,7 +18,7 @@
 
 namespace Ops {
 namespace NN {
-static void ConvertTensor(const aclTensor*src, gert::Tensor&dst)
+static void ConvertTensor(const aclTensor* src, gert::Tensor& dst)
 {
     if (src != nullptr) {
         dst.MutableOriginShape() = src->GetViewShape();
@@ -49,7 +49,7 @@ bool MmCheckHitV3Shape(
         ConvertTensor(x1, x1Tensor);
         ConvertTensor(x2, x2Tensor);
         ConvertTensor(bias, biasTensor);
-        gert::Tensor *biasPtr = bias == nullptr ? nullptr: &biasTensor;
+        gert::Tensor* biasPtr = bias == nullptr ? nullptr : &biasTensor;
         return func(
             &x1Tensor, &x2Tensor, biasPtr, transposeX1, transposeX2, mat2_format, supportSplitK,
             op::GetCurrentPlatformInfo().GetCubeCoreNum(), op::GetCurrentPlatformInfo().GetSocLongVersion());

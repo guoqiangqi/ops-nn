@@ -26,14 +26,8 @@ extern "C" __global__ __aicore__ void group_quant(
 
 class GroupQuantTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "GroupQuantTest SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "GroupQuantTest TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "GroupQuantTest SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "GroupQuantTest TearDown\n" << endl; }
 };
 
 TEST_F(GroupQuantTest, op_demo_case)

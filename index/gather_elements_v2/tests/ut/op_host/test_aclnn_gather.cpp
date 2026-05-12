@@ -26,18 +26,11 @@
 using namespace op;
 using namespace std;
 
-class l2Gather : public testing::Test
-{
+class l2Gather : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2Gather SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2Gather SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2Gather TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2Gather TearDown" << std::endl; }
 
 public:
     aclTensor* CreateAclTensor(
@@ -76,8 +69,6 @@ TEST_F(l2Gather, case_norm_float32_aicpu)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    
 }
 
 TEST_F(l2Gather, case_norm_float16)
@@ -110,7 +101,6 @@ TEST_F(l2Gather, case_norm_int32_dim0)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-
 TEST_F(l2Gather, case_norm_int16)
 {
     auto tensor_desc = TensorDesc({4, 4}, ACL_INT16, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -138,7 +128,7 @@ TEST_F(l2Gather, case_norm_uint16)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-    // 
+    //
 }
 
 TEST_F(l2Gather, case_norm_uint32)
@@ -154,7 +144,7 @@ TEST_F(l2Gather, case_norm_uint32)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-    // 
+    //
 }
 
 TEST_F(l2Gather, case_norm_uint64)
@@ -170,7 +160,7 @@ TEST_F(l2Gather, case_norm_uint64)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 
-    // 
+    //
 }
 
 TEST_F(l2Gather, case_norm_int64)
@@ -185,8 +175,6 @@ TEST_F(l2Gather, case_norm_int64)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    
 }
 
 TEST_F(l2Gather, case_nullptr_self)
@@ -342,8 +330,6 @@ TEST_F(l2Gather, case_empty_tensor)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    
 }
 
 TEST_F(l2Gather, case_format_abnormal)
@@ -439,6 +425,4 @@ TEST_F(l2Gather, ascend950_case_norm_int32)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-
-    
 }

@@ -12,7 +12,7 @@
  * \file conv3d_v2_base_tiling_template_tilingkey.cpp
  * \brief
  */
- 
+
 #include "conv3d_v2_base_tiling_template_tilingkey.h"
 
 namespace optiling {
@@ -53,8 +53,7 @@ uint64_t Conv3dV2BaseTilingKey::GetFmpTilingVal()
     }
 
     return FMP_OTHER;
-}    
-
+}
 
 uint64_t Conv3dV2BaseTilingKey::GetFmpTilingValMMode(const bool kAL1FullloadFlag)
 {
@@ -79,8 +78,7 @@ uint64_t Conv3dV2BaseTilingKey::GetFmpTilingValHWMode(const bool kAL1FullloadFla
     hoL1FullloadFlag = tilingData_.convApiTiling.singleCoreHo <= tilingData_.convApiTiling.hoL1;
     if (tilingData_.convApiTiling.singleCoreWo <= tilingData_.convApiTiling.woL1 &&
         !(CeilDiv(tilingData_.convApiTiling.singleCoreWo, tilingData_.convApiTiling.woL0) > 1 &&
-        tilingData_.convApiTiling.singleCoreWo % convOpsConstParams_.m0 > 0 &&
-        tilingData_.convApiTiling.hoL0 > 1)) {
+          tilingData_.convApiTiling.singleCoreWo % convOpsConstParams_.m0 > 0 && tilingData_.convApiTiling.hoL0 > 1)) {
         woL1FullloadFlag = true;
     }
     hoL0FullloadFlag = tilingData_.convApiTiling.hoL1 == tilingData_.convApiTiling.hoL0;
@@ -116,7 +114,7 @@ uint64_t Conv3dV2BaseTilingKey::GetWeightTilingVal()
     if (kBL1FullloadFlag && nBL1FullloadFlag) {
         return FULLLOAD_BL1;
     }
- 
+
     if (!kBL1FullloadFlag && tilingData_.convApiTiling.nL0 == singleCoreNSize) {
         return ONLY_N_FULLLOAD_BL1_BL0;
     }
@@ -129,7 +127,7 @@ uint64_t Conv3dV2BaseTilingKey::GetL1PingPongVal()
     // in group conv: only care about bl1 pingpong
     if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
         if (l1PingPong == L1_PB_BL1_OPEN || l1PingPong == L1_PB_ALL_OPEN) {
-            return L1_PB_ALL_OPEN; // BL1_OPEN
+            return L1_PB_ALL_OPEN;  // BL1_OPEN
         } else {
             return L1_PB_ALL_CLOSE; // BL1_CLOSE
         }
@@ -155,14 +153,14 @@ void Conv3dV2BaseTilingKey::ReSetTilingKeyPara(ConvTilingKeyPara& tilingKeyPara)
     if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
         return;
     }
-    bool weightTilingResetFlag = tilingKeyPara.weightTiling == 1 &&
-                                 !(tilingKeyPara.fmpTiling == 1 && tilingKeyPara.outputOrder == 1);
+    bool weightTilingResetFlag =
+        tilingKeyPara.weightTiling == 1 && !(tilingKeyPara.fmpTiling == 1 && tilingKeyPara.outputOrder == 1);
     if (weightTilingResetFlag) {
         tilingKeyPara.weightTiling = WEIGHT_OTHER;
     }
 
-    bool fmpTilingResetFlag = tilingKeyPara.fmpTiling == 1 &&
-                              !(tilingKeyPara.weightTiling == 1 && tilingKeyPara.outputOrder == 1);
+    bool fmpTilingResetFlag =
+        tilingKeyPara.fmpTiling == 1 && !(tilingKeyPara.weightTiling == 1 && tilingKeyPara.outputOrder == 1);
     if (fmpTilingResetFlag) {
         tilingKeyPara.fmpTiling = FMP_OTHER;
     }
@@ -179,5 +177,5 @@ void Conv3dV2BaseTilingKey::GetTemplateTilingKey(ConvTilingKeyPara& tilingKeyPar
     tilingKeyPara.groupType = static_cast<uint64_t>(flagInfo_.convGroupType);
     ReSetTilingKeyPara(tilingKeyPara);
 }
-}
-}
+} // namespace conv_ops_tiling
+} // namespace optiling

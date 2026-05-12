@@ -35,9 +35,11 @@ constexpr int IDX_INT8_QUANT = 2;
 constexpr int IDX_HIFLOAT8_QUANT = 34;
 constexpr int IDX_FLOAT8_E5M2_QUANT = 35;
 constexpr int IDX_FLOAT8_E4M3FN_QUANT = 36;
-static std::map<op::DataType, int> dstTypeMapQuant = {{op::DataType::DT_INT8, IDX_INT8_QUANT}, 
-       {op::DataType::DT_HIFLOAT8, IDX_HIFLOAT8_QUANT}, {op::DataType::DT_FLOAT8_E5M2, IDX_FLOAT8_E5M2_QUANT}, 
-       {op::DataType::DT_FLOAT8_E4M3FN, IDX_FLOAT8_E4M3FN_QUANT}};
+static std::map<op::DataType, int> dstTypeMapQuant = {
+    {op::DataType::DT_INT8, IDX_INT8_QUANT},
+    {op::DataType::DT_HIFLOAT8, IDX_HIFLOAT8_QUANT},
+    {op::DataType::DT_FLOAT8_E5M2, IDX_FLOAT8_E5M2_QUANT},
+    {op::DataType::DT_FLOAT8_E4M3FN, IDX_FLOAT8_E4M3FN_QUANT}};
 namespace AddRmsNormQuantACLNN {
 constexpr int IDX_0 = 0;
 constexpr int IDX_1 = 1;
@@ -176,7 +178,7 @@ aclnnStatus ComputeAddRmsNormQuant(
     aclTensor* y2ComputeOut = nullptr;
     aclTensor* xComputeOut = nullptr;
     bool isDual = (nullptr != scales2Optional);
-    
+
     int dstType = dstTypeMapQuant[y1Out->GetDataType()];
 
     auto addRmsNormQuantOuts = l0op::AddRmsNormQuant(
@@ -259,8 +261,8 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(
     auto z2Cont = GetTensorContiguous(zeroPoints2Optional, uniqueExecutor.get());
 
     ret = ComputeAddRmsNormQuant(
-        x1ContQuant, x2ContQuant, gammaContQuant, s1Cont, s2Cont, z1Cont, z2Cont, axis, epsilon, divMode, y1Out, y2Out, xOut,
-        uniqueExecutor.get());
+        x1ContQuant, x2ContQuant, gammaContQuant, s1Cont, s2Cont, z1Cont, z2Cont, axis, epsilon, divMode, y1Out, y2Out,
+        xOut, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 获取计算过程中需要使用的workspace大小

@@ -66,7 +66,9 @@ static void SetByDtype(ge::DataType dataType, uint32_t& dtypeTey, uint32_t& data
     }
 }
 
-static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, size_t x2DimNum, size_t gammaDimNum, size_t y1DimNum, size_t y2DimNum, size_t xDimNum) 
+static bool CheckDimMaxMin(
+    const gert::TilingContext* context, size_t x1DimNum, size_t x2DimNum, size_t gammaDimNum, size_t y1DimNum,
+    size_t y2DimNum, size_t xDimNum)
 {
     OP_CHECK_IF(
         x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
@@ -119,7 +121,7 @@ static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, 
     return true;
 }
 
-static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, size_t gammaDimNum) 
+static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, size_t gammaDimNum)
 {
     const gert::StorageShape* x1_shape = context->GetInputShape(INPUT_X1_INDEX);
     const gert::StorageShape* x2_shape = context->GetInputShape(INPUT_X2_INDEX);
@@ -128,7 +130,7 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
     const gert::StorageShape* y2_shape = context->GetOutputShape(OUTPUT_Y2_INDEX);
     const gert::StorageShape* rstd_shape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
     const gert::StorageShape* x_shape = context->GetOutputShape(OUTPUT_X_INDEX);
-   // check rstd/gamma shape
+    // check rstd/gamma shape
     bool rstdEmpty = false;
     for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         OP_CHECK_IF(
@@ -136,9 +138,11 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 context->GetNodeName(), "rstd and x1",
                 (Ops::Base::ToString(rstd_shape->GetStorageShape()) + " and " +
-                 Ops::Base::ToString(x1_shape->GetStorageShape())).c_str(),
+                 Ops::Base::ToString(x1_shape->GetStorageShape()))
+                    .c_str(),
                 ("The shape of rstd should be the same as the first " + std::to_string(x1DimNum - gammaDimNum) +
-                 " dim of x1").c_str()),
+                 " dim of x1")
+                    .c_str()),
             return false);
         if (rstd_shape->GetStorageShape().GetDim(i) == 0) {
             rstdEmpty = true;
@@ -150,7 +154,8 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 context->GetNodeName(), "gamma and x1",
                 (Ops::Base::ToString(gamma_shape->GetStorageShape()) + " and " +
-                 Ops::Base::ToString(x1_shape->GetStorageShape())).c_str(),
+                 Ops::Base::ToString(x1_shape->GetStorageShape()))
+                    .c_str(),
                 ("The shape of gamma should be equal to the last " + std::to_string(gammaDimNum) + " dim of x1")
                     .c_str()),
             return false);
@@ -165,8 +170,8 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
                     "When x1 shape size is 0, rstd shape size should be 0 too");
                 return false;
             }
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
-                Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context->GetNodeName(), "x1", Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
                 "x1 can not be empty tensor");
             return false;
         }
@@ -175,7 +180,8 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 context->GetNodeName(), "x2 and x1",
                 (Ops::Base::ToString(x2_shape->GetStorageShape()) + " and " +
-                 Ops::Base::ToString(x1_shape->GetStorageShape())).c_str(),
+                 Ops::Base::ToString(x1_shape->GetStorageShape()))
+                    .c_str(),
                 "The shapes of x1 and x2 should be the same"),
             return false);
         OP_CHECK_IF(
@@ -187,7 +193,8 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
                 (Ops::Base::ToString(y1_shape->GetStorageShape()) + ", " +
                  Ops::Base::ToString(y2_shape->GetStorageShape()) + ", " +
                  Ops::Base::ToString(x_shape->GetStorageShape()) + " and " +
-                 Ops::Base::ToString(x1_shape->GetStorageShape())).c_str(),
+                 Ops::Base::ToString(x1_shape->GetStorageShape()))
+                    .c_str(),
                 "The shapes of y1, y2 and x should be the same as the shape of x1"),
             return false);
     }
@@ -219,15 +226,13 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     size_t y2DimNum = y2_shape->GetStorageShape().GetDimNum();
     size_t xDimNum = x_shape->GetStorageShape().GetDimNum();
     bool ret0 = CheckDimMaxMin(context, x1DimNum, x2DimNum, gammaDimNum, y1DimNum, y2DimNum, xDimNum);
-    if (!ret0)
-    {
-       return ret0;
+    if (!ret0) {
+        return ret0;
     }
-    
+
     bool ret1 = CheckShapeInfo(context, x1DimNum, gammaDimNum);
-    if (!ret1)
-    {
-       return ret1;
+    if (!ret1) {
+        return ret1;
     }
     return true;
 }
@@ -235,14 +240,12 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
 static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
 {
     OP_LOGD("Tiling4AddRmsNormCast", "Enter Tiling4AddRmsNormCast");
-    OP_CHECK_IF(
-        !CheckInputOutputShape(context), OP_LOGE(context, "Input shape invalid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
     AddRMSNormCastTilingData tiling;
     auto ptrCompileInfo = reinterpret_cast<const AddRmsNormCastCompileInfo*>(context->GetCompileInfo());
     uint32_t numCore;
     uint64_t ubSize;
-    
+
     platform_ascendc::SocVersion socVersion;
     if (nullptr == ptrCompileInfo) {
         auto ascendc_platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -274,8 +277,8 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, epsilon);
     OP_CHECK_IF(
         *epsilon < 0,
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "epsilon", std::to_string(*epsilon).c_str(),
-            "greater than or equal to zero"),
+        OP_LOGE_FOR_INVALID_VALUE(
+            context->GetNodeName(), "epsilon", std::to_string(*epsilon).c_str(), "greater than or equal to zero"),
         return ge::GRAPH_FAILED);
     uint32_t numCol = gamma_shape.GetShapeSize();
     float avgFactor = (numCol == 0U) ? 0 : 1.0 / numCol;
@@ -341,8 +344,8 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
     OP_LOGI("Tiling4AddRmsNormCast", "usr Workspace: %zu", usrSize);
     OP_LOGI(
         "Tiling4AddRmsNormCast",
-        "numRow: %u, numCol: %u, blockFactor: %u, rowFactor: %u, ubFactor: %u, epsilon: %f, avgFactor: %f",
-        numRow, numCol, blockFactor, rowFactor, ubFactor, *epsilon, avgFactor);
+        "numRow: %u, numCol: %u, blockFactor: %u, rowFactor: %u, ubFactor: %u, epsilon: %f, avgFactor: %f", numRow,
+        numCol, blockFactor, rowFactor, ubFactor, *epsilon, avgFactor);
 
     return ge::GRAPH_SUCCESS;
 }

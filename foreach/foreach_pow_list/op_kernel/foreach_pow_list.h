@@ -32,8 +32,7 @@ constexpr uint8_t COPY_SPACE_MULTIPLE = 9;
 
 constexpr uint8_t INPUT_PARAMETER_COUNT = 3;
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         LocalTensor<T>& inLocal_1, LocalTensor<T>& inLocal_2, LocalTensor<T>& outLocal,
@@ -45,8 +44,7 @@ public:
 };
 
 template <>
-class InnerComputer<bfloat16_t>
-{
+class InnerComputer<bfloat16_t> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<bfloat16_t>& inLocal_1, LocalTensor<bfloat16_t>& inLocal_2, LocalTensor<bfloat16_t>& outLocal,
@@ -98,8 +96,7 @@ private:
 };
 
 template <typename T>
-class ForeachPowList
-{
+class ForeachPowList {
 public:
     __aicore__ inline ForeachPowList(){};
     __aicore__ inline void Init(

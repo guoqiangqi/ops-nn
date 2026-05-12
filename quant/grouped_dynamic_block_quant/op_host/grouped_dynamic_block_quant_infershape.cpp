@@ -38,7 +38,8 @@ void SetShapeDimTwo(gert::InferShapeContext* context, int64_t groupNum, int64_t 
     int64_t dim1 = inputXShape->GetDim(1);
 
     OP_LOGD(
-        context, "GroupedDynamicBlockQuant input shape is [%s], rowBlockSize is %ld, colBlockSize is %ld", Ops::Base::ToString(*inputXShape).c_str(), rowBlockSize, colBlockSize);
+        context, "GroupedDynamicBlockQuant input shape is [%s], rowBlockSize is %ld, colBlockSize is %ld",
+        Ops::Base::ToString(*inputXShape).c_str(), rowBlockSize, colBlockSize);
 
     scaleShape->SetDimNum(INPUT_DIM_TWO);
     if (dim0 == UNKNOWN_DIM_VALUE || groupNum == UNKNOWN_DIM_VALUE || Ops::Base::IsUnknownRank(*inputGroupListShape)) {

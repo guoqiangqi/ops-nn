@@ -14,28 +14,22 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/apply_fused_ema_adam_proto.h"
 
-std::vector<int64_t> ToVectorForFused(const gert::Shape& shape) {
-  size_t shape_size = shape.GetDimNum();
-  std::vector<int64_t> shape_vec(shape_size, 0);
+std::vector<int64_t> ToVectorForFused(const gert::Shape& shape)
+{
+    size_t shape_size = shape.GetDimNum();
+    std::vector<int64_t> shape_vec(shape_size, 0);
 
-  for (size_t i = 0; i < shape_size; i++) {
-    shape_vec[i] = shape.GetDim(i);
-  }
-  return shape_vec;
+    for (size_t i = 0; i < shape_size; i++) {
+        shape_vec[i] = shape.GetDim(i);
+    }
+    return shape_vec;
 }
 
-class ApplyFusedEmaAdam : public testing::Test
-{
+class ApplyFusedEmaAdam : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ApplyFusedEmaAdam Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyFusedEmaAdam Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ApplyFusedEmaAdam Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ApplyFusedEmaAdam Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(ApplyFusedEmaAdam, apply_fused_ema_dam_infershape_case0)

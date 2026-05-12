@@ -21,10 +21,7 @@
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddLayerNormDynamicQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelAddLayerNormDynamicQuantSingleRow(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormDynamicQuantSingleRow(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
@@ -54,9 +51,9 @@ public:
         Ppipe->InitBuffer(inRowsQue, BUFFER_NUM, 2 * ROUND_UP32(this->numLastDimAligned * sizeof(T))); // 2 * D * 2
         Ppipe->InitBuffer(yQue, BUFFER_NUM, ROUND_UP32(this->numLastDimRoundUp32 * sizeof(T)));        // D * 2
 
-        Ppipe->InitBuffer(xBufFp32, ROUND_UP32(this->numLastDimAligned * sizeof(float))); // D * 4
-        Ppipe->InitBuffer(yBufFp32, ROUND_UP32(this->numLastDimAligned * sizeof(float))); // D * 4
-        Ppipe->InitBuffer(biasBuf, ROUND_UP32(this->numLastDimAligned * sizeof(T)));      // D * 2
+        Ppipe->InitBuffer(xBufFp32, ROUND_UP32(this->numLastDimAligned * sizeof(float)));              // D * 4
+        Ppipe->InitBuffer(yBufFp32, ROUND_UP32(this->numLastDimAligned * sizeof(float)));              // D * 4
+        Ppipe->InitBuffer(biasBuf, ROUND_UP32(this->numLastDimAligned * sizeof(T)));                   // D * 2
 
         Ppipe->InitBuffer(scalesQue, BUFFER_NUM, 2 * ROW_FACTOR * sizeof(float));
         Ppipe->InitBuffer(divisorBuf, 8 * sizeof(float)); // D * 2

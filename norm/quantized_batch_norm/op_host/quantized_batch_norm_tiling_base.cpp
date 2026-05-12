@@ -46,10 +46,7 @@ static inline bool IsDtypeSupported(const ge::DataType dtype)
     return ((dtype == ge::DT_INT8) || (dtype == ge::DT_UINT8) || (dtype == ge::DT_INT32));
 }
 
-static inline bool IsOthersDtypeSupported(const ge::DataType dtype)
-{
-    return (dtype == ge::DT_FLOAT);
-}
+static inline bool IsOthersDtypeSupported(const ge::DataType dtype) { return (dtype == ge::DT_FLOAT); }
 
 bool QuantizedBatchNormTilingBase::CheckInputDtype()
 {

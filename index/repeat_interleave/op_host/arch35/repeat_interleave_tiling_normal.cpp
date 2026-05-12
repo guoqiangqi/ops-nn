@@ -37,10 +37,7 @@ inline T1 CeilDiv(T1 a, T2 b)
     return (a + b - 1) / b;
 };
 
-bool RepeatInterleaveTilingKernelNorm::IsCapable()
-{
-    return true;
-}
+bool RepeatInterleaveTilingKernelNorm::IsCapable() { return true; }
 void RepeatInterleaveTilingKernelNorm::SplitRepeatsShape()
 {
     int64_t ratio = totalCoreNum_ / usedCoreNumBefore_;
@@ -112,11 +109,11 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
 void RepeatInterleaveTilingKernelNorm::UseInt64()
 {
     uint64_t yShapeNum = 1;
-    for (int i = 0; i < yShape_.GetDimNum(); i++){
+    for (int i = 0; i < yShape_.GetDimNum(); i++) {
         yShapeNum *= yShape_.GetDim(i);
     }
 
-    if (repeatDtype_ == ge::DataType::DT_INT64 || yShapeNum > INT32_MAX_LIM){
+    if (repeatDtype_ == ge::DataType::DT_INT64 || yShapeNum > INT32_MAX_LIM) {
         isUseInt64_ = 1;
     }
     return;

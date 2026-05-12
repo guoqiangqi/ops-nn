@@ -54,8 +54,7 @@ template <
     QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType>
 class WeightQuantBatchMatmulV2MixSplitKKernel
     : public WeightQuantBatchMatmulV2Common<
-          xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset, quantType>
-{
+          xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset, quantType> {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2MixSplitKKernel(){};
     __aicore__ inline void Init(

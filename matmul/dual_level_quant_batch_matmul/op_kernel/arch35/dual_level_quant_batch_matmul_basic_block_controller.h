@@ -96,4 +96,3 @@ __aicore__ inline void DualLevelQuantBatchMatmulBasicBlockController<LOCAL_TEMPL
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

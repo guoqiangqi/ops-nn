@@ -33,8 +33,8 @@ using namespace EmbeddingDenseGrad;
 #define EMBEDDING_FULL_IDX_FP16_SCALE 112
 #define EMBEDDING_FULL_IDX_FP32_SCALE 114
 
-extern "C" __global__ __aicore__ void embedding_dense_grad(GM_ADDR grad, GM_ADDR indices, GM_ADDR gradWeight,
-                                                           GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void embedding_dense_grad(
+    GM_ADDR grad, GM_ADDR indices, GM_ADDR gradWeight, GM_ADDR workspace, GM_ADDR tiling)
 {
     GM_ADDR userWS = GetUserWorkspace(workspace);
     if (userWS == nullptr) {

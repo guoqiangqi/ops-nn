@@ -28,12 +28,12 @@ const int kFusedMatMulX3Idx = 3;
 const int kOutputIdx = 0;
 const int DIM_SIZE_TWO = 2;
 
-const std::vector<const char*> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
-    "gelu_tanh", "relu"};
+const std::vector<const char*> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh", "relu"};
 const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
 const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
 
-bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*>& types) {
+bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*>& types)
+{
     for (const auto& type : types) {
         if (type && fusedOpType && strcmp(fusedOpType, type) == 0) {
             return true;
@@ -64,7 +64,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     const char* fused_op_type = attrs->GetAttrPointer<char>(kFusedMatMulX3Idx);
 
     OP_CHECK_IF(
-        trans_a == nullptr || trans_b == nullptr || enable_hf32 == nullptr  || fused_op_type == nullptr,
+        trans_a == nullptr || trans_b == nullptr || enable_hf32 == nullptr || fused_op_type == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "attribute is null"), return ge::GRAPH_FAILED);
 
     ge::DataType dtype = tensor_a->GetDataType();
@@ -109,8 +109,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     int dim_b = shape_b->GetDimNum();
     OP_CHECK_IF(
         (dim_a < kMatmulV2MinShapeSize || dim_a > kMatmulV2MaxShapeSize || dim_a != dim_b),
-        CUBE_INNER_ERR_REPORT(op_name, "input dim num[%d] [%d] is not 2 or 3!", dim_a, dim_b),
-        return ge::GRAPH_FAILED);
+        CUBE_INNER_ERR_REPORT(op_name, "input dim num[%d] [%d] is not 2 or 3!", dim_a, dim_b), return ge::GRAPH_FAILED);
 
     int idx_m = *trans_a ? 0 : 1;
     int idx_k_a = *trans_a ? 1 : 0;
@@ -123,8 +122,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     int64_t b_k = shape_b->GetDim(dim_b - idx_k_b - 1);
 
     OP_CHECK_IF(
-        a_k != b_k,
-        CUBE_INNER_ERR_REPORT(op_name, "The k-axis of a(%d) and b(%d) tensors must be the same", a_k, b_k),
+        a_k != b_k, CUBE_INNER_ERR_REPORT(op_name, "The k-axis of a(%d) and b(%d) tensors must be the same", a_k, b_k),
         return ge::GRAPH_FAILED);
 
     if (shape_bias != nullptr && shape_bias->GetDimNum() != 0) {
@@ -142,8 +140,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
             OP_CHECK_IF(
                 shape_bias->GetDim(1) != b_n,
                 CUBE_INNER_ERR_REPORT(
-                    op_name, "The n(%d) tensors must be the same bias(%ld,)", b_n,
-                    shape_bias->GetDim(1)),
+                    op_name, "The n(%d) tensors must be the same bias(%ld,)", b_n, shape_bias->GetDim(1)),
                 return ge::GRAPH_FAILED);
         } else {
             OP_LOGD(op_name, "input dim num[%zu] of bias is illegal", shape_bias->GetDimNum());

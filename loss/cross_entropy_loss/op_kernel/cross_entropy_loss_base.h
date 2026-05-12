@@ -40,8 +40,7 @@ constexpr uint32_t REDUCTION_MEAN = 1;
 constexpr uint32_t REDUCTION_SUM = 2;
 
 template <typename OriT>
-class CrossEntropyLossBase
-{
+class CrossEntropyLossBase {
 public:
     __aicore__ inline CrossEntropyLossBase(){};
 
@@ -55,7 +54,7 @@ protected:
         const LocalTensor<float>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset,
         const uint32_t len);
     __aicore__ inline void CopyOutNoCast(
-        const LocalTensor<OriT>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset, 
+        const LocalTensor<OriT>& srcLocal, const LocalTensor<OriT>& dstLocal, const uint64_t offset,
         const uint32_t len);
     __aicore__ inline void CopyWeightIn(const uint64_t offset, const uint32_t len);
     __aicore__ inline void GetReduceSum(

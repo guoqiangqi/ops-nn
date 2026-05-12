@@ -128,10 +128,10 @@ uint64_t MaxPool3DGradWithArgmaxCutKTiling::CalCloseBaseSize(
     uint64_t cutKDpHpWpTensorSizeWithoutXo =
         1UL * vl * notCutProcessDimsMul * (kCutDim - sCutDim) * DTYPE_LEN_B32 + // indexImgBuf
         3UL * vl * notCutProcessDimsMulB32Align * (kCutDim - sCutDim) *
-            DTYPE_LEN_B32; // yQue&yTransposeBuf&yTranDepadBuf
+            DTYPE_LEN_B32;                                                      // yQue&yTransposeBuf&yTranDepadBuf
     uint64_t cutKDiHiWiTensorSizePreXo =
-        1 * vl * notCutProcessDimsMul * sCutDim * DTYPE_LEN_B32 +         // indexImgBuf
-        3 * vl * notCutProcessDimsMulB32Align * sCutDim * DTYPE_LEN_B32 + // yQue&yTransposeBuf&yTranDepadBuf
+        1 * vl * notCutProcessDimsMul * sCutDim * DTYPE_LEN_B32 +               // indexImgBuf
+        3 * vl * notCutProcessDimsMulB32Align * sCutDim * DTYPE_LEN_B32 +       // yQue&yTransposeBuf&yTranDepadBuf
         Ops::Base::CeilDiv(1 * vl * notCutOuterDimsMul, b8BlockAlignNum) * b8BlockAlignNum * DTYPE_LEN_B8 + // mask
         2 * vl * notCutOuterDimsMul * DTYPE_LEN_B32 +                         // tmpGradBuf(fp32)&indexColBuf
         2 * vl * notCutOuterDimsMulB32Align * DTYPE_LEN_B32 +                 // argmaxQue&argmaxTransposeBuf

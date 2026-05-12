@@ -40,8 +40,7 @@ constexpr uint32_t DOUBLE = 2;
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 class MaxPoolGradNCHWBackwardBase {
 public:
-    __aicore__ inline MaxPoolGradNCHWBackwardBase()
-    {}
+    __aicore__ inline MaxPoolGradNCHWBackwardBase() {}
 
 protected:
     __aicore__ inline void ParseTilingData(const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData);

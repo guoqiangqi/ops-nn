@@ -17,17 +17,10 @@
 
 using namespace std;
 
-class l2_ada_layer_norm_test : public testing::Test
-{
+class l2_ada_layer_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_ada_layer_norm_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "l2_ada_layer_norm_test TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_ada_layer_norm_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "l2_ada_layer_norm_test TearDown" << endl; }
 
 public:
     void CommonTest(

@@ -46,10 +46,8 @@ REGISTER_TILING_DATA_CLASS(Index_221, IndexFullLoadTilingData)
 
 class IndexFullLoadTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit IndexFullLoadTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
-    ~IndexFullLoadTiling() override
-    {}
+    explicit IndexFullLoadTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
+    ~IndexFullLoadTiling() override {}
 
 private:
     bool IsCapable() override;

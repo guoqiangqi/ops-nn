@@ -37,8 +37,7 @@ using AscendC::MicroAPI::MaskMergeMode;
 using AscendC::MicroAPI::StoreDist;
 
 template <typename T1, typename T2>
-class BatchNormGradInferChannelLastDx
-{
+class BatchNormGradInferChannelLastDx {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
@@ -255,8 +254,7 @@ private:
 };
 
 template <typename T1, typename T2, int BUFFER_NUM = 1, bool EN_DGAMMA = true, bool EN_DBETA = true>
-class BatchNormGradInferChannelLastRecompute
-{
+class BatchNormGradInferChannelLastRecompute {
     static constexpr int32_t BUFFER_DEPTH = 1;
 
     static constexpr uint16_t VECTOR_LENGTH = platform::GetVRegSize();
@@ -761,8 +759,7 @@ private:
 };
 
 template <typename T1, typename T2>
-class BatchNormGradInferChannelLast
-{
+class BatchNormGradInferChannelLast {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 

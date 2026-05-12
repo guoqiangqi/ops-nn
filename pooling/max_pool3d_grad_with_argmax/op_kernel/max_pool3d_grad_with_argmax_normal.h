@@ -41,10 +41,7 @@ struct OffsetParams {
 template <typename TX, typename TGrad, typename TArgmax, typename TY, bool IsOverlap>
 class MaxPool3DGradWithArgmaxNormal {
 public:
-    __aicore__ inline MaxPool3DGradWithArgmaxNormal(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline MaxPool3DGradWithArgmaxNormal(TPipe* pipe) { pipe_ = pipe; }
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR usrWorkspace,
         const MaxPool3DGradWithArgmaxTilingData* __restrict__ tiling)
@@ -180,16 +177,18 @@ public:
                     (uint64_t)(argmaxUb[r * TRANS_ADDR_LEN * para_.baseDoHoWoAlign8 + i * para_.baseDoHoWoAlign8]
                                    .GetPhyAddr());
                 argmaxTranAddrList_[r][i] =
-                    (uint64_t)(argmaxTranUb[r * TRANS_ADDR_LEN + i / NUM_TWO * para_.baseNc + i % NUM_TWO *
-                                            BLOCK_NUM_32].GetPhyAddr());
+                    (uint64_t)(argmaxTranUb
+                                   [r * TRANS_ADDR_LEN + i / NUM_TWO * para_.baseNc + i % NUM_TWO * BLOCK_NUM_32]
+                                       .GetPhyAddr());
 
                 if constexpr (is_same<TGrad, float>::value) {
                     gradAddrList_[r][i] =
                         (uint64_t)(gradUb[r * TRANS_ADDR_LEN * para_.baseDoHoWoAlign8 + i * para_.baseDoHoWoAlign8]
                                        .GetPhyAddr());
                     gradTranAddrList_[r][i] =
-                        (uint64_t)(gradTranUb[r * TRANS_ADDR_LEN + i / NUM_TWO * para_.baseNc + i % NUM_TWO *
-                                              BLOCK_NUM_32].GetPhyAddr());
+                        (uint64_t)(gradTranUb
+                                       [r * TRANS_ADDR_LEN + i / NUM_TWO * para_.baseNc + i % NUM_TWO * BLOCK_NUM_32]
+                                           .GetPhyAddr());
                 } else {
                     gradAddrList_[r][i] =
                         (uint64_t)(gradUb[r * TRANS_ADDR_LEN * para_.baseDoHoWoAlign16 + i * para_.baseDoHoWoAlign16]
@@ -201,11 +200,13 @@ public:
                 if constexpr (is_same<TY, float>::value || IsOverlap) {
                     yTranAddrList_[r][i] = (uint64_t)(yTranUbFp32
                                                           [r * TRANS_ADDR_LEN + i % BLOCK_NUM_32 * para_.baseNc +
-                                                           i / BLOCK_NUM_32 * BLOCK_NUM_32].GetPhyAddr());
-                    yAddrList_[r][i] = (uint64_t)(yUbFp32
-                                                      [r * TRANS_ADDR_LEN * para_.baseDiHiWiAlign +
-                                                       (i % NUM_TWO * BLOCK_NUM_32 + i / NUM_TWO) *
-                                                       para_.baseDiHiWiAlign].GetPhyAddr());
+                                                           i / BLOCK_NUM_32 * BLOCK_NUM_32]
+                                                              .GetPhyAddr());
+                    yAddrList_[r][i] =
+                        (uint64_t)(yUbFp32
+                                       [r * TRANS_ADDR_LEN * para_.baseDiHiWiAlign +
+                                        (i % NUM_TWO * BLOCK_NUM_32 + i / NUM_TWO) * para_.baseDiHiWiAlign]
+                                           .GetPhyAddr());
                 } else {
                     yTranAddrList_[r][i] = (uint64_t)(yTranUb[r * TRANS_ADDR_LEN + i * para_.baseNc].GetPhyAddr());
                     yAddrList_[r][i] =

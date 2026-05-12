@@ -129,8 +129,7 @@ using OpBankKeyConvertFunV2 = std::function<bool(const gert::TilingContext*, std
 using OpBankParseFunV2 = std::function<bool(const std::shared_ptr<void>&, size_t, ge::AscendString&)>;
 using OpBankLoadFunV2 = std::function<bool(std::shared_ptr<void>&, size_t&, const ge::AscendString&)>;
 // v1兼容老版本om
-class FMK_FUNC_HOST_VISIBILITY OpBankKeyFuncInfo
-{
+class FMK_FUNC_HOST_VISIBILITY OpBankKeyFuncInfo {
 public:
     explicit OpBankKeyFuncInfo(const ge::AscendString& optype);
     OpBankKeyFuncInfo() = default;
@@ -141,10 +140,7 @@ public:
     const OpBankKeyConvertFun& GetBankKeyConvertFunc() const;
     const OpBankParseFun& GetBankKeyParseFunc() const;
     const OpBankLoadFun& GetBankKeyLoadFunc() const;
-    const ge::AscendString& GetOpType() const
-    {
-        return optype_;
-    }
+    const ge::AscendString& GetOpType() const { return optype_; }
 
 private:
     ge::AscendString optype_;
@@ -154,8 +150,7 @@ private:
 };
 
 // v2
-class FMK_FUNC_HOST_VISIBILITY OpBankKeyFuncInfoV2
-{
+class FMK_FUNC_HOST_VISIBILITY OpBankKeyFuncInfoV2 {
 public:
     explicit OpBankKeyFuncInfoV2(const ge::AscendString& optypeV2);
     OpBankKeyFuncInfoV2() = default;
@@ -166,10 +161,7 @@ public:
     const OpBankKeyConvertFunV2& GetBankKeyConvertFuncV2() const;
     const OpBankParseFunV2& GetBankKeyParseFuncV2() const;
     const OpBankLoadFunV2& GetBankKeyLoadFuncV2() const;
-    const ge::AscendString& GetOpTypeV2() const
-    {
-        return optypeV2_;
-    }
+    const ge::AscendString& GetOpTypeV2() const { return optypeV2_; }
 
 private:
     ge::AscendString optypeV2_;
@@ -179,8 +171,7 @@ private:
 };
 
 // v1兼容老版本om
-class FMK_FUNC_HOST_VISIBILITY OpBankKeyFuncRegistry
-{
+class FMK_FUNC_HOST_VISIBILITY OpBankKeyFuncRegistry {
 public:
     OpBankKeyFuncRegistry(const ge::AscendString& optype, const OpBankKeyConvertFun& convert_func);
     OpBankKeyFuncRegistry(
@@ -190,8 +181,7 @@ public:
 };
 
 // v2
-class FMK_FUNC_HOST_VISIBILITY OpBankKeyFuncRegistryV2
-{
+class FMK_FUNC_HOST_VISIBILITY OpBankKeyFuncRegistryV2 {
 public:
     OpBankKeyFuncRegistryV2(const ge::AscendString& optype, const OpBankKeyConvertFunV2& convert_funcV2);
     OpBankKeyFuncRegistryV2(

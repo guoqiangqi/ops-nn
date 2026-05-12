@@ -27,15 +27,9 @@ using namespace op;
 
 class l2_embedding_bag_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "embedding_bag_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "embedding_bag_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "embedding_bag_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "embedding_bag_test TearDown" << endl; }
 };
 
 TEST_F(l2_embedding_bag_test, case_0)
@@ -61,7 +55,6 @@ TEST_F(l2_embedding_bag_test, case_0)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    
 }
 
 TEST_F(l2_embedding_bag_test, case_1)
@@ -87,7 +80,6 @@ TEST_F(l2_embedding_bag_test, case_1)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    
 }
 
 TEST_F(l2_embedding_bag_test, case_2)
@@ -114,5 +106,4 @@ TEST_F(l2_embedding_bag_test, case_2)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    
 }

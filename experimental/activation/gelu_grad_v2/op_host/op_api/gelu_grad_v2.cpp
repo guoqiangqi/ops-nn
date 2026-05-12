@@ -17,7 +17,6 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(GeluGradV2);
 
-
 static const std::initializer_list<DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 

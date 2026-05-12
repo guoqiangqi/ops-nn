@@ -97,29 +97,35 @@ void MaxPoolGradWithArgmaxV3NCHWScalarTiling::CalcParamsEachCore()
 }
 void MaxPoolGradWithArgmaxV3NCHWScalarTiling::SetNormalInner()
 {
-    scalarTilingData_.argmaxNcOuter = Ops::Base::CeilDiv(scalarTilingData_.highAxisInner, scalarTilingData_.argmaxNcInner);
+    scalarTilingData_.argmaxNcOuter =
+        Ops::Base::CeilDiv(scalarTilingData_.highAxisInner, scalarTilingData_.argmaxNcInner);
     scalarTilingData_.argmaxHOuter = Ops::Base::CeilDiv(hInputInner_, scalarTilingData_.argmaxHInner);
     scalarTilingData_.argmaxWOuter = Ops::Base::CeilDiv(wInputInner_, scalarTilingData_.argmaxWInner);
     scalarTilingData_.argmaxNcTail =
         scalarTilingData_.highAxisInner - (scalarTilingData_.argmaxNcOuter - 1) * scalarTilingData_.argmaxNcInner;
-    scalarTilingData_.argmaxHTail = hInputInner_ - (scalarTilingData_.argmaxHOuter - 1) * scalarTilingData_.argmaxHInner;
-    scalarTilingData_.argmaxWTail = wInputInner_ - (scalarTilingData_.argmaxWOuter - 1) * scalarTilingData_.argmaxWInner;
+    scalarTilingData_.argmaxHTail =
+        hInputInner_ - (scalarTilingData_.argmaxHOuter - 1) * scalarTilingData_.argmaxHInner;
+    scalarTilingData_.argmaxWTail =
+        wInputInner_ - (scalarTilingData_.argmaxWOuter - 1) * scalarTilingData_.argmaxWInner;
     scalarTilingData_.argmaxInnerLoop =
         scalarTilingData_.argmaxNcOuter * scalarTilingData_.argmaxHOuter * scalarTilingData_.argmaxWOuter;
-    return ;
+    return;
 }
 void MaxPoolGradWithArgmaxV3NCHWScalarTiling::SetTailInner()
 {
-    scalarTilingData_.argmaxNcOuterTail = Ops::Base::CeilDiv(scalarTilingData_.highAxisTail, scalarTilingData_.argmaxNcInnerTail);
+    scalarTilingData_.argmaxNcOuterTail =
+        Ops::Base::CeilDiv(scalarTilingData_.highAxisTail, scalarTilingData_.argmaxNcInnerTail);
     scalarTilingData_.argmaxHOuterTail = Ops::Base::CeilDiv(hInputInner_, scalarTilingData_.argmaxHInnerTail);
     scalarTilingData_.argmaxWOuterTail = Ops::Base::CeilDiv(wInputInner_, scalarTilingData_.argmaxWInnerTail);
-    scalarTilingData_.argmaxNcTailTail =
-        scalarTilingData_.highAxisTail - (scalarTilingData_.argmaxNcOuterTail - 1) * scalarTilingData_.argmaxNcInnerTail;
-    scalarTilingData_.argmaxHTailTail = hInputInner_ - (scalarTilingData_.argmaxHOuterTail - 1) * scalarTilingData_.argmaxHInnerTail;
-    scalarTilingData_.argmaxWTailTail = wInputInner_ - (scalarTilingData_.argmaxWOuterTail - 1) * scalarTilingData_.argmaxWInnerTail;
+    scalarTilingData_.argmaxNcTailTail = scalarTilingData_.highAxisTail - (scalarTilingData_.argmaxNcOuterTail - 1) *
+                                                                              scalarTilingData_.argmaxNcInnerTail;
+    scalarTilingData_.argmaxHTailTail =
+        hInputInner_ - (scalarTilingData_.argmaxHOuterTail - 1) * scalarTilingData_.argmaxHInnerTail;
+    scalarTilingData_.argmaxWTailTail =
+        wInputInner_ - (scalarTilingData_.argmaxWOuterTail - 1) * scalarTilingData_.argmaxWInnerTail;
     scalarTilingData_.argmaxInnerLoopTail =
         scalarTilingData_.argmaxNcOuterTail * scalarTilingData_.argmaxHOuterTail * scalarTilingData_.argmaxWOuterTail;
-    return ;
+    return;
 }
 ge::graphStatus MaxPoolGradWithArgmaxV3NCHWScalarTiling::CalcGradArgmaxInnerTail(int64_t argmaxCountInUB)
 {
@@ -207,10 +213,7 @@ ge::graphStatus MaxPoolGradWithArgmaxV3NCHWScalarTiling::CalcGradArgmax()
     SetTailInner();
     return result;
 }
-uint64_t MaxPoolGradWithArgmaxV3NCHWScalarTiling::GetTilingKey() const
-{
-    return CHECK_RANGE_TILING_KEY_NCHW_SCALAR;
-}
+uint64_t MaxPoolGradWithArgmaxV3NCHWScalarTiling::GetTilingKey() const { return CHECK_RANGE_TILING_KEY_NCHW_SCALAR; }
 
 void MaxPoolGradWithArgmaxV3NCHWScalarTiling::SetTilingData()
 {

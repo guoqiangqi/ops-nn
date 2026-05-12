@@ -45,8 +45,8 @@ using BiasType = Cmct::Gemm::GemmType<DTYPE_Y, LayoutBias>;
 using ScaleType = Cmct::Gemm::GemmType<fp8_e8m0_t, LayoutScale>;
 
 // 不要使用 AscendC namespace下的CeilDiv和CeilAlign函数!
-using Cmct::CeilDiv;
 using Cmct::CeilAlign;
+using Cmct::CeilDiv;
 
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
 constexpr uint64_t MX_K_ALIGN_SIZE = 64UL;
@@ -104,13 +104,14 @@ struct CreateLayoutB<true> {
     {
         return AscendC::MakeLayout(
             AscendC::MakeShape(
-                AscendC::MakeShape(Cmct::Gemm::_16{}, static_cast<uint64_t>(Cmct::CeilDiv<uint64_t>(n, Cmct::Gemm::_16{}))),
-                AscendC::MakeShape(Cmct::Gemm::_32{}, static_cast<uint64_t>(Cmct::CeilDiv<uint64_t>(k, Cmct::Gemm::_32{})))),
+                AscendC::MakeShape(
+                    Cmct::Gemm::_16{}, static_cast<uint64_t>(Cmct::CeilDiv<uint64_t>(n, Cmct::Gemm::_16{}))),
+                AscendC::MakeShape(
+                    Cmct::Gemm::_32{}, static_cast<uint64_t>(Cmct::CeilDiv<uint64_t>(k, Cmct::Gemm::_32{})))),
             AscendC::MakeStride(
                 AscendC::MakeStride(Cmct::Gemm::_32{}, Cmct::Gemm::_512{}),
                 AscendC::MakeStride(
-                    Cmct::Gemm::_1{},
-                    Cmct::CeilAlign<uint64_t>(n, Cmct::Gemm::_16{}) * Cmct::Gemm::_32{})));
+                    Cmct::Gemm::_1{}, Cmct::CeilAlign<uint64_t>(n, Cmct::Gemm::_16{}) * Cmct::Gemm::_32{})));
     }
 };
 
@@ -166,4 +167,3 @@ __aicore__ inline void InvokeKernel(
 
 #define KERNEL_PARAMS \
     x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, y, workspace, tiling
-

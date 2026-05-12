@@ -27,7 +27,6 @@
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 
-
 using namespace ge;
 
 constexpr uint64_t CAL_KER_THRESHOLD = 10000;
@@ -36,21 +35,19 @@ constexpr int64_t C_IDX = 1;
 constexpr int64_t H_IDX = 2;
 constexpr int64_t W_IDX = 3;
 
-namespace optiling{
+namespace optiling {
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static const gert::Shape& EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
-bool AdaMaxPool2dTilingSIMT::IsCapable()
-{
-    return true;
-}
+bool AdaMaxPool2dTilingSIMT::IsCapable() { return true; }
 
 ge::graphStatus AdaMaxPool2dTilingSIMT::GetPlatformInfo()
 {
@@ -62,7 +59,8 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaMaxPool2dTilingSIMT::CheckPlatformAndGetShapes() {
+ge::graphStatus AdaMaxPool2dTilingSIMT::CheckPlatformAndGetShapes()
+{
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto inputX = context_->GetInputShape(FIRPOS);
@@ -74,33 +72,34 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckPlatformAndGetShapes() {
     auto indicesX = context_->GetOutputShape(SECPOS);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
     if (inputShape.GetDimNum() != NCHW_DIMS) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "AdaptiveMaxPool2d: input shape dim = %zu, should be equal 4",
-                                        inputShape.GetDimNum());
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "AdaptiveMaxPool2d: input shape dim = %zu, should be equal 4",
+            inputShape.GetDimNum());
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(
-        inputShape.GetDim(N_IDX) < 1 || inputShape.GetDim(C_IDX) < 1 ||
-        inputShape.GetDim(H_IDX) < 1 || inputShape.GetDim(W_IDX) < 1,
+        inputShape.GetDim(N_IDX) < 1 || inputShape.GetDim(C_IDX) < 1 || inputShape.GetDim(H_IDX) < 1 ||
+            inputShape.GetDim(W_IDX) < 1,
         OP_LOGE(context_->GetNodeName(), "Invalid shape. Maybe empty tensor."), return ge::GRAPH_FAILED);
 
-    inputData.inputShape =
-        array<uint64_t, NCHW_DIMS>{uint64_t(inputShape.GetDim(N_IDX)), uint64_t(inputShape.GetDim(C_IDX)),
-                                    uint64_t(inputShape.GetDim(H_IDX)), uint64_t(inputShape.GetDim(W_IDX))};
-    inputData.outShape =
-        array<uint64_t, NCHW_DIMS>{uint64_t(inputShape.GetDim(N_IDX)), uint64_t(inputShape.GetDim(C_IDX)),
-                                    uint64_t(outShape.GetDim(H_IDX)), uint64_t(outShape.GetDim(W_IDX))};
+    inputData.inputShape = array<uint64_t, NCHW_DIMS>{
+        uint64_t(inputShape.GetDim(N_IDX)), uint64_t(inputShape.GetDim(C_IDX)), uint64_t(inputShape.GetDim(H_IDX)),
+        uint64_t(inputShape.GetDim(W_IDX))};
+    inputData.outShape = array<uint64_t, NCHW_DIMS>{
+        uint64_t(inputShape.GetDim(N_IDX)), uint64_t(inputShape.GetDim(C_IDX)), uint64_t(outShape.GetDim(H_IDX)),
+        uint64_t(outShape.GetDim(W_IDX))};
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs() {
+ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs()
+{
     auto inputDesc = context_->GetInputDesc(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
     dtype = inputDesc->GetDataType();
     if (dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_FLOAT) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), 
-            "AdaptiveMaxPool2d: invalid dtype %s, should be BFloat16、Float16 or Float32",
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "AdaptiveMaxPool2d: invalid dtype %s, should be BFloat16、Float16 or Float32",
             Ops::Base::ToString(dtype).c_str());
         return ge::GRAPH_FAILED;
     }
@@ -109,21 +108,18 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs() {
     OPS_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape.GetDimNum() != NCHW_DIMS) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "AdaptiveMaxPool2d: indices shape dim = %zu, should be 4",
-                                        indicesShape.GetDimNum());
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "AdaptiveMaxPool2d: indices shape dim = %zu, should be 4",
+            indicesShape.GetDimNum());
         return ge::GRAPH_FAILED;
     }
 
     array<uint64_t, NCHW_DIMS> indicesArray{
-        uint64_t(indicesShape.GetDim(N_IDX)),
-        uint64_t(indicesShape.GetDim(C_IDX)),
-        uint64_t(indicesShape.GetDim(H_IDX)),
-        uint64_t(indicesShape.GetDim(W_IDX))
-    };
+        uint64_t(indicesShape.GetDim(N_IDX)), uint64_t(indicesShape.GetDim(C_IDX)),
+        uint64_t(indicesShape.GetDim(H_IDX)), uint64_t(indicesShape.GetDim(W_IDX))};
     if (indicesArray != inputData.outShape) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "AdaptiveMaxPool2d: indices shape and values shape is different");
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "AdaptiveMaxPool2d: indices shape and values shape is different");
         return ge::GRAPH_FAILED;
     }
 
@@ -132,8 +128,7 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs() {
     auto outputSizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputSizePtr);
     OP_CHECK_IF(
-        outputSizePtr->GetSize() != DOUB,
-        OP_LOGE(context_->GetNodeName(), "the size of outputsize only support 2"),
+        outputSizePtr->GetSize() != DOUB, OP_LOGE(context_->GetNodeName(), "the size of outputsize only support 2"),
         return ge::GRAPH_FAILED);
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
     OP_CHECK_IF(
@@ -143,9 +138,11 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs() {
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaMaxPool2dTilingSIMT::GetShapeAttrsInfo() {
+ge::graphStatus AdaMaxPool2dTilingSIMT::GetShapeAttrsInfo()
+{
     auto status = CheckPlatformAndGetShapes();
-    if (status != ge::GRAPH_SUCCESS) return status;
+    if (status != ge::GRAPH_SUCCESS)
+        return status;
     return CheckDataTypeAndAttrs();
 }
 
@@ -184,10 +181,7 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaMaxPool2dTilingSIMT::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t AdaMaxPool2dTilingSIMT::GetTilingKey() const { return 0; }
 
 ge::graphStatus AdaMaxPool2dTilingSIMT::GetWorkspaceSize()
 {
@@ -199,10 +193,12 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::GetWorkspaceSize()
 
 ge::graphStatus AdaMaxPool2dTilingSIMT::PostTiling()
 {
-    OP_CHECK_IF(context_->GetRawTilingData()->GetCapacity() < tiling.GetDataSize(),
-                OP_LOGE(context_, "tiling data's[%zu] is larger than capacity[%zu].", tiling.GetDataSize(),
-                        context_->GetRawTilingData()->GetCapacity()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        context_->GetRawTilingData()->GetCapacity() < tiling.GetDataSize(),
+        OP_LOGE(
+            context_, "tiling data's[%zu] is larger than capacity[%zu].", tiling.GetDataSize(),
+            context_->GetRawTilingData()->GetCapacity()),
+        return ge::GRAPH_FAILED);
     tiling.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -223,4 +219,4 @@ void AdaMaxPool2dTilingSIMT::DumpTilingInfo()
     str += " kMaxSizeW:" + std::to_string(tiling.get_kMaxSizeW());
 }
 REGISTER_TILING_TEMPLATE("AdaptiveMaxPool2d", AdaMaxPool2dTilingSIMT, 0);
-}  // namespace optiling
+} // namespace optiling

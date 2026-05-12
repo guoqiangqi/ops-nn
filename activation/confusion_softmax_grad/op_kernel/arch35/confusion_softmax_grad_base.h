@@ -21,8 +21,7 @@
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
 
-namespace ConfusionSoftmaxGradOps
-{
+namespace ConfusionSoftmaxGradOps {
 using namespace AscendC;
 
 constexpr static AscendC::MicroAPI::CastTrait castTraitFp16ToFp32 = {
@@ -51,8 +50,7 @@ constexpr static int64_t CONST_EIGHT = 8;
 constexpr static int64_t CONST_SIXTY_THREE = 63;
 constexpr static uint32_t VL_FP32 = static_cast<int64_t>(platform::GetVRegSize()) / sizeof(float);
 
-class ConfusionSoftmaxGradOpsBase
-{
+class ConfusionSoftmaxGradOpsBase {
 public:
     __aicore__ inline ConfusionSoftmaxGradOpsBase() : pipe_(nullptr){};
 
@@ -61,15 +59,16 @@ protected:
     __aicore__ inline static int64_t GetCacheID(const int64_t idx);
 
 protected:
-    __aicore__ inline static void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                              const int64_t cacheID, const int64_t stride, const int64_t count);
-    __aicore__ inline static void Normalize(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                            const LocalTensor<float>& meanTensor, const LocalTensor<float>& rstdTensor,
-                                            const int64_t rowSize, const int64_t colSize);
+    __aicore__ inline static void UpdateCache(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheID,
+        const int64_t stride, const int64_t count);
+    __aicore__ inline static void Normalize(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const LocalTensor<float>& meanTensor,
+        const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize);
 
 protected:
     TPipe* pipe_;
-};  // class ConfusionSoftmaxGradOpsBase
+}; // class ConfusionSoftmaxGradOpsBase
 
 // IMPL
 __aicore__ inline int64_t ConfusionSoftmaxGradOpsBase::FindNearestPower2(const int64_t value)
@@ -94,32 +93,32 @@ __aicore__ inline int64_t ConfusionSoftmaxGradOpsBase::GetCacheID(const int64_t 
 
 template <uint32_t RSize, int32_t TailCount = -1, int32_t Index = 0, int32_t Depth = 1>
 struct NlastDichotomyAdd {
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg;
         __local_mem__ float* srcAOffset = srcA + stride * CONST_TWO;
         __local_mem__ float* srcBOffset = srcB + stride * CONST_TWO;
         if constexpr (TailCount <= 0) {
-            NlastDichotomyAdd<(RSize + 1) / CONST_TWO>::LoadAndAccumulate(aReg, srcA, srcAOffset, pMask,
-                                                                          stride * CONST_TWO);
+            NlastDichotomyAdd<(RSize + 1) / CONST_TWO>::LoadAndAccumulate(
+                aReg, srcA, srcAOffset, pMask, stride * CONST_TWO);
             NlastDichotomyAdd<RSize / CONST_TWO>::LoadAndAccumulate(bReg, srcB, srcBOffset, pMask, stride * CONST_TWO);
         }
         Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(acc, aReg, bReg, pMask);
     }
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg;
         __local_mem__ float* srcAOffset = srcA + stride * CONST_TWO;
         __local_mem__ float* srcBOffset = srcB + stride * CONST_TWO;
         if constexpr (TailCount <= 0) {
-            NlastDichotomyAdd<(RSize + 1) / CONST_TWO>::LoadAndAccumulate(aReg, srcA, srcAOffset, pMask,
-                                                                          stride * CONST_TWO, offset);
-            NlastDichotomyAdd<RSize / CONST_TWO>::LoadAndAccumulate(bReg, srcB, srcBOffset, pMask, stride * CONST_TWO,
-                                                                    offset);
+            NlastDichotomyAdd<(RSize + 1) / CONST_TWO>::LoadAndAccumulate(
+                aReg, srcA, srcAOffset, pMask, stride * CONST_TWO, offset);
+            NlastDichotomyAdd<RSize / CONST_TWO>::LoadAndAccumulate(
+                bReg, srcB, srcBOffset, pMask, stride * CONST_TWO, offset);
         } else {
             NlastDichotomyAdd<(RSize + 1) / CONST_TWO, TailCount, Index, Depth * CONST_TWO>::LoadAndAccumulate(
                 aReg, srcA, srcAOffset, pMask, stride * CONST_TWO, offset);
@@ -132,18 +131,18 @@ struct NlastDichotomyAdd {
 
 template <int32_t TailCount, int32_t Index, int32_t Depth>
 struct NlastDichotomyAdd<CONST_TWO, TailCount, Index, Depth> {
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg;
         DataCopy(aReg, (__local_mem__ float*)srcA);
         DataCopy(bReg, (__local_mem__ float*)srcB);
         Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(acc, aReg, bReg, pMask);
     }
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
     {
         if constexpr (TailCount <= 0) {
             AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg;
@@ -183,18 +182,18 @@ struct NlastDichotomyAdd<CONST_TWO, TailCount, Index, Depth> {
 
 template <>
 struct NlastDichotomyAdd<CONST_TWO> {
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg;
         DataCopy(aReg, (__local_mem__ float*)srcA);
         DataCopy(bReg, (__local_mem__ float*)srcB);
         Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(acc, aReg, bReg, pMask);
     }
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride, uint32_t offset)
     {
         AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg;
         DataCopy(aReg, (__local_mem__ float*)srcA);
@@ -209,17 +208,17 @@ struct NlastDichotomyAdd<CONST_TWO> {
 
 template <>
 struct NlastDichotomyAdd<1> {
-    __aicore__ static inline void LoadAndAccumulate(AscendC::MicroAPI::RegTensor<float>& acc,
-                                                    __local_mem__ float*& srcA, __local_mem__ float*& srcB,
-                                                    AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
+    __aicore__ static inline void LoadAndAccumulate(
+        AscendC::MicroAPI::RegTensor<float>& acc, __local_mem__ float*& srcA, __local_mem__ float*& srcB,
+        AscendC::MicroAPI::MaskReg& pMask, uint32_t stride)
     {
         DataCopy(acc, (__local_mem__ float*)srcA);
     }
 };
 
-__aicore__ inline void ConfusionSoftmaxGradOpsBase::UpdateCache(const LocalTensor<float>& dstTensor,
-                                                     const LocalTensor<float>& srcTensor, const int64_t cacheID,
-                                                     const int64_t stride, const int64_t count)
+__aicore__ inline void ConfusionSoftmaxGradOpsBase::UpdateCache(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheID,
+    const int64_t stride, const int64_t count)
 {
     // UpdateCache
     uint16_t outerLoopTimes =
@@ -247,11 +246,9 @@ __aicore__ inline void ConfusionSoftmaxGradOpsBase::UpdateCache(const LocalTenso
     }
 }
 
-__aicore__ inline void ConfusionSoftmaxGradOpsBase::Normalize(const LocalTensor<float>& dstTensor,
-                                                   const LocalTensor<float>& srcTensor,
-                                                   const LocalTensor<float>& meanTensor,
-                                                   const LocalTensor<float>& rstdTensor, const int64_t rowSize,
-                                                   const int64_t colSize)
+__aicore__ inline void ConfusionSoftmaxGradOpsBase::Normalize(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const LocalTensor<float>& meanTensor,
+    const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize)
 {
     // Normalize
     uint16_t outerLoopTimes = rowSize;
@@ -283,6 +280,6 @@ __aicore__ inline void ConfusionSoftmaxGradOpsBase::Normalize(const LocalTensor<
         }
     }
 }
-}  // namespace ConfusionSoftmaxGradOps
+} // namespace ConfusionSoftmaxGradOps
 
 #endif // NORM_CONFUSION_SOFTMAX_GRAD_BASE_H

@@ -25,21 +25,17 @@ struct integralConstant {
 using true_type = integralConstant<bool, true>;
 using false_type = integralConstant<bool, false>;
 template <typename, typename>
-struct isSame : public false_type {
-};
+struct isSame : public false_type {};
 template <typename Tp>
-struct isSame<Tp, Tp> : public true_type {
-};
+struct isSame<Tp, Tp> : public true_type {};
 
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr int INT32_OFFSET = 31;
 
 template <typename T, const uint32_t MODE>
-class KernelLinearIndex
-{
+class KernelLinearIndex {
 public:
-    __aicore__ inline KernelLinearIndex()
-    {}
+    __aicore__ inline KernelLinearIndex() {}
     __aicore__ inline void Init(
         const LinearIndexTilingData* __restrict tiling_data, TPipe* tmpPipe, GM_ADDR indices, GM_ADDR output)
     {

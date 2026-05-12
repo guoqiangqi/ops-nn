@@ -25,10 +25,7 @@ public:
     ~MatMulV3AswTiling() override = default;
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    };
+    bool IsCapable() override { return true; };
 
     ge::graphStatus DoOpTiling() override;
 
@@ -36,7 +33,8 @@ protected:
 
     uint64_t GetTilingKey() const override;
 
-    ge::graphStatus GetTilingData(TilingResult &tiling) const override;
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
+
 private:
     struct CalcParams {
         uint64_t baseStart;
@@ -67,4 +65,3 @@ private:
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
-

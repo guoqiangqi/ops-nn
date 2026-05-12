@@ -29,8 +29,8 @@
 
 namespace FakeQuantCommon {
 
-std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> GetContiguousInput(const aclTensor* self, const aclTensor* scale,
-    const aclTensor* zeroPoint, aclOpExecutor* executor);
+std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> GetContiguousInput(
+    const aclTensor* self, const aclTensor* scale, const aclTensor* zeroPoint, aclOpExecutor* executor);
 }
 
 #endif

@@ -63,21 +63,16 @@ static const int32_t kInputNumThree = 3;
 static const int32_t kAttrNeg = -1;
 
 // Supported quant output data types
-static bool IsSupportedQuantOutputDtype(DataType dtype) {
-    static const std::vector<DataType> supportedDtypes = {
-        DT_INT8,
-        DT_HIFLOAT8,
-        DT_FLOAT8_E5M2,
-        DT_FLOAT8_E4M3FN
-    };
+static bool IsSupportedQuantOutputDtype(DataType dtype)
+{
+    static const std::vector<DataType> supportedDtypes = {DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN};
     return std::find(supportedDtypes.begin(), supportedDtypes.end(), dtype) != supportedDtypes.end();
 }
 
 // Helper function to get inputs info
-static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs,
-                          std::vector<Shape>& inputShapes,
-                          std::vector<DataType>& inputDtypes,
-                          std::vector<Format>& inputFormats)
+static void GetInputsInfo(
+    const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
+    std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
 {
     for (const auto& subgraphInput : subgraphInputs) {
         auto matchNode = subgraphInput.GetAllInputs().at(0);
@@ -90,8 +85,7 @@ static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs,
 }
 
 // Helper function to infer shape
-static Status InferShape(const std::unique_ptr<Graph>& replaceGraph,
-                         const std::vector<SubgraphInput>& subgraphInputs)
+static Status InferShape(const std::unique_ptr<Graph>& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
 {
     OPS_LOG_D(kPassName.c_str(), "Begin infershape for replacement.");
     std::vector<Shape> inputShapes;
@@ -115,62 +109,58 @@ static void SetTensorDescForNode(GNode& node, DataType dtype = DT_FLOAT16, Forma
     node.UpdateOutputDesc(0, outputDesc);
 }
 
-es::EsTensorHolder BuildAscendQuantV2(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x,
-                                      const es::EsTensorHolder& scale)
+es::EsTensorHolder BuildAscendQuantV2(
+    es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x, const es::EsTensorHolder& scale)
 {
     auto graphPtr = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     // Build AscendQuantV2 node
     auto quantV2Node = es::CompliantNodeBuilder(graphPtr)
-        .OpType("AscendQuantV2")
-        .Name("AscendQuantV2")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"scale", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"offset", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({
-            {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
-        })
-        .Build();
+                           .OpType("AscendQuantV2")
+                           .Name("AscendQuantV2")
+                           .IrDefInputs(
+                               {{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                {"scale", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                {"offset", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
 
     SetTensorDescForNode(quantV2Node, DT_INT8);
 
     // Connect inputs to AscendQuantV2
     es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), x.GetProducerOutIndex(), quantV2Node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scale.GetProducer(), scale.GetProducerOutIndex(), quantV2Node, 1);
-    
-    return es::EsTensorHolder(
-        graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantV2Node, 0));
+
+    return es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantV2Node, 0));
 }
 
-es::EsTensorHolder BuildScatter(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& var,
-                                      const es::EsTensorHolder& indices, const es::EsTensorHolder& ascend_quant_v2)
+es::EsTensorHolder BuildScatter(
+    es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& var, const es::EsTensorHolder& indices,
+    const es::EsTensorHolder& ascend_quant_v2)
 {
     auto graphPtr = graphBuilder.GetCGraphBuilder()->GetGraph();
     // Build Scatter node (updates from AscendQuantV2 output)
-    auto scatterNode = es::CompliantNodeBuilder(graphPtr)
-        .OpType("Scatter")
-        .Name("Scatter")
-        .IrDefInputs({
-            {"var", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({
-            {"var", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
-        })
-        .IrDefAttrs({
-            {"reduce", es::CompliantNodeBuilder::kEsAttrOptional, "String", es::CreateFrom(ge::AscendString("update"))},
-            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", es::CreateFrom(static_cast<int64_t>(0))}
-        })
-        .Build();
+    auto scatterNode =
+        es::CompliantNodeBuilder(graphPtr)
+            .OpType("Scatter")
+            .Name("Scatter")
+            .IrDefInputs(
+                {{"var", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                 {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                 {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+            .IrDefOutputs({{"var", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+            .IrDefAttrs(
+                {{"reduce", es::CompliantNodeBuilder::kEsAttrOptional, "String",
+                  es::CreateFrom(ge::AscendString("update"))},
+                 {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", es::CreateFrom(static_cast<int64_t>(0))}})
+            .Build();
     SetTensorDescForNode(scatterNode, DT_FLOAT16);
 
     // Connect inputs to Scatter
     es::AddEdgeAndUpdatePeerDesc(*graphPtr, *var.GetProducer(), var.GetProducerOutIndex(), scatterNode, 0);
     es::AddEdgeAndUpdatePeerDesc(*graphPtr, *indices.GetProducer(), indices.GetProducerOutIndex(), scatterNode, 1);
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *ascend_quant_v2.GetProducer(), ascend_quant_v2.GetProducerOutIndex(), scatterNode, 2);
+    es::AddEdgeAndUpdatePeerDesc(
+        *graphPtr, *ascend_quant_v2.GetProducer(), ascend_quant_v2.GetProducerOutIndex(), scatterNode, 2);
 
     // Build graph with scatter output
     auto scatterOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(scatterNode, 0));
@@ -184,10 +174,10 @@ std::vector<PatternUniqPtr> AscendQuantV2ScatterFusionPass::Patterns()
 
     auto graphBuilder = es::EsGraphBuilder(kPassName.c_str());
     // Create input nodes
-    auto var = graphBuilder.CreateInput(0);      // Scatter input 0 (var)
-    auto indices = graphBuilder.CreateInput(1);   // Scatter input 1 (indices)
-    auto x = graphBuilder.CreateInput(2);         // AscendQuantV2 input 0 (x)
-    auto scale = graphBuilder.CreateInput(3);     // AscendQuantV2 input 1 (scale)
+    auto var = graphBuilder.CreateInput(0);     // Scatter input 0 (var)
+    auto indices = graphBuilder.CreateInput(1); // Scatter input 1 (indices)
+    auto x = graphBuilder.CreateInput(2);       // AscendQuantV2 input 0 (x)
+    auto scale = graphBuilder.CreateInput(3);   // AscendQuantV2 input 1 (scale)
     // Set default tensor desc for input nodes
     SetTensorDescForNode(*var.GetProducer(), DT_FLOAT16);
     SetTensorDescForNode(*indices.GetProducer(), DT_INT32);
@@ -201,10 +191,10 @@ std::vector<PatternUniqPtr> AscendQuantV2ScatterFusionPass::Patterns()
 
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     // Capture nodes for later use
-    pattern->CaptureTensor({*ascend_quant_v2.GetProducer(), 0});     // index 0: AscendQuantV2 node
-    pattern->CaptureTensor({*scatter.GetProducer(), 0});    // index 1: Scatter node
-    pattern->CaptureTensor({*var.GetProducer(), 0});   // index 2: var input
-    pattern->CaptureTensor({*indices.GetProducer(), 0}); // index 3: indices input
+    pattern->CaptureTensor({*ascend_quant_v2.GetProducer(), 0}); // index 0: AscendQuantV2 node
+    pattern->CaptureTensor({*scatter.GetProducer(), 0});         // index 1: Scatter node
+    pattern->CaptureTensor({*var.GetProducer(), 0});             // index 2: var input
+    pattern->CaptureTensor({*indices.GetProducer(), 0});         // index 3: indices input
 
     patternGraphs.emplace_back(std::move(pattern));
     return patternGraphs;
@@ -392,31 +382,30 @@ bool AscendQuantV2ScatterFusionPass::MeetRequirements(const std::unique_ptr<Matc
 }
 
 es::EsTensorHolder BuildQuantUpdateScatter(
-    es::EsGraphBuilder& graphBuilder, std::vector<es::EsTensorHolder>& inputs,
-    bool hasOffset, std::string reduce, int32_t axis)
+    es::EsGraphBuilder& graphBuilder, std::vector<es::EsTensorHolder>& inputs, bool hasOffset, std::string reduce,
+    int32_t axis)
 {
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
-    GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("QuantUpdateScatter")
-        .Name("QuantUpdateScatter")
-        .IrDefInputs({
-            {"var", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"quant_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"quant_zero_points", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({
-            {"var", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
-        })
-        .IrDefAttrs({
-            {"reduce", es::CompliantNodeBuilder::kEsAttrRequired, "String", es::CreateFrom(ge::AscendString(reduce.c_str()))},
-            {"axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int", es::CreateFrom(static_cast<int64_t>(axis))},
-            {"quant_axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int", es::CreateFrom(static_cast<int64_t>(kAttrNeg))},
-            {"reciprocal_scale", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(true)}
-        })
-        .Build();
+    GNode node =
+        es::CompliantNodeBuilder(graph)
+            .OpType("QuantUpdateScatter")
+            .Name("QuantUpdateScatter")
+            .IrDefInputs(
+                {{"var", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                 {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                 {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                 {"quant_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                 {"quant_zero_points", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+            .IrDefOutputs({{"var", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+            .IrDefAttrs(
+                {{"reduce", es::CompliantNodeBuilder::kEsAttrRequired, "String",
+                  es::CreateFrom(ge::AscendString(reduce.c_str()))},
+                 {"axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int", es::CreateFrom(static_cast<int64_t>(axis))},
+                 {"quant_axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
+                  es::CreateFrom(static_cast<int64_t>(kAttrNeg))},
+                 {"reciprocal_scale", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(true)}})
+            .Build();
 
     // Connect inputs
     es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[0].GetProducer(), inputs[0].GetProducerOutIndex(), node, 0);
@@ -433,8 +422,8 @@ es::EsTensorHolder BuildQuantUpdateScatter(
 }
 
 static std::vector<es::EsTensorHolder> CreateInputs(
-    es::EsGraphBuilder& replaceGraphBuilder, std::vector<Shape> inputShapes,
-    std::vector<DataType> inputDtypes, std::vector<Format> inputFormats, bool hasOffset)
+    es::EsGraphBuilder& replaceGraphBuilder, std::vector<Shape> inputShapes, std::vector<DataType> inputDtypes,
+    std::vector<Format> inputFormats, bool hasOffset)
 {
     // Create inputs
     std::vector<int64_t> varDims;
@@ -516,8 +505,7 @@ std::unique_ptr<Graph> AscendQuantV2ScatterFusionPass::Replacement(const std::un
 
     auto inputs = CreateInputs(replaceGraphBuilder, inputShapes, inputDtypes, inputFormats, hasOffset);
 
-    auto quant_update_scatter = BuildQuantUpdateScatter(
-        replaceGraphBuilder, inputs, hasOffset, reduce, axis);
+    auto quant_update_scatter = BuildQuantUpdateScatter(replaceGraphBuilder, inputs, hasOffset, reduce, axis);
     auto replaceGraph = replaceGraphBuilder.BuildAndReset({quant_update_scatter});
 
     // Infer shape

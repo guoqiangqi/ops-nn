@@ -21,15 +21,9 @@
 
 class l2QuantizedBatchNormTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2QuantizedBatchNormTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2QuantizedBatchNormTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2QuantizedBatchNormTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2QuantizedBatchNormTest TearDown" << std::endl; }
 };
 
 TEST_F(l2QuantizedBatchNormTest, l2_quantized_batch_norm_int32_infer)

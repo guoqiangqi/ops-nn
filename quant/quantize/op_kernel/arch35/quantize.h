@@ -67,10 +67,7 @@ struct TypeFromEnum<TPL_NONE> {
     using type = void;
 };
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 __aicore__ inline constexpr uint32_t GetVRegSize()
 {
@@ -87,13 +84,13 @@ public:
     __aicore__ inline QuantizeBase(){};
     __aicore__ inline void SetFloatOverflowModeForRegbase()
     {
-        #if (__NPU_ARCH__ == 3510)
-            if constexpr (
-                IsSameType<U, hifloat8_t>::value || IsSameType<U, fp8_e5m2_t>::value ||
-                IsSameType<U, fp8_e4m3fn_t>::value) {
-                AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
-            }
-        #endif
+#if (__NPU_ARCH__ == 3510)
+        if constexpr (
+            IsSameType<U, hifloat8_t>::value || IsSameType<U, fp8_e5m2_t>::value ||
+            IsSameType<U, fp8_e4m3fn_t>::value) {
+            AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+        }
+#endif
     }
 
 protected:

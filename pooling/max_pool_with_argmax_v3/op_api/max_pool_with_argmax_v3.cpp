@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 #include "max_pool_with_argmax_v3.h"
 #include "opdev/data_type_utils.h"
@@ -22,8 +22,7 @@
 
 using namespace op;
 
-namespace l0op
-{
+namespace l0op {
 OP_TYPE_REGISTER(MaxPoolWithArgmaxV3);
 
 // 输入为ND场景下，1980不支持任何数据类型
@@ -49,8 +48,9 @@ static inline bool IsAiCoreSupport(const aclTensor* self)
 {
     const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListBySocVersion();
     if (!CheckType(self->GetDataType(), dtypeSupportList)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self dtype not supported. support list is %s",
-                op::ToString(dtypeSupportList).GetString());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "self dtype not supported. support list is %s",
+            op::ToString(dtypeSupportList).GetString());
         return false;
     }
 
@@ -62,11 +62,13 @@ const inline std::tuple<aclTensor*, aclTensor*> MaxPoolWithArgmaxV3AiCore(
     int dtype, const aclIntArray* dilation2, bool ceilMode, std::string& dataFormat, aclTensor* out, aclTensor* indices,
     aclOpExecutor* executor)
 {
-    L0_DFX(MaxPoolWithArgmaxV3AiCore, self, kernelSize2, stride2, padding2, dtype, dilation2, ceilMode, dataFormat, out,
-           indices);
+    L0_DFX(
+        MaxPoolWithArgmaxV3AiCore, self, kernelSize2, stride2, padding2, dtype, dilation2, ceilMode, dataFormat, out,
+        indices);
 
-    ADD_TO_LAUNCHER_LIST_AICORE(MaxPoolWithArgmaxV3, OP_INPUT(self), OP_OUTPUT(out, indices),
-                                OP_ATTR(kernelSize2, stride2, padding2, dtype, dilation2, ceilMode, dataFormat));
+    ADD_TO_LAUNCHER_LIST_AICORE(
+        MaxPoolWithArgmaxV3, OP_INPUT(self), OP_OUTPUT(out, indices),
+        OP_ATTR(kernelSize2, stride2, padding2, dtype, dilation2, ceilMode, dataFormat));
 
     return std::tuple<aclTensor*, aclTensor*>(out, indices);
 }
@@ -108,8 +110,9 @@ const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV3(
     aclIntArray* stride2 = executor->AllocIntArray(vecStride.data(), 2);
     aclIntArray* padding2 = executor->AllocIntArray(vecPadding.data(), 2);
     aclIntArray* dilation2 = executor->AllocIntArray(vecDilation.data(), 2);
-    auto ret = INFER_SHAPE(MaxPoolWithArgmaxV3, OP_INPUT(self), OP_OUTPUT(out, indices),
-                           OP_ATTR(kernelSize2, stride2, padding2, dataType, dilation2, ceilMode, dataFormat));
+    auto ret = INFER_SHAPE(
+        MaxPoolWithArgmaxV3, OP_INPUT(self), OP_OUTPUT(out, indices),
+        OP_ATTR(kernelSize2, stride2, padding2, dataType, dilation2, ceilMode, dataFormat));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
@@ -117,12 +120,12 @@ const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV3(
 
     if (IsAiCoreSupport(self)) {
         // 调用算子计算
-        return MaxPoolWithArgmaxV3AiCore(self, kernelSize2, stride2, padding2, dataType, dilation2, ceilMode,
-                                         dataFormat, out, indices, executor);
+        return MaxPoolWithArgmaxV3AiCore(
+            self, kernelSize2, stride2, padding2, dataType, dilation2, ceilMode, dataFormat, out, indices, executor);
     }
 
     // 当前没有匹配的aicpu算子
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "no dtype not supported on ai cpu");
     return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
 }
-}  // namespace l0op
+} // namespace l0op

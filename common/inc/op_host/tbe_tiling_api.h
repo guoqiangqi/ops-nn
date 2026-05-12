@@ -48,8 +48,7 @@ struct Conv3dBackpropV2TBETilingData {
     int32_t k_dim;     // K dimension
 };
 
-enum OpTypeV2 : size_t
-{
+enum OpTypeV2 : size_t {
     kConv3DBackpropFilterV2,
     kConv3DBackpropInputV2,
     kConv3DTransposeV2,
@@ -77,4 +76,4 @@ using optiling::GetTbeTiling;
 } // namespace NN
 } // namespace Ops
 
-#endif  // TBE_TILING_API_H
+#endif // TBE_TILING_API_H

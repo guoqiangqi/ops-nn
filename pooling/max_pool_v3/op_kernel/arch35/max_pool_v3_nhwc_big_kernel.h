@@ -70,10 +70,7 @@ private:
     __aicore__ inline void ComputeSingleNorm(int32_t localCurIdx, int64_t loop, int64_t dataCount);
     template <bool CLEAR>
     __aicore__ inline void InitOutLocal(int32_t localCurIdx);
-    __aicore__ inline int64_t min(int64_t a, int64_t b)
-    {
-        return (a > b) ? b : a;
-    }
+    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     // 输入队列
@@ -400,10 +397,7 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::InitOutLocal(int32_t localCurI
         repeatTimes = CeilDivision(maxLocalLen, twoTraitElm);
     }
     __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
-    __VEC_SCOPE__
-    {
-        CustomDuplicate(addr, num, repeatTimes);
-    }
+    __VEC_SCOPE__ { CustomDuplicate(addr, num, repeatTimes); }
 }
 
 template <typename T>

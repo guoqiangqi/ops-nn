@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #ifndef OP_API_INC_TOPK_H_
 #define OP_API_INC_TOPK_H_
 
@@ -23,19 +23,19 @@ extern "C" {
  *
  * 算子功能：完成计算输入的k个极值及下标。
  */
-ACLNN_API aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor* self, int64_t k, int64_t dim, bool largest,
-                                                bool sorted, aclTensor* valuesOut, aclTensor* indicesOut,
-                                                uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnTopkGetWorkspaceSize(
+    const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted, aclTensor* valuesOut,
+    aclTensor* indicesOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 /**
  * @brief aclnnTopk的第二段接口，用于执行计算。
  *
  * 算子功能：完成计算输入的k个极值及下标。
  */
-ACLNN_API aclnnStatus aclnnTopk(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                const aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnTopk(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_TOPK_H_
+#endif // OP_API_INC_TOPK_H_

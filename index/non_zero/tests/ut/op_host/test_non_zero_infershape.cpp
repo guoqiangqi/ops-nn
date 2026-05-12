@@ -17,15 +17,9 @@
 
 class NonZeroProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "NonZeroProtoTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "NonZeroProtoTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "NonZeroProtoTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "NonZeroProtoTest TearDown" << std::endl; }
 };
 
 TEST_F(NonZeroProtoTest, nonzero_test_1)

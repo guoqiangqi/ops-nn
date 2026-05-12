@@ -92,7 +92,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckOptionalInput()
         tilingParams.hasSmoothScale2 = true;
         tilingParams.quantBufCnt++;
     }
-    if (betaShape != nullptr){
+    if (betaShape != nullptr) {
         tilingParams.hasBeta = true;
     }
     OP_CHECK_IF(
@@ -120,7 +120,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeDim()
         return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"), , return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"), , return false);
-    OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(),  ,return false);
+    OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(), , return false);
     return true;
 }
 
@@ -153,8 +153,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeValue()
         return false;
     };
     // Check gamma&beta's shape should be equal
-    if (tilingParams.hasBeta &&          
-        !NormCheck::CheckShapeSame(gammaShape, betaShape, nodeName, "gamma", "beta")) {
+    if (tilingParams.hasBeta && !NormCheck::CheckShapeSame(gammaShape, betaShape, nodeName, "gamma", "beta")) {
         return false;
     };
     // Check gamma should be last dim of x
@@ -177,7 +176,8 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckOutputDtype()
     if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "AddRmsNormDynamicQuant")) ||
         (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "AddRmsNormDynamicQuant")) ||
         (y1DataType != y2DataType)) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "y1 and y2",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "y1 and y2",
             (Ops::Base::ToString(y1DataType) + " and " + Ops::Base::ToString(y2DataType)).c_str(),
             "The dtypes of y1 and y2 should be int8, fp8e4m3, fp8e5m2 or hifp8, and y1, y2 should have the same dtype");
         return false;
@@ -206,7 +206,8 @@ bool AddRmsNormDynamicQuantRegbaseTiling::CheckInputDtype()
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             nodeName.c_str(), "x1, x2 and gamma",
             (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x2Dtype) + " and " +
-             Ops::Base::ToString(gammaDtype)).c_str(),
+             Ops::Base::ToString(gammaDtype))
+                .c_str(),
             "The dtypes of x1, x2 and gamma should be the same");
         return false;
     }
@@ -313,10 +314,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AddRmsNormDynamicQuantRegbaseTiling::IsCapable()
-{
-    return true;
-}
+bool AddRmsNormDynamicQuantRegbaseTiling::IsCapable() { return true; }
 
 /**
  * @brief: Cal base UB total size
@@ -343,8 +341,8 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
         tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize + // smoothScale1/smoothScale2
         1 * baseNB8Align * sizeof(int8_t) +                                    // y1
         1 * baseNB32Align * sizeof(float);                                     // y1Tmp
-    
-    if(tilingParams.hasBeta){
+
+    if (tilingParams.hasBeta) {
         totalSize += 1 * baseNDtypeAlign * tilingParams.xDtypeSize; // beta
     }
 
@@ -356,12 +354,12 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
     if (TILING_TYPE_NORMAL == tilingType) {
         totalSize += NUM_TWO * baseMB32Align * sizeof(float); // rstd/scale1
         if (tilingParams.hasY2Scale2) {
-            totalSize += 1 * baseMB32Align * sizeof(float); // scale2
+            totalSize += 1 * baseMB32Align * sizeof(float);   // scale2
         }
     } else {
-        totalSize += NUM_TWO * B32_BLOCK_NUM * sizeof(float); // rstd/scale1
+        totalSize += NUM_TWO * B32_BLOCK_NUM * sizeof(float);             // rstd/scale1
         if (tilingParams.hasY2Scale2) {
-            totalSize += 1 * B32_BLOCK_NUM * sizeof(float); // scale2
+            totalSize += 1 * B32_BLOCK_NUM * sizeof(float);               // scale2
         }
         totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
         totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
@@ -381,19 +379,19 @@ int64_t AddRmsNormDynamicQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, in
     int64_t vectorLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
     int64_t firstVcaddLength = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tmpPower, vectorLength), blockSize) * blockSize;
     int64_t LastUbSize =
-        tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize - // gamma
-        tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize -   // smoothScale1/smoothScale2
-        ALIGN_SPACE;                                                             // Scale1/rstd/xReduceTmp align space
-    if(tilingParams.hasBeta){
-        LastUbSize -= baseNDtypeAlign * tilingParams.xDtypeSize; // beta
+        tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize -   // gamma
+        tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize - // smoothScale1/smoothScale2
+        ALIGN_SPACE;                                                           // Scale1/rstd/xReduceTmp align space
+    if (tilingParams.hasBeta) {
+        LastUbSize -= baseNDtypeAlign * tilingParams.xDtypeSize;               // beta
     }
-    int64_t mutilBaseM = 3 * baseNDtypeAlign * tilingParams.xDtypeSize + // x1/x2/xout
-                         baseNDtypeAlign * sizeof(float) +               // xoutTmp
-                         DOUBLE_BUFFER * baseNB8Align * sizeof(int8_t) + // y1 * double
-                         baseNB32Align * sizeof(float) +                 // y1Tmp
-                         2 * sizeof(float) +                             // rstd/xReduceTmp
-                         DOUBLE_BUFFER * sizeof(float) +                 // Scale1 * double
-                         firstVcaddLength * sizeof(float);               // xTmp
+    int64_t mutilBaseM = 3 * baseNDtypeAlign * tilingParams.xDtypeSize +       // x1/x2/xout
+                         baseNDtypeAlign * sizeof(float) +                     // xoutTmp
+                         DOUBLE_BUFFER * baseNB8Align * sizeof(int8_t) +       // y1 * double
+                         baseNB32Align * sizeof(float) +                       // y1Tmp
+                         2 * sizeof(float) +                                   // rstd/xReduceTmp
+                         DOUBLE_BUFFER * sizeof(float) +                       // Scale1 * double
+                         firstVcaddLength * sizeof(float);                     // xTmp
 
     if (tilingParams.hasY2Scale2) {
         mutilBaseM += DOUBLE_BUFFER * baseNB8Align * sizeof(int8_t) + // y2 * double
@@ -401,19 +399,16 @@ int64_t AddRmsNormDynamicQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, in
                       DOUBLE_BUFFER * sizeof(float);                  // Scale2 * double
     }
     int64_t fullLoadBaseM = LastUbSize / mutilBaseM;
-    uint64_t usedUbSize =
-        CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddLength);
+    uint64_t usedUbSize = CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddLength);
     while (usedUbSize > tilingParams.maxUbSize && fullLoadBaseM > 0) {
         fullLoadBaseM--;
-        usedUbSize =
-            CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddLength);
+        usedUbSize = CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddLength);
     }
     return fullLoadBaseM;
 }
 
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(
-    uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign, 
-    int64_t firstVcaddLength)
+    uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign, int64_t firstVcaddLength)
 {
     uint64_t ubFactorRstd = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
     uint64_t totalSize = 0;
@@ -427,12 +422,12 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(
     totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);                                     // Scale1 * double
     totalSize += baseM * firstVcaddLength * sizeof(float);                                         // xTmp
     if (tilingParams.hasY2Scale2) {
-        totalSize += baseM * (baseNB8Align * sizeof(int8_t) * DOUBLE_BUFFER + // y2 * double
-                              baseNB32Align * sizeof(float));                 // y2Tmp
-        totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);            // Scale2 * double
+        totalSize += baseM * (baseNB8Align * sizeof(int8_t) * DOUBLE_BUFFER +                      // y2 * double
+                              baseNB32Align * sizeof(float));                                      // y2Tmp
+        totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);                                 // Scale2 * double
     }
-    if(tilingParams.hasBeta){
-        totalSize += baseNDtypeAlign * tilingParams.xDtypeSize;// beta
+    if (tilingParams.hasBeta) {
+        totalSize += baseNDtypeAlign * tilingParams.xDtypeSize; // beta
     }
     return totalSize;
 }
@@ -565,10 +560,7 @@ void AddRmsNormDynamicQuantRegbaseTiling::PrintTilingData()
         tilingData.get_avgFactor());
 }
 
-ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::GetWorkspaceSize()
 {
@@ -599,7 +591,7 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::GetTilingKey() const
     uint64_t tilingKey = TILING_OFFSET_REGBASE;
     tilingKey += TILING_OFFSET_HAS_QUANT *
                  ((tilingParams.hasSmoothScale1 << SMOOTH_SCALE1_BIN_OFFSET) | tilingParams.hasSmoothScale2);
-    if(tilingParams.hasBeta){
+    if (tilingParams.hasBeta) {
         tilingKey += TILING_HAS_BETA;
     }
     tilingKey += tilingParams.tilingType;

@@ -21,8 +21,7 @@
 #include "kernel_operator.h"
 #include "softmax_grad_base.h"
 
-namespace SoftmaxGradOps
-{
+namespace SoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
@@ -33,8 +32,7 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 
 template <typename T>
-class SoftmaxGradARARecompute : public SoftmaxGradOpsBase
-{
+class SoftmaxGradARARecompute : public SoftmaxGradOpsBase {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
@@ -113,17 +111,18 @@ private:
         int64_t blockOffset = tilingData_->totalA0Len * tilingData_->binAddRFactor;
 
         for (int64_t basicBlockIdx = 0; basicBlockIdx < tilingData_->binAddBasicBlockLoop; basicBlockIdx++) {
-            ProcessMainBlock(tilingData_->binAddRFactor, curTileA0Len, xOffsetStart + basicBlockIdx * blockOffset,
-                             loopA0Num);
+            ProcessMainBlock(
+                tilingData_->binAddRFactor, curTileA0Len, xOffsetStart + basicBlockIdx * blockOffset, loopA0Num);
             if (basicBlockIdx < tilingData_->binAddMainFoldCount) {
-                ProcessFoldBlock(tilingData_->binAddRFactor, curTileA0Len,
-                                 xOffsetStart + (basicBlockIdx + tilingData_->binAddBasicBlockLoop) * blockOffset,
-                                 loopA0Num);
-            } else if (basicBlockIdx == tilingData_->binAddMainFoldCount && tilingData_->binAddRTail > 0 &&
-                       tilingData_->binAddRTail != tilingData_->binAddRFactor) {
-                ProcessFoldBlock(tilingData_->binAddRTail, curTileA0Len,
-                                 xOffsetStart + (basicBlockIdx + tilingData_->binAddBasicBlockLoop) * blockOffset,
-                                 loopA0Num);
+                ProcessFoldBlock(
+                    tilingData_->binAddRFactor, curTileA0Len,
+                    xOffsetStart + (basicBlockIdx + tilingData_->binAddBasicBlockLoop) * blockOffset, loopA0Num);
+            } else if (
+                basicBlockIdx == tilingData_->binAddMainFoldCount && tilingData_->binAddRTail > 0 &&
+                tilingData_->binAddRTail != tilingData_->binAddRFactor) {
+                ProcessFoldBlock(
+                    tilingData_->binAddRTail, curTileA0Len,
+                    xOffsetStart + (basicBlockIdx + tilingData_->binAddBasicBlockLoop) * blockOffset, loopA0Num);
             }
             ProcessSummation(basicBlockIdx, tilingData_->binAddRFactor);
         }
@@ -137,8 +136,8 @@ private:
     }
 
     // copy to main
-    __aicore__ inline void ProcessMainBlock(const int64_t curTileRLen, const int64_t curTileA0Len,
-                                            const int64_t gmOffset, uint16_t loopA0Num)
+    __aicore__ inline void ProcessMainBlock(
+        const int64_t curTileRLen, const int64_t curTileA0Len, const int64_t gmOffset, uint16_t loopA0Num)
     {
         CopyInX(gmOffset, curTileRLen, curTileA0Len);
 
@@ -178,8 +177,8 @@ private:
     }
 
     // fold cast fp32 加到main
-    __aicore__ inline void ProcessFoldBlock(const int64_t curTileRLen, const int64_t curTileA0Len,
-                                            const int64_t gmOffset, uint16_t loopA0Num)
+    __aicore__ inline void ProcessFoldBlock(
+        const int64_t curTileRLen, const int64_t curTileA0Len, const int64_t gmOffset, uint16_t loopA0Num)
     {
         CopyInX(gmOffset, curTileRLen, curTileA0Len);
 
@@ -285,7 +284,7 @@ private:
                     // copy out
                     if constexpr (IsSameType<T, float>::value) {
                         DataCopy(((__local_mem__ float*)yLocal) + xOffset, x0Reg, pregMask);
-                    } else {  // fp16、bf16
+                    } else { // fp16、bf16
                         RegTensor<T> xFp16;
                         Cast<T, float, castTraitFp32ToFp16>(xFp16, x0Reg, pregMask);
                         DataCopy<T, StoreDist::DIST_PACK_B32>(((__local_mem__ T*)yLocal) + xOffset, xFp16, pregMask);
@@ -300,12 +299,12 @@ private:
         x1Queue_.FreeTensor<T>(x1);
     }
 
-    __aicore__ inline void LoadTensorForDtypeT(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
-                                               uint32_t offset)
+    __aicore__ inline void LoadTensorForDtypeT(
+        __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
     {
         if constexpr (IsSameType<T, float>::value) {
             DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-        } else {  // fp16、bf16
+        } else { // fp16、bf16
             RegTensor<T> xFp16;
             DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
             Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
@@ -348,6 +347,6 @@ private:
 
     LocalTensor<float> yMain_;
 };
-}  // namespace SoftmaxGradOps
+} // namespace SoftmaxGradOps
 
 #endif

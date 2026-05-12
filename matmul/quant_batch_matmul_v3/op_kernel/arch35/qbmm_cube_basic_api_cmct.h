@@ -95,4 +95,3 @@ __aicore__ inline void QbmmCubeBasicApiKernel(
     MatmulKernel qbmm;
     qbmm(params);
 }
-

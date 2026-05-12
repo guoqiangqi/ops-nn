@@ -25,8 +25,7 @@ using namespace AscendC;
 // static quant function template   单行处理或者大尾轴UB内for循环
 
 template <typename T1, typename T2>
-class GeluQuant : public GeluQuantBase
-{
+class GeluQuant : public GeluQuantBase {
 public:
     __aicore__ inline GeluQuant(){};
     __aicore__ inline void Init(

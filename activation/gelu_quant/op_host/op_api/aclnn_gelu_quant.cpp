@@ -50,8 +50,8 @@ static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_INT8, op::DataType::DT_HIFLOAT8};
 
 static inline bool CheckNotNull(
-    const aclTensor* self, const aclTensor* inputScaleOptional, const char* approximate,
-    const char* roundMode, const aclTensor* y, const aclTensor* outScaleOptional, bool isDynQuant)
+    const aclTensor* self, const aclTensor* inputScaleOptional, const char* approximate, const char* roundMode,
+    const aclTensor* y, const aclTensor* outScaleOptional, bool isDynQuant)
 {
     OP_CHECK_NULL(self, return false);
     if (!isDynQuant) {
@@ -66,10 +66,7 @@ static inline bool CheckNotNull(
     return true;
 }
 
-static bool IsDynamicQuant(const char* quantMode)
-{
-    return (strncmp(quantMode, "dynamic", strlen("dynamic")) == 0);
-}
+static bool IsDynamicQuant(const char* quantMode) { return (strncmp(quantMode, "dynamic", strlen("dynamic")) == 0); }
 
 static bool GetQuantMode(const char* quantMode, bool& isDynQuant)
 {

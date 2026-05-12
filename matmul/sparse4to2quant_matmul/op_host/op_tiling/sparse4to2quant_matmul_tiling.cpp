@@ -217,9 +217,8 @@ ge::graphStatus Sparse4to2QuantMatmulTiling::CheckContext()
     auto outputShape = context_->GetOutputShape(0);
     auto outputDesc = context_->GetOutputDesc(0);
     auto attrs = context_->GetAttrs();
-    OP_TILING_CHECK(attrs == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Get Attrs failed!"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        attrs == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Get Attrs failed!"), return ge::GRAPH_FAILED);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
@@ -335,8 +334,8 @@ std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> Sparse4to2QuantMatmulTiling::
     if (preCoreNum == 0U) {
         preCoreNum = usedCoreNum;
     }
-    OP_TILING_CHECK(mCnt == 0UL || nCnt == 0UL,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid mCnt or nCnt."),
+    OP_TILING_CHECK(
+        mCnt == 0UL || nCnt == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid mCnt or nCnt."),
         return std::make_tuple(1UL, 1UL, 1UL, 1UL));
     uint64_t preTotalBlock = 0;
     if (calcOrder == ROW_FIRST) {
@@ -363,7 +362,8 @@ std::tuple<uint64_t, uint64_t, uint64_t, uint64_t> Sparse4to2QuantMatmulTiling::
     return std::make_tuple(maxMCoreClash, maxNCoreClash, numL2CacheMCnt, numL2CacheNCnt);
 }
 
-uint64_t Sparse4to2QuantMatmulTiling::CalcL1LoadSize(uint64_t baseM, uint64_t baseN) const{
+uint64_t Sparse4to2QuantMatmulTiling::CalcL1LoadSize(uint64_t baseM, uint64_t baseN) const
+{
     return inputParams_.mSize * ops::CeilDiv(inputParams_.nSize, baseN) +
            inputParams_.nSize * ops::CeilDiv(inputParams_.mSize, baseM) * SPARSE_WEIGHT_RATIO;
 }
@@ -572,9 +572,8 @@ void Sparse4to2QuantMatmulTiling::CalcClashAndFirstL2Load(
     uint64_t calcOrder = GetCalcOrder(mCnt, nCnt, inputParams_.mSize, inputParams_.nSize, basicTiling_.usedCoreNum);
     auto coreDist = CalcCoreDistribution(mCnt, nCnt, calcOrder, round, basicTiling_.usedCoreNum);
     coreClash = std::max(std::get<0>(coreDist), std::get<1>(coreDist));
-    firstL2Load =
-        std::get<2>(coreDist) * basicTiling_.baseM +  // 2: idx of firstL2Load in basicMetrics
-        std::get<3>(coreDist) * basicTiling_.baseN * SPARSE_WEIGHT_RATIO; // 3: idx of numL2CacheNCnt
+    firstL2Load = std::get<2>(coreDist) * basicTiling_.baseM + // 2: idx of firstL2Load in basicMetrics
+                  std::get<3>(coreDist) * basicTiling_.baseN * SPARSE_WEIGHT_RATIO; // 3: idx of numL2CacheNCnt
 }
 
 void Sparse4to2QuantMatmulTiling::InitBasicMetrics(std::vector<uint64_t>& basicMetrics)
@@ -1028,10 +1027,7 @@ ge::graphStatus Sparse4to2QuantMatmulTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t Sparse4to2QuantMatmulTiling::GetTilingKey() const
-{
-    return 0UL;
-}
+uint64_t Sparse4to2QuantMatmulTiling::GetTilingKey() const { return 0UL; }
 
 void Sparse4to2QuantMatmulTiling::PrintBasicTiling() const
 {

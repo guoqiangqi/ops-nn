@@ -30,15 +30,9 @@ using namespace ge;
 
 class RmsNormDynamicMxQuantTilingArch35 : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "RmsNormDynamicMxQuantTilingArch35 SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "RmsNormDynamicMxQuantTilingArch35 SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "RmsNormDynamicMxQuantTilingArch35 TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "RmsNormDynamicMxQuantTilingArch35 TearDown" << std::endl; }
 };
 
 TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_001_small_fp16)
@@ -1222,7 +1216,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_error
                       .OutputShapes({&y_shape, &mxscale_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)  // Wrong dtype
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND) // Wrong dtype
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1249,7 +1243,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_error
 {
     // Test: gamma shape is [512] (should be [1024] same as x's last dim)
     gert::StorageShape x_shape = {{1024}, {1024}};
-    gert::StorageShape gamma_shape = {{512}, {512}};  // Wrong shape
+    gert::StorageShape gamma_shape = {{512}, {512}}; // Wrong shape
     gert::StorageShape y_shape = {{1024}, {1024}};
     gert::StorageShape mxscale_shape = {{16, 2}, {16, 2}};
 
@@ -1387,7 +1381,7 @@ TEST_F(RmsNormDynamicMxQuantTilingArch35, rms_norm_dynamic_mx_quant_tiling_error
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)  // Wrong dtype
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND) // Wrong dtype
                       .NodeOutputTd(0, ge::DT_FLOAT4_E2M1, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(

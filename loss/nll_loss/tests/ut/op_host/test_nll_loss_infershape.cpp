@@ -18,15 +18,9 @@
 // ----------------NLLLoss--------------
 class NLLLossProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "NLLLossProtoTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "NLLLossProtoTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "NLLLossProtoTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "NLLLossProtoTest TearDown" << std::endl; }
 };
 
 TEST_F(NLLLossProtoTest, nll_loss_infershape_test1)

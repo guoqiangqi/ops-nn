@@ -26,24 +26,16 @@ extern "C" __global__ __aicore__ void apply_fused_ema_adam(
     GM_ADDR grad, GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR s, GM_ADDR step, GM_ADDR var_ref, GM_ADDR m_ref,
     GM_ADDR v_ref, GM_ADDR s_ref, GM_ADDR workspace, GM_ADDR tiling);
 
-class apply_fused_ema_adam_test : public testing::Test
-{
+class apply_fused_ema_adam_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "apply_fused_ema_adam_test SetUp\n" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "apply_fused_ema_adam_test TearDown\n" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "apply_fused_ema_adam_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "apply_fused_ema_adam_test TearDown\n" << std::endl; }
 };
 
 TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_0_bias_0)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
+    system("cp -rf "
+           "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f32' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -111,9 +103,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_0_bias_0)
 
 TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_1_bias_1)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
+    system("cp -rf "
+           "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f32' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -181,9 +172,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_float32_mode_1_bias_1)
 
 TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_0_bias_1)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
+    system("cp -rf "
+           "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -251,9 +241,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_0_bias_1)
 
 TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_1_bias_0)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
+    system("cp -rf "
+           "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'f16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -321,9 +310,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_float16_mode_1_bias_0)
 
 TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_0_bias_0)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
+    system("cp -rf "
+           "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'bf16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -391,9 +379,8 @@ TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_0_bias_0)
 
 TEST_F(apply_fused_ema_adam_test, test_case_bfloat16_mode_1_bias_1)
 {
-    system(
-        "cp -rf "
-        "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
+    system("cp -rf "
+           "../../../../optim/apply_fused_ema_adam/tests/ut/op_kernel/apply_fused_ema_adam_data ./");
     system("chmod -R 755 ./apply_fused_ema_adam_data/");
     system("cd ./apply_fused_ema_adam_data/ && python3 gen_data.py 'bf16' '[32, 64280]' '[1, 8]' '[-5, 5]' ");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

@@ -56,4 +56,3 @@ __aicore__ inline void Antiquant(
 #include "antiquant_nd_nk.h"
 #include "antiquant_nd_kn.h"
 #include "antiquant_zn.h"
-

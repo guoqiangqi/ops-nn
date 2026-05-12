@@ -24,13 +24,9 @@ using namespace AscendC;
 template <typename T1, typename T2, typename T3, BNGV3SplitMode SPLIT_MODE = BNGV3SplitMode::R0_SPLIT_MODE>
 class BatchNormGradV3SplitLoadBase : public BatchNormGradV3Base<T1, T2, T3> {
 public:
-    __aicore__ inline BatchNormGradV3SplitLoadBase()
-    {}
+    __aicore__ inline BatchNormGradV3SplitLoadBase() {}
 
-    __aicore__ inline void Init(GMStruct gmStruct, TPipe* pipeIn)
-    {
-        this->InitSplitLoad(gmStruct, pipeIn);
-    }
+    __aicore__ inline void Init(GMStruct gmStruct, TPipe* pipeIn) { this->InitSplitLoad(gmStruct, pipeIn); }
 
 protected:
     TQue<QuePosition::VECIN, BUFFER_DEPTH> dyQueue_;

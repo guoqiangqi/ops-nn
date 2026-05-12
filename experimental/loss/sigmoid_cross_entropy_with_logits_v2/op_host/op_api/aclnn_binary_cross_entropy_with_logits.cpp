@@ -38,12 +38,7 @@ extern "C" {
 
 static const int64_t REDUCTION_MAX_NUM = 2;
 
-enum Reduction
-{
-    None = 0,
-    Mean = 1,
-    Sum = 2
-};
+enum Reduction { None = 0, Mean = 1, Sum = 2 };
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
@@ -214,7 +209,7 @@ static aclnnStatus HandleMeanAndSumReductionOut(
     // 调用ReduceMean或ReduceSum完成求均值或求和
     if (reduction == Reduction::Sum) { // sum
         *reduceOut = l0op::ReduceSumOp(out, axes, false, executor);
-    } else { // mean
+    } else {                           // mean
         *reduceOut = l0op::ReduceMean(out, axes, false, executor);
     }
     CHECK_RET(*reduceOut != nullptr, ACLNN_ERR_INNER_NULLPTR);

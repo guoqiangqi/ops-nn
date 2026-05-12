@@ -97,8 +97,8 @@ int aclnnFusedQuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> x1Shape = {2, 8192};   // (m,k)
     std::vector<int64_t> x2Shape = {8192, 128}; // (k,n)
-    std::vector<int64_t> x1ScaleShape = {2}; // x1ScaleShape = [M]
-    std::vector<int64_t> x2ScaleShape = {128}; // x2ScaleShape = [N]
+    std::vector<int64_t> x1ScaleShape = {2};    // x1ScaleShape = [M]
+    std::vector<int64_t> x2ScaleShape = {128};  // x2ScaleShape = [N]
     std::vector<int64_t> outShape = {2, 128};
 
     void* x1DeviceAddr = nullptr;
@@ -152,7 +152,8 @@ int aclnnFusedQuantMatmulTest(int32_t deviceId, aclrtStream& stream)
     ret = aclnnFusedQuantMatmulGetWorkspaceSize(
         x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, fusedOpType, groupSize, out,
         &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedQuantMatmulGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedQuantMatmulGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);

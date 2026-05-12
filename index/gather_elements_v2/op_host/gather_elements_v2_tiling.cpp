@@ -25,11 +25,9 @@ constexpr uint64_t X_IDX = 0;
 constexpr uint64_t INDEX_IDX = 1;
 constexpr uint64_t NUM_TWO = 2;
 
-class GatherElementsV2Tiling
-{
+class GatherElementsV2Tiling {
 public:
-    explicit GatherElementsV2Tiling(gert::TilingContext* context) : tilingContext_(context)
-    {}
+    explicit GatherElementsV2Tiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
     ge::graphStatus SetKernelTiling();
     void TilingDataPrint() const;

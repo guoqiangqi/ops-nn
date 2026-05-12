@@ -37,8 +37,7 @@ const char* kCompileInfoString = R"({
                         "CORE_NUM": 48}
                         })";
 
-struct LpLossTilingCompileInfo {
-};
+struct LpLossTilingCompileInfo {};
 
 void InitPlatForm(
     fe::PlatFormInfos& platformInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
@@ -121,28 +120,13 @@ void DoLpLossTilingCase(DataType inputDtype, const std::string& reduction)
 
 class LpLossTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "LpLossTiling SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "LpLossTiling SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "LpLossTiling TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "LpLossTiling TearDown" << endl; }
 };
 
-TEST_F(LpLossTiling, lp_loss_float32_none_success)
-{
-    DoLpLossTilingCase(ge::DT_FLOAT, "none");
-}
+TEST_F(LpLossTiling, lp_loss_float32_none_success) { DoLpLossTilingCase(ge::DT_FLOAT, "none"); }
 
-TEST_F(LpLossTiling, lp_loss_float16_mean_success)
-{
-    DoLpLossTilingCase(ge::DT_FLOAT16, "mean");
-}
+TEST_F(LpLossTiling, lp_loss_float16_mean_success) { DoLpLossTilingCase(ge::DT_FLOAT16, "mean"); }
 
-TEST_F(LpLossTiling, lp_loss_bf16_sum_success)
-{
-    DoLpLossTilingCase(ge::DT_BF16, "sum");
-}
+TEST_F(LpLossTiling, lp_loss_bf16_sum_success) { DoLpLossTilingCase(ge::DT_BF16, "sum"); }

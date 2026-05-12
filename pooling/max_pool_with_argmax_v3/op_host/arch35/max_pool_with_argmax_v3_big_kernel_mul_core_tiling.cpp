@@ -38,8 +38,7 @@ static constexpr uint32_t WS_SYS_SIZE = 16 * 1024 * 1024;
 static constexpr uint32_t BATCH_MODE = 1;
 using namespace AscendC;
 
-namespace optiling
-{
+namespace optiling {
 
 bool MaxPoolWithArgmaxV3BigKernelMulCoreTiling::IsCapable()
 {
@@ -191,4 +190,4 @@ void MaxPoolWithArgmaxV3BigKernelMulCoreTiling::DumpTilingInfo()
 
 REGISTER_OPS_TILING_TEMPLATE(MaxPoolWithArgmaxV3, MaxPoolWithArgmaxV3BigKernelMulCoreTiling, 4);
 
-}  // namespace optiling
+} // namespace optiling

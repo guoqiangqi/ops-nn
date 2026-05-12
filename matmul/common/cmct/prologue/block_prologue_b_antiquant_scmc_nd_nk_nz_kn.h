@@ -156,8 +156,8 @@ template <
     class ScaleType_, class TileShapeL1_>
 class BlockPrologue<
     BAntiquantScmc<
-        DAV3510, HighBitType, PrologueScaleType, true, WeightNz, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN,
-        VfK, UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize, AntiQuantScaleAfterCastSize>,
+        DAV3510, HighBitType, PrologueScaleType, true, WeightNz, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN, VfK,
+        UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize, AntiQuantScaleAfterCastSize>,
     BType_, ScaleType_, TileShapeL1_> {
 public:
     using BType = BType_;
@@ -169,8 +169,8 @@ public:
     using TileShapeL1 = TileShapeL1_;
     using ElementOut = HighBitType;
     using DispatchPolicy = BAntiquantScmc<
-        DAV3510, HighBitType, PrologueScaleType, true, WeightNz, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN,
-        VfK, UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize, AntiQuantScaleAfterCastSize>;
+        DAV3510, HighBitType, PrologueScaleType, true, WeightNz, AivNum, HasOffset_, UbInBufNum, InnerSize, VfN, VfK,
+        UbOutBufNum, UbInSize, UbOutSize, ScaleSize, OffsetSize, AntiQuantScaleAfterCastSize>;
     using ArchTag = typename DispatchPolicy::ArchTag;
 
     static constexpr bool HAS_OFFSET = DispatchPolicy::HAS_OFFSET;
@@ -430,15 +430,9 @@ private:
         }
     }
 
-    __aicore__ inline void WaitAicToAiv()
-    {
-        AscendC::CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
-    }
+    __aicore__ inline void WaitAicToAiv() { AscendC::CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG); }
 
-    __aicore__ inline void SetAivToAic()
-    {
-        AscendC::CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIC_AIV_FLAG);
-    }
+    __aicore__ inline void SetAivToAic() { AscendC::CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIC_AIV_FLAG); }
 
     template <class TensorTraitB, class TensorScaleOffset>
     __aicore__ inline void CopyGmToUb(
@@ -655,4 +649,3 @@ private:
     AscendC::LocalTensor<UbScaleAfterCastTensorTrait> ubScaleAfterCast_;
 };
 } // namespace Cmct::Prologue
-

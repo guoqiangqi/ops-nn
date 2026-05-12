@@ -66,10 +66,7 @@ struct TilingValue {
 
 class Conv3DBackpropInputV2Tiling : public TilingBaseClass {
 public:
-    explicit Conv3DBackpropInputV2Tiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {
-        Reset();
-    }
+    explicit Conv3DBackpropInputV2Tiling(gert::TilingContext* context) : TilingBaseClass(context) { Reset(); }
     ~Conv3DBackpropInputV2Tiling() override = default;
 
     void Reset(gert::TilingContext* context) override

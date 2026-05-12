@@ -98,8 +98,7 @@ __aicore__ inline void DataCopyPad2D(
         padParams.paddingValue = 0;
     }
 
-    if constexpr (
-        IsSameType<T, int4b_t>::value || IsSameType<T, fp4x2_e2m1_t>::value) {
+    if constexpr (IsSameType<T, int4b_t>::value || IsSameType<T, fp4x2_e2m1_t>::value) {
         // 4bit场景下， 跳转的步长、数据长度等需要除2
         params.blockLen = params.blockLen >> 1;
         params.srcStride = params.srcStride >> 1;
@@ -121,7 +120,7 @@ __aicore__ constexpr uint32_t GetKBUnit()
     if constexpr (IsSameType<T, float>::value) {
         return 256; // 256个int4是1kb
     }
-    return 512; // 512个int4是1kb
+    return 512;     // 512个int4是1kb
 }
 
 template <
@@ -131,4 +130,3 @@ struct MatmulL1GmType : MatmulType<POSITION, FORMAT, TYPE, ISTRANS, LAYOUT, IBSH
     constexpr static TPosition srcPos = TPosition::GM;
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

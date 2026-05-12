@@ -324,8 +324,8 @@ private:
 
     template <typename T_SRC>
     __aicore__ inline void LoadTwoTensorForDtypeT(
-        __local_mem__ T_SRC* src1, __local_mem__ T_SRC* src2, RegTensor<float>& dst1, RegTensor<float>& dst2, MaskReg& dst1Preg,
-        MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
+        __local_mem__ T_SRC* src1, __local_mem__ T_SRC* src2, RegTensor<float>& dst1, RegTensor<float>& dst2,
+        MaskReg& dst1Preg, MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
     {
         if constexpr (IsSameType<T_SRC, half>::value) {
             RegTensor<half> xFp16Q;
@@ -1177,8 +1177,9 @@ private:
     }
 
     __aicore__ inline void CalculateNormalizeVF(
-        __local_mem__ float* xInUb, __local_mem__ T* yInUb, __local_mem__ T_BETA* betaInUb, __local_mem__ T_BETA* gammaInUb,
-        __local_mem__ float* batchMeanInUb, __local_mem__ float* batchRstdInUb, uint16_t currentANum)
+        __local_mem__ float* xInUb, __local_mem__ T* yInUb, __local_mem__ T_BETA* betaInUb,
+        __local_mem__ T_BETA* gammaInUb, __local_mem__ float* batchMeanInUb, __local_mem__ float* batchRstdInUb,
+        uint16_t currentANum)
     {
         uint16_t rLoopCount = this->r1;
         uint16_t aLoopCount = CEIL_DIV(currentANum, VL_F32);

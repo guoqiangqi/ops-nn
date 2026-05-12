@@ -14,7 +14,7 @@
 #include "aclnn_util.h"
 
 #ifdef __cplusplus
-extern "C"{
+extern "C" {
 #endif
 
 /**
@@ -40,8 +40,8 @@ extern "C"{
  * @return aclnnStatus: 返回状态码
  */
 ACLNN_API aclnnStatus aclnnModulateBackwardGetWorkspaceSize(
-    const aclTensor* grad_output, const aclTensor* input,const aclTensor* scale,const aclTensor* shift,
-    const aclTensor* grad_input,const aclTensor* grad_scale,const aclTensor* grad_shift,uint64_t* workspaceSize,
+    const aclTensor* grad_output, const aclTensor* input, const aclTensor* scale, const aclTensor* shift,
+    const aclTensor* grad_input, const aclTensor* grad_scale, const aclTensor* grad_shift, uint64_t* workspaceSize,
     aclOpExecutor** executor);
 /**
  * @brief: aclnnModulateBackward的第二段接口，用于执行计算
@@ -53,9 +53,10 @@ ACLNN_API aclnnStatus aclnnModulateBackwardGetWorkspaceSize(
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnModulateBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnModulateBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
-#endif //OP_API_INC_MODULATE_GRAD_H_
+#endif // OP_API_INC_MODULATE_GRAD_H_

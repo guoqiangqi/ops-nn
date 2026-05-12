@@ -84,7 +84,8 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
     return true;
 }
 
-ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
+ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
+{
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);

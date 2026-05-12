@@ -30,8 +30,7 @@ struct PoolShape {
     int64_t hstride;
     int64_t wstride;
 
-    __aicore__ inline PoolShape()
-    {}
+    __aicore__ inline PoolShape() {}
 
     __aicore__ inline PoolShape(int64_t d, int64_t h, int64_t w)
         : d(d), h(h), w(w), nstride(d * h * w), dstride(h * w), hstride(w), wstride(1)
@@ -46,8 +45,7 @@ struct Index {
     int64_t wstart;
     int64_t wend;
 
-    __aicore__ inline Index()
-    {}
+    __aicore__ inline Index() {}
 
     __aicore__ inline Index(int64_t dstart, int64_t dend, int64_t hstart, int64_t hend, int64_t wstart, int64_t wend)
         : dstart(dstart), dend(dend), hstart(hstart), hend(hend), wstart(wstart), wend(wend)
@@ -62,8 +60,7 @@ struct IndexBuffer {
     TBuf<TPosition::VECCALC> startWIndexBuf;
     TBuf<TPosition::VECCALC> endWIndexBuf;
 
-    __aicore__ inline IndexBuffer()
-    {}
+    __aicore__ inline IndexBuffer() {}
 };
 
 __aicore__ inline int64_t StartIndex(int64_t idx, int64_t osize, int64_t isize)

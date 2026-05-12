@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -22,8 +22,7 @@ namespace FlatQuantNS {
 template <typename T>
 class FlatQuantHighV2 {
 public:
-    aifunc FlatQuantHighV2()
-    {}
+    aifunc FlatQuantHighV2() {}
 
     aifunc void Init(
         GM_ADDR xmtx_, GM_ADDR p1mtx_, GM_ADDR p2mtx_, GM_ADDR out_, GM_ADDR qscale_, GM_ADDR workspace_,
@@ -304,7 +303,7 @@ public:
         }
         AscendC::MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
     }
-    
+
     static __simd_vf__ inline void ExpMaxVfcuBLAS(
         __ubuf__ uint16_t* dstPtr, __ubuf__ bfloat16_t* srcPtr, uint32_t count, uint16_t repeatTimes,
         uint32_t oneRepeatSize)
@@ -312,18 +311,18 @@ public:
         AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
         AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
         AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
-        
+
         AscendC::MicroAPI::RegTensor<uint16_t> absMask16Bit;
         AscendC::MicroAPI::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
-        
+
         AscendC::MicroAPI::MaskReg maskReg;
         AscendC::MicroAPI::UnalignReg u1;
         AscendC::MicroAPI::AddrReg aReg;
-        
+
         for (uint16_t i = 0; i < repeatTimes; i++) {
             aReg = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
             maskReg = AscendC::MicroAPI::UpdateMask<bfloat16_t>(count);
-            
+
             AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 vSrcReg0, vSrcReg1, srcPtr, aReg);
             AscendC::MicroAPI::And(
@@ -332,7 +331,8 @@ public:
             AscendC::MicroAPI::And(
                 (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1,
                 absMask16Bit, maskReg);
-            AscendC::MicroAPI::Max(vdMaxExp, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0,
+            AscendC::MicroAPI::Max(
+                vdMaxExp, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0,
                 (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, maskReg);
 
             AscendC::MicroAPI::ReduceDataBlock<AscendC::MicroAPI::ReduceType::MAX>(vdMaxExp, vdMaxExp, maskReg);
@@ -428,7 +428,7 @@ public:
                 vdMaxExp, srcPtr, vfLen16);
             AscendC::MicroAPI::And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale); // Extract exponent bits
             AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(
-                cmpResult, vdMaxExpOnly, expMask, preMaskScale); // Check INF/NAN
+                cmpResult, vdMaxExpOnly, expMask, preMaskScale);                   // Check INF/NAN
             AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(
                 zeroMask, vdMaxExpOnly, zeroRegTensor, preMaskScale);
             AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::LT>(

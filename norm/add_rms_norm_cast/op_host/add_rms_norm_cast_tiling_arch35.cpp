@@ -145,7 +145,8 @@ bool AddRmsNormCastRegbaseTiling::CheckInputDtype()
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             nodeName.c_str(), "x1, x2 and gamma",
             (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x2Dtype) + " and " +
-             Ops::Base::ToString(gammaDtype)).c_str(),
+             Ops::Base::ToString(gammaDtype))
+                .c_str(),
             "The dtypes of x1, x2 and gamma should be the same");
         return false;
     }
@@ -225,10 +226,7 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AddRmsNormCastRegbaseTiling::IsCapable()
-{
-    return true;
-}
+bool AddRmsNormCastRegbaseTiling::IsCapable() { return true; }
 
 /* *
  * @brief: Cal base UB total size
@@ -249,12 +247,12 @@ uint64_t AddRmsNormCastRegbaseTiling::CalUBTotalSize(
 
     if (TILING_TYPE_NORMAL == tilingType) {
         totalSize = LEVEL_BUFFER_CNT * baseM * baseNReduceAlign * tilingParams.xDtypeSize + // x1/x2/xout
-                    1 * baseM * baseNReduceAlign * sizeof(float) +           // xoutTmp(alloc bigger than use)
-                    1 * reduceSumBufLenAlign * sizeof(float) +               // reduceBuf
-                    1 * baseNReduceAlign * tilingParams.xDtypeSize +         // gamma(alloc bigger than use)
-                    1 * baseM * baseNReduceAlign * sizeof(float) +           // y1(alloc bigger than use)
-                    1 * baseM * baseNReduceAlign * tilingParams.xDtypeSize + // y2(alloc bigger than use)
-                    1 * baseMB32Align * sizeof(float);                       // rstd
+                    1 * baseM * baseNReduceAlign * sizeof(float) +                  // xoutTmp(alloc bigger than use)
+                    1 * reduceSumBufLenAlign * sizeof(float) +                      // reduceBuf
+                    1 * baseNReduceAlign * tilingParams.xDtypeSize +                // gamma(alloc bigger than use)
+                    1 * baseM * baseNReduceAlign * sizeof(float) +                  // y1(alloc bigger than use)
+                    1 * baseM * baseNReduceAlign * tilingParams.xDtypeSize +        // y2(alloc bigger than use)
+                    1 * baseMB32Align * sizeof(float);                              // rstd
     } else {
         totalSize = LEVEL_BUFFER_CNT * baseNReduceAlign * tilingParams.xDtypeSize + // x1/x2/xout
                     1 * baseNReduceAlign * sizeof(float) +                          // xoutTmp(alloc bigger than use)
@@ -277,19 +275,22 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetTilingParams()
     // Full Load with High-Performance Sum
     tilingParams.baseN = tilingParams.numN;
     tilingParams.baseNDtypeAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xDtypeAlignNum);
-    tmpUBSize = tilingParams.maxUbSize  - UB_RESERVE_FOR_RSTDALIGN - (tilingParams.baseNDtypeAlign * tilingParams.xDtypeSize);
+    tmpUBSize =
+        tilingParams.maxUbSize - UB_RESERVE_FOR_RSTDALIGN - (tilingParams.baseNDtypeAlign * tilingParams.xDtypeSize);
 
     // Calculate with binary add
-    uint64_t binAddQuotient = tilingParams.baseNDtypeAlign == 0 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(tilingParams.baseNDtypeAlign)));
+    uint64_t binAddQuotient = tilingParams.baseNDtypeAlign == 0 ?
+                                  1 :
+                                  (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(tilingParams.baseNDtypeAlign)));
     binAddQuotient = (binAddQuotient == tilingParams.baseNDtypeAlign) ? binAddQuotient / NUM_TWO : binAddQuotient;
     uint64_t binAddBufferOneline = Ops::Base::CeilAlign(
         (binAddQuotient + tilingParams.vecLength - 1) / tilingParams.vecLength, static_cast<uint64_t>(B32_BLOCK_NUM));
-    
+
     if (tmpUBSize > 0 && tilingParams.baseNDtypeAlign <= FULL_LOAD_R_MAX) {
         tilingParams.baseM =
             tmpUBSize /
             (tilingParams.baseNDtypeAlign * tilingParams.xDtypeSize * DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM +
-             tilingParams.baseNDtypeAlign * sizeof(float) * DOUBLE_BUFFER_NUM + 
+             tilingParams.baseNDtypeAlign * sizeof(float) * DOUBLE_BUFFER_NUM +
              tilingParams.baseNDtypeAlign * sizeof(float) + sizeof(float) * (DOUBLE_BUFFER_NUM + 1) +
              binAddBufferOneline * sizeof(float));
     }
@@ -419,10 +420,7 @@ void AddRmsNormCastRegbaseTiling::PrintTilingData()
         tilingData.get_avgFactor(), tilingData.get_isNddma());
 }
 
-ge::graphStatus AddRmsNormCastRegbaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AddRmsNormCastRegbaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AddRmsNormCastRegbaseTiling::GetWorkspaceSize()
 {
@@ -432,7 +430,7 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetWorkspaceSize()
         const uint64_t usedCoreNum = tilingParams.usedCoreNum;
         const uint64_t numN = tilingParams.numN;
 
-        // check： workspaceCount * usedCoreNum * numN * sizeof(float) < UINT64_MAX 
+        // check： workspaceCount * usedCoreNum * numN * sizeof(float) < UINT64_MAX
         const uint64_t maxAllowed = std::numeric_limits<uint64_t>::max() / workspaceCount / usedCoreNum / sizeof(float);
         if (numN > maxAllowed) {
             OP_LOGE(nodeName.c_str(), "Overflow detected: numN is %lu.", numN);
@@ -448,10 +446,10 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetWorkspaceSize()
 
 ge::graphStatus AddRmsNormCastRegbaseTiling::PostTiling()
 {
-    if(tilingParams.tilingType == TILING_TYPE_MAGIC_AND_WONDERFUL && tilingParams.needRun){
+    if (tilingParams.tilingType == TILING_TYPE_MAGIC_AND_WONDERFUL && tilingParams.needRun) {
         context_->SetScheduleMode(1);
-        OP_LOGD(nodeName.c_str(),"SetScheduleMode = 1.");
-    }    
+        OP_LOGD(nodeName.c_str(), "SetScheduleMode = 1.");
+    }
     OP_LOGD(nodeName.c_str(), "Tiling usedCoreNum is %lu.", tilingParams.usedCoreNum);
     context_->SetBlockDim(tilingParams.usedCoreNum);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());

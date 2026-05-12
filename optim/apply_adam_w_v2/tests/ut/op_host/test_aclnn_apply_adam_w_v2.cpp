@@ -19,18 +19,11 @@
 using namespace op;
 using namespace std;
 
-class l2_apply_adam_w_v2_test : public testing::Test
-{
+class l2_apply_adam_w_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2_apply_adam_w_v2_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2_apply_adam_w_v2_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2_apply_adam_w_v2_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2_apply_adam_w_v2_test TearDown" << std::endl; }
 };
 
 TEST_F(l2_apply_adam_w_v2_test, case_nullptr)

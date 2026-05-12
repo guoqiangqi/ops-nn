@@ -236,25 +236,13 @@ ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPoolWithArgmaxV3BaseTiling::IsCapable()
-{
-    return true;
-}
+bool MaxPoolWithArgmaxV3BaseTiling::IsCapable() { return true; }
 
-ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t MaxPoolWithArgmaxV3BaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t MaxPoolWithArgmaxV3BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetWorkspaceSize()
 {
@@ -266,8 +254,5 @@ ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

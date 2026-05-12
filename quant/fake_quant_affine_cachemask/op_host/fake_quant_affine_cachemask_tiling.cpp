@@ -25,10 +25,9 @@ constexpr uint32_t SIZE_OF_FP32 = 4;
 constexpr uint32_t BYTE_BLOCK = 32;
 constexpr uint32_t BYTE_REPEAT = 256;                 // The amount of data that can be processed by a repeat.
 constexpr uint32_t SELECT_MODE_GE_ZERO_TMP_UB = 8000; // select mode 2 neead 8000B
-class FakeQuantAffineCachemaskTiling
-{
+class FakeQuantAffineCachemaskTiling {
 public:
-    explicit FakeQuantAffineCachemaskTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit FakeQuantAffineCachemaskTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;

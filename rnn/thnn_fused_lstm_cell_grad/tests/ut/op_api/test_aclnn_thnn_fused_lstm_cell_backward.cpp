@@ -25,15 +25,9 @@ using namespace std;
 
 class l2_thnn_fused_lstm_cell_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2_thnn_fused_lstm_cell_backward_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2_thnn_fused_lstm_cell_backward_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2_thnn_fused_lstm_cell_backward_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2_thnn_fused_lstm_cell_backward_test TearDown" << std::endl; }
 };
 
 // 正常input场景
@@ -52,10 +46,7 @@ TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_normal_float)
     auto db_out = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto dgates_out = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(
-        aclnnThnnFusedLstmCellBackward,
-        INPUT(
-            dhy, dc, cx, cy, storage, true),
-        OUTPUT(dgates_out, dc_prev_out, db_out));
+        aclnnThnnFusedLstmCellBackward, INPUT(dhy, dc, cx, cy, storage, true), OUTPUT(dgates_out, dc_prev_out, db_out));
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);

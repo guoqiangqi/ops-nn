@@ -35,15 +35,9 @@ std::string Shape2String(const T& shape)
 } // namespace avgpool3dgrad_infershpe_ut
 class AvgPool3DGradRuntimeProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AvgPool3DGradRuntimeProtoTest Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AvgPool3DGradRuntimeProtoTest Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AvgPool3DGradRuntimeProtoTest Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AvgPool3DGradRuntimeProtoTest Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(AvgPool3DGradRuntimeProtoTest, basic)

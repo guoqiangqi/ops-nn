@@ -22,7 +22,6 @@
 #include "register/op_impl_registry.h"
 
 // sizeof(TConv3DTiling) must algin with 8Byte, type sort
-namespace optiling {
-}  // namespace optiling
+namespace optiling {} // namespace optiling
 
-#endif // ASCENDC_TILING_CONV3D_TILINGDATA_H
+#endif                // ASCENDC_TILING_CONV3D_TILINGDATA_H

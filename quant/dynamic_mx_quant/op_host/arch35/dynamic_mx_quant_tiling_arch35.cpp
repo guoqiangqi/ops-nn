@@ -125,8 +125,7 @@ inline static ge::graphStatus DynamicMxQuantSetTilingData(
 inline static void PrintTilingData(const gert::TilingContext* context, DynamicMxQuantTilingData& tilingData)
 {
     OP_LOGI(
-        context->GetNodeName(),
-        "tilingData is totalCoreNum:%ld, usedCoreNum:%ld,  ubFactor:%ld, \
+        context->GetNodeName(), "tilingData is totalCoreNum:%ld, usedCoreNum:%ld,  ubFactor:%ld, \
         tailUbFactor:%ld, blockFactor:%ld, tailBlockFactor:%ld, uo:%ld, ubDim:%ld, dstType:%ld, blockSize:%ld, scaleAlg:%ld, \
         blockSizeNumInAxis:%ld, tailBlockSize:%ld, isPad:%ld, postAxisSize:%ld, tilingKey:%ld, calcMode: %ld, \
         subNumForScale: %d, subNumForFP16Scale: %d,dstTypeMax:%f, invDstTypeMax:%f.",
@@ -583,7 +582,7 @@ static int64_t GetNotAxisGroupPerUb(const DynamicMxQuantTilingParam& tilingParam
     if (tilingParam.postAxisSize > N_ALIGN128) {
         uint64_t tmpBufferUbSize = BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT16_BYTES_SIZE; // for 1 / scale
         uint64_t tmpScaleBufferUbSize =
-            BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT8_BYTES_SIZE; // for scale interleave
+            BLOCK_PER_GROUP * tilingParam.nAlignNum * UINT8_BYTES_SIZE;                         // for scale interleave
         groupPerUb = (tilingParam.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
                      (xUbSize + yUbSize + scaleUbSize + tmpBufferUbSize + tmpScaleBufferUbSize);
     } else {

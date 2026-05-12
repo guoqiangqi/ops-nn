@@ -19,9 +19,9 @@ using namespace Ops::Base;
 
 namespace optiling {
 
-static constexpr int64_t UB_RESERVED_BYTE = 1024 * 8;  //保留空间
-static constexpr int64_t R_MAX_VALUE = 16384; // 支持的最大r值
-static constexpr int64_t BINARY_TMP_LOCAL_SHAPE = 512;  //临时局部内存大小
+static constexpr int64_t UB_RESERVED_BYTE = 1024 * 8;  // 保留空间
+static constexpr int64_t R_MAX_VALUE = 16384;          // 支持的最大r值
+static constexpr int64_t BINARY_TMP_LOCAL_SHAPE = 512; // 临时局部内存大小
 
 bool SoftmaxGradExtTilingAR::IsCapable()
 {
@@ -74,17 +74,14 @@ ge::graphStatus SoftmaxGradExtTilingAR::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t SoftmaxGradExtTilingAR::GetTilingKey() const
-{
-    return TILINGKEY_AR;
-}
+uint64_t SoftmaxGradExtTilingAR::GetTilingKey() const { return TILINGKEY_AR; }
 
 ge::graphStatus SoftmaxGradExtTilingAR::PostTiling()
 {
     context_->SetBlockDim(usedCoreNums_);                      // 设置实际使用的核数，即a1分成的块数
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1); // 获取工作空间
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = workspaceSize_; // 设置顶一个工作空间的大小为workspacesize
+    currentWorkspace[0] = workspaceSize_;                      // 设置顶一个工作空间的大小为workspacesize
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize()); // 将tilingdata的内容保存到缓冲区
     return ge::GRAPH_SUCCESS;

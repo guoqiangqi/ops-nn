@@ -19,8 +19,7 @@
 using namespace AscendC;
 
 template <typename T, bool isDeterministic>
-class GroupNormSwishGrad
-{
+class GroupNormSwishGrad {
 public:
     __aicore__ inline GroupNormSwishGrad(
         GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR dx, GM_ADDR dgamma,

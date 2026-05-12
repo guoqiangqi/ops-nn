@@ -41,7 +41,6 @@ using AscendC::AIC;
 #define LNV4_REGBASE_TWO_PASS_PERF_BF16_FLOAT 520
 #define LNV4_REGBASE_TWO_PASS_PERF_BF16_BF16 522
 
-
 template <typename Tfm, typename Tweight, typename Tmean>
 __aicore__ inline void RegbaseTwoPassImpl(
     GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd, GM_ADDR tiling)

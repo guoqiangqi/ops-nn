@@ -107,7 +107,8 @@ protected:
     bool CheckInputDtype();
     void DoUBTiling();
     bool IsContinuous();
-    void AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
+    void AutoTilingRowCol(
+        int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
     void GenIndexSimdTilingKey();
 
 private:
@@ -143,7 +144,7 @@ private:
     int64_t rowsFactor_ = 0;
     uint32_t tilingkey_ = 0;
 
-    IndexPutV2SimdTilingData tilingData_; 
+    IndexPutV2SimdTilingData tilingData_;
 };
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_INDEX_PUT_V2_SIMD_TILING_H

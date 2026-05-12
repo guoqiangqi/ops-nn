@@ -94,8 +94,9 @@ protected:
     __aicore__ inline void VfComputeIds(
         int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize, LocalTensor<uint32_t>& maskUbSize,
         uint64_t& arNum);
-    __aicore__ inline void VfComputeIdsB64(int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t> &outUbSize,
-        LocalTensor<uint32_t> &maskUbSize, uint64_t &arNum);
+    __aicore__ inline void VfComputeIdsB64(
+        int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize, LocalTensor<uint32_t>& maskUbSize,
+        uint64_t& arNum);
     __aicore__ inline void ComputeNonZeroNum(LocalTensor<uint32_t>& addUbSize);
     __aicore__ inline void VfPerCoreNonZeroNum1(
         int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
@@ -106,8 +107,9 @@ protected:
     __aicore__ inline void VfPerCoreNonZeroNum3(
         int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
         LocalTensor<uint32_t>& addUbSize);
-    __aicore__ inline void VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum, LocalTensor<T1> &xUbSize,
-        LocalTensor<uint32_t> &maskUbSize, LocalTensor<uint32_t> &addUbSize);
+    __aicore__ inline void VfPerCoreNonZeroNum4(
+        int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
+        LocalTensor<uint32_t>& addUbSize);
     __aicore__ inline void CopyOut(uint64_t arNum, int32_t loopOffset, int32_t alignInt32, LocalTensor<T2>& outUbSize);
     __aicore__ inline void CopyOutTrans(uint64_t arNum, uint64_t looOffset, LocalTensor<T2>& outUbSize);
 
@@ -157,58 +159,58 @@ protected:
         int32_t loopNum, int32_t tailNum, LocalTensor<uint32_t>& addUbSize, LocalTensor<uint32_t>& maskUbSize);
 };
 #define ComputeOutIds(dst0, dst1, srcReg, qmulReg, k0, shape0, subReg, offset, dstInt32Ptr, preg) \
-do {                                                                                              \
-    Mull(dst0, dst1, srcReg, qmulReg, preg);                                                      \
-    Add(dst0, srcReg, dst1, preg);                                                                \
-    ShiftRights(dst1, dst0, k0, preg);                                                            \
-    DataCopy(dstInt32Ptr, dst1, offset, preg);                                                    \
-    Muls(dst0, dst1, shape0, preg);                                                               \
-    Sub(subReg, srcReg, dst0, preg);                                                              \
-} while (0)
+    do {                                                                                          \
+        Mull(dst0, dst1, srcReg, qmulReg, preg);                                                  \
+        Add(dst0, srcReg, dst1, preg);                                                            \
+        ShiftRights(dst1, dst0, k0, preg);                                                        \
+        DataCopy(dstInt32Ptr, dst1, offset, preg);                                                \
+        Muls(dst0, dst1, shape0, preg);                                                           \
+        Sub(subReg, srcReg, dst0, preg);                                                          \
+    } while (0)
 
-#define CastInt32(repeatTimes, preg, sregInt32, dst1, dstInt32Ptr1, dstInt64Ptr1)                              \
-do {                                                                                                           \
-    int32_t vfLenInt32 = VF_LEN_INT32;                                                                         \
-    int32_t halfVfLentInt32 = VF_LEN_INT32 / DIM2;                                                             \
-    for (uint16_t k = 0; k < repeatTimes; k++) {                                                               \
-        preg = UpdateMask<int32_t>(sregInt32);                                                                 \
-        AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(k, halfVfLentInt32); \
-        AscendC::MicroAPI::AddrReg dstOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(k, vfLenInt32);      \
-        DataCopy<int32_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B32>(                                       \
-            (RegTensor<int32_t>&)dst1, dstInt32Ptr1, srcOffset);                                               \
-        DataCopy(dstInt64Ptr1, (RegTensor<int32_t>&)dst1, dstOffset, preg);                                    \
-    }                                                                                                          \
-} while (0)
+#define CastInt32(repeatTimes, preg, sregInt32, dst1, dstInt32Ptr1, dstInt64Ptr1)                                  \
+    do {                                                                                                           \
+        int32_t vfLenInt32 = VF_LEN_INT32;                                                                         \
+        int32_t halfVfLentInt32 = VF_LEN_INT32 / DIM2;                                                             \
+        for (uint16_t k = 0; k < repeatTimes; k++) {                                                               \
+            preg = UpdateMask<int32_t>(sregInt32);                                                                 \
+            AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(k, halfVfLentInt32); \
+            AscendC::MicroAPI::AddrReg dstOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(k, vfLenInt32);      \
+            DataCopy<int32_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B32>(                                       \
+                (RegTensor<int32_t>&)dst1, dstInt32Ptr1, srcOffset);                                               \
+            DataCopy(dstInt64Ptr1, (RegTensor<int32_t>&)dst1, dstOffset, preg);                                    \
+        }                                                                                                          \
+    } while (0)
 
 #define ComputeOutIdsTrans24(dst0, dst1, srcReg, q3mulReg, preg, shape2, k2, subReg) \
-do {                                                                                 \
-    Mull(dst0, dst1, srcReg, q3mulReg, preg);                                        \
-    Add(dst0, srcReg, dst1, preg);                                                   \
-    ShiftRights(dst1, dst0, k2, preg);                                               \
-    Muls(dst0, dst1, shape2, preg);                                                  \
-    Sub(subReg, srcReg, dst0, preg);                                                 \
-} while (0)
+    do {                                                                             \
+        Mull(dst0, dst1, srcReg, q3mulReg, preg);                                    \
+        Add(dst0, srcReg, dst1, preg);                                               \
+        ShiftRights(dst1, dst0, k2, preg);                                           \
+        Muls(dst0, dst1, shape2, preg);                                              \
+        Sub(subReg, srcReg, dst0, preg);                                             \
+    } while (0)
 
 #define ComputeOutIdsTrans(dst0, dst1, srcReg, qmulReg, subReg, transReg2, dstInt32Ptr, k1, shape1, preg) \
-do {                                                                                                      \
-    Mull(dst0, dst1, srcReg, qmulReg, preg);                                                              \
-    Add(dst0, srcReg, dst1, preg);                                                                        \
-    ShiftRights(dst1, dst0, k1, preg);                                                                    \
-    Muls(dst0, dst1, shape1, preg);                                                                       \
-    Sub(subReg, srcReg, dst0, preg);                                                                      \
-    DataCopyScatter(dstInt32Ptr, dst1, (RegTensor<uint32_t>&)transReg2, preg);                            \
-} while (0)
+    do {                                                                                                  \
+        Mull(dst0, dst1, srcReg, qmulReg, preg);                                                          \
+        Add(dst0, srcReg, dst1, preg);                                                                    \
+        ShiftRights(dst1, dst0, k1, preg);                                                                \
+        Muls(dst0, dst1, shape1, preg);                                                                   \
+        Sub(subReg, srcReg, dst0, preg);                                                                  \
+        DataCopyScatter(dstInt32Ptr, dst1, (RegTensor<uint32_t>&)transReg2, preg);                        \
+    } while (0)
 
 #define ComputeOutIdsTrans1(dst0, dst1, subReg, qmulReg, transReg2, transReg, dstInt32Ptr, k1, shape1, kk, preg) \
-do {                                                                                                             \
-    Mull(dst0, dst1, subReg, qmulReg, preg);                                                                     \
-    Add(dst0, subReg, dst1, preg);                                                                               \
-    ShiftRights(dst1, dst0, k1, preg);                                                                           \
-    Muls(dst0, dst1, shape1, preg);                                                                              \
-    Sub(subReg, subReg, dst0, preg);                                                                             \
-    Adds(transReg, transReg2, kk, preg);                                                                         \
-    DataCopyScatter(dstInt32Ptr, dst1, (RegTensor<uint32_t>&)transReg, preg);                                    \
-} while (0)
+    do {                                                                                                         \
+        Mull(dst0, dst1, subReg, qmulReg, preg);                                                                 \
+        Add(dst0, subReg, dst1, preg);                                                                           \
+        ShiftRights(dst1, dst0, k1, preg);                                                                       \
+        Muls(dst0, dst1, shape1, preg);                                                                          \
+        Sub(subReg, subReg, dst0, preg);                                                                         \
+        Adds(transReg, transReg2, kk, preg);                                                                     \
+        DataCopyScatter(dstInt32Ptr, dst1, (RegTensor<uint32_t>&)transReg, preg);                                \
+    } while (0)
 
 template <typename T1, typename T2, int TILING_KEY>
 __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfCleanUb(LocalTensor<uint32_t>& addUbSize)
@@ -431,14 +433,15 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfComputeIds(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfComputeIdsB64(int32_t loopIndex, int32_t loopNum,
-    LocalTensor<int32_t> &outUbSize, LocalTensor<uint32_t> &maskUbSize, uint64_t &arNum)
+__aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfComputeIdsB64(
+    int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize, LocalTensor<uint32_t>& maskUbSize,
+    uint64_t& arNum)
 {
     uint32_t sreg = (uint32_t)loopNum;
     uint32_t repeatElm = (uint32_t)VF_LEN_INT64;
     uint16_t repeatTimes = CeilDivision(loopNum, repeatElm);
-    auto dstPtr = (__ubuf__ int32_t *)outUbSize.GetPhyAddr() + tilingData_->offsetInt32Trans;
-    auto maskUbPtr = (__ubuf__ uint64_t *)maskUbSize.GetPhyAddr() + loopIndex * tilingData_->maskLoopNumO;
+    auto dstPtr = (__ubuf__ int32_t*)outUbSize.GetPhyAddr() + tilingData_->offsetInt32Trans;
+    auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() + loopIndex * tilingData_->maskLoopNumO;
     int32_t numPerCore1 = tilingData_->numPerCore;
     int32_t beforeNumO1 = tilingData_->beforeNumO;
     int32_t scalar = blockIdx_ * numPerCore1 + loopIndex * beforeNumO1;
@@ -456,9 +459,10 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfComputeIdsB64(int32_t 
             AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<int64_t>(i, 4);
             AscendC::MicroAPI::DataCopy(maskReg, maskUbPtr, offset);
             AscendC::MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(maskHalf, maskReg);
-            
+
             AscendC::MicroAPI::GatherMask<int32_t, MicroAPI::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskHalf);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstPtr, vsqzReg, ureg0);
+            AscendC::MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                dstPtr, vsqzReg, ureg0);
 
             AscendC::MicroAPI::Adds(idsReg, idsReg, repeatElm, preg);
         }
@@ -655,12 +659,14 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum3(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum,
-    LocalTensor<T1> &xUbSize, LocalTensor<uint32_t> &maskUbSize, LocalTensor<uint32_t> &addUbSize)
+__aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(
+    int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
+    LocalTensor<uint32_t>& addUbSize)
 {
-    auto xUbPtr = (__ubuf__ T1 *)xUbSize.GetPhyAddr();
-    auto maskUbPtr = (__ubuf__ uint64_t *)maskUbSize.GetPhyAddr() + static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    auto dstUbPtr = (__ubuf__ uint64_t *)addUbSize.GetPhyAddr();
+    auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
+    auto maskUbPtr =
+        (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() + static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
+    auto dstUbPtr = (__ubuf__ uint64_t*)addUbSize.GetPhyAddr();
     uint32_t sreg = (uint32_t)computeNum;
     uint32_t repeatElm = (uint32_t)vfLenT1_;
     uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);

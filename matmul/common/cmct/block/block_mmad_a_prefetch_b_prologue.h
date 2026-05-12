@@ -230,7 +230,7 @@ public:
 
         uint64_t biasL1Space = params.isBias ? 4 * KB_ELEM<ElementA> : 0; // bias单块分配4K空间
         uint64_t weightL1Space = Get<1>(params.tileShapeL1) * Get<3>(params.tileShapeL1);
-        uint64_t aF16L1Offset = weightL1Space + biasL1Space; // A要跳过WeightL1_P0 + Bias_P0
+        uint64_t aF16L1Offset = weightL1Space + biasL1Space;              // A要跳过WeightL1_P0 + Bias_P0
         auto aF16L1 = CreateTensor<AL1TensorTrait>(aF16L1Offset * sizeof(ElementA));
         // PS 需要api支持
         LocalTensor<ElementA> tmpAF16L1;
@@ -502,4 +502,3 @@ private:
     AscendC::LocalTensor<BiasL1TensorTrait> biasL1_;
 };
 } // namespace Cmct::Gemm::Block
-

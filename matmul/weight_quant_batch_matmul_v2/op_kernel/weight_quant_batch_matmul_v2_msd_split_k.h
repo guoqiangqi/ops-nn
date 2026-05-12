@@ -96,11 +96,9 @@ template <
     typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
     QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType, CubeFormat weightFormat,
     typename preciseType = HighPreciseType>
-class WeightQuantBatchMatmulV2MsdSplitKKernel
-{
+class WeightQuantBatchMatmulV2MsdSplitKKernel {
 public:
-    __aicore__ inline WeightQuantBatchMatmulV2MsdSplitKKernel()
-    {}
+    __aicore__ inline WeightQuantBatchMatmulV2MsdSplitKKernel() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
@@ -408,16 +406,16 @@ __aicore__ inline void WeightQuantBatchMatmulV2MsdSplitKKernel<
     aF32TmpTensor_ = tBuf_.Get<float>();                                // 49k 0-49k分配给float的aTmp矩阵
     aOriginTensor_ = tBuf_.Get<xType>()[49 * HALF_DATA_BENCHMARK];      // 24k 49-73k分配给xType的a矩阵
     aFp32ReduceTensor_ = tBuf_.Get<float>()[73 * FLOAT_DATA_BENCHMARK]; // 24k 73-97分配给float的reduce后的a矩阵
-    aFp16Tensor_ = tBuf_.Get<half>()[73 * HALF_DATA_BENCHMARK];         // 24k 73-97k分配给half的a矩阵 空间复用
+    aFp16Tensor_ = tBuf_.Get<half>()[73 * HALF_DATA_BENCHMARK]; // 24k 73-97k分配给half的a矩阵 空间复用
     // 24k 97-121k分配给unfold的a矩阵
     if constexpr (IsSameType<wType, int4b_t>::value) {
         aUnfoldLocalTensor_ = tBuf_.Get<wType>()[97 * INT4_DATA_BENCHMARK];
     } else {
         aUnfoldLocalTensor_ = tBuf_.Get<wType>()[97 * INT8_DATA_BENCHMARK];
     }
-    aMaxTensor_ = tBuf_.Get<float>()[121 * FLOAT_DATA_BENCHMARK]; // 8k 121-129k分配给aMax的a矩阵
-    aSumTensor_ = tBuf_.Get<float>()[129 * FLOAT_DATA_BENCHMARK]; // 8k 129-137k分配给aSum的a矩阵
-    aF32Tensor_ = tBuf_.Get<float>()[137 * FLOAT_DATA_BENCHMARK]; // 49k 137-186k分配给float的a矩阵
+    aMaxTensor_ = tBuf_.Get<float>()[121 * FLOAT_DATA_BENCHMARK];              // 8k 121-129k分配给aMax的a矩阵
+    aSumTensor_ = tBuf_.Get<float>()[129 * FLOAT_DATA_BENCHMARK];              // 8k 129-137k分配给aSum的a矩阵
+    aF32Tensor_ = tBuf_.Get<float>()[137 * FLOAT_DATA_BENCHMARK];              // 49k 137-186k分配给float的a矩阵
 
     antiquantScaleF32Tensor_ = tBuf_.Get<float>();                             // 8k 0-8k分配给的fp32的scale矩阵
     aMaxComputeTensor_ = tBuf_.Get<float>()[168 * FLOAT_DATA_BENCHMARK];       // 12k 168-180k分配给aMaxPing矩阵
@@ -429,8 +427,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2MsdSplitKKernel<
     // computeOffsetMn的buffer分配
     antiquantOffsetF32Tensor_ = tBuf_.Get<float>()[136 * FLOAT_DATA_BENCHMARK]; // 8k 136-144k分配给的fp32的offset矩阵
     scaleOffsetProductTensor_ = tBuf_.Get<float>()[144 * FLOAT_DATA_BENCHMARK]; // 8k 144-152k分配给的fp32的offset矩阵
-    antiquantScaleF16Tensor_ = tBuf_.Get<xType>()[152 * HALF_DATA_BENCHMARK];   // 4k 152-156k分配给的fp16的scale矩阵
-    antiquantOffsetF16Tensor_ = tBuf_.Get<xType>()[156 * HALF_DATA_BENCHMARK];  // 4k 156-160k分配给的fp16的offset矩阵
+    antiquantScaleF16Tensor_ = tBuf_.Get<xType>()[152 * HALF_DATA_BENCHMARK]; // 4k 152-156k分配给的fp16的scale矩阵
+    antiquantOffsetF16Tensor_ = tBuf_.Get<xType>()[156 * HALF_DATA_BENCHMARK]; // 4k 156-160k分配给的fp16的offset矩阵
 
     // processC1C2的buffer分配
     // 默认32*256
@@ -451,13 +449,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2MsdSplitKKernel<
 
     // copyOutResult的buffer分配
     if constexpr (IsSameType<biasType, float>::value) {
-        biasTensor_ = tBuf_.Get<biasType>()[72 * FLOAT_DATA_BENCHMARK];  // 7k 72-79k存bias类型的y矩阵
+        biasTensor_ = tBuf_.Get<biasType>()[72 * FLOAT_DATA_BENCHMARK]; // 7k 72-79k存bias类型的y矩阵
         biasFp32Tensor_ = tBuf_.Get<float>()[72 * FLOAT_DATA_BENCHMARK]; // 7k 72-79kfloat类型无需重新申请空间存bias
     } else {
         biasTensor_ = tBuf_.Get<biasType>()[72 * HALF_DATA_BENCHMARK];   // 7k 72-79k存bias类型的y矩阵
         biasFp32Tensor_ = tBuf_.Get<float>()[79 * FLOAT_DATA_BENCHMARK]; // 7k 79k-86k之后存float类型的y矩阵
     }
-    cF16ResultTensor_ = tBuf_.Get<yType>()[86 * HALF_DATA_BENCHMARK]; // 32k 86-118k分配给的fp16的cResult矩阵
+    cF16ResultTensor_ = tBuf_.Get<yType>()[86 * HALF_DATA_BENCHMARK];    // 32k 86-118k分配给的fp16的cResult矩阵
 }
 
 template <
@@ -1596,11 +1594,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2MsdSplitKKernel<
                     stepKbOffset + tiling_->matmulTiling.stepKb >= realStepKa)) {
                 // c矩阵的offset计算公式:cube单次循环size * pingpong份数量 + 切kId * matmul一次计算的size + m偏移 * n
                 // +n偏移
-                mmObj_.GetTensorC(
-                    cUnfoldGlobal_
-                        [cUnfoldSize_ * (cubeLoopIdx_ % c1c2CacheNum_) +
-                         matmulTaskLoopParams.kIdx * multiScaleTimes_ * tiling_->mSize * curTaskNSize_ +
-                         mOffset * curTaskNSize_ + singleCoreNOffset + matmulTaskLoopParams.nOffset]);
+                mmObj_.GetTensorC(cUnfoldGlobal_
+                                      [cUnfoldSize_ * (cubeLoopIdx_ % c1c2CacheNum_) +
+                                       matmulTaskLoopParams.kIdx * multiScaleTimes_ * tiling_->mSize * curTaskNSize_ +
+                                       mOffset * curTaskNSize_ + singleCoreNOffset + matmulTaskLoopParams.nOffset]);
             }
             mmObj_.End();
             bl1SyncProcessor.SetSyncFlag();

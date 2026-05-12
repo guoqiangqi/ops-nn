@@ -46,10 +46,7 @@ public:
         batchNum_ = params.tilingData->batchNum;
     }
 
-    __aicore__ inline int64_t GetTileNum()
-    {
-        return usedCoreNum_ * MMV3DivCeil(b_, batchNum_ * usedCoreNum_);
-    }
+    __aicore__ inline int64_t GetTileNum() { return usedCoreNum_ * MMV3DivCeil(b_, batchNum_ * usedCoreNum_); }
 
     __aicore__ inline ParamsShape GetParams(const Params& params)
     {
@@ -73,4 +70,3 @@ struct BlockSchedulerSelector<
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

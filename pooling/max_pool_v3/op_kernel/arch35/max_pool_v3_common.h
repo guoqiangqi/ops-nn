@@ -14,7 +14,7 @@
  */
 #ifndef MAX_POOL_V3_COMMON_H_
 #define MAX_POOL_V3_COMMON_H_
-#if ASC_DEVKIT_MAJOR >=9
+#if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_vec_intf.h"
 #else
 #include "kernel_operator.h"
@@ -540,10 +540,10 @@ __aicore__ inline void GenGatherIndexMultiBatch(
         MicroAPI::Duplicate(v5, (U)batchElemtsIn, p0);
         MicroAPI::Duplicate(v6, (U)batchElemtsOut, p0);
 
-        MicroAPI::Div(vd1, v0, v6, p0);  // i / (rows * cols)
-        MicroAPI::Mul(vd2, vd1, v5, p0); // i / (rows * cols) * batchElemtsIn
-        MicroAPI::Mul(vd3, vd1, v6, p0); // (i / wFactorOut * wIn * hStride)
-        MicroAPI::Sub(vd4, v0, vd3, p0); // i % (rows * cols)
+        MicroAPI::Div(vd1, v0, v6, p0);     // i / (rows * cols)
+        MicroAPI::Mul(vd2, vd1, v5, p0);    // i / (rows * cols) * batchElemtsIn
+        MicroAPI::Mul(vd3, vd1, v6, p0);    // (i / wFactorOut * wIn * hStride)
+        MicroAPI::Sub(vd4, v0, vd3, p0);    // i % (rows * cols)
 
         MicroAPI::Div(vd5, vd4, v1, p0);    // hwoffset / cols
         MicroAPI::Mul(vd6, vd5, v2, p0);    // hwoffset / cols * wIn
@@ -723,9 +723,9 @@ __aicore__ inline void NHWCGenScatterIndex(
             MicroAPI::Duplicate(v2, (U)wInDstElms, p0);
             MicroAPI::Duplicate(v3, (U)channels, p0);
 
-            MicroAPI::Div(vd1, v0, v3, p0);  // i / channels
-            MicroAPI::Div(vd2, vd1, v1, p0); // i / channels / win
-            MicroAPI::Mul(vd3, vd2, v2, p0); // i / channels / win * winDst
+            MicroAPI::Div(vd1, v0, v3, p0);   // i / channels
+            MicroAPI::Div(vd2, vd1, v1, p0);  // i / channels / win
+            MicroAPI::Mul(vd3, vd2, v2, p0);  // i / channels / win * winDst
 
             MicroAPI::Mul(vd4, vd2, v1, p0);  // i / channels / win * win
             MicroAPI::Sub(vd5, vd1, vd4, p0); // i / channels mod win
@@ -768,10 +768,10 @@ __aicore__ inline void NHWCGenGatherIndexSingleRow(uint32_t wStride, uint32_t ch
         MicroAPI::Duplicate(v2, (U)channels, p0); // channels
         MicroAPI::Div(vd0, v0, v2, p0);           // i / channels
         MicroAPI::Mul(vd1, vd0, v2, p0);
-        MicroAPI::Sub(vd5, v0, vd1, p0);  // i % channel
-        MicroAPI::Mul(vd2, vd0, v1, p0);  // (i / channel * wstride)
-        MicroAPI::Mul(vd3, vd2, v2, p0);  // (i / channel * wstride * channels)
-        MicroAPI::Add(vd4, vd3, vd5, p0); // (i / channel * wstride * channels) + i % channel
+        MicroAPI::Sub(vd5, v0, vd1, p0);          // i % channel
+        MicroAPI::Mul(vd2, vd0, v1, p0);          // (i / channel * wstride)
+        MicroAPI::Mul(vd3, vd2, v2, p0);          // (i / channel * wstride * channels)
+        MicroAPI::Add(vd4, vd3, vd5, p0);         // (i / channel * wstride * channels) + i % channel
         MicroAPI::DataCopy(dstAddr, vd4, p0);
     }
 }
@@ -817,10 +817,10 @@ __aicore__ inline void NHWCGenGatherIndexMultiRow(
         MicroAPI::Duplicate(v4, (U)wStride, p0);
         MicroAPI::Duplicate(v5, (U)channels, p0);
 
-        MicroAPI::Div(vd1, v0, v5, p0);  // i / channels
-        MicroAPI::Div(vd2, vd1, v1, p0); // i / channels / wFactorOut
-        MicroAPI::Mul(vd3, vd2, v2, p0); // (i  / channels / wFactorOut * wIn)
-        MicroAPI::Mul(vd4, vd3, v3, p0); // (i / channels / wFactorOut * wIn * hStride
+        MicroAPI::Div(vd1, v0, v5, p0);   // i / channels
+        MicroAPI::Div(vd2, vd1, v1, p0);  // i / channels / wFactorOut
+        MicroAPI::Mul(vd3, vd2, v2, p0);  // (i  / channels / wFactorOut * wIn)
+        MicroAPI::Mul(vd4, vd3, v3, p0);  // (i / channels / wFactorOut * wIn * hStride
 
         MicroAPI::Mul(vd5, vd2, v1, p0);  // (i / channels / wFactorOut * wFactorOut)
         MicroAPI::Sub(vd6, vd1, vd5, p0); // (i  / channels) % wFactor
@@ -880,16 +880,16 @@ __aicore__ inline void NHWCGenGatherIndexMultiBatch(
         MicroAPI::Duplicate(v6, (U)batchElemtsIn, p0);
         MicroAPI::Duplicate(v7, (U)batchElemtsOut, p0);
 
-        MicroAPI::Div(vd1, v0, v7, p0);  // i / (rows * cols * channels)
-        MicroAPI::Mul(vd2, vd1, v6, p0); // i / (rows * cols * channels) * batchElemtsIn       n
+        MicroAPI::Div(vd1, v0, v7, p0);     // i / (rows * cols * channels)
+        MicroAPI::Mul(vd2, vd1, v6, p0);    // i / (rows * cols * channels) * batchElemtsIn       n
 
-        MicroAPI::Mul(vd4, vd1, v7, p0); // (i / (rows * cols * channels) * (rows * cols * channels)
-        MicroAPI::Sub(vd4, v0, vd4, p0); // i % (rows * cols *channels)
+        MicroAPI::Mul(vd4, vd1, v7, p0);    // (i / (rows * cols * channels) * (rows * cols * channels)
+        MicroAPI::Sub(vd4, v0, vd4, p0);    // i % (rows * cols *channels)
 
-        MicroAPI::Div(vd5, vd4, v5, p0); // hwoffset / channels
-        MicroAPI::Div(vd6, vd5, v1, p0); // hwoffset / channels / wfout
-        MicroAPI::Mul(vd8, vd6, v2, p0); // hwoffset / channels / wfout * win
-        MicroAPI::Mul(vd8, vd8, v3, p0); // hwoffset / channels / wfout * hstride  h
+        MicroAPI::Div(vd5, vd4, v5, p0);    // hwoffset / channels
+        MicroAPI::Div(vd6, vd5, v1, p0);    // hwoffset / channels / wfout
+        MicroAPI::Mul(vd8, vd6, v2, p0);    // hwoffset / channels / wfout * win
+        MicroAPI::Mul(vd8, vd8, v3, p0);    // hwoffset / channels / wfout * hstride  h
 
         MicroAPI::Mul(vd12, vd6, v1, p0);   // hwoffset / channels / wfout * wfout
         MicroAPI::Sub(vd12, vd5, vd12, p0); // hwoffset / channels % wfout
@@ -901,9 +901,9 @@ __aicore__ inline void NHWCGenGatherIndexMultiBatch(
         MicroAPI::Add(vd14, vd14, vd2, p0); // (hwoffset / channels / wfout * hstride + hwoffset / channels / wfout *
                                             // wstride) * channels + i / (rows * cols * channels) * batchElemtsIn
 
-        MicroAPI::Div(vd17, v0, v5, p0);   // i / channels
-        MicroAPI::Mul(vd17, vd17, v5, p0); // i / channels * channels
-        MicroAPI::Sub(vd17, v0, vd17, p0); // i % channels
+        MicroAPI::Div(vd17, v0, v5, p0);    // i / channels
+        MicroAPI::Mul(vd17, vd17, v5, p0);  // i / channels * channels
+        MicroAPI::Sub(vd17, v0, vd17, p0);  // i % channels
 
         MicroAPI::Add(vd18, vd14, vd17, p0);
         MicroAPI::DataCopy(dstAddr, vd18, p0);

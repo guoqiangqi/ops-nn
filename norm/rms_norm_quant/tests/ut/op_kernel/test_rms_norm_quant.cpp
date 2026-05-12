@@ -35,14 +35,8 @@ extern "C" __global__ __aicore__ void rms_norm_quant(
 
 class rms_norm_atb_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "rms_norm_atb_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "rms_norm_atb_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "rms_norm_atb_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "rms_norm_atb_test TearDown\n" << endl; }
 };
 
 // rms_norm_quant

@@ -54,8 +54,7 @@ struct InitParams {
 template <typename xDtype, typename yDtype, typename MT>
 class RotateQuant {
 public:
-    __aicore__ inline RotateQuant(MT& mm) : mm_(mm)
-    {}
+    __aicore__ inline RotateQuant(MT& mm) : mm_(mm) {}
 
     __aicore__ inline void Init(const InitParams& params);
     __aicore__ inline void Process();

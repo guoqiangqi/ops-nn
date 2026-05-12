@@ -25,14 +25,8 @@ using namespace std;
 
 class l2_avgpool2dbackward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "avgpool2dbackward_test Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "avgpool2dbackward_test TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "avgpool2dbackward_test Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "avgpool2dbackward_test TearDown" << std::endl; }
 };
 
 const int8_t cubeMathType = 1;
@@ -194,7 +188,6 @@ TEST_F(l2_avgpool2dbackward_test, ascend910B2_test_avgpool2dbackward_gradInput_i
  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 */
-
 
 // 输出grad_input的shape取值不合法拦截
 TEST_F(l2_avgpool2dbackward_test, ascend910B2_test_avgpool2dbackward_kernel_size_empty)

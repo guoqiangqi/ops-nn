@@ -50,8 +50,7 @@ static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<DataType>& GetSelfDtypeSupportList()
 {
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-        Ops::NN::AclnnUtil::IsRegbase()) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     }
     return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -299,8 +298,8 @@ aclnnStatus aclnnNLLLoss2dBackwardGetWorkspaceSize(
 
         // 将输入self按照需要重写排列
         const int64_t normalSquence[] = {0, 3, 1, 2};
-        auto gradInputTransposed =
-            l0op::Transpose(gradInputReshaped, uniqueExecutor.get()->AllocIntArray(normalSquence, 4), uniqueExecutor.get());
+        auto gradInputTransposed = l0op::Transpose(
+            gradInputReshaped, uniqueExecutor.get()->AllocIntArray(normalSquence, 4), uniqueExecutor.get());
         CHECK_RET(gradInputTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // 将计算结果转换成输出out的数据类型
@@ -310,7 +309,7 @@ aclnnStatus aclnnNLLLoss2dBackwardGetWorkspaceSize(
         // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
         auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }else {
+    } else {
         auto targetCasted = l0op::Cast(targetContiguous, target->GetDataType(), uniqueExecutor.get());
         CHECK_RET(targetCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

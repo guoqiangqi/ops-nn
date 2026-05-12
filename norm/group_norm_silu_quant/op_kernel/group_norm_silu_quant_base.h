@@ -22,7 +22,7 @@ __aicore__ inline constexpr bool IsDataCopyPadSupport()
     return false;
 #endif
 }
-}
+} // namespace platform
 
 namespace GroupNormSiluQuant {
 using namespace AscendC;
@@ -30,8 +30,7 @@ using namespace AscendC;
 constexpr int32_t BLOCK_SIZE = 32;
 
 template <typename T>
-class GroupNormSiluQuantBase
-{
+class GroupNormSiluQuantBase {
 public:
     __aicore__ inline GroupNormSiluQuantBase(){};
 
@@ -93,8 +92,8 @@ protected:
         }
     }
 
-    __aicore__ inline void CastFromF16ToI8(const AscendC::LocalTensor<int8_t> &out, const AscendC::LocalTensor<half> &in,
-                                           half quantMin, uint32_t count)
+    __aicore__ inline void CastFromF16ToI8(
+        const AscendC::LocalTensor<int8_t>& out, const AscendC::LocalTensor<half>& in, half quantMin, uint32_t count)
     {
         Maxs(in, in, quantMin, count);
         AscendC::PipeBarrier<PIPE_V>();

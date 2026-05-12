@@ -24,15 +24,9 @@ using namespace op;
 
 class l2_gemm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "gemm_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "gemm_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "gemm_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "gemm_test TearDown" << endl; }
 
     void test_run(
         vector<int64_t> ADims, aclDataType ADtype, aclFormat AFormat, vector<int64_t> ARange, vector<int64_t> BDims,

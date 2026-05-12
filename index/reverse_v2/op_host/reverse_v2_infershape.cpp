@@ -33,10 +33,11 @@ static ge::graphStatus CopyShapeInput2OutputWithIdxForReverseV2(
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShape4ReverseV2(gert::InferShapeContext* context) {
-  OP_LOGD(context->GetNodeName(), "begin to do InferShape4ReverseV2 with CopyShapeInput2OutputWithIdx");
-  return CopyShapeInput2OutputWithIdxForReverseV2(context, IN_X, OUT_Y);
+static ge::graphStatus InferShape4ReverseV2(gert::InferShapeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "begin to do InferShape4ReverseV2 with CopyShapeInput2OutputWithIdx");
+    return CopyShapeInput2OutputWithIdxForReverseV2(context, IN_X, OUT_Y);
 }
 
 IMPL_OP_INFERSHAPE(ReverseV2).InferShape(InferShape4ReverseV2).InputsDataDependency({IN_AXIS});
-}  // namespace ops
+} // namespace ops

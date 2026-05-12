@@ -25,15 +25,9 @@ using namespace ge;
 
 class AdamApplyOneWithDecayAssignProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AdamApplyOneWithDecayAssignProtoTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AdamApplyOneWithDecayAssignProtoTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AdamApplyOneWithDecayAssignProtoTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AdamApplyOneWithDecayAssignProtoTest TearDown" << std::endl; }
 };
 
 TEST_F(AdamApplyOneWithDecayAssignProtoTest, adam_apply_one_with_decay_assign_case_0)

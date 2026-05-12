@@ -59,22 +59,25 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
     DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
-    QBMMTiling qbmmParams{quantBmmTilingData_->params.batchA1,
-                          quantBmmTilingData_->params.batchA2,
-                          quantBmmTilingData_->params.batchA3,
-                          quantBmmTilingData_->params.batchA4,
-                          quantBmmTilingData_->params.batchB1,
-                          quantBmmTilingData_->params.batchB2,
-                          quantBmmTilingData_->params.batchB3,
-                          quantBmmTilingData_->params.batchB4,
-                          quantBmmTilingData_->params.batchC1,
-                          quantBmmTilingData_->params.batchC2,
-                          quantBmmTilingData_->params.batchC3,
-                          quantBmmTilingData_->params.batchC4,
-                          quantBmmTilingData_->params.biasThreeDim,
-                          matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-                          static_cast<uint32_t>(matmulTiling.isBias),
-                          static_cast<uint32_t>(matmulTiling.dbL0C)};
+    QBMMTiling qbmmParams{
+        quantBmmTilingData_->params.batchA1,
+        quantBmmTilingData_->params.batchA2,
+        quantBmmTilingData_->params.batchA3,
+        quantBmmTilingData_->params.batchA4,
+        quantBmmTilingData_->params.batchB1,
+        quantBmmTilingData_->params.batchB2,
+        quantBmmTilingData_->params.batchB3,
+        quantBmmTilingData_->params.batchB4,
+        quantBmmTilingData_->params.batchC1,
+        quantBmmTilingData_->params.batchC2,
+        quantBmmTilingData_->params.batchC3,
+        quantBmmTilingData_->params.batchC4,
+        quantBmmTilingData_->params.biasThreeDim,
+        matmulTiling.baseM,
+        matmulTiling.baseN,
+        matmulTiling.baseK,
+        static_cast<uint32_t>(matmulTiling.isBias),
+        static_cast<uint32_t>(matmulTiling.dbL0C)};
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
@@ -86,4 +89,3 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     MatmulKernel qbmm;
     qbmm(params);
 }
-

@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -35,10 +35,10 @@ using namespace std;
 using namespace op;
 using namespace Ops::NN;
 
-static const std::initializer_list<op::DataType> x1_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
-                                                                        DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> x2_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
-                                                                        DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> x1_SUPPORT_LIST_FP8 = {
+    DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> x2_SUPPORT_LIST_FP8 = {
+    DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> x1_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> x2_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT8_E8M0};
@@ -65,7 +65,8 @@ inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const 
     return true;
 }
 
-static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
+static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
+{
     if (x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
@@ -96,9 +97,7 @@ inline static bool CheckDtypeValid(
     return true;
 }
 
-
-inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, int64_t m,
-                                    int64_t numGroup, bool isMxFp)
+inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, int64_t m, int64_t numGroup, bool isMxFp)
 {
     OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
     auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
@@ -110,10 +109,10 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
         if (x1Scale->GetViewShape().GetDim(0) != m || x1Scale->GetViewShape().GetDim(1) != batch ||
             x1Scale->GetViewShape().GetDim(NUM_TWO) != numGroup ||
             x1Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The x1scale shape must be [%ld, %d, %ld, 2], which are [%ld, %ld, %d ,%d]", m, batch, numGroup,
-                    x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
-                    x1Scale->GetViewShape().GetDim(NUM_TWO), x1Scale->GetViewShape().GetDim(NUM_THREE));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The x1scale shape must be [%ld, %d, %ld, 2], which are [%ld, %ld, %d ,%d]", m,
+                batch, numGroup, x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
+                x1Scale->GetViewShape().GetDim(NUM_TWO), x1Scale->GetViewShape().GetDim(NUM_THREE));
             return false;
         }
     } else {
@@ -125,8 +124,8 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
     return true;
 }
 
-inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, int64_t n, int64_t numGroup,
-                                     const aclIntArray* permX2, bool isMxFp)
+inline static bool CheckScalex2Valid(
+    const aclTensor* x2Scale, int64_t batch, int64_t n, int64_t numGroup, const aclIntArray* permX2, bool isMxFp)
 {
     OP_LOGD("X2Scale %s", op::ToString(x2Scale->GetViewShape()).GetString());
     auto dimTensorScale = x2Scale->GetViewShape().GetDimNum();
@@ -140,11 +139,11 @@ inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, in
         std::vector<int64_t> dims = {batch, numGroup, n, NUM_TWO};
         if (x2Scale->GetViewShape().GetDim(0) != batch || scaleN != n || scaleGroupNum != numGroup ||
             x2Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The x2scale shape must be [%ld, %d, %ld, 2], which are [%ld, %ld, %d ,%d]", batch,
-                    dims[(*permX2)[1]], dims[(*permX2)[NUM_TWO]], x2Scale->GetViewShape().GetDim(0),
-                    x2Scale->GetViewShape().GetDim(1), x2Scale->GetViewShape().GetDim(NUM_TWO),
-                    x2Scale->GetViewShape().GetDim(NUM_THREE));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The x2scale shape must be [%ld, %d, %ld, 2], which are [%ld, %ld, %d ,%d]",
+                batch, dims[(*permX2)[1]], dims[(*permX2)[NUM_TWO]], x2Scale->GetViewShape().GetDim(0),
+                x2Scale->GetViewShape().GetDim(1), x2Scale->GetViewShape().GetDim(NUM_TWO),
+                x2Scale->GetViewShape().GetDim(NUM_THREE));
             return false;
         }
     } else {
@@ -157,8 +156,9 @@ inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, in
     return true;
 }
 
-inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t m,
-                                   int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp)
+inline static bool CheckScaleValid(
+    const aclTensor* x1Scale, const aclTensor* x2Scale, int64_t batch, int64_t m, int64_t n, int64_t k,
+    const aclIntArray* permX2, bool isMxFp)
 {
     int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
     // 对x1Scale的维度和shape信息进行校验
@@ -188,11 +188,11 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     auto allowedPermX1 = ((*permX1)[0] == 1 && (*permX1)[1] == 0 && (*permX1)[2] == 2); // 1 0 2
     auto allowedPermX2 = ((*permX2)[0] == 0 && (*permX2)[1] == 1 && (*permX2)[2] == 2); // 0 1 2
     auto allowedPermY = ((*permY)[0] == 1 && (*permY)[1] == 0 && (*permY)[2] == 2);     // 1 0 2
-    std::string permX2ErrorInfo ="[0, 1, 2].";
+    std::string permX2ErrorInfo = "[0, 1, 2].";
     if (isMxFp) {
         allowedPermX2 = allowedPermX2 || ((*permX2)[0] == 0 && (*permX2)[1] == 2 && (*permX2)[2] == 1);
         permX2ErrorInfo = "[0, 1, 2] or [0, 2, 1].";
-    } 
+    }
 
     if (!allowedPermX1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 should be [1, 0, 2].");
@@ -209,8 +209,9 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     return true;
 }
 
-static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
-                            const aclTensor* x2Scale, const aclIntArray* permX1, const aclIntArray* permX2, bool isMxFp)
+static bool CheckShapeValid(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale,
+    const aclIntArray* permX1, const aclIntArray* permX2, bool isMxFp)
 {
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
@@ -221,15 +222,17 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     int64_t n = x2->GetViewShape().GetDim((*permX2)[2]);
 
     if (x1KDim != x2KDim) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The k-axis of the two inputs are different, now x1KDim are %ld, and x2KDim are %ld", x1KDim, x2KDim);
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The k-axis of the two inputs are different, now x1KDim are %ld, and x2KDim are %ld", x1KDim, x2KDim);
         return false;
     }
     if (!isMxFp) {
         // Check shape k n
         if (x1KDim != TQBMM_VALID_K || n != TQBMM_VALID_N) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of the x2 is not supported, now K are %ld, and N are %ld",
-                    x1KDim, n);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The shape of the x2 is not supported, now K are %ld, and N are %ld", x1KDim,
+                n);
             return false;
         }
     } else {
@@ -254,13 +257,14 @@ static inline bool InferGroupSize(int64_t& groupSize, bool isMxFp)
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeM = (static_cast<uint64_t>(groupSize) >> GROUP_M_OFFSET) & GROUP_MNK_BIT_SIZE;
     if (isMxFp && !validGroupSize(groupSizeM, groupSizeN, groupSizeK)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The valid groupSizeM and groupSizeN must be 0 or 1,the valid groupSizeK must be 32.", groupSizeM,
-                groupSizeN);
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The valid groupSizeM and groupSizeN must be 0 or 1,the valid groupSizeK must be 32.", groupSizeM,
+            groupSizeN);
         return false;
     }
-    OP_LOGD("Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN,
-            groupSizeK);
+    OP_LOGD(
+        "Infered groupSize: groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.", groupSizeM, groupSizeN, groupSizeK);
     groupSize = groupSizeK;
     return true;
 }
@@ -294,8 +298,9 @@ inline static aclnnStatus CheckParams(
     op::Shape x1Shape = x1->GetViewShape();
     op::Shape x2Shape = x2->GetViewShape();
     if ((x1Shape.GetDimNum() != EXPECTED_DIM) || (x2Shape.GetDimNum() != EXPECTED_DIM)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dims of the two inputs should be 3, now they are %s and %s",
-                op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The dims of the two inputs should be 3, now they are %s and %s",
+            op::ToString(x1Shape).GetString(), op::ToString(x2Shape).GetString());
         return false;
     }
     if (batch_split_factor != 1) {
@@ -324,8 +329,7 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
     auto contiguousX1 = l0op::Contiguous(x1, executor);
     OP_CHECK(
         contiguousX1 != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x1 perprocess failed, contiguous return nullptr."),
-        return nullptr);
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x1 perprocess failed, contiguous return nullptr."), return nullptr);
     auto reformX1 = l0op::ReFormat(contiguousX1, op::Format::FORMAT_ND);
     OP_CHECK(
         reformX1 != nullptr,
@@ -334,8 +338,7 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
     auto contiguousX2 = l0op::Contiguous(x2, executor);
     OP_CHECK(
         contiguousX2 != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2 perprocess failed, contiguous return nullptr."),
-        return nullptr);
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2 perprocess failed, contiguous return nullptr."), return nullptr);
     auto reformX2 = l0op::ReFormat(contiguousX2, op::Format::FORMAT_ND);
     OP_CHECK(
         reformX2 != nullptr,
@@ -366,9 +369,8 @@ static const aclTensor* BuildTransposeQuantBatchMatMulGraph(
 
 aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x1Scale, const aclTensor* x2Scale,
-    int32_t dtype, int64_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2,
-    const aclIntArray* permY, int32_t batchSplitFactor, aclTensor* out, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+    int32_t dtype, int64_t groupSize, const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY,
+    int32_t batchSplitFactor, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
         aclnnTransposeQuantBatchMatMul,

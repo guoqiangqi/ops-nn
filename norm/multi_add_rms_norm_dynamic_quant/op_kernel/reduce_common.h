@@ -17,17 +17,17 @@
 
 using namespace AscendC;
 
-namespace MultiAddRNDQ{
-    constexpr uint32_t MAX_REP_NUM = 255;
-    constexpr uint32_t ELEM_PER_REP_FP32 = 64;
-    constexpr uint32_t ELEM_PER_BLK_FP32 = 8;
-    constexpr float ZERO = 0;
-    constexpr int32_t HALf_INTERVAL = 2;
-    constexpr int32_t INDEX_TWO = 2;
-    constexpr int32_t INDEX_FOUR = 4;
-    constexpr int32_t INDEX_EIGHT = 8;
-    constexpr int32_t INDEX_SIXTEEN = 16;
-}
+namespace MultiAddRNDQ {
+constexpr uint32_t MAX_REP_NUM = 255;
+constexpr uint32_t ELEM_PER_REP_FP32 = 64;
+constexpr uint32_t ELEM_PER_BLK_FP32 = 8;
+constexpr float ZERO = 0;
+constexpr int32_t HALf_INTERVAL = 2;
+constexpr int32_t INDEX_TWO = 2;
+constexpr int32_t INDEX_FOUR = 4;
+constexpr int32_t INDEX_EIGHT = 8;
+constexpr int32_t INDEX_SIXTEEN = 16;
+} // namespace MultiAddRNDQ
 
 __aicore__ inline void ReduceSumForSmallReduceDimPreRepeat(
     const LocalTensor<float>& dstLocal, const LocalTensor<float>& srcLocal, const LocalTensor<float>& tmpLocal,
@@ -48,7 +48,8 @@ __aicore__ inline void ReduceSumForSmallReduceDimPreRepeat(
     AscendCUtils::SetMask<float>(MultiAddRNDQ::ELEM_PER_REP_FP32); // set mask = 64
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
     if ASCEND_IS_AIV {
-        WholeReduceSum<float, false>(dstLocal, tmpLocal, MASK_PLACEHOLDER, repeat, 1, 1, MultiAddRNDQ::ELEM_PER_BLK_FP32);
+        WholeReduceSum<float, false>(
+            dstLocal, tmpLocal, MASK_PLACEHOLDER, repeat, 1, 1, MultiAddRNDQ::ELEM_PER_BLK_FP32);
     }
 #else
     WholeReduceSum<float, false>(dstLocal, tmpLocal, MASK_PLACEHOLDER, repeat, 1, 1, MultiAddRNDQ::ELEM_PER_BLK_FP32);
@@ -74,13 +75,15 @@ __aicore__ inline void ReduceSumForSmallReduceDim(
         uint32_t repElem;
         for (; repIndex + MultiAddRNDQ::MAX_REP_NUM <= repeat; repIndex += MultiAddRNDQ::MAX_REP_NUM) {
             ReduceSumForSmallReduceDimPreRepeat(
-                dstLocal[repIndex], srcLocal[repIndex * numLastDimAligned], tmpLocal[repIndex * MultiAddRNDQ::ELEM_PER_REP_FP32],
-                MultiAddRNDQ::ELEM_PER_REP_FP32, numLastDim, tailCount, MultiAddRNDQ::MAX_REP_NUM, repStride);
+                dstLocal[repIndex], srcLocal[repIndex * numLastDimAligned],
+                tmpLocal[repIndex * MultiAddRNDQ::ELEM_PER_REP_FP32], MultiAddRNDQ::ELEM_PER_REP_FP32, numLastDim,
+                tailCount, MultiAddRNDQ::MAX_REP_NUM, repStride);
         }
         if (repTailNum != 0) {
             ReduceSumForSmallReduceDimPreRepeat(
-                dstLocal[repIndex], srcLocal[repIndex * numLastDimAligned], tmpLocal[repIndex * MultiAddRNDQ::ELEM_PER_REP_FP32],
-                MultiAddRNDQ::ELEM_PER_REP_FP32, numLastDim, tailCount, repTailNum, repStride);
+                dstLocal[repIndex], srcLocal[repIndex * numLastDimAligned],
+                tmpLocal[repIndex * MultiAddRNDQ::ELEM_PER_REP_FP32], MultiAddRNDQ::ELEM_PER_REP_FP32, numLastDim,
+                tailCount, repTailNum, repStride);
         }
     }
 }

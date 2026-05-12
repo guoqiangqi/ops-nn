@@ -18,8 +18,7 @@
 
 namespace Cmct::Gemm::Tile {
 
-enum class CacheMode
-{
+enum class CacheMode {
     NORMAL_FIRST = 0b0000,
     NORMAL_LAST = 0b0001,
     NORMAL_PERSISTENT = 0b0010,
@@ -59,4 +58,3 @@ __aicore__ inline void CopyIf(const DstTensor& dstTensor, const SrcTensor& srcTe
 
 #include "copy_gm_to_ub.h"
 #include "copy_ub_to_l1.h"
-

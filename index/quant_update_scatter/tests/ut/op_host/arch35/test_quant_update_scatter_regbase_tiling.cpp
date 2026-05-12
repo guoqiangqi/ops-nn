@@ -30,18 +30,11 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
-class QuantUpdateScatterRegBaseTiling : public testing::Test
-{
+class QuantUpdateScatterRegBaseTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "QuantUpdateScatterRegBaseTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "QuantUpdateScatterRegBaseTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "QuantUpdateScatterRegBaseTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "QuantUpdateScatterRegBaseTiling TearDown" << std::endl; }
 };
 
 static void ExecuteTestCase(
@@ -667,9 +660,9 @@ TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_round_mode_match)
     bool reciprocal_scale = false;
     string round_mode = "hybrid";
     ExecuteTestCase(
-        {ge::DT_HIFLOAT8, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_HIFLOAT8}, varShape, indicesShape,
-        updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis, quant_axis, reciprocal_scale, round_mode,
-        ge::GRAPH_SUCCESS);
+        {ge::DT_HIFLOAT8, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_HIFLOAT8}, varShape,
+        indicesShape, updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis, quant_axis, reciprocal_scale,
+        round_mode, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_axis_not_neg2_shape_error)
@@ -686,9 +679,9 @@ TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_axis_not_neg2_shape_e
     bool reciprocal_scale = false;
     string round_mode = "hybrid";
     ExecuteTestCase(
-        {ge::DT_HIFLOAT8, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_HIFLOAT8}, varShape, indicesShape,
-        updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis, quant_axis, reciprocal_scale, round_mode,
-        ge::GRAPH_FAILED);
+        {ge::DT_HIFLOAT8, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_HIFLOAT8}, varShape,
+        indicesShape, updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis, quant_axis, reciprocal_scale,
+        round_mode, ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_axis_not_neg2)
@@ -706,7 +699,7 @@ TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_axis_not_neg2)
     string round_mode = "hybrid";
 
     ExecuteTestCase(
-        {ge::DT_HIFLOAT8, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_HIFLOAT8}, varShape, indicesShape,
-        updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis, quant_axis, reciprocal_scale, round_mode,
-        ge::GRAPH_SUCCESS);
+        {ge::DT_HIFLOAT8, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_HIFLOAT8}, varShape,
+        indicesShape, updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis, quant_axis, reciprocal_scale,
+        round_mode, ge::GRAPH_SUCCESS);
 }

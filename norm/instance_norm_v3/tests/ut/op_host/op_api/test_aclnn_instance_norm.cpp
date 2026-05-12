@@ -19,18 +19,11 @@
 
 using namespace std;
 
-class l2_instance_norm_test : public testing::Test
-{
+class l2_instance_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "instance_norm_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "instance_norm_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "instance_norm_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "instance_norm_test TearDown" << endl; }
 };
 
 TEST_F(l2_instance_norm_test, case_invalid_dtype_abnormal)
@@ -71,7 +64,8 @@ TEST_F(l2_instance_norm_test, case_x_nullptr_abnormal)
     double eps = 1e-5;
 
     auto ut = OP_API_UT(
-        aclnnInstanceNorm, INPUT((aclTensor*)nullptr, gammaDesc, betaDesc, dataFormat, eps), OUTPUT(yDesc, meanDesc, varDesc));
+        aclnnInstanceNorm, INPUT((aclTensor*)nullptr, gammaDesc, betaDesc, dataFormat, eps),
+        OUTPUT(yDesc, meanDesc, varDesc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -91,7 +85,8 @@ TEST_F(l2_instance_norm_test, case_gamma_nullptr_abnormal)
     double eps = 1e-5;
 
     auto ut = OP_API_UT(
-        aclnnInstanceNorm, INPUT(xDesc, (aclTensor*)nullptr, betaDesc, dataFormat, eps), OUTPUT(yDesc, meanDesc, varDesc));
+        aclnnInstanceNorm, INPUT(xDesc, (aclTensor*)nullptr, betaDesc, dataFormat, eps),
+        OUTPUT(yDesc, meanDesc, varDesc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -111,7 +106,8 @@ TEST_F(l2_instance_norm_test, case_beta_nullptr_abnormal)
     double eps = 1e-5;
 
     auto ut = OP_API_UT(
-        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, (aclTensor*)nullptr, dataFormat, eps), OUTPUT(yDesc, meanDesc, varDesc));
+        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, (aclTensor*)nullptr, dataFormat, eps),
+        OUTPUT(yDesc, meanDesc, varDesc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -131,7 +127,8 @@ TEST_F(l2_instance_norm_test, case_y_nullptr_abnormal)
     double eps = 1e-5;
 
     auto ut = OP_API_UT(
-        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, betaDesc, dataFormat, eps), OUTPUT((aclTensor*)nullptr, meanDesc, varDesc));
+        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, betaDesc, dataFormat, eps),
+        OUTPUT((aclTensor*)nullptr, meanDesc, varDesc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -151,7 +148,8 @@ TEST_F(l2_instance_norm_test, case_mean_nullptr_abnormal)
     double eps = 1e-5;
 
     auto ut = OP_API_UT(
-        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, betaDesc, dataFormat, eps), OUTPUT(yDesc, (aclTensor*)nullptr, varDesc));
+        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, betaDesc, dataFormat, eps),
+        OUTPUT(yDesc, (aclTensor*)nullptr, varDesc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -171,7 +169,8 @@ TEST_F(l2_instance_norm_test, case_var_nullptr_abnormal)
     double eps = 1e-5;
 
     auto ut = OP_API_UT(
-        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, betaDesc, dataFormat, eps), OUTPUT(yDesc, meanDesc, (aclTensor*)nullptr));
+        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, betaDesc, dataFormat, eps),
+        OUTPUT(yDesc, meanDesc, (aclTensor*)nullptr));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
@@ -190,7 +189,8 @@ TEST_F(l2_instance_norm_test, case_dataformat_nullptr_abnormal)
     double eps = 1e-5;
 
     auto ut = OP_API_UT(
-        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, betaDesc, (const char*)nullptr, eps), OUTPUT(yDesc, meanDesc, varDesc));
+        aclnnInstanceNorm, INPUT(xDesc, gammaDesc, betaDesc, (const char*)nullptr, eps),
+        OUTPUT(yDesc, meanDesc, varDesc));
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);

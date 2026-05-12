@@ -31,18 +31,11 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
-class L2LossDavidTiling : public testing::Test
-{
+class L2LossDavidTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "L2LossDavidTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "L2LossDavidTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "L2LossDavidTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "L2LossDavidTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -57,8 +50,9 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
-static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos,
-                         map<string, string>& aicoreSpec, map<string, string>& intrinsics)
+static void InitPlatForm(
+    fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
+    map<string, string>& intrinsics)
 {
     string hardwareInfo = R"({
         "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 64}
@@ -68,15 +62,16 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
     platFormInfo.Init();
 }
 
-static void DoL2LossTilingCase(std::initializer_list<int64_t>& inputShape, std::initializer_list<int64_t>& outputShape, 
-                               ge::DataType inputDtype, std::string& expectStr)
+static void DoL2LossTilingCase(
+    std::initializer_list<int64_t>& inputShape, std::initializer_list<int64_t>& outputShape, ge::DataType inputDtype,
+    std::string& expectStr)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = { { "Short_SoC_version", "Ascend950" } };
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics);
 
     Ops::Base::ReduceOpCompileInfo compileInfo;
@@ -95,8 +90,8 @@ static void DoL2LossTilingCase(std::initializer_list<int64_t>& inputShape, std::
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                           intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -186,8 +181,8 @@ TEST_F(L2LossDavidTiling, l2_loss_david_tiling5)
     std::initializer_list<int64_t> inputShape = {32, 48, 32, 32};
     std::initializer_list<int64_t> outputShape = {};
 
-    std::string expectStr =
-        "1 1 1 3 164 9600 55 1 44032 3831062084448157760 1 1572864 0 0 0 0 0 0 0 1572864 1 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 ";
+    std::string expectStr = "1 1 1 3 164 9600 55 1 44032 3831062084448157760 1 1572864 0 0 0 0 0 0 0 1572864 1 0 0 0 0 "
+                            "0 0 0 1 1 0 0 0 0 0 0 0 ";
     DoL2LossTilingCase(inputShape, outputShape, ge::DT_FLOAT /*inputdtype*/, expectStr);
 }
 
@@ -197,22 +192,23 @@ TEST_F(L2LossDavidTiling, l2_loss_david_tiling6)
     std::initializer_list<int64_t> inputShape = {32, 48, 32, 32, 1};
     std::initializer_list<int64_t> outputShape = {};
 
-    std::string expectStr =
-        "1 1 1 3 164 9600 55 1 44032 3831062084448157760 1 1572864 0 0 0 0 0 0 0 1572864 1 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 ";
+    std::string expectStr = "1 1 1 3 164 9600 55 1 44032 3831062084448157760 1 1572864 0 0 0 0 0 0 0 1572864 1 0 0 0 0 "
+                            "0 0 0 1 1 0 0 0 0 0 0 0 ";
     DoL2LossTilingCase(inputShape, outputShape, ge::DT_FLOAT /*inputdtype*/, expectStr);
 }
 
 TEST_F(L2LossDavidTiling, l2_loss_david_tiling7)
 {
     // A
-    std::initializer_list<int64_t> inputShape = {88,};
+    std::initializer_list<int64_t> inputShape = {
+        88,
+    };
     std::initializer_list<int64_t> outputShape = {};
 
     std::string expectStr =
         "1 1 1 1 1 1 1 1 44032 4339832369755193408 1 88 0 0 0 0 0 0 0 88 1 0 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 ";
     DoL2LossTilingCase(inputShape, outputShape, ge::DT_FLOAT /*inputdtype*/, expectStr);
 }
-
 
 TEST_F(L2LossDavidTiling, l2_loss_david_tiling8)
 {

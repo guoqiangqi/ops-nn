@@ -27,15 +27,9 @@ using namespace ge;
 
 class GeluV2TilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GeluV2TilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GeluV2TilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GeluV2TilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GeluV2TilingTest TearDown" << std::endl; }
 };
 
 TEST_F(GeluV2TilingTest, test_gelu_v2_tiling_fp16_001)
