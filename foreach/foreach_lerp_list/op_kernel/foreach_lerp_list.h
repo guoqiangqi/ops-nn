@@ -278,7 +278,7 @@ public:
         PipeBarrier<PIPE_V>();
         Duplicate<float>(lerpLocal1, FLOAT_NUM_ONE, dataCount);
         PipeBarrier<PIPE_V>();
-        Sub(lerpLocal1, lerpLocal1, weightLocal, dataCount);
+        Sub(lerpLocal1, weightLocal, lerpLocal1, dataCount);
         for(int64_t i = 0; i < 257; i++) {
             printf(" lerpLocal1 %d:%f\n", i, lerpLocal1.GetValue(i));
         }
@@ -292,15 +292,7 @@ public:
             printf(" sub x1Local %d:%f\n", i, x1Local.GetValue(i));
         }
         PipeBarrier<PIPE_V>();
-        Mul(x1Local, x1Local, lerpLocal1, dataCount);
-        for(int64_t i = 0; i < 257; i++) {
-            printf(" mul x1Local %d:%f\n", i, x1Local.GetValue(i));
-        }
-        PipeBarrier<PIPE_V>();
-        Sub(x2Local, x2Local, x1Local, dataCount);
-        for(int64_t i = 0; i < 257; i++) {
-            printf(" sub x2Local %d:%f\n", i, x2Local.GetValue(i));
-        }
+        Fma(x2Local, x1Local, lerpLocal1, x2Local, dataCount);
         PipeBarrier<PIPE_V>();
     }
 };
