@@ -637,6 +637,10 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
+        VerifySort();
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+
         Phase3_AdjacentDiff();
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
@@ -907,6 +911,56 @@ private:
             PipeBarrier<PIPE_ALL>();
             SyncAll();
         }
+    }
+
+    // ============================================================
+    // ============================================================
+    // Verify sort result: each core checks its own range is sorted
+    // ============================================================
+    __aicore__ inline void VerifySort()
+    {
+        __gm__ uint32_t *idx = (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
+        __gm__ T *input = (__gm__ T *)inputFlatGm_.GetPhyAddr();
+
+        AscendC::PRINTF("VRF core=%d range=[%d,%d) idx[%d]=%u idx[%d]=%u idx[%d]=%u\n",
+            (int)coreId_, (int)coreStart_, (int)(coreStart_ + coreLen_),
+            (int)coreStart_, idx[coreStart_],
+            (int)(coreStart_ + coreLen_ / 2), idx[coreStart_ + coreLen_ / 2],
+            (int)(coreStart_ + coreLen_ - 1), idx[coreStart_ + coreLen_ - 1]);
+
+        int32_t violations = 0;
+        for (int64_t i = coreStart_; i < coreStart_ + coreLen_ - 1; i++) {
+            int64_t li = static_cast<int64_t>(idx[i]);
+            int64_t ri = static_cast<int64_t>(idx[i + 1]);
+            int cmp = 0;
+            for (int64_t c = 0; c < rowLen_ && cmp == 0; c++) {
+                cmp = ScalarCompare<T>(input[li * rowLen_ + c],
+                                       input[ri * rowLen_ + c]);
+            }
+            if (cmp > 0) {
+                violations++;
+                if (violations <= 3) {
+                    AscendC::PRINTF("VRF core=%d UNORDERED at [%d]: idx=%u > idx=%u\n",
+                        (int)coreId_, (int)i, idx[i], idx[i + 1]);
+                }
+            }
+        }
+        // Also check boundary with previous core
+        if (coreId_ > 0) {
+            int64_t li = static_cast<int64_t>(idx[coreStart_ - 1]);
+            int64_t ri = static_cast<int64_t>(idx[coreStart_]);
+            int cmp = 0;
+            for (int64_t c = 0; c < rowLen_ && cmp == 0; c++) {
+                cmp = ScalarCompare<T>(input[li * rowLen_ + c],
+                                       input[ri * rowLen_ + c]);
+            }
+            if (cmp > 0) {
+                AscendC::PRINTF("VRF core=%d BOUNDARY UNORDERED: idx[%d]=%u > idx[%d]=%u\n",
+                    (int)coreId_, (int)(coreStart_ - 1), idx[coreStart_ - 1],
+                    (int)coreStart_, idx[coreStart_]);
+            }
+        }
+        AscendC::PRINTF("VRF core=%d violations=%d\n", (int)coreId_, violations);
     }
 
     // ============================================================
