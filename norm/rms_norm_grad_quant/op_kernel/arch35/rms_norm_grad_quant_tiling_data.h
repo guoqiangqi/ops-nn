@@ -46,6 +46,8 @@ struct RmsNormGradRegbaseDgammaTilingData{
     uint64_t vlFp32;
     uint64_t isFullLoad;
     uint64_t isMultiColset;
+
+    RmsNormGradRegbaseDxTilingData dxTilingData;
 };
 
 struct RmsNormGradRegbaseDgammaBigMTilingData{
@@ -75,4 +77,6 @@ struct RmsNormGradRegbaseDgammaBigMTilingData{
     uint64_t dgammaAInnerAlignedStg1;
     uint64_t dgammaAOuterStg1;
     uint64_t dgammaATailStg1;
+
+    RmsNormGradRegbaseDxTilingData dxTilingData;
 };

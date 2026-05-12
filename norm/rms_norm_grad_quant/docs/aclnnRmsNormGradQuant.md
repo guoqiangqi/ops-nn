@@ -1,937 +1,476 @@
+# aclnnRmsNormGrad
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/rms_norm_grad)
 
-### 3.2.3 TilingKey设计
-1. dx模版：
-    - DxFullLoad 0
-    - DxSplitD 1
-2. dgamma模版
-    - DgammaFullLoad 0
-    - DgammaBigM 1
-    - DgammaWithLargeRows 2
-3. 量化可选参数
-    - WithScalesX 0/1
-    - WithZeroPorintX 0/1
-    - DivMode 0/1
-4. 空Tensor模版
+## 产品支持情况
 
-### 3.2.4 模版列表
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
-| 规格 | 应用场景                     | 模版                       | 核间切分                   | 核内切分                              | 备注                        |
-| ---- | ---------------------------- | -------------------------- | -------------------------- | ------------------------------------- | --------------------------- |
-|      | 整行数据可一次放入UB         | dx 全载模版                | 按行切分为blockFactor      | 根据UB大小将blockFactor切分为ubFactor |                             |
-|      | 整行数据不可一次放入UB       | dx split d 模版            | 按行切分为blockFactor      | 逐行处理，沿列切分ubFactorD个元素     |                             |
-|      | 整列数据可一次放入UB         | dgamma 全载模版            | 按64列为一块均分到每个核上 | 按64列为一个基本块循环                |                             |
-|      | 整列数据无法全载，且row>>col | dgamma big M 模版          | 按行切分为blockFactor      | 先沿M轴按64行切分，再沿N轴切分        |                             |
-|      | 整列数据无法全载             | dgamma with large row 模版 | 按64列为一块均分到每个核上 | 根据UB大小沿着M切分为基本块进行循环   |                             |
-|      | rows = 0, cols > 0           | 空Tensor模版               | 沿N轴按列分核              | 按colsPerUBDG分块循环填充NaN          | dx无需计算，dgamma填充为NaN |
+## 功能说明
 
-### 3.2.5 代码结构设计
+- 接口功能：[aclnnRmsNorm](../../rms_norm/docs/aclnnRmsNorm.md)的反向计算。用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度。
+- 算子公式：
 
-| 目录                                                                        | 内容                    | 变化点 |
-| --------------------------------------------------------------------------- | ----------------------- | ------ |
-|                                                                             | aclnn接口               | 新增   |
-| norm\rms_norm_grad_quant\op_host\rms_norm_grad_quant_def.cpp                | 算子定义                | 新增   |
-| norm\rms_norm_grad_quant\op_host\rms_norm_grad_quant_infershape.cpp         | infershape              | 新增   |
-| norm\rms_norm_grad_quant\op_host\rms_norm_grad_quant_tiling.cpp             | Tiling逻辑              | 新增   |
-| norm\rms_norm_grad_quant\op_kernel\arch35\rms_norm_grad_quant_tiling_data.h | TilingData结构体        | 新增   |
-| norm\rms_norm_grad_quant\op_kernel\arch35\rms_norm_grad_quant_tiling_key.h  | Tilingkey注册           | 新增   |
-| norm\rms_norm_grad_quant\op_kernel\rms_norm_grad_quant_apt.cpp              | Kernel入口              | 新增   |
-| norm\rms_norm_grad_quant\op_kernel\arch35\rms_norm_grad_quant_dx*.h         | dx quant kernel 实现    | 新增   |
-| norm\rms_norm_grad_quant\op_kernel\arch35\rms_norm_grad_quant_dgamma*.h     | dgamma quant kernel实现 | 新增   |
+  - 正向公式：
 
-## 3.3 模版设计
-### 3.3.1 dx全载模版
+  $$
+  \operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  $$
 
-#### 3.3.1.1 计算流程图
+  - 反向推导：
 
-TO DO
+  $$
+  dx_i= (dy_i * g_i - \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * \operatorname{Mean}(\mathbf{y})) * \frac{1} {\operatorname{Rms}(\mathbf{x})},  \quad \text { where } \operatorname{Mean}(\mathbf{y}) = \frac{1}{n}\sum_{i=1}^n (dy_i * g_i * x_i * \frac{1}{\operatorname{Rms}(\mathbf{x})})
+  $$
 
-#### 3.3.1.2 Tiling实现设计
+  $$
+  dg_i = \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * dy_i
+  $$
 
-##### 3.3.1.2.1 TilingData设计
+## 函数原型
 
-```cpp
-struct RmsNormGradRegbaseDxTilingData {
-    uint64_t rows;
-    uint64_t cols;
-    uint64_t blockFactorDx;
-    uint64_t bodyPart;
-    uint64_t usedCoreNumDx;
-};
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnRmsNormGradGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnRmsNormGrad`接口执行计算。
+
+```Cpp
+aclnnStatus aclnnRmsNormGradGetWorkspaceSize(
+  const aclTensor *dy,
+  const aclTensor *x,
+  const aclTensor *rstd,
+  const aclTensor *gamma,
+  const aclTensor *dxOut,
+  const aclTensor *dgammaOut,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
 ```
 
-| 字段          | 类型     | 功能描述             |
-| ------------- | -------- | -------------------- |
-| rows          | uint64_t | 行方向长度           |
-| cols          | uint64_t | 列方向度             |
-| blockFactorDx | uint64_t | 每个核处理的行数     |
-| bodyPart      | uint64_t | 小于cols的最大二次幂 |
-| usedCoreNumDx | uint64_t | 计算dx使用的核数     |
-
-##### 3.3.1.2.2 核间tiling策略和数据地址偏移计算
-核间切分：按行均分到每个核上
-##### 3.3.1.2.3 核间tiling策略和数据地址偏移计算
-核内切分：ub一次最大处理UB_FACTOR_DX_FULL_LOAD个数据，则一次最大处理的行数为ubFactorN = UB_FACTOR_DX_FULL_LOAD/cols,核内按照ubFactorN循环。
-
-#### 3.3.1.3 buffer设计
-
-##### 3.3.1.3.1 UB空间的分配
-
-| UB               | Postion | 块大小                   | BUF_NUM | 数据类型 | 总大小                                   | 备注 |
-| ---------------- | ------- | ------------------------ | ------- | -------- | ---------------------------------------- | ---- |
-| inQueueDy        | VecIn   | ubFactor                 | 2       | float    | ubFactor * sizeof(float) * 2             |      |
-| inQueueX         | VecIn   | ubFactor                 | 2       | float    | ubFactor * sizeof(float) * 2             |      |
-| inQueueRstd      | VecIn   | ubFactorN                | 2       | float    | ubFactorN * sizeof(float) * 2            |      |
-| inQueueScale     | VecIn   | 1                        | 1       | float    | sizeof(float)                            |      |
-| inQueueZeroPoint | VecIn   | 1                        | 1       | float    | sizeof(float)                            |      |
-| outQueueDx       | VecOut  | ubFactor                 | 2       | float    | ubFactor * sizeof(float) * 2             |      |
-| gammaBuf         | VECCALC | ubFactor                 | 1       | float    | ubFactor * sizeof(float)                 |      |
-| reduceBuf        | VECCALC | ubFactorN * colsAlign2VL | 1       | float    | ubFactorN * colsAlign2VL * sizeof(float) |      |
-| tmpSumBuf        | VECCALC | ubFactorN                | 1       | float    | ubFactorN * sizeof(float)                |      |
-
-##### 3.3.1.3.2 workspace的分配
-数据不经过workspace
-| Workspace | 块大小 | BUF_NUM | 数据类型 | 大小 | 备注 |
-| --------- | ------ | ------- | -------- | ---- | ---- |
-| xxxRes    |        |         |          |      |      |
-
-#### 3.3.1.4 kernel设计
-```cpp
-    Process()
-    {   // 每次循环处理ubFactorN行
-        for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx += ubFactorN_) {
-            int64_t calcRowNumSub = Min(ubFactorN_, calcRowNumRemain);
-            SubProcess(rowIdx, calcRowNumSub);
-            calcRowNumRemain -= ubFactorN_;
-        }
-    }
-
-    SubProcess()
-    {
-        // 搬入
-        CopyIn(rowIdx, calcRowNumSub);
-        // 计算均值
-        CalDiV();
-        CalMean();
-        // 计算dx和Quant
-        CalDxQuant();
-        // 搬出
-        CopyOutDx();
-    }
+```Cpp
+aclnnStatus aclnnRmsNormGrad(
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
+  aclrtStream    stream)
 ```
 
-#### 3.3.1.5 异常场景设计
+## aclnnRmsNormGradGetWorkspaceSize
 
-#### 3.3.1.6 支持确定性计算
-默认支持确定性计算
-#### 3.3.1.7 精度分析及设计
+- **参数说明**
 
-#### 3.3.1.8 性能分析及设计
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 120px">
+  <col style="width: 271px">
+  <col style="width: 330px">
+  <col style="width: 223px">
+  <col style="width: 101px">
+  <col style="width: 190px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>dy（aclTensor*）</td>
+      <td>输入</td>
+      <td>表示反向传回的梯度，对应公式中的`dy`。</td>
+      <td>支持空Tensor。</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>x（aclTensor*）</td>
+      <td>输入</td>
+      <td>表示正向算子的输入，表示被标准化的数据，对应公式中的`x`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>rstd（aclTensor*）</td>
+      <td>输入</td>
+      <td>表示正向算子的中间计算结果，对应公式中的`Rms(x)`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要满足rstd_shape = x_shape[0:n]，n < x_shape.dims()，n与`gamma`的n一致。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>gamma（aclTensor*）</td>
+      <td>输入</td>
+      <td>表示正向算子进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dxOut（aclTensor*）</td>
+      <td>输出</td>
+      <td>表示输入`x`的梯度，对应公式中的`dx`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>dgammaOut（aclTensor*）</td>
+      <td>输出</td>
+      <td>表示`gamma`的梯度，对应公式中的`dg`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape与入参`gamma`的shape保持一致。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize（uint64_t*）</td>
+      <td>输出</td>
+      <td>返回用户需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor（aclOpExecutor**）</td>
+      <td>输出</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
 
+  - <term>Atlas 推理系列产品</term>：参数`dy`、`x`、`gamma`、`dxOut`的数据类型不支持BFLOAT16。
+  
+- **返回值**
 
-### 3.3.2 dx split d 模版
-#### 3.3.2.1 计算流程图
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  
+  第一段接口完成入参校验，出现以下场景时报错：
 
-TO DO
-#### 3.3.2.2 Tiling实现设计
-##### 3.3.2.2.1 TilingData设计
-共用dx全载模版的TilingData
-##### 3.3.2.2.2 核间tiling策略和数据地址偏移计算
-核间切分：按行均分到每个核上
-##### 3.3.2.2.3 核内tiling策略和数据地址偏移计算
-逐行处理，沿col分块，每块ubFactorD个元素
+  <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
+  <col style="width: 268px">
+  <col style="width: 140px">
+  <col style="width: 762px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
+    </tr>
+    <tr>
+      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="1">161002</td>
+      <td>输入或输出的数据类型不在支持范围之内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>参数不满足参数说明中的要求。</td>
+    </tr>
+  </tbody></table>
 
-#### 3.3.2.3 buffer设计
+## aclnnRmsNormGrad
 
-##### 3.3.2.3.1 UB空间的分配
-| UB               | Postion | 块大小           | BUF_NUM | 数据类型 | 总大小                           | 备注 |
-| ---------------- | ------- | ---------------- | ------- | -------- | -------------------------------- | ---- |
-| inQueueDy        | VecIn   | ubFactorD        | 2       | float    | ubFactorD * sizeof(float) * 2    |      |
-| inQueueX         | VecIn   | ubFactorD        | 2       | float    | ubFactorD * sizeof(float) * 2    |      |
-| inQueueRstd      | VecIn   | V_LENGTH         | 2       | float    | V_LENGTH * sizeof(float) * 2     |      |
-| inQueueGamma     | VecIn   | ubFactorD        | 2       | float    | ubFactorD * sizeof(float) * 2    |      |
-| inQueueScale     | VecIn   | 1                | 1       | float    | sizeof(float)                    |      |
-| inQueueZeroPoint | VecIn   | 1                | 1       | float    | sizeof(float)                    |      |
-| outQueueDx       | VecOut  | ubFactorD        | 2       | float    | ubFactorD * sizeof(float) * 2    |      |
-| reduceBuf        | VECCALC | ubFactorD        | 1       | float    | ubFactorD * sizeof(float) * 2    |      |
-| level0Buf        | VECCALC | ONCE_VECTOR_SIZE | 1       | float    | ONCE_VECTOR_SIZE * sizeof(float) |      |
-| level1Buf        | VECCALC | ONCE_VECTOR_SIZE | 1       | float    | ONCE_VECTOR_SIZE * sizeof(float) |      |
-| level2Buf        | VECCALC | ONCE_VECTOR_SIZE | 1       | float    | ONCE_VECTOR_SIZE * sizeof(float) |      |
-| tmpSumBuf        | VECCALC | V_LENGTH         | 1       | float    | V_LENGTH * sizeof(float)         |      |
-| workBuf          | VECCALC | ONCE_VECTOR_SIZE | 1       | float    | ONCE_VECTOR_SIZE * sizeof(float) |      |
+- **参数说明**
 
-##### 3.3.2.3.2 workspace的分配
+  <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 112px">
+  <col style="width: 668px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnRmsNormGradGetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
 
+- **返回值**
 
-| Workspace | 块大小 | BUF_NUM | 数据类型 | 大小 | 备注 |
-| --------- | ------ | ------- | -------- | ---- | ---- |
-| xxxRes    |        |         |          |      |      |
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-#### 3.3.2.4 kernel设计
-```cpp
-    Process()
-    {
-        // 外层逐行循环循环
-        for (int64_t rowIdx = 0; rowIdx < calcRowNum; rowIdx++) {
-            SubProcess(rowIdx);
-        }
-    }
+## 约束说明
 
-    SubProcess(rowIdx)
-    {
-        // 二分累加求均值
-        FormerProcess(rstdLocal,rowIdx)
-        {
-            // 按照ubFactorD循环
-            for (int64_t colIdx = 0; colIdx < bodyPart_; colIdx += ubFactorD_) {
-                // 计算主块
-                CopyInGamma(colIdx, ubFactorD_);
-                CopyInDy(rowIdx, colIdx, ubFactorD_);
-                CopyInX(rowIdx, colIdx, ubFactorD_);
-                ComputeMul<true>(rstdLocal, ubFactorD_);
-                int64_t tailCount = 0;
-                if (bodyPart_ + colIdx < cols_) {
-                    // 计算尾块
-                    int64_t remainCount = cols_ - bodyPart_ - colIdx; // must > 0
-                    tailCount = Min(remainCount, ubFactorD_);
-                    CopyInGamma(bodyPart_ + colIdx, tailCount);
-                    CopyInDy(rowIdx, bodyPart_ + colIdx, tailCount);
-                    CopyInX(rowIdx, bodyPart_ + colIdx, tailCount);
-                    ComputeMul<false>(rstdLocal, tailCount);
-                }
-            }
-            // 累加求和
-        FinalLevelReduce(level0Offset, level1Offset);
-        }
+- <term>Atlas 推理系列产品</term>：`x`、`dy`、`gamma`输入的尾轴长度必须大于等于32Bytes。
 
-        // 计算dx
-        LatterProcess(rstdLocal, rowIdx)
-        {
-            for (int64_t colIdx = 0; colIdx < cols_; colIdx += ubFactorD_) {
-                int64_t remainCount = cols_ - colIdx;
-                int64_t calcCount = Min(remainCount, ubFactorD_);
-                CopyInGamma(colIdx, calcCount);
-                CopyInDy(rowIdx, colIdx, calcCount);
-                CopyInX(rowIdx, colIdx, calcCount);
-                ComputeDxQuant(rstdLocal, calcCount);
-                CopyOutDx(rowIdx, colIdx, calcCount);
-            }
-        }
-    }
-```
+- 各产品支持数据类型说明：
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+    
+    | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
+    | -------- | -------- | -------- | -------- | -------- | -------- |
+    | FLOAT16  | FLOAT16  | FLOAT32  | FLOAT32  | FLOAT16  | FLOAT32  |
+    | BFLOAT16 | BFLOAT16 | FLOAT32  | FLOAT32  | BFLOAT16 | FLOAT32  |
+    | FLOAT16  | FLOAT16  | FLOAT32  | FLOAT16  | FLOAT16  | FLOAT32  |
+    | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  |
+    | BFLOAT16 | BFLOAT16 | FLOAT32  | BFLOAT16 | BFLOAT16 | FLOAT32  |
 
-#### 3.3.2.5 异常场景设计
+  - <term>Atlas 推理系列产品</term>：
+    
+    | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
+    | -------- | -------- | -------- | -------- | -------- | -------- |
+    | FLOAT16  | FLOAT16  | FLOAT32  | FLOAT16  | FLOAT16  | FLOAT32  |
+    | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  |
 
-#### 3.3.2.6 支持确定性计算
+- 确定性计算：
+  - aclnnRmsNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
-#### 3.3.2.7 精度分析及设计
+## 调用示例
 
-#### 3.3.2.8 性能分析及设计
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
-### 3.3.3 dgamma全载模版
+```Cpp
+#include <iostream>
+#include <vector>
+#include "acl/acl.h"
+#include "aclnnop/aclnn_rms_norm_grad.h"
+#define CHECK_RET(cond, return_expr) \
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
 
-#### 3.3.3.1 计算流程图
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
-TO DO
-
-#### 3.3.3.2 触发条件
-
-Tiling逻辑判断UB容量是否足够一次性容纳**全部行**的输入（dy、x、rstd）和输出（dgamma）：
-
-```cpp
-int64_t inputUbSizeForOneColSet = GetSizeOfBlockAlign(rows_ * FLOATBYTESIZE) * vlFp32_;
-int64_t outputUbSizeForOneColSet = GetSizeOfBlockAlign((rows_ + 1) * FLOATBYTESIZE) * vlFp32_;
-if (static_cast<int64_t>(ubSize_) >= TWO * (inputUbSizeForOneColSet + outputUbSizeForOneColSet)) {
-    isFullLoadDG_ = true;
-    rowsPerUBDG_ = rows_;
-}
-```
-
-当条件满足时，`rowsPerUBDG_ = rows_`，不需要跨UB分块。
-
-#### 3.3.3.3 Tiling实现设计
-
-##### 3.3.3.3.1 TilingData设计
-
-共用 `RmsNormGradRegbaseDgammaTilingData` 结构体：
-
-```cpp
-struct RmsNormGradRegbaseDgammaTilingData {
-    uint64_t tailCoreNumDG;
-    uint64_t colsPerCoreDG;
-    uint64_t colsLastCoreDG;
-    uint64_t colsPerTailCoreDG;
-    uint64_t rowsPerUBDG;
-    uint64_t powerofTwoValueDG;
-    uint64_t rowsTailDG;
-    uint64_t totalBlockCountDG;
-    uint64_t mainBlockCountDG;
-    uint64_t tailBlockCountwithPadDG;
-    uint64_t powerOfTwoBlockCountDG;
-    uint64_t tailBlockCountWithoutPadDG;
-    uint64_t binaryAddKDG;
-    uint64_t usedCoreNumDG;
-    uint64_t blockSize;
-    uint64_t vlFp32;
-    uint64_t isFullLoad;
-    uint64_t isMultiColset;
-};
-```
-
-| 字段                        | 类型     | 功能描述                                   |
-| --------------------------- | -------- | ------------------------------------------ |
-| tailCoreNumDG               | uint64_t | 尾核数量                                   |
-| colsPerCoreDG               | uint64_t | 每个核处理的列数                           |
-| colsLastCoreDG              | uint64_t | 最后一个核处理的列数                       |
-| colsPerTailCoreDG           | uint64_t | 尾核处理的列数                             |
-| rowsPerUBDG                 | uint64_t | UB一次可处理的行数（全载时等于rows）       |
-| powerofTwoValueDG           | uint64_t | 小于等于rows的最大2的幂                    |
-| rowsTailDG                  | uint64_t | 非2的幂的尾行数                            |
-| usedCoreNumDG               | uint64_t | dgamma使用的核数                           |
-| vlFp32                      | uint64_t | 向量长度（float32下为64）                  |
-| isFullLoad                  | uint64_t | 是否全载模式（1=全载）                     |
-
-##### 3.3.3.3.2 核间tiling策略和数据地址偏移计算
-
-按列分核（N轴分核）：将cols按vlFp32（64）划分为col_sets，每个核处理一个或多个col_set（64列）。
-
-##### 3.3.3.3.3 核内tiling策略
-
-全载模式下，一次性将所有行数据搬入UB，无需核内行方向分块。核内按colsPerUB（即vlFp32）循环处理列。
-
-#### 3.3.3.4 buffer设计
-
-##### 3.3.3.4.1 UB空间的分配
-
-| UB              | Position | 块大小                    | BUF_NUM | 数据类型 | 总大小                                    | 备注           |
-| --------------- | -------- | ------------------------- | ------- | -------- | ----------------------------------------- | -------------- |
-| inQueueDy       | VecIn    | rows * vlFp32             | 2       | float    | rows * vlFp32 * sizeof(float) * 2         |                |
-| inQueueX        | VecIn    | rows * vlFp32             | 2       | float    | rows * vlFp32 * sizeof(float) * 2         |                |
-| inQueueRstd     | VecIn    | rows                      | 2       | float    | rows * sizeof(float) * 2                  |                |
-| dgammaOutBuf    | VecOut   | (rows + 1) * vlFp32       | 2       | float    | (rows + 1) * vlFp32 * sizeof(float) * 2   | 含累加中间结果 |
-
-##### 3.3.3.4.2 workspace的分配
-
-数据不经过workspace。
-
-| Workspace | 块大小 | BUF_NUM | 数据类型 | 大小 | 备注 |
-| --------- | ------ | ------- | -------- | ---- | ---- |
-| 无        |        |         |          |      |      |
-
-#### 3.3.3.5 kernel设计
-
-```cpp
-CalcDgamma()
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
-    // 1. 将dy、x、rstd从GM拷贝到UB（一次性拷贝全部rows）
-    CopyInputsToUB();
-
-    // 2. 对每行计算 dy * x * rstd，结果展开存到dgammaOutAddr
-    VFCalcPreDgamma();
-
-    // 3. 二分累加归约
-    if (rowsTailDG_ > 0) {
-        // 尾行处理：将尾行区域填充为0
-        VFDuplicateRows();
-        // 将尾行计算结果累加到主结果
-        VFHandleTailRows();
-        // 对主行数（对齐到2的幂）做二分累加
-        VFBinaryReduceSumWithoutTail();
-    } else {
-        // 无尾行：直接对全部rows做二分累加
-        VFBinaryReduceSumWithoutTail();
+    int64_t shape_size = 1;
+    for (auto i : shape) {
+        shape_size *= i;
     }
-
-    // 4. 将累加结果（1 x cols）拷贝回GM
-    CopyDgammaToGm();
+    return shape_size;
 }
-```
 
-**二分累加核心（VFBinaryReduceSumWithoutTail）**：
-- Level2：rows/16组，每组16个元素通过reduceSumCompressedBy8压缩为1个
-- Level1：若Level2结果仍大于16，继续按16分组压缩
-- Level0：最终剩余16/8/4/2个元素时，调用对应的reduceSumCompressedBy{8,4,2,1}压缩为最终结果
-
-本质上是基于寄存器的二叉树归约，通过DataCopy + Add在向量寄存器中完成，避免使用ReduceSum API。
-
-**尾行处理（VFHandleTailRows）**：
-当rows不是2的幂时，先对主块（rows - rowsTailDG_，已为2的幂）做二分累加，尾行通过按8组一组的reduceSumCompressedBy8WithOutPad/WithPad累加到主结果中。
-
-#### 3.3.3.6 异常场景设计
-
-#### 3.3.3.7 支持确定性计算
-默认支持确定性计算
-
-#### 3.3.3.8 精度分析及设计
-
-#### 3.3.3.9 性能分析及设计
-
-### 3.3.4 dgamma big M 模版
-
-#### 3.3.4.1 计算流程图
-
-TO DO
-
-#### 3.3.4.2 触发条件
-
-Tiling逻辑在 `op_host/rms_norm_grad_quant_big_m_tiling.cpp` 的 `IsCapable` 中判断：
-
-```cpp
-// 条件1: 按N轴分核数不超过总核数一半（否则N轴分核更优）
-if (cols_ > static_cast<int64_t>(vlFp32_ * aivCoreNum_ / 2)) return false;
-
-// 条件2: M >= 2*N 且 M >= MFACTOR_DEFAULT * aivCoreNum_ / 2（M足够大）
-if (rows_ < cols_ * 2 || rows_ < static_cast<int64_t>(64 * aivCoreNum_ / 2)) return false;
-```
-
-**核心判断**：当M（行数）远大于N（列数），且按N轴分核无法充分利用核资源时，改用**M轴分核**策略。
-
-#### 3.3.4.3 Tiling实现设计
-
-##### 3.3.4.3.1 TilingData设计
-
-```cpp
-struct RmsNormGradRegbaseDgammaBigMTilingData {
-    uint64_t dgammaUsedCoreNum;
-    uint64_t dgammaMPerBlock;
-    uint64_t dgammaMReminder;
-    uint64_t dgammaNloop;
-    uint64_t dgammaNtail;
-    uint64_t dgammaMfactorBlockAligned;
-    uint64_t dgammaNfactorBlockAligned;
-    // MainBlock核的参数（前dgammaMReminder个核，每核处理mPerBlock+1行）
-    uint64_t dgammaMToProcessMainBlock;
-    uint64_t dgammaMLoopMainBlock;
-    uint64_t dgammaMTotalLoopMainBlock;
-    uint64_t dgammaMTailMainBlock;
-    uint64_t dgammaBasicBlockLoopMainBlock;
-    uint64_t dgammaMainFoldCountMainBlock;
-    uint64_t dgammaCacheBufferCountMainBlock;
-    uint64_t dgammaResultCacheIDMainBlock;
-    // TailBlock核的参数（其余核，每核处理mPerBlock行）
-    uint64_t dgammaMToProcessTailBlock;
-    uint64_t dgammaMLoopTailBlock;
-    uint64_t dgammaMTotalLoopTailBlock;
-    uint64_t dgammaMTailTailBlock;
-    uint64_t dgammaBasicBlockLoopTailBlock;
-    uint64_t dgammaMainFoldCountTailBlock;
-    uint64_t dgammaCacheBufferCountTailBlock;
-    uint64_t dgammaResultCacheIDTailBlock;
-    // Stage1参数
-    uint64_t dgammaAInnerAlignedStg1;
-    uint64_t dgammaAOuterStg1;
-    uint64_t dgammaATailStg1;
-};
-```
-
-**全局参数：**
-
-| 字段                        | 类型     | 功能描述                                           |
-| --------------------------- | -------- | -------------------------------------------------- |
-| dgammaUsedCoreNum           | uint64_t | dgamma使用的核数                                   |
-| dgammaMPerBlock             | uint64_t | 每个核处理的基本行数                               |
-| dgammaMReminder             | uint64_t | 多处理1行的核数（前dgammaMReminder个核多处理1行）   |
-| dgammaNloop                 | uint64_t | N轴完整块循环次数                                  |
-| dgammaNtail                 | uint64_t | N轴尾块列数（0表示无尾块）                         |
-| dgammaMfactorBlockAligned   | uint64_t | M轴基本块大小（默认64）                            |
-| dgammaNfactorBlockAligned   | uint64_t | N轴基本块大小                                      |
-
-**MainBlock核参数（前dgammaMReminder个核，每核处理mPerBlock+1行）：**
-
-| 字段                              | 类型     | 功能描述                                                   |
-| --------------------------------- | -------- | ---------------------------------------------------------- |
-| dgammaMToProcessMainBlock         | uint64_t | 该组核每核处理的总行数 = mPerBlock + 1                     |
-| dgammaMLoopMainBlock              | uint64_t | 完整块数 = mToProcess / mFactorBlockAligned                |
-| dgammaMTotalLoopMainBlock         | uint64_t | 含尾块的总块数 = CeilDiv(mToProcess, mFactorBlockAligned)  |
-| dgammaMTailMainBlock              | uint64_t | 尾行数 = mToProcess - mLoop * mFactorBlockAligned          |
-| dgammaBasicBlockLoopMainBlock     | uint64_t | 小于等于mTotalLoop的最大2的幂                              |
-| dgammaMainFoldCountMainBlock      | uint64_t | 超出2的幂的完整块数 = mLoop - basicBlockLoop               |
-| dgammaCacheBufferCountMainBlock   | uint64_t | 二叉树缓存层数 = log2(basicBlockLoop) + 1                  |
-| dgammaResultCacheIDMainBlock      | uint64_t | 最终结果所在缓存层 = GetCacheID(basicBlockLoop - 1)        |
-
-**TailBlock核参数（其余核，每核处理mPerBlock行）：**
-
-| 字段                              | 类型     | 功能描述                                                   |
-| --------------------------------- | -------- | ---------------------------------------------------------- |
-| dgammaMToProcessTailBlock         | uint64_t | 该组核每核处理的总行数 = mPerBlock                         |
-| dgammaMLoopTailBlock              | uint64_t | 完整块数                                                   |
-| dgammaMTotalLoopTailBlock         | uint64_t | 含尾块的总块数                                             |
-| dgammaMTailTailBlock              | uint64_t | 尾行数                                                     |
-| dgammaBasicBlockLoopTailBlock     | uint64_t | 小于等于mTotalLoop的最大2的幂                              |
-| dgammaMainFoldCountTailBlock      | uint64_t | 超出2的幂的完整块数                                        |
-| dgammaCacheBufferCountTailBlock   | uint64_t | 二叉树缓存层数                                             |
-| dgammaResultCacheIDTailBlock      | uint64_t | 最终结果所在缓存层                                         |
-
-**Stage1参数（0核执行核间累加时使用）：**
-
-| 字段                      | 类型     | 功能描述                                           |
-| ------------------------- | -------- | -------------------------------------------------- |
-| dgammaAInnerAlignedStg1   | uint64_t | Stage1每次处理的N轴对齐长度                        |
-| dgammaAOuterStg1          | uint64_t | Stage1 N轴循环次数                                 |
-| dgammaATailStg1           | uint64_t | Stage1最后一次循环的实际列数                       |
-
-##### 3.3.4.3.2 核间tiling策略和数据地址偏移计算
-
-按行分核（M轴分核）：将rows均分为dgammaUsedCoreNum份，每份dgammaMPerBlock行。前dgammaMReminder个核多处理1行（mToProcessMainBlock = mPerBlock + 1），其余核处理mToProcessTailBlock = mPerBlock行。
-
-每个核根据自身blockIdx判断属于MainBlock组还是TailBlock组，选择对应的参数集：
-```cpp
-if (blockIdx < dgammaMReminder) {
-    // 使用MainBlock参数集
-    M = dgammaMToProcessMainBlock;
-    Mloop = dgammaMLoopMainBlock;
-    ...
-} else {
-    // 使用TailBlock参数集
-    M = dgammaMToProcessTailBlock;
-    Mloop = dgammaMLoopTailBlock;
-    ...
-}
-```
-
-GM偏移计算：
-```cpp
-startM = blockIdx * dgammaMPerBlock + min(blockIdx, dgammaMReminder);
-dyOffset = startM * cols;
-rstdOffset = startM;
-```
-
-##### 3.3.4.3.3 核内tiling策略
-
-每核内根据mFactorBlockAligned（默认64）将行分成基本块，再沿N轴按nFactorBlockAligned分块循环处理。N轴循环次数为dgammaNloop + (dgammaNtail > 0 ? 1 : 0)。
-
-#### 3.3.4.4 buffer设计
-
-##### 3.3.4.4.1 UB空间的分配
-
-| UB                  | Position | 块大小                                        | BUF_NUM | 数据类型 | 总大小                                                       | 备注                 |
-| ------------------- | -------- | --------------------------------------------- | ------- | -------- | ------------------------------------------------------------ | -------------------- |
-| inQueueDy           | VecIn    | mFactorBlockAligned * nFactorBlockAligned      | 3       | T        | mFactorBlockAligned * nFactorBlockAligned * sizeof(T) * 3    |                      |
-| inQueueX            | VecIn    | mFactorBlockAligned * nFactorBlockAligned      | 3       | T        | mFactorBlockAligned * nFactorBlockAligned * sizeof(T) * 3    |                      |
-| inQueueRstd         | VecIn    | mFactorBlockAligned                            | 3       | float    | mFactorBlockAligned * sizeof(float) * 3                      |                      |
-| dgammaCalcBuf       | VECCALC  | mFactorBlockAligned * nFactorBlockAligned      | 1       | float    | mFactorBlockAligned * nFactorBlockAligned * sizeof(float)    | 中间计算结果         |
-| reduceOutTmpBuffer  | VECCALC  | nFactorBlockAligned                            | 1       | float    | nFactorBlockAligned * sizeof(float)                          | ReduceSum输出        |
-| reduceCacheBuffer   | VECCALC  | CacheBufferCount * nFactorBlockAligned         | 1       | float    | CacheBufferCount * nFactorBlockAligned * sizeof(float)       | 二叉树缓存           |
-| dgammaTmpOutQueue   | VecOut   | nFactorBlockAligned                            | 2       | float    | nFactorBlockAligned * sizeof(float) * 2                      | Stage0输出到workspace|
-
-Stage1阶段（0核pipe.Reset后重新分配）：
-
-| UB                  | Position | 块大小                                        | BUF_NUM | 数据类型 | 总大小                                                       | 备注                 |
-| ------------------- | -------- | --------------------------------------------- | ------- | -------- | ------------------------------------------------------------ | -------------------- |
-| dgammaTmpInQue      | VecIn    | dgammaAInnerAlignedStg1 * dgammaUsedCoreNum   | 2       | float    | dgammaAInnerAlignedStg1 * dgammaUsedCoreNum * sizeof(float) * 2 | 读取所有核的局部结果 |
-| dgammaOutQue        | VecOut   | dgammaAInnerAlignedStg1                        | 2       | float    | dgammaAInnerAlignedStg1 * sizeof(float) * 2                  | 最终dgamma输出       |
-
-##### 3.3.4.4.2 workspace的分配
-
-| Workspace    | 块大小                          | BUF_NUM | 数据类型 | 大小                                          | 备注                       |
-| ------------ | ------------------------------- | ------- | -------- | --------------------------------------------- | -------------------------- |
-| dgammaTmpGm  | usedCoreNumDgamma * cols        | 1       | float    | usedCoreNumDgamma * cols * sizeof(float)      | 各核Stage0局部结果暂存     |
-
-#### 3.3.4.5 kernel设计
-
-**整体架构：两阶段计算（Stage0 + Stage1）**
-
-```cpp
-Process()
+int Init(int32_t deviceId, aclrtStream* stream)
 {
-    // ========== Stage 0: 核内计算 ==========
-    // 每个核独立处理一部分行，计算局部dgamma，写入workspace
-    if (blockIdx < dgammaUsedCoreNum) {
-        ProcessStg0();
-    }
+    // 固定写法，资源初始化
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
 
-    // ========== 核间同步 ==========
-    SyncAll();
-
-    // ========== Stage 1: 核间累加（仅0核执行） ==========
-    if (blockIdx == 0) {
-        InitBufferStg1();  // pipe.Reset()后重新分配Stage1 buffer
-        ProcessStg1();
-    }
+    return 0;
 }
 
-ProcessStg0()
+template <typename T>
+int CreateAclTensor(
+    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
+    aclTensor** tensor)
 {
-    int64_t totalRounds = dgammaNloop + (dgammaNtail > 0 ? 1 : 0);
-    // 根据当前核属于MainBlock组还是TailBlock组，确定循环参数
-    int64_t mfactor = BasicBlockLoop ?
-                          mFactorBlockAligned :
-                          (M == mFactorBlockAligned ? mFactorBlockAligned : Mtail);
-    int64_t loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
+    auto size = GetShapeSize(shape) * sizeof(T);
+    // 调用aclrtMalloc申请device侧内存
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-    // 外层循环：沿N轴按nFactorBlockAligned分块
-    for (int64_t round = 0; round < totalRounds; ++round) {
-        int64_t nfactor = (round < dgammaNloop) ? dgammaNfactorBlockAligned : dgammaNtail;
+    // 调用aclrtMemcpy将host侧数据复制到device侧内存上
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-        // 内层循环：沿M轴按BasicBlockLoop次循环（注意：不是mTotalLoop）
-        for (int64_t i = 0; i < loopCnt; ++i) {
-            // 1. 处理主块
-            ProcessMainBlock(round, i, mfactor, nfactor);
-            // CopyIn dy、x（mfactor x nfactor）和 rstd（mfactor）
-            // ComputeDgammaTmpMain: 计算 dy * x * rstd
-
-            // 2. 处理Fold块（超出BasicBlockLoop的块 或 尾行）
-            if (BasicBlockLoop != 0 && ((i < MainFoldCount) || (i == MainFoldCount && Mtail > 0))) {
-                int64_t foldMfactor = (i < MainFoldCount) ? mFactorBlockAligned : Mtail;
-                ProcessFoldBlock(round, i, foldMfactor, nfactor);
-                // ComputeDgammaTmpFold: 结果累加到dgammaCalcTensor（非覆盖）
-            }
-
-            // 3. ReduceSum + UpdateCache
-            ProcessSummation(round, i, mfactor, nFactorBlockAligned);
-            // ReduceSum<RA, true>(reduceOutTmpTensor_, dgammaCalcTensor_, srcShape)
-            // UpdateCache: 将结果按层级累加到reduceCacheTensor_
-        }
-
-        // 将reduceCacheTensor_[ResultCacheID]拷贝到dgammaTmpOutQueue
-        CopyOutDgammaTmpStg0(offset, nfactor);  // 输出到workspace（dgammaTmpGm_）
+    // 计算连续tensor的strides
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
     }
+
+    // 调用aclCreateTensor接口创建aclTensor
+    *tensor = aclCreateTensor(
+        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_NCDHW, shape.data(),
+        shape.size(), *deviceAddr);
+    return 0;
 }
 
-ProcessStg1()
+int main()
 {
-    // 仅0核执行：从workspace读取所有核的局部结果，累加得到最终dgamma
-    for (int64_t i = 0; i < dgammaAOuterStg1; i++) {
-        int64_t curAInnerLen = (i != dgammaAOuterStg1 - 1) ?
-                                   dgammaAInnerAlignedStg1 : dgammaATailStg1;
+    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    // check根据自己的需要处理
+    CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    std::vector<int64_t> gradInputShape = {2, 1, 16};
+    std::vector<int64_t> xInputShape = {2, 1, 16};
+    std::vector<int64_t> rstdInputShape = {2};
+    std::vector<int64_t> gammaInputShape = {16};
+    std::vector<int64_t> dxOutputShape = {2, 1, 16};
+    std::vector<int64_t> dgammaOutputShape = {16};
 
-        // 1. 从workspace读取所有核的局部结果
-        CopyInDgammaTmp(offset, curAInnerLen);
-        // blockCount = dgammaUsedCoreNum, blockLen = curAInnerLen * sizeof(float)
+    void* gradInputDeviceAddr = nullptr;
+    void* xInputDeviceAddr = nullptr;
+    void* rstdInputDeviceAddr = nullptr;
+    void* gammaInputDeviceAddr = nullptr;
+    void* dxOutDeviceAddr = nullptr;
+    void* dgammaOutDeviceAddr = nullptr;
 
-        // 2. 对所有核的局部结果按核维度做ReduceSum
-        ReduceSum<RA, true>(dgammaOut, dgammaTmpIn,
-                            srcShape={dgammaUsedCoreNum, dgammaAInnerAlignedStg1});
+    aclTensor* gradInput = nullptr;
+    aclTensor* xInput = nullptr;
+    aclTensor* rstdInput = nullptr;
+    aclTensor* gammaInput = nullptr;
+    aclTensor* dxOut = nullptr;
+    aclTensor* dgammaOut = nullptr;
 
-        // 3. 将最终结果写回GM
-        CopyOutDgamma(offset, curAInnerLen);
+    std::vector<float> gradInputHostData = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16,
+                                            17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
+    std::vector<float> xInputHostData = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16,
+                                         17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
+    std::vector<float> rstdInputHostData = {1, 2};
+    std::vector<float> gammaInputHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+
+    std::vector<float> dxOutHostData = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16,
+                                        17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
+    std::vector<float> dgammaOutHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+
+    std::vector<int64_t> output1SizeData = {2, 1, 16};
+    std::vector<int64_t> output2SizeData = {16};
+    std::vector<int64_t> input1SizeData = {2, 1, 16};
+    std::vector<int64_t> input2SizeData = {2};
+    std::vector<int64_t> input3SizeData = {16};
+
+    ret = CreateAclTensor(gradInputHostData, input1SizeData, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    ret = CreateAclTensor(xInputHostData, input1SizeData, &xInputDeviceAddr, aclDataType::ACL_FLOAT, &xInput);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    ret = CreateAclTensor(rstdInputHostData, input2SizeData, &rstdInputDeviceAddr, aclDataType::ACL_FLOAT, &rstdInput);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    ret =
+        CreateAclTensor(gammaInputHostData, input3SizeData, &gammaInputDeviceAddr, aclDataType::ACL_FLOAT, &gammaInput);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    ret = CreateAclTensor(dxOutHostData, output1SizeData, &dxOutDeviceAddr, aclDataType::ACL_FLOAT, &dxOut);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    ret = CreateAclTensor(dgammaOutHostData, output2SizeData, &dgammaOutDeviceAddr, aclDataType::ACL_FLOAT, &dgammaOut);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 3. 调用CANN算子库API，需要修改为具体的API
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor;
+    // 调用aclnnRmsNormGrad第一段接口
+    ret = aclnnRmsNormGradGetWorkspaceSize(
+        gradInput, xInput, rstdInput, gammaInput, dxOut, dgammaOut, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    // 根据第一段接口计算出的workspaceSize申请device内存
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
     }
-}
-```
-
-**ComputeDgammaTmpMain / ComputeDgammaTmpFold**：
-
-使用MicroAPI / RegTensor实现高精度向量化计算：
-```cpp
-for each row i:
-    DataCopy(rstdReg, rstd[i]);           // 广播加载rstd
-    for each vector j:
-        LoadOneTensor(xReg, x, mask, offset);   // 加载x（支持fp16/bf16->fp32转换）
-        Mul(xReg, xReg, rstdReg, mask);         // x * rstd
-        LoadOneTensor(dyReg, dy, mask, offset);  // 加载dy
-        Mul(xReg, xReg, dyReg, mask);           // dy * x * rstd
-        DataCopy(dst + offset, xReg, mask);     // 存到dgammaCalcTensor_
-```
-
-ComputeDgammaTmpFold与Main的区别：结果需要**累加**到已有buffer（而非覆盖），用于处理尾块。
-
-**UpdateCache机制**：
-
-利用`GetCacheID(idx) = popcount(idx ^ (idx+1)) - 1`计算当前块在二叉树中的层级深度cacheID。将当前ReduceSum结果与缓存中**所有低层级（0到cacheID-1）**的历史结果逐层累加，最终存入cacheID层：
-```cpp
-UpdateCache(reduceCacheTensor_, reduceOutTmpTensor_, cacheID, stride, count)
-{
-    for (j = 0; j < cacheID; ++j) {
-        aReg += reduceCacheTensor_[j * stride];  // 累加第j层缓存
+    // 调用aclnnRmsNormGrad第二段接口
+    ret = aclnnRmsNormGrad(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRmsNormGrad failed. ERROR: %d\n", ret); return ret);
+    // 4. （固定写法）同步等待任务执行结束
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
+    auto size_dx = GetShapeSize(gradInputShape);
+    std::vector<float> resultData1(size_dx, 0);
+    ret = aclrtMemcpy(
+        resultData1.data(), resultData1.size() * sizeof(resultData1[0]), dxOutDeviceAddr, size_dx * sizeof(float),
+        ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < size_dx; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultData1[i]);
     }
-    reduceCacheTensor_[cacheID * stride] = aReg;  // 存入cacheID层
-}
-```
-相当于在UB内模拟了一个二叉树累加器，最终结果收敛到ResultCacheID层。
-
-#### 3.3.4.6 异常场景设计
-
-#### 3.3.4.7 支持确定性计算
-默认支持确定性计算
-
-#### 3.3.4.8 精度分析及设计
-
-#### 3.3.4.9 性能分析及设计
-
-### 3.3.5 dgamma with large row 模版
-
-#### 3.3.5.1 计算流程图
-
-TO DO
-
-#### 3.3.5.2 触发条件
-
-当UB无法一次性装下所有行时（`isFullLoadDG_ = false`），Tiling会反算UB能容纳的最大行数：
-
-```cpp
-maxRowsNumDG_ = ubSize_ / BUFFER_NUM / ((vlFp32_ * 4 + TWO) * FLOATBYTESIZE);
-rowsPerUBDG_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNumDG_));
-```
-
-`rowsPerUBDG_`取小于等于最大容纳行数的**最大2的幂**。
-
-#### 3.3.5.3 Tiling实现设计
-
-##### 3.3.5.3.1 TilingData设计
-
-共用 `RmsNormGradRegbaseDgammaTilingData` 结构体（与3.3.3相同），关键字段在WithLargeRows模式下的含义：
-
-| 字段                          | 类型     | 功能描述                                                   |
-| ----------------------------- | -------- | ---------------------------------------------------------- |
-| rowsPerUBDG                   | uint64_t | UB一次可处理的行数（2的幂，小于rows）                      |
-| totalBlockCountDG             | uint64_t | 总行数对应的UB块总数 = ceil(rows / rowsPerUBDG)            |
-| mainBlockCountDG              | uint64_t | 主块数（不含尾块）= totalBlockCountDG - 1（若存在尾块）    |
-| tailBlockCountwithPadDG       | uint64_t | 尾块数（rows不对齐rowsPerUBDG），0或1                      |
-| binaryAddKDG                  | uint64_t | 小于等于mainBlockCountDG的最大2的幂的指数                  |
-| powerOfTwoBlockCountDG        | uint64_t | 2^binaryAddKDG                                             |
-| tailBlockCountWithoutPadDG    | uint64_t | 非2的幂的剩余块数 = mainBlockCountDG - powerOfTwoBlockCountDG |
-
-##### 3.3.5.3.2 核间tiling策略和数据地址偏移计算
-
-按列分核（N轴分核）：将cols按vlFp32（64）划分为col_sets，每个核处理一个或多个col_set（64列）。与dgamma全载模版相同。
-
-##### 3.3.5.3.3 核内tiling策略
-
-将rows切分为多个大小为rowsPerUBDG的UB块，每个块独立计算局部dgamma，然后通过**跨UB块的层级累加（二叉树缓存）**得到最终结果。
-
-#### 3.3.5.4 buffer设计
-
-##### 3.3.5.4.1 UB空间的分配
-
-| UB                    | Position | 块大小                       | BUF_NUM | 数据类型 | 总大小                                         | 备注               |
-| --------------------- | -------- | ---------------------------- | ------- | -------- | ---------------------------------------------- | ------------------ |
-| inQueueDy             | VecIn    | rowsPerUBDG * vlFp32         | 2       | float    | rowsPerUBDG * vlFp32 * sizeof(float) * 2       |                    |
-| inQueueX              | VecIn    | rowsPerUBDG * vlFp32         | 2       | float    | rowsPerUBDG * vlFp32 * sizeof(float) * 2       |                    |
-| inQueueRstd           | VecIn    | rowsPerUBDG                  | 2       | float    | rowsPerUBDG * sizeof(float) * 2                |                    |
-| dgammaOutBuf          | VecOut   | (rowsPerUBDG + 1) * vlFp32   | 2       | float    | (rowsPerUBDG + 1) * vlFp32 * sizeof(float) * 2 | 含累加中间结果     |
-| binaryAddCacheQueue   | VECCALC  | binaryAddKDG * vlFp32        | 1       | float    | binaryAddKDG * vlFp32 * sizeof(float)          | 二叉树层级缓存     |
-
-##### 3.3.5.4.2 workspace的分配
-
-数据不经过workspace。
-
-| Workspace | 块大小 | BUF_NUM | 数据类型 | 大小 | 备注 |
-| --------- | ------ | ------- | -------- | ---- | ---- |
-| 无        |        |         |          |      |      |
-
-#### 3.3.5.5 kernel设计
-
-根据总行数是否为2的幂，分为两个场景：
-
-**场景A：总行数是2的幂（isPowerofTwoRows = true）**
-
-```cpp
-HandlingLargeRows2KAlign()
-{
-    // 对每个UB块循环
-    for (int64_t i = 0; i < mainBlockCountDG; i++) {
-        // 1. 计算当前块的局部dgamma
-        CalcLargeRowsDgamma(i);
-        // - 拷贝该块的dy、x、rstd到UB
-        // - VFCalcPreDgamma: 计算 dy * x * rstd
-        // - VFBinaryReduceSumWithoutTail: 对该块内rowsPerUBDG行做二分累加
-
-        // 2. 按二叉树层级写入缓存
-        cacheID = GetCacheID(i);
-        UpdateCache(cacheID);
+    auto size_dgamma = GetShapeSize(gammaInputShape);
+    std::vector<float> resultData2(size_dgamma, 1);
+    ret = aclrtMemcpy(
+        resultData2.data(), resultData2.size() * sizeof(resultData2[0]), dgammaOutDeviceAddr,
+        size_dgamma * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < size_dgamma; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, resultData2[i]);
     }
 
-    // 从binaryAddCacheQueue_取出最终缓存结果，拷贝到GM
-    CopyDgammaToGm();
-}
-```
+    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    aclDestroyTensor(gradInput);
+    aclDestroyTensor(xInput);
+    aclDestroyTensor(rstdInput);
+    aclDestroyTensor(gammaInput);
+    aclDestroyTensor(dxOut);
+    aclDestroyTensor(dgammaOut);
 
-**场景B：总行数不是2的幂（isPowerofTwoRows = false）**
+    // 7. 释放device资源，需要根据具体API的接口定义修改
+    aclrtFree(gradInputDeviceAddr);
+    aclrtFree(xInputDeviceAddr);
+    aclrtFree(rstdInputDeviceAddr);
+    aclrtFree(gammaInputDeviceAddr);
+    aclrtFree(dxOutDeviceAddr);
+    aclrtFree(dgammaOutDeviceAddr);
 
-```cpp
-HandlingLargeRows2KUnAlign()
-{
-    // Step 1: 处理"row对齐尾块"（tailBlockCountWithoutPadDG个）
-    for (int64_t i = 0; i < tailBlockCountWithoutPadDG; i++) {
-        CalcLargeRowsDgammaWithPad(i);
-        // - 正常块：CalcLargeRowsDgamma相同流程
-        // - 尾块：拷贝尾行dy、x、rstd，计算后通过VFHandleTailRowsWithTwoBuffer
-        //   将尾块结果累加到正常块结果中
-        // - 对合并后的结果做VFBinaryReduceSumWithoutTail
-        // - UpdateCache写入缓存
+    if (workspaceSize > 0) {
+        aclrtFree(workspaceAddr);
     }
-
-    // Step 2: 处理"row不对齐尾块"（tailBlockCountwithPadDG个，通常为1）
-    // 逻辑同Step 1，但尾块使用固定的偏移（所有剩余行）
-    if (tailBlockCountwithPadDG > 0) {
-        CalcLargeRowsDgammaWithPad(tailBlockIdx);
-    }
-
-    // Step 3: 处理"正常主块"（powerOfTwoBlockCountDG个）
-    for (int64_t i = 0; i < powerOfTwoBlockCountDG; i++) {
-        CalcLargeRowsDgamma(i);
-        // 直接调用CalcLargeRowsDgamma，无尾行处理
-        UpdateCache(GetCacheID(i));
-    }
-
-    // 从binaryAddCacheQueue_取出最终缓存结果，拷贝到GM
-    CopyDgammaToGm();
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+    return 0;
 }
 ```
-
-**GetCacheID原理**：
-
-```cpp
-__aicore__ inline int64_t GetCacheID(const int64_t idx) {
-    return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1;
-}
-```
-
-利用`idx ^ (idx + 1)`的结果中1的个数（popcount）减1，得到当前索引在二叉树中的**层级深度**。确保相邻块的结果在正确的层级合并，最终收敛到根节点（完整累加结果）。
-
-**CalcLargeRowsDgamma单块计算流程**：
-1. CopyInputsToUB：拷贝该块的dy、x、rstd到UB（rowsPerUBDG行）
-2. VFCalcPreDgamma：对每行计算 dy * x * rstd，结果展开存到dgammaOutAddr
-3. VFBinaryReduceSumWithoutTail：对rowsPerUBDG行做二分累加（行数已为2的幂）
-
-**VFHandleTailRowsWithTwoBuffer**：
-当块内存在尾行时，将尾行数据按8组一组，通过reduceSumCompressedBy8WithOutPad/WithPad累加到主结果中，使用双buffer避免读写冲突。
-
-#### 3.3.5.6 异常场景设计
-
-#### 3.3.5.7 支持确定性计算
-默认支持确定性计算
-
-#### 3.3.5.8 精度分析及设计
-
-#### 3.3.5.9 性能分析及设计
-
-### 3.3.6 空Tensor模版
-
-#### 3.3.6.1 计算流程图
-
-TO DO
-
-#### 3.3.6.2 触发条件
-
-当输入tensor的行数为0（`rows = 0`）且列数大于0（`cols > 0`）时触发。此时dx无需计算，dgamma输出初始化为NaN。
-
-Tiling注册优先级最低（300），仅当其他模版均不满足条件时才会匹配。`IsCapable`始终返回`true`，作为兜底模版。
-
-```cpp
-bool RmsNormGradEmptyTiling::IsCapable()
-{
-    return true;
-}
-```
-
-Tiling Key为`8000`。
-
-#### 3.3.6.3 Tiling实现设计
-
-##### 3.3.6.3.1 TilingData设计
-
-```cpp
-BEGIN_TILING_DATA_DEF(RmsNormGradEmptyTilingData)
-TILING_DATA_FIELD_DEF(uint32_t, usedCoreNumDG);
-TILING_DATA_FIELD_DEF(uint64_t, colsPerCoreDG);
-TILING_DATA_FIELD_DEF(uint64_t, cols);
-TILING_DATA_FIELD_DEF(uint32_t, ubSize);
-TILING_DATA_FIELD_DEF(uint64_t, colsPerUBDG);
-TILING_DATA_FIELD_DEF(uint64_t, coreUbBlockCount);
-TILING_DATA_FIELD_DEF(uint64_t, tailUbCols);
-TILING_DATA_FIELD_DEF(uint64_t, lastCoreBlockCount);
-TILING_DATA_FIELD_DEF(uint64_t, lastCoreTailUbCols);
-TILING_DATA_FIELD_DEF(uint64_t, colsLastCoreDG);
-END_TILING_DATA_DEF;
-```
-
-| 字段               | 类型     | 功能描述                                   |
-| ------------------ | -------- | ------------------------------------------ |
-| usedCoreNumDG      | uint32_t | dgamma使用的核数                           |
-| colsPerCoreDG      | uint64_t | 每个核处理的列数                           |
-| cols               | uint64_t | 总列数                                     |
-| ubSize             | uint32_t | UB大小                                     |
-| colsPerUBDG        | uint64_t | UB一次可处理的列数                         |
-| coreUbBlockCount   | uint64_t | 非尾核的UB循环次数（不含尾块）             |
-| tailUbCols         | uint64_t | 非尾核最后一次UB处理的列数                 |
-| lastCoreBlockCount | uint64_t | 尾核的UB循环次数（不含尾块）               |
-| lastCoreTailUbCols | uint64_t | 尾核最后一次UB处理的列数                   |
-| colsLastCoreDG     | uint64_t | 最后一个核处理的列数                       |
-
-##### 3.3.6.3.2 核间tiling策略和数据地址偏移计算
-
-按列分核（N轴分核）：
-- 当`cols <= MAX_CORE_COLS(8192)`时，单核处理全部列
-- 当`cols > MAX_CORE_COLS`时，使用全部AIV核，将cols均分到每个核上，每核处理colsPerCoreDG列
-
-##### 3.3.6.3.3 核内tiling策略
-
-当UB可一次容纳全部列时（`ubSize >= BUFFER_NUM * colsPerCoreDG * sizeof(float)`），一次性处理。否则按colsPerUBDG（取小于等于UB最大容纳列数的最大2的幂）分块循环处理。
-
-#### 3.3.6.4 buffer设计
-
-##### 3.3.6.4.1 UB空间的分配
-
-| UB           | Position | 块大小      | BUF_NUM | 数据类型 | 总大小                        | 备注         |
-| ------------ | -------- | ----------- | ------- | -------- | ----------------------------- | ------------ |
-| dgammaQueue  | VecOut   | colsPerUBDG | 2       | float    | colsPerUBDG * sizeof(float) * 2 | 输出NaN数据  |
-
-##### 3.3.6.4.2 workspace的分配
-
-| Workspace | 块大小 | BUF_NUM | 数据类型 | 大小    | 备注             |
-| --------- | ------ | ------- | -------- | ------- | ---------------- |
-| 预留      |        |         |          | 16 MB   | 最小workspace预留 |
-
-#### 3.3.6.5 kernel设计
-
-```cpp
-Process()
-{
-    if (coreIdx_ >= usedCoreNumDG_) {
-        return;  // 超出使用核数的核直接返回
-    }
-
-    if (coreIdx_ < usedCoreNumDG_ - 1) {
-        // 非尾核：按colsPerUB循环处理
-        for (uint32_t curLoop = 0; curLoop < ubLoopCount_; curLoop++) {
-            outputOffset = curLoop * colsPerUB_ + gmOffset_;
-            CalcDgamma(outputOffset, colsPerUB_);
-        }
-        // 处理尾块
-        outputOffset = ubLoopCount_ * colsPerUB_ + gmOffset_;
-        CalcDgamma(outputOffset, tailUbCols_);
-    } else {
-        // 尾核：使用lastUbLoopCount和lastCoreTailUbCols
-        for (uint32_t curLoop = 0; curLoop < lastUbLoopCount_; curLoop++) {
-            outputOffset = curLoop * colsPerUB_ + gmOffset_;
-            CalcDgamma(outputOffset, colsPerUB_);
-        }
-        outputOffset = lastUbLoopCount_ * colsPerUB_ + gmOffset_;
-        CalcDgamma(outputOffset, lastCoreTailUbCols_);
-    }
-}
-
-CalcDgamma(gmOffset, currentCols)
-{
-    // 1. 分配输出buffer
-    LocalTensor<float> dgammaOutLocal = dgammaQueue_.AllocTensor<float>();
-
-    // 2. 将输出填充为NaN（QuietNaN）
-    NumericLimits<float>::QuietNaN(dgammaOutLocal, currentCols);
-
-    // 3. EnQue/DeQue同步
-    dgammaQueue_.EnQue(dgammaOutLocal);
-    dgammaOutLocal = dgammaQueue_.DeQue<float>();
-
-    // 4. 将NaN数据拷贝到GM
-    CopyDgammaToGm(gmOffset, dgammaOutLocal, currentCols, 0);
-
-    // 5. 释放buffer
-    dgammaQueue_.FreeTensor(dgammaOutLocal);
-}
-```
-
-**核心逻辑说明**：
-- 由于`rows = 0`，不存在有效的输入数据，dx无需计算
-- dgamma输出使用`NumericLimits<float>::QuietNaN`填充为NaN值，表示无有效梯度
-- 使用`DataCopyPad`将结果拷贝回GM，支持非对齐列数
-
-#### 3.3.6.6 异常场景设计
-
-#### 3.3.6.7 支持确定性计算
-默认支持确定性计算（输出固定为NaN，无计算顺序依赖）
-
-#### 3.3.6.8 精度分析及设计
-
-#### 3.3.6.9 性能分析及设计
