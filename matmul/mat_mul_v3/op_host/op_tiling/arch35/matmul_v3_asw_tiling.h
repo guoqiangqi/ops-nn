@@ -32,8 +32,6 @@ protected:
 
     ge::graphStatus DoOpTiling() override;
 
-    ge::graphStatus DoNormOpTiling();
-
     uint64_t GetTilingKey() const override;
 
     ge::graphStatus GetTilingData(TilingResult &tiling) const override;
