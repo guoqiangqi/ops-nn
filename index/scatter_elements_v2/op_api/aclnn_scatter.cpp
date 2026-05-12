@@ -650,12 +650,23 @@ static aclnnStatus ExecScatterBase(
             auto indexSize = static_cast<int64_t>(indexTmp->Size());
             if (indexSize > 1) {
                 auto indicesType = indexTmp->GetDataType();
-                auto sortResult = l0op::Sort(indexTmp, -1, false, true, indicesType, executor);
+                auto indexTmpShape = indexTmp->GetViewShape();
+
+                auto indicesFlat = l0op::Reshape(indexTmp, {-1}, executor);
+                CHECK_RET(indicesFlat != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+                auto sortResult = l0op::Sort(indicesFlat, -1, false, true, indicesType, executor);
                 auto sortIdxOut = std::get<0>(sortResult);
                 auto posIdx = std::get<1>(sortResult);
                 CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                scatterRes =
-                    l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, sortIdxOut, posIdx, "add", executor);
+
+                auto sortIdxOutReshape = l0op::Reshape(sortIdxOut, indexTmpShape, executor);
+                CHECK_RET(sortIdxOutReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                auto posIdxReshape = l0op::Reshape(posIdx, indexTmpShape, executor);
+                CHECK_RET(posIdxReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+                scatterRes = l0op::ScatterAddWithSorted(
+                    selfContiguous, srcContiguous, sortIdxOutReshape, posIdxReshape, "add", executor);
             } else {
                 const aclTensor* posTensor =
                     executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
