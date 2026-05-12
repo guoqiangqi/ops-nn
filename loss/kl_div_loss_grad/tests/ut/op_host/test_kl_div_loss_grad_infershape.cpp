@@ -18,15 +18,9 @@
 // ----------------KlDivLossGrad--------------
 class KlDivLossGradInfershapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "KlDivLossGradInfershapeTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "KlDivLossGradInfershapeTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "KlDivLossGradInfershapeTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "KlDivLossGradInfershapeTest TearDown" << std::endl; }
 };
 
 TEST_F(KlDivLossGradInfershapeTest, kl_div_loss_grad_test1)

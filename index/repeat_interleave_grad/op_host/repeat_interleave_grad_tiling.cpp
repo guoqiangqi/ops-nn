@@ -195,7 +195,8 @@ static ge::graphStatus Tiling4RepeatInterleaveGrad(gert::TilingContext* context)
 ge::graphStatus TilingPrepare4RepeatInterleaveGrad(gert::TilingParseContext* context)
 {
     OP_CHECK_IF(
-        nullptr == context, OP_LOGE("RepeatInterleaveGradTiling", "[TilingPrepare] Context is null."), return ge::GRAPH_FAILED);
+        nullptr == context, OP_LOGE("RepeatInterleaveGradTiling", "[TilingPrepare] Context is null."),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

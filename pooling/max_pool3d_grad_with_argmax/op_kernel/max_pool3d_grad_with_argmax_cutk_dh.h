@@ -26,10 +26,7 @@ using namespace MaxPool3DGradWithArgmaxComm;
 template <typename TX, typename TGrad, typename TArgmax, typename TY, bool isOverlap>
 class MaxPool3DGradWithArgmaxCutKDH : public MaxPool3DGradWithArgmaxCutKBase<TX, TGrad, TArgmax, TY, isOverlap> {
 public:
-    __aicore__ inline MaxPool3DGradWithArgmaxCutKDH(TPipe* tmpPipe)
-    {
-        this->pipe = tmpPipe;
-    }
+    __aicore__ inline MaxPool3DGradWithArgmaxCutKDH(TPipe* tmpPipe) { this->pipe = tmpPipe; }
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR usrWorkspace,
         const MaxPool3DGradWithArgmaxTilingData* __restrict__ tiling)

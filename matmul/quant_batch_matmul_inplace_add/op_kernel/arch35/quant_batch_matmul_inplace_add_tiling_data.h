@@ -85,4 +85,3 @@ struct QuantBatchMatmulInplaceAddTilingData {
 };
 #pragma pack(pop)
 } // namespace QMMIA
-

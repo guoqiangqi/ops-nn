@@ -29,15 +29,9 @@
 
 class NLLLossTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "NLLLossTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "NLLLossTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "NLLLossTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "NLLLossTiling TearDown" << std::endl; }
 };
 
 static std::string to_string(const std::stringstream& tiling_data)

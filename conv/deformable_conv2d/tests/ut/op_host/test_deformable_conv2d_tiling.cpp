@@ -22,15 +22,9 @@ using namespace std;
 
 class DeformableConv2dTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DeformableConv2dTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DeformableConv2dTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DeformableConv2dTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DeformableConv2dTiling TearDown" << std::endl; }
 };
 
 TEST_F(DeformableConv2dTiling, DeformableConv2dTiling_ascendc_001)

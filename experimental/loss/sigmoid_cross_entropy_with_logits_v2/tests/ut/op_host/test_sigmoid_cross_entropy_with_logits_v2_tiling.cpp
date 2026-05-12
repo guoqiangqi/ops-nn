@@ -27,15 +27,9 @@ using namespace ge;
 
 class SigmoidCrossEntropyWithLogitsV2TilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SigmoidCrossEntropyWithLogitsV2TilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SigmoidCrossEntropyWithLogitsV2TilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SigmoidCrossEntropyWithLogitsV2TilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SigmoidCrossEntropyWithLogitsV2TilingTest TearDown" << std::endl; }
 };
 
 TEST_F(SigmoidCrossEntropyWithLogitsV2TilingTest, test_tiling_fp16_001)
@@ -62,8 +56,7 @@ TEST_F(SigmoidCrossEntropyWithLogitsV2TilingTest, test_tiling_fp16_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct SigmoidCrossEntropyWithLogitsV2CompileInfo {
-    };
+    struct SigmoidCrossEntropyWithLogitsV2CompileInfo {};
     SigmoidCrossEntropyWithLogitsV2CompileInfo compile_info;
 
     // tilingParseFunc simulate

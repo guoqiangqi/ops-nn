@@ -22,18 +22,11 @@
 using namespace op;
 using namespace std;
 
-class l2_geglu_backward_test : public testing::Test
-{
+class l2_geglu_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "geglu_backward_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "geglu_backward_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "geglu_backward_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "geglu_backward_test TearDown" << std::endl; }
 };
 
 // 正常场景_FLOAT16_ND_SHAPE1

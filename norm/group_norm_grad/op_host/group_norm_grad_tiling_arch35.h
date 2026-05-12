@@ -20,8 +20,7 @@ using namespace Ops::NN::Optiling;
 namespace optiling {
 class GroupNormGradRegBaseTiling : public TilingBaseClass {
 public:
-    explicit GroupNormGradRegBaseTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
+    explicit GroupNormGradRegBaseTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
 
 protected:
     // 1、获取INPUT/OUTPUT/ATTR信息
@@ -52,10 +51,10 @@ private:
     static constexpr uint32_t UB_COPIES_3 = 3; // x, dy, dx
     static constexpr uint32_t UB_COPIES_2 = 2; // rstd, mean or (x, dy)
     static constexpr uint32_t SPLIT_COUNT = 2;
-    static constexpr int64_t MODE_0 = 100; // g_full_load
-    static constexpr int64_t MODE_1 = 200; // c_full_load
-    static constexpr int64_t MODE_2 = 300; // recompute
-    static constexpr int64_t MODE_3 = 400; // small NxG
+    static constexpr int64_t MODE_0 = 100;     // g_full_load
+    static constexpr int64_t MODE_1 = 200;     // c_full_load
+    static constexpr int64_t MODE_2 = 300;     // recompute
+    static constexpr int64_t MODE_3 = 400;     // small NxG
     static constexpr int64_t STAGE2_MODE_1 = 1;
     static constexpr int64_t STAGE2_MODE_2 = 2;
 
@@ -141,7 +140,7 @@ private:
     bool dxIsRequire_ = false;
     bool dgammaIsRequire_ = false;
     bool dbetaIsRequire_ = false;
-    
+
     // Stage2Mode2 Use
     int64_t cTileNum_ = 0;
     int64_t nTileNum_ = 0;

@@ -71,10 +71,7 @@ inline static int64_t Gcd(int64_t a, int64_t b)
     return Gcd(b, a % b);
 }
 
-inline static int64_t Lcm(int64_t a, int64_t b)
-{
-    return a * b / Gcd(a, b);
-}
+inline static int64_t Lcm(int64_t a, int64_t b) { return a * b / Gcd(a, b); }
 
 static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
 {
@@ -95,9 +92,8 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     uint64_t xDims = xShape.GetDimNum();
     OP_CHECK_IF(
         (xDims < X_SHAPE_MIN_LEN),
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x",
-            std::to_string(xDims).c_str(),
-            "greater than or equal to 2"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context->GetNodeName(), "x", std::to_string(xDims).c_str(), "greater than or equal to 2"),
         return ge::GRAPH_FAILED);
     uint64_t channel = xShape.GetDim(DIM_1);
     // check gamma and beta
@@ -108,18 +104,17 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     OP_CHECK_IF(
         gammaShape.GetDimNum() != 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "gamma",
-            std::to_string(gammaShape.GetDimNum()).c_str(),
+            context->GetNodeName(), "gamma", std::to_string(gammaShape.GetDimNum()).c_str(),
             "The shape dim of gamma must be 1"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         gammaSizes != channel,
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            context->GetNodeName(), "gamma",
-           std::to_string(gammaSizes).c_str(),
+            context->GetNodeName(), "gamma", std::to_string(gammaSizes).c_str(),
             ("The shape size of gamma must be the same as channel"
              "(channel is the second dim of x), got gamma size = " +
-             std::to_string(gammaSizes) + ", channel = " + std::to_string(channel)).c_str()),
+             std::to_string(gammaSizes) + ", channel = " + std::to_string(channel))
+                .c_str()),
         return ge::GRAPH_FAILED);
     auto betaShapePtr = context->GetInputShape(INPUT_IDX_BETA);
     OP_CHECK_NULL_WITH_CONTEXT(context, betaShapePtr);
@@ -128,17 +123,17 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
     OP_CHECK_IF(
         betaShape.GetDimNum() != 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "beta",
-            std::to_string(betaShape.GetDimNum()).c_str(),
+            context->GetNodeName(), "beta", std::to_string(betaShape.GetDimNum()).c_str(),
             "The shape dim of beta must be 1"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         betaSizes != channel,
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            context->GetNodeName(), "beta",
-            std::to_string(betaSizes).c_str(),
+            context->GetNodeName(), "beta", std::to_string(betaSizes).c_str(),
             ("The shape size of beta must be the same as channel"
-             "(channel is the second dim of x), got channel = " + std::to_string(channel)).c_str()),
+             "(channel is the second dim of x), got channel = " +
+             std::to_string(channel))
+                .c_str()),
         return ge::GRAPH_FAILED);
     auto gammaDtypePtr = context->GetInputDesc(INPUT_IDX_GAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaDtypePtr);
@@ -153,7 +148,8 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context->GetNodeName(), "gamma and beta",
             (ge::TypeUtils::DataTypeToSerialString(gammaDtype) + " and " +
-             ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
+             ge::TypeUtils::DataTypeToSerialString(betaDtype))
+                .c_str(),
             "The dtypes of gamma and beta must be the same"),
         return ge::GRAPH_FAILED);
     if (xDtypeSize == FLOAT32_BYTES) {
@@ -162,7 +158,8 @@ static ge::graphStatus CheckInputParams(const gert::TilingContext* context)
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 context->GetNodeName(), "gamma and beta",
                 (ge::TypeUtils::DataTypeToSerialString(gammaDtype) + " and " +
-                 ge::TypeUtils::DataTypeToSerialString(betaDtype)).c_str(),
+                 ge::TypeUtils::DataTypeToSerialString(betaDtype))
+                    .c_str(),
                 "The dtypes of gamma and beta must be the same as x (float32)"),
             return ge::GRAPH_FAILED);
     }
@@ -179,8 +176,9 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* tilingContext)
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
     OP_CHECK_IF(
         (*numGroups <= 0),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "num_groups",
-            std::to_string(*numGroups).c_str(), "num_groups must be greater than 0"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            tilingContext->GetNodeName(), "num_groups", std::to_string(*numGroups).c_str(),
+            "num_groups must be greater than 0"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (channel % *numGroups != 0),
@@ -211,29 +209,27 @@ static ge::graphStatus TilingPrepare4GroupNormSilu(gert::TilingParseContext* con
         compileInfo->isRegbase = 1;
         uint32_t vectorLength = Ops::Base::GetVRegSize(context);
         OP_CHECK_IF(
-            (vectorLength <= FLOAT32_BYTES),
-            OP_LOGE(context->GetNodeName(), "vector length is invalid."),
+            (vectorLength <= FLOAT32_BYTES), OP_LOGE(context->GetNodeName(), "vector length is invalid."),
             return ge::GRAPH_FAILED);
         compileInfo->vectorLength = vectorLength;
 
         int32_t blockSize = Ops::Base::GetUbBlockSize(context);
         OP_CHECK_IF(
-            (blockSize <= 0), OP_LOGE(context->GetNodeName(), "block size is invalid."),
-            return ge::GRAPH_FAILED);
+            (blockSize <= 0), OP_LOGE(context->GetNodeName(), "block size is invalid."), return ge::GRAPH_FAILED);
         compileInfo->blockSizePlatform = blockSize;
     }
     OP_LOGD(context, "Get total core num:%d", compileInfo->totalCoreNum);
     OP_CHECK_IF(
-        (compileInfo->totalCoreNum <= 0),
-        OP_LOGE(context->GetNodeName(), "Failed to get core num."), return ge::GRAPH_FAILED);
+        (compileInfo->totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+        return ge::GRAPH_FAILED);
 
     uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
     OP_LOGD(context, "Get total ub size:%lu", compileInfo->ubSizePlatForm);
     OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0),
-        OP_LOGE(context->GetNodeName(), "Failed to get ub size."), return ge::GRAPH_FAILED);
+        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+        return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "TilingPrepare4GroupNormSilu ends.");
     return ge::GRAPH_SUCCESS;
@@ -274,7 +270,7 @@ static void SetBlockTiling(const gert::TilingContext* context, GroupNormSiluTili
 {
     auto xDtype = context->GetInputDesc(INPUT_IDX_X)->GetDataType();
     uint64_t xDtypeSize = ge::GetSizeByDataType(xDtype);
-    if (xDtypeSize == 0){
+    if (xDtypeSize == 0) {
         OP_LOGE(context, "Division by zero!");
         return;
     }
@@ -289,8 +285,7 @@ static void SetBlockTiling(const gert::TilingContext* context, GroupNormSiluTili
         tilingData.set_realCoreNum(1);
     }
 
-    tilingData.set_numLastCore(
-        totalGroups - tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
+    tilingData.set_numLastCore(totalGroups - tilingData.get_numPerCore() * (tilingData.get_realCoreNum() - 1));
     // split coreNum according to N
     if (tilingData.get_hwNum() == 1 && tilingData.get_numGroups() == tilingData.get_shapeC()) {
         if (tilingData.get_shapeC() % (BLOCK_SIZE / xDtypeSize) != 0) {
@@ -347,7 +342,7 @@ static void SetTiling(const gert::TilingContext* context, GroupNormSiluTilingDat
 {
     auto xDtype = context->GetInputDesc(INPUT_IDX_X)->GetDataType();
     uint64_t xDtypeSize = ge::GetSizeByDataType(xDtype);
-        if (xDtypeSize == 0){
+    if (xDtypeSize == 0) {
         OP_LOGE(context, "Division by zero!");
         return;
     }
@@ -394,28 +389,25 @@ static ge::graphStatus SetProcessSize(const gert::TilingContext* context, GroupN
     uint64_t gammaDtypeSize = ge::GetSizeByDataType(gammaDtype);
     uint64_t gammaPerCore = (tilingData.get_numPerCore() + 1) * tilingData.get_shapeD();
     OP_CHECK_IF(
-        (gammaDtypeSize == 0),
-        OP_LOGE(context->GetNodeName(), "Division by zero, gammaDtypeSize is 0!"), return ge::GRAPH_FAILED);
+        (gammaDtypeSize == 0), OP_LOGE(context->GetNodeName(), "Division by zero, gammaDtypeSize is 0!"),
+        return ge::GRAPH_FAILED);
     uint64_t gammaPerCoreRoundUp = CeilDiv(gammaPerCore, (BLOCK_SIZE / gammaDtypeSize)) * (BLOCK_SIZE / gammaDtypeSize);
     auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
     uint64_t remainUbSize = compileInfo->ubSizePlatForm - gammaPerCoreRoundUp * gammaDtypeSize * GAMMA_BETA_UB_NUM -
                             BLOCK_SIZE * RESERVED_BLOCK_NUM;
-    OP_CHECK_IF(
-        (remainUbSize == 0),
-        OP_LOGE(context->GetNodeName(), "RemainUbSize is 0!"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((remainUbSize == 0), OP_LOGE(context->GetNodeName(), "RemainUbSize is 0!"), return ge::GRAPH_FAILED);
     int64_t maxProcessSize = remainUbSize / INPUT_OUTPUT_UB_NUM;
     if (maxProcessSize < tilingData.get_hwNum()) {
         maxProcessSize = maxProcessSize / BLOCK_SIZE * BLOCK_SIZE;
     } else {
         int64_t lcmNum = Lcm(tilingData.get_hwNum(), (BLOCK_SIZE / gammaDtypeSize));
         OP_CHECK_IF(
-            (lcmNum == 0),
-            OP_LOGE(context->GetNodeName(), "Division by zero, lcmNum is 0!"), return ge::GRAPH_FAILED);
+            (lcmNum == 0), OP_LOGE(context->GetNodeName(), "Division by zero, lcmNum is 0!"), return ge::GRAPH_FAILED);
         maxProcessSize = maxProcessSize / lcmNum * lcmNum;
     }
     tilingData.set_processSize(maxProcessSize);
     tilingData.set_numGroups(gammaPerCoreRoundUp);
-    return ge::GRAPH_SUCCESS;  
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus SetTilingSD(const gert::TilingContext* context, GroupNormSiluTilingData& tilingData)
@@ -460,11 +452,11 @@ static ge::graphStatus Tiling4GroupNormSilu(gert::TilingContext* context)
     }
     // check input && attrs params
     OP_CHECK_IF(
-        (CheckInputParams(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
+        (CheckInputParams(context) != ge::GRAPH_SUCCESS), OP_LOGE(context->GetNodeName(), "InputParams is invalid."),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        (CheckAttrParams(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
+        (CheckAttrParams(context) != ge::GRAPH_SUCCESS), OP_LOGE(context->GetNodeName(), "AttrParams is invalid."),
+        return ge::GRAPH_FAILED);
     GroupNormSiluTilingData tilingData;
     SetAttrParams(context, tilingData);
     SetTilingParams(context, tilingData);
@@ -484,11 +476,9 @@ static ge::graphStatus Tiling4GroupNormSilu(gert::TilingContext* context)
     }
     OP_CHECK_IF(
         GroupNormSiluSetTilingData(context, tilingData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "GroupNormSiluSetTilingData set tiling data fail."),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "GroupNormSiluSetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
     OP_LOGD(
-        context,
-        "tilingData is numGroups:%ld, hwNum:%ld, elemNum:%ld, shapeC:%ld, shapeD:%ld, realCoreNum:%ld, \
+        context, "tilingData is numGroups:%ld, hwNum:%ld, elemNum:%ld, shapeC:%ld, shapeD:%ld, realCoreNum:%ld, \
                 numPerCore:%ld, numLastCore:%ld, processSize:%ld, loopNum:%ld, loopTail:%ld, innerLoopNum:%ld, \
                 innerLoopTail:%ld, tilingKey:%ld, epsilon:%f, activateSilu:%ld, Tiling4GroupNormSilu ends. ",
         tilingData.get_numGroups(), tilingData.get_hwNum(), tilingData.get_elemNum(), tilingData.get_shapeC(),

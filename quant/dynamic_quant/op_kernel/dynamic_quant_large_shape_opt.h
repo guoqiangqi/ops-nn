@@ -21,13 +21,9 @@ using namespace AscendC;
 
 #if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 template <typename T1, typename yDtype>
-class DynamicQuantLargeShapeOpt : public DynamicQuantBase
-{
+class DynamicQuantLargeShapeOpt : public DynamicQuantBase {
 public:
-    __aicore__ inline DynamicQuantLargeShapeOpt(TPipe* pipe)
-    {
-        pPipe = pipe;
-    }
+    __aicore__ inline DynamicQuantLargeShapeOpt(TPipe* pipe) { pPipe = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, GM_ADDR workSpace,
@@ -66,7 +62,9 @@ public:
                     if (tilingData_.innerLoopTail == 0) {
                         CopyInByEle(offsetBase, 0, tilingData_.innerLoopEle, 0);
                     } else {
-                        CopyInByEle(srcOffset + tilingData_.innerLoopEle, innerLoopIndex + 1, tilingData_.innerLoopTail, rightPadding);
+                        CopyInByEle(
+                            srcOffset + tilingData_.innerLoopEle, innerLoopIndex + 1, tilingData_.innerLoopTail,
+                            rightPadding);
                     }
                 } else {
                     CopyInByEle(srcOffset + tilingData_.innerLoopEle, innerLoopIndex + 1, tilingData_.innerLoopEle, 0);
@@ -84,7 +82,7 @@ public:
             // 量化计算
             SymmetricalQuant(offsetBase, scale, i);
 
-            if ((i +1) % scaleMaxLength == 0 || i == loopCnt - 1) {
+            if ((i + 1) % scaleMaxLength == 0 || i == loopCnt - 1) {
                 scaleQueue.EnQue<float>(scaleLocal);
                 if (i == loopCnt - 1) {
                     CopyScalesOut(loopCnt - scaleIdx * scaleMaxLength, scaleIdx * scaleMaxLength);
@@ -106,7 +104,9 @@ public:
                 if (tilingData_.innerLoopTail == 0 && idx < loopCnt - 1) {
                     CopyInByEle((idx + 1) * tilingData_.rowLen, 0, tilingData_.innerLoopEle, 0);
                 } else if (tilingData_.innerLoopTail != 0) {
-                    CopyInByEle(srcOffset + tilingData_.innerLoopEle, innerLoopIndex + 1, tilingData_.innerLoopTail, rightPadding);
+                    CopyInByEle(
+                        srcOffset + tilingData_.innerLoopEle, innerLoopIndex + 1, tilingData_.innerLoopTail,
+                        rightPadding);
                 }
             } else {
                 CopyInByEle(srcOffset + tilingData_.innerLoopEle, innerLoopIndex + 1, tilingData_.innerLoopEle, 0);
@@ -164,9 +164,10 @@ public:
             // 如果核内切的有尾块
             if (tilingData_.innerLoopTail > 0) {
                 srcOffset = offsetBase + tilingData_.innerLoopTimes * tilingData_.innerLoopEle;
-                QuantCompute(srcOffset, tilingData_.innerLoopTimes, scale, offset, tilingData_.innerLoopTail, rightPadding);
+                QuantCompute(
+                    srcOffset, tilingData_.innerLoopTimes, scale, offset, tilingData_.innerLoopTail, rightPadding);
             }
-            if ((i +1) % scaleMaxLength == 0 || i == loopCnt - 1) {
+            if ((i + 1) % scaleMaxLength == 0 || i == loopCnt - 1) {
                 scaleQueue.EnQue<float>(scaleLocal);
                 offsetQueue.EnQue<float>(offsetLocal);
 
@@ -187,7 +188,8 @@ public:
 private:
     __aicore__ inline void InitAndSetBuffer(GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR y, GM_ADDR scale, GM_ADDR offset)
     {
-        scaleMaxLength = tilingData_.ubSize - UB_RESERVED_LENGTH - THIRTY_TWO - tilingData_.innerLoopEle * sizeof(float) * DOUBLE;
+        scaleMaxLength =
+            tilingData_.ubSize - UB_RESERVED_LENGTH - THIRTY_TWO - tilingData_.innerLoopEle * sizeof(float) * DOUBLE;
         if (tilingData_.hasSmooth) {
             smoothGm.SetGlobalBuffer((__gm__ T1*)smooth_scales);
             pPipe->InitBuffer(smoothQueue, DOUBLE_BUFFER_NUM, tilingData_.innerLoopEle * sizeof(T1));
@@ -202,7 +204,8 @@ private:
             }
         } else {
             inGm.SetGlobalBuffer(
-                (__gm__ T1*)x + tilingData_.headCoreNum * static_cast<int64_t>(lenHead) + (blockIdx - tilingData_.headCoreNum) * static_cast<int64_t>(lenTail),
+                (__gm__ T1*)x + tilingData_.headCoreNum * static_cast<int64_t>(lenHead) +
+                    (blockIdx - tilingData_.headCoreNum) * static_cast<int64_t>(lenTail),
                 lenTail);
             outGm.SetGlobalBuffer(
                 (__gm__ yDtype*)y + tilingData_.headCoreNum * static_cast<int64_t>(outLenHead) +
@@ -219,7 +222,8 @@ private:
                     rowPerTailCore);
             }
         }
-        scaleMaxLength -= (tilingData_.innerLoopEle * sizeof(T1) + tilingData_.innerLoopEle * sizeof(yDtype)) * DOUBLE_BUFFER_NUM;
+        scaleMaxLength -=
+            (tilingData_.innerLoopEle * sizeof(T1) + tilingData_.innerLoopEle * sizeof(yDtype)) * DOUBLE_BUFFER_NUM;
         scaleMaxLength = scaleMaxLength / THIRTY_TWO * THIRTY_TWO / sizeof(float);
         if (isAsymmetrical) {
             scaleMaxLength /= DOUBLE;

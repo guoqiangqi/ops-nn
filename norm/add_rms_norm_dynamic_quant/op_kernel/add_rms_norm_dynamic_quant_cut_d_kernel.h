@@ -21,10 +21,7 @@
 template <typename T, typename T_Y, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddRmsNormDynamicQuantSliceD : public KernelAddRmsNormDynamicQuantBase<T, T_Y, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelAddRmsNormDynamicQuantSliceD(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormDynamicQuantSliceD(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
@@ -290,7 +287,7 @@ private:
             if (this->smooth1Exist) {
                 Mul(yLocalFp32V1, xLocalFp32, yLocalFp32V1, elementCount); // yLocalFp32V1 <- norm * smooth1
             } else {
-                Muls(yLocalFp32V1, xLocalFp32, 1.0f, elementCount); // yLocalFp32V1 <- norm * smooth1
+                Muls(yLocalFp32V1, xLocalFp32, 1.0f, elementCount);        // yLocalFp32V1 <- norm * smooth1
             }
             PipeBarrier<PIPE_V>();
             CopyOutSmoothNorm(yLocalFp32V1, 0, rowGmOffset1, elementCount);
@@ -299,7 +296,7 @@ private:
             if (this->smooth2Exist) {
                 Mul(zLocalFp32, xLocalFp32, zLocalFp32, elementCount); // zLocalFp32 <- norm * smooth2
             } else {
-                Muls(zLocalFp32, xLocalFp32, 1.0f, elementCount); // zLocalFp32 <- norm * smooth2
+                Muls(zLocalFp32, xLocalFp32, 1.0f, elementCount);      // zLocalFp32 <- norm * smooth2
             }
             PipeBarrier<PIPE_V>();
             CopyOutSmoothNorm(zLocalFp32, this->numLastDim, rowGmOffset1, elementCount);
@@ -396,7 +393,7 @@ private:
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        Mul(yLocalFp32, xLocalFp32, xLocalFp32, elementCount7); // yLocalFp32 <- x ** 2
+        Mul(yLocalFp32, xLocalFp32, xLocalFp32, elementCount7);  // yLocalFp32 <- x ** 2
         PipeBarrier<PIPE_V>();
         return ReduceSumHalfInterval(yLocalFp32, elementCount7); // aveLocalTemp <-- E(x**2)
     }

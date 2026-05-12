@@ -24,8 +24,9 @@
 
 namespace NormCheck {
 
-inline bool CheckShapeSame(const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape,
-    string nodeName, string src1Name, string src2Name)
+inline bool CheckShapeSame(
+    const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape, string nodeName, string src1Name,
+    string src2Name)
 {
     size_t src1DimNum = src1Shape->GetStorageShape().GetDimNum();
     size_t src2DimNum = src2Shape->GetStorageShape().GetDimNum();
@@ -50,8 +51,9 @@ inline bool CheckShapeSame(const gert::StorageShape* src1Shape, const gert::Stor
     return true;
 }
 
-inline bool CheckShapeLastDim(const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape,
-    string nodeName, string src1Name, string src2Name)
+inline bool CheckShapeLastDim(
+    const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape, string nodeName, string src1Name,
+    string src2Name)
 {
     size_t src1DimNum = src1Shape->GetStorageShape().GetDimNum();
     size_t src2DimNum = src2Shape->GetStorageShape().GetDimNum();
@@ -67,8 +69,9 @@ inline bool CheckShapeLastDim(const gert::StorageShape* src1Shape, const gert::S
     return true;
 }
 
-inline bool CheckShapeNumel(const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape,
-    string nodeName, string src1Name, string src2Name)
+inline bool CheckShapeNumel(
+    const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape, string nodeName, string src1Name,
+    string src2Name)
 {
     size_t src1DimNum = src1Shape->GetStorageShape().GetDimNum();
     size_t src2DimNum = src2Shape->GetStorageShape().GetDimNum();
@@ -89,8 +92,9 @@ inline bool CheckShapeNumel(const gert::StorageShape* src1Shape, const gert::Sto
     return true;
 }
 
-inline bool CheckShapeBC(const gert::StorageShape* srcBcShape, const gert::StorageShape* srcShape,
-    string nodeName, string srcBcName, string srcName, bool isBcHeader = true)
+inline bool CheckShapeBC(
+    const gert::StorageShape* srcBcShape, const gert::StorageShape* srcShape, string nodeName, string srcBcName,
+    string srcName, bool isBcHeader = true)
 {
     size_t srcBcDimNum = srcBcShape->GetStorageShape().GetDimNum();
     size_t srcDimNum = srcShape->GetStorageShape().GetDimNum();
@@ -120,8 +124,8 @@ inline bool CheckShapeBC(const gert::StorageShape* srcBcShape, const gert::Stora
     return true;
 }
 
-inline bool CheckDimBiggerZero(const gert::StorageShape* srcShape, const uint32_t shapeLen,
-    string nodeName, string srcName)
+inline bool CheckDimBiggerZero(
+    const gert::StorageShape* srcShape, const uint32_t shapeLen, string nodeName, string srcName)
 {
     // Support zero shape.
     for (uint32_t i = 0; i < shapeLen; i++) {

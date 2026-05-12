@@ -32,8 +32,7 @@ using namespace op;
 extern "C" {
 #endif
 
-namespace
-{
+namespace {
 struct DeformableConv2dInputTensor {
     const aclTensor* input;
     const aclTensor* weight;
@@ -77,17 +76,19 @@ static size_t DILATION_ARRAY_DIM_SIZE = 4;
 static size_t DIM_FOUR = 4;
 static size_t DIM_ONE = 1;
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
-                                                                       op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static aclnnStatus InputTransProcess(const aclTensor*& inputTensor, const string& tensorName, aclOpExecutor* executor)
 {
     // API输入预处理 l0 InputTensor -> l0op::Contiguous -> l0op::Transpose -> inputTensor
     inputTensor = l0op::Contiguous(inputTensor, executor);
-    OP_CHECK(inputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
-                     tensorName.c_str()),
-             return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK(
+        inputTensor != nullptr,
+        OP_LOGE(
+            ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
+            tensorName.c_str()),
+        return ACLNN_ERR_INNER_NULLPTR);
 
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch != NpuArch::DAV_3510 || tensorName != "weight") {
@@ -95,16 +96,18 @@ static aclnnStatus InputTransProcess(const aclTensor*& inputTensor, const string
         auto perm = executor->AllocIntArray(valuePerm, 4);
         CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputTensor = l0op::Transpose(inputTensor, perm, executor);
-        OP_CHECK(inputTensor != nullptr,
-                OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Transpose return nullptr.",
-                        tensorName.c_str()),
-                return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            inputTensor != nullptr,
+            OP_LOGE(
+                ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Transpose return nullptr.",
+                tensorName.c_str()),
+            return ACLNN_ERR_INNER_NULLPTR);
     }
 
     if (curArch == NpuArch::DAV_3510 && tensorName != "weight") {
-        const_cast<aclTensor *>(inputTensor)->SetStorageFormat(Format::FORMAT_NHWC);
-        const_cast<aclTensor *>(inputTensor)->SetOriginalFormat(Format::FORMAT_NHWC);
-        const_cast<aclTensor *>(inputTensor)->SetViewFormat(Format::FORMAT_NHWC);
+        const_cast<aclTensor*>(inputTensor)->SetStorageFormat(Format::FORMAT_NHWC);
+        const_cast<aclTensor*>(inputTensor)->SetOriginalFormat(Format::FORMAT_NHWC);
+        const_cast<aclTensor*>(inputTensor)->SetViewFormat(Format::FORMAT_NHWC);
     }
     return ACLNN_SUCCESS;
 }
@@ -113,16 +116,18 @@ static aclnnStatus InputProcess(const aclTensor*& inputTensor, const string& ten
 {
     // API输入预处理 l0 InputTensor -> l0op::Contiguous -> inputTensor
     inputTensor = l0op::Contiguous(inputTensor, executor);
-    OP_CHECK(inputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
-                     tensorName.c_str()),
-             return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK(
+        inputTensor != nullptr,
+        OP_LOGE(
+            ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
+            tensorName.c_str()),
+        return ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus BiasProcess(DeformableConv2dInputTensor& inputTensor, ConvolutionResult& resultTensor,
-                               aclOpExecutor* executor)
+static aclnnStatus BiasProcess(
+    DeformableConv2dInputTensor& inputTensor, ConvolutionResult& resultTensor, aclOpExecutor* executor)
 {
     if (inputTensor.biasOptional != nullptr) {
         op::Shape biasShape = inputTensor.biasOptional->GetViewShape();
@@ -135,8 +140,9 @@ static aclnnStatus BiasProcess(DeformableConv2dInputTensor& inputTensor, Convolu
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ResultViewProcess(DeformableConv2dInputTensor& inputTensor, ConvolutionResult& resultTensor,
-                                     ConvolutionOutput& outputTensor, aclOpExecutor* executor)
+static aclnnStatus ResultViewProcess(
+    DeformableConv2dInputTensor& inputTensor, ConvolutionResult& resultTensor, ConvolutionOutput& outputTensor,
+    aclOpExecutor* executor)
 {
     auto dtype = outputTensor.out->GetDataType();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -151,14 +157,16 @@ static aclnnStatus ResultViewProcess(DeformableConv2dInputTensor& inputTensor, C
         auto outPermArray = executor->AllocIntArray(outPerm, 4);
         CHECK_RET(outPermArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
         resultTensor.out = l0op::Transpose(resultTensor.out, outPermArray, executor);
-        OP_CHECK(resultTensor.out != nullptr,
-                OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, out with Transpose return nullptr."),
-                return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            resultTensor.out != nullptr,
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, out with Transpose return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
     }
     auto resultOut = l0op::ViewCopy(resultTensor.out, outputTensor.out, executor);
-    OP_CHECK(resultOut != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, out with ViewCopy return nullptr."),
-             return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK(
+        resultOut != nullptr,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, out with ViewCopy return nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
 
     if (outputTensor.deformOutOptional != nullptr) {
         if (curArch != NpuArch::DAV_3510) {
@@ -170,63 +178,67 @@ static aclnnStatus ResultViewProcess(DeformableConv2dInputTensor& inputTensor, C
             auto perm = executor->AllocIntArray(deformOutPerm, 4);
             CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
             resultTensor.deformOutOptional = l0op::Transpose(resultTensor.deformOutOptional, perm, executor);
-            OP_CHECK(resultTensor.deformOutOptional != nullptr,
-                    OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                            "The output viewprocess failed, deformableOut with Transpose return nullptr."),
-                    return ACLNN_ERR_INNER_NULLPTR);
+            OP_CHECK(
+                resultTensor.deformOutOptional != nullptr,
+                OP_LOGE(
+                    ACLNN_ERR_INNER_NULLPTR,
+                    "The output viewprocess failed, deformableOut with Transpose return nullptr."),
+                return ACLNN_ERR_INNER_NULLPTR);
         }
         auto resultDeformableOut =
             l0op::ViewCopy(resultTensor.deformOutOptional, outputTensor.deformOutOptional, executor);
-        OP_CHECK(resultDeformableOut != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The output viewprocess failed, deformableOut with ViewCopy return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            resultDeformableOut != nullptr,
+            OP_LOGE(
+                ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, deformableOut with ViewCopy return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
 }
 
-static aclIntArray* ResetParams(int64_t newValue, aclOpExecutor* executor) {
+static aclIntArray* ResetParams(int64_t newValue, aclOpExecutor* executor)
+{
     int64_t data[DIM_FOUR];
     data[INDEX_ZERO] = newValue;
     data[INDEX_ONE] = newValue;
     data[INDEX_TWO] = newValue;
     data[INDEX_THREE] = newValue;
-    aclIntArray *newArray = executor->AllocIntArray(data, DIM_FOUR);
+    aclIntArray* newArray = executor->AllocIntArray(data, DIM_FOUR);
     return newArray;
 }
 
-static aclIntArray* ParamsTranspose(const aclIntArray* inputArray, aclOpExecutor* executor) {
+static aclIntArray* ParamsTranspose(const aclIntArray* inputArray, aclOpExecutor* executor)
+{
     int64_t data[DIM_FOUR];
     data[INDEX_ZERO] = (*inputArray)[INDEX_ZERO];
     data[INDEX_ONE] = (*inputArray)[INDEX_TWO];
     data[INDEX_TWO] = (*inputArray)[INDEX_THREE];
     data[INDEX_THREE] = (*inputArray)[INDEX_ONE];
-    aclIntArray *newArray = executor->AllocIntArray(data, DIM_FOUR);
+    aclIntArray* newArray = executor->AllocIntArray(data, DIM_FOUR);
     return newArray;
 }
 
-static aclnnStatus DeformableConv2dV2(DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor,
-                                     DeformableConv2dParams& params, aclOpExecutor* executor)
+static aclnnStatus DeformableConv2dV2(
+    DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor, DeformableConv2dParams& params,
+    aclOpExecutor* executor)
 {
     params.stride = ParamsTranspose(params.stride, executor);
     params.dilation = ParamsTranspose(params.dilation, executor);
     OP_CHECK_NULL(params.stride, return ACLNN_ERR_INNER_NULLPTR);
     OP_CHECK_NULL(params.dilation, return ACLNN_ERR_INNER_NULLPTR);
-    auto deformOut = l0op::DeformableOffsetsNHWC(inputTensor.input, inputTensor.offset, params.kernelSize,
-                                                    outputTensor.out->GetDataType(), params.stride,
-                                                    params.padding, params.dilation,
-                                                    params.deformableGroups, params.modulated, executor);
+    auto deformOut = l0op::DeformableOffsetsNHWC(
+        inputTensor.input, inputTensor.offset, params.kernelSize, outputTensor.out->GetDataType(), params.stride,
+        params.padding, params.dilation, params.deformableGroups, params.modulated, executor);
     int64_t deformOutPerm[4] = {0, 3, 1, 2};
     auto perm = executor->AllocIntArray(deformOutPerm, 4);
     CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
     deformOut = l0op::Transpose(deformOut, perm, executor);
-    OP_CHECK(deformOut != nullptr,
-                OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                        "DeformableOut with Transpose return nullptr."),
-                return ACLNN_ERR_INNER_NULLPTR);
-    const_cast<aclTensor *>(deformOut)->SetStorageFormat(Format::FORMAT_NCHW);
-    const_cast<aclTensor *>(deformOut)->SetOriginalFormat(Format::FORMAT_NCHW);
-    const_cast<aclTensor *>(deformOut)->SetViewFormat(Format::FORMAT_NCHW);
+    OP_CHECK(
+        deformOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "DeformableOut with Transpose return nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
+    const_cast<aclTensor*>(deformOut)->SetStorageFormat(Format::FORMAT_NCHW);
+    const_cast<aclTensor*>(deformOut)->SetOriginalFormat(Format::FORMAT_NCHW);
+    const_cast<aclTensor*>(deformOut)->SetViewFormat(Format::FORMAT_NCHW);
     params.padding = ResetParams(0, executor);
     params.dilation = ResetParams(1, executor);
     OP_CHECK_NULL(params.padding, return ACLNN_ERR_INNER_NULLPTR);
@@ -234,12 +246,11 @@ static aclnnStatus DeformableConv2dV2(DeformableConv2dInputTensor& inputTensor, 
     int64_t newStride[KERNEL_ARRAY_DIM_SIZE];
     newStride[INDEX_ZERO] = (*params.kernelSize)[INDEX_ZERO];
     newStride[INDEX_ONE] = (*params.kernelSize)[INDEX_ONE];
-    aclIntArray *newStrideArray = executor->AllocIntArray(newStride, KERNEL_ARRAY_DIM_SIZE);
+    aclIntArray* newStrideArray = executor->AllocIntArray(newStride, KERNEL_ARRAY_DIM_SIZE);
     OP_CHECK_NULL(newStrideArray, return ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* tmpOut = l0op::Conv2dV2NCHW(deformOut, inputTensor.weight, inputTensor.biasOptional,
-                                                    outputTensor.out->GetDataType(), newStrideArray,
-                                                    params.padding, params.dilation, params.groups,
-                                                    false, executor);
+    const aclTensor* tmpOut = l0op::Conv2dV2NCHW(
+        deformOut, inputTensor.weight, inputTensor.biasOptional, outputTensor.out->GetDataType(), newStrideArray,
+        params.padding, params.dilation, params.groups, false, executor);
     ConvolutionResult resultTensor = {tmpOut, deformOut};
     auto result = ResultViewProcess(inputTensor, resultTensor, outputTensor, executor);
     CHECK_RET(result == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
@@ -247,15 +258,16 @@ static aclnnStatus DeformableConv2dV2(DeformableConv2dInputTensor& inputTensor, 
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CalculateDeformableConv2d(DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor,
-                                             DeformableConv2dParams& params, aclOpExecutor* executor)
+static aclnnStatus CalculateDeformableConv2d(
+    DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor, DeformableConv2dParams& params,
+    aclOpExecutor* executor)
 {
     CHECK_RET(InputTransProcess(inputTensor.input, "input", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(InputTransProcess(inputTensor.offset, "offset", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(InputTransProcess(inputTensor.weight, "weight", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     if (inputTensor.biasOptional != nullptr) {
-        CHECK_RET(InputProcess(inputTensor.biasOptional, "biasOptional", executor) == ACLNN_SUCCESS,
-                  ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(
+            InputProcess(inputTensor.biasOptional, "biasOptional", executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     }
 
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -277,10 +289,10 @@ static aclnnStatus CalculateDeformableConv2d(DeformableConv2dInputTensor& inputT
         }
     }
 
-    auto deformableResult =
-        l0op::DeformableConv2d(inputTensor.input, inputTensor.weight, inputTensor.offset, inputTensor.biasOptional,
-                               params.kernelSize, params.stride, params.padding, params.dilation, params.groups,
-                               params.deformableGroups, params.modulated, executor);
+    auto deformableResult = l0op::DeformableConv2d(
+        inputTensor.input, inputTensor.weight, inputTensor.offset, inputTensor.biasOptional, params.kernelSize,
+        params.stride, params.padding, params.dilation, params.groups, params.deformableGroups, params.modulated,
+        executor);
     const aclTensor* tmpOut = std::get<0>(deformableResult);
     const aclTensor* tmpDeformableOut = std::get<1>(deformableResult);
     CHECK_RET(tmpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -292,8 +304,8 @@ static aclnnStatus CalculateDeformableConv2d(DeformableConv2dInputTensor& inputT
     return ACLNN_SUCCESS;
 }
 
-static bool CheckNotNull(DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor,
-                         DeformableConv2dParams& params)
+static bool CheckNotNull(
+    DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor, DeformableConv2dParams& params)
 {
     OP_CHECK_NULL(inputTensor.input, return false);
     OP_CHECK_NULL(inputTensor.offset, return false);
@@ -326,65 +338,81 @@ static bool CheckFormat(DeformableConv2dInputTensor& inputTensor, ConvolutionOut
     // 如果输入格式不满足格式要求，记录日志，直接报错
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch == NpuArch::DAV_3510) {
-        OP_CHECK(inputTensor.input->GetStorageFormat() == Format::FORMAT_NCHW,
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x Format only support NCHW or ND."), return false);
+        OP_CHECK(
+            inputTensor.input->GetStorageFormat() == Format::FORMAT_NCHW,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x Format only support NCHW or ND."), return false);
     } else {
-        OP_CHECK(inputTensor.input->GetStorageFormat() == Format::FORMAT_NCHW ||
-                    inputTensor.input->GetStorageFormat() == Format::FORMAT_ND,
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x Format only support NCHW or ND."), return false);
+        OP_CHECK(
+            inputTensor.input->GetStorageFormat() == Format::FORMAT_NCHW ||
+                inputTensor.input->GetStorageFormat() == Format::FORMAT_ND,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x Format only support NCHW or ND."), return false);
     }
 
-    OP_CHECK(inputTensor.offset->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offset and x should be equal."), return false);
+    OP_CHECK(
+        inputTensor.offset->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of offset and x should be equal."), return false);
 
-    OP_CHECK(inputTensor.weight->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of weight and x should be equal."), return false);
+    OP_CHECK(
+        inputTensor.weight->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of weight and x should be equal."), return false);
 
     if (inputTensor.biasOptional != nullptr) {
-        OP_CHECK(inputTensor.biasOptional->GetStorageFormat() == Format::FORMAT_ND,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "biasOptional Format only support ND."), return false);
+        OP_CHECK(
+            inputTensor.biasOptional->GetStorageFormat() == Format::FORMAT_ND,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "biasOptional Format only support ND."), return false);
     }
 
-    OP_CHECK(outputTensor.out->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of out and x should be equal."), return false);
+    OP_CHECK(
+        outputTensor.out->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of out and x should be equal."), return false);
 
     if (outputTensor.deformOutOptional != nullptr) {
-        OP_CHECK(outputTensor.deformOutOptional->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of deformOutOptional and x should be equal."), return false);
+        OP_CHECK(
+            outputTensor.deformOutOptional->GetStorageFormat() == inputTensor.input->GetStorageFormat(),
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of deformOutOptional and x should be equal."), return false);
     }
     return true;
 }
 
 static bool CheckAttrs(DeformableConv2dParams& params)
 {
-    OP_CHECK(params.kernelSize->Size() == KERNEL_ARRAY_DIM_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kernelSize length should be 2."), return false);
-    OP_CHECK(params.stride->Size() == STRIDE_ARRAY_DIM_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride length should be 4."), return false);
-    OP_CHECK(params.padding->Size() == PADDING_ARRAY_DIM_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "padding length should be 4."), return false);
-    OP_CHECK(params.dilation->Size() == DILATION_ARRAY_DIM_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation length should be 4."), return false);
+    OP_CHECK(
+        params.kernelSize->Size() == KERNEL_ARRAY_DIM_SIZE,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kernelSize length should be 2."), return false);
+    OP_CHECK(
+        params.stride->Size() == STRIDE_ARRAY_DIM_SIZE, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride length should be 4."),
+        return false);
+    OP_CHECK(
+        params.padding->Size() == PADDING_ARRAY_DIM_SIZE,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "padding length should be 4."), return false);
+    OP_CHECK(
+        params.dilation->Size() == DILATION_ARRAY_DIM_SIZE,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation length should be 4."), return false);
 
     int64_t kH = (*params.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params.kernelSize)[INDEX_ONE];
     OP_CHECK(kH > 0 && kW > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kernelSize should greater than 0."), return false);
-    OP_CHECK(kH * kW <= MAX_KERNEL_SIZE, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kH * kW should not exceed 2048."),
-             return false);
+    OP_CHECK(
+        kH * kW <= MAX_KERNEL_SIZE, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kH * kW should not exceed 2048."), return false);
 
-    OP_CHECK((*params.stride)[INDEX_ZERO] == 1 && (*params.stride)[INDEX_ONE] == 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride[0]、stride[1] should be 1."), return false);
-    OP_CHECK((*params.stride)[INDEX_TWO] > 0 && (*params.stride)[INDEX_THREE] > 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride[2]、stride[3] should greater than 0."), return false);
+    OP_CHECK(
+        (*params.stride)[INDEX_ZERO] == 1 && (*params.stride)[INDEX_ONE] == 1,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride[0]、stride[1] should be 1."), return false);
+    OP_CHECK(
+        (*params.stride)[INDEX_TWO] > 0 && (*params.stride)[INDEX_THREE] > 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stride[2]、stride[3] should greater than 0."), return false);
 
-    OP_CHECK((*params.dilation)[INDEX_ZERO] == 1 && (*params.dilation)[INDEX_ONE] == 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation[0]、dilation[1] should be 1."), return false);
-    OP_CHECK((*params.dilation)[INDEX_TWO] > 0 && (*params.dilation)[INDEX_THREE] > 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation[2]、dilation[3] should greater than 0."), return false);
+    OP_CHECK(
+        (*params.dilation)[INDEX_ZERO] == 1 && (*params.dilation)[INDEX_ONE] == 1,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation[0]、dilation[1] should be 1."), return false);
+    OP_CHECK(
+        (*params.dilation)[INDEX_TWO] > 0 && (*params.dilation)[INDEX_THREE] > 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dilation[2]、dilation[3] should greater than 0."), return false);
 
     OP_CHECK(params.groups > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groups should greater than 0."), return false);
-    OP_CHECK(params.deformableGroups > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "deformableGroups should greater than 0."),
-             return false);
+    OP_CHECK(
+        params.deformableGroups > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "deformableGroups should greater than 0."),
+        return false);
     OP_CHECK(params.modulated == true, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "modulated should be true."), return false);
     return true;
 }
@@ -404,8 +432,8 @@ static bool CheckDimension(DeformableConv2dInputTensor& inputTensor, Convolution
     return true;
 }
 
-static bool CheckShape(DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor, 
-                       DeformableConv2dParams& params)
+static bool CheckShape(
+    DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor, DeformableConv2dParams& params)
 {
     int64_t n = inputTensor.input->GetViewShape()[INDEX_ZERO];
     int64_t inC = inputTensor.input->GetViewShape()[INDEX_ONE];
@@ -413,12 +441,15 @@ static bool CheckShape(DeformableConv2dInputTensor& inputTensor, ConvolutionOutp
     int64_t inW = inputTensor.input->GetViewShape()[INDEX_THREE];
     int64_t inSize = inH * inW;
     int64_t outC = inputTensor.weight->GetViewShape()[INDEX_ZERO];
-    OP_CHECK(inC % params.deformableGroups == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inC needs to be divisible by deformableGroups."), return false);
-    OP_CHECK(inC % params.groups == 0 && outC % params.groups == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Both inC and outC needs to be divisible by groups."), return false);
-    OP_CHECK(inSize <= INT_MAX_VALUE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inH multiplied by inW should not exceed 2147483647."), return false);
+    OP_CHECK(
+        inC % params.deformableGroups == 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inC needs to be divisible by deformableGroups."), return false);
+    OP_CHECK(
+        inC % params.groups == 0 && outC % params.groups == 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Both inC and outC needs to be divisible by groups."), return false);
+    OP_CHECK(
+        inSize <= INT_MAX_VALUE,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inH multiplied by inW should not exceed 2147483647."), return false);
 
     int64_t kH = (*params.kernelSize)[INDEX_ZERO];
     int64_t kW = (*params.kernelSize)[INDEX_ONE];
@@ -449,13 +480,17 @@ static bool CheckShape(DeformableConv2dInputTensor& inputTensor, ConvolutionOutp
         OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor.deformOutOptional, deformOutExpectShape, return false);
     }
     int64_t matmulK = kH * kW * inC / params.groups;
-    OP_CHECK(matmulK <= MAX_MATMUL_K, 
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kH multiplied by kW multiplied by inC divided by groups should not exceed 65535."), return false);
+    OP_CHECK(
+        matmulK <= MAX_MATMUL_K,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "kH multiplied by kW multiplied by inC divided by groups should not exceed 65535."),
+        return false);
     return true;
 }
 
-static aclnnStatus CheckParams(DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor,
-                               DeformableConv2dParams& params)
+static aclnnStatus CheckParams(
+    DeformableConv2dInputTensor& inputTensor, ConvolutionOutput& outputTensor, DeformableConv2dParams& params)
 {
     // 1. 检查参数是否为空指针
     CHECK_COND(CheckNotNull(inputTensor, outputTensor, params), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
@@ -475,19 +510,20 @@ static aclnnStatus CheckParams(DeformableConv2dInputTensor& inputTensor, Convolu
 
     return ACLNN_SUCCESS;
 }
-};  // namespace
+}; // namespace
 
-aclnnStatus aclnnDeformableConv2dGetWorkspaceSize(const aclTensor* x, const aclTensor* weight, const aclTensor* offset,
-                                                  const aclTensor* biasOptional, const aclIntArray* kernelSize,
-                                                  const aclIntArray* stride, const aclIntArray* padding,
-                                                  const aclIntArray* dilation, int64_t groups, int64_t deformableGroups,
-                                                  bool modulated, aclTensor* out, aclTensor* deformOutOptional,
-                                                  uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnDeformableConv2dGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* weight, const aclTensor* offset, const aclTensor* biasOptional,
+    const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
+    int64_t groups, int64_t deformableGroups, bool modulated, aclTensor* out, aclTensor* deformOutOptional,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnDeformableConv2d,
-                   DFX_IN(x, weight, offset, biasOptional, kernelSize, stride, padding, dilation, groups,
-                          deformableGroups, modulated),
-                   DFX_OUT(out, deformOutOptional));
+    L2_DFX_PHASE_1(
+        aclnnDeformableConv2d,
+        DFX_IN(
+            x, weight, offset, biasOptional, kernelSize, stride, padding, dilation, groups, deformableGroups,
+            modulated),
+        DFX_OUT(out, deformOutOptional));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -519,7 +555,7 @@ aclnnStatus aclnnDeformableConv2dGetWorkspaceSize(const aclTensor* x, const aclT
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor);  // 需要把 uniqueExecutor持有executor转移给executor
+    uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor
     return ACLNN_SUCCESS;
 }
 

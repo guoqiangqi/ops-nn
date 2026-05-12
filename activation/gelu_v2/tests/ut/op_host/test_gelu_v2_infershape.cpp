@@ -24,15 +24,9 @@ using namespace ge;
 
 class GeluV2Test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GeluV2Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GeluV2Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GeluV2Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GeluV2Test TearDown" << std::endl; }
 };
 
 TEST_F(GeluV2Test, gelu_v2_infershape_test_float16)

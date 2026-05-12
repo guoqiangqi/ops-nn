@@ -32,8 +32,7 @@ constexpr int32_t RIGHT_SHIFT_LENGTH = 31;
 namespace AscendC {
 
 template <typename T_DATA, typename T_IDX>
-class GatherElementsV2LastDim
-{
+class GatherElementsV2LastDim {
 public:
     __aicore__ inline GatherElementsV2LastDim(
         GM_ADDR x, GM_ADDR index, GM_ADDR y, const GatherElementsV2TilingData& tiling, TPipe* pipe)
@@ -414,8 +413,8 @@ public:
             GetGmOffset(tmpOffset, xGmBaseOffset);
             if (xGmBaseOffset < INT_MAX - NUM_TWO * xAxisSize_) {
                 Adds(
-                    indexTensor_[indexTensorOffset], indexTensor_[indexTensorOffset], static_cast<int32_t>(xGmBaseOffset),
-                    length);
+                    indexTensor_[indexTensorOffset], indexTensor_[indexTensorOffset],
+                    static_cast<int32_t>(xGmBaseOffset), length);
                 for (int64_t j = 0; j < length; j++) {
                     idx = static_cast<int64_t>(indexTensor_.GetValue(j + indexTensorOffset));
                     T_DATA data = xGm_.GetValue(idx);

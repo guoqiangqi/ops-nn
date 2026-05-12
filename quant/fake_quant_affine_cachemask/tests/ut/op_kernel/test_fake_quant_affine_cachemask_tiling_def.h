@@ -47,11 +47,9 @@ struct FakeQuantAffineCachemaskTilingData {
     (tilingData).remainNum = tilingDataPointer->remainNum;                                  \
     (tilingData).calcLength = tilingDataPointer->calcLength;                                \
     (tilingData).headNum = tilingDataPointer->headNum;                                      \
-    \
-  (tilingData)                                                                              \
-        .dataPerRepeat = tilingDataPointer->dataPerRepeat;                                  \
+                                                                                            \
+    (tilingData).dataPerRepeat = tilingDataPointer->dataPerRepeat;                          \
     (tilingData).totalLengthAligned = tilingDataPointer->totalLengthAligned;                \
-    \
-  (tilingData)                                                                              \
-        .tileLength = tilingDataPointer->tileLength;
+                                                                                            \
+    (tilingData).tileLength = tilingDataPointer->tileLength;
 #endif // _FAST_OP_TEST_FAKE_QUANT_AFFINE_CACHEMASK_TILING_DEF_H_

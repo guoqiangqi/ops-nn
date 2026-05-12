@@ -34,14 +34,8 @@ extern "C" __global__ __aicore__ void grouped_dynamic_block_quant(
 
 class grouped_dynamic_block_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "grouped_dynamic_block_quant_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "grouped_dynamic_block_quant_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "grouped_dynamic_block_quant_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "grouped_dynamic_block_quant_test TearDown\n" << endl; }
 };
 
 TEST_F(grouped_dynamic_block_quant_test, test_case_half_001)
@@ -94,9 +88,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_001)
     tilingDatafromBin->maxUbRow =
         maxUbAvailableRows / tilingDatafromBin->rowBlockSize * tilingDatafromBin->rowBlockSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -164,9 +157,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_002)
     tilingDatafromBin->maxUbRow =
         maxUbAvailableRows / tilingDatafromBin->rowBlockSize * tilingDatafromBin->rowBlockSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -234,9 +226,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_003)
     tilingDatafromBin->maxUbRow =
         maxUbAvailableRows / tilingDatafromBin->rowBlockSize * tilingDatafromBin->rowBlockSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -304,9 +295,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_004)
     tilingDatafromBin->maxUbRow =
         maxUbAvailableRows / tilingDatafromBin->rowBlockSize * tilingDatafromBin->rowBlockSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -372,9 +362,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_005)
     tilingDatafromBin->maxUbRow = tilingDatafromBin->rowBlockSize *
                                   ((tilingDatafromBin->ubSize - tilingDatafromBin->vfLen) / 2) / totalElementSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -440,9 +429,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_006)
     tilingDatafromBin->maxUbRow = tilingDatafromBin->rowBlockSize *
                                   ((tilingDatafromBin->ubSize - tilingDatafromBin->vfLen) / 2) / totalElementSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -508,9 +496,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_007)
     tilingDatafromBin->maxUbRow = tilingDatafromBin->rowBlockSize *
                                   ((tilingDatafromBin->ubSize - tilingDatafromBin->vfLen) / 2) / totalElementSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -576,9 +563,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_008)
     tilingDatafromBin->maxUbRow = tilingDatafromBin->rowBlockSize *
                                   ((tilingDatafromBin->ubSize - tilingDatafromBin->vfLen) / 2) / totalElementSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -645,9 +631,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_001)
     tilingDatafromBin->maxUbRow =
         maxUbAvailableRows / tilingDatafromBin->rowBlockSize * tilingDatafromBin->rowBlockSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -715,9 +700,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_002)
     tilingDatafromBin->maxUbRow =
         maxUbAvailableRows / tilingDatafromBin->rowBlockSize * tilingDatafromBin->rowBlockSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -785,9 +769,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_003)
     tilingDatafromBin->maxUbRow =
         maxUbAvailableRows / tilingDatafromBin->rowBlockSize * tilingDatafromBin->rowBlockSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -855,9 +838,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_004)
     tilingDatafromBin->maxUbRow =
         maxUbAvailableRows / tilingDatafromBin->rowBlockSize * tilingDatafromBin->rowBlockSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -924,9 +906,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_005)
     tilingDatafromBin->maxUbRow = tilingDatafromBin->rowBlockSize *
                                   ((tilingDatafromBin->ubSize - tilingDatafromBin->vfLen) / 2) / totalElementSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -992,9 +973,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_006)
     tilingDatafromBin->maxUbRow = tilingDatafromBin->rowBlockSize *
                                   ((tilingDatafromBin->ubSize - tilingDatafromBin->vfLen) / 2) / totalElementSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -1060,9 +1040,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_007)
     tilingDatafromBin->maxUbRow = tilingDatafromBin->rowBlockSize *
                                   ((tilingDatafromBin->ubSize - tilingDatafromBin->vfLen) / 2) / totalElementSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
@@ -1128,9 +1107,8 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_008)
     tilingDatafromBin->maxUbRow = tilingDatafromBin->rowBlockSize *
                                   ((tilingDatafromBin->ubSize - tilingDatafromBin->vfLen) / 2) / totalElementSize;
 
-    system(
-        "cp -rf "
-        "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
+    system("cp -rf "
+           "../../../../quant/grouped_dynamic_block_quant/tests/ut/op_kernel/grouped_dynamic_block_quant_data ./");
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 

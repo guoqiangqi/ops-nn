@@ -38,8 +38,7 @@ struct LayerNormV3CacheKeyWord {
     float epsilon;
 };
 
-static Ops::NN::TilingCache<
-    OpHashInput<LayerNormV3CacheKeyWord>, GenericHashItem<OpHashInput<LayerNormV3CacheKeyWord>>>
+static Ops::NN::TilingCache<OpHashInput<LayerNormV3CacheKeyWord>, GenericHashItem<OpHashInput<LayerNormV3CacheKeyWord>>>
     op_tiling_cache;
 
 static ge::graphStatus TilingPrepare4LayerNormV3(gert::TilingParseContext* context)

@@ -31,11 +31,9 @@ constexpr int64_t INT32_SIZE = 4;
 constexpr int64_t INT64_SIZE = 8;
 class MaxPoolGradTiling : public MaxPoolGradTilingBase {
 public:
-    explicit MaxPoolGradTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
-    {}
+    explicit MaxPoolGradTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context) {}
 
-    ~MaxPoolGradTiling() override
-    {}
+    ~MaxPoolGradTiling() override {}
 
 protected:
     bool IsCapable() override;

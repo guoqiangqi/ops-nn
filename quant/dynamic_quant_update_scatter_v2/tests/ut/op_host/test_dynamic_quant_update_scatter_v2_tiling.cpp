@@ -28,23 +28,14 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../../../op_host/dynamic_quant_update_scatter_v2_tiling.h"
 
-
-
-
 using namespace std;
 using namespace ge;
 
 class DynamicQuantUpdateScatterV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DynamicQuantUpdateScatterV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicQuantUpdateScatterV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DynamicQuantUpdateScatterV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicQuantUpdateScatterV2Tiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)
@@ -52,7 +43,7 @@ static string to_string(const std::stringstream& tiling_data)
     auto data = tiling_data.str();
     string result;
     int32_t tmp = 0;
-    for(size_t i = 0; i < data.length(); i += sizeof(int32_t)) {
+    for (size_t i = 0; i < data.length(); i += sizeof(int32_t)) {
         memcpy(&tmp, data.c_str() + i, sizeof(tmp));
         result += std::to_string(tmp);
         result += "";
@@ -62,12 +53,12 @@ static string to_string(const std::stringstream& tiling_data)
 }
 
 template <typename T>
-static string to_string(void *buf, size_t size)
+static string to_string(void* buf, size_t size)
 {
     std::string result;
     const T* data = reinterpret_cast<const T*>(buf);
     size_t len = size / sizeof(T);
-    for(size_t i = 0; i < len; i++) {
+    for (size_t i = 0; i < len; i++) {
         result += std::to_string(data[i]);
         result += "";
     }

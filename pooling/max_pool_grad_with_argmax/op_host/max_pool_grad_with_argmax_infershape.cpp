@@ -1,12 +1,12 @@
- /**
-  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
-  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-  * CANN Open Software License Agreement Version 2.0 (the "License").
-  * Please refer to the License for details. You may not use this file except in compliance with the License.
-  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-  * See LICENSE in the root of the software repository for the full text of the License.
-  */
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 /*!
  * \file max_pool_grad_with_argmax_infershape.cpp
@@ -77,7 +77,7 @@ ge::graphStatus InferShapeForMaxPoolGradWithArgmax(gert::InferShapeContext* cont
         strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
         OP_LOGE(context->GetNodeName(), "Length of strides %lu must be 4!", strides->GetSize()), return GRAPH_FAILED);
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
-    
+
     OP_CHECK_IF(
         ksize_data[INDEX_ZERO] != KSIZE_STRIDES_VALUE || strides_data[INDEX_ZERO] != KSIZE_STRIDES_VALUE,
         OP_LOGE(context->GetNodeName(), "Pooling ksize[0] / strides[0] must be 1."), return GRAPH_FAILED);
@@ -85,9 +85,9 @@ ge::graphStatus InferShapeForMaxPoolGradWithArgmax(gert::InferShapeContext* cont
     auto padsPtr = attrs->GetAttrPointer<char>(ATTR_INDEX_PADS);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
     std::string padding(padsPtr);
-    OP_CHECK_IF(padding != "SAME" && padding != "VALID",
-             OP_LOGE(context->GetNodeName(), "Pads attritube must be 'SAME' or 'VALID'!"),
-             return GRAPH_FAILED);
+    OP_CHECK_IF(
+        padding != "SAME" && padding != "VALID",
+        OP_LOGE(context->GetNodeName(), "Pads attritube must be 'SAME' or 'VALID'!"), return GRAPH_FAILED);
     auto include_batch_in_index = attrs->GetAttrPointer<bool>(ATTR_INDEX_INCLUDE_BATCH_IN_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, include_batch_in_index);
 
@@ -118,7 +118,8 @@ ge::graphStatus InferShapeForMaxPoolGradWithArgmax(gert::InferShapeContext* cont
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     size_t xDimNum = xShape->GetDimNum();
-    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*gradShape) || Ops::Base::IsUnknownShape(*argmaxShape)) {
+    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*gradShape) ||
+        Ops::Base::IsUnknownShape(*argmaxShape)) {
         SetAllUnknownDim(xDimNum, yShape);
         OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolGradWithArgmax infershape handle unknown rank or shape.");
         return ge::GRAPH_SUCCESS;

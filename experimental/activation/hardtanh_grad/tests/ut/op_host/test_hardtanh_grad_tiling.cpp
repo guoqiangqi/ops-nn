@@ -26,25 +26,22 @@ using namespace std;
 using namespace ge;
 
 class HardtanhGradTilingTest : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "HardtanhGradTilingTest SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase() { std::cout << "HardtanhGradTilingTest SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "HardtanhGradTilingTest TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "HardtanhGradTilingTest TearDown" << std::endl; }
 };
 
-static string TilingData2Str(const gert::TilingData *tiling_data) {
-  auto data = tiling_data->GetData();
-  string result;
-  for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int64_t)) {
-    result += std::to_string((reinterpret_cast<const int64_t *>(tiling_data->GetData())[i / sizeof(int64_t)]));
-    result += " ";
-  }
+static string TilingData2Str(const gert::TilingData* tiling_data)
+{
+    auto data = tiling_data->GetData();
+    string result;
+    for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int64_t)) {
+        result += std::to_string((reinterpret_cast<const int64_t*>(tiling_data->GetData())[i / sizeof(int64_t)]));
+        result += " ";
+    }
 
-  return result;
+    return result;
 }
 
 TEST_F(HardtanhGradTilingTest, hardtanh_grad_tiling_test_001)
@@ -71,7 +68,7 @@ TEST_F(HardtanhGradTilingTest, hardtanh_grad_tiling_test_001)
 
     std::string op_type("HardtanhGrad");
     gert::StorageShape shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
-    
+
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
 
     // tilingParseFunc simulate
@@ -84,8 +81,8 @@ TEST_F(HardtanhGradTilingTest, hardtanh_grad_tiling_test_001)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);

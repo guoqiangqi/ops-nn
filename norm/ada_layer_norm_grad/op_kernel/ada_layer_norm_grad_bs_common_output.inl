@@ -13,7 +13,6 @@
  * \brief
  */
 
-
 #ifndef ADA_LAYER_NORM_GRAD_MERGE_BS_COMMON_OUTPUT_INL
 #define ADA_LAYER_NORM_GRAD_MERGE_BS_COMMON_OUTPUT_INL
 
@@ -78,16 +77,16 @@ template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::CopyOutPhase1Deterministic(
     const AdaLayerNormGradTilingDataMergeBSCommon* tilingData)
 {
-        int64_t curWorkspaceRowsNum = 2 * tilingData->batch + COMMON_CONSTANT_TWO;
+    int64_t curWorkspaceRowsNum = 2 * tilingData->batch + COMMON_CONSTANT_TWO;
 
-        AdaLayerNormGradDeterminsticCompute<T> op;
-        // initBuffer 依然按照原来的方式调用，传入初始的基地址
-        op.initBuffer(pipe, pdScaleOutTensorGM, pdShiftOutTensorGM, workspaceGMOri, curWorkspaceRowsNum);
+    AdaLayerNormGradDeterminsticCompute<T> op;
+    // initBuffer 依然按照原来的方式调用，传入初始的基地址
+    op.initBuffer(pipe, pdScaleOutTensorGM, pdShiftOutTensorGM, workspaceGMOri, curWorkspaceRowsNum);
 
-        // 调用新写的 Batch 处理函数
-        op.BatchFinalProcessDeterministic(
-            tilingData->batch, tilingData->colAlignV, tilingData->blockNum, tilingData->col, pdScaleOutTensorGM,
-            pdShiftOutTensorGM);
+    // 调用新写的 Batch 处理函数
+    op.BatchFinalProcessDeterministic(
+        tilingData->batch, tilingData->colAlignV, tilingData->blockNum, tilingData->col, pdScaleOutTensorGM,
+        pdShiftOutTensorGM);
 }
 
 template <typename T, typename U, bool isDeterministic>
@@ -149,7 +148,6 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cop
         buffer9_ = queue9_.DeQue<float>();
         DataCopyPad(workspaceGM, buffer9_, intriParams);
         queue9_.FreeTensor(buffer9_);
-
     }
 
     PipeBarrier<PIPE_ALL>();
@@ -164,7 +162,7 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cop
 
 template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::CastToFloatLargeStride(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum, 
+    const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
     const AdaLayerNormGradTilingDataMergeBSCommon* tilingData, RoundMode castMode)
 {
     UnaryRepeatParams intriParamsOne;
@@ -183,14 +181,14 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
         for (int64_t j = 0; j < formerColLoops; ++j) {
             int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
             Cast(
-                dst[dstOffset + colOffset], src.ReinterpretCast<T>()[srcOffset + colOffset],
-                castMode, COMMON_B32_REPEAT_SIZE, 1, intriParamsOne);
+                dst[dstOffset + colOffset], src.ReinterpretCast<T>()[srcOffset + colOffset], castMode,
+                COMMON_B32_REPEAT_SIZE, 1, intriParamsOne);
         }
         if (remainderCol != 0) {
             int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
             Cast(
-                dst[dstOffset + colOffset], src.ReinterpretCast<T>()[srcOffset + colOffset],
-                castMode, remainderCol, 1, intriParamsOne);
+                dst[dstOffset + colOffset], src.ReinterpretCast<T>()[srcOffset + colOffset], castMode, remainderCol, 1,
+                intriParamsOne);
         }
     }
 }
@@ -213,7 +211,8 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
         DataCopy(tmpBuffer.ReinterpretCast<T>(), buffer.ReinterpretCast<T>()[bufferElemNums], copyIntriParam);
         PipeBarrier<PIPE_V>();
 
-        if (tilingData->colAlignV / COMMON_CONSTANT_EIGHT > 255 || tilingData->colAlignM / COMMON_CONSTANT_SIXTEEN > 255) {
+        if (tilingData->colAlignV / COMMON_CONSTANT_EIGHT > 255 ||
+            tilingData->colAlignM / COMMON_CONSTANT_SIXTEEN > 255) {
             CastToFloatLargeStride(buffer, tmpBuffer, curRowsNum, tilingData, RoundMode::CAST_NONE);
         } else {
             int64_t repeatLoops = curRowsNum / COMMON_MAX_REPEAT;
@@ -233,16 +232,14 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
                 for (int64_t j = 0; j < formerColLoops; j++) {
                     int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
                     Cast(
-                        buffer[dstRepOffset + colOffset],
-                        tmpBuffer.ReinterpretCast<T>()[srcRepOffset + colOffset], RoundMode::CAST_NONE,
-                        COMMON_B32_REPEAT_SIZE, COMMON_MAX_REPEAT, intriParam);
+                        buffer[dstRepOffset + colOffset], tmpBuffer.ReinterpretCast<T>()[srcRepOffset + colOffset],
+                        RoundMode::CAST_NONE, COMMON_B32_REPEAT_SIZE, COMMON_MAX_REPEAT, intriParam);
                 }
                 if (likely(remainderCol != 0)) {
                     int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
                     Cast(
-                        buffer[dstRepOffset + colOffset],
-                        tmpBuffer.ReinterpretCast<T>()[srcRepOffset + colOffset], RoundMode::CAST_NONE, remainderCol,
-                        COMMON_MAX_REPEAT, intriParam);
+                        buffer[dstRepOffset + colOffset], tmpBuffer.ReinterpretCast<T>()[srcRepOffset + colOffset],
+                        RoundMode::CAST_NONE, remainderCol, COMMON_MAX_REPEAT, intriParam);
                 }
             }
 
@@ -253,16 +250,14 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
                     int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
 
                     Cast(
-                        buffer[dstRepOffset + colOffset],
-                        tmpBuffer.ReinterpretCast<T>()[srcRepOffset + colOffset], RoundMode::CAST_NONE,
-                        COMMON_B32_REPEAT_SIZE, remainderRepeat, intriParam);
+                        buffer[dstRepOffset + colOffset], tmpBuffer.ReinterpretCast<T>()[srcRepOffset + colOffset],
+                        RoundMode::CAST_NONE, COMMON_B32_REPEAT_SIZE, remainderRepeat, intriParam);
                 }
                 if (likely(remainderCol != 0)) {
                     int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
                     Cast(
-                        buffer[dstRepOffset + colOffset],
-                        tmpBuffer.ReinterpretCast<T>()[srcRepOffset + colOffset], RoundMode::CAST_NONE, remainderCol,
-                        remainderRepeat, intriParam);
+                        buffer[dstRepOffset + colOffset], tmpBuffer.ReinterpretCast<T>()[srcRepOffset + colOffset],
+                        RoundMode::CAST_NONE, remainderCol, remainderRepeat, intriParam);
                 }
             }
         }
@@ -271,7 +266,7 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
 
 template <typename T, typename U, bool isDeterministic>
 __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::CastTo16LargeStride(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum, 
+    const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum,
     const AdaLayerNormGradTilingDataMergeBSCommon* tilingData, RoundMode castMode)
 {
     UnaryRepeatParams intriParamsOneRow;
@@ -281,7 +276,6 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
     intriParamsOneRow.srcRepStride = 0;
 
     for (int64_t i = 0; i < curRowsNum; ++i) {
-
         int64_t formerColLoops = tilingData->colAlignV / COMMON_B32_REPEAT_SIZE;
         int64_t remainderCol = tilingData->colAlignV % COMMON_B32_REPEAT_SIZE;
         int64_t srcRowOffset = i * tilingData->colAlignV;
@@ -290,14 +284,14 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
         for (int64_t j = 0; j < formerColLoops; ++j) {
             int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
             Cast(
-                dst.ReinterpretCast<T>()[dstRowOffset + colOffset], src[srcRowOffset + colOffset],
-                castMode, COMMON_B32_REPEAT_SIZE, 1, intriParamsOneRow);
+                dst.ReinterpretCast<T>()[dstRowOffset + colOffset], src[srcRowOffset + colOffset], castMode,
+                COMMON_B32_REPEAT_SIZE, 1, intriParamsOneRow);
         }
         if (remainderCol != 0) {
             int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
             Cast(
-                dst.ReinterpretCast<T>()[dstRowOffset + colOffset], src[srcRowOffset + colOffset],
-                castMode, remainderCol, 1, intriParamsOneRow);
+                dst.ReinterpretCast<T>()[dstRowOffset + colOffset], src[srcRowOffset + colOffset], castMode,
+                remainderCol, 1, intriParamsOneRow);
         }
     }
 }
@@ -340,16 +334,14 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
                 for (int64_t j = 0; j < formerColLoops; j++) {
                     int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
                     Cast(
-                        buffer.ReinterpretCast<T>()[dstRepOffset + colOffset],
-                        tmpBuffer[srcRepOffset + colOffset], b16RoundMode, COMMON_B32_REPEAT_SIZE, COMMON_MAX_REPEAT,
-                        intriParams);
+                        buffer.ReinterpretCast<T>()[dstRepOffset + colOffset], tmpBuffer[srcRepOffset + colOffset],
+                        b16RoundMode, COMMON_B32_REPEAT_SIZE, COMMON_MAX_REPEAT, intriParams);
                 }
                 if (likely(remainderCol != 0)) {
                     int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
                     Cast(
-                        buffer.ReinterpretCast<T>()[dstRepOffset + colOffset],
-                        tmpBuffer[srcRepOffset + colOffset], b16RoundMode, remainderCol, COMMON_MAX_REPEAT,
-                        intriParams);
+                        buffer.ReinterpretCast<T>()[dstRepOffset + colOffset], tmpBuffer[srcRepOffset + colOffset],
+                        b16RoundMode, remainderCol, COMMON_MAX_REPEAT, intriParams);
                 }
             }
 
@@ -359,22 +351,19 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cas
                 for (int64_t j = 0; j < formerColLoops; j++) {
                     int64_t colOffset = j * COMMON_B32_REPEAT_SIZE;
                     Cast(
-                        buffer.ReinterpretCast<T>()[dstRepOffset + colOffset],
-                        tmpBuffer[srcRepOffset + colOffset], b16RoundMode, COMMON_B32_REPEAT_SIZE, remainderRepeat,
-                        intriParams);
+                        buffer.ReinterpretCast<T>()[dstRepOffset + colOffset], tmpBuffer[srcRepOffset + colOffset],
+                        b16RoundMode, COMMON_B32_REPEAT_SIZE, remainderRepeat, intriParams);
                 }
                 if (likely(remainderCol != 0)) {
                     int64_t colOffset = formerColLoops * COMMON_B32_REPEAT_SIZE;
                     Cast(
-                        buffer.ReinterpretCast<T>()[dstRepOffset + colOffset],
-                        tmpBuffer[srcRepOffset + colOffset], b16RoundMode, remainderCol, remainderRepeat,
-                        intriParams);
+                        buffer.ReinterpretCast<T>()[dstRepOffset + colOffset], tmpBuffer[srcRepOffset + colOffset],
+                        b16RoundMode, remainderCol, remainderRepeat, intriParams);
                 }
             }
         }
     }
 }
-
 
 } // namespace AdaLayerNormGrad
 

@@ -45,19 +45,22 @@ constexpr auto cfg_v = [] {
     }
     return cfg;
 }();
-}
+} // namespace AL1FullLoad
 
-template <class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1,
-          CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut = false,
-          FusedOpType fusedOpType = FusedOpType::NONE>
+template <
+    class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1,
+    CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut = false,
+    FusedOpType fusedOpType = FusedOpType::NONE>
 class MatmulAswKernelAL1FullLoad : public MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS> {
 public:
     __aicore__ inline MatmulAswKernelAL1FullLoad() {}
     // 分成两个Init函数，包含x2Table和不包含x2Table，分别用于qbmmv4,qbmmv3
-    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale,
-                                GM_ADDR x2Table, GM_ADDR cGM, GM_ADDR workspace, const void *tilingData, TPipe *pipe);
-    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale,
-                                GM_ADDR cGM, GM_ADDR workspace, const void *tilingData, TPipe *pipe);
+    __aicore__ inline void Init(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR x2Table, GM_ADDR cGM,
+        GM_ADDR workspace, const void* tilingData, TPipe* pipe);
+    __aicore__ inline void Init(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workspace,
+        const void* tilingData, TPipe* pipe);
     __aicore__ inline void Process();
     __aicore__ inline void ProcessWithoutBatch();
     __aicore__ inline void SetScaleTensor();
@@ -78,12 +81,13 @@ protected:
     using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
     using MmType = typename AscendC::Conditional<
         DequantBmm::IsMxType<scaleType>(),
-        matmul::MatmulImpl<aType, bType, cType, biasMatmulType, AL1FullLoad::cfg_v<isLut, x2Type, fusedOpType>,
-                           MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
+        matmul::MatmulImpl<
+            aType, bType, cType, biasMatmulType, AL1FullLoad::cfg_v<isLut, x2Type, fusedOpType>,
+            MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
         matmul::MatmulImpl<aType, bType, cType, biasMatmulType, AL1FullLoad::cfg_v<isLut, x2Type, fusedOpType>>>::type;
     MmType mm_;
     TQue<QuePosition::A1, 1> InQueueAL1_;
-    TPipe *pipe_;
+    TPipe* pipe_;
     LocalTensor<x1Type> al1Local_;
     TQue<QuePosition::A1, 1> InQueueScaleA_;
     LocalTensor<fp8_e8m0_t> scaleALocal_;
@@ -92,35 +96,30 @@ protected:
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(GM_ADDR aGM, GM_ADDR bGM,
-                                                                                    GM_ADDR bias, GM_ADDR scale,
-                                                                                    GM_ADDR perTokenScale, GM_ADDR cGM,
-                                                                                    GM_ADDR workSpace,
-                                                                                    const void *tilingData, TPipe *pipe)
+__aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workSpace,
+    const void* tilingData, TPipe* pipe)
 {
     if ASCEND_IS_AIV {
         return;
     }
     pipe_ = pipe;
     this->blockIdx_ = GetBlockIdx();
-    this->quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
+    this->quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
     this->UpdateGlobalAddr(aGM, bGM, bias, scale, perTokenScale, nullptr, cGM, workSpace);
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(GM_ADDR aGM, GM_ADDR bGM,
-                                                                                    GM_ADDR bias, GM_ADDR scale,
-                                                                                    GM_ADDR perTokenScale,
-                                                                                    GM_ADDR x2Table, GM_ADDR cGM,
-                                                                                    GM_ADDR workSpace,
-                                                                                    const void *tilingData, TPipe *pipe)
+__aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR x2Table, GM_ADDR cGM,
+    GM_ADDR workSpace, const void* tilingData, TPipe* pipe)
 {
     if ASCEND_IS_AIV {
         return;
     }
     pipe_ = pipe;
     this->blockIdx_ = GetBlockIdx();
-    this->quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
+    this->quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
     this->UpdateGlobalAddr(aGM, bGM, bias, scale, perTokenScale, x2Table, cGM, workSpace);
 }
 
@@ -153,7 +152,7 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
         this->block_.params_.totalCnt = this->block_.params_.nCnt;
     }
     // 之前是基于sizeof(fp4) = 1的在做运算，现在统一用GetSizeWithDataType
-    pipe_->InitBuffer(InQueueAL1_, 1, DequantBmm::GetSizeWithDataType<x1Type>(mAligned * kAligned));  // m k的计算
+    pipe_->InitBuffer(InQueueAL1_, 1, DequantBmm::GetSizeWithDataType<x1Type>(mAligned * kAligned)); // m k的计算
 
     al1Local_ = InQueueAL1_.AllocTensor<x1Type>();
     if constexpr (DequantBmm::IsMxType<scaleType>()) {
@@ -170,16 +169,18 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
             PipeBarrier<PIPE_MTE2>();
         }
     }
-    CopyInA1<x1Type, aTrans>(this->block_, static_cast<uint64_t>(this->blockIdx_) % this->block_.params_.mCnt,
-                             isMultiCore_, al1Local_, this->aGlobal_);
+    CopyInA1<x1Type, aTrans>(
+        this->block_, static_cast<uint64_t>(this->blockIdx_) % this->block_.params_.mCnt, isMultiCore_, al1Local_,
+        this->aGlobal_);
 
     if constexpr (DequantBmm::IsMxType<scaleType>()) {
         pipe_->InitBuffer(
             InQueueScaleA_, 1,
-            mAligned * DequantBmm::CeilDiv(kAligned, static_cast<uint64_t>(MXFP_DIVISOR_SIZE)) * MXFP_MULTI_BASE_SIZE * sizeof(fp8_e8m0_t));
+            mAligned * DequantBmm::CeilDiv(kAligned, static_cast<uint64_t>(MXFP_DIVISOR_SIZE)) * MXFP_MULTI_BASE_SIZE *
+                sizeof(fp8_e8m0_t));
         scaleALocal_ = InQueueScaleA_.AllocTensor<fp8_e8m0_t>();
-        CopyInScaleA<fp8_e8m0_t, aTrans>(this->block_, this->blockIdx_, isMultiCore_, scaleALocal_,
-                                            this->scaleAGlobal_);
+        CopyInScaleA<fp8_e8m0_t, aTrans>(
+            this->block_, this->blockIdx_, isMultiCore_, scaleALocal_, this->scaleAGlobal_);
     }
     mm_.SetSubBlockIdx(0);
     mm_.Init(&this->block_.tilingData_->matmulTiling, pipe_);
@@ -242,11 +243,13 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
                 if constexpr (isLut) {
                     mm_.SetLookupTable(this->x2TableGlobal_[this->block_.offset_.offsetX2Table]);
                 }
-                mm_.SetSingleShape(this->block_.params_.singleCoreM, this->block_.params_.singleCoreN,
-                                   this->block_.tilingData_->matmulTiling.singleCoreK);
-                if (isMultiCore_) {  // MDL模板，L1输入场景默认al1M=M，分核全载需要通过设置SetOrgShape指定al1M=singleCoreM
-                    mm_.SetOrgShape(this->block_.params_.singleCoreM, this->block_.tilingData_->matmulTiling.N,
-                                    this->block_.tilingData_->matmulTiling.Ka);
+                mm_.SetSingleShape(
+                    this->block_.params_.singleCoreM, this->block_.params_.singleCoreN,
+                    this->block_.tilingData_->matmulTiling.singleCoreK);
+                if (isMultiCore_) { // MDL模板，L1输入场景默认al1M=M，分核全载需要通过设置SetOrgShape指定al1M=singleCoreM
+                    mm_.SetOrgShape(
+                        this->block_.params_.singleCoreM, this->block_.tilingData_->matmulTiling.N,
+                        this->block_.tilingData_->matmulTiling.Ka);
                 }
                 mm_.Iterate();
                 mm_.GetTensorC(this->cGlobal_[this->block_.offset_.offsetC]);
@@ -255,5 +258,4 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
     }
 }
 
-}  // namespace QuantBatchMatmulV3
-
+} // namespace QuantBatchMatmulV3

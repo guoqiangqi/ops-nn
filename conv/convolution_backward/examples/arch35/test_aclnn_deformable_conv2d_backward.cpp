@@ -10,12 +10,12 @@
         }                            \
     } while (0)
 
-#define CHECK_FREE_RET(cond, return_expr)        \
-    do {                                         \
-        if (!(cond)) {                           \
-            Finalize(deviceId, stream); \
-            return_expr;                         \
-        }                                        \
+#define CHECK_FREE_RET(cond, return_expr) \
+    do {                                  \
+        if (!(cond)) {                    \
+            Finalize(deviceId, stream);   \
+            return_expr;                  \
+        }                                 \
     } while (0)
 
 #define LOG_PRINT(message, ...)         \
@@ -23,7 +23,7 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t> &shape)
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t shapeSize = 1;
     for (auto i : shape) {
@@ -177,9 +177,8 @@ int aclnnDeformableConv2dBackwardTest(int32_t deviceId, aclrtStream& stream)
     ret = aclnnDeformableConv2dBackwardGetWorkspaceSize(
         input, gradOutput, offsetOut, weight, offset, kernelSizeArray, strideArray, paddingArray, dilationArray, groups,
         deformableGroups, true, gradInput, gradWeight, gradOffset, gradBias, &workspaceSize, &executor);
-    CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
-        return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
@@ -267,8 +266,8 @@ int main()
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = aclnnDeformableConv2dBackwardTest(deviceId, stream);
-    CHECK_FREE_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dBackwardTest failed. ERROR: %d\n", ret); return ret);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDeformableConv2dBackwardTest failed. ERROR: %d\n", ret);
+                   return ret);
 
     Finalize(deviceId, stream);
     return 0;

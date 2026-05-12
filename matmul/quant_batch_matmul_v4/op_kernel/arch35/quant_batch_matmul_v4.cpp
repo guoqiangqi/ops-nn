@@ -87,10 +87,9 @@ using namespace QuantBatchMatmulV4;
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 template <class TemplateClass>
-__aicore__ inline void InvokeWeightQuantBmmOpImpl(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
-                                                  GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-                                                  GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace,
-                                                  GM_ADDR tiling)
+__aicore__ inline void InvokeWeightQuantBmmOpImpl(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
     if (userWS == nullptr) {
@@ -100,12 +99,12 @@ __aicore__ inline void InvokeWeightQuantBmmOpImpl(GM_ADDR x1, GM_ADDR x2, GM_ADD
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams, tilingDataIn, tiling);
     TemplateClass op;
-    op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn,
-            &tPipe);
+    op.Init(
+        x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);
     op.Process();
 }
-}  // namespace Arch35
-}  // namespace QuantBatchMatmulV4
+} // namespace Arch35
+} // namespace QuantBatchMatmulV4
 #endif
 #endif
 
@@ -181,7 +180,7 @@ __global__ __aicore__ void quant_batch_matmul_v4(
         constexpr bool isTransB = TRANS == QBMMV4_B_TRANS || TRANS == QBMMV4_ALL_TRANS;
         QuantBatchMatmulV4::Arch35::InvokeWeightQuantBmmOpImpl<QuantBatchMatmulV4PerChannelKernel<
             DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, isTransA, isTransB, false, QuantType::PER_GROUP, DTYPE_Y,
-            WEIGHTNZ>>(
+            WEIGHTNZ> >(
             x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
     } else if (QUANT_TYPE == QBMMV4_MX) {
         QuantBatchMatmulV4::InvokeKernel<WEIGHTNZ>(KERNEL_PARAMS);
@@ -199,15 +198,16 @@ __global__ __aicore__ void quant_batch_matmul_v4(
     REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
     GET_TILING_DATA(tilingData, tiling);
     if (KERNEL_TEMPLATE_TYPE == QBMMV4_LUT_ASW) {
-        MatMulASWKernel<DTYPE_X1, DTYPE_X2, uint64_t, int32_t, DTYPE_Y, CubeFormat::ND, CubeFormat::NZ, CubeFormat::ND,
-                        false, false, true, FusedOpType::NONE>
+        MatMulASWKernel<
+            DTYPE_X1, DTYPE_X2, uint64_t, int32_t, DTYPE_Y, CubeFormat::ND, CubeFormat::NZ, CubeFormat::ND, false,
+            false, true, FusedOpType::NONE>
             op;
         op.Init(x1, x2, bias, x2_scale, x1_scale, x2_table, y, userWS, &tilingData, &tPipe);
         op.Process();
     } else if (KERNEL_TEMPLATE_TYPE == QBMMV4_LUT_AL1FULL) {
-        QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<DTYPE_X1, DTYPE_X2, uint64_t, int32_t, DTYPE_Y, CubeFormat::ND,
-                                                       CubeFormat::NZ, CubeFormat::ND, false, false, true,
-                                                       FusedOpType::NONE>
+        QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<
+            DTYPE_X1, DTYPE_X2, uint64_t, int32_t, DTYPE_Y, CubeFormat::ND, CubeFormat::NZ, CubeFormat::ND, false,
+            false, true, FusedOpType::NONE>
             op;
         op.Init(x1, x2, bias, x2_scale, x1_scale, x2_table, y, userWS, &tilingData, &tPipe);
         op.Process();

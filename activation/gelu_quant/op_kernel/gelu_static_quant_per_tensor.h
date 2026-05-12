@@ -24,8 +24,7 @@ namespace GeluQuantALL {
 using namespace AscendC;
 // static quant per-tensor   elewise切分
 template <typename T1, typename T2>
-class StaticQuantPerTensor : public GeluQuantBase
-{
+class StaticQuantPerTensor : public GeluQuantBase {
 public:
     __aicore__ inline StaticQuantPerTensor(){};
     __aicore__ inline void Init(

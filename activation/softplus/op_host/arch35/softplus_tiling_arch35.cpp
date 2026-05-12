@@ -23,7 +23,6 @@
 #include "softplus_tiling_arch35.h"
 #include "activation/softplus/op_kernel/arch35/softplus_dag.h"
 
-
 using namespace ge;
 using namespace SoftplusOp;
 using namespace Ops::Base;
@@ -87,12 +86,11 @@ ge::graphStatus SoftplusTiling::RunTiling()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tiling);
 
     ElewiseBaseTiling elewiseBaseTiling(tilingContext_);
-    OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext_, "get output dtype failed"),
+    OP_CHECK_IF(
+        CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext_, "get output dtype failed"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, 
-        OP_LOGE(tilingContext_, "check shape failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext_, "check shape failed"), return ge::GRAPH_FAILED);
 
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
@@ -106,20 +104,16 @@ ge::graphStatus SoftplusTiling::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(res == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext_, "DoTiling failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext_, "DoTiling failed"), return ge::GRAPH_FAILED);
 
     ge::graphStatus result = SetTilingData();
     return result;
 }
 
-static ge::graphStatus TilingForSoftplus(gert::TilingContext *context)
+static ge::graphStatus TilingForSoftplus(gert::TilingContext* context)
 {
     OP_LOGD("SoftplusTiling", "Enter TilingForSoftplus");
-    OP_CHECK_IF(context == nullptr,
-        OP_LOGE(context, "Tiling context is null"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "Tiling context is null"), return ge::GRAPH_FAILED);
 
     auto compileInfo = context->GetCompileInfo<ElewiseCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
@@ -129,10 +123,10 @@ static ge::graphStatus TilingForSoftplus(gert::TilingContext *context)
     return softplusTiling.RunTiling();
 }
 
-ge::graphStatus TilingPrepareForSoftplus([[maybe_unused]] gert::TilingParseContext *context){
+ge::graphStatus TilingPrepareForSoftplus([[maybe_unused]] gert::TilingParseContext* context)
+{
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(Softplus).Tiling(TilingForSoftplus)
-    .TilingParse<ElewiseCompileInfo>(TilingPrepareForSoftplus);
-}  // namespace optiling
+IMPL_OP_OPTILING(Softplus).Tiling(TilingForSoftplus).TilingParse<ElewiseCompileInfo>(TilingPrepareForSoftplus);
+} // namespace optiling

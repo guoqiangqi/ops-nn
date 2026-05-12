@@ -13,15 +13,13 @@
 
 #include "unsorted_segment_base.h"
 
-namespace UnsortedSegment
-{
+namespace UnsortedSegment {
 constexpr int64_t DOUBLE = 2;
 constexpr int64_t MAX_INDEX_NUM = 1024;
 using namespace AscendC;
 
 template <typename TX, typename Index, uint8_t Mode>
-class KernelUnsortedSegmentSortSimt
-{
+class KernelUnsortedSegmentSortSimt {
 public:
     __aicore__ inline KernelUnsortedSegmentSortSimt(const UnsortedSegmentSortSimtTilingData* tiling, TPipe* pipe)
         : tilingData_(tiling), pipe_(pipe){};
@@ -32,6 +30,7 @@ public:
     __aicore__ inline int32_t GetUniqueCount(
         LocalTensor<uint32_t>& cumSumLocal, LocalTensor<Index>& sortedSegmentLocal);
     __aicore__ inline void ProcessEachLoop(uint32_t maxIndexNum);
+
 private:
     TPipe* pipe_;
     const UnsortedSegmentSortSimtTilingData* tilingData_;
@@ -46,7 +45,8 @@ private:
     uint32_t shiftOffset_ = 0;
 };
 template <typename TX, typename Index, uint8_t Mode>
-__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, Mode>::Init(GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output)
+__aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, Mode>::Init(
+    GM_ADDR x, GM_ADDR segmentIds, GM_ADDR output)
 {
     InitGm<TX, Mode>(output, tilingData_->outputOuterDim * tilingData_->innerDim);
 
@@ -80,7 +80,7 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, Mode>::CopyInX(
     dataCoptExtParams.blockLen = length * sizeof(TX);
     dataCoptExtParams.srcStride = 0;
     dataCoptExtParams.dstStride = 0;
-    
+
     DataCopyPad(xLocal, xGm_[offset], dataCoptExtParams, dataCopyPadExtParams);
     inQueueX_.EnQue(xLocal);
     return;
@@ -97,7 +97,7 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, Mode>::CopyInInd
     dataCoptExtParams.blockLen = length * sizeof(Index);
     dataCoptExtParams.srcStride = 0;
     dataCoptExtParams.dstStride = 0;
-    
+
     DataCopyPad(indexLocal, segmentIdsGm_[offset], dataCoptExtParams, dataCopyPadExtParams);
     inQueueIndex_.EnQue(indexLocal);
     return;
@@ -169,11 +169,11 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, Mode>::ProcessEa
     LocalTensor<uint32_t> cumSumLocal = sortTmpBuf_.Get<uint32_t>();
     int32_t uniqueIndexNum = GetUniqueCount(cumSumLocal, sortedSegmentLocal);
 
-    uint32_t currentMaxThread = 
-        (tilingData_->maxThread) >= SORT_THREAD_DIM_LAUNCH_BOUND ? SORT_THREAD_DIM_LAUNCH_BOUND : tilingData_->maxThread;
+    uint32_t currentMaxThread = (tilingData_->maxThread) >= SORT_THREAD_DIM_LAUNCH_BOUND ?
+                                    SORT_THREAD_DIM_LAUNCH_BOUND :
+                                    tilingData_->maxThread;
     int32_t threadBlock = currentMaxThread / tilingData_->innerDim;
-    threadBlock = 
-        threadBlock < uniqueIndexNum ? threadBlock : uniqueIndexNum;
+    threadBlock = threadBlock < uniqueIndexNum ? threadBlock : uniqueIndexNum;
     __ubuf__ uint32_t* sortedIndexAddr = (__ubuf__ uint32_t*)sortedIndexLocal.GetPhyAddr();
     __ubuf__ Index* sortedSengmentAddr = (__ubuf__ Index*)dstSortedResult.GetPhyAddr();
     __ubuf__ TX* inputAddr = (__ubuf__ TX*)xLocal.GetPhyAddr();
@@ -215,5 +215,5 @@ __aicore__ inline void KernelUnsortedSegmentSortSimt<TX, Index, Mode>::Process()
     ProcessEachLoop(tailSize);
     return;
 }
-}
+} // namespace UnsortedSegment
 #endif

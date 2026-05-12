@@ -31,15 +31,9 @@ using namespace ge;
 
 class GatherV2TilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GatherV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GatherV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GatherV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GatherV2Tiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

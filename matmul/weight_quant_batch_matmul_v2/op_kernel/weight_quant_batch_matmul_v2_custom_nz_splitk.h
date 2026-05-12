@@ -80,8 +80,7 @@ namespace WeightQuantBatchMatmulV2 {
 template <
     typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
     QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType, bool aL1FullLoad>
-class WeightQuantBatchMatmulV2CustomNzSplitkKernel
-{
+class WeightQuantBatchMatmulV2CustomNzSplitkKernel {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2CustomNzSplitkKernel(){};
     __aicore__ inline void Init(
@@ -440,9 +439,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomNzSplitkKernel<
         workspaceOffset = curBlockIdx_ * weightCacheSize_ * WEIGHT_CACHE_COUNT * sizeof(xType);
     }
     weightCache_.SetGlobalBuffer(reinterpret_cast<__gm__ xType*>(workspace + workspaceOffset));
-    atomicAddWorkspace_.SetGlobalBuffer(
-        reinterpret_cast<__gm__ float*>(
-            workspace + weightCacheSize_ * WEIGHT_CACHE_COUNT * sizeof(xType) * GetBlockNum()));
+    atomicAddWorkspace_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(
+        workspace + weightCacheSize_ * WEIGHT_CACHE_COUNT * sizeof(xType) * GetBlockNum()));
 
     if ASCEND_IS_AIV {
         InitAtomic();

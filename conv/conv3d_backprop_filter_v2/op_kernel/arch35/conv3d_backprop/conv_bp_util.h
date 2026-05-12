@@ -20,10 +20,7 @@
 
 const uint32_t STEP_2 = 2;
 
-__aicore__ inline uint64_t Ceil(uint64_t a, uint64_t b)
-{
-    return (a + b - 1) / b;
-}
+__aicore__ inline uint64_t Ceil(uint64_t a, uint64_t b) { return (a + b - 1) / b; }
 
 __aicore__ inline uint64_t DivStepM(uint64_t a, uint32_t stepM)
 {
@@ -145,7 +142,7 @@ template <class Intf>
 static __aicore__ inline uint64_t ShiftCeilChannelSize(uint64_t a, uint32_t channelSize)
 {
     if constexpr (AscendC::IsSameType<typename Intf::SrcT, float>::value) {
-        return (a + 7) >> 3; // (a + channelSize - 1) / channelSize
+        return (a + 7) >> 3;  // (a + channelSize - 1) / channelSize
     } else if constexpr (AscendC::IsSameType<typename Intf::SrcT, half>::value) {
         return (a + 15) >> 4; // (a + channelSize - 1) / channelSize
     } else if constexpr (AscendC::IsSameType<typename Intf::SrcT, bfloat16_t>::value) {
@@ -179,7 +176,7 @@ static __aicore__ inline uint32_t CalRows2Copy(uint32_t copySize, uint32_t width
     if (copySize > width) {
         rows = AscendC::Ceil(copySize, width);
         if (copySize == rows * width) {
-            return rows; // 整除直接返回，不整除时默认Ceil多搬一行
+            return rows;     // 整除直接返回，不整除时默认Ceil多搬一行
         } else if ((2 * copySize) % width != 0) {
             return rows + 1; // 除非尾块是0.5行，不然上下拖尾还要多搬一行
         }
@@ -197,7 +194,7 @@ static __aicore__ inline uint32_t CalRows2Copy(uint32_t copySize, uint32_t width
 // API类中定义call函数的默认重载函数，支持任意类型任意数量的参数
 #define DECLARE_DEFAULT_OVERLOADING_FUN(T, NAMESPACE)                       \
     template <class... Ts>                                                  \
-    static __aicore__ inline NAMESPACE::TypeFalse call(T *self, Ts... args) \
+    static __aicore__ inline NAMESPACE::TypeFalse call(T* self, Ts... args) \
     {                                                                       \
         return (NAMESPACE::TypeFalse){0};                                   \
     }
@@ -306,7 +303,9 @@ static __aicore__ inline uint32_t CalRows2Copy(uint32_t copySize, uint32_t width
     }
 
 // 供类继承使用，返回一个供继承的父类类型
-#define DEFINE_STUCT(T, M) public decltype(__AuxTiling::T##_##M##_checkdefine<T>())
+#define DEFINE_STUCT(T, M) \
+public                     \
+    decltype(__AuxTiling::T##_##M##_checkdefine<T>())
 
 #define DEFINE_STUCT_FIELD(T, FIELD) \
     T FIELD;                         \
@@ -314,12 +313,12 @@ static __aicore__ inline uint32_t CalRows2Copy(uint32_t copySize, uint32_t width
 
 #define CHECK_CONST(T, M) (T::__CONST_TYPE_##M)
 
-#define DEFINE_STUCT_TEMPLATE_FIELD(T, FIELD, C,...) \
-    T <C, ##__VA_ARGS__> FIELD; \
+#define DEFINE_STUCT_TEMPLATE_FIELD(T, FIELD, C, ...) \
+    T<C, ##__VA_ARGS__> FIELD;                        \
     constexpr static bool __CONST_TYPE_##FIELD = false
 
 #define DEFINE_STUCT_ARRAY_FIELD(T, FIELD, NUM) \
-    T FIELD[NUM]; \
+    T FIELD[NUM];                               \
     constexpr static bool __CONST_TYPE_##FIELD = false
 
 #endif

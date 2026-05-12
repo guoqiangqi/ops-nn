@@ -34,7 +34,7 @@ static const uint32_t NC = 2;
 static const int64_t TWO_SIDED = 2;
 static const size_t DHW_DIMS = 3;
 static const int64_t NCDHW_DIMS = 5;
-static const int64_t NCDHW_D_OFFSET = 3;  // Get D-index by totalDim - offset
+static const int64_t NCDHW_D_OFFSET = 3; // Get D-index by totalDim - offset
 static const int64_t NDHWC_D_OFFSET = 4;
 static const int32_t DTYPE_INT32 = 3;
 static const int32_t DTYPE_INT64 = 9;
@@ -59,7 +59,7 @@ static bool IsMaxPool3DWithArgmaxV2NcdhwAiCoreSupported(const aclTensor* self)
         return false;
     }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return true;  // Support for DHW exceeding max int32
+        return true; // Support for DHW exceeding max int32
     }
     op::Shape input_shape = self->GetViewShape();
     int64_t dims = input_shape.GetDimNum();

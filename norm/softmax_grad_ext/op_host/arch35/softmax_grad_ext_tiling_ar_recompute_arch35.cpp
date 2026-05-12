@@ -121,10 +121,7 @@ ge::graphStatus SoftmaxGradExtTilingARRecompute::DoOpTiling()
     return BinarySummationTiling();
 }
 
-uint64_t SoftmaxGradExtTilingARRecompute::GetTilingKey() const
-{
-    return TILINGKEY_AR_RECOMPUTE;
-}
+uint64_t SoftmaxGradExtTilingARRecompute::GetTilingKey() const { return TILINGKEY_AR_RECOMPUTE; }
 
 ge::graphStatus SoftmaxGradExtTilingARRecompute::PostTiling()
 {

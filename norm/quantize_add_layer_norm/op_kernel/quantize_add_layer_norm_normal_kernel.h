@@ -25,10 +25,7 @@ class KernelQuantizeAddLayerNormNormalPerTensorKernel {
 #define IS_ADDITIONAL_OUTPUT_ENABLE ((TILING_KEY % 1000) / 100 == 1)
 
 public:
-    __aicore__ inline KernelQuantizeAddLayerNormNormalPerTensorKernel(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelQuantizeAddLayerNormNormalPerTensorKernel(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,

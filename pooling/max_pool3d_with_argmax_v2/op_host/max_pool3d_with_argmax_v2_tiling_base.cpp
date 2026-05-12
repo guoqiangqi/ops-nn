@@ -29,11 +29,12 @@ const int CEIL_POS = 4;
 const int WS_SYS_SIZE = 16 * 1024 * 1024;
 static const gert::Shape g_vec_1_shape = {1};
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetPlatformInfo()
@@ -55,9 +56,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = ubSizePlatform;
     }
-    OP_CHECK_IF(
-        coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -90,8 +89,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape != outShape) {
-        OP_LOGE(
-            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: indices shape and values shape are different");
+        OP_LOGE(context_->GetNodeName(), "MaxPool3DWithArgmaxV2: indices shape and values shape are different");
         return ge::GRAPH_FAILED;
     }
 
@@ -140,25 +138,13 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPool3DWithArgmaxV2BaseTiling::IsCapable()
-{
-    return true;
-}
+bool MaxPool3DWithArgmaxV2BaseTiling::IsCapable() { return true; }
 
-ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t MaxPool3DWithArgmaxV2BaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t MaxPool3DWithArgmaxV2BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetWorkspaceSize()
 {
@@ -170,8 +156,5 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

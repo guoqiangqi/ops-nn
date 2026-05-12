@@ -44,7 +44,7 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
         ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("softplus result[%ld] is: %d\n", i, resultData[i]);       // int
+        LOG_PRINT("softplus result[%ld] is: %d\n", i, resultData[i]); // int
     }
 }
 
@@ -114,13 +114,14 @@ int main()
     aclOpExecutor* executor;
 
     LOG_PRINT("Before GetWorkspaceSize: x=%p, out=%p\n", (void*)x, (void*)out);
-    LOG_PRINT("Before GetWorkspaceSize: xDeviceAddr=%p, outDeviceAddr=%p\n",
-          xDeviceAddr,outDeviceAddr);
+    LOG_PRINT("Before GetWorkspaceSize: xDeviceAddr=%p, outDeviceAddr=%p\n", xDeviceAddr, outDeviceAddr);
     // 4. 调用aclnnAddExample第一段接口
-    ret = aclnnSoftplusGetWorkspaceSize(x,  out, &workspaceSize, &executor);
-    LOG_PRINT("aclnnSoftplusGetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n",
-          ret, (unsigned long long)workspaceSize, (void*)executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftplusExampleGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnSoftplusGetWorkspaceSize(x, out, &workspaceSize, &executor);
+    LOG_PRINT(
+        "aclnnSoftplusGetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n", ret,
+        (unsigned long long)workspaceSize, (void*)executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftplusExampleGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;

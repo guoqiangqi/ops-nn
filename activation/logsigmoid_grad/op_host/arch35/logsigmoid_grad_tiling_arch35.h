@@ -20,8 +20,7 @@ using namespace Ops::NN::Optiling;
 namespace optiling {
 class LogSigmoidGradTiling : public TilingBaseClass {
 public:
-    explicit LogSigmoidGradTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
+    explicit LogSigmoidGradTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
 
 protected:
     bool IsCapable() override;

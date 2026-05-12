@@ -30,11 +30,11 @@ ACLNN_API aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize(
 /*
  * @brief aclnnBinaryCrossEntropyWithLogitsBackward的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(void* workspace, uint64_t workspaceSize,
-                                                                aclOpExecutor* executor, const aclrtStream stream);
+ACLNN_API aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_BINARY_CROSS_ENTROPY_WITH_LOGITS_BACKWARD_H_
+#endif // OP_API_INC_BINARY_CROSS_ENTROPY_WITH_LOGITS_BACKWARD_H_

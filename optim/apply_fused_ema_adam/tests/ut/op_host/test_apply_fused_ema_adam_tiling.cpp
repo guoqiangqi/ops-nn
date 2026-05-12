@@ -27,18 +27,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class ApplyFusedEmaAdamTiling : public testing::Test
-{
+class ApplyFusedEmaAdamTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ApplyFusedEmaAdamTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyFusedEmaAdamTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ApplyFusedEmaAdamTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ApplyFusedEmaAdamTiling TearDown" << std::endl; }
 };
 
 TEST_F(ApplyFusedEmaAdamTiling, test_tiling_float32_mode_0_bias_0)
@@ -70,8 +63,7 @@ TEST_F(ApplyFusedEmaAdamTiling, test_tiling_float32_mode_0_bias_0)
     platform_info.Init();
 
     // compile info
-    struct ApplyFusedEmaAdamCompileInfo {
-    };
+    struct ApplyFusedEmaAdamCompileInfo {};
     ApplyFusedEmaAdamCompileInfo compile_info;
 
     std::string op_type("ApplyFusedEmaAdam");
@@ -176,8 +168,7 @@ TEST_F(ApplyFusedEmaAdamTiling, test_tiling_float16_mode_1_bias_0)
     platform_info.Init();
 
     // compile info
-    struct ApplyFusedEmaAdamCompileInfo {
-    };
+    struct ApplyFusedEmaAdamCompileInfo {};
     ApplyFusedEmaAdamCompileInfo compile_info;
 
     std::string op_type("ApplyFusedEmaAdam");
@@ -282,8 +273,7 @@ TEST_F(ApplyFusedEmaAdamTiling, test_tiling_bfloat16_mode_0_bias_1)
     platform_info.Init();
 
     // compile info
-    struct ApplyFusedEmaAdamCompileInfo {
-    };
+    struct ApplyFusedEmaAdamCompileInfo {};
     ApplyFusedEmaAdamCompileInfo compile_info;
 
     std::string op_type("ApplyFusedEmaAdam");

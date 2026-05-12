@@ -62,7 +62,8 @@ private:
     ge::graphStatus CheckOpInputShape(gert::TilingContext* context) const;
     ge::graphStatus CheckAttrs(gert::TilingContext* context);
     ge::graphStatus CheckOpShape(gert::TilingContext* context);
-    ge::graphStatus CheckOpDim(const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape2Dim) const;
+    ge::graphStatus CheckOpDim(
+        const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape2Dim) const;
     ge::graphStatus CheckOpParams(gert::TilingContext* context);
     ge::graphStatus SetTilingData(gert::TilingContext* context, ge::DataType xDtype);
     void CalculateMaxUbSizePerRow(ge::DataType xDtype);
@@ -84,8 +85,8 @@ private:
     uint32_t ubPerRowDB; // w DB
     uint32_t ubPerRow;   // w/o DB
 
-    uint32_t batchSize; // dim0
-    uint32_t dstSeqLen; // var dim1
+    uint32_t batchSize;  // dim0
+    uint32_t dstSeqLen;  // var dim1
 
     int32_t varDtype;
 };
@@ -99,7 +100,8 @@ uint32_t DynamicQuantUpdateScatterV2Tiling::AlignUp(uint32_t base, uint32_t a) c
     return static_cast<uint32_t>(a + base - static_cast<uint32_t>(1)) / base * base;
 }
 
-void DynamicQuantUpdateScatterV2Tiling::SetTilingKey(gert::TilingContext* context, ge::DataType dataType, bool useDb) const
+void DynamicQuantUpdateScatterV2Tiling::SetTilingKey(
+    gert::TilingContext* context, ge::DataType dataType, bool useDb) const
 {
     if (useDb) {
         if (dataType == ge::DT_BF16) {
@@ -300,7 +302,7 @@ void DynamicQuantUpdateScatterV2Tiling::CalculateMaxUbSizePerRow(ge::DataType xD
 
 ge::graphStatus DynamicQuantUpdateScatterV2Tiling::GetCompileInfo(gert::TilingContext* context)
 {
-    auto compileInfo =context->GetCompileInfo<DynamicQuantUpdateScatterV2CompileInfo>();
+    auto compileInfo = context->GetCompileInfo<DynamicQuantUpdateScatterV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     vectorCoreNum = compileInfo->vectorCoreNum;
     ubSize = compileInfo->ubSize;

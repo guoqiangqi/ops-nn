@@ -20,11 +20,7 @@ using namespace std;
 
 namespace optiling {
 
-
-ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckDataFormat()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptivePool2dBaseTiling::GetAndCheckDataFormat() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AdaptivePool2dBaseTiling::CheckNpuArch()
 {
@@ -65,20 +61,21 @@ ge::graphStatus AdaptivePool2dBaseTiling::CheckOutDims()
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(nOutDim != input_.nIn || cOutDim != input_.cIn || hOutDim != input_.hOut || wOutDim != input_.wOut,
+    OP_CHECK_IF(
+        nOutDim != input_.nIn || cOutDim != input_.cIn || hOutDim != input_.hOut || wOutDim != input_.wOut,
         OP_LOGE(nodeName, "Invalid shape. Maybe out tensor is error."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptivePool2dBaseTiling::GetRealOutDims(const int64_t* outputSize, const gert::Shape& xShape, 
-                                                        size_t output_size_len, size_t input_dim_num)
+ge::graphStatus AdaptivePool2dBaseTiling::GetRealOutDims(
+    const int64_t* outputSize, const gert::Shape& xShape, size_t output_size_len, size_t input_dim_num)
 {
     std::vector<int> realOutDims = {};
-    if (output_size_len  == OUTPUT_DIM_MAX) {
+    if (output_size_len == OUTPUT_DIM_MAX) {
         for (size_t i = 0; i < OUTPUT_DIM_MAX; i++) {
             realOutDims.push_back(outputSize[i]);
         }
-    } else if (output_size_len  == ONE_DIM) {
+    } else if (output_size_len == ONE_DIM) {
         for (size_t i = 0; i < OUTPUT_DIM_MAX; i++) {
             realOutDims.push_back(outputSize[0]);
         }
@@ -87,8 +84,9 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetRealOutDims(const int64_t* outputSi
             realOutDims.push_back(xShape.GetDim(i + input_dim_num - OUTPUT_DIM_MAX));
         }
     }
-    OP_CHECK_IF(realOutDims[0] <= 0 || realOutDims[1] <= 0,
-        OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        realOutDims[0] <= 0 || realOutDims[1] <= 0, OP_LOGE(nodeName, "the value of outputsize should > 0"),
+        return ge::GRAPH_FAILED);
     input_.hOut = realOutDims[0];
     input_.wOut = realOutDims[1];
 
@@ -130,7 +128,8 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetShapeAttrsInfo()
         OP_LOGE(nodeName, "The dim of xShape should be 3 or 4");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(input_.nIn < 1 || input_.cIn < 1 || input_.hIn < 1 || input_.wIn < 1,
+    OP_CHECK_IF(
+        input_.nIn < 1 || input_.cIn < 1 || input_.hIn < 1 || input_.wIn < 1,
         OP_LOGE(nodeName, "Invalid shape. Maybe empty tensor."), return ge::GRAPH_FAILED);
     auto attrPtr = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
@@ -138,9 +137,9 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputSizePtr);
     size_t output_size_len = outputSizePtr->GetSize();
     size_t input_dim_num = xShape.GetDimNum();
-    OP_CHECK_IF((output_size_len != OUTPUT_DIM_MAX && output_size_len != ONE_DIM && output_size_len != NONE_DIM), 
-        OP_LOGE(nodeName, "the size of outputsize only support 0, 1, or 2"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (output_size_len != OUTPUT_DIM_MAX && output_size_len != ONE_DIM && output_size_len != NONE_DIM),
+        OP_LOGE(nodeName, "the size of outputsize only support 0, 1, or 2"), return ge::GRAPH_FAILED);
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
     ge::graphStatus getRealOutDimsResult = GetRealOutDims(outputSize, xShape, output_size_len, input_dim_num);
     if (getRealOutDimsResult != ge::GRAPH_SUCCESS) {
@@ -151,7 +150,7 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetShapeAttrsInfo()
 
 ge::graphStatus AdaptivePool2dBaseTiling::GetPlatformInfo()
 {
-     auto platformPtr = context_->GetPlatformInfo();
+    auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
         auto compileInfoPtr = reinterpret_cast<const AdaptivePool2dCompileInfo*>(context_->GetCompileInfo());
         OP_CHECK_IF(
@@ -171,20 +170,11 @@ ge::graphStatus AdaptivePool2dBaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptivePool2dBaseTiling::IsCapable()
-{
-    return true;
-}
+bool AdaptivePool2dBaseTiling::IsCapable() { return true; }
 
-ge::graphStatus AdaptivePool2dBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptivePool2dBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdaptivePool2dBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptivePool2dBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AdaptivePool2dBaseTiling::GetWorkspaceSize()
 {
@@ -211,19 +201,10 @@ uint64_t AdaptivePool2dBaseTiling::CalKernelSizeOneDimMax(uint64_t inSize, uint6
     }
     return kernelSize;
 }
- 
-ge::graphStatus AdaptivePool2dBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
 
-uint64_t AdaptivePool2dBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+ge::graphStatus AdaptivePool2dBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-void AdaptivePool2dBaseTiling::DumpTilingInfo()
-{
-    return;
-}
-}
+uint64_t AdaptivePool2dBaseTiling::GetTilingKey() const { return 0; }
+
+void AdaptivePool2dBaseTiling::DumpTilingInfo() { return; }
+} // namespace optiling

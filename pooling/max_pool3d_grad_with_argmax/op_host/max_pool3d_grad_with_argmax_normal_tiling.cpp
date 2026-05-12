@@ -60,8 +60,8 @@ uint64_t MaxPool3DGradWithArgmaxNormalTiling::CalUBTotalSize(
 
     uint64_t normalDiHiWiTensorSize;
     if (isCoreOverLap) {
-        normalDiHiWiTensorSize = 1UL * vl * diHiWi * DTYPE_LEN_B32 +        // xIndexBuf
-                                 2UL * vl * diHiWiB32Align * DTYPE_LEN_B32; // yQue&yTransposeBuf
+        normalDiHiWiTensorSize = 1UL * vl * diHiWi * DTYPE_LEN_B32 +                         // xIndexBuf
+                                 2UL * vl * diHiWiB32Align * DTYPE_LEN_B32;                  // yQue&yTransposeBuf
     } else {
         normalDiHiWiTensorSize = 1UL * vl * diHiWi * DTYPE_LEN_B32 +                         // xIndexBuf
                                  1UL * vl * diHiWiDtypeAlign * DTYPE_LEN_B32 +               // yTransposeBuf
@@ -323,8 +323,7 @@ void MaxPool3DGradWithArgmaxNormalTiling::PrintNormalTilingData()
 ge::graphStatus MaxPool3DGradWithArgmaxNormalTiling::DoOpTiling()
 {
     bool res = SetNormalTilingParams();
-    OP_CHECK_IF(
-        !res, OP_LOGE(context_->GetNodeName(), "Normal cal tiling params failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!res, OP_LOGE(context_->GetNodeName(), "Normal cal tiling params failed."), return ge::GRAPH_FAILED);
     maxPoolGradParams.tilingType = TILING_TYPE_NORMAL;
     SetOtherTilingParams();
     SetBaseTilingData();

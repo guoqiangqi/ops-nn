@@ -73,13 +73,11 @@ static const std::map<ge::DataType, int32_t> DTYPE_BUF_CNT_MAP_TANH_950 = {
 static const std::map<ge::DataType, int32_t> DTYPE_BUF_CNT_MAP_ERF = {
     {ge::DT_BF16, ERF_BUF_CNT_BFP16}, {ge::DT_FLOAT16, ERF_BUF_CNT_FP16}, {ge::DT_FLOAT, ERF_BUF_CNT_FP32}};
 static const std::map<ge::DataType, int32_t> DTYPE_BUF_CNT_MAP_ERF_950 = {
-    {ge::DT_BF16, ERF_BUF_CNT_BFP16_950},
-    {ge::DT_FLOAT16, ERF_BUF_CNT_FP16_950},
-    {ge::DT_FLOAT, ERF_BUF_CNT_FP32_950}};
+    {ge::DT_BF16, ERF_BUF_CNT_BFP16_950}, {ge::DT_FLOAT16, ERF_BUF_CNT_FP16_950}, {ge::DT_FLOAT, ERF_BUF_CNT_FP32_950}};
 
 class GeGluGradV2Tiling {
 public:
-    explicit GeGluGradV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit GeGluGradV2Tiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus RunTiling4GeGluGradV2();
 
 private:
@@ -291,13 +289,13 @@ void GeGluGradV2Tiling::CalcValueNM()
 ge::graphStatus GeGluGradV2Tiling::CaclMaxProcessCount()
 {
     if (approximateAttr == NUM_ONE) {
-        const auto iter = ptrCompileInfo->isRegbase ? DTYPE_BUF_CNT_MAP_TANH_950.find(dyDtype) :
-                                                           DTYPE_BUF_CNT_MAP_TANH.find(dyDtype);
+        const auto iter =
+            ptrCompileInfo->isRegbase ? DTYPE_BUF_CNT_MAP_TANH_950.find(dyDtype) : DTYPE_BUF_CNT_MAP_TANH.find(dyDtype);
         maxProcCount = AlignA2B(ubSizePlatForm_ / iter->second, BLOCK_SIZE) / dtypeSize;
         tilingKey = GeGluGradV2TilingKey::TILING_KEY_TANH_101;
     } else {
-        const auto iter = ptrCompileInfo->isRegbase ? DTYPE_BUF_CNT_MAP_ERF_950.find(dyDtype) :
-                                                           DTYPE_BUF_CNT_MAP_ERF.find(dyDtype);
+        const auto iter =
+            ptrCompileInfo->isRegbase ? DTYPE_BUF_CNT_MAP_ERF_950.find(dyDtype) : DTYPE_BUF_CNT_MAP_ERF.find(dyDtype);
         maxProcCount = AlignA2B(ubSizePlatForm_ / iter->second, BLOCK_SIZE) / dtypeSize;
         tilingKey = GeGluGradV2TilingKey::TILING_KEY_ERF_701;
     }
@@ -316,8 +314,7 @@ void GeGluGradV2Tiling::ProcessTilingCore()
     int64_t ubLoopNum = 0;
     int64_t repeatDataCount = static_cast<int64_t>(TRANSPOSE_REPEAT_SIZE / dtypeSize);
     int64_t maxPerfCount = maxProcCount / repeatDataCount;
-    if ((ptrCompileInfo->curSocVersion == NpuArch::DAV_2201 || ptrCompileInfo->isRegbase) &&
-        valueM <= maxPerfCount) {
+    if ((ptrCompileInfo->curSocVersion == NpuArch::DAV_2201 || ptrCompileInfo->isRegbase) && valueM <= maxPerfCount) {
         tilingKey = static_cast<GeGluGradV2TilingKey>(static_cast<int32_t>(tilingKey) + NUM_TWO);
         groupNum = AlignA2B(maxProcCount / valueM, repeatDataCount);
         ubLoopNum = Ops::Base::CeilDiv(valueN, groupNum);

@@ -54,9 +54,9 @@ static bool InferReduceShape(const gert::Shape* xShape, const gert::Shape* gamma
     int64_t gammaDimValue = 0;
 
     for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
- 	    xDimValue = xShape->GetDim(i);
- 	    reduceShape->SetDim(i, xDimValue);
- 	    OP_LOGI("InferShape4AddLayerNormQuant", "reduceShape[%zu] = [%zu]", i, reduceShape->GetDim(i));
+        xDimValue = xShape->GetDim(i);
+        reduceShape->SetDim(i, xDimValue);
+        OP_LOGI("InferShape4AddLayerNormQuant", "reduceShape[%zu] = [%zu]", i, reduceShape->GetDim(i));
     }
     return true;
 }
@@ -138,8 +138,8 @@ static ge::graphStatus InferShape4AddLayerNormQuant(gert::InferShapeContext* con
             return GRAPH_SUCCESS;
         }
         OP_CHECK_IF(
-            !InferReduceShape(x1Shape, gammaShape, outScale1Shape),
-            OP_LOGE(context, "Bad opt inputs."), return GRAPH_FAILED);
+            !InferReduceShape(x1Shape, gammaShape, outScale1Shape), OP_LOGE(context, "Bad opt inputs."),
+            return GRAPH_FAILED);
         if (nullptr != scale2Shape) {
             *y2Shape = *x1Shape;
             *outScale2Shape = *outScale1Shape;
@@ -150,8 +150,7 @@ static ge::graphStatus InferShape4AddLayerNormQuant(gert::InferShapeContext* con
     } else {
         OP_LOGD("InferShape4AddLayerNormQuant", "Static AddLayerNormQuant");
         OP_CHECK_IF(
-            (nullptr == scale1Shape),
-            OP_LOGE(context, "Static AddLayerNormQuant Not support scale1 is None."),
+            (nullptr == scale1Shape), OP_LOGE(context, "Static AddLayerNormQuant Not support scale1 is None."),
             return GRAPH_FAILED);
         *outScale1Shape = gert::Shape({1});
         *outScale2Shape = gert::Shape({1});

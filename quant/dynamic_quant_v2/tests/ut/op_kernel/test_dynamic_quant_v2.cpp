@@ -26,17 +26,10 @@ extern "C" void dynamic_quant_v2(
     GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, GM_ADDR workSpace,
     GM_ADDR tiling);
 
-class dynamic_quant_v2_test : public testing::Test
-{
+class dynamic_quant_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "dynamic_quant_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "dynamic_quant_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "dynamic_quant_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "dynamic_quant_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(dynamic_quant_v2_test, test_case_fp16_bf16)
@@ -93,7 +86,7 @@ TEST_F(dynamic_quant_v2_test, test_case_fp16_bf16)
     tilingDatafromBin->numTailTimes = 0;
     tilingDatafromBin->numLastTailRow = 0;
     tilingDatafromBin->alignType = 0;
-    tilingDatafromBin->ubSize = 191*1024;
+    tilingDatafromBin->ubSize = 191 * 1024;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     // bf16
     ICPU_SET_TILING_KEY(0);
@@ -195,7 +188,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_01)
     tilingDatafromBin->innerLoopTimes = 0;
     tilingDatafromBin->innerLoopTail = 0;
     tilingDatafromBin->alignType = 0;
-    tilingDatafromBin->ubSize = 191*1024;
+    tilingDatafromBin->ubSize = 191 * 1024;
 
     // bf16
     ICPU_SET_TILING_KEY(10100);
@@ -260,7 +253,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_02)
     tilingDatafromBin->innerLoopTimes = 0;
     tilingDatafromBin->innerLoopTail = 0;
     tilingDatafromBin->alignType = 1;
-    tilingDatafromBin->ubSize = 191*1024;
+    tilingDatafromBin->ubSize = 191 * 1024;
 
     // bf16
     ICPU_SET_TILING_KEY(11000);
@@ -325,7 +318,7 @@ TEST_F(dynamic_quant_v2_test, test_case_310_03)
     tilingDatafromBin->innerLoopTimes = 1;
     tilingDatafromBin->innerLoopTail = 3072;
     tilingDatafromBin->alignType = 1;
-    tilingDatafromBin->ubSize = 191*1024;
+    tilingDatafromBin->ubSize = 191 * 1024;
 
     // bf16
     ICPU_SET_TILING_KEY(11001);

@@ -43,7 +43,7 @@ constexpr size_t kConv3DDilationsIdx = 2;
 constexpr size_t kConv2DStridesIdx = 0;
 constexpr size_t kConv2DDilationsIdx = 2;
 
-}  // namespace
+} // namespace
 
 namespace Ops {
 namespace NN {
@@ -173,8 +173,7 @@ static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Forma
     return true;
 }
 
-static bool GetConv3DPads(
-    const InferShapeContext* context, size_t pads_idx, Conv3DAttrs& attrs)
+static bool GetConv3DPads(const InferShapeContext* context, size_t pads_idx, Conv3DAttrs& attrs)
 {
     const auto runtime_attrs = context->GetAttrs();
     OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
@@ -225,14 +224,15 @@ constexpr size_t kConv3DTransposePadsIdx = 1;
 constexpr size_t kConv3DTransposeGroupsIdx = 3;
 constexpr size_t kConv3DTransposeOutputPaddingIdx = 5;
 
-static bool GetConv3DTransposeOutputPadding(const gert::InferShapeContext* const context,
-                                            ge::Format x_format, int64_t output_padding[3],
-                                            size_t output_padding_length)
-{   
+static bool GetConv3DTransposeOutputPadding(
+    const gert::InferShapeContext* const context, ge::Format x_format, int64_t output_padding[3],
+    size_t output_padding_length)
+{
     constexpr size_t output_padding_length_limit = 3;
     OP_LOGE_IF(output_padding == nullptr, false, context->GetNodeName(), "output_padding is nullptr");
-    OP_LOGE_IF(output_padding_length < output_padding_length_limit, false, context->GetNodeName(),
-              "output_padding_length is less 3");
+    OP_LOGE_IF(
+        output_padding_length < output_padding_length_limit, false, context->GetNodeName(),
+        "output_padding_length is less 3");
     // 3: DHW
     const auto runtime_attrs = context->GetAttrs();
     OP_LOGE_IF(runtime_attrs == nullptr, false, context->GetNodeName(), "failed to get runtime attrs");
@@ -258,19 +258,21 @@ static bool GetConv3DTransposeOutputPadding(const gert::InferShapeContext* const
     return true;
 }
 
-static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputShapes shapes, const Conv3DAttrs& attrs,
+static bool SetOutputShape(
+    gert::InferShapeContext* context, const Conv3DInputShapes shapes, const Conv3DAttrs& attrs,
     const int64_t output_padding[3], size_t output_padding_length)
 {
     constexpr size_t output_padding_length_limit = 3;
     OP_LOGE_IF(output_padding == nullptr, false, context->GetNodeName(), "output_padding is nullptr");
-    OP_LOGE_IF(output_padding_length < output_padding_length_limit, false, context->GetNodeName(),
-              "output_padding_length is less 3");
-    
+    OP_LOGE_IF(
+        output_padding_length < output_padding_length_limit, false, context->GetNodeName(),
+        "output_padding_length is less 3");
+
     const auto x_desc = context->GetInputDesc(0);
     const auto x_format = x_desc->GetOriginFormat();
     auto y_shape = context->GetOutputShape(0);
     int64_t output_d = attrs.strd * (shapes.id - 1) + output_padding[0] + ((shapes.kd - 1) * attrs.dild + 1) -
-                               (attrs.padf + attrs.padb);
+                       (attrs.padf + attrs.padb);
     int64_t output_h = attrs.strh * (shapes.ih - 1) + output_padding[1] + ((shapes.kh - 1) * attrs.dilh + 1) -
                        (attrs.padu + attrs.padd);
     // 2: w dim
@@ -300,8 +302,7 @@ static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputSh
 static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext* context)
 {
     OP_CHECK_IF(
-        context == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null context"),
-        return ge::GRAPH_FAILED);
+        context == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null context"), return ge::GRAPH_FAILED);
     auto const_tensor = context->GetInputTensor(0);
     OP_CHECK_IF(
         const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
@@ -336,7 +337,8 @@ static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext*
             GetConv3DStridesAndDilations(context, x_format, attrs) &&
             GetConvGroups(context, kConv3DTransposeGroupsIdx, attrs) &&
             GetConv3DPads(context, kConv3DTransposePadsIdx, attrs) &&
-            GetConv3DTransposeOutputPadding(context, x_format, output_padding, sizeof(output_padding) / sizeof(int64_t))) {
+            GetConv3DTransposeOutputPadding(
+                context, x_format, output_padding, sizeof(output_padding) / sizeof(int64_t))) {
             if (!SetOutputShape(context, shapes, attrs, output_padding, sizeof(output_padding) / sizeof(int64_t))) {
                 return false;
             }
@@ -357,5 +359,5 @@ IMPL_OP_INFERSHAPE(ExtendConvTranspose)
     .InferDataType(Ops::NN::Conv::InferDataTypeForConvTransposeV2)
     .InputsDataDependency({0});
 
-}  // namespace NN
-}  // namespace Ops
+} // namespace NN
+} // namespace Ops

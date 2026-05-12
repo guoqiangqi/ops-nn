@@ -14,9 +14,9 @@
  */
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102)
-#include "../mat_mul_v3/mat_mul_v3_common.h"                                     // 共有,BLOCK_SIZE等定义
-#include "./arch35/fused_mat_mul_tilingkey.h"                                    // 共有,tilingKey模板参数
-#include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"                            // 共有,tilingData定义
+#include "../mat_mul_v3/mat_mul_v3_common.h"          // 共有,BLOCK_SIZE等定义
+#include "./arch35/fused_mat_mul_tilingkey.h"         // 共有,tilingKey模板参数
+#include "../mat_mul_v3/arch35/mat_mul_tiling_data.h" // 共有,tilingData定义
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #include "./arch35/fused_mat_mul_tiling_data.h"                   // 3510独有,FusedMatMulTilingData的定义
@@ -34,7 +34,7 @@
 #endif
 
 #include "../batch_mat_mul_v3/arch35/batch_mat_mul_v3_iterbatch_basicapi_cmct.h" // 共有,低阶API实现,BMM,iterbatch模板
-#include "../mat_mul_v3/arch35/mat_mul_pingpong_basic_cmct.h"                    // 共有,低阶API实现,MM/BMM,aswt模板
+#include "../mat_mul_v3/arch35/mat_mul_pingpong_basic_cmct.h" // 共有,低阶API实现,MM/BMM,aswt模板
 
 using namespace Cmct;
 using namespace Gemm;
@@ -75,13 +75,7 @@ constexpr CubeFormat format_x3 = CubeFormat::ND;
 using L1TileShape = AscendC::Shape<_256, _256, _256>;
 using L0TileShape = AscendC::Shape<_256, _256, _64>;
 
-enum class FusionOpType : uint8_t
-{
-    ADD,
-    MUL,
-    GELU,
-    GELU_ERF
-};
+enum class FusionOpType : uint8_t { ADD, MUL, GELU, GELU_ERF };
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 #define BMMV3_IMPL_CLASS_COMMON_TRNAS(transA, transB, templateClass, ...)                \
@@ -203,7 +197,7 @@ __global__ __aicore__ void fused_mat_mul(
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
     if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
-        if constexpr (OPTYPE == F_OPTYPE_NONE) { // opType=empty
+        if constexpr (OPTYPE == F_OPTYPE_NONE) {      // opType=empty
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                     GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
@@ -431,7 +425,7 @@ __global__ __aicore__ void fused_mat_mul(
                     MatmulV3Advanced::MatMulMixWithoutQueActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor, FULL_LOAD,
                         OP_TYPE_MUL>(x1GM, x2GM, biasGM, yGM, x3GM, tilingData);
-                } else { 
+                } else {
                     static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                 }
             } else { // 不支持非Basic

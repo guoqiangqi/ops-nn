@@ -34,7 +34,6 @@ constexpr uint32_t L1_PINGPONG_BUFFER_LEN_INT8 = 131072;
 constexpr uint32_t MAX_NUMEL_INST_B32 = 255 * 64;
 constexpr uint32_t UB_SCALE_BLOCK_SIZE = 8;
 
-
 constexpr uint32_t UB_C_OFFSET = 8 * 1024;
 constexpr uint32_t UB_C_TEMP_OFFSET = 8 * 1024 + 64 * 1024;
 constexpr uint32_t UB_BIAS_OFFSET = 8 * 1024 + 192 * 1024;
@@ -167,9 +166,9 @@ public:
         bool initC, uint8_t unitFlag = 0)
     {
         AscendC::Mmad(
-            l0cTensor, // C
-            l0aTensor, // A
-            l0bTensor, // B
+            l0cTensor,       // C
+            l0aTensor,       // A
+            l0bTensor,       // B
             AscendC::MmadParams(
                 mTileActual, // m
                 nTileActual, // n
@@ -237,11 +236,11 @@ public:
                 uint32_t bias_offset = BiasWithBatch ? b_idx * n_ + n_idx * n0_ : n_idx * n0_;
                 gm_to_ub<ArchType::ASCEND_V200, BIAS_TYPE>(
                     ub_bias, gm_bias[bias_offset],
-                    0,           // sid
-                    1,           // nBurst
+                    0,                 // sid
+                    1,                 // nBurst
                     n_round / CONST_8, // lenBurst
-                    0,           // srcStride
-                    0            // dstStride
+                    0,                 // srcStride
+                    0                  // dstStride
                 );
                 SET_FLAG(MTE2, V, EVENT_ID0);
             }
@@ -321,11 +320,11 @@ public:
                         l0_b,                                    // dst
                         l1_b[k_part_idx * k_part_len * n_round], // src
                         0,
-                        k0_round * n_round / CONST_512, // repeat
+                        k0_round * n_round / CONST_512,          // repeat
                         0,
-                        1, // srcStride
+                        1,                                       // srcStride
                         0,
-                        0 // dstStride
+                        0                                        // dstStride
                     );
                     if (k_part_idx == k_part_loop - 1) {
                         SET_FLAG(MTE1, MTE2, l1_b_event);
@@ -413,20 +412,20 @@ public:
             uint32_t repeat_remainder = (m_round * n_round / CONST_64) % MAX_REPEAT_TIMES;
             for (uint32_t i = 0; i < repeat_count; ++i) {
                 AscendC::Cast<float, int32_t, false>(
-                    ub_c_fp32[i * MAX_NUMEL_INST_B32],       // dst
-                    ub_c_i32[i * MAX_NUMEL_INST_B32],        // src
-                    AscendC::RoundMode::CAST_NONE,           // roundMode
-                    (uint64_t)0,                             // count(unuse)
-                    MAX_REPEAT_TIMES,                                     // repeatTime
+                    ub_c_fp32[i * MAX_NUMEL_INST_B32],                   // dst
+                    ub_c_i32[i * MAX_NUMEL_INST_B32],                    // src
+                    AscendC::RoundMode::CAST_NONE,                       // roundMode
+                    (uint64_t)0,                                         // count(unuse)
+                    MAX_REPEAT_TIMES,                                    // repeatTime
                     AscendC::UnaryRepeatParams(1, 1, CONST_8, CONST_8)); // repeatParams
             }
             AscendC::Cast<float, int32_t, false>(
-                ub_c_fp32[repeat_count * MAX_NUMEL_INST_B32], // dst
-                ub_c_i32[repeat_count * MAX_NUMEL_INST_B32],  // src
-                AscendC::RoundMode::CAST_NONE,                // roundMode
-                (uint64_t)0,                                  // count(unuse)
-                repeat_remainder,                             // repeatTime
-                AscendC::UnaryRepeatParams(1, 1, CONST_8, CONST_8));      // repeatParams
+                ub_c_fp32[repeat_count * MAX_NUMEL_INST_B32],        // dst
+                ub_c_i32[repeat_count * MAX_NUMEL_INST_B32],         // src
+                AscendC::RoundMode::CAST_NONE,                       // roundMode
+                (uint64_t)0,                                         // count(unuse)
+                repeat_remainder,                                    // repeatTime
+                AscendC::UnaryRepeatParams(1, 1, CONST_8, CONST_8)); // repeatParams
 
             AscendC::PipeBarrier<PIPE_V>();
 
@@ -441,31 +440,31 @@ public:
                         ub_c_fp32[i * m_round * BLOCK_SIZE_16], // dst
                         ub_c_fp32[i * m_round * BLOCK_SIZE_16], // src0
                         ub_scale[i * BLOCK_SIZE_16],            // src1
-                        (uint64_t)0,                 // count(unuse)
-                        MAX_REPEAT_TIMES,                         // repeatTime
+                        (uint64_t)0,                            // count(unuse)
+                        MAX_REPEAT_TIMES,                       // repeatTime
                         AscendC::BinaryRepeatParams(
-                            1,       // dstBlockStride
-                            1,       // src0BlockStride
-                            1,       // src1BlockStride
-                            CONST_2, // dstRepeatStride
-                            CONST_2, // src0RepeatStride
-                            0));     // src1RepeatStride
+                            1,                                  // dstBlockStride
+                            1,                                  // src0BlockStride
+                            1,                                  // src1BlockStride
+                            CONST_2,                            // dstRepeatStride
+                            CONST_2,                            // src0RepeatStride
+                            0));                                // src1RepeatStride
                 }
 
                 // m_repeat_count为0时，等同于repeat计算m_round轮
                 AscendC::Mul<float, false>(
                     ub_c_fp32[i * m_round * BLOCK_SIZE_16 + m_repeat_count * MAX_REPEAT_TIMES * BLOCK_SIZE_16], // dst
                     ub_c_fp32[i * m_round * BLOCK_SIZE_16 + m_repeat_count * MAX_REPEAT_TIMES * BLOCK_SIZE_16], // src0
-                    ub_scale[i * BLOCK_SIZE_16],                                        // src1
-                    (uint64_t)0,                                             // count(unuse)
-                    m_repeat_remainder,                                      // repeatTime
+                    ub_scale[i * BLOCK_SIZE_16],                                                                // src1
+                    (uint64_t)0,        // count(unuse)
+                    m_repeat_remainder, // repeatTime
                     AscendC::BinaryRepeatParams(
-                        1,   // dstBlockStride
-                        1,   // src0BlockStride
-                        1,   // src1BlockStride
-                        CONST_2,   // dstRepeatStride
-                        CONST_2,   // src0RepeatStride
-                        0)); // src1RepeatStride
+                        1,              // dstBlockStride
+                        1,              // src0BlockStride
+                        1,              // src1BlockStride
+                        CONST_2,        // dstRepeatStride
+                        CONST_2,        // src0RepeatStride
+                        0));            // src1RepeatStride
             }
             AscendC::PipeBarrier<PIPE_V>();
 
@@ -475,16 +474,16 @@ public:
                 AscendC::Mul<float, false>(
                     ub_c_fp32[i * m_round * BLOCK_SIZE_16], // dst
                     ub_c_fp32[i * m_round * BLOCK_SIZE_16], // src0
-                    ub_pertoken_scale_calc,      // src1
-                    (uint64_t)0,                 // count(unuse)
-                    m_round / CONST_4,                 // repeatTime
+                    ub_pertoken_scale_calc,                 // src1
+                    (uint64_t)0,                            // count(unuse)
+                    m_round / CONST_4,                      // repeatTime
                     AscendC::BinaryRepeatParams(
-                        1,   // dstBlockStride
-                        1,   // src0BlockStride
-                        1,   // src1BlockStride
-                        CONST_8,   // dstRepeatStride
-                        CONST_8,   // src0RepeatStride
-                        CONST_8)); // src1RepeatStride
+                        1,                                  // dstBlockStride
+                        1,                                  // src0BlockStride
+                        1,                                  // src1BlockStride
+                        CONST_8,                            // dstRepeatStride
+                        CONST_8,                            // src0RepeatStride
+                        CONST_8));                          // src1RepeatStride
             }
 
             AscendC::PipeBarrier<PIPE_V>();
@@ -493,20 +492,20 @@ public:
             SetVectorMask<int8_t>((uint64_t)-1, (uint64_t)-1);
             for (uint32_t i = 0; i < repeat_count; ++i) {
                 AscendC::Cast<half, float, false>(
-                    ub_c[i * MAX_NUMEL_INST_B32],            // dst
-                    ub_c_fp32[i * MAX_NUMEL_INST_B32],       // src
-                    AscendC::RoundMode::CAST_NONE,           // roundMode
-                    (uint64_t)0,                             // count(unuse)
-                    MAX_REPEAT_TIMES,                                     // repeatTime
+                    ub_c[i * MAX_NUMEL_INST_B32],                        // dst
+                    ub_c_fp32[i * MAX_NUMEL_INST_B32],                   // src
+                    AscendC::RoundMode::CAST_NONE,                       // roundMode
+                    (uint64_t)0,                                         // count(unuse)
+                    MAX_REPEAT_TIMES,                                    // repeatTime
                     AscendC::UnaryRepeatParams(1, 1, CONST_4, CONST_8)); // repeatParams
             }
             AscendC::Cast<half, float, false>(
-                ub_c[repeat_count * MAX_NUMEL_INST_B32],      // dst
-                ub_c_fp32[repeat_count * MAX_NUMEL_INST_B32], // src
-                AscendC::RoundMode::CAST_NONE,                // roundMode
-                (uint64_t)0,                                  // count(unuse)
-                repeat_remainder,                             // repeatTime
-                AscendC::UnaryRepeatParams(1, 1, CONST_4, CONST_8));      // repeatParams
+                ub_c[repeat_count * MAX_NUMEL_INST_B32],             // dst
+                ub_c_fp32[repeat_count * MAX_NUMEL_INST_B32],        // src
+                AscendC::RoundMode::CAST_NONE,                       // roundMode
+                (uint64_t)0,                                         // count(unuse)
+                repeat_remainder,                                    // repeatTime
+                AscendC::UnaryRepeatParams(1, 1, CONST_4, CONST_8)); // repeatParams
 
             SET_FLAG(V, MTE2, EVENT_ID1);
             if (m_actual == 1) {
@@ -515,11 +514,11 @@ public:
                 for (uint32_t i = 0; i < n_round / BLOCK_SIZE_16; i++) {
                     uint64_t curr_offset_c = i * m_round * BLOCK_SIZE_16 + m_actual * BLOCK_SIZE_16;
                     AscendC::Muls<half, false>(
-                        ub_c[curr_offset_c],                     // dst
-                        ub_c[curr_offset_c],                     // src0
-                        zero,                                    // src1
-                        (uint64_t)0,                             // count(unuse)
-                        1,                                       // repeatTime
+                        ub_c[curr_offset_c],                                 // dst
+                        ub_c[curr_offset_c],                                 // src0
+                        zero,                                                // src1
+                        (uint64_t)0,                                         // count(unuse)
+                        1,                                                   // repeatTime
                         AscendC::UnaryRepeatParams(1, 1, CONST_2, CONST_2)); // repeatParams
                 }
             }

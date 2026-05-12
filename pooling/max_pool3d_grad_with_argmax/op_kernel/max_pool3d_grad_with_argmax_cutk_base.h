@@ -66,8 +66,7 @@ __aicore__ inline T CeilAlign(T x, T y)
 template <typename TX, typename TGrad, typename TArgmax, typename TY, bool isOverlap>
 class MaxPool3DGradWithArgmaxCutKBase {
 public:
-    __aicore__ inline MaxPool3DGradWithArgmaxCutKBase()
-    {}
+    __aicore__ inline MaxPool3DGradWithArgmaxCutKBase() {}
 
     __aicore__ inline void InitParams(const MaxPool3DGradWithArgmaxTilingData* __restrict__ tiling)
     {

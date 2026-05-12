@@ -26,18 +26,11 @@ using namespace ge;
 
 class AddLayerNormGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddLayerNormGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddLayerNormGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddLayerNormGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddLayerNormGradTiling TearDown" << std::endl; }
 };
-struct AddLayerNormGradCompileInfo {
-};
+struct AddLayerNormGradCompileInfo {};
 
 inline void RunAddLayerNormGradTestWithXsum(
     gert::StorageShape& input_dy_shape, gert::StorageShape& input_x1_shape, gert::StorageShape& input_x2_shape,
@@ -45,7 +38,7 @@ inline void RunAddLayerNormGradTestWithXsum(
     gert::StorageShape& input_xsum_shape, gert::StorageShape& out_dx_shape, gert::StorageShape& out_dgamma_shape,
     gert::StorageShape& out_dbeta_shape, ge::DataType data_type, uint32_t is_faild_case, uint32_t tiling_key_expect = 0)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -133,12 +126,12 @@ inline void RunAddLayerNormGradTestWithXsum(
         ASSERT_EQ(tiling_key, tiling_key_expect);
     }
 
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormGradTiling, add_layer_norm_grad_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{40, 1, 133}, {40, 1, 133}};
     gert::StorageShape input1_shape = {{40, 1, 133}, {40, 1, 133}};
     gert::StorageShape input2_shape = {{40, 1, 133}, {40, 1, 133}};
@@ -231,12 +224,12 @@ TEST_F(AddLayerNormGradTiling, add_layer_norm_grad_tiling_001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 21);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormGradTiling, add_layer_norm_grad_tiling_005)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{40, 1, 12288}, {40, 1, 12288}};
     gert::StorageShape input1_shape = {{40, 1, 12288}, {40, 1, 12288}};
     gert::StorageShape input2_shape = {{40, 1, 12288}, {40, 1, 12288}};
@@ -329,7 +322,7 @@ TEST_F(AddLayerNormGradTiling, add_layer_norm_grad_tiling_005)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 41);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddLayerNormGradTiling, add_layer_norm_grad_tiling_shape_failed_001)

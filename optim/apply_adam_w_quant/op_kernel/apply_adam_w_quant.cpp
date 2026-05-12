@@ -24,25 +24,23 @@ extern "C" __global__ __aicore__ void apply_adam_w_quant(
     GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tiling_data_in, tiling);
-        if (TILING_KEY_IS(100)) {
-            ApplyAdamWQuant<float, int64_t> op;
-            op.Init(
-                var, grad, m, v, qmap_m, qmap_v, absmax_m, absmax_v, step, var_ref, m_ref, v_ref, absmax_m_ref,
-                absmax_v_ref, &tiling_data_in);
-            op.Process();
-        }
-        else if (TILING_KEY_IS(200)) {
-            ApplyAdamWQuant16<float, int64_t, half> op;
-            op.Init(
-                var, grad, m, v, qmap_m, qmap_v, absmax_m, absmax_v, step, var_ref, m_ref, v_ref, absmax_m_ref,
-                absmax_v_ref, &tiling_data_in);
-            op.Process();
-        }
-        else if (TILING_KEY_IS(300)) {
-            ApplyAdamWQuant16<float, int64_t, bfloat16_t> op;
-            op.Init(
-                var, grad, m, v, qmap_m, qmap_v, absmax_m, absmax_v, step, var_ref, m_ref, v_ref, absmax_m_ref,
-                absmax_v_ref, &tiling_data_in);
-            op.Process();
-        }
+    if (TILING_KEY_IS(100)) {
+        ApplyAdamWQuant<float, int64_t> op;
+        op.Init(
+            var, grad, m, v, qmap_m, qmap_v, absmax_m, absmax_v, step, var_ref, m_ref, v_ref, absmax_m_ref,
+            absmax_v_ref, &tiling_data_in);
+        op.Process();
+    } else if (TILING_KEY_IS(200)) {
+        ApplyAdamWQuant16<float, int64_t, half> op;
+        op.Init(
+            var, grad, m, v, qmap_m, qmap_v, absmax_m, absmax_v, step, var_ref, m_ref, v_ref, absmax_m_ref,
+            absmax_v_ref, &tiling_data_in);
+        op.Process();
+    } else if (TILING_KEY_IS(300)) {
+        ApplyAdamWQuant16<float, int64_t, bfloat16_t> op;
+        op.Init(
+            var, grad, m, v, qmap_m, qmap_v, absmax_m, absmax_v, step, var_ref, m_ref, v_ref, absmax_m_ref,
+            absmax_v_ref, &tiling_data_in);
+        op.Process();
+    }
 }

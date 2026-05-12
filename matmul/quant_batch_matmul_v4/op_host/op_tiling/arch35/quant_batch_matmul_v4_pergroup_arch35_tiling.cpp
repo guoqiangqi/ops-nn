@@ -317,10 +317,9 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupAttrs() const
             INT4_KG_QUANT_MODE, GROUP_SIZE_K, inputParams_.groupSizeK, inputParams_.groupSize);
         return false;
     }
-    if (inputParams_.transA != false ||  inputParams_.transB != true) {
+    if (inputParams_.transA != false || inputParams_.transB != true) {
         OP_LOGD(
-            inputParams_.opName,
-            "In %s, only support transA=false and transB=true, but got transA=%s, transB=%s.",
+            inputParams_.opName, "In %s, only support transA=false and transB=true, but got transA=%s, transB=%s.",
             INT4_KG_QUANT_MODE, inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false");
         return false;
     }
@@ -355,8 +354,7 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupDtype() const
     }
     if (!(inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16)) {
         OP_LOGD(
-            inputParams_.opName, "In %s, expected output dtype in {float16, bfloat16}, but got %s.",
-            INT4_KG_QUANT_MODE,
+            inputParams_.opName, "In %s, expected output dtype in {float16, bfloat16}, but got %s.", INT4_KG_QUANT_MODE,
             ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str());
         return false;
     }
@@ -423,7 +421,8 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::CheckPergroupDimAndOutput(
     }
     if (!InferOutBatchDim(x1Shape, x2Shape)) {
         OP_LOGD(
-            inputParams_.opName, "In %s, expected batch dims of x1 and x2 to be broadcastable, but got non-broadcastable.",
+            inputParams_.opName,
+            "In %s, expected batch dims of x1 and x2 to be broadcastable, but got non-broadcastable.",
             INT4_KG_QUANT_MODE);
         return false;
     }

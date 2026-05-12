@@ -233,10 +233,7 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     tilingData_.set_outputQueSize(outputQueueSize);
     return ge::GRAPH_SUCCESS;
 }
-ge::graphStatus IndexFullLoadTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus IndexFullLoadTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 ge::graphStatus IndexFullLoadTiling::SetMaskMode()
 {
     const gert::Tensor* maskTensor = context_->GetInputTensor(MASK_INPUT_IDX);

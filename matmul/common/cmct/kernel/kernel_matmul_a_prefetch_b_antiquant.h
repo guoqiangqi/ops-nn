@@ -30,11 +30,11 @@
 #include "../utils/tensor_utils.h"
 namespace Cmct::Gemm::Kernel {
 
-using Cmct::Gemm::Get;
 using AscendC::MakeCoord;
 using AscendC::MakeLayout;
 using AscendC::MakeShape;
 using AscendC::MakeStride;
+using Cmct::Gemm::Get;
 
 template <class ProblemShape_, class BlockMmad_, class BlockPrologue_, class BlockScheduler_>
 class KernelMatmulAPrefetchBAntiquant {
@@ -213,4 +213,3 @@ private:
     }
 };
 } // namespace Cmct::Gemm::Kernel
-

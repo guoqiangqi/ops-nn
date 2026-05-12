@@ -19,25 +19,13 @@
 
 using namespace std;
 
-enum Reduction
-{
-    None,
-    Mean,
-    Sum,
-    END
-};
+enum Reduction { None, Mean, Sum, END };
 
 class l2_binary_cross_entropy_with_logits_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "binary_cross_entropy_with_logits_backward_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "binary_cross_entropy_with_logits_backward_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "binary_cross_entropy_with_logits_backward_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "binary_cross_entropy_with_logits_backward_test TearDown" << endl; }
 };
 
 TEST_F(l2_binary_cross_entropy_with_logits_backward_test, case_f16_reduce_valid)

@@ -24,14 +24,8 @@ using namespace std;
 
 class l2_swish_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "swish_backward Test Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "swish_backward Test TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "swish_backward Test Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "swish_backward Test TearDown" << std::endl; }
 };
 
 TEST_F(l2_swish_backward_test, swish_backward_testcase_001_normal_float32)

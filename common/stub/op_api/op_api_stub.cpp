@@ -101,23 +101,14 @@
 #include "level0/unsqueeze.h"
 #include "level0/zero_op.h"
 namespace l0op {
-const aclTensor* TensorMove(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-const aclTensor* TensorMoveAiCore(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* TensorMove(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/) { return x; }
+const aclTensor* TensorMoveAiCore(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/) { return x; }
 const aclTensor* Threshold(
     const aclTensor* self, const aclScalar* threshold, const aclScalar* /*value*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
-const aclTensor* ZerosLike(const aclTensor* self, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* ZerosLike(const aclTensor* self, aclOpExecutor* /*executor*/) { return self; }
 const aclTensor* Maximum(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
@@ -126,10 +117,7 @@ const aclTensor* Minimum(const aclTensor* self, const aclTensor* /*other*/, aclO
 {
     return self;
 }
-const aclTensor* Cast(const aclTensor* self, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* Cast(const aclTensor* self, op::DataType /*dstDtype*/, aclOpExecutor* /*executor*/) { return self; }
 
 aclTensor* ConcatD(const aclTensorList* inputs, int64_t dim, op::DataType outDtype, aclOpExecutor* executor)
 {
@@ -154,25 +142,13 @@ const aclTensor* CastOnlyForConvBackward(const aclTensor* self, op::DataType /*d
     return self;
 }
 
-const aclTensor* Contiguous(const aclTensor* x, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* Contiguous(const aclTensor* x, aclOpExecutor* /*executor*/) { return x; }
 
-const aclTensor* ViewCopy(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* ViewCopy(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/) { return x; }
 
-const aclTensor* PickViewAsContiguous(const aclTensor* x, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* PickViewAsContiguous(const aclTensor* x, aclOpExecutor* /*executor*/) { return x; }
 
-const aclTensor* ReViewToOut(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* ReViewToOut(const aclTensor* x, const aclTensor* /*y*/, aclOpExecutor* /*executor*/) { return x; }
 
 const std::tuple<aclTensor*, aclTensor*> Sort(
     const aclTensor* /*self*/, int64_t /*dim*/, bool /*descending*/, bool /*stable*/, op::DataType /*indicesType*/,
@@ -194,20 +170,11 @@ bool CanOptimizeView(
     return true;
 }
 
-const aclTensor* Pad(const aclTensor* self, const aclTensor* /*paddings*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* Pad(const aclTensor* self, const aclTensor* /*paddings*/, aclOpExecutor* /*executor*/) { return self; }
 
-const aclTensor* Reshape(const aclTensor* x, const op::Shape& /*shape*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* Reshape(const aclTensor* x, const op::Shape& /*shape*/, aclOpExecutor* /*executor*/) { return x; }
 
-const aclTensor* Reshape(const aclTensor* x, const aclIntArray* /*shape*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* Reshape(const aclTensor* x, const aclIntArray* /*shape*/, aclOpExecutor* /*executor*/) { return x; }
 
 const aclTensor* Slice(
     const aclTensor* x, const aclTensor* /*y*/, const aclTensor* /*offset*/, const aclTensor* /*size*/,
@@ -222,7 +189,7 @@ const aclTensor* Slice(
     return x;
 }
 
-const aclTensorList *SplitV(const aclTensor* self, const aclIntArray* splitSize, int64_t dim, aclOpExecutor* executor)
+const aclTensorList* SplitV(const aclTensor* self, const aclIntArray* splitSize, int64_t dim, aclOpExecutor* executor)
 {
     op::FVector<const aclTensor*> splitVector;
     for (size_t index = 0; index < splitSize->Size(); index++) {
@@ -233,16 +200,13 @@ const aclTensorList *SplitV(const aclTensor* self, const aclIntArray* splitSize,
     return splitOut;
 }
 
-const aclTensor *StatelessRandomUniformV2(
+const aclTensor* StatelessRandomUniformV2(
     const aclTensor* self, uint64_t /*seed*/, uint64_t /*offset*/, int32_t /*alg*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
 
-const aclTensor* ReFormat(const aclTensor* x, const op::Format& /*format*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* ReFormat(const aclTensor* x, const op::Format& /*format*/, aclOpExecutor* /*executor*/) { return x; }
 
 const aclTensor* TransData(
     const aclTensor* x, op::Format /*dstPrimaryFormat*/, int64_t /*groups*/, aclOpExecutor* /*executor*/)
@@ -261,15 +225,9 @@ const aclTensor* Transpose(
 {
     return x;
 }
-const aclTensor* Transpose(const aclTensor* x, const aclIntArray* /*perm*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* Transpose(const aclTensor* x, const aclIntArray* /*perm*/, aclOpExecutor* /*executor*/) { return x; }
 
-const aclTensor* Add(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* Add(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/) { return self; }
 const aclTensor* Axpy(const aclTensor* self, const aclTensor* /*other*/, float /*alpha*/, aclOpExecutor* /*executor*/)
 {
     return self;
@@ -283,14 +241,11 @@ const aclTensor* BroadcastTo(const aclTensor* x, const aclIntArray* /*shape*/, a
 {
     return x;
 }
-const aclTensor* Dot(const aclTensor* self, const aclTensor* /*tensor*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* Dot(const aclTensor* self, const aclTensor* /*tensor*/, aclOpExecutor* /*executor*/) { return self; }
 
-const aclTensor *DSARandomUniform(
-    const aclIntArray* /*outShape*/, uint64_t /*seed*/, uint64_t /*offset*/,
-    const aclScalar* /*low*/, const aclScalar* /*high*/, aclOpExecutor* /*executor*/)
+const aclTensor* DSARandomUniform(
+    const aclIntArray* /*outShape*/, uint64_t /*seed*/, uint64_t /*offset*/, const aclScalar* /*low*/,
+    const aclScalar* /*high*/, aclOpExecutor* /*executor*/)
 {
     return nullptr;
 }
@@ -300,18 +255,14 @@ const aclTensor* Fill(
 {
     return value;
 }
-const aclTensor* MaskedScatterWithPosition(const aclTensor* x, const aclTensor* /*mask*/, const aclTensor* /*position*/, const aclTensor* /*updates*/, aclOpExecutor* /*executor*/)
+const aclTensor* MaskedScatterWithPosition(
+    const aclTensor* x, const aclTensor* /*mask*/, const aclTensor* /*position*/, const aclTensor* /*updates*/,
+    aclOpExecutor* /*executor*/)
 {
     return x;
 }
-const aclTensor* Mul(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
-const aclTensor* Muls(const aclTensor* self, float /*alpha*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* Mul(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/) { return self; }
+const aclTensor* Muls(const aclTensor* self, float /*alpha*/, aclOpExecutor* /*executor*/) { return self; }
 const aclTensor* ReduceMean(
     const aclTensor* self, const aclIntArray* /*dim*/, bool /*keepDim*/, aclOpExecutor* /*executor*/)
 {
@@ -324,35 +275,32 @@ const aclTensor* ReduceMean(
     return self;
 }
 
-const aclTensor* ReduceAny(const aclTensor* self, const aclIntArray* /*dim*/, bool /*keepDim*/, aclOpExecutor* /*executor*/)
+const aclTensor* ReduceAny(
+    const aclTensor* self, const aclIntArray* /*dim*/, bool /*keepDim*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
 
-const aclTensor *Log(const aclTensor *self, const float /*base*/, const float /*scale*/, const float /*shift*/, aclOpExecutor* /*executor*/)
+const aclTensor* Log(
+    const aclTensor* self, const float /*base*/, const float /*scale*/, const float /*shift*/,
+    aclOpExecutor* /*executor*/)
 {
     return self;
 }
 
-const aclTensor* Exp(const aclTensor* self, aclOpExecutor* /*executor*/)
+const aclTensor* Exp(const aclTensor* self, aclOpExecutor* /*executor*/) { return self; }
+
+const aclTensor* LogicalAnd(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
 
-const aclTensor *LogicalAnd(const aclTensor *self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
+const aclTensor* LogicalOr(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
     return self;
 }
 
-const aclTensor *LogicalOr(const aclTensor *self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
-
-const aclTensor *Less(const aclTensor *self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* Less(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/) { return self; }
 
 const std::array<aclTensor*, 3> AdaptiveAvgPool2dAssistMatrix(
     const aclTensor* /*input*/, const aclTensor* /*origin_input*/, const aclIntArray* /*output_size*/,
@@ -360,14 +308,8 @@ const std::array<aclTensor*, 3> AdaptiveAvgPool2dAssistMatrix(
 {
     return {nullptr, nullptr, nullptr};
 }
-const aclTensor* SqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
-const aclTensor* SqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* SqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/) { return x; }
+const aclTensor* SqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor* /*executor*/) { return x; }
 const std::tuple<const aclTensor*, const aclTensor*> MaxPool3DWithArgmaxV2Ncdhw(
     const aclTensor* /*self*/, const aclIntArray* /*kernelSize*/, const aclIntArray* /*stride*/,
     const aclIntArray* /*padding*/, const aclIntArray* /*dilation*/, bool /*ceilMode*/, std::string /*dataFormat*/,
@@ -388,15 +330,9 @@ const aclTensor* PadV3(
 {
     return self;
 }
-const aclTensor* UnsqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* UnsqueezeNd(const aclTensor* x, const aclIntArray* /*dim*/, aclOpExecutor* /*executor*/) { return x; }
 
-const aclTensor* UnsqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor* /*executor*/)
-{
-    return x;
-}
+const aclTensor* UnsqueezeNd(const aclTensor* x, int64_t /*dim*/, aclOpExecutor* /*executor*/) { return x; }
 
 const aclTensor* ReduceSumOp(
     const aclTensor* x, const aclIntArray* /*axes*/, bool /*keep_dims*/, aclOpExecutor* /*executor*/)
@@ -411,20 +347,11 @@ const aclTensor* ReduceMeanWithCount(
     return input;
 }
 
-const aclTensor* Rsqrt(const aclTensor* self, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* Rsqrt(const aclTensor* self, aclOpExecutor* /*executor*/) { return self; }
 
-const aclTensor* OnesLike(const aclTensor* self, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* OnesLike(const aclTensor* self, aclOpExecutor* /*executor*/) { return self; }
 
-const aclTensor* Div(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
-{
-    return self;
-}
+const aclTensor* Div(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/) { return self; }
 
 const aclTensor* RealDiv(const aclTensor* self, const aclTensor* /*other*/, aclOpExecutor* /*executor*/)
 {
@@ -438,129 +365,93 @@ std::tuple<aclTensor*, aclTensor*> Topk(
         const_cast<aclTensor*>(self), // 移除 const，转为 aclTensor*
         const_cast<aclTensor*>(self));
 }
-const aclTensor* Abs(const aclTensor* self, aclOpExecutor* executor)
-{
-    return self;
-}
-aclTensor *AdjacentDifference(const aclTensor *x, op::DataType yDtype, aclOpExecutor *executor)
-{
-    return nullptr;
-}
-const aclTensor* Arange(const aclScalar* start, const aclScalar* end, const aclScalar* step, const aclTensor* out,
-                        const bool isClosed, aclOpExecutor* executor)
+const aclTensor* Abs(const aclTensor* self, aclOpExecutor* executor) { return self; }
+aclTensor* AdjacentDifference(const aclTensor* x, op::DataType yDtype, aclOpExecutor* executor) { return nullptr; }
+const aclTensor* Arange(
+    const aclScalar* start, const aclScalar* end, const aclScalar* step, const aclTensor* out, const bool isClosed,
+    aclOpExecutor* executor)
 {
     return out;
 }
-const aclTensor *Cumsum(const aclTensor *self, const aclTensor* dim, aclOpExecutor *executor)
+const aclTensor* Cumsum(const aclTensor* self, const aclTensor* dim, aclOpExecutor* executor) { return self; }
+const aclTensor* Cumsum(
+    const aclTensor* self, const aclTensor* dim, bool exclusive, bool reverse, aclOpExecutor* executor)
 {
     return self;
 }
-const aclTensor *Cumsum(const aclTensor *self, const aclTensor* dim, bool exclusive, bool reverse, aclOpExecutor *executor)
-{
-    return self;
-}
-const aclTensor *DSARandomUniformTensor(const aclIntArray *outShape,
-                                  const aclTensor *seed,
-                                  const aclTensor *offset,
-                                  const aclScalar *low,
-                                  const aclScalar *high,
-                                  aclOpExecutor *executor)
+const aclTensor* DSARandomUniformTensor(
+    const aclIntArray* outShape, const aclTensor* seed, const aclTensor* offset, const aclScalar* low,
+    const aclScalar* high, aclOpExecutor* executor)
 {
     return seed;
 }
-const aclTensor *Equal(const aclTensor *self,
-                     const aclTensor *other,
-                     aclOpExecutor *executor)
-{
-    return self;
-}
-const aclTensor *Expand(const aclTensor *self, const aclIntArray *shape, aclOpExecutor *executor)
-{
-    return self;
-}
-const aclTensor* FaultInjection(const aclTensor *injectObj, const aclTensor *injectPara, aclTensor *out, aclOpExecutor *executor)
+const aclTensor* Equal(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor) { return self; }
+const aclTensor* Expand(const aclTensor* self, const aclIntArray* shape, aclOpExecutor* executor) { return self; }
+const aclTensor* FaultInjection(
+    const aclTensor* injectObj, const aclTensor* injectPara, aclTensor* out, aclOpExecutor* executor)
 {
     return injectObj;
 }
-const aclTensor *Greater(const aclTensor *self,
-                     const aclTensor *other,
-                     aclOpExecutor *executor)
+const aclTensor* Greater(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor) { return self; }
+const aclTensor* MaskedFill(
+    const aclTensor* self, const aclTensor* mask, const aclTensor* value, aclOpExecutor* executor)
 {
     return self;
 }
-const aclTensor *MaskedFill(const aclTensor *self, const aclTensor *mask,
-                            const aclTensor *value, aclOpExecutor *executor)
+const aclTensor* Mod(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor) { return self; }
+const aclTensor* NotEqual(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor) { return self; }
+const aclTensor* Pow(const aclTensor* self, const aclTensor* exponent, aclOpExecutor* executor) { return self; }
+const aclTensor* ReduceMin(const aclTensor* self, const aclIntArray* dims, bool keepDim, aclOpExecutor* executor)
 {
     return self;
 }
-const aclTensor* Mod(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor)
+const std::tuple<const aclTensor*, const aclTensor*> ReduceVar(
+    const aclTensor* self, const aclIntArray* dim, int64_t correction, bool keepdim, bool isMeanOut,
+    aclOpExecutor* executor)
 {
-    return self;
+    return std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr);
 }
-const aclTensor *NotEqual(const aclTensor *self, const aclTensor *other, aclOpExecutor *executor)
-{
-    return self;
-}
-const aclTensor *Pow(const aclTensor *self, const aclTensor *exponent, aclOpExecutor *executor)
-{
-    return self;
-}
-const aclTensor *ReduceMin(const aclTensor *self, const aclIntArray *dims, bool keepDim, aclOpExecutor *executor)
-{
-    return self;
-}
-const std::tuple<const aclTensor *, const aclTensor *> ReduceVar(const aclTensor* self, const aclIntArray* dim,
-    int64_t correction, bool keepdim, bool isMeanOut, aclOpExecutor* executor)
-{
-    return std::tuple<const aclTensor *, const aclTensor *>(nullptr, nullptr);
-}
- const aclTensor* RightShift(const aclTensor* x, const aclTensor* y, aclOpExecutor* executor)
-{
-    return x;
-}
-const aclTensor *SelectV2(const aclTensor *condition,
-                          const aclTensor *x1,
-                          const aclTensor *x2,
-                          aclOpExecutor *executor)
+const aclTensor* RightShift(const aclTensor* x, const aclTensor* y, aclOpExecutor* executor) { return x; }
+const aclTensor* SelectV2(const aclTensor* condition, const aclTensor* x1, const aclTensor* x2, aclOpExecutor* executor)
 {
     return x1;
 }
-const aclTensor *Sub(const aclTensor *self, const aclTensor *other, aclOpExecutor *executor)
-{
-    return self;
-}
-const aclTensor *Dilation(const aclTensor *x, const aclIntArray *dilations, const aclIntArray *pads,
-                          float paddingValue, aclOpExecutor *executor)
+const aclTensor* Sub(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor) { return self; }
+const aclTensor* Dilation(
+    const aclTensor* x, const aclIntArray* dilations, const aclIntArray* pads, float paddingValue,
+    aclOpExecutor* executor)
 {
     return x;
 }
-const aclTensor *InplaceIndexAddAiCore(const aclTensor *self, const int64_t dim, const aclTensor *index,
-                                       const aclTensor *source, const aclTensor *alphaTensor,
-                                       aclOpExecutor *executor)
+const aclTensor* InplaceIndexAddAiCore(
+    const aclTensor* self, const int64_t dim, const aclTensor* index, const aclTensor* source,
+    const aclTensor* alphaTensor, aclOpExecutor* executor)
 {
     return self;
 }
 
-const aclTensor *InplaceIndexAddAiCpu(const aclTensor *self, const int64_t dim, const aclTensor *index,
-                                      const aclTensor *source, const aclTensor *alphaTensor,
-                                      aclOpExecutor *executor)
+const aclTensor* InplaceIndexAddAiCpu(
+    const aclTensor* self, const int64_t dim, const aclTensor* index, const aclTensor* source,
+    const aclTensor* alphaTensor, aclOpExecutor* executor)
 {
     return self;
 }
 
-const aclTensor *InplaceIndexAddWithSorted(const aclTensor *self, const int64_t dim, const aclTensor *sortedIndices,
-                                           const aclTensor *pos, const aclTensor *value, const aclTensor *alphaTensor,
-                                           aclOpExecutor *executor)
+const aclTensor* InplaceIndexAddWithSorted(
+    const aclTensor* self, const int64_t dim, const aclTensor* sortedIndices, const aclTensor* pos,
+    const aclTensor* value, const aclTensor* alphaTensor, aclOpExecutor* executor)
 {
     return self;
 }
-const aclTensor *GatherV3(const aclTensor *self, int64_t axis, const aclTensor *indices, aclOpExecutor *executor,
-                          int batchDims, bool negativeIndexSupport)
+const aclTensor* GatherV3(
+    const aclTensor* self, int64_t axis, const aclTensor* indices, aclOpExecutor* executor, int batchDims,
+    bool negativeIndexSupport)
 {
     return self;
 }
-const aclTensor *IndexPut(const aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values,
-                          const aclTensor *masks, const bool accumulate, aclTensor *out, aclOpExecutor *executor)
+const aclTensor* IndexPut(
+    const aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values, const aclTensor* masks,
+    const bool accumulate, aclTensor* out, aclOpExecutor* executor)
 {
     return selfRef;
 }
@@ -573,47 +464,42 @@ const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV3(
     auto out2 = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
     return std::tuple<const aclTensor*, const aclTensor*>(out1, out2);
 }
-const aclTensor* ScatterNdAdd(const aclTensor* self, const aclTensor* indices, const aclTensor* updates,
-                              bool use_locking, aclOpExecutor* executor)
+const aclTensor* ScatterNdAdd(
+    const aclTensor* self, const aclTensor* indices, const aclTensor* updates, bool use_locking,
+    aclOpExecutor* executor)
 {
     return self;
 }
-const aclTensor *AvgPoolNchw(
-    const aclTensor *x, const aclIntArray *window, const aclIntArray *stride, const std::string &paddingMode,
-    const aclIntArray *pad, const std::string &dataFormat, const bool globalPooling, const bool ceilMode,
-    const bool exclusive, const int64_t divisorOverride, aclOpExecutor *executor)
+const aclTensor* AvgPoolNchw(
+    const aclTensor* x, const aclIntArray* window, const aclIntArray* stride, const std::string& paddingMode,
+    const aclIntArray* pad, const std::string& dataFormat, const bool globalPooling, const bool ceilMode,
+    const bool exclusive, const int64_t divisorOverride, aclOpExecutor* executor)
 {
     return x;
 }
-const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV1(const aclTensor *self,
-                                                                         const aclIntArray *kernelSize,
-                                                                         const aclIntArray *stride,
-                                                                         const aclIntArray *padding,
-                                                                         const aclIntArray *dilation, bool ceilMode,
-                                                                         aclOpExecutor *executor)
+const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV1(
+    const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
+    const aclIntArray* dilation, bool ceilMode, aclOpExecutor* executor)
 {
     return std::tuple<const aclTensor*, const aclTensor*>(nullptr, nullptr);
 }
-const aclTensor* LpNormUpdateV2(const aclTensor* x, float p, float epsilon, aclOpExecutor* executor)
-{
-    return x;
-}
-const std::tuple<aclTensor*, aclTensor*> MedianDim(const aclTensor *self, int64_t dim, bool keepDim, aclOpExecutor *executor)
+const aclTensor* LpNormUpdateV2(const aclTensor* x, float p, float epsilon, aclOpExecutor* executor) { return x; }
+const std::tuple<aclTensor*, aclTensor*> MedianDim(
+    const aclTensor* self, int64_t dim, bool keepDim, aclOpExecutor* executor)
 {
     return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
 }
-const aclTensor *AvgPoolUpdate5Hd(
-    const aclTensor *x1, const aclTensor *x2, const aclIntArray *ksize, const aclIntArray *strides,
-    const char *paddingMode, const aclIntArray *pads, const char *dataFormat, const bool ceilMode,
-    const bool exclusive, aclOpExecutor *executor)
+const aclTensor* AvgPoolUpdate5Hd(
+    const aclTensor* x1, const aclTensor* x2, const aclIntArray* ksize, const aclIntArray* strides,
+    const char* paddingMode, const aclIntArray* pads, const char* dataFormat, const bool ceilMode, const bool exclusive,
+    aclOpExecutor* executor)
 {
     return x1;
 }
-const aclTensor* MaxPoolGradWithArgmaxV1(const aclTensor *gradOutput, const aclTensor *self,
-                                         const aclTensor *indices, const aclIntArray *kernelSize,
-                                         const aclIntArray *stride, const aclIntArray *padding,
-                                         const aclIntArray *dilation, bool ceilMode,
-                                         aclOpExecutor *executor)
+const aclTensor* MaxPoolGradWithArgmaxV1(
+    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclIntArray* kernelSize,
+    const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool ceilMode,
+    aclOpExecutor* executor)
 {
     return self;
 }
@@ -622,46 +508,43 @@ const aclTensor* LpNormReduceV2(
 {
     return x;
 }
-const aclTensor *Shape_op(const aclTensor *x, aclOpExecutor *executor)
-{
-    return x;
-}
+const aclTensor* Shape_op(const aclTensor* x, aclOpExecutor* executor) { return x; }
 const aclTensor* SyncBNTrainingUpdate(
     const aclTensor* meanAll, const aclTensor* runningMean, const float momentum, aclOpExecutor* executor)
 {
     return meanAll;
 }
-const aclTensor *Pooling5Hd(
-    const aclTensor *x, const aclTensor *weight, int64_t mode, bool globalPooling, const aclIntArray *window,
-    const aclIntArray *stride, const aclIntArray *pad, const int64_t ceilMode, const char *dataFormat,
-    aclOpExecutor *executor)
+const aclTensor* Pooling5Hd(
+    const aclTensor* x, const aclTensor* weight, int64_t mode, bool globalPooling, const aclIntArray* window,
+    const aclIntArray* stride, const aclIntArray* pad, const int64_t ceilMode, const char* dataFormat,
+    aclOpExecutor* executor)
 {
     return x;
 }
-const aclTensor* MaxPoolGradWithArgmaxV3(const aclTensor *gradOutput, const aclTensor *self,
-                                         const aclTensor *indices, const aclIntArray *kernelSize,
-                                         const aclIntArray *stride, const aclIntArray *padding,
-                                         const ge::DataType dtype, const aclIntArray *dilation, bool ceilMode,
-                                         std::string& dataFormat, aclOpExecutor *executor)
+const aclTensor* MaxPoolGradWithArgmaxV3(
+    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclIntArray* kernelSize,
+    const aclIntArray* stride, const aclIntArray* padding, const ge::DataType dtype, const aclIntArray* dilation,
+    bool ceilMode, std::string& dataFormat, aclOpExecutor* executor)
 {
     return self;
 }
 
-const aclTensor *IndexPutWithSortV2(const aclTensor *self, const aclTensor *linearIndex, const aclTensor *posIdx,
-                                    const aclTensor *values, const aclIntArray* indexed_sizes, const bool accumulate,
-                                    aclTensor *out, aclOpExecutor *executor)
+const aclTensor* IndexPutWithSortV2(
+    const aclTensor* self, const aclTensor* linearIndex, const aclTensor* posIdx, const aclTensor* values,
+    const aclIntArray* indexed_sizes, const bool accumulate, aclTensor* out, aclOpExecutor* executor)
 {
     return self;
 }
-aclnnStatus UniqueWithCountsAndSorting(const aclTensor* self, bool sorted, bool returnInverse, bool returnCounts,
-                                       aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut,
-                                       aclOpExecutor* executer)
+aclnnStatus UniqueWithCountsAndSorting(
+    const aclTensor* self, bool sorted, bool returnInverse, bool returnCounts, aclTensor* valueOut,
+    aclTensor* inverseOut, aclTensor* countsOut, aclOpExecutor* executer)
 {
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus UniqueWithCountsAndSorting(const aclTensor* self, bool sorted, bool returnInverse, aclTensor* valueOut,
-                                       aclTensor* inverseOut, aclOpExecutor* executor)
+aclnnStatus UniqueWithCountsAndSorting(
+    const aclTensor* self, bool sorted, bool returnInverse, aclTensor* valueOut, aclTensor* inverseOut,
+    aclOpExecutor* executor)
 {
     return ACLNN_SUCCESS;
 }

@@ -26,12 +26,12 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
-#define CHECK_FREE_RET(cond, return_expr)            \
-    do {                                             \
-        if (!(cond)) {                               \
-            Finalize(deviceId, stream); \
-            return_expr;                             \
-        }                                            \
+#define CHECK_FREE_RET(cond, return_expr) \
+    do {                                  \
+        if (!(cond)) {                    \
+            Finalize(deviceId, stream);   \
+            return_expr;                  \
+        }                                 \
     } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
@@ -189,8 +189,8 @@ int AclnnBaddbmmTest(int32_t deviceId, aclrtStream& stream)
     // 调用aclnnInplaceBaddbmm第一段接口
     ret = aclnnInplaceBaddbmmGetWorkspaceSize(
         self, batch1, batch2, alpha, beta, cubeMathType, &workspaceSizeForInplace, &executor);
-    CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceBaddbmmGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceBaddbmmGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddrForInplace = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrForInplacePtr(nullptr, aclrtFree);

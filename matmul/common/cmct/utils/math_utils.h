@@ -96,4 +96,3 @@ __aicore__ inline Int ElemToByte(AscendC::Std::integral_constant<Int, Count>)
     return Count * sizeof(Dtype);
 }
 } // namespace Cmct
-

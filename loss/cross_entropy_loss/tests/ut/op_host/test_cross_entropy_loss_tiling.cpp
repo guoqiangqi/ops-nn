@@ -28,18 +28,11 @@
 using namespace ut_util;
 using namespace std;
 using namespace ge;
-class CrossEntropyLossTiling : public testing::Test
-{
+class CrossEntropyLossTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "CrossEntropyLossTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "CrossEntropyLossTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "CrossEntropyLossTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "CrossEntropyLossTiling TearDown" << std::endl; }
 };
 
 TEST_F(CrossEntropyLossTiling, test_tiling_bf16_mean)
@@ -69,8 +62,7 @@ TEST_F(CrossEntropyLossTiling, test_tiling_bf16_mean)
     platform_info.Init();
 
     // compile info
-    struct CrossEntropyLossCompileInfo {
-    };
+    struct CrossEntropyLossCompileInfo {};
     CrossEntropyLossCompileInfo compile_info;
 
     std::string op_type("CrossEntropyLoss");
@@ -167,8 +159,7 @@ TEST_F(CrossEntropyLossTiling, test_tiling_bf16_none)
     platform_info.Init();
 
     // compile info
-    struct CrossEntropyLossCompileInfo {
-    };
+    struct CrossEntropyLossCompileInfo {};
     CrossEntropyLossCompileInfo compile_info;
 
     std::string op_type("CrossEntropyLoss");
@@ -265,8 +256,7 @@ TEST_F(CrossEntropyLossTiling, test_tiling_fp32_mean)
     platform_info.Init();
 
     // compile info
-    struct CrossEntropyLossCompileInfo {
-    };
+    struct CrossEntropyLossCompileInfo {};
     CrossEntropyLossCompileInfo compile_info;
 
     std::string op_type("CrossEntropyLoss");
@@ -363,8 +353,7 @@ TEST_F(CrossEntropyLossTiling, test_tiling_fp32_sum)
     platform_info.Init();
 
     // compile info
-    struct CrossEntropyLossCompileInfo {
-    };
+    struct CrossEntropyLossCompileInfo {};
     CrossEntropyLossCompileInfo compile_info;
 
     std::string op_type("CrossEntropyLoss");

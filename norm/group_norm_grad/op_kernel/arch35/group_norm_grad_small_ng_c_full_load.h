@@ -129,8 +129,7 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::InitBuffer()
     this->pipe->InitBuffer(this->tempMeanBuf_, this->BLOCK_BYTES);
     this->pipe->InitBuffer(this->tempRstdBuf_, this->BLOCK_BYTES);
     uint32_t capElemAllocSpace =
-        CeilAlign(static_cast<uint32_t>(this->eleNumPerC_ * this->mode1UbCapCNum_), this->elemTPerBlock_) *
-        sizeof(T);
+        CeilAlign(static_cast<uint32_t>(this->eleNumPerC_ * this->mode1UbCapCNum_), this->elemTPerBlock_) * sizeof(T);
     uint32_t cGAllocSpace = CeilAlign(this->C_G_, this->elemUPerBlock_) * sizeof(float);
     // VEC_IN
     this->pipe->InitBuffer(this->inQueDy_, DOUBLE_BUFFER, capElemAllocSpace);
@@ -168,7 +167,7 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::ComputeStage0()
 
         xTensor = this->inQueX_.template AllocTensor<T>();
         dyTensor = this->inQueDy_.template AllocTensor<T>();
-        this->CopyInDyAndX(dyTensor, xTensor, offset, this->eleNumPerC_ * curCNum);        
+        this->CopyInDyAndX(dyTensor, xTensor, offset, this->eleNumPerC_ * curCNum);
         this->inQueX_.EnQue(xTensor);
         this->inQueDy_.EnQue(dyTensor);
 

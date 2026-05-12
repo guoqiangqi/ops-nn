@@ -48,10 +48,9 @@ public:
     constexpr static int8_t quantType = Ext::quantType;
 
 public:
-    __aicore__ inline Conv3dIntf()
-    {}
+    __aicore__ inline Conv3dIntf() {}
 
-    __aicore__ inline void Init(const void *__restrict cubeTiling)
+    __aicore__ inline void Init(const void* __restrict cubeTiling)
     {
         using local = typename Ext::Init;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, cubeTiling)) {
@@ -59,7 +58,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetFmap(const GlobalTensor<FmapT> &fmap)
+    __aicore__ inline void SetFmap(const GlobalTensor<FmapT>& fmap)
     {
         using local = typename Ext::SetFmap;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, fmap)) {
@@ -67,7 +66,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetWeight(const GlobalTensor<WeightT> &weight)
+    __aicore__ inline void SetWeight(const GlobalTensor<WeightT>& weight)
     {
         using local = typename Ext::SetWeight;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, weight)) {
@@ -75,7 +74,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetBias(const GlobalTensor<BiasT> &bias)
+    __aicore__ inline void SetBias(const GlobalTensor<BiasT>& bias)
     {
         using local = typename Ext::SetBias;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, bias)) {
@@ -122,8 +121,9 @@ public:
         uint64_t singleGroupOpt)
     {
         using local = typename Ext::SetSingleOutputShape;
-        if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, singleCoreBatch, singleCo, singleDo, singleHo, singleWo,
-                                     singleGroupOpt)) {
+        if constexpr (CONV_CHECK_FUN(
+                          local, ConvFunc, this, singleCoreBatch, singleCo, singleDo, singleHo, singleWo,
+                          singleGroupOpt)) {
             local::call(this, singleCoreBatch, singleCo, singleDo, singleHo, singleWo, singleGroupOpt);
         }
     }
@@ -132,8 +132,8 @@ public:
         uint64_t singleCoreBatch, uint64_t singleCo, uint64_t singleDo, uint64_t singleCoreM, uint64_t singleGroupOpt)
     {
         using local = typename Ext::SetSingleOutputShape;
-        if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, singleCoreBatch, singleCo, singleDo, singleCoreM,
-                                     singleGroupOpt)) {
+        if constexpr (CONV_CHECK_FUN(
+                          local, ConvFunc, this, singleCoreBatch, singleCo, singleDo, singleCoreM, singleGroupOpt)) {
             local::call(this, singleCoreBatch, singleCo, singleDo, singleCoreM, singleGroupOpt);
         }
     }
@@ -170,7 +170,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetWorkspace(const GlobalTensor<L0cT> &workspace)
+    __aicore__ inline void SetWorkspace(const GlobalTensor<L0cT>& workspace)
     {
         using local = typename Ext::SetWorkspace;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, workspace)) {
@@ -178,7 +178,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetVecScale(const GlobalTensor<FP32T> &scale)
+    __aicore__ inline void SetVecScale(const GlobalTensor<FP32T>& scale)
     {
         using local = typename Ext::SetVecScale;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, scale)) {
@@ -221,7 +221,7 @@ public:
     }
 
     template <bool sync = true>
-    __aicore__ inline void IterateAll(const GlobalTensor<OutputT> &output, bool enPartialSum = false)
+    __aicore__ inline void IterateAll(const GlobalTensor<OutputT>& output, bool enPartialSum = false)
     {
         using local = typename Ext::IterateAll;
         if constexpr (CONV_CHECK_FUN_TEMPLATE(local, ConvFunc, sync, this, output, enPartialSum)) {
@@ -249,7 +249,7 @@ private:
     }
 
     template <bool sync = true>
-    __aicore__ inline void GetTensorC(const GlobalTensor<OutputT> &output, bool enSequentialWrite = false)
+    __aicore__ inline void GetTensorC(const GlobalTensor<OutputT>& output, bool enSequentialWrite = false)
     {
         using local = typename Ext::GetTensorC;
         if constexpr (CONV_CHECK_FUN_TEMPLATE(local, ConvFunc, sync, this, output, enSequentialWrite)) {
@@ -258,7 +258,7 @@ private:
     }
 
     template <bool sync = true>
-    __aicore__ inline void VecCompute(const GlobalTensor<OutputT> &output)
+    __aicore__ inline void VecCompute(const GlobalTensor<OutputT>& output)
     {
         using local = typename Ext::VecCompute;
         if constexpr (CONV_CHECK_FUN_TEMPLATE(local, ConvFunc, sync, this, output)) {
@@ -267,6 +267,6 @@ private:
     }
 };
 
-}  // namespace conv3d
+} // namespace conv3d
 
 #endif

@@ -50,18 +50,18 @@ OperatorDesc CreateOpDesc()
     return opDesc;
 }
 
-bool SetInputData(OpRunner &runner)
+bool SetInputData(OpRunner& runner)
 {
     size_t fileSize = 0;
     ReadFile("../input/input_a.bin", fileSize, runner.GetInputBuffer<void>(0), runner.GetInputSize(0));
     ReadFile("../input/input_weight.bin", fileSize, runner.GetInputBuffer<void>(1), runner.GetInputSize(1));
-    ReadFile("../input/input_antiquant_scale_fp16.bin", fileSize, runner.GetInputBuffer<void>(2),
-             runner.GetInputSize(2));
+    ReadFile(
+        "../input/input_antiquant_scale_fp16.bin", fileSize, runner.GetInputBuffer<void>(2), runner.GetInputSize(2));
     INFO_LOG("Set input success");
     return true;
 }
 
-bool ProcessOutputData(OpRunner &runner)
+bool ProcessOutputData(OpRunner& runner)
 {
     WriteFile("../output/output_z.bin", runner.GetOutputBuffer<void>(0), runner.GetOutputSize(0));
     INFO_LOG("Write output success");
@@ -160,7 +160,7 @@ bool RunOp()
     return true;
 }
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     if (!InitResource()) {
         ERROR_LOG("Init resource failed");

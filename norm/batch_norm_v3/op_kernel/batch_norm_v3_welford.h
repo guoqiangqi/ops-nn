@@ -24,10 +24,7 @@ using namespace AscendC;
 template <typename T1, typename T2, int SPLIT_MODE, int R0_ALIGN_MODE>
 class BatchNormV3Welford : public BatchNormV3Base<T1, T2> {
 public:
-    __aicore__ inline BatchNormV3Welford(TPipe* pipe)
-    {
-        this->pipe_ = pipe;
-    }
+    __aicore__ inline BatchNormV3Welford(TPipe* pipe) { this->pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR mean, GM_ADDR var, GM_ADDR y, GM_ADDR mean_out,

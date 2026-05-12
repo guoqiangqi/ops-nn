@@ -27,15 +27,9 @@ using namespace ge;
 
 class MaxPoolGradWithArgmaxV3Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolGradWithArgmaxV3Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolGradWithArgmaxV3Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolGradWithArgmaxV3Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolGradWithArgmaxV3Tiling TearDown" << std::endl; }
 };
 
 static void ExecuteTestCase(

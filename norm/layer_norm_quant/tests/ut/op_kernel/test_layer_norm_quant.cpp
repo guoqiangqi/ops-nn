@@ -25,21 +25,15 @@ using namespace ge;
 
 class LayerNormQuantKernelTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LayerNormQuantKernel SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LayerNormQuantKernel SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LayerNormQuantKernel TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LayerNormQuantKernel TearDown" << std::endl; }
 };
 
 TEST_F(LayerNormQuantKernelTest, kernel_test_a2_non_aligned)
 {
     dlog_setlevel(0, 0, 0);
-    
+
     // 非对齐形状测试
     gert::StorageShape x_shape = {{8, 63}, {8, 63}}; // 非对齐
     gert::StorageShape gamma_shape = {{63}, {63}};
@@ -48,7 +42,7 @@ TEST_F(LayerNormQuantKernelTest, kernel_test_a2_non_aligned)
     gert::StorageShape offset_shape = {{1}, {1}};
     gert::StorageShape y_shape = {{8, 63}, {8, 63}};
     gert::StorageShape scale_out_shape = {{8}, {8}};
-    
+
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -139,7 +133,7 @@ TEST_F(LayerNormQuantKernelTest, kernel_test_a2_non_aligned)
 TEST_F(LayerNormQuantKernelTest, kernel_test_a3_non_aligned)
 {
     dlog_setlevel(0, 0, 0);
-    
+
     // 非对齐形状测试
     gert::StorageShape x_shape = {{8, 63}, {8, 63}}; // 非对齐
     gert::StorageShape gamma_shape = {{63}, {63}};
@@ -148,7 +142,7 @@ TEST_F(LayerNormQuantKernelTest, kernel_test_a3_non_aligned)
     gert::StorageShape offset_shape = {{1}, {1}};
     gert::StorageShape y_shape = {{8, 63}, {8, 63}};
     gert::StorageShape scale_out_shape = {{8}, {8}};
-    
+
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,

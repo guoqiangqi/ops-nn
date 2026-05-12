@@ -31,18 +31,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class BatchNormGradTiling : public testing::Test
-{
+class BatchNormGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "BatchNormGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BatchNormGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "BatchNormGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BatchNormGradTiling TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -761,7 +754,8 @@ TEST_F(BatchNormGradTiling, batch_norm_grad_RAfull_load)
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "5 0 470 0 1 0 0 0 64 0 22 0 7 0 8 0 0 0 0 0 0 0 30 0 16 0 6 0 29 0 1 0 16 0 16 0 6 0 16 0 0 0 4 0 1 0 0 0 1 0 2 0 0 0 2 0 ");
+        "5 0 470 0 1 0 0 0 64 0 22 0 7 0 8 0 0 0 0 0 0 0 30 0 16 0 6 0 29 0 1 0 16 0 16 0 6 0 16 0 0 0 4 0 1 0 0 0 1 0 "
+        "2 0 0 0 2 0 ");
     dlog_setlevel(0, 3, 0);
 }
 
@@ -2190,7 +2184,8 @@ TEST_F(BatchNormGradTiling, batch_norm_grad_infer_rar_splitR1_1)
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "4 0 1 0 4 0 1 0 456 0 173 0 1 0 4 0 1 0 1 0 1 0 119 0 99 0 256 0 173 0 0 0 925353388 0 128 0 0 0 2 0 1 0 0 0 0 0 64 0 "
+        "4 0 1 0 4 0 1 0 456 0 173 0 1 0 4 0 1 0 1 0 1 0 119 0 99 0 256 0 173 0 0 0 925353388 0 128 0 0 0 2 0 1 0 0 0 "
+        "0 0 64 0 "
         "8 0 7 0 8 0 173 0 176 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 0 ");
     dlog_setlevel(0, 3, 0);
 }
@@ -2879,7 +2874,8 @@ TEST_F(BatchNormGradTiling, batch_norm_grad_rar_split_r0_fp16)
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 8 0 281416 0 62 0 4608 0 328 0 4608 0 1 0 4608 0 1 0 328 0 336 0 1 0 1 0 1 0 1 "
+        "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 1 0 8 0 281416 0 62 0 4608 0 328 0 4608 0 1 0 4608 0 1 0 328 0 336 0 1 0 "
+        "1 0 1 0 1 "
         "0 8 0 1 0 1 0 8 0 1 0 1 0 1 0 1 0 1 0 4608 0 1 0 4608 0 1 0 328 0 336 0 1 0 8 0 1 0 1 0 0 0 1 0 1 0 0 0 0 0 1 "
         "0 0 0 ");
     dlog_setlevel(0, 3, 0);

@@ -37,8 +37,7 @@ constexpr int32_t ONE_REPEAT_ELE_NUM_FP16 = 128;
 constexpr int32_t ONE_BLOCK_SIZE = 32;
 
 template <typename T>
-class FatreluMulND
-{
+class FatreluMulND {
 public:
     TPipe pipe;
     __aicore__ inline FatreluMulND(){};

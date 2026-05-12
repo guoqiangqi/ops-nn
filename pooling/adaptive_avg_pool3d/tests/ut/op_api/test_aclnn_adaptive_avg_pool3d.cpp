@@ -21,18 +21,11 @@
 
 using namespace std;
 
-class l2_adaptive_avg_pool3d_test : public testing::Test
-{
+class l2_adaptive_avg_pool3d_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_adaptive_avg_pool3d_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_adaptive_avg_pool3d_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_adaptive_avg_pool3d_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_adaptive_avg_pool3d_test TearDown" << endl; }
 };
 
 TEST_F(l2_adaptive_avg_pool3d_test, adaptive_avg_pool3d_outputsize_one_one_one)

@@ -45,8 +45,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(
         totalTensorCount_ > MAX_TENSOR_CONT_950 || totalTensorCount_ <= 0,
         OP_LOGE_FOR_INVALID_TENSORNUM(
-            context_->GetNodeName(), "x",
-            static_cast<int64_t>(totalTensorCount_),
+            context_->GetNodeName(), "x", static_cast<int64_t>(totalTensorCount_),
             ("within the range [1, " + std::to_string(MAX_TENSOR_CONT_950) + "]").c_str()),
         return ge::GRAPH_FAILED);
     totalDataCount_ = 0;
@@ -65,8 +64,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
                                     std::to_string(i) + "th tensor is inconsistent with that (" +
                                     ge::TypeUtils::DataTypeToSerialString(dataType_) + ") of other tensors";
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), "x",
-                ge::TypeUtils::DataTypeToSerialString(srcDtype).c_str(),
+                context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(srcDtype).c_str(),
                 reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
@@ -76,9 +74,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
         OP_CHECK_IF(
             tempShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
             OP_LOGE_FOR_INVALID_SHAPEDIM(
-                context_->GetNodeName(),
-                "x",
-                std::to_string(tempShape->GetStorageShape().GetDimNum()).c_str(),
+                context_->GetNodeName(), "x", std::to_string(tempShape->GetStorageShape().GetDimNum()).c_str(),
                 "less than or equal to 8"),
             return ge::GRAPH_FAILED);
 
@@ -104,23 +100,22 @@ ge::graphStatus ForeachReduceRegbaseTiling::CheckScalar()
     OP_CHECK_IF(
         scalarDtype_ != ge::DT_FLOAT && scalarDtype_ != ge::DT_INT64,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "scalar",
-            ge::TypeUtils::DataTypeToSerialString(scalarDtype_).c_str(), "FP32 or INT64"),
+            context_->GetNodeName(), "scalar", ge::TypeUtils::DataTypeToSerialString(scalarDtype_).c_str(),
+            "FP32 or INT64"),
         return ge::GRAPH_FAILED);
     auto scalarShape = context_->GetRequiredInputShape(SECOND_INPUT_IDX);
     OP_CHECK_IF(scalarShape == nullptr, OP_LOGE(context_, "The scalar shape is null."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "scalar",
-            std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
+            context_->GetNodeName(), "scalar", std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
             "less than or equal to 8"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetShapeSize() != 1,
         OP_LOGE_FOR_INVALID_SHAPESIZE(
-            context_->GetNodeName(), "scalar",
-            std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(), "1"),
+            context_->GetNodeName(), "scalar", std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
+            "1"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -241,8 +236,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::CheckOutput()
         OP_CHECK_IF(
             dstDtype != dataType_,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), "y",
-                ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
+                context_->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
                 "The dtype of y must be the same as x"),
             return ge::GRAPH_FAILED);
         auto dstShape = context_->GetOutputShape(i);
@@ -251,16 +245,15 @@ ge::graphStatus ForeachReduceRegbaseTiling::CheckOutput()
         OP_CHECK_IF(
             dstShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                context_->GetNodeName(), "y",
-                std::to_string(dstShape->GetStorageShape().GetDimNum()).c_str(),
-                ("The shape dim of " + std::to_string(i) + "th tensor in tensorlist y must be less than or equal 8").c_str()),
+                context_->GetNodeName(), "y", std::to_string(dstShape->GetStorageShape().GetDimNum()).c_str(),
+                ("The shape dim of " + std::to_string(i) + "th tensor in tensorlist y must be less than or equal 8")
+                    .c_str()),
             return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(
             dstShape->GetStorageShape().GetShapeSize() != 1,
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                context_->GetNodeName(), "y",
-                std::to_string(dstShape->GetStorageShape().GetShapeSize()).c_str(),
+                context_->GetNodeName(), "y", std::to_string(dstShape->GetStorageShape().GetShapeSize()).c_str(),
                 ("The shape size of " + std::to_string(i) + "th tensor in tensorlist y must be 1").c_str()),
             return ge::GRAPH_FAILED);
     }

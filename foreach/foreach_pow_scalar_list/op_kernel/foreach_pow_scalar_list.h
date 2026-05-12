@@ -27,8 +27,7 @@ constexpr int32_t BUFFER_NUM = 2;
 constexpr uint8_t COPY_SPACE_MULTIPLE = 9;
 
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal, TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue,
@@ -39,8 +38,7 @@ public:
 };
 
 template <>
-class InnerComputer<bfloat16_t>
-{
+class InnerComputer<bfloat16_t> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<bfloat16_t>& dataLocal, LocalTensor<bfloat16_t>& outLocal,
@@ -103,8 +101,7 @@ private:
 };
 
 template <typename T>
-class ForeachPowScalarListND
-{
+class ForeachPowScalarListND {
 public:
     __aicore__ inline ForeachPowScalarListND(){};
     __aicore__ inline void Init(

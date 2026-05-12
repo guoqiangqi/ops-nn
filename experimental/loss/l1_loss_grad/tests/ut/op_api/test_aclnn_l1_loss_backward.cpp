@@ -21,25 +21,13 @@
 using namespace op;
 using namespace std;
 
-enum Reduction
-{
-    None,
-    Mean,
-    Sum,
-    END
-};
+enum Reduction { None, Mean, Sum, END };
 
 class l2_l1_loss_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l1_loss_backward_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l1_loss_backward_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l1_loss_backward_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l1_loss_backward_test TearDown" << std::endl; }
 };
 
 TEST_F(l2_l1_loss_backward_test, aclnnL1LossBackward_01_float_nd_none)

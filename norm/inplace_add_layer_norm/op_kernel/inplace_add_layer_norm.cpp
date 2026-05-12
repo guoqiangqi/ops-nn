@@ -25,12 +25,13 @@ extern "C" __global__ __aicore__ void inplace_add_layer_norm(
     TPipe pipe;
     GET_TILING_DATA(inplaceTilingData, tiling);
 
-#define INIT_AND_PROCESS                                                                                      \
-    op.Init(                                                                                                  \
-        x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace, inplaceTilingData.numCore, inplaceTilingData.numLastDim, \
-        inplaceTilingData.numFirstDim, inplaceTilingData.firstDimPerCore, inplaceTilingData.firstDimPerCoreTail,                \
-        inplaceTilingData.firstDimPerTime, inplaceTilingData.lastDimPerTime, inplaceTilingData.eps, inplaceTilingData.aveFactor,      \
-        inplaceTilingData.colMoveCnt, inplaceTilingData.colTail, inplaceTilingData.workspaceSize);                              \
+#define INIT_AND_PROCESS                                                                                             \
+    op.Init(                                                                                                         \
+        x1, x2, gamma, beta, bias, y, mean, rstd, x, workspace, inplaceTilingData.numCore,                           \
+        inplaceTilingData.numLastDim, inplaceTilingData.numFirstDim, inplaceTilingData.firstDimPerCore,              \
+        inplaceTilingData.firstDimPerCoreTail, inplaceTilingData.firstDimPerTime, inplaceTilingData.lastDimPerTime,  \
+        inplaceTilingData.eps, inplaceTilingData.aveFactor, inplaceTilingData.colMoveCnt, inplaceTilingData.colTail, \
+        inplaceTilingData.workspaceSize);                                                                            \
     op.Process()
     if (TILING_KEY_IS(0)) {
         KernelAddLayerNorm<DTYPE_X1, DTYPE_X2, DTYPE_GAMMA, DTYPE_X1, 0> op(&pipe);

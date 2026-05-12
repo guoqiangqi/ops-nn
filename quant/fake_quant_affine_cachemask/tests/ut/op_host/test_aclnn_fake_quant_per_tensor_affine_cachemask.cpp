@@ -19,18 +19,11 @@
 
 using namespace std;
 
-class fake_quant_per_tensor_affine_cachemask_test : public testing::Test
-{
+class fake_quant_per_tensor_affine_cachemask_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "fake_quant_per_tensor_affine_cachemask_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "fake_quant_per_tensor_affine_cachemask_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "fake_quant_per_tensor_affine_cachemask_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "fake_quant_per_tensor_affine_cachemask_test TearDown" << endl; }
 };
 
 TEST_F(fake_quant_per_tensor_affine_cachemask_test, case_norm_float32)

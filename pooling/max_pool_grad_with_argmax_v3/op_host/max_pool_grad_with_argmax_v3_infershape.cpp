@@ -101,7 +101,8 @@ ge::graphStatus InferShapeForMaxPoolGradWithArgmaxV3(gert::InferShapeContext* co
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     size_t xDimNum = xShape->GetDimNum();
-    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*gradShape) || Ops::Base::IsUnknownShape(*argmaxShape)) {
+    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*gradShape) ||
+        Ops::Base::IsUnknownShape(*argmaxShape)) {
         SetAllUnknownDim(xDimNum, yShape);
         OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolGradWithArgmaxV3 infershape handle unknown rank or shape.");
         return ge::GRAPH_SUCCESS;

@@ -16,7 +16,7 @@
 #define QUANT_UPDATE_SCATTER_BASE_H_
 
 #include "kernel_tiling/kernel_tiling.h"
-#if ASC_DEVKIT_MAJOR >=9
+#if ASC_DEVKIT_MAJOR >= 9
 #include "basic_api/kernel_vec_intf.h"
 #else
 #include "kernel_operator.h"
@@ -28,8 +28,7 @@ constexpr int8_t FLOAT_OVERFLOW_MODE_CTRL = 60;
 // SatMode::NO_SAT下为单指令非饱和模式
 constexpr int64_t FLOAT_OVERFLOW_MODE_SATURATE = 0;
 
-namespace QuantUpdateScatter
-{
+namespace QuantUpdateScatter {
 using namespace AscendC;
 
 /**
@@ -52,10 +51,10 @@ struct TypeFromEnum<TPL_NONE> {
     using type = bool;
 };
 
-template <typename VarType, typename IndicesType, typename UpdatesType, typename ScalesType, typename OffsetsType,
-          uint64_t DivMode, uint64_t CastRoundMode>
-class QuantUpdateScatterBase
-{
+template <
+    typename VarType, typename IndicesType, typename UpdatesType, typename ScalesType, typename OffsetsType,
+    uint64_t DivMode, uint64_t CastRoundMode>
+class QuantUpdateScatterBase {
 public:
     __aicore__ inline QuantUpdateScatterBase(){};
     __aicore__ inline void SetFloatOverflowModeForRegbase()
@@ -94,42 +93,49 @@ protected:
         AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
     static constexpr AscendC::MicroAPI::CastTrait CAST_TRAIT_FP32_TO_INT16 = []() {
-        return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-                                            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        return AscendC::MicroAPI::CastTrait{
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     }();
 
     static constexpr AscendC::MicroAPI::CastTrait CAST_TRAIT_INT16_TO_HALF = []() {
-        return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::NO_SAT,
-                                            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        return AscendC::MicroAPI::CastTrait{
+            AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::NO_SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     }();
 
     static constexpr AscendC::MicroAPI::CastTrait CAST_TRAIT_HALF_TO_INT8 = []() {
-        return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-                                            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        return AscendC::MicroAPI::CastTrait{
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     }();
 
     static constexpr AscendC::MicroAPI::CastTrait CAST_TRAIT_FP32_TO_HIFP8 = []() {
         if constexpr (CastRoundMode == TPL_ROUND_MODE_HYBRID) {
-            return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                                                AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
+            return AscendC::MicroAPI::CastTrait{
+                AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+                AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
         } else {
-            return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                                                AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
+            return AscendC::MicroAPI::CastTrait{
+                AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+                AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
         }
     }();
 
     static constexpr AscendC::MicroAPI::CastTrait CAST_TRAIT_FP32_TO_FP8E5M2 = []() {
-        return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                                            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        return AscendC::MicroAPI::CastTrait{
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     }();
 
     static constexpr AscendC::MicroAPI::CastTrait CAST_TRAIT_FP32_TO_FP8E4M3 = []() {
-        return AscendC::MicroAPI::CastTrait{AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-                                            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        return AscendC::MicroAPI::CastTrait{
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
     }();
 
-    __aicore__ inline void ParseTilingData(const QuantUpdateScatterTilingData* tilingData,
-                                           QuantUpdateScatterTilingData& runTilingData)
+    __aicore__ inline void ParseTilingData(
+        const QuantUpdateScatterTilingData* tilingData, QuantUpdateScatterTilingData& runTilingData)
     {
         runTilingData.coreNum = tilingData->coreNum;
         runTilingData.eachCoreBsNum = tilingData->eachCoreBsNum;
@@ -171,5 +177,5 @@ protected:
     }
 };
 
-}  // namespace QuantUpdateScatter
-#endif  // QUANT_UPDATE_SCATTER_BASE_H_
+} // namespace QuantUpdateScatter
+#endif // QUANT_UPDATE_SCATTER_BASE_H_

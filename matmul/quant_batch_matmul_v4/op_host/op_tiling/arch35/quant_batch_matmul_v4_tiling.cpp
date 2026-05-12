@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file quant_batch_matmul_v4_tiling.cpp
  * \brief
@@ -48,8 +47,7 @@ inline bool IsNotEmptyShape(const gert::StorageShape* storageShape)
 
 inline bool IsFormatNZ(ge::Format format)
 {
-    return format == ge::FORMAT_FRACTAL_NZ ||
-           format == ge::FORMAT_FRACTAL_NZ_C0_4 ||
+    return format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_FRACTAL_NZ_C0_4 ||
            format == ge::FORMAT_FRACTAL_NZ_C0_32;
 }
 
@@ -63,9 +61,9 @@ void QuantBatchMatmulV4TilingBase::InitCompileInfo()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr_ =
         std::unique_ptr<QuantBatchMatmulV4CompileInfo>(new (std::nothrow) QuantBatchMatmulV4CompileInfo());
-    OP_TILING_CHECK(compileInfoPtr_ == nullptr,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to instantiate compile info"),
-        return);
+    OP_TILING_CHECK(
+        compileInfoPtr_ == nullptr,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to instantiate compile info"), return);
 
     compileInfoPtr_->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr_->aicNum = ascendcPlatform.GetCoreNumAic();
@@ -134,53 +132,61 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
 {
     inputParams_.opName = context_->GetNodeName();
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    auto compileInfoPtr = compileInfoPtr_ ? compileInfoPtr_.get() :
-        reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
+    auto compileInfoPtr = compileInfoPtr_ ?
+                              compileInfoPtr_.get() :
+                              reinterpret_cast<const QuantBatchMatmulV4CompileInfo*>(context_->GetCompileInfo());
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "compileInfoPtr is null");
     inputParams_.supportL0c2Out = compileInfoPtr->supportL0c2Out;
     inputParams_.supportL12BtBf16 = compileInfoPtr->supportL12BtBf16;
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "invalid context"),
+    OP_TILING_CHECK(
+        CheckContext() != ge::GRAPH_SUCCESS, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "invalid context"),
         return ge::GRAPH_FAILED);
     inputParams_.bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()));
     if (IsFormatNZ(inputParams_.bFormat)) {
         inputParams_.bFormat = ge::FORMAT_FRACTAL_NZ;
     }
     inputParams_.weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
-    OP_TILING_CHECK(!AnalyzeQuantType() || !AnalyzeAttrs() || !AnalyzeInputs() || !AnalyzeDtype(),
+    OP_TILING_CHECK(
+        !AnalyzeQuantType() || !AnalyzeAttrs() || !AnalyzeInputs() || !AnalyzeDtype(),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Fail to analyze context info"), return ge::GRAPH_FAILED);
     bool maxDimCheck = inputParams_.kSize > MAX_SHAPE_DIM || inputParams_.nSize > MAX_SHAPE_DIM;
     if (inputParams_.transA) {
         maxDimCheck |= inputParams_.mSize > MAX_SHAPE_DIM;
     }
-    OP_TILING_CHECK(inputParams_.supportL0c2Out && maxDimCheck,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "only support MKN in range [1, %lu], get actual value[%lu, %lu, %lu]",
-            MAX_SHAPE_DIM, inputParams_.mSize, inputParams_.kSize, inputParams_.nSize),
+    OP_TILING_CHECK(
+        inputParams_.supportL0c2Out && maxDimCheck,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "only support MKN in range [1, %lu], get actual value[%lu, %lu, %lu]", MAX_SHAPE_DIM,
+            inputParams_.mSize, inputParams_.kSize, inputParams_.nSize),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.groupSize > inputParams_.kSize || inputParams_.groupSize % MIN_GROUP_SIZE != 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+    OP_TILING_CHECK(
+        inputParams_.groupSize > inputParams_.kSize || inputParams_.groupSize % MIN_GROUP_SIZE != 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
             "Only support group size greater than %lu, less than K and align to %lu, get K[%lu] and group size[%lu]",
             MIN_GROUP_SIZE, MIN_GROUP_SIZE, inputParams_.kSize, inputParams_.groupSize),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.supportL0c2Out && !inputParams_.supportL12BtBf16 &&
-                        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
-                        (inputParams_.bDtype != ge::DT_INT8 || inputParams_.antiQuantType != QuantType::PER_CHANNEL ||
-                            inputParams_.cDtype == ge::DT_INT8),
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                        "weight Nz only support weight dtype INT8 per-channel scene, and not support quant scale, "
-                        "current input bDtype[%s], antiquantType[%d], cDtype[%s]",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                        static_cast<int>(inputParams_.antiQuantType),
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        inputParams_.supportL0c2Out && !inputParams_.supportL12BtBf16 &&
+            inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
+            (inputParams_.bDtype != ge::DT_INT8 || inputParams_.antiQuantType != QuantType::PER_CHANNEL ||
+             inputParams_.cDtype == ge::DT_INT8),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
+            "weight Nz only support weight dtype INT8 per-channel scene, and not support quant scale, "
+            "current input bDtype[%s], antiquantType[%d], cDtype[%s]",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+            static_cast<int>(inputParams_.antiQuantType),
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
+        return ge::GRAPH_FAILED);
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
     auto hasBias_str = inputParams_.hasBias ? "true" : "false";
-    OP_LOGD(inputParams_.opName,
-        "input params: MKN[%lu, %lu, %lu], transA[%s], transB[%s], bias[%s], group size[%lu]",
-        inputParams_.mSize, inputParams_.kSize, inputParams_.nSize, transA_str,
-        transB_str, hasBias_str, inputParams_.groupSize);
+    OP_LOGD(
+        inputParams_.opName, "input params: MKN[%lu, %lu, %lu], transA[%s], transB[%s], bias[%s], group size[%lu]",
+        inputParams_.mSize, inputParams_.kSize, inputParams_.nSize, transA_str, transB_str, hasBias_str,
+        inputParams_.groupSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -209,18 +215,18 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckContext() const
     size_t weigthDimNum = x2Shape->GetStorageShape().GetDimNum();
     ge::Format weightFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(weightDesc->GetStorageFormat()));
 
-    OP_TILING_CHECK(inputParams_.supportL0c2Out && xDimNum != VALID_INPUT_DIM_NUM,
+    OP_TILING_CHECK(
+        inputParams_.supportL0c2Out && xDimNum != VALID_INPUT_DIM_NUM,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            inputParams_.opName,"only support dim num[%zu] for x, but get [%zu]", VALID_INPUT_DIM_NUM, xDimNum),
+            inputParams_.opName, "only support dim num[%zu] for x, but get [%zu]", VALID_INPUT_DIM_NUM, xDimNum),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.supportL0c2Out &&
-            ((!IsFormatNZ(weightFormat) && weigthDimNum != VALID_INPUT_DIM_NUM) ||
-             (IsFormatNZ(weightFormat) && weigthDimNum != VALID_WEIGHT_NZ_DIM_NUM)),
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+    OP_TILING_CHECK(
+        inputParams_.supportL0c2Out && ((!IsFormatNZ(weightFormat) && weigthDimNum != VALID_INPUT_DIM_NUM) ||
+                                        (IsFormatNZ(weightFormat) && weigthDimNum != VALID_WEIGHT_NZ_DIM_NUM)),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
             "only support weight dim num[%zu] for ND format and dim num[%zu] for NZ format, but get [%zu] dim for [%s]",
-            VALID_INPUT_DIM_NUM,
-            VALID_WEIGHT_NZ_DIM_NUM,
-            weigthDimNum,
+            VALID_INPUT_DIM_NUM, VALID_WEIGHT_NZ_DIM_NUM, weigthDimNum,
             ge::TypeUtils::FormatToSerialString(weightFormat).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -244,39 +250,45 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
     mmOutputDtype_ = GetMatmulTilingDtype(inputParams_.cDtype);
     inputParams_.templateDtype = inputParams_.cDtype == ge::DT_FLOAT16 ? DtypeEnum::FLOAT16 : DtypeEnum::BFLOAT16;
     // check x1 dtype
-    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_FLOAT8_E5M2 && inputParams_.aDtype != ge::DT_FLOAT8_E4M3FN,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+    OP_TILING_CHECK(
+        inputParams_.aDtype != ge::DT_FLOAT8_E5M2 && inputParams_.aDtype != ge::DT_FLOAT8_E4M3FN,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
             "Unsupported data type [%s] for X1. Only DT_FLOAT8_E5M2 and DT_FLOAT8_E4M3FN are supported.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
         return false);
     // check x2 dtype
-    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_FLOAT4_E2M1,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 is supported.",
+    OP_TILING_CHECK(
+        inputParams_.bDtype != ge::DT_FLOAT4_E2M1,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 is supported.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     OP_TILING_CHECK(
         inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
-        inputParams_.bDtype != ge::DT_FLOAT4_E2M1,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+            inputParams_.bDtype != ge::DT_FLOAT4_E2M1,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
             "Unsupported data type [%s] for X2. Only DT_FLOAT4_E2M1 is supported for per_group and NZ format.",
             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     // check y dtype
-    OP_TILING_CHECK(inputParams_.cDtype != ge::DT_BF16 && inputParams_.cDtype != ge::DT_FLOAT16,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-        "Unsupported data type [%s] for Y. DT_BF16 and DT_FLOAT16 are supported.",
-        ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+    OP_TILING_CHECK(
+        inputParams_.cDtype != ge::DT_BF16 && inputParams_.cDtype != ge::DT_FLOAT16,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Unsupported data type [%s] for Y. DT_BF16 and DT_FLOAT16 are supported.",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
         return false);
     if (inputParams_.antiQuantType != QuantType::MX) {
         // check yScale dtype
-        OP_TILING_CHECK(yScaleDesc == nullptr,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "yScaleDesc is null"),
+        OP_TILING_CHECK(
+            yScaleDesc == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "yScaleDesc is null"),
             return false);
-        OP_TILING_CHECK(yScaleDesc->GetDataType() != ge::DT_UINT64,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported data type [%s] for yScale. Only DT_UINT64 is supported.",
-            ge::TypeUtils::DataTypeToSerialString(yScaleDesc->GetDataType()).c_str()),
+        OP_TILING_CHECK(
+            yScaleDesc->GetDataType() != ge::DT_UINT64,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "Unsupported data type [%s] for yScale. Only DT_UINT64 is supported.",
+                ge::TypeUtils::DataTypeToSerialString(yScaleDesc->GetDataType()).c_str()),
             return false);
     }
     return AnalyzeBiasDtype(biasDesc) && AnalyzeX1scaleDtype(x1ScaleDesc) && AnalyzeX2scaleDtype(x2ScaleDesc);
@@ -286,9 +298,10 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeBiasDtype(const gert::CompileTimeTenso
 {
     if (inputParams_.hasBias && biasDesc != nullptr) {
         inputParams_.biasDtype = biasDesc->GetDataType();
-        OP_TILING_CHECK(inputParams_.biasDtype != ge::DT_BF16 && inputParams_.biasDtype != ge::DT_FLOAT16,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                "Unsupported data type [%s] for Bias. Only DT_BF16 and DT_FLOAT16 is supported.",
+        OP_TILING_CHECK(
+            inputParams_.biasDtype != ge::DT_BF16 && inputParams_.biasDtype != ge::DT_FLOAT16,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "Unsupported data type [%s] for Bias. Only DT_BF16 and DT_FLOAT16 is supported.",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str()),
             return false);
         mmBiasDtype_ = GetMatmulTilingDtype(inputParams_.biasDtype);
@@ -313,8 +326,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1scaleDtype(const gert::CompileTimeTe
 
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2scaleDtype(const gert::CompileTimeTensorDesc* x2ScaleDesc)
 {
-    OP_TILING_CHECK(x2ScaleDesc == nullptr,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "X2 scale can not be null."), return false);
+    OP_TILING_CHECK(
+        x2ScaleDesc == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "X2 scale can not be null."),
+        return false);
     inputParams_.x2ScaleDtype = x2ScaleDesc->GetDataType();
     OP_TILING_CHECK(
         inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.x2ScaleDtype != ge::DT_BF16 &&
@@ -348,38 +362,44 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeTranspose()
     auto attrs = context_->GetAttrs();
     // check transposeX1
     auto transposeX1 = attrs->GetAttrPointer<bool>(TRANSPOSE_X1_INDEX);
-    OP_TILING_CHECK(transposeX1 == nullptr,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX1 false can not be nullptr"),
-        return false);
-    OP_TILING_CHECK(*transposeX1 != false,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-        "Unsupported value [%d] for transposeX1. Only transposeX1 = false is supported.",
-        *transposeX1),
+    OP_TILING_CHECK(
+        transposeX1 == nullptr,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX1 false can not be nullptr"), return false);
+    OP_TILING_CHECK(
+        *transposeX1 != false,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Unsupported value [%d] for transposeX1. Only transposeX1 = false is supported.",
+            *transposeX1),
         return false);
     inputParams_.transA = transposeX1 != nullptr && *transposeX1;
     // check transposeX2
     auto transposeX2 = attrs->GetAttrPointer<bool>(TRANSPOSE_X2_INDEX);
-    OP_TILING_CHECK(transposeX2 == nullptr,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX2 true can not be nullptr"),
-        return false);
+    OP_TILING_CHECK(
+        transposeX2 == nullptr,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX2 true can not be nullptr"), return false);
     OP_TILING_CHECK(
         inputParams_.bFormat == ge::FORMAT_ND && *transposeX2 != true,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
             "Unsupported value [%d] for transposeX2 in ND format. Only transposeX2 = true is supported in ND format.",
             *transposeX2),
         return false);
     if (inputParams_.antiQuantType == QuantType::MX) {
         OP_TILING_CHECK(
             inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && *transposeX2 != true,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                "Unsupported value [%d] for transposeX2 in NZ format. Only transposeX2 = true is supported in NZ format.",
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName,
+                "Unsupported value [%d] for transposeX2 in NZ format. Only transposeX2 = true is supported in NZ "
+                "format.",
                 *transposeX2),
             return false);
     } else {
         OP_TILING_CHECK(
             inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && *transposeX2 != false,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                "Unsupported value [%d] for transposeX2 in NZ format. Only transposeX2 = false is supported in NZ format.",
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName,
+                "Unsupported value [%d] for transposeX2 in NZ format. Only transposeX2 = false is supported in NZ "
+                "format.",
                 *transposeX2),
             return false);
     }
@@ -391,41 +411,49 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeAttrs()
 {
     auto attrs = context_->GetAttrs();
     // check groupSize
-    const int64_t *groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_INDEX);
-    OP_TILING_CHECK(groupSizePtr == nullptr,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr"),
+    const int64_t* groupSizePtr = attrs->GetAttrPointer<int64_t>(GROUP_SIZE_INDEX);
+    OP_TILING_CHECK(
+        groupSizePtr == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size can not be nullptr"),
         return false);
-    OP_TILING_CHECK(inputParams_.bFormat == ge::FORMAT_ND && *groupSizePtr != GROUP_ALIGN_SIZE,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "Unsupported value [%ld] for groupSize in x2 ND format. Only "
-                                                    "groupSize = %ld is supported in x2 ND format.",
-                                                    *groupSizePtr, GROUP_ALIGN_SIZE),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.bFormat == ge::FORMAT_ND && *groupSizePtr != GROUP_ALIGN_SIZE,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
+            "Unsupported value [%ld] for groupSize in x2 ND format. Only "
+            "groupSize = %ld is supported in x2 ND format.",
+            *groupSizePtr, GROUP_ALIGN_SIZE),
+        return false);
     OP_TILING_CHECK(
         inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && *groupSizePtr != NZ_GROUP_SIZE_32,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Unsupported value [%ld] for groupSize in x2 FRACTAL_NZ format. Only "
-            "groupSize = %ld is supported in x2 ND format.", *groupSizePtr, NZ_GROUP_SIZE_32),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
+            "Unsupported value [%ld] for groupSize in x2 FRACTAL_NZ format. Only "
+            "groupSize = %ld is supported in x2 ND format.",
+            *groupSizePtr, NZ_GROUP_SIZE_32),
         return false);
     inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
     inputParams_.vecInnerAxisAlignUnit = inputParams_.groupSize;
-    return AnalyzeTranspose();;
+    return AnalyzeTranspose();
+    ;
 }
 
-bool QuantBatchMatmulV4TilingBase::AnalyzeX2InputDim(const gert::StorageShape *x2Shape)
+bool QuantBatchMatmulV4TilingBase::AnalyzeX2InputDim(const gert::StorageShape* x2Shape)
 {
     auto x2ShapeDimSize = x2Shape->GetStorageShape().GetDimNum();
     OP_TILING_CHECK(
         inputParams_.bFormat == ge::FORMAT_ND && x2ShapeDimSize != VALID_INPUT_DIM_NUM,
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams_.opName,
-            "Unsupport value [%lu] for x2 shape dim in FORMAT_ND. Only shape size = %lu is supported.", x2ShapeDimSize, VALID_INPUT_DIM_NUM),
+            "Unsupport value [%lu] for x2 shape dim in FORMAT_ND. Only shape size = %lu is supported.", x2ShapeDimSize,
+            VALID_INPUT_DIM_NUM),
         return false);
-    OP_TILING_CHECK(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && x2ShapeDimSize != VALID_WEIGHT_NZ_DIM_NUM,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName,
-                        "Unsupport value [%lu] for x2 shape dim in FORMAT_FRACTAL_NZ. Only shape size = %lu is supported.",
-                        x2ShapeDimSize, VALID_WEIGHT_NZ_DIM_NUM),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && x2ShapeDimSize != VALID_WEIGHT_NZ_DIM_NUM,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
+            "Unsupport value [%lu] for x2 shape dim in FORMAT_FRACTAL_NZ. Only shape size = %lu is supported.",
+            x2ShapeDimSize, VALID_WEIGHT_NZ_DIM_NUM),
+        return false);
     return true;
 }
 
@@ -439,12 +467,18 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeInputs()
     auto yScaleShape = context_->GetOptionalInputShape(Y_SCALE_INDEX);
     auto yOffsetShape = context_->GetOptionalInputShape(Y_OFFSET_INDEX);
     auto yShape = context_->GetOutputShape(Y_OUTPUT_INDEX)->GetStorageShape();
-    OP_TILING_CHECK(x1Shape->GetStorageShape().GetShapeSize() == 0, VECTOR_INNER_ERR_REPORT_TILIING(
-        inputParams_.opName, "X1 shape can not be empty. Only support shape size greater than 0, but get [%s]",
-        Ops::Base::ToString(x1Shape->GetStorageShape()).c_str()), return false);
-    OP_TILING_CHECK(x2Shape->GetStorageShape().GetShapeSize() == 0, VECTOR_INNER_ERR_REPORT_TILIING(
-        inputParams_.opName, "X2 shape can not be empty. Only support shape size greater than 0, but get [%s]",
-        Ops::Base::ToString(x2Shape->GetStorageShape()).c_str()), return false);
+    OP_TILING_CHECK(
+        x1Shape->GetStorageShape().GetShapeSize() == 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "X1 shape can not be empty. Only support shape size greater than 0, but get [%s]",
+            Ops::Base::ToString(x1Shape->GetStorageShape()).c_str()),
+        return false);
+    OP_TILING_CHECK(
+        x2Shape->GetStorageShape().GetShapeSize() == 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "X2 shape can not be empty. Only support shape size greater than 0, but get [%s]",
+            Ops::Base::ToString(x2Shape->GetStorageShape()).c_str()),
+        return false);
     uint64_t shapeBatch = 1;
     auto outShapeDim = yShape.GetDimNum();
     uint64_t idx = 0;
@@ -453,39 +487,46 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeInputs()
         --outShapeDim;
     }
     inputParams_.batchSize = shapeBatch;
-    ge::Format aFormatCur = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(0)->GetStorageFormat()));
-    OP_TILING_CHECK(aFormatCur != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(
-        inputParams_.opName, "aFormat Only support Nd"), return false);
+    ge::Format aFormatCur =
+        static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(0)->GetStorageFormat()));
+    OP_TILING_CHECK(
+        aFormatCur != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"),
+        return false);
     return AnalyzeX2InputDim(x2Shape) && AnalyzeShapeSize(x1Shape, x2Shape) && AnalyzeBiasShape(biasShape) &&
            AnalyzeX1ScaleShape(x1ScaleShape) && AnalyzeX2ScaleShape(x2ScaleShape) &&
            AnalyzeYScaleOffsetShape(yScaleShape, yOffsetShape);
 }
 
-bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1Shape,
-                                                    const gert::StorageShape* x2Shape)
+bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(
+    const gert::StorageShape* x1Shape, const gert::StorageShape* x2Shape)
 {
     auto x1ShapeDimSize = x1Shape->GetStorageShape().GetDimNum();
-    inputParams_.mSize = static_cast<uint64_t>(inputParams_.transA ?
-        x1Shape->GetStorageShape().GetDim(x1ShapeDimSize - 1) :
-        x1Shape->GetStorageShape().GetDim(x1ShapeDimSize - MATMUL_SHAPE_DIM_NUM));
-    OP_TILING_CHECK(x2Shape->GetStorageShape().GetShapeSize() == 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "X2 shape can not be empty. Only support shape size greater than 0, but get [%s]",
-            Ops::Base::ToString(x2Shape->GetStorageShape()).c_str()), return false);
+    inputParams_.mSize = static_cast<uint64_t>(
+        inputParams_.transA ? x1Shape->GetStorageShape().GetDim(x1ShapeDimSize - 1) :
+                              x1Shape->GetStorageShape().GetDim(x1ShapeDimSize - MATMUL_SHAPE_DIM_NUM));
+    OP_TILING_CHECK(
+        x2Shape->GetStorageShape().GetShapeSize() == 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "X2 shape can not be empty. Only support shape size greater than 0, but get [%s]",
+            Ops::Base::ToString(x2Shape->GetStorageShape()).c_str()),
+        return false);
     inputParams_.kSize = static_cast<uint64_t>(
-        inputParams_.transA ? x1Shape->GetStorageShape().GetDim(x1ShapeDimSize - MATMUL_SHAPE_DIM_NUM)
-                            : x1Shape->GetStorageShape().GetDim(x1ShapeDimSize - 1));
+        inputParams_.transA ? x1Shape->GetStorageShape().GetDim(x1ShapeDimSize - MATMUL_SHAPE_DIM_NUM) :
+                              x1Shape->GetStorageShape().GetDim(x1ShapeDimSize - 1));
     uint64_t kBSize = 0;
     auto x2ShapeDimSize = x2Shape->GetStorageShape().GetDimNum();
     if (x2ShapeDimSize == VALID_INPUT_DIM_NUM) {
         inputParams_.nSize = static_cast<uint64_t>(
-            inputParams_.transB ? x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - MATMUL_SHAPE_DIM_NUM)
-                                : x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - 1));
-        kBSize = static_cast<uint64_t>(inputParams_.transB
-                                           ? x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - 1)
-                                           : x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - MATMUL_SHAPE_DIM_NUM));
-        OP_TILING_CHECK(inputParams_.kSize != kBSize, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "kA[%lu] is not equal kB[%lu]", inputParams_.kSize, kBSize), return false);
+            inputParams_.transB ? x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - MATMUL_SHAPE_DIM_NUM) :
+                                  x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - 1));
+        kBSize = static_cast<uint64_t>(
+            inputParams_.transB ? x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - 1) :
+                                  x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - MATMUL_SHAPE_DIM_NUM));
+        OP_TILING_CHECK(
+            inputParams_.kSize != kBSize,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "kA[%lu] is not equal kB[%lu]", inputParams_.kSize, kBSize),
+            return false);
     } else if (x2ShapeDimSize == VALID_WEIGHT_NZ_DIM_NUM) {
         auto x2OriginShape = x2Shape->GetOriginShape();
         auto x2ShapeDimSize = x2OriginShape.GetDimNum();
@@ -496,18 +537,26 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
             inputParams_.nSize *= B4_IN_B32_NUMS;
         }
     }
-    OP_TILING_CHECK(inputParams_.mSize < MIN_SHAPE_SIZE,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported value [%lu] for m, m shouldn't be less than %ld.",
-            inputParams_.mSize, MIN_SHAPE_SIZE), return false);
-    OP_TILING_CHECK(inputParams_.nSize < MIN_SHAPE_SIZE,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported value [%lu] for n. Only values greater than or equal to %ld is supported.",
-            inputParams_.nSize, MIN_SHAPE_SIZE), return false);
-    OP_TILING_CHECK(inputParams_.kSize < MIN_SHAPE_SIZE,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Unsupported value [%lu] for k. Only values greater than or equal to %ld is supported.",
-            inputParams_.kSize, MIN_SHAPE_SIZE), return false);
+    OP_TILING_CHECK(
+        inputParams_.mSize < MIN_SHAPE_SIZE,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Unsupported value [%lu] for m, m shouldn't be less than %ld.", inputParams_.mSize,
+            MIN_SHAPE_SIZE),
+        return false);
+    OP_TILING_CHECK(
+        inputParams_.nSize < MIN_SHAPE_SIZE,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
+            "Unsupported value [%lu] for n. Only values greater than or equal to %ld is supported.", inputParams_.nSize,
+            MIN_SHAPE_SIZE),
+        return false);
+    OP_TILING_CHECK(
+        inputParams_.kSize < MIN_SHAPE_SIZE,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
+            "Unsupported value [%lu] for k. Only values greater than or equal to %ld is supported.", inputParams_.kSize,
+            MIN_SHAPE_SIZE),
+        return false);
     return true;
 }
 
@@ -517,23 +566,26 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeBiasShape(const gert::StorageShape* bi
         inputParams_.hasBias = false;
         return true;
     }
-    OP_TILING_CHECK(inputParams_.antiQuantType != QuantType::MX,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "Only Mx quant scene supports bias, actual quant type is %d",
-                                                    static_cast<int>(inputParams_.antiQuantType)),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.antiQuantType != QuantType::MX,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "Only Mx quant scene supports bias, actual quant type is %d",
+            static_cast<int>(inputParams_.antiQuantType)),
+        return false);
     inputParams_.hasBias = true;
     auto biasShapeDimNum = static_cast<uint64_t>(biasShape->GetStorageShape().GetDimNum());
     auto biasStorageShape = biasShape->GetStorageShape();
-    OP_TILING_CHECK(biasShapeDimNum != VALID_BIAS_MAX_DIM,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bias's dim should be 2. Actual is %lu",
-                                                    biasShapeDimNum),
-                    return false);
-    OP_TILING_CHECK(biasStorageShape.GetDim(DIM_INDEX_0) != VALID_BIAS_SHAPE_SIZE ||
-                        static_cast<size_t>(biasStorageShape.GetDim(DIM_INDEX_1)) != inputParams_.nSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bias shape only support [1, %ld], input is %s",
-                                                    inputParams_.nSize, Ops::Base::ToString(biasStorageShape).c_str()),
-                    return false);
+    OP_TILING_CHECK(
+        biasShapeDimNum != VALID_BIAS_MAX_DIM,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bias's dim should be 2. Actual is %lu", biasShapeDimNum),
+        return false);
+    OP_TILING_CHECK(
+        biasStorageShape.GetDim(DIM_INDEX_0) != VALID_BIAS_SHAPE_SIZE ||
+            static_cast<size_t>(biasStorageShape.GetDim(DIM_INDEX_1)) != inputParams_.nSize,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "bias shape only support [1, %ld], input is %s", inputParams_.nSize,
+            Ops::Base::ToString(biasStorageShape).c_str()),
+        return false);
     return true;
 }
 
@@ -545,16 +597,17 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1ScaleShape(const gert::StorageShape*
     if (inputParams_.antiQuantType == QuantType::MX) { // check mx shape
         auto x1ScaleShapeDimNum = static_cast<uint64_t>(x1ScaleShape->GetStorageShape().GetDimNum());
         auto x1ScaleStorageShape = x1ScaleShape->GetStorageShape();
-        OP_TILING_CHECK(x1ScaleShapeDimNum != VALID_X1_SCALE_DIM_NUM,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                "Expected dimension of X1 scale to be %lu, but actual dimension is %lu.",
-                VALID_X1_SCALE_DIM_NUM,
-                x1ScaleShapeDimNum),
+        OP_TILING_CHECK(
+            x1ScaleShapeDimNum != VALID_X1_SCALE_DIM_NUM,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "Expected dimension of X1 scale to be %lu, but actual dimension is %lu.",
+                VALID_X1_SCALE_DIM_NUM, x1ScaleShapeDimNum),
             return false);
         // x1ScaleStorageShape (m, k / GROUP_ALIGN_SIZE / 2, 2)
         OP_TILING_CHECK(
             x1ScaleStorageShape.GetDim(0) != static_cast<int64_t>(inputParams_.mSize) ||
-                x1ScaleStorageShape.GetDim(1) != ops::CeilDiv(static_cast<int64_t>(inputParams_.kSize), GROUP_ALIGN_SIZE * 2L) ||
+                x1ScaleStorageShape.GetDim(1) !=
+                    ops::CeilDiv(static_cast<int64_t>(inputParams_.kSize), GROUP_ALIGN_SIZE * 2L) ||
                 x1ScaleStorageShape.GetDim(2) != 2UL,
             VECTOR_INNER_ERR_REPORT_TILIING(
                 inputParams_.opName, "Expected shape of X1 scale to be [%lu, %lu, 2], but actual shape is %s.",
@@ -580,30 +633,33 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScalePerGroupShape(const gert::Stora
         expectShape.AppendDim(static_cast<int64_t>(groupNum));
         expectShape.AppendDim(static_cast<int64_t>(inputParams_.nSize));
     }
-    OP_TILING_CHECK(expectShape != x2ScaleShape->GetStorageShape(),
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+    OP_TILING_CHECK(
+        expectShape != x2ScaleShape->GetStorageShape(),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName,
             "X2 scale shape %s is invalid, it should be %s, "
             "N, group size[%lu], K[%lu], N[%lu], transpose_weight[%s].",
-            Ops::Base::ToString(x2ScaleShape->GetStorageShape()).c_str(),
-            Ops::Base::ToString(expectShape).c_str(),
-            inputParams_.groupSize, inputParams_.kSize, inputParams_.nSize,
-            inputParams_.transB ? "true" : "false"), return false);
+            Ops::Base::ToString(x2ScaleShape->GetStorageShape()).c_str(), Ops::Base::ToString(expectShape).c_str(),
+            inputParams_.groupSize, inputParams_.kSize, inputParams_.nSize, inputParams_.transB ? "true" : "false"),
+        return false);
     return true;
 }
 
 bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape* x2ScaleShape)
 {
-    OP_TILING_CHECK(x2ScaleShape == nullptr,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "X2 scale can not be null"),
+    OP_TILING_CHECK(
+        x2ScaleShape == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "X2 scale can not be null"),
         return false);
     auto x2ScaleShapeSize = static_cast<size_t>(x2ScaleShape->GetStorageShape().GetShapeSize());
     if (inputParams_.antiQuantType == QuantType::MX) { // check mx shape
         auto x2ScaleShapeDimNum = static_cast<uint64_t>(x2ScaleShape->GetStorageShape().GetDimNum());
         auto x2ScaleStorageShape = x2ScaleShape->GetStorageShape();
-        OP_TILING_CHECK(x2ScaleShapeDimNum != VALID_X2_SCALE_DIM_NUM,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                "Expected dimension of X2 scale to be %lu, but actual dimension is %lu.",
-                VALID_X2_SCALE_DIM_NUM, x2ScaleShapeDimNum), return false);
+        OP_TILING_CHECK(
+            x2ScaleShapeDimNum != VALID_X2_SCALE_DIM_NUM,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "Expected dimension of X2 scale to be %lu, but actual dimension is %lu.",
+                VALID_X2_SCALE_DIM_NUM, x2ScaleShapeDimNum),
+            return false);
         // x2ScaleStorageShape: (n, k / GROUP_ALIGN_SIZE / 2, 2)
         OP_TILING_CHECK(
             x2ScaleStorageShape.GetDim(0) != static_cast<int64_t>(inputParams_.nSize) ||
@@ -619,43 +675,50 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape*
     } else if (x2ScaleShapeSize == 1) {
         inputParams_.antiQuantType = QuantType::PER_TENSOR;
     } else {
-        OP_TILING_CHECK(x2ScaleShapeSize != inputParams_.nSize, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "X2 scale %s shape size should same as N[%lu].", Ops::Base::ToString(x2ScaleShape->GetStorageShape()).c_str(),
-            inputParams_.nSize), return false);
+        OP_TILING_CHECK(
+            x2ScaleShapeSize != inputParams_.nSize,
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "X2 scale %s shape size should same as N[%lu].",
+                Ops::Base::ToString(x2ScaleShape->GetStorageShape()).c_str(), inputParams_.nSize),
+            return false);
         inputParams_.antiQuantType = QuantType::PER_CHANNEL;
     }
     return true;
 }
 
 bool QuantBatchMatmulV4TilingBase::AnalyzeYScaleOffsetShape(
-    const gert::StorageShape *yScaleShape, const gert::StorageShape *yOffsetShape) const
+    const gert::StorageShape* yScaleShape, const gert::StorageShape* yOffsetShape) const
 {
-    OP_TILING_CHECK(!IsNotEmptyShape(yScaleShape) && IsNotEmptyShape(yOffsetShape),
+    OP_TILING_CHECK(
+        !IsNotEmptyShape(yScaleShape) && IsNotEmptyShape(yOffsetShape),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "not support quant_offset without quant_scale"),
         return false);
     if (!IsNotEmptyShape(yScaleShape)) {
         OP_TILING_CHECK(
             inputParams_.antiQuantType == QuantType::PER_GROUP,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                "Unsupported quant_scale shape size 0 when per_group and NZ format."),
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName, "Unsupported quant_scale shape size 0 when per_group and NZ format."),
             return false);
         return true;
     }
     size_t yScaleShapeSize = static_cast<size_t>(yScaleShape->GetStorageShape().GetShapeSize());
-    OP_TILING_CHECK(yScaleShapeSize == 0 && inputParams_.cDtype == ge::DT_INT8,
+    OP_TILING_CHECK(
+        yScaleShapeSize == 0 && inputParams_.cDtype == ge::DT_INT8,
         VECTOR_INNER_ERR_REPORT_TILIING(
             inputParams_.opName, "not support quant_scale shape size 0 when output dtype is int8"),
         return false);
-    OP_TILING_CHECK(yScaleShape->GetStorageShape().GetDimNum() > VALID_INPUT_DIM_NUM ||
-                        (yScaleShape->GetStorageShape().GetDimNum() == VALID_INPUT_DIM_NUM &&
-                            yScaleShape->GetStorageShape().GetDim(0) != 1),
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "quant_scale shape only support [1, n] or [n,], input is %s",
+    OP_TILING_CHECK(
+        yScaleShape->GetStorageShape().GetDimNum() > VALID_INPUT_DIM_NUM ||
+            (yScaleShape->GetStorageShape().GetDimNum() == VALID_INPUT_DIM_NUM &&
+             yScaleShape->GetStorageShape().GetDim(0) != 1),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "quant_scale shape only support [1, n] or [n,], input is %s",
             Ops::Base::ToString(yScaleShape->GetStorageShape()).c_str()),
         return false);
-    OP_TILING_CHECK(IsNotEmptyShape(yOffsetShape) && yScaleShape->GetStorageShape() != yOffsetShape->GetStorageShape(),
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "quant_scale %s and quant_offset %s should have same shape",
+    OP_TILING_CHECK(
+        IsNotEmptyShape(yOffsetShape) && yScaleShape->GetStorageShape() != yOffsetShape->GetStorageShape(),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "quant_scale %s and quant_offset %s should have same shape",
             Ops::Base::ToString(yScaleShape->GetStorageShape()).c_str(),
             Ops::Base::ToString(yOffsetShape->GetStorageShape()).c_str()),
         return false);
@@ -691,9 +754,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeQuantType()
 
 ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
 {
-    auto compileInfoPtr = compileInfoPtr_
-                              ? compileInfoPtr_.get()
-                              : reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
+    auto compileInfoPtr = compileInfoPtr_ ?
+                              compileInfoPtr_.get() :
+                              reinterpret_cast<const QuantBatchMatmulV4CompileInfo*>(context_->GetCompileInfo());
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context_->GetNodeName(), "compileInfoPtr is null");
 
     aivNum_ = compileInfoPtr->aivNum;
@@ -704,16 +767,13 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
     aicoreParams_.l0cSize = compileInfoPtr->l0cSize;
     inputParams_.libApiWorkSpaceSize = compileInfoPtr->workspaceNum;
 
-    OP_LOGI(inputParams_.opName,
-        "get platform: aivNum(%u) aicNum(%u) ubSize(%lu) l1Size(%lu) l0cSize(%lu)",
-        aivNum_,
-        aicNum_,
-        aicoreParams_.ubSize,
-        aicoreParams_.l1Size,
-        aicoreParams_.l0cSize);
+    OP_LOGI(
+        inputParams_.opName, "get platform: aivNum(%u) aicNum(%u) ubSize(%lu) l1Size(%lu) l0cSize(%lu)", aivNum_,
+        aicNum_, aicoreParams_.ubSize, aicoreParams_.l1Size, aicoreParams_.l0cSize);
 
     if (inputParams_.bDtype == ge::DT_INT4) {
-        OP_TILING_CHECK(!CalcUBSize(1UL, inputParams_.groupSize),
+        OP_TILING_CHECK(
+            !CalcUBSize(1UL, inputParams_.groupSize),
             VECTOR_INNER_ERR_REPORT_TILIING(
                 inputParams_.opName, "group size[%lu] cannot full load to UB", inputParams_.groupSize),
             return ge::GRAPH_FAILED);
@@ -721,19 +781,16 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool QuantBatchMatmulV4TilingBase::GetTilingFromCache()
-{
-    return false;
-}
+bool QuantBatchMatmulV4TilingBase::GetTilingFromCache() { return false; }
 
 ge::graphStatus QuantBatchMatmulV4TilingBase::PostTiling()
 {
 #ifdef A8W4_TILING
     OP_LOGD(inputParams_.opName, "final tiling data size: %zu", tilingDataSize_);
 
-    OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            inputParams_.opName, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
         return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     uint32_t usedAicNum = tilingData_->cubeNumBlocksM * tilingData_->cubeNumBlocksN;
@@ -744,11 +801,12 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::PostTiling()
         !CheckFinalTilingData(), PrintTilingData(false);
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "get invalid tiling data, check above validate rule"),
         return ge::GRAPH_FAILED);
-    size_t *workspaces = context_->GetWorkspaceSizes(1);  // set workspace
+    size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     workspaces[0] = workspaceSize_;
 
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void*>(tilingData_), tilingDataSize_);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -765,15 +823,15 @@ void QuantBatchMatmulV4TilingBase::PrintTilingData(bool debugLevel)
     }
 
     std::stringstream ss;
-    ss << "kAlign: " << tilingData_->kAlign << " nAlign: " << tilingData_->nAlign
-       << " kSize: " << tilingData_->kSize << " nSize: " << tilingData_->nSize
-       << " mSize: " << tilingData_->mSize << " groupSize: " << tilingData_->groupSize
+    ss << "kAlign: " << tilingData_->kAlign << " nAlign: " << tilingData_->nAlign << " kSize: " << tilingData_->kSize
+       << " nSize: " << tilingData_->nSize << " mSize: " << tilingData_->mSize
+       << " groupSize: " << tilingData_->groupSize
        << " cubeNumBlocksN: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksN)
        << " cubeNumBlocksM: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksM);
 
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "tiling data: %s", ss.str().c_str());
-    }else {
+    } else {
         OPS_LOG_E(inputParams_.opName, "tiling data: %s", ss.str().c_str());
     }
     PrintMatMulTiling();
@@ -782,19 +840,17 @@ void QuantBatchMatmulV4TilingBase::PrintTilingData(bool debugLevel)
 void QuantBatchMatmulV4TilingBase::PrintMatMulTiling() const
 {
     std::stringstream ss;
-    auto &matmulTiling = tilingData_->matmulTiling;
-    ss << "usedCoreNum " << matmulTiling.usedCoreNum << " M " << matmulTiling.M << " N "
-       << matmulTiling.N << " Ka " << matmulTiling.Ka << " Kb " << matmulTiling.Kb << " singleCoreM "
-       << matmulTiling.singleCoreM << " singleCoreN " << matmulTiling.singleCoreN << " singleCoreK "
-       << matmulTiling.singleCoreK << " baseM " << matmulTiling.baseM << " baseN "
-       << matmulTiling.baseN << " baseK " << matmulTiling.baseK << " depthA1 " << matmulTiling.depthA1
-       << " depthB1 " << matmulTiling.depthB1 << " stepM " << matmulTiling.stepM << " stepN "
-       << matmulTiling.stepN << " isBias " << matmulTiling.isBias << " transLength "
-       << matmulTiling.transLength << " iterateOrder " << matmulTiling.iterateOrder << " shareMode "
-       << matmulTiling.shareMode << " shareL1Size " << matmulTiling.shareL1Size << " shareL0CSize "
-       << matmulTiling.shareL0CSize << " shareUbSize " << matmulTiling.shareUbSize << " batchM "
-       << matmulTiling.batchM << " batchN " << matmulTiling.batchN << " stepKa "
-       << matmulTiling.stepKa << " stepKb " << matmulTiling.stepKb << " dbL0A " << matmulTiling.dbL0A
+    auto& matmulTiling = tilingData_->matmulTiling;
+    ss << "usedCoreNum " << matmulTiling.usedCoreNum << " M " << matmulTiling.M << " N " << matmulTiling.N << " Ka "
+       << matmulTiling.Ka << " Kb " << matmulTiling.Kb << " singleCoreM " << matmulTiling.singleCoreM << " singleCoreN "
+       << matmulTiling.singleCoreN << " singleCoreK " << matmulTiling.singleCoreK << " baseM " << matmulTiling.baseM
+       << " baseN " << matmulTiling.baseN << " baseK " << matmulTiling.baseK << " depthA1 " << matmulTiling.depthA1
+       << " depthB1 " << matmulTiling.depthB1 << " stepM " << matmulTiling.stepM << " stepN " << matmulTiling.stepN
+       << " isBias " << matmulTiling.isBias << " transLength " << matmulTiling.transLength << " iterateOrder "
+       << matmulTiling.iterateOrder << " shareMode " << matmulTiling.shareMode << " shareL1Size "
+       << matmulTiling.shareL1Size << " shareL0CSize " << matmulTiling.shareL0CSize << " shareUbSize "
+       << matmulTiling.shareUbSize << " batchM " << matmulTiling.batchM << " batchN " << matmulTiling.batchN
+       << " stepKa " << matmulTiling.stepKa << " stepKb " << matmulTiling.stepKb << " dbL0A " << matmulTiling.dbL0A
        << " dbL0B " << matmulTiling.dbL0B << " dbL0C " << matmulTiling.dbL0C;
 
     OPS_LOG_I(inputParams_.opName, "matmul tiling: %s", ss.str().c_str());
@@ -804,23 +860,25 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::InstantiateTilingData()
 {
     if (tilingData_ == nullptr) {
         tilingDataManager_ = std::make_unique<qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams>();
-        OP_TILING_CHECK(tilingDataManager_ == nullptr,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "failed to instantiate tilingData"),
-                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            tilingDataManager_ == nullptr,
+            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "failed to instantiate tilingData"),
+            return ge::GRAPH_FAILED);
         tilingData_ = tilingDataManager_.get();
     }
-    OP_TILING_CHECK(tilingData_ == nullptr,
+    OP_TILING_CHECK(
+        tilingData_ == nullptr,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "failed to instantiate tilingData"),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "tiling data capacity %zu < actual tiling data size %zu",
-            context_->GetRawTilingData()->GetCapacity(),
-            tilingDataSize_),
+    OP_TILING_CHECK(
+        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            inputParams_.opName, "tiling data capacity %zu < actual tiling data size %zu",
+            context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4RegBase, BASIC_PRIORITY);
 
-}  // namespace optiling
+} // namespace optiling

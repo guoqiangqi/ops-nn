@@ -16,12 +16,11 @@
 
 using namespace ge;
 
-namespace optiling
-{
+namespace optiling {
 constexpr float FLT_EPSILON = 1e-6f;
 static const char* inputParamNames[] = {"x", "scale", "offset", "mean", "variance"};
 static const char* outputParamNames[] = {
-        "y", "batch_mean", "batch_variance", "reserve_space_1", "reserve_space_2", "reserve_space_3"};
+    "y", "batch_mean", "batch_variance", "reserve_space_1", "reserve_space_2", "reserve_space_3"};
 static bool Isclose(float a, float b, float rel_tol = FLT_EPSILON, float abs_tol = 0.0f)
 {
     if (a == b) {
@@ -89,9 +88,9 @@ ge::graphStatus BatchNormTilingBase::GetAttrsAndCheckValid()
     exponentialAvgFactor_ =
         (exponentialAvgFactorPtr == nullptr) ? DEFAULT_EXPONENTIAL_AVG_FACTOR : *exponentialAvgFactorPtr;
 
-    OP_LOGD(context_->GetNodeName(),
-            "GetAttrsAndCheckValid success, isTraining: %d, eps: %f, exponential_avg_factor: %f.", isTraining_,
-            epsilon_, exponentialAvgFactor_);
+    OP_LOGD(
+        context_->GetNodeName(), "GetAttrsAndCheckValid success, isTraining: %d, eps: %f, exponential_avg_factor: %f.",
+        isTraining_, epsilon_, exponentialAvgFactor_);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -119,11 +118,11 @@ ge::graphStatus BatchNormTilingBase::GetXYShapesAndCheckValid()
         return ge::GRAPH_FAILED;
     }
 
-    bool validShapeSize = (xShapeSize == yShapeSize) &&
-                          ((xFormat_ == FORMAT_NHWC && xShapeSize == DIM_NUM_4) ||
-                           ((xFormat_ == FORMAT_NCDHW || xFormat_ == FORMAT_NDHWC) && xShapeSize == DIM_NUM_5) ||
-                           (xFormat_ == FORMAT_ND && xShapeSize >= DIM_NUM_2) ||
-                           (xFormat_ == FORMAT_NCHW && xShapeSize >= DIM_NUM_2));
+    bool validShapeSize =
+        (xShapeSize == yShapeSize) &&
+        ((xFormat_ == FORMAT_NHWC && xShapeSize == DIM_NUM_4) ||
+         ((xFormat_ == FORMAT_NCDHW || xFormat_ == FORMAT_NDHWC) && xShapeSize == DIM_NUM_5) ||
+         (xFormat_ == FORMAT_ND && xShapeSize >= DIM_NUM_2) || (xFormat_ == FORMAT_NCHW && xShapeSize >= DIM_NUM_2));
     if (!validShapeSize) {
         std::string sizeMsg = std::to_string(xShapeSize) + " and " + std::to_string(yShapeSize);
         std::string reason =
@@ -136,8 +135,9 @@ ge::graphStatus BatchNormTilingBase::GetXYShapesAndCheckValid()
     for (int64_t i = 0; i < xShapeSize; i++) {
         if (xStorageShape.GetDim(i) != yStorageShape.GetDim(i) || xStorageShape.GetDim(i) <= 0) {
             std::string shapesMsg = Ops::Base::ToString(xStorageShape) + " and " + Ops::Base::ToString(yStorageShape);
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y",
-                shapesMsg.c_str(), "x and y should have the same shape and each dimension must be greater than 0");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context_->GetNodeName(), "x and y", shapesMsg.c_str(),
+                "x and y should have the same shape and each dimension must be greater than 0");
             return ge::GRAPH_FAILED;
         }
     }
@@ -147,7 +147,6 @@ ge::graphStatus BatchNormTilingBase::GetXYShapesAndCheckValid()
 
 ge::graphStatus BatchNormTilingBase::CheckSmallShapesValid(int64_t aDimLen)
 {
-    
     // input scale, offset
     for (int64_t i = CONST_ONE; i < CONST_THREE; i++) {
         auto shape = context_->GetInputShape(i);
@@ -155,14 +154,14 @@ ge::graphStatus BatchNormTilingBase::CheckSmallShapesValid(int64_t aDimLen)
         auto storageShape = Ops::NN::OpTiling::EnsureNotScalar(shape->GetStorageShape());
         OP_CHECK_IF(
             storageShape.GetDimNum() != 1,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), inputParamNames[i],
-                std::to_string(storageShape.GetDimNum()).c_str(), "1"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                context_->GetNodeName(), inputParamNames[i], std::to_string(storageShape.GetDimNum()).c_str(), "1"),
             return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(
             storageShape.GetDim(DIM_0) != aDimLen,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), inputParamNames[i],
-                Ops::Base::ToString(storageShape).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeName(), inputParamNames[i], Ops::Base::ToString(storageShape).c_str(),
                 (std::string(inputParamNames[i]) + " dimension 0 should be " + std::to_string(aDimLen)).c_str()),
             return ge::GRAPH_FAILED);
     }
@@ -172,12 +171,11 @@ ge::graphStatus BatchNormTilingBase::CheckSmallShapesValid(int64_t aDimLen)
         auto desc = context_->GetOptionalInputDesc(i);
         OP_CHECK_IF(
             desc == nullptr && !isTraining_,
-            OP_LOGE(context_->GetNodeName(), "Input %ld is required in inference mode.", i),
-            return ge::GRAPH_FAILED);
+            OP_LOGE(context_->GetNodeName(), "Input %ld is required in inference mode.", i), return ge::GRAPH_FAILED);
         if (!desc) {
             // 和71保持兼容，training模式下，没有输入mean或者var时exponentialAvgFactor置成"1.0"
-            OP_LOGD(context_->GetNodeName(), "Input %ld is None in training mode, reset exponentialAvgFactor to 1.0.",
-                    i);
+            OP_LOGD(
+                context_->GetNodeName(), "Input %ld is None in training mode, reset exponentialAvgFactor to 1.0.", i);
             exponentialAvgFactor_ = DEFAULT_EXPONENTIAL_AVG_FACTOR;
             continue;
         }
@@ -187,14 +185,14 @@ ge::graphStatus BatchNormTilingBase::CheckSmallShapesValid(int64_t aDimLen)
         auto storageShape = Ops::NN::OpTiling::EnsureNotScalar(shape->GetStorageShape());
         OP_CHECK_IF(
             storageShape.GetDimNum() != 1,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), inputParamNames[i],
-                std::to_string(storageShape.GetDimNum()).c_str(), "1"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                context_->GetNodeName(), inputParamNames[i], std::to_string(storageShape.GetDimNum()).c_str(), "1"),
             return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(
             storageShape.GetDim(DIM_0) != aDimLen,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), inputParamNames[i],
-                Ops::Base::ToString(storageShape).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeName(), inputParamNames[i], Ops::Base::ToString(storageShape).c_str(),
                 (std::string(inputParamNames[i]) + " dimension 0 should be " + std::to_string(aDimLen)).c_str()),
             return ge::GRAPH_FAILED);
     }
@@ -206,14 +204,14 @@ ge::graphStatus BatchNormTilingBase::CheckSmallShapesValid(int64_t aDimLen)
         auto storageShape = Ops::NN::OpTiling::EnsureNotScalar(shape->GetStorageShape());
         OP_CHECK_IF(
             storageShape.GetDimNum() != 1,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), outputParamNames[i],
-                std::to_string(storageShape.GetDimNum()).c_str(), "1"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                context_->GetNodeName(), outputParamNames[i], std::to_string(storageShape.GetDimNum()).c_str(), "1"),
             return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(
             storageShape.GetDim(DIM_0) != aDimLen,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), outputParamNames[i],
-                Ops::Base::ToString(storageShape).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeName(), outputParamNames[i], Ops::Base::ToString(storageShape).c_str(),
                 (std::string(outputParamNames[i]) + " dimension 0 should be " + std::to_string(aDimLen)).c_str()),
             return ge::GRAPH_FAILED);
     }
@@ -224,13 +222,15 @@ ge::graphStatus BatchNormTilingBase::CheckSmallShapesValid(int64_t aDimLen)
     auto reserveSpace3StorageShape = Ops::NN::OpTiling::EnsureNotScalar(reserveSpace3Shape->GetStorageShape());
     OP_CHECK_IF(
         reserveSpace3StorageShape.GetDimNum() != 1,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "reserve_space_3",
-            std::to_string(reserveSpace3StorageShape.GetDimNum()).c_str(), "1"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context_->GetNodeName(), "reserve_space_3", std::to_string(reserveSpace3StorageShape.GetDimNum()).c_str(),
+            "1"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         reserveSpace3StorageShape.GetDim(DIM_0) != CONST_ONE,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "reserve_space_3",
-            Ops::Base::ToString(reserveSpace3StorageShape).c_str(), "reserve_space_3 dimension 0 should be 1"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "reserve_space_3", Ops::Base::ToString(reserveSpace3StorageShape).c_str(),
+            "reserve_space_3 dimension 0 should be 1"),
         return ge::GRAPH_FAILED);
 
     OP_LOGD(context_->GetNodeName(), "CheckSmallShapesValid  success.");
@@ -243,18 +243,19 @@ ge::graphStatus BatchNormTilingBase::GetDtypesAndCheckValid()
     auto xDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     xDtype_ = xDesc->GetDataType();
-    OP_CHECK_IF(std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), xDtype_) == DTYPE_LIST.end(),
-                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-                    Ops::Base::ToString(xDtype_).c_str(), "float16, bfloat16 or float"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        std::find(DTYPE_LIST.begin(), DTYPE_LIST.end(), xDtype_) == DTYPE_LIST.end(),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context_->GetNodeName(), "x", Ops::Base::ToString(xDtype_).c_str(), "float16, bfloat16 or float"),
+        return ge::GRAPH_FAILED);
 
     auto yDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     auto yDataType = yDesc->GetDataType();
     if (xDtype_ != yDataType) {
-        std::string dtypeMsg = Ops::Base::ToString(yDataType) + " and " +  Ops::Base::ToString(xDtype_);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y and x",
-            dtypeMsg.c_str(), "y and x should have the same dtype");
+        std::string dtypeMsg = Ops::Base::ToString(yDataType) + " and " + Ops::Base::ToString(xDtype_);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "y and x", dtypeMsg.c_str(), "y and x should have the same dtype");
         return ge::GRAPH_FAILED;
     }
 
@@ -263,10 +264,11 @@ ge::graphStatus BatchNormTilingBase::GetDtypesAndCheckValid()
         auto desc = context_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, desc);
         ge::DataType subDataType = desc->GetDataType();
-        OP_CHECK_IF(subDataType != ge::DataType::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), inputParamNames[i],
-                        Ops::Base::ToString(subDataType).c_str(), "float"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            subDataType != ge::DataType::DT_FLOAT,
+            OP_LOGE_FOR_INVALID_DTYPE(
+                context_->GetNodeName(), inputParamNames[i], Ops::Base::ToString(subDataType).c_str(), "float"),
+            return ge::GRAPH_FAILED);
     }
 
     // mean, var
@@ -276,10 +278,11 @@ ge::graphStatus BatchNormTilingBase::GetDtypesAndCheckValid()
             continue;
         }
         ge::DataType subDataType = desc->GetDataType();
-        OP_CHECK_IF(subDataType != ge::DataType::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), inputParamNames[i],
-                        Ops::Base::ToString(subDataType).c_str(), "float"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            subDataType != ge::DataType::DT_FLOAT,
+            OP_LOGE_FOR_INVALID_DTYPE(
+                context_->GetNodeName(), inputParamNames[i], Ops::Base::ToString(subDataType).c_str(), "float"),
+            return ge::GRAPH_FAILED);
     }
 
     // reserve_space_1,2,3必选输出(竞品tf可选输出)
@@ -287,10 +290,11 @@ ge::graphStatus BatchNormTilingBase::GetDtypesAndCheckValid()
         auto desc = context_->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, desc);
         ge::DataType subDataType = desc->GetDataType();
-        OP_CHECK_IF(subDataType != ge::DataType::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), outputParamNames[i],
-                        Ops::Base::ToString(subDataType).c_str(), "float"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            subDataType != ge::DataType::DT_FLOAT,
+            OP_LOGE_FOR_INVALID_DTYPE(
+                context_->GetNodeName(), outputParamNames[i], Ops::Base::ToString(subDataType).c_str(), "float"),
+            return ge::GRAPH_FAILED);
     }
 
     OP_LOGD(context_->GetNodeName(), "GetDtypesAndCheckValid success.");
@@ -318,8 +322,9 @@ ge::graphStatus BatchNormTilingBase::GetPlatformInfo()
         aicoreParams_.ubSize = compileInfo->ubSize;
     }
 
-    OP_LOGI(opName, "GetPlatformInfo success. BlockSize: %ld, ubSize: %lu, blockDim: %ld, vlFp32: %ld", blockSize_,
-            aicoreParams_.ubSize, aicoreParams_.blockDim, vlFp32_);
+    OP_LOGI(
+        opName, "GetPlatformInfo success. BlockSize: %ld, ubSize: %lu, blockDim: %ld, vlFp32: %ld", blockSize_,
+        aicoreParams_.ubSize, aicoreParams_.blockDim, vlFp32_);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -327,8 +332,9 @@ ge::graphStatus BatchNormTilingBase::GetPlatformInfo()
 // infer
 ge::graphStatus BatchNormTilingInferBase::GetShapeAttrsInfo()
 {
-    OP_CHECK_IF(GetAttrsAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Get attrs failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetAttrsAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Get attrs failed"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(isTraining_, OP_LOGI(context_, "This node only support infer."), return ge::GRAPH_PARAM_INVALID);
 
@@ -360,10 +366,12 @@ ge::graphStatus BatchNormTilingInferBase::GetShapeAttrsInfo()
         fusedALen_ = xStorageShape.GetDim(DIM_1);
         fusedB1Len_ = xStorageShape.GetShapeSize() / fusedB0Len_ / fusedALen_;
     }
-    OP_CHECK_IF(CheckSmallShapesValid(fusedALen_) != ge::GRAPH_SUCCESS,
-                OP_LOGE(opName, "CheckSmallShapesValid failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetDtypesAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "GetDtypesAndCheckValid failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckSmallShapesValid(fusedALen_) != ge::GRAPH_SUCCESS, OP_LOGE(opName, "CheckSmallShapesValid failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetDtypesAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "GetDtypesAndCheckValid failed"),
+        return ge::GRAPH_FAILED);
 
     OP_LOGD(opName, "GetShapeAttrsInfo success. Fused shape is (%ld, %ld, %ld)", fusedB0Len_, fusedALen_, fusedB1Len_);
 
@@ -373,11 +381,11 @@ ge::graphStatus BatchNormTilingInferBase::GetShapeAttrsInfo()
 // training
 ge::graphStatus BatchNormRegbaseTilingBase::GetShapeAttrsInfo()
 {
-    OP_CHECK_IF(GetAttrsAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Get attrs failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetAttrsAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Get attrs failed"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(!isTraining_, OP_LOGI(context_, "This node only support training."),
-                return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(!isTraining_, OP_LOGI(context_, "This node only support training."), return ge::GRAPH_PARAM_INVALID);
 
     OP_CHECK_IF(GetXYShapesAndCheckValid() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
@@ -407,17 +415,20 @@ ge::graphStatus BatchNormRegbaseTilingBase::GetShapeAttrsInfo()
         a_ = xStorageShape.GetDim(DIM_1);
         r0_ = xStorageShape.GetShapeSize() / r1_ / a_;
     }
-    OP_CHECK_IF(CheckSmallShapesValid(a_) != ge::GRAPH_SUCCESS, OP_LOGE(opName, "CheckSmallShapesValid failed"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetDtypesAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "GetDtypesAndCheckValid failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckSmallShapesValid(a_) != ge::GRAPH_SUCCESS, OP_LOGE(opName, "CheckSmallShapesValid failed"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetDtypesAndCheckValid() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "GetDtypesAndCheckValid failed"),
+        return ge::GRAPH_FAILED);
 
     useRunningMeanVar_ = Isclose(exponentialAvgFactor_, DEFAULT_EXPONENTIAL_AVG_FACTOR) ? 0 : CONST_ONE;
 
-    OP_LOGD(opName, "GetShapeAttrsInfo success. Fused shape is (%ld, %ld, %ld), useRunningMeanVar: %d.", r1_, a_, r0_,
-            useRunningMeanVar_);
+    OP_LOGD(
+        opName, "GetShapeAttrsInfo success. Fused shape is (%ld, %ld, %ld), useRunningMeanVar: %d.", r1_, a_, r0_,
+        useRunningMeanVar_);
 
     return ge::GRAPH_SUCCESS;
 }
 
-}  // namespace optiling
+} // namespace optiling

@@ -19,26 +19,21 @@
 #include "multi_add_rms_norm_dynamic_quant_tiling.h"
 
 namespace {
-int64_t SafeCeil(int64_t a, int64_t b)
-{
-    return b == 0 ? 0 : ((a + b - 1) / b);
-}
+int64_t SafeCeil(int64_t a, int64_t b) { return b == 0 ? 0 : ((a + b - 1) / b); }
 
-int64_t SafeFloor(int64_t a, int64_t b)
-{
-    return b == 0 ? 0 : (a / b);
-}
+int64_t SafeFloor(int64_t a, int64_t b) { return b == 0 ? 0 : (a / b); }
 
 int64_t GetLastLoopNum(int64_t total, int64_t stride, int64_t needLoops)
 {
     return needLoops > 0 ? (total - stride * (needLoops - 1)) : total;
 }
 
-int64_t CeilDiv(const int64_t dividend, const int64_t divisor) {
-  if (divisor == 0) {
-    return 0;
-  }
-  return (dividend + divisor - 1) / divisor;
+int64_t CeilDiv(const int64_t dividend, const int64_t divisor)
+{
+    if (divisor == 0) {
+        return 0;
+    }
+    return (dividend + divisor - 1) / divisor;
 }
 
 } // namespace
@@ -190,21 +185,11 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::DoTiling()
 {
     OP_CHECK_IF(
         (nullptr == context_),
-        OP_LOGE(
-            "MultiAddRmsNormDynamicQuantTiling", "Helper context_ get nullptr, return failed."),
-        return false);
-    OP_CHECK_IF(
-        !GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo falied, return false"),
-        return false);
-    OP_CHECK_IF(
-        !GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo falied, return false"),
-        return false);
-    OP_CHECK_IF(
-        !DoBlockTiling(),
-        OP_LOGE(context_->GetNodeName(), "DoBlockTiling falied, return false"), return false);
-    OP_CHECK_IF(
-        !DoUbTiling(), OP_LOGE(context_->GetNodeName(), "DoUbTiling falied, return false"),
-        return false);
+        OP_LOGE("MultiAddRmsNormDynamicQuantTiling", "Helper context_ get nullptr, return failed."), return false);
+    OP_CHECK_IF(!GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo falied, return false"), return false);
+    OP_CHECK_IF(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo falied, return false"), return false);
+    OP_CHECK_IF(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling falied, return false"), return false);
+    OP_CHECK_IF(!DoUbTiling(), OP_LOGE(context_->GetNodeName(), "DoUbTiling falied, return false"), return false);
     return true;
 }
 
@@ -231,29 +216,21 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::GetBaseInfo()
     this->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     auto attrs = context_->GetAttrs();
-    OP_CHECK_IF(
-        nullptr == attrs, OP_LOGE(context_->GetNodeName(), "Get attrs nullptr, return false."),
-        return false);
+    OP_CHECK_IF(nullptr == attrs, OP_LOGE(context_->GetNodeName(), "Get attrs nullptr, return false."), return false);
 
     const float* epsPtr = attrs->GetFloat(EPS_IDX);
-    OP_CHECK_IF(
-        epsPtr == nullptr,
-        OP_LOGE(context_->GetNodeName(), "Epsilon is null, please check."),
-        return false);
+    OP_CHECK_IF(epsPtr == nullptr, OP_LOGE(context_->GetNodeName(), "Epsilon is null, please check."), return false);
     this->eps_ = *epsPtr;
 
     OP_CHECK_IF(
-        this->eps_ <= 0,
-        OP_LOGE(context_->GetNodeName(), "Epsilon less or equal than zero, please check."),
+        this->eps_ <= 0, OP_LOGE(context_->GetNodeName(), "Epsilon less or equal than zero, please check."),
         return false);
     OP_CHECK_IF(
-        (this->ubSize_ <= 0),
-        OP_LOGE(context_->GetNodeName(), "ubSize less or equal than zero, please check."),
+        (this->ubSize_ <= 0), OP_LOGE(context_->GetNodeName(), "ubSize less or equal than zero, please check."),
         return false);
     OP_CHECK_IF(
         (this->socCoreNums_ <= 0),
-        OP_LOGE(context_->GetNodeName(), "socCoreNums_ less or equal than zero, please check."),
-        return false);
+        OP_LOGE(context_->GetNodeName(), "socCoreNums_ less or equal than zero, please check."), return false);
 
     OP_LOGI(
         "GetBaseInfo", "socCoreNum: %lu, ubSize: %lu, sysWorkspaceSize: %lu, epsilon: %f", this->socCoreNums_,
@@ -271,9 +248,7 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::GetShapeInfo()
     OP_LOGI("GetShapeInfo", "x1Num: %lu", x1Num);
     OP_CHECK_IF(
         (x1Num <= 0 || x1Num > 5),
-        OP_LOGE(
-            context_->GetNodeName(), "x1 must be a tensor list that's length within [1, 5]"),
-        return false);
+        OP_LOGE(context_->GetNodeName(), "x1 must be a tensor list that's length within [1, 5]"), return false);
     // record x1 length
     this->x1Num_ = x1Num;
 
@@ -289,11 +264,9 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::GetShapeInfo()
 
     // check required input tensor shape
     OP_CHECK_IF(
-        CheckInputOutputShape() == false,
-        OP_LOGE(context_->GetNodeName(), "Check tensor shape failed."), return false);
+        CheckInputOutputShape() == false, OP_LOGE(context_->GetNodeName(), "Check tensor shape failed."), return false);
     OP_CHECK_IF(
-        CheckInputOutputDType() == false,
-        OP_LOGE(context_->GetNodeName(), "Check tensor dtype failed."), return false);
+        CheckInputOutputDType() == false, OP_LOGE(context_->GetNodeName(), "Check tensor dtype failed."), return false);
 
     // no fp32 allowed here
     this->dtSize_ = SIZEOF_BF16;
@@ -305,28 +278,23 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::GetShapeInfo()
     // check optional inputs
     OP_CHECK_IF(
         (!smooth1Exist) && (smooth2Exist),
-        OP_LOGE(context_->GetNodeName(), "Smooth2 exist but smooth1 not exist, bad input."),
-        return false);
+        OP_LOGE(context_->GetNodeName(), "Smooth2 exist but smooth1 not exist, bad input."), return false);
     OP_CHECK_IF(
         (smooth1Exist && smooth1Shape->GetStorageShape() != gammaShape),
-        OP_LOGE(context_->GetNodeName(), "GammaShape is not same to smooth1Shape."),
-        return false);
+        OP_LOGE(context_->GetNodeName(), "GammaShape is not same to smooth1Shape."), return false);
 
     auto smooth1DType = smooth1Exist ? context_->GetInputDesc(SMOOTH1_IDX)->GetDataType() : ge::DT_UNDEFINED;
     auto smooth2DType = smooth2Exist ? context_->GetInputDesc(SMOOTH2_IDX)->GetDataType() : ge::DT_UNDEFINED;
 
     OP_CHECK_IF(
         (smooth1Exist && smooth1DType != gammaDType),
-        OP_LOGE(context_->GetNodeName(), "GammaDType is not same to smooth1DType."),
-        return false);
+        OP_LOGE(context_->GetNodeName(), "GammaDType is not same to smooth1DType."), return false);
     OP_CHECK_IF(
         (smooth2Exist && smooth2Shape->GetStorageShape() != gammaShape),
-        OP_LOGE(context_->GetNodeName(), "GammaShape is not same to smooth2Shape."),
-        return false);
+        OP_LOGE(context_->GetNodeName(), "GammaShape is not same to smooth2Shape."), return false);
     OP_CHECK_IF(
         (smooth2Exist && smooth2DType != gammaDType),
-        OP_LOGE(context_->GetNodeName(), "GammaDType is not same to smooth2DType."),
-        return false);
+        OP_LOGE(context_->GetNodeName(), "GammaDType is not same to smooth2DType."), return false);
 
     // flatten x to [N, D], record numFirstDim_ / numLastDim_
     uint64_t numRow = 1;
@@ -355,8 +323,7 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::CheckInputOutputShape()
     OP_LOGI("GetShapeInfo", "xaDimNum: %lu", xaDimNum);
     OP_CHECK_IF(
         (xaDimNum < 1 || xaDimNum > 8),
-        OP_LOGE(this->context_->GetNodeName(), "Input xa shape dimnum must be within [1, 8]."),
-        return false);
+        OP_LOGE(this->context_->GetNodeName(), "Input xa shape dimnum must be within [1, 8]."), return false);
 
     // walk the rest of x1
     for (uint64_t i = 1; i < this->x1Num_; i++) {
@@ -365,13 +332,11 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::CheckInputOutputShape()
         int64_t xiDimNum = xiShape.GetDimNum();
         OP_LOGI("GetShapeInfo", "x%luDimNum: %lu", i, xaDimNum);
         OP_CHECK_IF(
-            (xaDimNum != xiDimNum),
-            OP_LOGE(this->context_->GetNodeName(), "Input x1-0/x1-%lu shape dims not equal", i),
+            (xaDimNum != xiDimNum), OP_LOGE(this->context_->GetNodeName(), "Input x1-0/x1-%lu shape dims not equal", i),
             return false);
 
         OP_CHECK_IF(
-            (xiShape != xaShape),
-            OP_LOGE(this->context_->GetNodeName(), "Input x1-0/x1-%lu shape not equal", i),
+            (xiShape != xaShape), OP_LOGE(this->context_->GetNodeName(), "Input x1-0/x1-%lu shape not equal", i),
             return false);
     }
 
@@ -433,31 +398,28 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::CheckInputOutputShape()
         OP_LOGE(this->context_->GetNodeName(), "Output x shape not equal with that of x1"), return false);
     // check if y1 shape is consistent with xa, to figure if has reshaped y
     bool reshapeFlag = false;
-    OP_CHECK_IF(
-        (xaShape != y1Shape->GetStorageShape()), OP_LOGI(this->context_->GetNodeName(), "y1 shape is not consistent with xa"),
-        reshapeFlag = true;);
+    OP_CHECK_IF((xaShape != y1Shape->GetStorageShape()),
+                OP_LOGI(this->context_->GetNodeName(), "y1 shape is not consistent with xa"), reshapeFlag = true;);
     // check if y1 shape is consistent with xa's [N, D]. N is considered 1 when x is 1 dim.
     OP_CHECK_IF(
-        (reshapeFlag && (y1DimNum != 2 || xaNFormerDimsMul != y1Shape->GetStorageShape().GetDim(0)
-         || xaDLastDim != y1Shape->GetStorageShape().GetDim(1))), 
-        OP_LOGE(this->context_->GetNodeName(), "y1 shape is not consistent with xa's [N, D]"),
-        return false);
+        (reshapeFlag && (y1DimNum != 2 || xaNFormerDimsMul != y1Shape->GetStorageShape().GetDim(0) ||
+                         xaDLastDim != y1Shape->GetStorageShape().GetDim(1))),
+        OP_LOGE(this->context_->GetNodeName(), "y1 shape is not consistent with xa's [N, D]"), return false);
     // check if y shape is consistent with y1
     OP_CHECK_IF(
-        (y1Shape->GetStorageShape() != yShape->GetStorageShape()), 
-        OP_LOGE(this->context_->GetNodeName(), "Output y shape is not consistent with that of y1"),
-        return false);
-    
+        (y1Shape->GetStorageShape() != yShape->GetStorageShape()),
+        OP_LOGE(this->context_->GetNodeName(), "Output y shape is not consistent with that of y1"), return false);
+
     // check if scale1 is (1,) when xaDimNum == 1, if smoothScale1 exist
     OP_CHECK_IF(
-        (xaDimNum == 1 && this->smoothNum_ >= 1
-         && (1 != scale1DimNum || 1 != scale1Shape->GetStorageShape().GetDim(0))),
+        (xaDimNum == 1 && this->smoothNum_ >= 1 &&
+         (1 != scale1DimNum || 1 != scale1Shape->GetStorageShape().GetDim(0))),
         OP_LOGE(this->context_->GetNodeName(), "scale1 shape is not consistent with y1's N"), return false);
     // else, check if scale1 shape is consistent with y1's N, if smoothScale1 exist
     for (int64_t j = 0; j < (int64_t)y1DimNum - 1; j++) {
         OP_CHECK_IF(
-            (xaDimNum > 1 && this->smoothNum_ >= 1
-             && (y1Shape->GetStorageShape().GetDim(j) != scale1Shape->GetStorageShape().GetDim(j))),
+            (xaDimNum > 1 && this->smoothNum_ >= 1 &&
+             (y1Shape->GetStorageShape().GetDim(j) != scale1Shape->GetStorageShape().GetDim(j))),
             OP_LOGE(this->context_->GetNodeName(), "scale1 shape is not consistent with y1's N"), return false);
     }
 
@@ -522,38 +484,29 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::CheckInputOutputDType()
         auto x1iDType = x1iInputDesc->GetDataType();
 
         OP_CHECK_IF(
-            (xaDtype != x1iDType),
-            OP_LOGE(context_->GetNodeName(), "x1 items' dtype do not consist."), return false);
+            (xaDtype != x1iDType), OP_LOGE(context_->GetNodeName(), "x1 items' dtype do not consist."), return false);
     }
     OP_CHECK_IF(
-        (xaDtype != x2Dtype),
-        OP_LOGE(this->context_->GetNodeName(), "x2DType is not same to x1DType."),
+        (xaDtype != x2Dtype), OP_LOGE(this->context_->GetNodeName(), "x2DType is not same to x1DType."), return false);
+    OP_CHECK_IF(
+        (xaDtype != gammaDType), OP_LOGE(this->context_->GetNodeName(), "GammaDType is not same to x1DType."),
         return false);
     OP_CHECK_IF(
-        (xaDtype != gammaDType),
-        OP_LOGE(this->context_->GetNodeName(), "GammaDType is not same to x1DType."),
-        return false);
+        (xaDtype != xDType), OP_LOGE(this->context_->GetNodeName(), "xDType is not same to x1DType."), return false);
     OP_CHECK_IF(
-        (xaDtype != xDType),
-        OP_LOGE(this->context_->GetNodeName(), "xDType is not same to x1DType."), return false);
+        (xaDtype != yDType), OP_LOGE(this->context_->GetNodeName(), "yDType is not same to x1DType."), return false);
     OP_CHECK_IF(
-        (xaDtype != yDType),
-        OP_LOGE(this->context_->GetNodeName(), "yDType is not same to x1DType."), return false);
-    OP_CHECK_IF(
-        (y1DType != ge::DT_INT8),
-        OP_LOGE(this->context_->GetNodeName(), "y1DType must be int8."), return false);
+        (y1DType != ge::DT_INT8), OP_LOGE(this->context_->GetNodeName(), "y1DType must be int8."), return false);
     OP_CHECK_IF(
         (this->smoothNum_ == 2 && y2DType != ge::DT_INT8),
-        OP_LOGE(
-            this->context_->GetNodeName(), "y2DType must be int8 when has smoothScaleOptional2 input."),
+        OP_LOGE(this->context_->GetNodeName(), "y2DType must be int8 when has smoothScaleOptional2 input."),
         return false);
     OP_CHECK_IF(
-        (scale1DType != ge::DT_FLOAT),
-        OP_LOGE(this->context_->GetNodeName(), "scale1DType must be float32."), return false);
+        (scale1DType != ge::DT_FLOAT), OP_LOGE(this->context_->GetNodeName(), "scale1DType must be float32."),
+        return false);
     OP_CHECK_IF(
         (this->smoothNum_ == 2 && scale2DType != ge::DT_FLOAT),
-        OP_LOGE(
-            this->context_->GetNodeName(), "scale2DType must be float32 when has smoothScaleOptional2 input."),
+        OP_LOGE(this->context_->GetNodeName(), "scale2DType must be float32 when has smoothScaleOptional2 input."),
         return false);
     return true;
 }
@@ -645,17 +598,13 @@ bool MultiAddRmsNormDynamicQuantTilingHelper::CheckUbSliceDTiling()
 
 ge::graphStatus Tiling4MultiAddRmsNormDynamicQuant(gert::TilingContext* context)
 {
-    OP_CHECK_IF(
-        nullptr == context, OP_LOGE("MultiAddRmsNormDynamicQuant", "Context is null"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(nullptr == context, OP_LOGE("MultiAddRmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
     OP_LOGI(context->GetNodeName(), "Enter Tiling4MultiAddRmsNormDynamicQuant");
 
     MultiAddRmsNormDynamicQuantTilingData tiling;
     MultiAddRmsNormDynamicQuantTilingHelper instanceNormV3TilingHelper(context);
     bool status = instanceNormV3TilingHelper.DoTiling();
-    OP_CHECK_IF(
-        !status, OP_LOGE(context->GetNodeName(), "DoTiling Failed, return Failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!status, OP_LOGE(context->GetNodeName(), "DoTiling Failed, return Failed."), return ge::GRAPH_FAILED);
     instanceNormV3TilingHelper.SetTilingDataAndTilingKeyAndWorkSpace(&tiling);
 
     return ge::GRAPH_SUCCESS;
@@ -663,9 +612,7 @@ ge::graphStatus Tiling4MultiAddRmsNormDynamicQuant(gert::TilingContext* context)
 
 ge::graphStatus TilingPrepare4MultiAddRmsNormDynamicQuant(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(
-        nullptr == context, OP_LOGE("MultiAddRmsNormDynamicQuant", "Context is null"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(nullptr == context, OP_LOGE("MultiAddRmsNormDynamicQuant", "Context is null"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "Enter TilingPrepare4MultiAddRmsNormDynamicQuant.");
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "PlatformInfoPtr is null"), return ge::GRAPH_FAILED);

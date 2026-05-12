@@ -153,9 +153,10 @@ ge::graphStatus DynamicBlockQuantI8::GetAttr(DynamicBlockQuantTilingParam& tilin
 
     auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_DTYPE_MAX);
     tilingParam.dstTypeMax = (attrDstTypeMax != nullptr) ? static_cast<float>(*attrDstTypeMax) : 0;
-    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0),
-            OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported 0.0", tilingParam.dstTypeMax),
-            return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (tilingParam.dstTypeMax != 0.0),
+        OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported 0.0", tilingParam.dstTypeMax),
+        return ge::GRAPH_FAILED);
 
     return GetAttrBlock(tilingParam);
 }
@@ -214,9 +215,8 @@ ge::graphStatus DynamicBlockQuantI8::CheckShape(DynamicBlockQuantTilingParam& ti
                 (static_cast<int64_t>(scaleShape.GetDim(1)) !=
                  Ops::Base::CeilDiv(xShape.GetDim(1), tilingParam.blockSizeCol)),
             OP_LOGE(
-                context,
-                "The shape of output scale must be same with [ceil(x_shape[0]/row_block_size), "
-                "ceil(x_shape[1]/col_block_size)], please check."),
+                context, "The shape of output scale must be same with [ceil(x_shape[0]/row_block_size), "
+                         "ceil(x_shape[1]/col_block_size)], please check."),
             return ge::GRAPH_FAILED);
     } else if (xShape.GetDimNum() == DIM_THREE) {
         OP_CHECK_IF(
@@ -226,9 +226,8 @@ ge::graphStatus DynamicBlockQuantI8::CheckShape(DynamicBlockQuantTilingParam& ti
                 (static_cast<int64_t>(scaleShape.GetDim(DIM_TWO)) !=
                  Ops::Base::CeilDiv(xShape.GetDim(DIM_TWO), tilingParam.blockSizeCol)),
             OP_LOGE(
-                context,
-                "The shape of output scale must be same with [x_shape[0], ceil(x_shape[1]/row_block_size), "
-                "ceil(x_shape[2]/col_block_size)], please check."),
+                context, "The shape of output scale must be same with [x_shape[0], ceil(x_shape[1]/row_block_size), "
+                         "ceil(x_shape[2]/col_block_size)], please check."),
             return ge::GRAPH_FAILED);
     }
 

@@ -43,8 +43,8 @@ constexpr size_t MAX_DIM_NUM = 7;
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
     ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
 
-graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shape* xShape, gert::Shape* yShape,
-                              gert::Shape* mxscaleShape)
+graphStatus ComputeInferShape(
+    gert::InferShapeContext* context, const gert::Shape* xShape, gert::Shape* yShape, gert::Shape* mxscaleShape)
 {
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
@@ -56,25 +56,25 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
 
     // Normalize activate_dim
     int64_t xRank = xShape->GetDimNum();
-    OP_CHECK_IF(xRank <= 1,
-        OP_LOGE(context->GetNodeName(),
-        "the rank of x must be greater than 1, but is %ld", xRank),
+    OP_CHECK_IF(
+        xRank <= 1, OP_LOGE(context->GetNodeName(), "the rank of x must be greater than 1, but is %ld", xRank),
         return ge::GRAPH_FAILED);
-    int64_t activateDimNorm = (*activateDim >= 0) ? static_cast<int64_t>(*activateDim)
-                                                  : static_cast<int64_t>(*activateDim + xRank);
+    int64_t activateDimNorm =
+        (*activateDim >= 0) ? static_cast<int64_t>(*activateDim) : static_cast<int64_t>(*activateDim + xRank);
     // Normalize axis (for y shape)
-    int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis)
-                                   : static_cast<int64_t>(*axis + xRank);
-    OP_CHECK_IF(activateDimNorm >= xRank || axisNorm >= xRank,
-        OP_LOGE(context->GetNodeName(),
-        "activateDim and axis must < xRank, but xRank is %ld, activateDim is %ld, axis is %ld", xRank,
-        activateDimNorm, axisNorm),
+    int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis) : static_cast<int64_t>(*axis + xRank);
+    OP_CHECK_IF(
+        activateDimNorm >= xRank || axisNorm >= xRank,
+        OP_LOGE(
+            context->GetNodeName(),
+            "activateDim and axis must < xRank, but xRank is %ld, activateDim is %ld, axis is %ld", xRank,
+            activateDimNorm, axisNorm),
         return ge::GRAPH_FAILED);
     // Validate activate_dim dimension is divisible by 2
-    if (xShape->GetDim(activateDimNorm) != UNKNOWN_DIM_VALUE_ &&
-        xShape->GetDim(activateDimNorm) % SPLIT_NUM != 0) {
-        OP_LOGE(context->GetNodeName(), "The dimension [%zu] at activate_dim must be divisible by 2, but got [%ld].",
-                activateDimNorm, xShape->GetDim(activateDimNorm));
+    if (xShape->GetDim(activateDimNorm) != UNKNOWN_DIM_VALUE_ && xShape->GetDim(activateDimNorm) % SPLIT_NUM != 0) {
+        OP_LOGE(
+            context->GetNodeName(), "The dimension [%zu] at activate_dim must be divisible by 2, but got [%ld].",
+            activateDimNorm, xShape->GetDim(activateDimNorm));
         return ge::GRAPH_FAILED;
     }
 
@@ -98,9 +98,11 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
         groupIndexNum = groupIndexShape->GetDim(0);
     }
     // 校验：当前仅支持 axis 为尾轴
-    OP_CHECK_IF(axisNorm != xRank - 1,
-        OP_LOGE(context->GetNodeName(), "Only axis=-1 (tail axis) is supported currently, but got axis=%ld (normalized=%ld).",
-                *axis, axisNorm),
+    OP_CHECK_IF(
+        axisNorm != xRank - 1,
+        OP_LOGE(
+            context->GetNodeName(),
+            "Only axis=-1 (tail axis) is supported currently, but got axis=%ld (normalized=%ld).", *axis, axisNorm),
         return ge::GRAPH_FAILED);
 
     // 计算 mxscale 的倒数第二维
@@ -175,7 +177,5 @@ ge::graphStatus InferDataTypeForSwigluMxQuant(gert::InferDataTypeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SwigluMxQuant)
-    .InferShape(InferShapeForSwigluMxQuant)
-    .InferDataType(InferDataTypeForSwigluMxQuant);
+IMPL_OP_INFERSHAPE(SwigluMxQuant).InferShape(InferShapeForSwigluMxQuant).InferDataType(InferDataTypeForSwigluMxQuant);
 } // namespace ops

@@ -95,10 +95,12 @@ void AdaptiveAvgPool3dParaPoolTiling::CalUbBlockFactor()
     avgComptuteInfo_.ncTail = input_.nIn * input_.cIn - (avgComptuteInfo_.ncOuter - 1) * avgComptuteInfo_.ncFactor;
 
     /* 总共的UB块 */
-    avgComptuteInfo_.totalOuter = avgComptuteInfo_.ncOuter * avgComptuteInfo_.woOuter * avgComptuteInfo_.hoOuter * avgComptuteInfo_.doOuter;
+    avgComptuteInfo_.totalOuter =
+        avgComptuteInfo_.ncOuter * avgComptuteInfo_.woOuter * avgComptuteInfo_.hoOuter * avgComptuteInfo_.doOuter;
     avgComptuteInfo_.blockFactor = Ops::Base::CeilDiv(avgComptuteInfo_.totalOuter, input_.coreNum);
     avgComptuteInfo_.useCoreNum = Ops::Base::CeilDiv(avgComptuteInfo_.totalOuter, avgComptuteInfo_.blockFactor);
-    avgComptuteInfo_.blockTail = avgComptuteInfo_.totalOuter - (avgComptuteInfo_.useCoreNum - 1) * avgComptuteInfo_.blockFactor;
+    avgComptuteInfo_.blockTail =
+        avgComptuteInfo_.totalOuter - (avgComptuteInfo_.useCoreNum - 1) * avgComptuteInfo_.blockFactor;
 }
 
 /*
@@ -115,12 +117,13 @@ uint64_t AdaptiveAvgPool3dParaPoolTiling::CalOccupySize()
 {
     CalMaxUbSplitSize();
     uint64_t dataBlock = Ops::Base::GetUbBlockSize(context_);
-    auto occupySize = avgComptuteInfo_.maxInputSize * ge::GetSizeByDataType(input_.xDtype) +
-                      avgComptuteInfo_.maxInputSize * ge::GetSizeByDataType(ge::DT_FLOAT) * MAX_UB_BUFFER_NUM +
-                      Ops::Base::CeilAlign(avgComptuteInfo_.maxDimOut * ge::GetSizeByDataType(ge::DT_INT32), dataBlock) +
-                      Ops::Base::CeilAlign(avgComptuteInfo_.doFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock) +
-                      Ops::Base::CeilAlign(avgComptuteInfo_.hoFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock) +
-                      Ops::Base::CeilAlign(avgComptuteInfo_.woFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock);
+    auto occupySize =
+        avgComptuteInfo_.maxInputSize * ge::GetSizeByDataType(input_.xDtype) +
+        avgComptuteInfo_.maxInputSize * ge::GetSizeByDataType(ge::DT_FLOAT) * MAX_UB_BUFFER_NUM +
+        Ops::Base::CeilAlign(avgComptuteInfo_.maxDimOut * ge::GetSizeByDataType(ge::DT_INT32), dataBlock) +
+        Ops::Base::CeilAlign(avgComptuteInfo_.doFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock) +
+        Ops::Base::CeilAlign(avgComptuteInfo_.hoFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock) +
+        Ops::Base::CeilAlign(avgComptuteInfo_.woFactor * ge::GetSizeByDataType(ge::DT_INT32), dataBlock);
     return occupySize;
 }
 

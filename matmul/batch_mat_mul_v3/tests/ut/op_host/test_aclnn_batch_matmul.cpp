@@ -20,18 +20,11 @@
 
 using namespace std;
 using namespace op;
-class l2_batch_matmul_test : public testing::Test
-{
+class l2_batch_matmul_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "batch_matmul_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "batch_matmul_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "batch_matmul_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "batch_matmul_test TearDown" << endl; }
 };
 
 TEST_F(l2_batch_matmul_test, case_1)
@@ -1111,8 +1104,7 @@ TEST_F(l2_batch_matmul_test, ascend950_test_bmm2m_N1)
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({2400, 20, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto tensor_2_desc = TensorDesc({2400, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto out_tensor_desc =
-        TensorDesc({2400, 20, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.005, 0.005);
+    auto out_tensor_desc = TensorDesc({2400, 20, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.005, 0.005);
     int8_t cube_math_type = 1;
     auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
 
@@ -1126,8 +1118,7 @@ TEST_F(l2_batch_matmul_test, ascend950_fp16_fp16_fp32_output)
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({8, 10, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({8, 16, 20}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc =
-        TensorDesc({8, 10, 20}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    auto out_tensor_desc = TensorDesc({8, 10, 20}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     int8_t cube_math_type = 0;
     auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
 
@@ -1141,8 +1132,7 @@ TEST_F(l2_batch_matmul_test, ascend950_bf16_bf16_fp32_output)
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({8, 10, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({8, 16, 20}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_tensor_desc =
-        TensorDesc({8, 10, 20}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    auto out_tensor_desc = TensorDesc({8, 10, 20}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     int8_t cube_math_type = 0;
     auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
 

@@ -25,10 +25,7 @@ class KernelAddLayerNormBetterUB {
 #define IS_BIAS_BROADCAST ((TILING_KEY % 10) == 2)
 
 public:
-    __aicore__ inline KernelAddLayerNormBetterUB(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormBetterUB(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline uint32_t CEIL_DIV(uint32_t x1, uint32_t y)
     {
@@ -38,20 +35,11 @@ public:
         return 0;
     }
 
-    __aicore__ inline uint32_t ROUND_UP32(uint32_t x)
-    {
-        return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
-    }
+    __aicore__ inline uint32_t ROUND_UP32(uint32_t x) { return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE; }
 
-    __aicore__ inline uint32_t MAX(uint32_t x, uint32_t y)
-    {
-        return x > y ? x : y;
-    }
+    __aicore__ inline uint32_t MAX(uint32_t x, uint32_t y) { return x > y ? x : y; }
 
-    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y)
-    {
-        return x < y ? x : y;
-    }
+    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y) { return x < y ? x : y; }
 
     __aicore__ inline void InitVar(
         uint32_t num_core_, uint32_t num_Last_dim_, uint32_t num_first_dim_, uint32_t nl_first_dim_per_core_,

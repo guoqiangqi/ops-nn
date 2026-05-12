@@ -222,7 +222,7 @@ __aicore__ inline void GeluDynamicQuant<T1, T2>::Compute(LocalTensor<float>& sca
         ComputeDynamicQuantRegbase<fp8_e5m2_t, AscendC::RoundMode::CAST_RINT>(geluRes, scaleLocalFp32, rowCount);
     } else if (roundMode_ == AscendC::RoundMode::CAST_ROUND) { // hifloat8 roundMode hi8_round
         ComputeDynamicQuantRegbase<hifloat8_t, AscendC::RoundMode::CAST_ROUND>(geluRes, scaleLocalFp32, rowCount);
-    } else { // hifloat8 roundMode hi8_hybrid
+    } else {                                                   // hifloat8 roundMode hi8_hybrid
         ComputeDynamicQuantRegbase<hifloat8_t, AscendC::RoundMode::CAST_HYBRID>(geluRes, scaleLocalFp32, rowCount);
     }
 }

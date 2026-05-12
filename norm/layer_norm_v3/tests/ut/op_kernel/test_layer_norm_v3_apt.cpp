@@ -38,14 +38,8 @@ extern "C" __global__ __aicore__ void layer_norm_v3(
 
 class layer_norm_v3_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "layer_norm_v3_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "layer_norm_v3_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "layer_norm_v3_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "layer_norm_v3_test TearDown\n" << endl; }
 };
 
 std::string Shape2Str(const std::vector<int64_t>& shape)

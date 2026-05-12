@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -24,10 +24,7 @@
 /**
  * Get the block size of unified buffer in bytes
  */
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 namespace LayerNormGrad {
 using namespace AscendC;
@@ -102,7 +99,7 @@ public:
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
     template <typename T>
     __aicore__ inline static void CopyUB2UBWithCast(
-            const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
+        const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
     __aicore__ inline static void VectorAdd(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
         const int64_t count);
@@ -132,7 +129,8 @@ public:
         const LocalTensor<float>& varTensor, const int64_t rowSize, const int64_t colSize, const float epsilon);
     template <typename T>
     __aicore__ inline static void StoreTensorForDtypeT(
-        __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
+        __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg,
+        uint32_t offset);
     __aicore__ inline static void CalRstdByHighPrecision(
         RegTensor<float>& var, RegTensor<float>& rstd, const float epsilon);
 
@@ -218,8 +216,7 @@ __aicore__ inline void LayerNormGradBase::CastToFp32From(
                     DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         b16Reg, (__local_mem__ T*)src + i * outerLoopSrcStride + j * innerLoopStride);
                     Cast<float, T, castTraitB162B32>(fp32Reg, b16Reg, pMask);
-                    DataCopy(
-                        (__local_mem__ float*)dst + i * outerLoopDstStride + j * innerLoopStride, fp32Reg, pMask);
+                    DataCopy((__local_mem__ float*)dst + i * outerLoopDstStride + j * innerLoopStride, fp32Reg, pMask);
                 }
             }
         }
@@ -294,8 +291,8 @@ __aicore__ inline void LayerNormGradBase::CopyUB2UB(
 }
 
 template <typename T>
-__aicore__ inline void LayerNormGradBase::CopyUB2UBWithCast(const LocalTensor<T>& dstTensor,
-                                                              const LocalTensor<float>& srcTensor, const int64_t count)
+__aicore__ inline void LayerNormGradBase::CopyUB2UBWithCast(
+    const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count)
 {
     if constexpr (IsSameType<T, float>::value) {
         CopyUB2UB(dstTensor, srcTensor, count);
@@ -883,8 +880,8 @@ __aicore__ inline void LayerNormGradBase::Normalize(
 }
 
 template <typename T>
-__aicore__ inline void LayerNormGradBase::StoreTensorForDtypeT(__local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src,
-                                               AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void LayerNormGradBase::StoreTensorForDtypeT(
+    __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
@@ -895,7 +892,8 @@ __aicore__ inline void LayerNormGradBase::StoreTensorForDtypeT(__local_mem__ T* 
     }
 }
 
-__aicore__ inline void LayerNormGradBase::CalRstdByHighPrecision(RegTensor<float>& var, RegTensor<float>& rstd, const float epsilon)
+__aicore__ inline void LayerNormGradBase::CalRstdByHighPrecision(
+    RegTensor<float>& var, RegTensor<float>& rstd, const float epsilon)
 {
     RegTensor<float> r;
     RegTensor<float> y;
@@ -930,16 +928,16 @@ __aicore__ inline void LayerNormGradBase::CalRstdByHighPrecision(RegTensor<float
     Div(r, one, var, pregMerge);
     Sqrt(y, r, pregMerge);
     Muls(t, var, SCALAR1, pregMerge);
-    Mul(t, t, y, pregMerge);                 // -0.5 * x * y
-    Mula(t1, t, y, pregMerge);               // 1.5 + (-0.5 * x * y) * y
-    Mul(rstd, y, t1, pregMerge);             // y = y * (1.5 - 0.5 * x * y)
-    Muls(t3, var, float(-1.0), pregMerge);   // -1 * x
-    Mula(s, t3, r, pregMerge);               // 1 + (-1) * x * r
-    Muls(t4, rstd, float(-1.0), pregMerge);  // (-1) * y
-    Mula(r, t4, rstd, pregMerge);            // r + (-1) * y * y
-    Mula(s, var, r, pregMerge);              // s + x * t
-    Mul(s, s, rstd, pregMerge);              // e * y
-    Mula(rstd, s, scalar1, pregMerge);       // y + y * e * 0.5
+    Mul(t, t, y, pregMerge);                // -0.5 * x * y
+    Mula(t1, t, y, pregMerge);              // 1.5 + (-0.5 * x * y) * y
+    Mul(rstd, y, t1, pregMerge);            // y = y * (1.5 - 0.5 * x * y)
+    Muls(t3, var, float(-1.0), pregMerge);  // -1 * x
+    Mula(s, t3, r, pregMerge);              // 1 + (-1) * x * r
+    Muls(t4, rstd, float(-1.0), pregMerge); // (-1) * y
+    Mula(r, t4, rstd, pregMerge);           // r + (-1) * y * y
+    Mula(s, var, r, pregMerge);             // s + x * t
+    Mul(s, s, rstd, pregMerge);             // e * y
+    Mula(rstd, s, scalar1, pregMerge);      // y + y * e * 0.5
     CompareScalar(cmpRegZero, var, POS_INF, pregMerge);
     Select(rstd, scalarZero, rstd, cmpRegZero);
     CompareScalar(cmpRegInf, var, float(0.0), pregMerge);

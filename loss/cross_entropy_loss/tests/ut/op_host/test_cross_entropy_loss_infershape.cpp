@@ -13,18 +13,11 @@
 #include "ut_op_util.h"
 
 using ut_util::ToVector;
-class CrossEntropyLoss : public testing::Test
-{
+class CrossEntropyLoss : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "CrossEntropyLoss Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "CrossEntropyLoss Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "CrossEntropyLoss Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "CrossEntropyLoss Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(CrossEntropyLoss, cross_entropy_loss_infershape_bf16_mean_case)

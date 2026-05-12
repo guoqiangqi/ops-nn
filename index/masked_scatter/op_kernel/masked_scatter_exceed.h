@@ -122,7 +122,8 @@ private:
                     if (j == updatesLoopNum - 1 && tailUpdatesComputeNum != 0) {
                         tempUpdatesComputeNum = tailUpdatesComputeNum;
                     }
-                    CommonCopyIn<DTYPE_X>(updatesLocal, updatesGm, updateOffset + tempUpdatesOffset, 1, tempUpdatesComputeNum);
+                    CommonCopyIn<DTYPE_X>(
+                        updatesLocal, updatesGm, updateOffset + tempUpdatesOffset, 1, tempUpdatesComputeNum);
                     PipeBarrier<PIPE_ALL>();
                     CopyOut(maskOffset, maskTileNum, tempUpdatesComputeNum, tempUpdatesOffset);
                     PipeBarrier<PIPE_ALL>();
@@ -136,7 +137,8 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOut(uint32_t maskOffset, uint32_t maskCount, uint32_t updatesCopyNum, uint32_t updatesOffset)
+    __aicore__ inline void CopyOut(
+        uint32_t maskOffset, uint32_t maskCount, uint32_t updatesCopyNum, uint32_t updatesOffset)
     {
         DataCopyExtParams outCopyOutParams;
         outCopyOutParams.blockCount = 1;

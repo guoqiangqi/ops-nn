@@ -41,10 +41,10 @@ static const std::tuple<aclTensor*, aclTensor*> AdaptiveMaxPool3dAiCore(
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         int32_t indicesDtype = (indicesOut->GetDataType() == op::DataType::DT_INT64) ? DTYPE_INT64 : DTYPE_INT32;
         ADD_TO_LAUNCHER_LIST_AICORE(
-        AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut), OP_ATTR(outputSize, indicesDtype));
+            AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut), OP_ATTR(outputSize, indicesDtype));
     } else {
         ADD_TO_LAUNCHER_LIST_AICORE(
-        AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut), OP_ATTR(outputSize));
+            AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut), OP_ATTR(outputSize));
     }
 
     return std::tuple<aclTensor*, aclTensor*>(outputOut, indicesOut);

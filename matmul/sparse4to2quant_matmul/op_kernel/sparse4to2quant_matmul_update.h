@@ -31,8 +31,7 @@ constexpr uint32_t K0_INDEX = 8;
 
 class Sparse4to2QuantMatmulUpdate {
 public:
-    __aicore__ inline Sparse4to2QuantMatmulUpdate()
-    {}
+    __aicore__ inline Sparse4to2QuantMatmulUpdate() {}
     template <CubeFormat x1Format, CubeFormat x2Format, bool aTrans, bool bTrans>
     __aicore__ inline void Init(const TCubeTiling* mmTiling, const SparseBaseBlockArgs& params);
     template <CubeFormat x1Format, CubeFormat x2Format, bool aTrans, bool bTrans>

@@ -11,7 +11,7 @@
 /*!
  * \file soft_shrink_infershape.cpp
  * \brief
-*/
+ */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -40,4 +40,4 @@ static ge::graphStatus InferShapeSoftShrink(gert::InferShapeContext* context)
 }
 
 IMPL_OP_INFERSHAPE(SoftShrink).InferShape(InferShapeSoftShrink);
-}
+} // namespace ops

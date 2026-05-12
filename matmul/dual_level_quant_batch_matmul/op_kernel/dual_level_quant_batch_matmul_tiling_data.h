@@ -21,8 +21,7 @@
 #include <cstdint>
 #endif
 
-enum class L2CacheMode : std::uint32_t
-{
+enum class L2CacheMode : std::uint32_t {
     L2_CACHE_DEFAULT = 0,
     A_L2_CACHE_DISABLE = 1,
     B_L2_CACHE_DISABLE = 2,
@@ -32,7 +31,7 @@ enum class L2CacheMode : std::uint32_t
 // tiling data注意8B对齐，尽量手动添加对齐的保留字段
 #pragma pack(push, 8)
 struct DualLevelQuantBatchMatmulBasicTilingData {
-    uint8_t l1BufferNum = 2; // memory bound场景有不同
+    uint8_t l1BufferNum = 2;                                    // memory bound场景有不同
     bool hasBias = false;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT; // L2Cache默认使能
     uint32_t usedCoreNum = 0;

@@ -75,16 +75,22 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingRecompute::DoOpTiling()
     // cacheBuf_:                       Aligned(resultCacheID_ * BLOCK_SIZE, BLOCK_SIZE)
     // binaryAddBuf_:                   Aligned(binAddQuotient_ * sizeof(float), BLOCK_SIZE)
     // xFp32TmpBuf_:                    Aligned(baseN_ * sizeof(float), BLOCK_SIZE)
-    int64_t rstdBufSize = CeilDiv(static_cast<int64_t>(baseM * sizeof(float)), tilingParams.ubBlockSize) * tilingParams.ubBlockSize;
+    int64_t rstdBufSize =
+        CeilDiv(static_cast<int64_t>(baseM * sizeof(float)), tilingParams.ubBlockSize) * tilingParams.ubBlockSize;
     int64_t binaryAddBufSize = tilingParams.vecLength * CONST_TWO * sizeof(float);
 
     auto GetMaxBaseN = [=](int64_t initialN) -> int64_t {
         int64_t powerSplit = GetPowerSplit(initialN);
         int64_t cacheBuffSize = (GetCacheID(powerSplit - 1) + 1) * tilingParams.ubBlockSize;
         while (powerSplit > 1 && 2 * initialN <= binaryAddElemtMaxLen &&
-            static_cast<uint64_t>(2 * initialN * ((tilingParams.xDtypeSize * (betaNum + 3) + tilingParams.scaleDtypeSize * scalesNum +
-                    tilingParams.zeroPointDtypeSize * zeroPointsNum + yNum) * DOUBLE_BUFFER + sizeof(float))) <=
-                static_cast<uint64_t>(tilingParams.maxUbSize - RETAINED_SIZE_256 - (rstdBufSize + cacheBuffSize + binaryAddBufSize))) {
+               static_cast<uint64_t>(
+                   2 * initialN *
+                   ((tilingParams.xDtypeSize * (betaNum + 3) + tilingParams.scaleDtypeSize * scalesNum +
+                     tilingParams.zeroPointDtypeSize * zeroPointsNum + yNum) *
+                        DOUBLE_BUFFER +
+                    sizeof(float))) <=
+                   static_cast<uint64_t>(
+                       tilingParams.maxUbSize - RETAINED_SIZE_256 - (rstdBufSize + cacheBuffSize + binaryAddBufSize))) {
             initialN = 2 * initialN;
             powerSplit = GetPowerSplit(initialN);
             cacheBuffSize = powerSplit * tilingParams.ubBlockSize;
@@ -107,7 +113,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingRecompute::DoOpTiling()
     int64_t powerSplit = GetPowerSplit(baseN);
     uint32_t mainFoldCount = powerSplit * baseN > tilingParams.r ? 0 : (tilingParams.r - powerSplit * baseN) / baseN;
     uint32_t foldTail = tilingParams.r % baseN; // 折叠后  非ub整块的长度
-    
+
     tilingData.set_numM(tilingParams.a);
     tilingData.set_numN(tilingParams.r);
     tilingData.set_baseM(baseM);
@@ -116,8 +122,8 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingRecompute::DoOpTiling()
     tilingData.set_mLastCore(tilingParams.blockTail);
     tilingData.set_nUbLoops(ubLoops);
     tilingData.set_binAddQuotient(binAddQuotient); // ub 整块二分折叠点
-    tilingData.set_powerSplit(powerSplit);       // 小于 ubLoops 的最大二次幂
-    tilingData.set_mainFoldCount(mainFoldCount); // 折叠后的  折叠瓣 的 ub整块数
+    tilingData.set_powerSplit(powerSplit);         // 小于 ubLoops 的最大二次幂
+    tilingData.set_mainFoldCount(mainFoldCount);   // 折叠后的  折叠瓣 的 ub整块数
     tilingData.set_foldTail(foldTail);
     tilingData.set_optionMask(tilingParams.optionMask);
     tilingData.set_divMode(tilingParams.divMode);

@@ -63,4 +63,4 @@ aclnnFlatQuantV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executo
 }
 #endif
 
-#endif  // OP_API_INC_FLAT_QUANT_V2_H_
+#endif // OP_API_INC_FLAT_QUANT_V2_H_

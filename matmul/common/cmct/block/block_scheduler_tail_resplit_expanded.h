@@ -107,4 +107,3 @@ public:
     uint64_t n2Tile;
 };
 } // namespace Cmct::Gemm::Block
-

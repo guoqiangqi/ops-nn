@@ -37,9 +37,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckShapeNull()
     const gert::StorageShape* x2Shape = context_->GetInputShape(X2_INDEX);
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
 
-    OP_CHECK_IF((nullptr == x1Shape) || (nullptr == x2Shape) || (nullptr == gammaShape),
-        OP_LOGE(context_->GetNodeName(), "Input shape is nullptr, please check."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (nullptr == x1Shape) || (nullptr == x2Shape) || (nullptr == gammaShape),
+        OP_LOGE(context_->GetNodeName(), "Input shape is nullptr, please check."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -68,16 +68,16 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeDim()
     OP_CHECK_IF(
         (x1DimNum > MAX_DIM_CNT) || (x2DimNum > MAX_DIM_CNT) || (x1DimNum < 1) || (x2DimNum < 1),
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x1/x2",
-            (std::to_string(x1DimNum) + "/" + std::to_string(x2DimNum)).c_str(), "1D to 7D"),
+            context_->GetNodeName(), "x1/x2", (std::to_string(x1DimNum) + "/" + std::to_string(x2DimNum)).c_str(),
+            "1D to 7D"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "x1", "", "all dims should be greater than 0"),
+    OP_CHECK_IF(
+        !CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x1", "", "all dims should be greater than 0"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "x2", "", "all dims should be greater than 0"),
+    OP_CHECK_IF(
+        !CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x2", "", "all dims should be greater than 0"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -96,24 +96,21 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeValue(
     OP_CHECK_IF(
         !NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2"),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "x2",
-            Ops::Base::ToString(x2Shape->GetStorageShape()).c_str(), "same as x1"),
+            context_->GetNodeName(), "x2", Ops::Base::ToString(x2Shape->GetStorageShape()).c_str(), "same as x1"),
         return ge::GRAPH_FAILED);
 
     // gamma dim num should be 1
     OP_CHECK_IF(
         1 != gammaShape->GetStorageShape().GetDimNum(),
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "gamma",
-            std::to_string(gammaShape->GetStorageShape().GetDimNum()).c_str(), "1D"),
+            context_->GetNodeName(), "gamma", std::to_string(gammaShape->GetStorageShape().GetDimNum()).c_str(), "1D"),
         return ge::GRAPH_FAILED);
 
     // gamma should match last dim of x
     OP_CHECK_IF(
         !NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma", true),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "gamma",
-            Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(),
+            context_->GetNodeName(), "gamma", Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(),
             "should match last dim of x1"),
         return ge::GRAPH_FAILED);
 
@@ -124,8 +121,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeValue(
         OP_CHECK_IF(
             !NormCheck::CheckShapeSame(gammaShape, betaShape, nodeName, "gamma", "beta"),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "beta",
-                Ops::Base::ToString(betaShape->GetStorageShape()).c_str(), "same as gamma"),
+                context_->GetNodeName(), "beta", Ops::Base::ToString(betaShape->GetStorageShape()).c_str(),
+                "same as gamma"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -168,7 +165,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputDtype()
         return ge::GRAPH_FAILED);
     if (betaFlag_) {
         ge::DataType betaDtype = context_->GetInputTensor(BETA_INDEX)->GetDataType();
-        std::string betaReasonStr = "same as gamma (" + Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)) + ")";
+        std::string betaReasonStr =
+            "same as gamma (" + Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype)) + ")";
         OP_CHECK_IF(
             gammaDtype != betaDtype,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -286,8 +284,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxQuantParams()
         int64_t quantAlg = *quantAlgPtr;
         OP_CHECK_IF(
             quantAlg < 0 || quantAlg > 1,
-            OP_LOGE_WITH_INVALID_ATTR(
-                context_->GetNodeName(), "quant_alg", std::to_string(quantAlg).c_str(), "0 or 1"),
+            OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "quant_alg", std::to_string(quantAlg).c_str(), "0 or 1"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             quantAlg == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0,
@@ -312,7 +309,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxQuantParams()
 ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputShapeValue()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckOutputShapeValue.");
-    OP_CHECK_IF(CheckMxScaleRstdShape() != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(
+        CheckMxScaleRstdShape() != ge::GRAPH_SUCCESS,
         OP_LOGE(context_->GetNodeName(), "MxScale or Rstd shape invalid."), return ge::GRAPH_FAILED);
     const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
     const gert::StorageShape* outputXShape = context_->GetOutputShape(X_INDEX);
@@ -325,18 +323,18 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOutputShapeValue
     OP_CHECK_IF(
         !NormCheck::CheckShapeSame(x1Shape, outputXShape, nodeName, "inputX1", "outputX"),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "output_x",
-            Ops::Base::ToString(outputXShape->GetStorageShape()).c_str(), "same as input x1"),
+            context_->GetNodeName(), "output_x", Ops::Base::ToString(outputXShape->GetStorageShape()).c_str(),
+            "same as input x1"),
         return ge::GRAPH_FAILED);
 
     // outputY and inputX1 shapes must be equal
     OP_CHECK_IF(
         !NormCheck::CheckShapeSame(x1Shape, outputYShape, nodeName, "inputX1", "outputY"),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "output_y",
-            Ops::Base::ToString(outputYShape->GetStorageShape()).c_str(), "same as input x1"),
+            context_->GetNodeName(), "output_y", Ops::Base::ToString(outputYShape->GetStorageShape()).c_str(),
+            "same as input x1"),
         return ge::GRAPH_FAILED);
-    
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -358,8 +356,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleRstdShape
     OP_CHECK_IF(
         mxscaleRank != xRank + 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "mxscale", std::to_string(mxscaleRank).c_str(),
-            std::to_string(xRank + 1).c_str()),
+            context_->GetNodeName(), "mxscale", std::to_string(mxscaleRank).c_str(), std::to_string(xRank + 1).c_str()),
         return ge::GRAPH_FAILED);
 
     // A维度的轴必须一致
@@ -367,8 +364,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleRstdShape
         OP_CHECK_IF(
             mxscaleShape.GetDim(i) != x1Shape.GetDim(i),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "mxscale",
-                Ops::Base::ToString(mxscaleShape).c_str(),
+                context_->GetNodeName(), "mxscale", Ops::Base::ToString(mxscaleShape).c_str(),
                 "batch dims should match x1"),
             return ge::GRAPH_FAILED);
     }
@@ -376,19 +372,17 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleRstdShape
     // MxScale输出的 (-2轴, -1轴) shape value: (CeilDiv(CeilDiv(R, 32), 2), 2)
     uint64_t expectedLastDim = Ops::Base::CeilDiv(
         Ops::Base::CeilDiv(numCol_, static_cast<uint64_t>(MX_BLOCK_SIZE_32)), static_cast<uint64_t>(NUM_TWO));
-    std::string mxscaleReasonStr = "mxscale -2nd dim should be CeilDiv(CeilDiv(R=" +
-        std::to_string(numCol_) + ", 32), 2) = " + std::to_string(expectedLastDim);
+    std::string mxscaleReasonStr = "mxscale -2nd dim should be CeilDiv(CeilDiv(R=" + std::to_string(numCol_) +
+                                   ", 32), 2) = " + std::to_string(expectedLastDim);
     OP_CHECK_IF(
         mxscaleShape.GetDim(mxscaleRank - NUM_TWO) != static_cast<int64_t>(expectedLastDim),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "mxscale",
-            Ops::Base::ToString(mxscaleShape).c_str(), mxscaleReasonStr.c_str()),
+            context_->GetNodeName(), "mxscale", Ops::Base::ToString(mxscaleShape).c_str(), mxscaleReasonStr.c_str()),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         mxscaleShape.GetDim(mxscaleRank - 1) != static_cast<int64_t>(NUM_TWO),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "mxscale",
-            Ops::Base::ToString(mxscaleShape).c_str(), "last dim should be 2"),
+            context_->GetNodeName(), "mxscale", Ops::Base::ToString(mxscaleShape).c_str(), "last dim should be 2"),
         return ge::GRAPH_FAILED);
 
     if (rstdFlag_) {
@@ -398,8 +392,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleRstdShape
         OP_CHECK_IF(
             (rstdShape.GetDimNum() != xRank),
             OP_LOGE_FOR_INVALID_SHAPEDIM(
-                context_->GetNodeName(), "rstd",
-                std::to_string(rstdShape.GetDimNum()).c_str(), std::to_string(xRank).c_str()),
+                context_->GetNodeName(), "rstd", std::to_string(rstdShape.GetDimNum()).c_str(),
+                std::to_string(xRank).c_str()),
             return ge::GRAPH_FAILED);
         // A维度的轴必须一致，其他维度为1
         for (size_t i = 0; i < xRank; i++) {
@@ -407,16 +401,14 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckMxScaleRstdShape
                 OP_CHECK_IF(
                     rstdShape.GetDim(i) != 1,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context_->GetNodeName(), "rstd",
-                        Ops::Base::ToString(rstdShape).c_str(),
+                        context_->GetNodeName(), "rstd", Ops::Base::ToString(rstdShape).c_str(),
                         "norm dims should be 1"),
                     return ge::GRAPH_FAILED);
             } else {
                 OP_CHECK_IF(
                     rstdShape.GetDim(i) != x1Shape.GetDim(i),
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context_->GetNodeName(), "rstd",
-                        Ops::Base::ToString(rstdShape).c_str(),
+                        context_->GetNodeName(), "rstd", Ops::Base::ToString(rstdShape).c_str(),
                         "batch dims should match x1"),
                     return ge::GRAPH_FAILED);
             }
@@ -484,32 +476,45 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
     // Get vector/block sizes
     OP_LOGD(context_->GetNodeName(), "Enter GetShapeAttrsInfo.");
     uint64_t vecLength = Ops::Base::GetVRegSize(context_);
-    OP_CHECK_IF((vecLength <= 0),OP_LOGE(context_, "Get vector Length failed, vector Length: %u",
-        static_cast<uint32_t>(vecLength)), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (vecLength <= 0),
+        OP_LOGE(context_, "Get vector Length failed, vector Length: %u", static_cast<uint32_t>(vecLength)),
+        return ge::GRAPH_FAILED);
     vecLengthFP32_ = vecLength / FP32_SIZE;
     ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
-    OP_CHECK_IF((ubBlockSize_ <= 0), OP_LOGE(context_, "Get block Size failed, block size: %u",
-        static_cast<uint32_t>(ubBlockSize_)), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (ubBlockSize_ <= 0),
+        OP_LOGE(context_, "Get block Size failed, block size: %u", static_cast<uint32_t>(ubBlockSize_)),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckShapeNull() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "Required input is null."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckOptionalInput() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "Optional input check failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputShapeDim() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "Input shape dim invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputShapeValue() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "Input shape value invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "Input dtype invalid."), return ge::GRAPH_FAILED);
-    
-    OP_CHECK_IF(CheckOutputDtype() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "Output dtype invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckMxQuantParams() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "MX quant params invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(SetInputParams() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "SetInputParams failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckOutputShapeValue() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "Output shape invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckShapeNull() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Required input is null."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckOptionalInput() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Optional input check failed."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckInputShapeDim() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Input shape dim invalid."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckInputShapeValue() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Input shape value invalid."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Input dtype invalid."),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        CheckOutputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Output dtype invalid."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckMxQuantParams() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "MX quant params invalid."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        SetInputParams() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "SetInputParams failed."),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckOutputShapeValue() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Output shape invalid."),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -337,33 +337,27 @@ private:
         para.rLengthWithPadding = elemCnt;
 
         if (td_->nullptrGamma == 0 && td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig hasGammaBetaNormalizeConfig = {
-                ReducePattern::AR,-1,false,false,false
-            };
+            constexpr static NormalizeConfig hasGammaBetaNormalizeConfig = {ReducePattern::AR, -1, false, false, false};
             Normalize<U, T, false, hasGammaBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+                yTensor, rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount],
+                varianceTensor[paramAddr + cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
         } else if (td_->nullptrGamma == 0 && !td_->nullptrBeta == 0) {
             constexpr static NormalizeConfig hasGammaNoBetaNormalizeConfig = {
-                ReducePattern::AR,-1,true,false,false
-            };
+                ReducePattern::AR, -1, true, false, false};
             Normalize<U, T, false, hasGammaNoBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+                yTensor, rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount],
+                varianceTensor[paramAddr + cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
         } else if (!td_->nullptrGamma == 0 && td_->nullptrBeta == 0) {
             constexpr static NormalizeConfig noGammaHasBetaNormalizeConfig = {
-                ReducePattern::AR,-1,false,true,false
-            };
+                ReducePattern::AR, -1, false, true, false};
             Normalize<U, T, false, noGammaHasBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+                yTensor, rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount],
+                varianceTensor[paramAddr + cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
         } else if (!td_->nullptrGamma == 0 && !td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig noGammaNoBetaNormalizeConfig = {
-                ReducePattern::AR,-1,true,true,false
-            };
+            constexpr static NormalizeConfig noGammaNoBetaNormalizeConfig = {ReducePattern::AR, -1, true, true, false};
             Normalize<U, T, false, noGammaNoBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+                yTensor, rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount],
+                varianceTensor[paramAddr + cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
         }
 
         inQueueX.FreeTensor(xTensor);

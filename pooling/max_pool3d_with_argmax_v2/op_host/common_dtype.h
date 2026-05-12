@@ -19,8 +19,7 @@
 #include <string>
 #include <sstream>
 
-namespace optiling
-{
+namespace optiling {
 /**
  ** function: ConcatString
  */
@@ -40,6 +39,6 @@ std::string ConcatString(const T& arg, const Ts&... argLeft)
     oss << ConcatString(argLeft...);
     return oss.str();
 }
-} //namespace optiling
+} // namespace optiling
 
 #endif

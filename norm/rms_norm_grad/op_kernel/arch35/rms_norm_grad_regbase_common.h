@@ -41,7 +41,7 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
     return 256U;
 #endif
 }
-} // namespace
+} // namespace RmsNormGradRegbase
 
 constexpr uint32_t ONCE_VECTOR_SIZE = 256;
 constexpr uint32_t V_LENGTH = RmsNormGradRegbase::GetVRegSize() / sizeof(float);
@@ -137,7 +137,8 @@ __aicore__ inline void LevelMerge(
             Add(vRegC, vRegC, vRegD, pregLoop);
             Add(dstReg, vRegA, vRegC, pregLoop);
             ReduceSum(vMean, dstReg, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + static_cast<uint32_t>(offset), vMean, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                dstAddr + static_cast<uint32_t>(offset), vMean, pregMerge);
         }
     }
 }
@@ -254,7 +255,8 @@ __aicore__ inline void ReduceSumImpl(
             DataCopy(mainB, masterAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
             Add(mainA, mainA, mainB, pregLoop);
             ReduceSum(vMean, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i), vMean, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                workAddr + static_cast<uint32_t>(remainRepeats + i), vMean, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
@@ -333,7 +335,8 @@ __aicore__ inline void MultiReduceSumImpl(
                 Add(mainB, mainB, tailB, pregLoop);
                 Add(mainA, mainA, mainB, pregLoop);
                 ReduceSum(vMean, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
             }
             for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
                 pregLoop = UpdateMask<float>(masterSreg);
@@ -341,7 +344,8 @@ __aicore__ inline void MultiReduceSumImpl(
                 DataCopy(mainB, masterAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
                 Add(mainA, mainA, mainB, pregLoop);
                 ReduceSum(vMean, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i), vMean, pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    workAddr + static_cast<uint32_t>(remainRepeats + i), vMean, pregMerge);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
@@ -350,14 +354,16 @@ __aicore__ inline void MultiReduceSumImpl(
                 DataCopy(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
                 Add(mainA, mainA, mainB, pregLoop);
                 ReduceSum(vMean, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             {
                 pregLoop = UpdateMask<float>(meanSreg);
                 DataCopy(mainA, workAddr + 0);
                 ReduceSum(vMean, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + static_cast<uint32_t>(r), vMean, pregMerge);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    dstAddr + static_cast<uint32_t>(r), vMean, pregMerge);
             }
         }
     }

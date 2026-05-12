@@ -37,7 +37,7 @@ constexpr size_t OP_IMPL_MODE_ATTR_NUM = 4UL;
 constexpr size_t OP_IMPL_MODE_ATTR_INDEX = 3UL;
 constexpr size_t BIAS_IDX = 2UL;
 
-inline void GetDtype(const gert::TilingContext &context, MatMulV3Args &args)
+inline void GetDtype(const gert::TilingContext& context, MatMulV3Args& args)
 {
     args.aType = context.GetInputDesc(0)->GetDataType();
     args.bType = context.GetInputDesc(1)->GetDataType();
@@ -62,32 +62,32 @@ inline void GetDtype(const gert::TilingContext &context, MatMulV3Args &args)
     OP_LOGD(args.opName, "Hf32 flag is: %d", args.isHf32);
 }
 
-ge::graphStatus IsValidDtype(const MatMulV3Args &args)
+ge::graphStatus IsValidDtype(const MatMulV3Args& args)
 {
-    std::vector<ge::DataType> dtype = { args.aType, args.bType, args.cType };
+    std::vector<ge::DataType> dtype = {args.aType, args.bType, args.cType};
     if (args.hasBias) {
         dtype.push_back(args.biasType);
     }
     const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
         // x1,              x2,             y,              bias
-        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16 },
-        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT },
-        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16 },
-        { ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT },
-        { ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT },
-        { ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT },
-        { ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16 }, // david supports bias-bf16
-        { ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16 },
-        { ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT }
-    };
-    for (auto &supported : dtypeSuportList) {
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16},
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT},
+        {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
+        {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT},
+        {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16}, // david supports bias-bf16
+        {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16},
+        {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT}};
+    for (auto& supported : dtypeSuportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
         }
     }
 
     if (args.hasBias) {
-        OP_LOGE(args.opName,
+        OP_LOGE(
+            args.opName,
             "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s], input dtype of x1 and x2 and output dtype "
             "must be same, only support[DT_FLOAT16, DT_FLOAT, DT_BF16], or input dtype of x1 and x2 is "
             "DT_FLOAT16 | DT_BF16 and output dtype is DT_FLOAT, and bias dtype must be same to input type "
@@ -96,7 +96,8 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
             Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str());
         return ge::GRAPH_FAILED;
     } else {
-        OP_LOGE(args.opName,
+        OP_LOGE(
+            args.opName,
             "Unsupported data type: x1[%s], x2[%s], y[%s], input dtype of x1 and x2 and output dtype must be same, "
             "only support[DT_FLOAT16, DT_FLOAT, DT_BF16], or input dtype of x1 and x2 is DT_FLOAT16 | DT_BF16 "
             "and output dtype is DT_FLOAT",
@@ -106,8 +107,9 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
     }
 }
 
-ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape& oriShape, uint64_t dtypeSize,
-                             ge::Format format, int64_t (&dims)[TWO_BATCH_DIM])
+ge::graphStatus GetInputDims(
+    const gert::Shape& storageShape, const gert::Shape& oriShape, uint64_t dtypeSize, ge::Format format,
+    int64_t (&dims)[TWO_BATCH_DIM])
 {
     const size_t dimNum = storageShape.GetDimNum();
     const size_t oriDimNum = oriShape.GetDimNum();
@@ -125,15 +127,16 @@ ge::graphStatus GetInputDims(const gert::Shape& storageShape, const gert::Shape&
         int64_t storageShape1 = storageShape[dimNum - FOUR_BATCH_DIM] * storageShape[dimNum - ONE_BATCH_DIM];
         if (ops::CeilAlign(dims[0], static_cast<int64_t>(BASIC_BLOCK_SIZE_16)) != storageShape0 ||
             ops::CeilAlign(dims[1], static_cast<int64_t>(BLOCK_BYTE_SIZE / dtypeSize)) != storageShape1) {
-            OP_LOGE("MatMulV3", "NZ aligned oriShape (%ld, %ld) is not equal to storageShape (%ld, %ld))", dims[0],
-                    dims[1], storageShape0, storageShape1);
+            OP_LOGE(
+                "MatMulV3", "NZ aligned oriShape (%ld, %ld) is not equal to storageShape (%ld, %ld))", dims[0], dims[1],
+                storageShape0, storageShape1);
             return ge::GRAPH_FAILED;
         }
     }
     return ge::GRAPH_SUCCESS;
 }
 
-}
+} // namespace
 
 namespace optiling {
 namespace matmul_v3_advanced {
@@ -145,7 +148,7 @@ ge::graphStatus MatMulV3Tiling::CheckSelfSlice(int64_t (&dims)[TWO_BATCH_DIM])
         return ge::GRAPH_FAILED;
     }
     dims[0] = selfShape[0] * selfShape[1]; // m = batch * sliceM
-    dims[1] = selfShape[2];                    // k = viewShape[2]
+    dims[1] = selfShape[2];                // k = viewShape[2]
     isSelfSlice_ = true;
     return ge::GRAPH_SUCCESS;
 }
@@ -168,10 +171,10 @@ ge::graphStatus MatMulV3Tiling::DoTiling()
     if (GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), reinterpret_cast<void *>(&args_));
+    MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), reinterpret_cast<void*>(&args_));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);
-    NpuArch npuArch = reinterpret_cast<const MatmulV3CompileInfo *>(tilingCfg.compileInfo)->npuArch;
-    MMRegisterCfg registerCfg{ "MatMulV3", npuArch, strategy::GetMatMulV3Priorities(npuArch) };
+    NpuArch npuArch = reinterpret_cast<const MatmulV3CompileInfo*>(tilingCfg.compileInfo)->npuArch;
+    MMRegisterCfg registerCfg{"MatMulV3", npuArch, strategy::GetMatMulV3Priorities(npuArch)};
     return MMTilingRegistry::GetInstance().DoTilingImpl(context_, tilingCfg, registerCfg);
 }
 
@@ -245,8 +248,8 @@ ge::graphStatus MatMulV3Tiling::GetShape()
     uint64_t kIdxB = args_.isBTrans ? 1ULL : 0ULL;
     int64_t k = mkDims[kIdxA];
     if (k != knDims[kIdxB]) {
-      OP_LOGE(args_.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", k, knDims[kIdxB]);
-      return ge::GRAPH_FAILED;
+        OP_LOGE(args_.opName, "unequal input kDim values: k_left[%ld], k_right[%ld]", k, knDims[kIdxB]);
+        return ge::GRAPH_FAILED;
     }
     uint64_t mIdx = args_.isATrans ? 1ULL : 0ULL;
     uint64_t nIdx = args_.isBTrans ? 0ULL : 1ULL;
@@ -259,18 +262,14 @@ ge::graphStatus MatMulV3Tiling::GetShape()
         OP_LOGE(args_.opName, "Can not support inputShape has bias when kValue equals zero.");
         return ge::GRAPH_FAILED;
     }
-    auto isValidDimValue = [](int64_t dim) -> bool {
-        return (dim > 0) && (dim <= INT32_MAX);
-    };
-    auto isValidDimValueK = [](int64_t dim) -> bool {
-        return (dim >= 0) && (dim <= INT32_MAX);
-    };
+    auto isValidDimValue = [](int64_t dim) -> bool { return (dim > 0) && (dim <= INT32_MAX); };
+    auto isValidDimValueK = [](int64_t dim) -> bool { return (dim >= 0) && (dim <= INT32_MAX); };
     if (!isValidDimValue(args_.mValue) || !isValidDimValueK(args_.kValue) || !isValidDimValue(args_.nValue)) {
         OP_LOGE(args_.opName, "illegal value: m[%lu], k[%lu], n[%lu]", args_.mValue, args_.kValue, args_.nValue);
         return ge::GRAPH_FAILED;
     }
     // check output dim num
-    const gert::Shape &cShape = context_->GetOutputShape(0)->GetOriginShape();
+    const gert::Shape& cShape = context_->GetOutputShape(0)->GetOriginShape();
     const size_t cDimNum = cShape.GetDimNum();
     if (cDimNum < TWO_BATCH_DIM) {
         OP_LOGE(args_.opName, "illegal value: output dim num (%zu)", cDimNum);
@@ -306,8 +305,8 @@ ge::graphStatus MatMulV3Tiling::BaseOpSpecificCheck()
 
     // check bias
     if (args_.hasBias) {
-        const gert::Shape &biasShape = context_->GetInputShape(BIAS_IDX)->GetOriginShape();
-        const gert::Shape &cShape = context_->GetOutputShape(0)->GetOriginShape();
+        const gert::Shape& biasShape = context_->GetInputShape(BIAS_IDX)->GetOriginShape();
+        const gert::Shape& cShape = context_->GetOutputShape(0)->GetOriginShape();
         const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
         const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
         if (biasValue != nOriValue) {
@@ -344,10 +343,12 @@ ge::graphStatus MatMulV3Tiling::GetArgs()
 ge::graphStatus MatMulV3Tiling::GetShapeAttrsInfo() // 检查输入属性是否支持
 {
     args_.opName = context_->GetNodeName();
-    OP_TILING_CHECK(args_.opName == nullptr, CUBE_INNER_ERR_REPORT("matmul", "get op name invalid context"),
+    OP_TILING_CHECK(
+        args_.opName == nullptr, CUBE_INNER_ERR_REPORT("matmul", "get op name invalid context"),
         return ge::GRAPH_FAILED);
     OP_LOGI(args_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK((CheckArgs() != ge::GRAPH_SUCCESS) || (GetArgs() != ge::GRAPH_SUCCESS),
+    OP_TILING_CHECK(
+        (CheckArgs() != ge::GRAPH_SUCCESS) || (GetArgs() != ge::GRAPH_SUCCESS),
         CUBE_INNER_ERR_REPORT(args_.opName, "invalid context"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -378,5 +379,5 @@ ge::graphStatus MatMulV3Tiling::CheckArgs()
     return ge::GRAPH_SUCCESS;
 }
 
-}
-}
+} // namespace matmul_v3_advanced
+} // namespace optiling

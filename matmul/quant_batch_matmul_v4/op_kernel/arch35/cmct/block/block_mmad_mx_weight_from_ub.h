@@ -32,8 +32,7 @@ public:
     using Arguments = typename MmadCmct::Arguments;
     using Params = typename MmadCmct::Params;
     __aicore__ inline BlockMmadNN() = delete;
-    __aicore__ inline BlockMmadNN(const Params& params) : MmadCmct(params)
-    {}
+    __aicore__ inline BlockMmadNN(const Params& params) : MmadCmct(params) {}
     template <typename ProblemShape>
     __aicore__ inline static Params ToUnderlyingArguments(
         ProblemShape const& problemShape, Arguments const& args,
@@ -61,4 +60,3 @@ public:
 };
 } // namespace Block
 } // namespace QuantBatchMatmulV4
-

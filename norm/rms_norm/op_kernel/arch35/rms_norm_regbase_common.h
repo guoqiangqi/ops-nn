@@ -48,8 +48,9 @@ template <typename T_Y>
 __aicore__ inline uint64_t GetOverflowMode()
 {
 #if (__NPU_ARCH__ == 3510)
-    if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                  IsSameType<T_Y, hifloat8_t>::value) {
+    if constexpr (
+        IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+        IsSameType<T_Y, hifloat8_t>::value) {
         return AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     }
 #endif
@@ -60,8 +61,9 @@ template <typename T_Y>
 __aicore__ inline void SetOverflowMode(uint64_t mode)
 {
 #if (__NPU_ARCH__ == 3510)
-    if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
-                  IsSameType<T_Y, hifloat8_t>::value) {
+    if constexpr (
+        IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value ||
+        IsSameType<T_Y, hifloat8_t>::value) {
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(mode);
     }
 #endif

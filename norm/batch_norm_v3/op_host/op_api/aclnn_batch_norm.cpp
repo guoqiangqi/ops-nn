@@ -82,9 +82,7 @@ static bool CheckNotNull(
 static inline bool isBatchNormSupportNcdhw(void)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return (
-        (curArch == NpuArch::DAV_2201) ||
-        (curArch == NpuArch::DAV_2002));
+    return ((curArch == NpuArch::DAV_2201) || (curArch == NpuArch::DAV_2002));
 }
 
 static bool isBNV3Supported(const aclTensor* input)
@@ -169,8 +167,7 @@ static bool CheckFormat(const aclTensor* input, const aclTensor* out)
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) &&
-            ((inputFormat != Format::FORMAT_NCDHW) &&
-             (inputFormat != Format::FORMAT_NDHWC))) {
+            ((inputFormat != Format::FORMAT_NCDHW) && (inputFormat != Format::FORMAT_NDHWC))) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input should be NCDWH or NDWHC, when input dim is 5.");
             return false;
         }

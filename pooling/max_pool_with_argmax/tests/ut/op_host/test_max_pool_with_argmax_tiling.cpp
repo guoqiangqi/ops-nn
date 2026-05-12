@@ -27,7 +27,7 @@ using namespace std;
 using namespace ge;
 
 template <typename T>
-static string to_string(void *buf, size_t size)
+static string to_string(void* buf, size_t size)
 {
     std::string result;
     const T* data = reinterpret_cast<const T*>(buf);
@@ -41,15 +41,9 @@ static string to_string(void *buf, size_t size)
 
 class MaxPoolWithArgmaxTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolWithArgmaxTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolWithArgmaxTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolWithArgmaxTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolWithArgmaxTiling TearDown" << std::endl; }
 };
 
 static void ExecuteTestCase(
@@ -176,8 +170,8 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Big_C_800001)
     uint64_t except_tilingkey = 800001;
     std::string expect = "2 3 3 1 1 2 2 2 2 0 0 1 1 1 1 1 1 1 1 1 2 2 1 1 1 1 128 32 32 0 0 0 0 0 0 0 0 800001 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Big_C_800002)
@@ -194,10 +188,11 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Big_C_800002)
     std::string data_format = "NHWC";
     bool nan_prop = false;
     uint64_t except_tilingkey = 800002;
-    std::string expect = "64 3 64 1 1 64 64 64 64 0 30 1 1 2 1 1 1 1 1 1 64 64 1 1 1 2 114688 256 256 1 1 7 1 10 64 64 1 800002 ";
+    std::string expect =
+        "64 3 64 1 1 64 64 64 64 0 30 1 1 2 1 1 1 1 1 1 64 64 1 1 1 2 114688 256 256 1 1 7 1 10 64 64 1 800002 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Big_C_800011)
@@ -216,8 +211,8 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Big_C_800011)
     uint64_t except_tilingkey = 800011;
     std::string expect = "2 3 3 1 1 2 2 2 2 0 0 1 1 1 1 1 1 1 1 1 2 2 1 1 1 1 128 32 32 0 0 0 0 0 0 0 0 800011 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Big_C_800012)
@@ -234,10 +229,11 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Big_C_800012)
     std::string data_format = "NHWC";
     bool nan_prop = true;
     uint64_t except_tilingkey = 800012;
-    std::string expect = "64 3 64 1 1 64 64 64 64 0 30 1 1 2 1 1 1 1 1 1 64 64 1 1 1 2 114688 256 256 1 1 7 1 10 64 64 1 800012 ";
+    std::string expect =
+        "64 3 64 1 1 64 64 64 64 0 30 1 1 2 1 1 1 1 1 1 64 64 1 1 1 2 114688 256 256 1 1 7 1 10 64 64 1 800012 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Simt_Nchw_500001)
@@ -256,8 +252,8 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Simt_Nchw_500001)
     uint64_t except_tilingkey = 500001;
     std::string expect = "224 1 7 8 8 12 2 2 4 5 6 6 1 0 0 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Simt_Nhwc_500102)
@@ -276,8 +272,8 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Simt_Nhwc_500102)
     uint64_t except_tilingkey = 500102;
     std::string expect = "256 6 11 15 19 7 4 2 4 3 6 4 1 0 0 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Simt_Nchw_500101_test1)
@@ -296,8 +292,8 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Simt_Nchw_500101_test1)
     uint64_t except_tilingkey = 500101;
     std::string expect = "256 16 19 23 20 23 3 3 6 6 6 8 0 0 0 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Simt_Nchw_500101_test2)
@@ -316,8 +312,8 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Simt_Nchw_500101_test2)
     uint64_t except_tilingkey = 500101;
     std::string expect = "256 21 19 23 20 23 4 3 6 6 6 8 2 0 0 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Small_C_700001)
@@ -334,10 +330,11 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Small_C_700001)
     std::string data_format = "NHWC";
     bool nan_prop = false;
     uint64_t except_tilingkey = 700001;
-    std::string expect = "13 12 17 4 5 3 4 3 3 0 0 1 1 15 1 1 4 4 1 2 13 13 1 2 2 60 2496 256 256 0 0 0 0 0 0 0 0 700001 ";
+    std::string expect =
+        "13 12 17 4 5 3 4 3 3 0 0 1 1 15 1 1 4 4 1 2 13 13 1 2 2 60 2496 256 256 0 0 0 0 0 0 0 0 700001 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }
 
 TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Small_C_700011)
@@ -354,8 +351,9 @@ TEST_F(MaxPoolWithArgmaxTiling, MaxPoolWithArgmaxTiling_Small_C_700011)
     std::string data_format = "NHWC";
     bool nan_prop = true;
     uint64_t except_tilingkey = 700011;
-    std::string expect = "13 12 17 4 5 3 4 3 3 0 0 1 1 15 1 1 4 4 1 2 13 13 1 2 2 60 2496 256 256 0 0 0 0 0 0 0 0 700011 ";
+    std::string expect =
+        "13 12 17 4 5 3 4 3 3 0 0 1 1 15 1 1 4 4 1 2 13 13 1 2 2 60 2496 256 256 0 0 0 0 0 0 0 0 700011 ";
     ExecuteTestCase(
-        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex, data_format,
-        nan_prop, except_tilingkey, expect);
+        xStorageShape, yStorageShape, argmaxStorageShape, ksize, strides, pads, dtype, index_dtype, includeBatchInIndex,
+        data_format, nan_prop, except_tilingkey, expect);
 }

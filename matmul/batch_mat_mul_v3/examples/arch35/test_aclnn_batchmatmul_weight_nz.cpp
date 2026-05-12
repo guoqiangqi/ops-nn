@@ -188,8 +188,8 @@ int AclnnBatchMatMulWeightNZTest(int32_t deviceId, aclrtStream& stream)
     void* workspaceAddrMm = nullptr;
     // 计算目标tensor的shape和format
     ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
-    CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
+              return ret);
 
     ret = CreateAclTensorWithFormat(
         mat2HostData, mat2Shape, &dstShape, &dstShapeSize, &dstDeviceAddr, srcDtype, &mat2NZ,
@@ -216,8 +216,8 @@ int AclnnBatchMatMulWeightNZTest(int32_t deviceId, aclrtStream& stream)
 
     // 调用aclnnBatchMatMulWeightNz第一段接口
     ret = aclnnBatchMatMulWeightNzGetWorkspaceSize(self, mat2NZ, out, cubeMathType, &workspaceSizeMm, &executor);
-    CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (workspaceSizeMm > 0) {

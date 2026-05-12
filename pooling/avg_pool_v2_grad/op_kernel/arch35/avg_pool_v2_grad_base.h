@@ -51,11 +51,8 @@ constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
 };
 
 constexpr AscendC::MicroAPI::CastTrait castTraitI32F32 = {
-    AscendC::MicroAPI::RegLayout::UNKNOWN,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT
-};
+    AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 template <typename T, const MicroAPI::RegTrait& Trait, const uint32_t COUNT_PAD>
 __aicore__ inline void ComputeDivisor(

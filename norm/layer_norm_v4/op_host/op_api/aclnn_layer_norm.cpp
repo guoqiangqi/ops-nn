@@ -90,9 +90,9 @@ static bool CheckMeanRstdOutputShape(
     const size_t i = inputDimNum - j;
 
     if (meanRstdDimNum != inputDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected %s dimNum [%zu] to be equal to input dimNum [%zu], but check failed.",
-                tensorName, meanRstdDimNum, inputDimNum);
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Expected %s dimNum [%zu] to be equal to input dimNum [%zu], but check failed.",
+            tensorName, meanRstdDimNum, inputDimNum);
         return false;
     }
 
@@ -100,9 +100,10 @@ static bool CheckMeanRstdOutputShape(
         int64_t meanRstdDim = meanRstdShape.GetDim(index);
         int64_t inputDim = inputShape.GetDim(index);
         if (meanRstdDim != inputDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Expected %s dim [%zu] shape [%ld] to be equal to input dim [%zu] shape [%ld], but check failed.",
-                    tensorName, index, meanRstdDim, index, inputDim);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Expected %s dim [%zu] shape [%ld] to be equal to input dim [%zu] shape [%ld], but check failed.",
+                tensorName, index, meanRstdDim, index, inputDim);
             return false;
         }
     }
@@ -110,10 +111,11 @@ static bool CheckMeanRstdOutputShape(
     for (size_t index = i; index < meanRstdDimNum; index++) {
         int64_t meanRstdDim = meanRstdShape.GetDim(index);
         if (meanRstdDim != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Expected %s trailing dim [%zu] to be 1 (normalizedShape axis), but got [%ld]. "
-                    "The trailing %zu dimensions should all be 1.",
-                    tensorName, index, meanRstdDim, j);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Expected %s trailing dim [%zu] to be 1 (normalizedShape axis), but got [%ld]. "
+                "The trailing %zu dimensions should all be 1.",
+                tensorName, index, meanRstdDim, j);
             return false;
         }
     }
@@ -121,10 +123,7 @@ static bool CheckMeanRstdOutputShape(
     return true;
 }
 
-static bool IsArch3510()
-{
-    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
-}
+static bool IsArch3510() { return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510; }
 
 static bool CheckInputDtype(const aclTensor* input, const aclTensor* weightOptional, const aclTensor* biasOptional)
 {
@@ -291,18 +290,16 @@ inline static bool IsV4SocCheck(const aclTensor* input, const aclTensor* weight,
         return true;
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool v4SingleReadTemplateSup = input->GetDataType() == weight->GetDataType() &&
-                                   input->GetDataType() == DataType::DT_BF16 &&
-                                   (reduceAxis == MIN_V4_REDUCE_AXIS || reduceAxis == MAX_V4_REDUCE_AXIS) &&
-                                   (curArch == NpuArch::DAV_2201);
+    bool v4SingleReadTemplateSup =
+        input->GetDataType() == weight->GetDataType() && input->GetDataType() == DataType::DT_BF16 &&
+        (reduceAxis == MIN_V4_REDUCE_AXIS || reduceAxis == MAX_V4_REDUCE_AXIS) && (curArch == NpuArch::DAV_2201);
     bool v4TransposeTemplate310pSup =
         (input->GetDataType() == DataType::DT_FLOAT16) &&
         (reduceAxis == V4_TRANSPOSE_310P_REDUCE_AXIS_MIN || reduceAxis == V4_TRANSPOSE_310P_REDUCE_AXIS_MAX) &&
         (curArch == NpuArch::DAV_2002);
     int64_t inputBlockAlign = (input->GetDataType() == DataType::DT_FLOAT ? B32_BLOCK_ALIGN_NUM : B16_BLOCK_ALIGN_NUM);
     bool v4TransposeTemplate910bSup = ((reduceAxis % inputBlockAlign) != 0) &&
-                                      (reduceAxis < V4_TRANSPOSE_REDUCE_AXIS_LIMIT) &&
-                                      (curArch == NpuArch::DAV_2201);
+                                      (reduceAxis < V4_TRANSPOSE_REDUCE_AXIS_LIMIT) && (curArch == NpuArch::DAV_2201);
     return (v4SingleReadTemplateSup || v4TransposeTemplate310pSup || v4TransposeTemplate910bSup);
 }
 
@@ -329,8 +326,9 @@ static aclnnStatus CheckParamsWithImplMode(
         }
         if (meanOutOptional != nullptr && rstdOutOptional != nullptr &&
             meanOutOptional->GetViewShape() != rstdOutOptional->GetViewShape()) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Expected meanOutOptional shape to be equal to rstdOutOptional shape, but check failed.");
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "Expected meanOutOptional shape to be equal to rstdOutOptional shape, but check failed.");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }

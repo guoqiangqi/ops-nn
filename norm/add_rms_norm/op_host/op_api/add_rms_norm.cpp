@@ -36,7 +36,7 @@ const std::array<aclTensor*, ADD_RMS_NORM_OUT_NUM> AddRmsNorm(
 {
     L0_DFX(AddRmsNorm, x1, x2, gamma, epsilon);
     Shape dummyShape({0});
-    if(mode == ADD_RMS_NORM_MODE) {
+    if (mode == ADD_RMS_NORM_MODE) {
         Shape rstdShape;
         size_t x1DimNum = x1->GetViewShape().GetDimNum();
         size_t gammaDimNum = gamma->GetViewShape().GetDimNum();
@@ -48,7 +48,7 @@ const std::array<aclTensor*, ADD_RMS_NORM_OUT_NUM> AddRmsNorm(
         }
         dummyShape = rstdShape;
     }
-    
+
     auto yOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), x1->GetViewFormat());
     auto rstdOut = executor->AllocTensor(dummyShape, DataType::DT_FLOAT, x1->GetViewFormat());
     auto xOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), x1->GetViewFormat());

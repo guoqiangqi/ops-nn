@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -78,8 +78,8 @@ struct LogSigmoidCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 MicroAPI::Log(logExpXPlus1, expResPlusOne, mask);                    // y4 = log(y1)
                 MicroAPI::Mul(mulRes, logExpXPlus1, divRes, mask);                   // y5 = y4 * y3
                 MicroAPI::CompareScalar<T, CMPMODE::NE>(cmpLog1pPosMaskReg, expResPlusOne, valPosOne, mask);
-                MicroAPI::Select(selectRes, mulRes, expRes, cmpLog1pPosMaskReg); // z1 = select(x4, y5)
-                MicroAPI::Sub(ans, minRes, selectRes, mask);                     // z2 = x1 - z1
+                MicroAPI::Select(selectRes, mulRes, expRes, cmpLog1pPosMaskReg);     // z1 = select(x4, y5)
+                MicroAPI::Sub(ans, minRes, selectRes, mask);                         // z2 = x1 - z1
 
                 // regCopyOut
                 MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), ans, mask);
@@ -89,7 +89,7 @@ struct LogSigmoidCustom : public Vec::ElemwiseUnaryOP<T, T> {
     }
 };
 
-template<typename T> 
+template <typename T>
 struct LogSigmoidNoCast {
     // 通过Compute构造计算图
     using OpCopyIn = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
@@ -101,8 +101,8 @@ struct LogSigmoidNoCast {
     using OpDag = DAGSch<Outputs>;
 };
 
-template<typename T> 
- struct LogSigmoidNeedCast {
+template <typename T>
+struct LogSigmoidNeedCast {
     // 通过Compute构造计算图
     using OpCopyIn = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>; // x
     using CastIn = Bind<Vec::Cast<float, T, CAST_MODE_NONE>, OpCopyIn>;

@@ -13,11 +13,12 @@
  * \brief
  */
 #include "avg_pool_infershape_common.h"
-std::string GetInputFormatNotSupportErrMsg(const std::string& param_name, const std::string& expected_format_list,
-                                           const std::string& data_format) {
-  std::string msg =
-      ConcatString("[", param_name, "], has wrong format [", data_format, "], it should be in ", expected_format_list);
-  return msg;
+std::string GetInputFormatNotSupportErrMsg(
+    const std::string& param_name, const std::string& expected_format_list, const std::string& data_format)
+{
+    std::string msg = ConcatString(
+        "[", param_name, "], has wrong format [", data_format, "], it should be in ", expected_format_list);
+    return msg;
 }
 
 namespace ops {
@@ -58,10 +59,9 @@ struct AvgPoolInputs {
     int32_t windowW = 0;
 };
 
-static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDescIn,
-                                    const std::string& opName,
-                                    const InferShapeContext* context,
-                                    AvgPoolInputs& inputs)
+static graphStatus GetAvgPoolXShape(
+    const gert::CompileTimeTensorDesc* tensorDescIn, const std::string& opName, const InferShapeContext* context,
+    AvgPoolInputs& inputs)
 {
     // Get fmap Dim
     const Format xdataFormat = tensorDescIn->GetOriginFormat();
@@ -82,8 +82,9 @@ static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDes
 
     const gert::Shape* shapeIn = context->GetInputShape(X_IDX_AVGPOOL);
     OP_LOGE_IF(shapeIn == nullptr, ge::GRAPH_FAILED, opName, "fmap is null.");
-    OP_LOGE_IF(shapeIn->GetDimNum() != SUPPORTED_DIM_NUM, GRAPH_FAILED, opName,
-        "Not support input xShape dimnum %lu.", shapeIn->GetDimNum());
+    OP_LOGE_IF(
+        shapeIn->GetDimNum() != SUPPORTED_DIM_NUM, GRAPH_FAILED, opName, "Not support input xShape dimnum %lu.",
+        shapeIn->GetDimNum());
 
     // Set x shape into structure
     inputs.inN = shapeIn->GetDim(inputs.xnPosition);
@@ -91,15 +92,15 @@ static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDes
     inputs.inH = shapeIn->GetDim(inputs.xhPosition);
     inputs.inW = shapeIn->GetDim(inputs.xwPosition);
 
-    OP_LOGE_IF(inputs.inC < 1, ge::GRAPH_FAILED, opName,
-        "x channel should be greater than or equal to 1. actual is: %ld", inputs.inC);
+    OP_LOGE_IF(
+        inputs.inC < 1, ge::GRAPH_FAILED, opName, "x channel should be greater than or equal to 1. actual is: %ld",
+        inputs.inC);
 
     return ge::GRAPH_SUCCESS;
 }
 
-static graphStatus GetAvgPoolWindowAndStride(const int64_t* ksizeArray,
-                                             const int64_t* stridesArray,
-                                             AvgPoolInputs& inputs)
+static graphStatus GetAvgPoolWindowAndStride(
+    const int64_t* ksizeArray, const int64_t* stridesArray, AvgPoolInputs& inputs)
 {
     inputs.windowH = ksizeArray[inputs.xhPosition];
     inputs.windowW = ksizeArray[inputs.xwPosition];
@@ -224,4 +225,4 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 IMPL_OP_INFERSHAPE(AvgPool).InferShape(InferShapeForAvgPool);
-}
+} // namespace ops

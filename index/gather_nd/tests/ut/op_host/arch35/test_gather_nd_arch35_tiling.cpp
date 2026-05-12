@@ -31,15 +31,9 @@
 
 class AscendGatherNdTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AscendGatherNdTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AscendGatherNdTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AscendGatherNdTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AscendGatherNdTest TearDown" << std::endl; }
 };
 
 TEST_F(AscendGatherNdTest, test_tiling_1)

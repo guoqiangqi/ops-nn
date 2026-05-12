@@ -114,9 +114,7 @@ bool GroupNormGradTiling::CheckInputDtype()
         (tilingContext->GetInputDesc(INPUT_0) == nullptr || tilingContext->GetInputDesc(INPUT_1) == nullptr ||
          tilingContext->GetInputDesc(INPUT_2) == nullptr || tilingContext->GetInputDesc(INPUT_3) == nullptr ||
          tilingContext->GetInputDesc(INPUT_4) == nullptr),
-        OP_LOGE(
-            tilingContext->GetNodeName(),
-            "tilingContext->GetInputDesc(INPUT_0) is nullptr   \
+        OP_LOGE(tilingContext->GetNodeName(), "tilingContext->GetInputDesc(INPUT_0) is nullptr   \
     or tilingContext->GetInputDesc(INPUT_1) is nullptr \
     or tilingContext->GetInputDesc(INPUT_2) is nullptr \
     or tilingContext->GetInputDesc(INPUT_3) is nullptr \
@@ -179,7 +177,8 @@ bool GroupNormGradTiling::CheckInputShape()
     auto dimNum = dyShape.GetDimNum();
     OP_TILING_CHECK(
         dyShape != xShape,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "dy and x",
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingContext->GetNodeName(), "dy and x",
             (Ops::Base::ToString(dyShape) + " and " + Ops::Base::ToString(xShape)).c_str(),
             "The shape of dy must be the same as that of x"),
         return false);
@@ -191,70 +190,78 @@ bool GroupNormGradTiling::CheckInputShape()
         OP_LOGE(tilingContext->GetNodeName(), "group is nullptr");
         return false;
     }
-    
+
     OP_TILING_CHECK(
         meanShape.GetDim(DIM1) != tilingParams->g,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "mean",
-            Ops::Base::ToString(meanShape).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            tilingContext->GetNodeName(), "mean", Ops::Base::ToString(meanShape).c_str(),
             "The second dim of mean should be same as group_num"),
         return false);
     tilingParams->n = dyShape.GetDim(DIM0);
     tilingParams->c = dyShape.GetDim(DIM1);
     OP_TILING_CHECK(
         meanShape.GetDim(DIM0) != tilingParams->n,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "mean",
-            Ops::Base::ToString(meanShape).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            tilingContext->GetNodeName(), "mean", Ops::Base::ToString(meanShape).c_str(),
             "The first dim of mean should be same with the first dim of x"),
         return false);
     OP_TILING_CHECK(
         meanShape != rstdShape,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "mean and rstd",
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingContext->GetNodeName(), "mean and rstd",
             (Ops::Base::ToString(meanShape) + " and " + Ops::Base::ToString(rstdShape)).c_str(),
-            "The shapes of mean and rstd must be the same"), return false);
+            "The shapes of mean and rstd must be the same"),
+        return false);
     OP_TILING_CHECK(
         (meanShape.GetDimNum() != 2 || rstdShape.GetDimNum() != 2),
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(tilingContext->GetNodeName(), "mean and rstd",
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            tilingContext->GetNodeName(), "mean and rstd",
             (std::to_string(meanShape.GetDimNum()) + " and " + std::to_string(rstdShape.GetDimNum())).c_str(),
-            "The shape dims of mean and rstd must be 2D"), return false);
+            "The shape dims of mean and rstd must be 2D"),
+        return false);
     OP_TILING_CHECK(
         (gammaShape.GetDimNum() != 1 || gammaShape.GetDim(DIM0) != tilingParams->c),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "gamma",
-            Ops::Base::ToString(gammaShape).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            tilingContext->GetNodeName(), "gamma", Ops::Base::ToString(gammaShape).c_str(),
             ("The shape of gamma should be (C), where C is dim[1] of input x, got C = " +
-             std::to_string(tilingParams->c)).c_str()), return false);
+             std::to_string(tilingParams->c))
+                .c_str()),
+        return false);
     tilingParams->nxg = tilingParams->n * tilingParams->g;
     OP_TILING_CHECK(
-        tilingParams->nxg == 0, OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "x",
-            Ops::Base::ToString(xShape).c_str(),
-            ("N * G should not be 0, where N is dim[0] of input x, got N = " +
-             std::to_string(tilingParams->n) + ", G is num_groups, got G = " +
-             std::to_string(tilingParams->g)).c_str()),
+        tilingParams->nxg == 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            tilingContext->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+            ("N * G should not be 0, where N is dim[0] of input x, got N = " + std::to_string(tilingParams->n) +
+             ", G is num_groups, got G = " + std::to_string(tilingParams->g))
+                .c_str()),
         return false);
     tilingParams->channelPerGroup = tilingParams->c / tilingParams->g;
     // C / G must not be zero, and C must be an integer multiple of G
-    if(tilingParams->channelPerGroup == 0 || tilingParams->c % tilingParams->g != 0){
+    if (tilingParams->channelPerGroup == 0 || tilingParams->c % tilingParams->g != 0) {
         std::string reasonMsg = "The C axis of parameter dy must can be completely divided into num_groups(" +
                                 std::to_string(tilingParams->g) +
                                 ") uniform groups, and each group "
                                 "must not be empty";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             tilingContext->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(), reasonMsg.c_str());
-            return false;
+        return false;
     }
     OP_TILING_CHECK(
         (tilingParams->c > MAX_C_SIZE),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "x",
-            Ops::Base::ToString(dyShape).c_str(),
-            ("C(C is dim[1] of input x) should not exceed " + std::to_string(MAX_C_SIZE)).c_str()), return false);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            tilingContext->GetNodeName(), "x", Ops::Base::ToString(dyShape).c_str(),
+            ("C(C is dim[1] of input x) should not exceed " + std::to_string(MAX_C_SIZE)).c_str()),
+        return false);
     tilingParams->hxw = 1;
     for (uint32_t dimIdx = 2; dimIdx < dimNum; dimIdx++) {
         tilingParams->hxw *= dyShape.GetDim(dimIdx);
     }
     OP_TILING_CHECK(
-        tilingParams->hxw == 0, OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "x",
-            Ops::Base::ToString(dyShape).c_str(),
-            ("The product of dim[2:] of input x cannot be 0, got " +
-             std::to_string(tilingParams->hxw)).c_str()),
+        tilingParams->hxw == 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            tilingContext->GetNodeName(), "x", Ops::Base::ToString(dyShape).c_str(),
+            ("The product of dim[2:] of input x cannot be 0, got " + std::to_string(tilingParams->hxw)).c_str()),
         return false);
     return true;
 }
@@ -404,8 +411,8 @@ ge::graphStatus GroupNormGradTiling::SetTilingKeyMode(ge::DataType dtypeStrLocal
             tilingContext->SetTilingKey(FP32_MODE + isDeterministicKey * TEN);
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "x",
-                ge::TypeUtils::DataTypeToSerialString(dtypeStrLocal).c_str(),
+            OP_LOGE_FOR_INVALID_DTYPE(
+                tilingContext->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dtypeStrLocal).c_str(),
                 "float32, float16 or bfloat16");
             return ge::GRAPH_FAILED;
     }
@@ -421,8 +428,8 @@ uint32_t GroupNormGradTiling::GetDataTypeSize(ge::DataType dtypeStrLocal) const
         case ge::DT_FLOAT16:
             return FLOAT16_DTYPE_BYTES + FLOAT_DTYPE_BYTES;
         default:
-            OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "x",
-                ge::TypeUtils::DataTypeToSerialString(dtypeStrLocal).c_str(),
+            OP_LOGE_FOR_INVALID_DTYPE(
+                tilingContext->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dtypeStrLocal).c_str(),
                 "float32, float16 or bfloat16");
             return 0;
     }

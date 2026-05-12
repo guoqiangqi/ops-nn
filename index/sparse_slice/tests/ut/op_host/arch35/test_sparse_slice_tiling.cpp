@@ -32,15 +32,9 @@ using namespace std;
 
 class SparseSliceTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SparseSliceTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SparseSliceTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SparseSliceTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SparseSliceTilingTest TearDown" << std::endl; }
 };
 
 template <typename T>

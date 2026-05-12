@@ -88,7 +88,7 @@ uint64_t AvgPoolV2GradCommonNCHWTiling::GetTilingKey() const
 {
     uint64_t schMode = TILING_KEY_NCHW;
     uint64_t format = FORMAT_NCHW;
-    uint64_t isPad = 0;  // tilingkey not use this key
+    uint64_t isPad = 0; // tilingkey not use this key
     uint64_t countIncludePad = inputData.countIncludePad;
     uint64_t tilingKey = GET_TPL_TILING_KEY(
         schMode, format, static_cast<uint64_t>(inputData.isInt32Meet), isPad,
@@ -451,10 +451,7 @@ ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AvgPoolV2GradCommonNCHWTiling::GetWorkspaceSize()
 {

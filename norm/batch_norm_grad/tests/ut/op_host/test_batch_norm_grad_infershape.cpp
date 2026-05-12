@@ -17,18 +17,11 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/batch_norm_grad_proto.h"
 
-class BatchNormGradTestInferShapeTest : public testing::Test
-{
+class BatchNormGradTestInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "BatchNormGradTest Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BatchNormGradTest Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "BatchNormGradTest Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BatchNormGradTest Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(BatchNormGradTestInferShapeTest, BatchNormGrad_infershape_case_0)

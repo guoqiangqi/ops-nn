@@ -4,8 +4,9 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 #include <iostream>
 #include <fstream>
@@ -24,23 +25,16 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class AddRmsNormCastTiling : public testing::Test
-{
+class AddRmsNormCastTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddRmsNormCastTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddRmsNormCastTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddRmsNormCastTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddRmsNormCastTiling TearDown" << std::endl; }
 };
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape input_shape_x2 = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape gamma_shape = {
@@ -136,12 +130,12 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_tiling_001)
     // // todo check tiling result
     // auto tiling_key = tiling_context->GetTilingKey();
     // ASSERT_EQ(tiling_key, 13);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_tiling_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{256, 1, 256}, {256, 1, 256}};
     gert::StorageShape input_shape_x2 = {{256, 1, 256}, {256, 1, 256}};
     gert::StorageShape gamma_shape = {
@@ -237,11 +231,11 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_tiling_002)
     // // todo check tiling result
     // auto tiling_key = tiling_context->GetTilingKey();
     // ASSERT_EQ(tiling_key, 13);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_100)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{256, 1, 10000}, {256, 1, 10000}};
     gert::StorageShape input_shape_x2 = {{256, 1, 10000}, {256, 1, 10000}};
     gert::StorageShape gamma_shape = {
@@ -344,12 +338,12 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_100)
     // Check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 100);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_101)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{256, 1, 16000}, {256, 1, 16000}};
     gert::StorageShape input_shape_x2 = {{256, 1, 16000}, {256, 1, 16000}};
     gert::StorageShape gamma_shape = {
@@ -452,18 +446,18 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_101)
     // Check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 101);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 // overflow check
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_overflow_check)
 {
-    //dlog_setlevel(0, 0, 0);
-    gert::StorageShape input_shape_x1 = {{1,2147483648,2147483648}, {1,2147483648,2147483648}};
-    gert::StorageShape input_shape_x2 = {{1,2147483648,2147483648}, {1,2147483648,2147483648}};
-    gert::StorageShape gamma_shape = {{2147483648,2147483648}, {2147483648,2147483648}};
-    gert::StorageShape out_shape_y = {{1,2147483648,2147483648}, {1,2147483648,2147483648}};
+    // dlog_setlevel(0, 0, 0);
+    gert::StorageShape input_shape_x1 = {{1, 2147483648, 2147483648}, {1, 2147483648, 2147483648}};
+    gert::StorageShape input_shape_x2 = {{1, 2147483648, 2147483648}, {1, 2147483648, 2147483648}};
+    gert::StorageShape gamma_shape = {{2147483648, 2147483648}, {2147483648, 2147483648}};
+    gert::StorageShape out_shape_y = {{1, 2147483648, 2147483648}, {1, 2147483648, 2147483648}};
     gert::StorageShape rstd_shape = {{1, 1, 1}, {1, 1, 1}};
-    gert::StorageShape out_shape_x = {{1,2147483648,2147483648}, {1,2147483648,2147483648}};
+    gert::StorageShape out_shape_x = {{1, 2147483648, 2147483648}, {1, 2147483648, 2147483648}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -550,12 +544,11 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_overflow_check)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-
 }
-//setschedulemode=1
+// setschedulemode=1
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_102)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{1, 1, 7168}, {1, 1, 7168}};
     gert::StorageShape input_shape_x2 = {{1, 1, 7168}, {1, 1, 7168}};
     gert::StorageShape gamma_shape = {
@@ -658,12 +651,12 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_102)
     // Check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 102);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_103)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{128, 1, 7168}, {128, 1, 7168}};
     gert::StorageShape input_shape_x2 = {{128, 1, 7168}, {128, 1, 7168}};
     gert::StorageShape gamma_shape = {
@@ -766,5 +759,5 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_103)
     // Check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 103);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }

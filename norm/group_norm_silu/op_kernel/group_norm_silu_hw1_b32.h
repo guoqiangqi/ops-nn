@@ -22,8 +22,7 @@ namespace GroupNormSilu {
 using namespace AscendC;
 
 template <typename T>
-class GroupNormSiluHW1B32 : public GroupNormSiluBase<T>
-{
+class GroupNormSiluHW1B32 : public GroupNormSiluBase<T> {
 public:
     __aicore__ inline GroupNormSiluHW1B32(){};
     __aicore__ inline void Init(

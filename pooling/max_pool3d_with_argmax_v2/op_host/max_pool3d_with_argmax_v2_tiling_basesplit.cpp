@@ -114,8 +114,8 @@ uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::CalcBufferSizes(
                                  (MIN_TRANSPOSE_ROWS + blockLength) * blockLength :
                                  RoundUpBlock(partRoundDhwInp, blockLengthS) * blockLength;
     ubBufSizes.sizeUb1 = partRoundDhwInp < NCHW_CONV_ADDR_LIST_SIZE ?
-                              (MIN_TRANSPOSE_ROWS + blockLength) * blockLength :
-                              RoundUpBlock(partRoundDhwInp, MIN_TRANSPOSE_ROWS) * blockLength;
+                             (MIN_TRANSPOSE_ROWS + blockLength) * blockLength :
+                             RoundUpBlock(partRoundDhwInp, MIN_TRANSPOSE_ROWS) * blockLength;
     ubBufSizes.valSize =
         RoundUpBlock(partOut[D_DIM] * partOut[H_DIM] * partOut[W_DIM], MIN_TRANSPOSE_ROWS) * blockLength;
 
@@ -127,7 +127,8 @@ uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::CalcBufferSizes(
         if (inputData.kernelSize[D_DIM] == 1 && inputData.kernelSize[H_DIM] == 1 && inputData.kernelSize[W_DIM] == 1) {
             ubBufSizes.sizeUb1 = std::max(
                 ubBufSizes.sizeUb1, MASK_COUNT * RoundUpBlock((kernelDHW * blockLength) / BITS_UINT8, BLOCK_LEN_UINT8) *
-                                      partOut[D_DIM] * partOut[H_DIM] * partOut[W_DIM] / static_cast<uint32_t>(sizeof(float)));
+                                        partOut[D_DIM] * partOut[H_DIM] * partOut[W_DIM] /
+                                        static_cast<uint32_t>(sizeof(float)));
         }
     } else {
         if (partOut[D_DIM] * partOut[H_DIM] > 1) {
@@ -146,17 +147,16 @@ uint64_t MaxPool3DWithArgmaxV2BaseSplitTiling::CalcBufferSizes(
                     ubBufSizes.sizeUb1;
             ubBufSizes.sizeUb1 = std::max(
                 ubBufSizes.sizeUb1, MASK_COUNT * RoundUpBlock((kernelDHW * blockLength) / BITS_UINT8, BLOCK_LEN_UINT8) *
-                                      partOut[W_DIM] / static_cast<uint32_t>(sizeof(float)));
+                                        partOut[W_DIM] / static_cast<uint32_t>(sizeof(float)));
             ubBufSizes.sizeUb2 = kernelDHW * partOut[W_DIM] * blockLength > transDataSize ?
-                                      kernelDHW * partOut[W_DIM] * blockLength :
-                                      transDataSize;
+                                     kernelDHW * partOut[W_DIM] * blockLength :
+                                     transDataSize;
             transDataSize = kernelDHW * partOut[W_DIM] * blockLength > transDataSize ?
                                 kernelDHW * partOut[W_DIM] * blockLength :
                                 transDataSize;
         }
     }
-    ubBufSizes.sizeUb2 =
-        kernelDHW <= blockLength ? ubBufSizes.sizeUb2 + blockLength * blockLength : ubBufSizes.sizeUb2;
+    ubBufSizes.sizeUb2 = kernelDHW <= blockLength ? ubBufSizes.sizeUb2 + blockLength * blockLength : ubBufSizes.sizeUb2;
 
     // extend buffer if output > input
     ubBufSizes.sizeUb2 = std::max(ubBufSizes.sizeUb2, ubBufSizes.valSize);

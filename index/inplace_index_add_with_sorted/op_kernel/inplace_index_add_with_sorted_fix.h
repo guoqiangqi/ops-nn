@@ -20,8 +20,7 @@
 using namespace AscendC;
 
 template <typename T>
-class InplaceIndexAddWithSortedFix
-{
+class InplaceIndexAddWithSortedFix {
 public:
     __aicore__ inline InplaceIndexAddWithSortedFix(
         TPipe* pipeIn, const InplaceIndexAddWithSortedTilingData* __restrict tilingData)

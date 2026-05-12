@@ -27,15 +27,9 @@
 
 class mse_loss : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "mse_loss Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "mse_loss Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "mse_loss Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "mse_loss Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(mse_loss, mse_loss_infershape_diff_test)

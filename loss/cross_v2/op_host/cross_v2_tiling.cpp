@@ -19,8 +19,7 @@
 #include "platform/platform_infos_def.h"
 
 namespace optiling {
-struct CrossV2CompileInfo {
-};
+struct CrossV2CompileInfo {};
 const uint32_t X1_IDX = 0;
 const uint32_t X2_IDX = 1;
 const uint32_t DIM_IDX = 0;
@@ -51,10 +50,7 @@ inline static int64_t CeilDiv(int64_t value, int64_t factor)
     return (value + factor - 1) / factor;
 }
 
-inline static int64_t RoundUp(int64_t a, int64_t b)
-{
-    return CeilDiv(a, b) * b;
-}
+inline static int64_t RoundUp(int64_t a, int64_t b) { return CeilDiv(a, b) * b; }
 
 inline int64_t DimProcess(const int64_t shape[], int64_t dimNum, int64_t dimIdx)
 {
@@ -96,7 +92,7 @@ void GetTilingData(ge::DataType dtype, int64_t inputBytes, uint64_t ubSize, Tili
     int64_t& tailDataNum = tilingData.tailDataNum;
     int64_t ubDataNumber = 11; // 11个包括x1,y1,z1,x2,y2,z2,x3,y3,z3,xa*yb,xb*ya
     if (dtype != ge::DT_FLOAT && dtype != ge::DT_INT32 && dtype != ge::DT_INT16) {
-        ubDataNumber = 20; // Cast场景20个是多了9个存放Cast后数据的x1,y1,z1,x2,y2,z2,x3,y3,z3
+        ubDataNumber = 20;     // Cast场景20个是多了9个存放Cast后数据的x1,y1,z1,x2,y2,z2,x3,y3,z3
     }
     int64_t tileAlignSize = BLOCK_SIZE;
     int64_t numPerAlignSize = tileAlignSize / inputBytes;
@@ -194,8 +190,7 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, x1StorageShape);
     auto x1Shape = x1StorageShape->GetStorageShape();
     OP_CHECK_IF(
-        x1Shape.GetShapeSize() == 0,
-        OP_LOGE(context->GetNodeName(), "the x1Shape of input should not be empty tensor"),
+        x1Shape.GetShapeSize() == 0, OP_LOGE(context->GetNodeName(), "the x1Shape of input should not be empty tensor"),
         return ge::GRAPH_FAILED);
     int64_t dimNum = x1Shape.GetDimNum();
     int64_t shape[MAX_SHAPE_DIM];
@@ -214,8 +209,7 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
     GetBatchAndStepSize(shape, dimNum, dim, tilingData.batchSize, tilingData.stepSize);
     OP_CHECK_IF(
         tilingData.batchSize < 1 || tilingData.stepSize < 1,
-        OP_LOGE(context->GetNodeName(), "batchSize and stepSize should not less than 1!"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "batchSize and stepSize should not less than 1!"), return ge::GRAPH_FAILED);
     uint32_t typeLength = 0;
     auto x1Desc = context->GetInputDesc(X1_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc);
@@ -223,8 +217,7 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
     ge::TypeUtils::GetDataTypeLength(dtype, typeLength);
     int64_t inputBytes = static_cast<int64_t>(typeLength);
     OP_CHECK_IF(
-        inputBytes == 0, OP_LOGE(context->GetNodeName(), "inputBytes should not be 0!"),
-        return ge::GRAPH_FAILED);
+        inputBytes == 0, OP_LOGE(context->GetNodeName(), "inputBytes should not be 0!"), return ge::GRAPH_FAILED);
     if (tilingData.stepSize > THRESHOLD_STEP_SIZE) {
         GetTilingData(dtype, inputBytes, ubSize, tilingData, coreNum);
         context->SetTilingKey(TILING_DEFAULT_MODE);

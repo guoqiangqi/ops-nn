@@ -29,10 +29,7 @@ InferShapeRangeContextFaker& InferShapeRangeContextFaker::SetOpType(const std::s
     return *this;
 }
 
-InferShapeRangeContextFaker& InferShapeRangeContextFaker::IrInputNum(size_t inputNum)
-{
-    return *this;
-}
+InferShapeRangeContextFaker& InferShapeRangeContextFaker::IrInputNum(size_t inputNum) { return *this; }
 
 InferShapeRangeContextFaker& InferShapeRangeContextFaker::IrInstanceNum(const std::vector<uint32_t>& instanceNum)
 {

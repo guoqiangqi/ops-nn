@@ -118,17 +118,21 @@ extern "C" __global__ __aicore__ void sparse_segment_mean(
         op.Process();
     } else if (TILING_KEY_IS(SIMT_LARGE_INNER_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SparseSegmentMeanSimtTilingData, tilingData, tiling);
-        invokeTemplateMeanSimtLarge<DTYPE_X, DTYPE_INDICES, DTYPE_SEGMENT_IDS>(x, indices, segment_ids, y, workspace, tilingData);
+        invokeTemplateMeanSimtLarge<DTYPE_X, DTYPE_INDICES, DTYPE_SEGMENT_IDS>(
+            x, indices, segment_ids, y, workspace, tilingData);
     } else if (TILING_KEY_IS(SIMT_SMALL_INNER_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SparseSegmentMeanSimtTilingData, tilingData, tiling);
-        invokeTemplateMeanSimtSmall<DTYPE_X, DTYPE_INDICES, DTYPE_SEGMENT_IDS>(x, indices, segment_ids, y, workspace, tilingData);
+        invokeTemplateMeanSimtSmall<DTYPE_X, DTYPE_INDICES, DTYPE_SEGMENT_IDS>(
+            x, indices, segment_ids, y, workspace, tilingData);
     } else if (TILING_KEY_IS(SIMT_LOOP_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SparseSegmentMeanSimtTilingData, tilingData, tiling);
-        invokeTemplateMeanSimtLoop<DTYPE_X, DTYPE_INDICES, DTYPE_SEGMENT_IDS>(x, indices, segment_ids, y, workspace, tilingData);
+        invokeTemplateMeanSimtLoop<DTYPE_X, DTYPE_INDICES, DTYPE_SEGMENT_IDS>(
+            x, indices, segment_ids, y, workspace, tilingData);
     } else if (TILING_KEY_IS(SIMD_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SparseSegmentMeanSimdTilingData, tilingData, tiling);
         invokeTemplateAllClear<DTYPE_X>(y, &tilingData, pipeIn);
-        invokeTemplateMeanSimd<DTYPE_X, DTYPE_INDICES, DTYPE_SEGMENT_IDS>(x, indices, segment_ids, y, workspace, &tilingData, pipeIn);
+        invokeTemplateMeanSimd<DTYPE_X, DTYPE_INDICES, DTYPE_SEGMENT_IDS>(
+            x, indices, segment_ids, y, workspace, &tilingData, pipeIn);
         invokeTemplateMultiCoreAdd<DTYPE_X>(y, workspace, &tilingData, pipeIn);
     }
 }

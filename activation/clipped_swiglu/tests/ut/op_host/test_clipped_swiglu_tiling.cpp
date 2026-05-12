@@ -30,15 +30,9 @@ using namespace ge;
 
 class ClippedSwigluTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ClippedSwigluTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ClippedSwigluTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ClippedSwigluTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ClippedSwigluTiling TearDown" << std::endl; }
 };
 
 TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_half_ungrouped)

@@ -220,10 +220,7 @@ const aclTensor* CtcLossV2GradAiCpu(
     return result;
 }
 
-const op::Shape CtcLossV2GradNpuOutputShape(const aclTensor* logProbs)
-{
-    return logProbs->GetViewShape();
-}
+const op::Shape CtcLossV2GradNpuOutputShape(const aclTensor* logProbs) { return logProbs->GetViewShape(); }
 
 const aclTensor* CtcLossV2Grad(
     const aclTensor* gradOut, const aclTensor* logProbs, const aclTensor* targets, const aclTensor* inputLengthsTensor,

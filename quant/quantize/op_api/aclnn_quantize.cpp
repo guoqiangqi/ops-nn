@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
@@ -65,22 +64,28 @@ const inline std::map<int64_t, std::initializer_list<op::DataType>>& GetSocSuppo
         op::DataType::DT_INT8,     op::DataType::DT_UINT8,         op::DataType::DT_INT32,
         op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
 
-    static const std::map<NpuArch, std::map<int64_t, std::initializer_list<op::DataType>>>
-        socSupportMap = {
-            {NpuArch::DAV_2002,
-             {{INDEX_FOR_X, DTYPE_SUPPORT_FLOAT_16_LIST}, {INDEX_FOR_SCALES, DTYPE_SUPPORT_FLOAT_16_LIST},
-              {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_LIST}, {INDEX_FOR_OUT, DTYPE_SUPPORT_INT_LIST}}},
-            {NpuArch::DAV_1001,
-             {{INDEX_FOR_X, DTYPE_SUPPORT_FLOAT_16_LIST}, {INDEX_FOR_SCALES, DTYPE_SUPPORT_FLOAT_16_LIST},
-              {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_LIST}, {INDEX_FOR_OUT, DTYPE_SUPPORT_INT_LIST}}},
-            {NpuArch::DAV_2201,
-             {{INDEX_FOR_X, DTYPE_SUPPORT_ALLF_LIST}, {INDEX_FOR_SCALES, DTYPE_SUPPORT_ALLF_LIST},
-              {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_BF16_LIST}, {INDEX_FOR_OUT, DTYPE_SUPPORT_INT_LIST}}},
-            {NpuArch::DAV_3510,
-             {{INDEX_FOR_X, DTYPE_SUPPORT_ALLF_LIST}, {INDEX_FOR_SCALES, DTYPE_SUPPORT_ALLF_LIST},
-              {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_FLOAT_BF16_LIST}, 
-              {INDEX_FOR_OUT, DTYPE_SUPPORT_A5_FOR_OUT_LIST}}},
-        };
+    static const std::map<NpuArch, std::map<int64_t, std::initializer_list<op::DataType>>> socSupportMap = {
+        {NpuArch::DAV_2002,
+         {{INDEX_FOR_X, DTYPE_SUPPORT_FLOAT_16_LIST},
+          {INDEX_FOR_SCALES, DTYPE_SUPPORT_FLOAT_16_LIST},
+          {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_LIST},
+          {INDEX_FOR_OUT, DTYPE_SUPPORT_INT_LIST}}},
+        {NpuArch::DAV_1001,
+         {{INDEX_FOR_X, DTYPE_SUPPORT_FLOAT_16_LIST},
+          {INDEX_FOR_SCALES, DTYPE_SUPPORT_FLOAT_16_LIST},
+          {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_LIST},
+          {INDEX_FOR_OUT, DTYPE_SUPPORT_INT_LIST}}},
+        {NpuArch::DAV_2201,
+         {{INDEX_FOR_X, DTYPE_SUPPORT_ALLF_LIST},
+          {INDEX_FOR_SCALES, DTYPE_SUPPORT_ALLF_LIST},
+          {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_BF16_LIST},
+          {INDEX_FOR_OUT, DTYPE_SUPPORT_INT_LIST}}},
+        {NpuArch::DAV_3510,
+         {{INDEX_FOR_X, DTYPE_SUPPORT_ALLF_LIST},
+          {INDEX_FOR_SCALES, DTYPE_SUPPORT_ALLF_LIST},
+          {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_FLOAT_BF16_LIST},
+          {INDEX_FOR_OUT, DTYPE_SUPPORT_A5_FOR_OUT_LIST}}},
+    };
 
     auto found = socSupportMap.find(curArch);
     if (found == socSupportMap.end()) {

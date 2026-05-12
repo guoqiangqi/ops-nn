@@ -23,7 +23,7 @@ public:
     int64_t preDimProduct = 0;  // x在dim轴前面的轴维度乘积
     int64_t dimSize = 0;        // dim轴的维度
     int64_t postDimProduct = 0; // x在dim轴后面的轴维度乘积
-    int64_t indicesNum = 0; // indices的长度
+    int64_t indicesNum = 0;     // indices的长度
     int64_t totalDataSize = 0;  // 需处理的总数据量
     int64_t usedCoreNum = 0;    // 使用核个数
     int64_t perBlockData = 0;   // 核处理的数据量
@@ -34,10 +34,10 @@ public:
 class InplaceIndexFillSimdTilingData {
 public:
     int64_t tilingKey = 0;
-    int64_t preDimProduct = 0;   // x在dim轴前面的维度乘积
-    int64_t dimSize = 0;         // dim轴的维度
-    int64_t postDimProduct = 0;  // x在dim轴后面的轴维度乘积
-    int64_t indicesNum = 0;      // indicesNum
+    int64_t preDimProduct = 0;  // x在dim轴前面的维度乘积
+    int64_t dimSize = 0;        // dim轴的维度
+    int64_t postDimProduct = 0; // x在dim轴后面的轴维度乘积
+    int64_t indicesNum = 0;     // indicesNum
 
     int64_t perBlockData = 0;
     int64_t tailBlockData = 0;
@@ -46,7 +46,7 @@ public:
     int64_t qUsedCoreNum = 0;
     int64_t usedCoreNum = 0;
 
-    //UB参数
+    // UB参数
     int64_t qBufferSize = 0;
     int64_t indicesBufferSize = 0;
     int64_t indicesUbFactor = 0;
@@ -55,5 +55,5 @@ public:
     int64_t qUbTailFactor = 0;
 };
 
-}   // namspace InplaceIndexFill
-#endif //INPLACE_INDEX_FILL_STRUCT_H_
+} // namespace InplaceIndexFill
+#endif // INPLACE_INDEX_FILL_STRUCT_H_

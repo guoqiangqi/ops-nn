@@ -32,13 +32,11 @@ struct TensorInfo {
     LocalTensor<half> float16Tensor;
     uint32_t maxCastDataCount;
 
-    __aicore__ inline TensorInfo()
-    {}
+    __aicore__ inline TensorInfo() {}
 };
 
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal, struct TensorInfo& tensorInfo, int64_t dataCount)
@@ -48,8 +46,7 @@ public:
 };
 
 template <>
-class InnerComputer<bfloat16_t>
-{
+class InnerComputer<bfloat16_t> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<bfloat16_t>& dataLocal, LocalTensor<bfloat16_t>& outLocal, struct TensorInfo& tensorInfo,
@@ -85,8 +82,7 @@ private:
 };
 
 template <>
-class InnerComputer<int32_t>
-{
+class InnerComputer<int32_t> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<int32_t>& dataLocal, LocalTensor<int32_t>& outLocal, struct TensorInfo& tensorInfo,
@@ -101,8 +97,7 @@ public:
 };
 
 template <>
-class InnerComputer<int8_t>
-{
+class InnerComputer<int8_t> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<int8_t>& dataLocal, LocalTensor<int8_t>& outLocal, struct TensorInfo& tensorInfo, int64_t dataCount)
@@ -136,8 +131,7 @@ private:
 };
 
 template <>
-class InnerComputer<int64_t>
-{
+class InnerComputer<int64_t> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<int64_t>& dataLocal, LocalTensor<int64_t>& outLocal, struct TensorInfo& tensorInfo,
@@ -174,8 +168,7 @@ private:
 };
 
 template <typename T>
-class ForeachSignND
-{
+class ForeachSignND {
 public:
     __aicore__ inline ForeachSignND(){};
     __aicore__ inline void Init(

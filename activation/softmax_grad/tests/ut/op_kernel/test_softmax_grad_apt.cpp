@@ -38,14 +38,8 @@ extern "C" __global__ __aicore__ void softmax_grad(
 
 class softmax_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "softmax_grad_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "softmax_grad_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "softmax_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "softmax_grad_test TearDown\n" << endl; }
 };
 
 std::string Shape2Str(const std::vector<int64_t>& shape)

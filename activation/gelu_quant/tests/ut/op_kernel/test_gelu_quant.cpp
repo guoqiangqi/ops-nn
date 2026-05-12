@@ -26,17 +26,10 @@ extern "C" __global__ __aicore__ void gelu_quant(
     GM_ADDR x, GM_ADDR input_scale, GM_ADDR input_offset, GM_ADDR y, GM_ADDR out_scale, GM_ADDR workspace,
     GM_ADDR tiling_data);
 
-class gelu_quant_test : public testing::Test
-{
+class gelu_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "gelu_quant_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "gelu_quant_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "gelu_quant_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "gelu_quant_test TearDown\n" << endl; }
 };
 
 TEST_F(gelu_quant_test, test_case_gelu_quant_0)

@@ -93,9 +93,9 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
     auto rotDimNum = rotShape.GetDimNum();
     CHECK_COND(rotDimNum == DIM_MIN, ACLNN_ERR_PARAM_INVALID, "The dimNum[%lu] of rot should be 2.", rotDimNum);
 
-    int64_t xM = xShape.GetDim(0);     // M
-    int64_t xN = xShape.GetDim(1);     // N
-    int64_t rotK = rotShape.GetDim(0); // K
+    int64_t xM = xShape.GetDim(0);      // M
+    int64_t xN = xShape.GetDim(1);      // N
+    int64_t rotK = rotShape.GetDim(0);  // K
     int64_t rotK2 = rotShape.GetDim(1); // K
 
     CHECK_COND(rotK == rotK2, ACLNN_ERR_PARAM_INVALID, "The rotation matrix must be a square matrix.");
@@ -115,7 +115,8 @@ static aclnnStatus CheckShape(const RotateQuantParams& params)
     if (yDtype == op::DataType::DT_INT32) {
         CHECK_COND(
             yShape.GetDim(1) == xN / N_DIM_ALIGNMENT, ACLNN_ERR_PARAM_INVALID,
-            "When yDtype is INT32, the second dim of y (%ld) should equal N / 8 (%ld).", yShape.GetDim(1), xN / N_DIM_ALIGNMENT);
+            "When yDtype is INT32, the second dim of y (%ld) should equal N / 8 (%ld).", yShape.GetDim(1),
+            xN / N_DIM_ALIGNMENT);
     } else if (yDtype == op::DataType::DT_INT8) {
         CHECK_COND(
             yShape.GetDim(1) == xN, ACLNN_ERR_PARAM_INVALID,

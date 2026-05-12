@@ -27,14 +27,8 @@ extern "C" void max_pool3d_grad_with_argmax(
 
 class MaxPool3dGradWithArgmaxKernel : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "MaxPool3dGradWithArgmax Kernel SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "MaxPool3dGradWithArgmax Kernel TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "MaxPool3dGradWithArgmax Kernel SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "MaxPool3dGradWithArgmax Kernel TearDown\n" << endl; }
 };
 
 template <typename T>

@@ -43,10 +43,10 @@ using namespace AscendC;
     } while (0)
 #endif
 
-#define INIT_AND_PROCESS                                                                             \
-    do {                                                                                             \
+#define INIT_AND_PROCESS                                                                                   \
+    do {                                                                                                   \
         op.Init(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2, tilingData); \
-        op.Process();                                                                                \
+        op.Process();                                                                                      \
     } while (0)
 
 #define INIT_AND_PROCESS_EMPTY   \

@@ -21,8 +21,7 @@
 using namespace ge;
 using namespace Ops::Base;
 
-namespace optiling
-{
+namespace optiling {
 
 constexpr int64_t DEFAULT_BIN_ADD_R_FACTOR = 128;
 constexpr int64_t UB_COMPUTE_FACTOR = 11;
@@ -30,10 +29,12 @@ constexpr int64_t UB_COMPUTE_FACTOR = 11;
 bool SoftmaxV2ARARecomputeTiling::IsCapable()
 {
     // a0_为1的场景走AR模板
-    OP_CHECK_IF(a0_ == DIM_NUM_ONE,
-                    OP_LOGI(context_->GetNodeName(),
-                            "ARA recompute template is not capable. merged shape is (%ld, %ld, %ld).", a1_, r_, a0_),
-                    return false);
+    OP_CHECK_IF(
+        a0_ == DIM_NUM_ONE,
+        OP_LOGI(
+            context_->GetNodeName(), "ARA recompute template is not capable. merged shape is (%ld, %ld, %ld).", a1_, r_,
+            a0_),
+        return false);
     return true;
 }
 
@@ -60,12 +61,13 @@ ge::graphStatus SoftmaxV2ARARecomputeTiling::ComputeBinaryAddParams()
         binAddResultCacheID_ = GetCacheID(binAddBasicBlockLoop_ - 1);
     }
 
-    OP_LOGI(context_->GetNodeName(),
-            "Binary add rFactor: %ld, rLoop: %ld, binAddRTotalLoop_: %ld, rTail: %ld, basicBlockLoop: %ld, "
-            "mainFoldCount:%ld,cacheBufferCount: "
-            "%ld, resultCacheId:%ld ",
-            binAddRFactor_, binAddRLoop_, binAddRTotalLoop_, binAddRTail_, binAddBasicBlockLoop_, mainFoldCount_,
-            binAddCacheBufferCount_, binAddResultCacheID_);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "Binary add rFactor: %ld, rLoop: %ld, binAddRTotalLoop_: %ld, rTail: %ld, basicBlockLoop: %ld, "
+        "mainFoldCount:%ld,cacheBufferCount: "
+        "%ld, resultCacheId:%ld ",
+        binAddRFactor_, binAddRLoop_, binAddRTotalLoop_, binAddRTail_, binAddBasicBlockLoop_, mainFoldCount_,
+        binAddCacheBufferCount_, binAddResultCacheID_);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -83,12 +85,14 @@ ge::graphStatus SoftmaxV2ARARecomputeTiling::DoOpTiling()
                         (binAddRFactor_ * DOUBLE_BUFFER * (FLOAT32_BYTES + xDtypeSize_) +
                          FLOAT32_BYTES * (UB_COMPUTE_FACTOR + binAddCacheBufferCount_));
 
-    OP_CHECK_IF(factorMax <= 0,
-                    OP_LOGI(context_->GetNodeName(),
-                            "ARA recompute template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
-                            "tileBase: %ld, ub factor: %ld.",
-                            a1_, r_, a0_, aicoreParams_.ubSize, a0TileBase_, factorMax),
-                    return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(
+        factorMax <= 0,
+        OP_LOGI(
+            context_->GetNodeName(),
+            "ARA recompute template is not capable. merged shape is (%ld, %ld, %ld), ub size: %ldB, "
+            "tileBase: %ld, ub factor: %ld.",
+            a1_, r_, a0_, aicoreParams_.ubSize, a0TileBase_, factorMax),
+        return ge::GRAPH_PARAM_INVALID);
 
     // 尽量占多核
     int64_t a0FactorMax = CeilDiv(a0_, a0TileBase_);
@@ -125,18 +129,16 @@ ge::graphStatus SoftmaxV2ARARecomputeTiling::DoOpTiling()
     tilingData_.set_binAddCacheBufferCount(binAddCacheBufferCount_);
     tilingData_.set_binAddResultCacheID(binAddResultCacheID_);
 
-    OP_LOGI(context_->GetNodeName(),
-            "Do tiling success, tileA0Len: %ld, a0Outer_: %ld, tileA0Tail_: %ld, totalTiles_: %ld, tilesPerCore_: "
-            "%ld, usedCoreNums_:%ld",
-            tileA0Len_, a0Outer_, tileA0Tail_, totalTiles_, tilesPerCore_, usedCoreNums_);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "Do tiling success, tileA0Len: %ld, a0Outer_: %ld, tileA0Tail_: %ld, totalTiles_: %ld, tilesPerCore_: "
+        "%ld, usedCoreNums_:%ld",
+        tileA0Len_, a0Outer_, tileA0Tail_, totalTiles_, tilesPerCore_, usedCoreNums_);
 
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t SoftmaxV2ARARecomputeTiling::GetTilingKey() const
-{
-    return TILINGKEY_ARA_RECOMPUTE;
-}
+uint64_t SoftmaxV2ARARecomputeTiling::GetTilingKey() const { return TILINGKEY_ARA_RECOMPUTE; }
 
 ge::graphStatus SoftmaxV2ARARecomputeTiling::PostTiling()
 {
@@ -150,4 +152,4 @@ ge::graphStatus SoftmaxV2ARARecomputeTiling::PostTiling()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(SoftmaxV2, SoftmaxV2ARARecomputeTiling, TEMPLATE_ARA_RECOMPUTE_PRIORITY);
-}  // namespace optiling
+} // namespace optiling

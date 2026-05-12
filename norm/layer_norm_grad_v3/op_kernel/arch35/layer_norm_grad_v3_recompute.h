@@ -106,7 +106,7 @@ private:
 
 private:
     const LayerNormGradV3TilingDataRecompute* __restrict td_;
-    
+
     int64_t Mloop = 0;
     int64_t Mtail = 0;
 

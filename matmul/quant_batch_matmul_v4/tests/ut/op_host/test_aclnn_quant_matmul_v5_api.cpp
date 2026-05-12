@@ -80,14 +80,16 @@ protected:
     static void TearDownTestCase() { cout << "l2_QuantBatchMatmulV5_test_910B2 TearDown" << endl; }
 };
 
-vector<int64_t> GenerateNZShape(const vector<int64_t> &viewShape, const aclDataType &dtype) {
+vector<int64_t> GenerateNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
+{
     if (viewShape.size() < 2) {
-        throw invalid_argument("size of viewShape must >= 2 when create fractalNz shape, actual is " +
-                               std::to_string(viewShape.size()));
+        throw invalid_argument(
+            "size of viewShape must >= 2 when create fractalNz shape, actual is " + std::to_string(viewShape.size()));
     }
     if (dtype != ACL_FLOAT8_E4M3FN) {
-        throw invalid_argument("only support dtype float8_e4m3fn when create fractalNz shape, actual is " +
-                               std::to_string(static_cast<int32_t>(dtype)));
+        throw invalid_argument(
+            "only support dtype float8_e4m3fn when create fractalNz shape, actual is " +
+            std::to_string(static_cast<int32_t>(dtype)));
     }
     int64_t c0 = 32;
     vector<int64_t> storageShape(viewShape.size() + 2, 0);
@@ -101,12 +103,9 @@ vector<int64_t> GenerateNZShape(const vector<int64_t> &viewShape, const aclDataT
     return storageShape;
 }
 
-static std::string GetRepoRootPath()
-{
-    return ut_str::GetExeDirPath() + "../../../../";
-}
+static std::string GetRepoRootPath() { return ut_str::GetExeDirPath() + "../../../../"; }
 
-static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &socVersion)
+static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string& socVersion)
 {
     std::vector<QuantBatchMatmulV5TestParam> params;
     const std::string rootPath = GetRepoRootPath();
@@ -128,7 +127,7 @@ static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &
         std::vector<std::string> cols;
         SplitStr2Vec(line, ",", cols);
         if (headers.empty()) {
-            for (const auto &col : cols) {
+            for (const auto& col : cols) {
                 headers.push_back(Trim(col));
             }
             continue;
@@ -186,11 +185,10 @@ static std::vector<QuantBatchMatmulV5TestParam> LoadParamsFromCsv(const string &
     return params;
 }
 
-static void TestOneParamCase(const QuantBatchMatmulV5TestParam &param)
+static void TestOneParamCase(const QuantBatchMatmulV5TestParam& param)
 {
     std::cout << "run case " << param.caseName << std::endl;
-    const bool isDav3510 = param.caseName.rfind("ascend950", 0) == 0 ||
-                           param.caseName.rfind("ascend3510", 0) == 0 ||
+    const bool isDav3510 = param.caseName.rfind("ascend950", 0) == 0 || param.caseName.rfind("ascend3510", 0) == 0 ||
                            param.caseName.rfind("ascend910D", 0) == 0;
     op::NpuArchManager archManager(isDav3510 ? NpuArch::DAV_3510 : NpuArch::DAV_2201);
     vector<int64_t> stride;
@@ -199,8 +197,9 @@ static void TestOneParamCase(const QuantBatchMatmulV5TestParam &param)
     if (param.x1Shape.size() > 0) {
         const vector<int64_t> x1Stride = param.x1_stride.empty() ? MakeDefaultStride(param.x1Shape) : param.x1_stride;
         const vector<int64_t> x1StorageShape = param.x1StorageShape.empty() ? param.x1Shape : param.x1StorageShape;
-        x1Desc = aclCreateTensor(param.x1Shape.data(), param.x1Shape.size(), param.x1Type, x1Stride.data(), 0,
-                                 param.x1Format, x1StorageShape.data(), x1StorageShape.size(), deviceAddr);
+        x1Desc = aclCreateTensor(
+            param.x1Shape.data(), param.x1Shape.size(), param.x1Type, x1Stride.data(), 0, param.x1Format,
+            x1StorageShape.data(), x1StorageShape.size(), deviceAddr);
     }
     aclTensor* x2Desc = nullptr;
     if (param.x2Shape.size() > 0) {
@@ -216,46 +215,66 @@ static void TestOneParamCase(const QuantBatchMatmulV5TestParam &param)
         }
 
         const vector<int64_t> x2Stride = param.x2_stride.empty() ? MakeDefaultStride(param.x2Shape) : param.x2_stride;
-        x2Desc = aclCreateTensor(param.x2Shape.data(), param.x2Shape.size(), param.x2Type, x2Stride.data(), 0, format, storageShape.data(), storageShape.size(), deviceAddr);
+        x2Desc = aclCreateTensor(
+            param.x2Shape.data(), param.x2Shape.size(), param.x2Type, x2Stride.data(), 0, format, storageShape.data(),
+            storageShape.size(), deviceAddr);
     }
     aclTensor* scaleDesc = nullptr;
     if (param.scaleShape.size() > 0) {
-        scaleDesc = aclCreateTensor(param.scaleShape.data(), param.scaleShape.size(), param.scaleType, stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.scaleShape.data(), param.scaleShape.size(), deviceAddr);
+        scaleDesc = aclCreateTensor(
+            param.scaleShape.data(), param.scaleShape.size(), param.scaleType, stride.data(), 0,
+            aclFormat::ACL_FORMAT_ND, param.scaleShape.data(), param.scaleShape.size(), deviceAddr);
     }
     aclTensor* offsetDesc = nullptr;
     if (param.offsetShape.size() > 0) {
-        offsetDesc = aclCreateTensor(param.offsetShape.data(), param.offsetShape.size(), param.offsetType, stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.offsetShape.data(), param.offsetShape.size(), deviceAddr);
+        offsetDesc = aclCreateTensor(
+            param.offsetShape.data(), param.offsetShape.size(), param.offsetType, stride.data(), 0,
+            aclFormat::ACL_FORMAT_ND, param.offsetShape.data(), param.offsetShape.size(), deviceAddr);
     }
     aclTensor* pertokenDesc = nullptr;
     if (param.pertokenScaleShape.size() > 0) {
-        pertokenDesc = aclCreateTensor(param.pertokenScaleShape.data(), param.pertokenScaleShape.size(), param.pertokenType, stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.pertokenScaleShape.data(), param.pertokenScaleShape.size(), deviceAddr);
+        pertokenDesc = aclCreateTensor(
+            param.pertokenScaleShape.data(), param.pertokenScaleShape.size(), param.pertokenType, stride.data(), 0,
+            aclFormat::ACL_FORMAT_ND, param.pertokenScaleShape.data(), param.pertokenScaleShape.size(), deviceAddr);
     }
     aclTensor* biasDesc = nullptr;
     if (param.biasShape.size() > 0) {
-        biasDesc = aclCreateTensor(param.biasShape.data(), param.biasShape.size(), param.biasType, stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.biasShape.data(), param.biasShape.size(), deviceAddr);
+        biasDesc = aclCreateTensor(
+            param.biasShape.data(), param.biasShape.size(), param.biasType, stride.data(), 0, aclFormat::ACL_FORMAT_ND,
+            param.biasShape.data(), param.biasShape.size(), deviceAddr);
     }
     aclTensor* outDesc = nullptr;
     if (param.outShape.size() > 0) {
-        outDesc = aclCreateTensor(param.outShape.data(), param.outShape.size(), param.outType, stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.outShape.data(), param.outShape.size(), deviceAddr);
+        outDesc = aclCreateTensor(
+            param.outShape.data(), param.outShape.size(), param.outType, stride.data(), 0, aclFormat::ACL_FORMAT_ND,
+            param.outShape.data(), param.outShape.size(), deviceAddr);
     }
     aclTensor* yScaleDesc = nullptr;
     if (param.yScaleShape.size() > 0) {
-        yScaleDesc = aclCreateTensor(param.yScaleShape.data(), param.yScaleShape.size(), param.yScaleType, stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.yScaleShape.data(), param.yScaleShape.size(), deviceAddr);
+        yScaleDesc = aclCreateTensor(
+            param.yScaleShape.data(), param.yScaleShape.size(), param.yScaleType, stride.data(), 0,
+            aclFormat::ACL_FORMAT_ND, param.yScaleShape.data(), param.yScaleShape.size(), deviceAddr);
     }
     aclTensor* x1OffsetDesc = nullptr;
     if (param.x1OffsetShape.size() > 0) {
-        x1OffsetDesc = aclCreateTensor(param.x1OffsetShape.data(), param.x1OffsetShape.size(), param.x1OffsetType, stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.x1OffsetShape.data(), param.x1OffsetShape.size(), deviceAddr);
+        x1OffsetDesc = aclCreateTensor(
+            param.x1OffsetShape.data(), param.x1OffsetShape.size(), param.x1OffsetType, stride.data(), 0,
+            aclFormat::ACL_FORMAT_ND, param.x1OffsetShape.data(), param.x1OffsetShape.size(), deviceAddr);
     }
     aclTensor* yOffsetDesc = nullptr;
     if (param.yOffsetShape.size() > 0) {
-        yOffsetDesc = aclCreateTensor(param.yOffsetShape.data(), param.yOffsetShape.size(), param.yOffsetType, stride.data(), 0, aclFormat::ACL_FORMAT_ND, param.yOffsetShape.data(), param.yOffsetShape.size(), deviceAddr);
+        yOffsetDesc = aclCreateTensor(
+            param.yOffsetShape.data(), param.yOffsetShape.size(), param.yOffsetType, stride.data(), 0,
+            aclFormat::ACL_FORMAT_ND, param.yOffsetShape.data(), param.yOffsetShape.size(), deviceAddr);
     }
 
     aclnnStatus aclRet;
-    auto ut = OP_API_UT(aclnnQuantMatmulV5,
-                        INPUT(x1Desc, x2Desc, pertokenDesc, scaleDesc, yScaleDesc, x1OffsetDesc, offsetDesc, yOffsetDesc, biasDesc, param.transposeX1,
-                              param.transposeX2, param.groupSize),
-                        OUTPUT(outDesc));
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulV5,
+        INPUT(
+            x1Desc, x2Desc, pertokenDesc, scaleDesc, yScaleDesc, x1OffsetDesc, offsetDesc, yOffsetDesc, biasDesc,
+            param.transposeX1, param.transposeX2, param.groupSize),
+        OUTPUT(outDesc));
     uint64_t workspace_size = 0;
     aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     if (param.check_ret) {
@@ -281,18 +300,20 @@ TEST_P(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_generalTest)
 static const std::vector<QuantBatchMatmulV5TestParam> kCasesParams950 = LoadParamsFromCsv("Ascend950");
 static const std::vector<QuantBatchMatmulV5TestParam> kCasesParams910B2 = LoadParamsFromCsv("Ascend910B2");
 
-INSTANTIATE_TEST_SUITE_P(Ascend950_QuantBatchMatmulV5, l2_QuantBatchMatmulV5_test_950, testing::ValuesIn(kCasesParams950));
-INSTANTIATE_TEST_SUITE_P(Ascend910B2_QuantBatchMatmulV5, l2_QuantBatchMatmulV5_test_910B2, testing::ValuesIn(kCasesParams910B2));
+INSTANTIATE_TEST_SUITE_P(
+    Ascend950_QuantBatchMatmulV5, l2_QuantBatchMatmulV5_test_950, testing::ValuesIn(kCasesParams950));
+INSTANTIATE_TEST_SUITE_P(
+    Ascend910B2_QuantBatchMatmulV5, l2_QuantBatchMatmulV5_test_910B2, testing::ValuesIn(kCasesParams910B2));
 
-static void ThreadFunc(const QuantBatchMatmulV5TestParam *params, size_t testcase_num, size_t thread_idx,
-                       size_t thread_num)
+static void ThreadFunc(
+    const QuantBatchMatmulV5TestParam* params, size_t testcase_num, size_t thread_idx, size_t thread_num)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
         TestOneParamCase(params[idx]);
     }
 }
 
-static void TestMultiThread(const QuantBatchMatmulV5TestParam *params, size_t testcase_num, size_t thread_num)
+static void TestMultiThread(const QuantBatchMatmulV5TestParam* params, size_t testcase_num, size_t thread_num)
 {
     std::thread threads[thread_num];
     for (size_t idx = 0; idx < thread_num; ++idx) {

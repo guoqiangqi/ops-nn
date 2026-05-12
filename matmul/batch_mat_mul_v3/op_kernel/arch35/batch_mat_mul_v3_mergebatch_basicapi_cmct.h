@@ -18,8 +18,9 @@
 using namespace Cmct;
 using namespace Cmct::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT>
-__aicore__ inline void BatchMatMulActMergeBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR cGM, GM_ADDR workspaceGM, const BatchMatMulV3MergeBatchBasicTilingData& tilingDataGM)
+__aicore__ inline void BatchMatMulActMergeBatchKernel(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
+    const BatchMatMulV3MergeBatchBasicTilingData& tilingDataGM)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -43,8 +44,8 @@ __aicore__ inline void BatchMatMulActMergeBatchKernel(GM_ADDR aGM, GM_ADDR bGM, 
 
     // 定义MMAD类型
     using BlockMmad = Block::BlockMmadBuilder<
-            AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
-            L1TileShape, L0TileShape, BlockScheduler, MatmulMergeBatch<>>;
+        AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
+        MatmulMergeBatch<>>;
 
     // 定义BlockEpilogue类型
     using BlockEpilogue = Block::BlockEpilogueEmpty;
@@ -58,11 +59,9 @@ __aicore__ inline void BatchMatMulActMergeBatchKernel(GM_ADDR aGM, GM_ADDR bGM, 
 
     Params params = {
         {tilingDataGM.m, tilingDataGM.n, tilingDataGM.k, tilingDataGM.b}, // shape
-        {aGM, bGM, cGM, biasGM}, // gm addr
-        {}, // epilogue args
-        {&tilingDataGM}
-    };
+        {aGM, bGM, cGM, biasGM},                                          // gm addr
+        {},                                                               // epilogue args
+        {&tilingDataGM}};
     MatmulKernel mm;
     mm(params);
 }
-

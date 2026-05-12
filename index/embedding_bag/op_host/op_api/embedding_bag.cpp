@@ -11,7 +11,7 @@
  * \file aclnn_embedding_bag.cpp
  * \brief
  */
- 
+
 #include "opdev/aicpu/aicpu_task.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "embedding_bag.h"
@@ -33,7 +33,7 @@ static const std::initializer_list<op::DataType> WEIGHT_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<op::DataType> INT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_INT64};
 
-//根据dtype判断算子是否支持aicore
+// 根据dtype判断算子是否支持aicore
 static inline bool IsAiCoreSupport(
     const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets, const aclTensor* perSampleWeights)
 {
@@ -45,8 +45,7 @@ static inline bool IsAiCoreSupport(
            op::CheckType(offsets->GetDataType(), INT_DTYPE_SUPPORT_LIST);
 }
 
-static op::Shape GetOutPutShape(
-    const aclTensor* weight, const aclTensor* offsets, bool includeLastOffset)
+static op::Shape GetOutPutShape(const aclTensor* weight, const aclTensor* offsets, bool includeLastOffset)
 {
     op::Shape outputShape;
     int64_t offsetSize = offsets->GetViewShape().GetDim(0);
@@ -59,10 +58,7 @@ static op::Shape GetOutPutShape(
 }
 
 static aclTensor* AllocTensorForEmbeddingBag(
-    const op::Shape& shape910,
-    op::DataType dtype910,
-    const op::Shape& shapeOther,
-    op::DataType dtypeOther,
+    const op::Shape& shape910, op::DataType dtype910, const op::Shape& shapeOther, op::DataType dtypeOther,
     aclOpExecutor* executor)
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
@@ -73,10 +69,7 @@ static aclTensor* AllocTensorForEmbeddingBag(
 }
 
 static std::pair<op::Shape, op::Shape> GetMaxIndicesShapes(
-    const std::string& modeStr,
-    bool includeLastOffset,
-    const op::Shape& offsetsShape,
-    const op::Shape& outputShape)
+    const std::string& modeStr, bool includeLastOffset, const op::Shape& offsetsShape, const op::Shape& outputShape)
 {
     op::Shape shape910;
     op::Shape shapeOther;
@@ -95,11 +88,10 @@ static std::pair<op::Shape, op::Shape> GetMaxIndicesShapes(
     return std::make_pair(shape910, shapeOther);
 }
 
-static std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> MakeNullEmbeddingBagResult() {
+static std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> MakeNullEmbeddingBagResult()
+{
     return std::make_tuple(
-        static_cast<aclTensor*>(nullptr),
-        static_cast<aclTensor*>(nullptr),
-        static_cast<aclTensor*>(nullptr),
+        static_cast<aclTensor*>(nullptr), static_cast<aclTensor*>(nullptr), static_cast<aclTensor*>(nullptr),
         static_cast<aclTensor*>(nullptr));
 }
 
@@ -114,7 +106,7 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
     op::DataType indicesDtype = indices->GetDataType();
     op::DataType offsetsDtype = offsets->GetDataType();
     op::DataType indexPromoteDtype = (indicesDtype == offsetsDtype) ? indicesDtype : op::DataType::DT_INT64;
-    //申请output_tensor的Tensor
+    // 申请output_tensor的Tensor
     auto outputShape = GetOutPutShape(weight, offsets, includeLastOffset);
     auto outputTensor = executor->AllocTensor(outputShape, weight->GetDataType());
     aclTensor* offset2bag = nullptr;
@@ -122,10 +114,11 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
     op::Shape offset2bagShape910, offset2bagShapeOther;
     offset2bagShape910.AppendDim(indices->GetViewShape().GetShapeSize());
     offset2bagShapeOther.AppendDim(indices->GetViewShape().GetShapeSize());
-    offset2bag = AllocTensorForEmbeddingBag(offset2bagShape910, indexPromoteDtype, offset2bagShapeOther, indicesDtype, executor);
+    offset2bag =
+        AllocTensorForEmbeddingBag(offset2bagShape910, indexPromoteDtype, offset2bagShapeOther, indicesDtype, executor);
     aclTensor* bagSize = nullptr;
     op::Shape bagSizeShape910, bagSizeShapeOther;
-    bagSizeShape910.AppendDim(offsets->GetViewShape().GetDim(0)); 
+    bagSizeShape910.AppendDim(offsets->GetViewShape().GetDim(0));
     if (includeLastOffset) {
         bagSizeShapeOther.AppendDim(offsets->GetViewShape().GetDim(0) - 1);
     } else {
@@ -134,7 +127,8 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
     bagSize = AllocTensorForEmbeddingBag(bagSizeShape910, indexPromoteDtype, bagSizeShapeOther, offsetsDtype, executor);
     aclTensor* maxIndices = nullptr;
     auto maxIndicesShapes = GetMaxIndicesShapes(modeStr, includeLastOffset, offsets->GetViewShape(), outputShape);
-    maxIndices = AllocTensorForEmbeddingBag(maxIndicesShapes.first, indexPromoteDtype, maxIndicesShapes.second, offsetsDtype, executor);
+    maxIndices = AllocTensorForEmbeddingBag(
+        maxIndicesShapes.first, indexPromoteDtype, maxIndicesShapes.second, offsetsDtype, executor);
     if (outputTensor == nullptr || offset2bag == nullptr || bagSize == nullptr || maxIndices == nullptr) {
         return MakeNullEmbeddingBagResult();
     }

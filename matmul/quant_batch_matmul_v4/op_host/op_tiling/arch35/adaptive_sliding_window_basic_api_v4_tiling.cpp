@@ -41,7 +41,7 @@ constexpr size_t DIM_NUM_TWO = 2;
 
 // 控核比例
 constexpr uint32_t CORE_RATIO = 2U;
-}  // namespace
+} // namespace
 
 namespace optiling {
 
@@ -148,10 +148,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
     return true;
 }
 
-bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const
-{
-    return true;
-}
+bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const { return true; }
 
 ge::graphStatus AdaptiveSlidingWindowBasicTilingV4::CheckContext()
 {
@@ -185,15 +182,9 @@ ge::graphStatus AdaptiveSlidingWindowBasicTilingV4::CheckContext()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptiveSlidingWindowBasicTilingV4::AnalyzeDtype()
-{
-    return true;
-}
+bool AdaptiveSlidingWindowBasicTilingV4::AnalyzeDtype() { return true; }
 
-bool AdaptiveSlidingWindowBasicTilingV4::AnalyzeInputs()
-{
-    return true;
-}
+bool AdaptiveSlidingWindowBasicTilingV4::AnalyzeInputs() { return true; }
 
 bool AdaptiveSlidingWindowBasicTilingV4::CheckInputValidInPertileMode(
     const gert::Shape& scaleShape, const gert::Shape& pertokenShape, const gert::Shape& x1Shape,
@@ -223,33 +214,36 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckInputValidInPertileMode(
 
 bool AdaptiveSlidingWindowBasicTilingV4::CheckGroupValidInPertileMode() const
 {
-    OP_TILING_CHECK(inputParams_.groupSizeM != 1,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "In G-B quantification, input or infered groupSizeM should be 1, but now is %lu, \
+    OP_TILING_CHECK(
+        inputParams_.groupSizeM != 1,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "In G-B quantification, input or infered groupSizeM should be 1, but now is %lu, \
 groupSizeM = (groupSize >> 32) & 0xFFFF.",
-                                          inputParams_.groupSizeM),
-                    return false);
-    OP_TILING_CHECK(inputParams_.groupSizeK != PER_BLOCK_SIZE,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "In G-B quantification, input or infered groupSizeK should be 128, but now is %lu, \
+            inputParams_.groupSizeM),
+        return false);
+    OP_TILING_CHECK(
+        inputParams_.groupSizeK != PER_BLOCK_SIZE,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "In G-B quantification, input or infered groupSizeK should be 128, but now is %lu, \
 groupSizeK = groupSize & 0xFFFF.",
-                                          inputParams_.groupSizeK),
-                    return false);
-    OP_TILING_CHECK(inputParams_.groupSizeN != PER_BLOCK_SIZE,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "In G-B quantification, input or infered groupSizeN should be 128, but now is %lu, \
+            inputParams_.groupSizeK),
+        return false);
+    OP_TILING_CHECK(
+        inputParams_.groupSizeN != PER_BLOCK_SIZE,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "In G-B quantification, input or infered groupSizeN should be 128, but now is %lu, \
 groupSizeN = (groupSize >> 16) & 0xFFFF.",
-                                          inputParams_.groupSizeN),
-                    return false);
-  return true;
+            inputParams_.groupSizeN),
+        return false);
+    return true;
 }
 
-bool AdaptiveSlidingWindowBasicTilingV4::CheckShapeValidInPertileMode(const gert::Shape& scaleShape,
-                                                              const gert::Shape& pertoken, const gert::Shape& x1Shape,
-                                                              const gert::Shape& x2Shape) const
+bool AdaptiveSlidingWindowBasicTilingV4::CheckShapeValidInPertileMode(
+    const gert::Shape& scaleShape, const gert::Shape& pertoken, const gert::Shape& x1Shape,
+    const gert::Shape& x2Shape) const
 {
-    auto  x1ShapeLen = x1Shape.GetDimNum();
-    auto  x2ShapeLen = x2Shape.GetDimNum();
+    auto x1ShapeLen = x1Shape.GetDimNum();
+    auto x2ShapeLen = x2Shape.GetDimNum();
     OP_TILING_CHECK(
         (ops::CeilDiv(static_cast<uint64_t>(x2Shape.GetDim(x2ShapeLen - 2)), PER_BLOCK_SIZE) !=
              static_cast<uint64_t>(scaleShape.GetDim(x2ShapeLen - 2)) ||
@@ -260,8 +254,8 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckShapeValidInPertileMode(const gert
             "In G-B quantification, the size of last two dimensions of scale should be both equal to \
 the size of last two dimensions of x2 ceildivided by groupSize 128, but now, \
 scaleShape[-1] is %ld, x2Shape[-1] is %ld, scaleShape[-2] is %ld, x2Shape[-2] is %ld.",
-            scaleShape.GetDim(x2ShapeLen - 1), x2Shape.GetDim(x2ShapeLen - 1),
-            scaleShape.GetDim(x2ShapeLen - 2), x2Shape.GetDim(x2ShapeLen - 2)),
+            scaleShape.GetDim(x2ShapeLen - 1), x2Shape.GetDim(x2ShapeLen - 1), scaleShape.GetDim(x2ShapeLen - 2),
+            x2Shape.GetDim(x2ShapeLen - 2)),
         return false);
     int64_t x1MIndex = inputParams_.transA ? (x1ShapeLen - 1) : (x1ShapeLen - 2);
     int64_t x1KIndex = inputParams_.transA ? (x1ShapeLen - 2) : (x1ShapeLen - 1);
@@ -290,77 +284,83 @@ k dimension size of pertokenScale is %lu, k dimension size of x1Shape is %lu.",
     return true;
 }
 
-bool AdaptiveSlidingWindowBasicTilingV4::CheckDimValidInPertileMode(size_t x1ShapeLen, size_t x2ShapeLen,
-                                                            size_t pertokenShapeLen, size_t scaleShapeLen) const
+bool AdaptiveSlidingWindowBasicTilingV4::CheckDimValidInPertileMode(
+    size_t x1ShapeLen, size_t x2ShapeLen, size_t pertokenShapeLen, size_t scaleShapeLen) const
 {
-    OP_TILING_CHECK(scaleShapeLen != x2ShapeLen,
-                    CUBE_INNER_ERR_REPORT(
-                        inputParams_.opName,
-                        "In G-B quantification, x2 dimension and scale dimension should be equal, \
+    OP_TILING_CHECK(
+        scaleShapeLen != x2ShapeLen,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "In G-B quantification, x2 dimension and scale dimension should be equal, \
 but x2 dimension is: %zu, scale dimension is: %zu.",
-                        x2ShapeLen, scaleShapeLen),
-                    return false);
+            x2ShapeLen, scaleShapeLen),
+        return false);
     OP_TILING_CHECK(
         pertokenShapeLen != x1ShapeLen,
         CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "In G-B quantification, x1 dimension and pertoken dimension should be equal, \
+            inputParams_.opName, "In G-B quantification, x1 dimension and pertoken dimension should be equal, \
 but x1 dimension is: %zu, pertoken dimension is: %zu.",
             x1ShapeLen, pertokenShapeLen),
         return false);
     return true;
 }
 
-bool AdaptiveSlidingWindowBasicTilingV4::CheckBatchValidInPertileMode(const gert::Shape& scaleShape,
-                                                              const gert::Shape& pertoken, const gert::Shape& x1Shape,
-                                                              const gert::Shape& x2Shape) const
+bool AdaptiveSlidingWindowBasicTilingV4::CheckBatchValidInPertileMode(
+    const gert::Shape& scaleShape, const gert::Shape& pertoken, const gert::Shape& x1Shape,
+    const gert::Shape& x2Shape) const
 {
     auto x2ShapeLen = x2Shape.GetDimNum();
     auto x1ShapeLen = x1Shape.GetDimNum();
     if (x2ShapeLen > DIM_NUM_TWO) {
         for (size_t i = 0; i < x2ShapeLen - DIM_NUM_TWO; ++i) {
-            OP_TILING_CHECK(scaleShape.GetDim(i) != x2Shape.GetDim(i),
-                            CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                                  "In G-B quantification, x2 batch and scale batch should be equal,"
-                                                  "but at dimension %zu, x2 batch: %ld, scale batch: %ld.",
-                                                  i, x2Shape.GetDim(i), scaleShape.GetDim(i)), return false);
+            OP_TILING_CHECK(
+                scaleShape.GetDim(i) != x2Shape.GetDim(i),
+                CUBE_INNER_ERR_REPORT(
+                    inputParams_.opName,
+                    "In G-B quantification, x2 batch and scale batch should be equal,"
+                    "but at dimension %zu, x2 batch: %ld, scale batch: %ld.",
+                    i, x2Shape.GetDim(i), scaleShape.GetDim(i)),
+                return false);
         }
     }
     if (x1ShapeLen > DIM_NUM_TWO) {
         for (size_t i = 0; i < x1ShapeLen - DIM_NUM_TWO; ++i) {
-            OP_TILING_CHECK(pertoken.GetDim(i) != x1Shape.GetDim(i),
-                            CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                                  "In G-B quantification, x1 batch and pertoken batch should be equal,"
-                                                  "but at dimension %zu, x1 batch: %ld, pertoken batch: %ld.",
-                                                  i, x1Shape.GetDim(i), pertoken.GetDim(i)), return false);
+            OP_TILING_CHECK(
+                pertoken.GetDim(i) != x1Shape.GetDim(i),
+                CUBE_INNER_ERR_REPORT(
+                    inputParams_.opName,
+                    "In G-B quantification, x1 batch and pertoken batch should be equal,"
+                    "but at dimension %zu, x1 batch: %ld, pertoken batch: %ld.",
+                    i, x1Shape.GetDim(i), pertoken.GetDim(i)),
+                return false);
         }
     }
     return true;
 }
 
- bool AdaptiveSlidingWindowBasicTilingV4::SetPlatformInfoForTiling()
- {
-     if (!compileInfoInit_) {
-         InitCompileInfo();
-         auto mmCompileInfo = reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
-         OP_TILING_CHECK(mmCompileInfo == nullptr,
-                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "get compile info is null"), return false);
-         try {
-             compileInfoPtr_ = std::make_unique<QuantBatchMatmulV4CompileInfo>(*mmCompileInfo);
-         } catch (const std::bad_alloc &e) {
-             OP_LOGE(inputParams_.opName, "failed to instantiate compile info");
-             return false;
-         }
-     }
-     OP_LOGE_IF(compileInfoPtr_->aicNum <= 0, false, inputParams_.opName, "aicNum <= 0");
-     aicoreParams_.aicNum = compileInfoPtr_->aicNum;
-     inputParams_.libApiWorkSpaceSize = compileInfoPtr_->workspaceNum;
-     aicoreParams_.ubSize = compileInfoPtr_->ubSize;
-     aicoreParams_.l1Size = compileInfoPtr_->l1Size;
-     aicoreParams_.l0aSize = compileInfoPtr_->l0aSize;
-     aicoreParams_.l0cSize = compileInfoPtr_->l0cSize;
-     aicoreParams_.blockDim = 0;
-     return true;
+bool AdaptiveSlidingWindowBasicTilingV4::SetPlatformInfoForTiling()
+{
+    if (!compileInfoInit_) {
+        InitCompileInfo();
+        auto mmCompileInfo = reinterpret_cast<const QuantBatchMatmulV4CompileInfo*>(context_->GetCompileInfo());
+        OP_TILING_CHECK(
+            mmCompileInfo == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "get compile info is null"),
+            return false);
+        try {
+            compileInfoPtr_ = std::make_unique<QuantBatchMatmulV4CompileInfo>(*mmCompileInfo);
+        } catch (const std::bad_alloc& e) {
+            OP_LOGE(inputParams_.opName, "failed to instantiate compile info");
+            return false;
+        }
+    }
+    OP_LOGE_IF(compileInfoPtr_->aicNum <= 0, false, inputParams_.opName, "aicNum <= 0");
+    aicoreParams_.aicNum = compileInfoPtr_->aicNum;
+    inputParams_.libApiWorkSpaceSize = compileInfoPtr_->workspaceNum;
+    aicoreParams_.ubSize = compileInfoPtr_->ubSize;
+    aicoreParams_.l1Size = compileInfoPtr_->l1Size;
+    aicoreParams_.l0aSize = compileInfoPtr_->l0aSize;
+    aicoreParams_.l0cSize = compileInfoPtr_->l0cSize;
+    aicoreParams_.blockDim = 0;
+    return true;
 }
 bool AdaptiveSlidingWindowBasicTilingV4::CheckCoreNum() const
 {
@@ -378,9 +378,8 @@ uint64_t AdaptiveSlidingWindowBasicTilingV4::GetTilingKey() const
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     KernelTemplateType kernelType = isAFullLoad_ ? KernelTemplateType::LUT_AL1FULL : KernelTemplateType::LUT_ASW;
     return GET_TPL_TILING_KEY(
-        trans, static_cast<uint64_t>(QuantType::PER_TILE),
-        static_cast<uint64_t>(false), static_cast<uint64_t>(false),
+        trans, static_cast<uint64_t>(QuantType::PER_TILE), static_cast<uint64_t>(false), static_cast<uint64_t>(false),
         static_cast<uint64_t>(kernelType));
 }
 
-}  // namespace optiling
+} // namespace optiling

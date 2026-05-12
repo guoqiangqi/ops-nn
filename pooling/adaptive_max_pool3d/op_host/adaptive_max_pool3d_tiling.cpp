@@ -29,32 +29,21 @@ constexpr uint64_t DIM_NUM_FIVE = 5;
 constexpr uint64_t ASCENDC_WORKSPACE = 16 * 1024 * 1024;
 static const gert::Shape g_vec_1_shape = {1};
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
-bool AdaptiveMaxPool3dTilingBase::IsCapable()
-{
-    return true;
-}
+bool AdaptiveMaxPool3dTilingBase::IsCapable() { return true; }
 
-ge::graphStatus AdaptiveMaxPool3dTilingBase::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveMaxPool3dTilingBase::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdaptiveMaxPool3dTilingBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveMaxPool3dTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t AdaptiveMaxPool3dTilingBase::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t AdaptiveMaxPool3dTilingBase::GetTilingKey() const { return 0; }
 
 ge::graphStatus AdaptiveMaxPool3dTilingBase::GetPlatformInfo()
 {
@@ -124,10 +113,7 @@ ge::graphStatus AdaptiveMaxPool3dTilingBase::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveMaxPool3dTilingBase::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveMaxPool3dTilingBase::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 static ge::graphStatus Tiling4AdaptiveMaxPool3d(gert::TilingContext* context)
 {

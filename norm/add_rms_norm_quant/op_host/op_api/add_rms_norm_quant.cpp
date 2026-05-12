@@ -26,7 +26,7 @@ OP_TYPE_REGISTER(AddRmsNormQuant);
 const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM> AddRmsNormQuantInner(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
     const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
-    const aclTensor* betaOptional, int64_t axis, double epsilon, bool divMode, int dstType, aclOpExecutor* executor) 
+    const aclTensor* betaOptional, int64_t axis, double epsilon, bool divMode, int dstType, aclOpExecutor* executor)
 {
     bool isDual = (nullptr != scales2Optional);
     Shape dummyShape({1});
@@ -57,8 +57,9 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM> AddRmsNormQuant(
     OP_LOGD("AddRmsNormQuant L0_DFX.");
 
     int dstType = IDX_INT8;
-    return AddRmsNormQuantInner(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, 
-                                betaOptional, axis, epsilon,divMode, dstType, executor);
+    return AddRmsNormQuantInner(
+        x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, betaOptional, axis, epsilon,
+        divMode, dstType, executor);
 }
 
 const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM> AddRmsNormQuant(
@@ -71,23 +72,24 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM> AddRmsNormQuant(
         betaOptional, axis, epsilon, divMode, dstType);
     OP_LOGD("AddRmsNormQuant L0_DFX.");
 
-    return AddRmsNormQuantInner(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, 
-                                betaOptional, axis, epsilon,divMode, dstType, executor);
+    return AddRmsNormQuantInner(
+        x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, betaOptional, axis, epsilon,
+        divMode, dstType, executor);
 }
 
 OP_TYPE_REGISTER(AddRmsNormQuantV2);
 const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM_V2> AddRmsNormQuantV2(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* bias,
-    const aclTensor* scales1, const aclTensor* scales2Optional,
-    const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional, aclTensor* resOut, aclTensor* xOut,
-    int64_t axis, double epsilon, bool divMode, aclOpExecutor* executor)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* bias, const aclTensor* scales1,
+    const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
+    aclTensor* resOut, aclTensor* xOut, int64_t axis, double epsilon, bool divMode, aclOpExecutor* executor)
 {
     OP_LOGD("AddRmsNormQuantV2 L0 Start.");
     bool isDual = (nullptr != scales2Optional);
     Shape dummyShape({1});
 
-    L0_DFX(AddRmsNormQuantV2, x1, x2, gamma, bias, scales1, scales2Optional,
-           zeroPoints1Optional, zeroPoints2Optional, axis, epsilon, divMode);
+    L0_DFX(
+        AddRmsNormQuantV2, x1, x2, gamma, bias, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
+        axis, epsilon, divMode);
     OP_LOGD("AddRmsNormQuantV2 L0_DFX.");
 
     auto y1Out = executor->AllocTensor(x1->GetViewShape(), DataType::DT_INT8, op::Format::FORMAT_ND);
@@ -98,16 +100,16 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM_V2> AddRmsNormQuantV2(
     xOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), op::Format::FORMAT_ND);
     OP_LOGD("xOut shape=[%s].", op::ToString(xOut->GetViewShape()).GetString());
 
-    auto y2Out = (isDual) ? executor->AllocTensor(x1->GetViewShape(), DataType::DT_INT8, op::Format::FORMAT_ND)
-                          : executor->AllocTensor(dummyShape, DataType::DT_INT8, op::Format::FORMAT_ND);
-    OP_LOGD("y1Out=[%s], y2Out=[%s].", op::ToString(y1Out->GetViewShape()).GetString(),
-                                                  op::ToString(y2Out->GetViewShape()).GetString());
+    auto y2Out = (isDual) ? executor->AllocTensor(x1->GetViewShape(), DataType::DT_INT8, op::Format::FORMAT_ND) :
+                            executor->AllocTensor(dummyShape, DataType::DT_INT8, op::Format::FORMAT_ND);
+    OP_LOGD(
+        "y1Out=[%s], y2Out=[%s].", op::ToString(y1Out->GetViewShape()).GetString(),
+        op::ToString(y2Out->GetViewShape()).GetString());
 
-    ADD_TO_LAUNCHER_LIST_AICORE(AddRmsNormQuantV2,
-                                OP_INPUT(x1, x2, gamma, scales1, scales2Optional,
-                                         zeroPoints1Optional, zeroPoints2Optional, bias),
-                                OP_OUTPUT(y1Out, y2Out, xOut, resOut),
-                                OP_ATTR(axis, static_cast<float>(epsilon), divMode));
+    ADD_TO_LAUNCHER_LIST_AICORE(
+        AddRmsNormQuantV2,
+        OP_INPUT(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, bias),
+        OP_OUTPUT(y1Out, y2Out, xOut, resOut), OP_ATTR(axis, static_cast<float>(epsilon), divMode));
     OP_LOGI("AddRmsNormQuantV2 Launch finish.");
 
     return {y1Out, y2Out, xOut, resOut};

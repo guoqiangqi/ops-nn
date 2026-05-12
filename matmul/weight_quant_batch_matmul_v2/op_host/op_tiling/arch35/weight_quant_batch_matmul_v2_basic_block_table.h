@@ -47,23 +47,11 @@ struct RowView {
     const BasicBlock* ptr;
     std::size_t len;
 
-    const BasicBlock* begin() const
-    {
-        return ptr;
-    }
-    const BasicBlock* end() const
-    {
-        return ptr + len;
-    }
+    const BasicBlock* begin() const { return ptr; }
+    const BasicBlock* end() const { return ptr + len; }
 
-    const BasicBlock& operator[](std::size_t i) const
-    {
-        return ptr[i];
-    }
-    std::size_t size() const
-    {
-        return len;
-    }
+    const BasicBlock& operator[](std::size_t i) const { return ptr[i]; }
+    std::size_t size() const { return len; }
 };
 
 // 定义在类内无法通过编译(used before its definition)
@@ -90,10 +78,7 @@ static constexpr int64_t Bits(int64_t n)
     return bits;
 }
 
-static constexpr int64_t BitsAndOne(int64_t n)
-{
-    return Bits(n) + 1;
-}
+static constexpr int64_t BitsAndOne(int64_t n) { return Bits(n) + 1; }
 
 template <int64_t BitsA, int64_t BitsB>
 static constexpr double CalcMte2Bw(int64_t baseM, int64_t baseN, int64_t mDim, int64_t nDim)
@@ -216,4 +201,3 @@ private:
         WeightQuantBatchMatmulV2Detail::CreateRowViews(A16W4_BASIC_BLOCK_TABLE_V100, A16W4_ROW_OFFSET);
 };
 } // namespace optiling
-

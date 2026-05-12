@@ -20,15 +20,13 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 
-namespace Pool3D
-{
+namespace Pool3D {
 using namespace AscendC;
 
 static constexpr int32_t OUT_BUFFER_LEN = 1024;
 
 template <typename T, int32_t OP_TYPE>
-class Pool3DNcdhwBigKernel
-{
+class Pool3DNcdhwBigKernel {
 public:
     __aicore__ inline Pool3DNcdhwBigKernel(TPipe* pipe, const Pool3DNcdhwBigKernelTilingData* __restrict tiling)
         : pipe_(pipe), tilingData_(tiling){};
@@ -36,26 +34,23 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CalcKernelSize(int64_t curIdx, int64_t& curkD, int64_t& curkH, int64_t& curkW,
-                                          int64_t& curInOffset);
+    __aicore__ inline void CalcKernelSize(
+        int64_t curIdx, int64_t& curkD, int64_t& curkH, int64_t& curkW, int64_t& curInOffset);
     template <bool SPLIT_KERNEL>
     __aicore__ inline void BaseCompute(int64_t beginIdx, int64_t endIdx, int64_t maxCount);
     __aicore__ inline void CopyInMultiItems(int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount);
     __aicore__ inline int64_t AdapterKsize(int64_t dimIndex);
     __aicore__ inline void CopyMaxOut(int64_t curIdx);
     __aicore__ inline void CopyResultToUb(int64_t curIdx);
-    __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW,
-                                                int64_t curInOffset, int64_t maxCount);
+    __aicore__ inline void NoSplitKernelProcess(
+        int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t maxCount);
     __aicore__ inline void ComputeSum(int64_t length);
     __aicore__ inline void ComputeAvg();
-    __aicore__ inline void SplitKernelProcess(int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW,
-                                              int64_t curInOffset, int64_t maxCount);
+    __aicore__ inline void SplitKernelProcess(
+        int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t maxCount);
     template <bool CLEAR>
     __aicore__ inline void InitOutLocal(int32_t localCurIdx);
-    __aicore__ inline int64_t min(int64_t a, int64_t b)
-    {
-        return (a > b) ? b : a;
-    }
+    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     // 输入队列
@@ -138,8 +133,8 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::Process()
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CalcKernelSize(int64_t curIdx, int64_t& curkD, int64_t& curkH,
-                                                                        int64_t& curkW, int64_t& curInOffset)
+__aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CalcKernelSize(
+    int64_t curIdx, int64_t& curkD, int64_t& curkH, int64_t& curkW, int64_t& curInOffset)
 {
     int64_t outDHW = tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
     int64_t outHW = tilingData_->hOutDim * tilingData_->wOutDim;
@@ -150,17 +145,23 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CalcKernelSize(int64_t 
     int64_t curHo = cur2D / tilingData_->wOutDim;
     int64_t curWo = cur2D % tilingData_->wOutDim;
     int64_t curkPadD = 0;
-    CalcKernelSizeCore(ParamsForDim{tilingData_->dInDim, curDo, tilingData_->kD, tilingData_->sD, tilingData_->dD,
-                                    tilingData_->fPad, tilingData_->bkPad},
-                       curkD, curkPadD, curOriginD_);
+    CalcKernelSizeCore(
+        ParamsForDim{
+            tilingData_->dInDim, curDo, tilingData_->kD, tilingData_->sD, tilingData_->dD, tilingData_->fPad,
+            tilingData_->bkPad},
+        curkD, curkPadD, curOriginD_);
     int64_t curkPadH = 0;
-    CalcKernelSizeCore(ParamsForDim{tilingData_->hInDim, curHo, tilingData_->kH, tilingData_->sH, tilingData_->dH,
-                                    tilingData_->tPad, tilingData_->bPad},
-                       curkH, curkPadH, curOriginH_);
+    CalcKernelSizeCore(
+        ParamsForDim{
+            tilingData_->hInDim, curHo, tilingData_->kH, tilingData_->sH, tilingData_->dH, tilingData_->tPad,
+            tilingData_->bPad},
+        curkH, curkPadH, curOriginH_);
     int64_t curkPadW = 0;
-    CalcKernelSizeCore(ParamsForDim{tilingData_->wInDim, curWo, tilingData_->kW, tilingData_->sW, tilingData_->dW,
-                                    tilingData_->lPad, tilingData_->rPad},
-                       curkW, curkPadW, curOriginW_);
+    CalcKernelSizeCore(
+        ParamsForDim{
+            tilingData_->wInDim, curWo, tilingData_->kW, tilingData_->sW, tilingData_->dW, tilingData_->lPad,
+            tilingData_->rPad},
+        curkW, curkPadW, curOriginW_);
     curOriginIndex_ =
         curOriginD_ * tilingData_->hInDim * tilingData_->wInDim + curOriginH_ * tilingData_->wInDim + curOriginW_;
     curInOffset = curNc * inDHW_ + curOriginIndex_;
@@ -201,8 +202,8 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::BaseCompute(int64_t beg
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CopyInMultiItems(int64_t offset, int64_t blockLen,
-                                                                          int64_t blockCount, int64_t loopCount)
+__aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CopyInMultiItems(
+    int64_t offset, int64_t blockLen, int64_t blockCount, int64_t loopCount)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     // NDDMA loopInfo init
@@ -310,9 +311,8 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::ComputeSum(int64_t leng
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::NoSplitKernelProcess(int32_t localCurIdx, int64_t curkD,
-                                                                              int64_t curkH, int64_t curkW,
-                                                                              int64_t curInOffset, int64_t maxCount)
+__aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::NoSplitKernelProcess(
+    int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t maxCount)
 {
     if (curkD * curkH * curkW == 0) {
         return;
@@ -323,9 +323,8 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::NoSplitKernelProcess(in
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::SplitKernelProcess(int32_t localCurIdx, int64_t curkD,
-                                                                            int64_t curkH, int64_t curkW,
-                                                                            int64_t curInOffset, int64_t maxCount)
+__aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::SplitKernelProcess(
+    int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t maxCount)
 {
     if (curkD * curkH * curkW == 0) {
         return;
@@ -335,7 +334,7 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::SplitKernelProcess(int3
     int64_t inputOffset = curInOffset;
     T padValue = GetPadValue<T, OP_TYPE>();
     int64_t curkHW = curkH * curkW;
-    if (curkHW <= maxCount) {  // ZHENGHANG行搬入
+    if (curkHW <= maxCount) { // ZHENGHANG行搬入
         int64_t dFactor = maxCount / curkHW;
         int64_t dLoops = (curkD + dFactor - ONE) / dFactor;
         int64_t dTail = curkD - (dLoops - ONE) * dFactor;
@@ -402,7 +401,7 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::InitOutLocal(int32_t lo
     event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
     SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
     WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
-    if constexpr (!CLEAR) {  // kerel 全载场景无需merge，因此无需初始化output
+    if constexpr (!CLEAR) { // kerel 全载场景无需merge，因此无需初始化output
         return;
     }
     LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
@@ -432,5 +431,5 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::InitOutLocal(int32_t lo
     }
 }
 
-}  // namespace Pool3D
-#endif  // MAX_POOL_3D_BIG_KERNEL_H_
+} // namespace Pool3D
+#endif // MAX_POOL_3D_BIG_KERNEL_H_

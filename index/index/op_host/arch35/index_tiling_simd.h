@@ -51,8 +51,7 @@ REGISTER_TILING_DATA_CLASS(Index_3001, IndexSimdTilingData);
 
 class IndexTilingSimd : public IndexTilingCommon {
 public:
-    explicit IndexTilingSimd(gert::TilingContext* context) : IndexTilingCommon(context)
-    {}
+    explicit IndexTilingSimd(gert::TilingContext* context) : IndexTilingCommon(context) {}
 
 private:
     bool IsCapable() override;

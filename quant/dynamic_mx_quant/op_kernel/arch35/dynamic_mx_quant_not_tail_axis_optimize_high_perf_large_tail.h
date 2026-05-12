@@ -347,16 +347,16 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::RegTensor<xDtype> xRegTensor0;
         AscendC::MicroAPI::RegTensor<xDtype> xRegTensor1;
         AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> absRegTensor0;       // x绝对值
-        AscendC::MicroAPI::RegTensor<uint16_t> absRegTensor1;       // x绝对值
-        AscendC::MicroAPI::RegTensor<uint16_t> maxRegTensor;        // 绝对值最大值
-        AscendC::MicroAPI::RegTensor<uint16_t> mxScale16RegTensor;  // 16位指数
-        AscendC::MicroAPI::RegTensor<uint16_t> mxScale16RegTensor0; // 奇数位16位指数
-        AscendC::MicroAPI::RegTensor<uint16_t> mxScale16RegTensor1; // 偶数位16位指数
+        AscendC::MicroAPI::RegTensor<uint16_t> absRegTensor0;             // x绝对值
+        AscendC::MicroAPI::RegTensor<uint16_t> absRegTensor1;             // x绝对值
+        AscendC::MicroAPI::RegTensor<uint16_t> maxRegTensor;              // 绝对值最大值
+        AscendC::MicroAPI::RegTensor<uint16_t> mxScale16RegTensor;        // 16位指数
+        AscendC::MicroAPI::RegTensor<uint16_t> mxScale16RegTensor0;       // 奇数位16位指数
+        AscendC::MicroAPI::RegTensor<uint16_t> mxScale16RegTensor1;       // 偶数位16位指数
         AscendC::MicroAPI::RegTensor<uint16_t> maxEleRegTensorFP16;
-        AscendC::MicroAPI::RegTensor<uint32_t> manAbsFP32RegTensor0; // 尾数与指数加1
+        AscendC::MicroAPI::RegTensor<uint32_t> manAbsFP32RegTensor0;      // 尾数与指数加1
         AscendC::MicroAPI::RegTensor<uint32_t> manAbsFP32RegTensor1;
-        AscendC::MicroAPI::RegTensor<uint32_t> mxScaleFP32RegTensor0; // 指数
+        AscendC::MicroAPI::RegTensor<uint32_t> mxScaleFP32RegTensor0;     // 指数
         AscendC::MicroAPI::RegTensor<uint32_t> mxScaleFP32RegTensor1;
         AscendC::MicroAPI::RegTensor<uint16_t> reversedShareExpRegTensor; // 1/scale
         AscendC::MicroAPI::RegTensor<uint8_t> mxScale;

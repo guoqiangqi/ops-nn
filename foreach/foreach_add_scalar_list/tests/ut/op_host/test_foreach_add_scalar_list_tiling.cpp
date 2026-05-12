@@ -23,16 +23,13 @@
 
 class ForeachCommonTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "ForeachCommonTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ForeachCommonTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase() {
-        std::cout << "ForeachCommonTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ForeachCommonTiling TearDown" << std::endl; }
 };
 
-static string to_string(const std::stringstream& tiling_data) {
+static string to_string(const std::stringstream& tiling_data)
+{
     auto data = tiling_data.str();
     string result;
     int32_t tmp = 0;
@@ -45,7 +42,8 @@ static string to_string(const std::stringstream& tiling_data) {
     return result;
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -92,8 +90,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1) {
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -134,7 +132,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1) {
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float32_2) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float32_2)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -182,8 +181,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float32_2) {
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -223,7 +222,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float32_2) {
     ASSERT_EQ(tiling_key, 2);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -271,8 +271,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3) {
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -313,7 +313,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3) {
     ASSERT_EQ(tiling_key, 3);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3_regbase) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3_regbase)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -361,10 +362,10 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3_regbase)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -403,7 +404,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_3_regbase)
     ASSERT_EQ(tiling_key, 10003);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_4_regbase) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_4_regbase)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -451,10 +453,10 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_4_regbase)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -493,7 +495,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_4_regbase)
     ASSERT_EQ(tiling_key, 10003);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_5_regbase) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_5_regbase)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -541,10 +544,10 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_5_regbase)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -583,7 +586,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_5_regbase)
     ASSERT_EQ(tiling_key, 10003);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_6_regbase) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_6_regbase)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -631,10 +635,10 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_6_regbase)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -673,7 +677,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_int32_6_regbase)
     ASSERT_EQ(tiling_key, 10003);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1_regbase) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1_regbase)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -721,8 +726,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1_regbas
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -763,7 +768,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float16_1_regbas
     ASSERT_EQ(tiling_key, 10001);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float_1_regbase) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float_1_regbase)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -811,8 +817,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float_1_regbase)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -853,7 +859,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_float_1_regbase)
     ASSERT_EQ(tiling_key, 10002);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_bf16_1_regbase) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_bf16_1_regbase)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -901,8 +908,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_bf16_1_regbase) 
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -942,7 +949,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_bf16_1_regbase) 
     ASSERT_EQ(tiling_key, 10004);
 }
 
-TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_bf16_2_regbase) {
+TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_bf16_2_regbase)
+{
     std::string op_type("ForeachAddScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
@@ -990,8 +998,8 @@ TEST_F(ForeachCommonTiling, foreach_add_scalar_list_test_tiling_bf16_2_regbase) 
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate

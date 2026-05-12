@@ -21,24 +21,23 @@
 #include "batch_norm_grad_common.h"
 #include "batch_norm_grad_rar_split_core_r1.h"
 
-namespace BatchNormGrad
-{
+namespace BatchNormGrad {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
 template <typename DY_DTYPE, typename WEIGHT_DTYPE>
-class BatchNormGradRARSplitCoreR0
-{
+class BatchNormGradRARSplitCoreR0 {
 public:
-    __aicore__ inline BatchNormGradRARSplitCoreR0(TPipe* pipeIn,
-                                                    const BatchNormGradRARSplitCoreR0TilingData* tilingDataIn)
+    __aicore__ inline BatchNormGradRARSplitCoreR0(
+        TPipe* pipeIn, const BatchNormGradRARSplitCoreR0TilingData* tilingDataIn)
     {
         pipe_ = pipeIn;
         tilingData_ = tilingDataIn;
     }
 
-    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR mean, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx,
-                                GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace)
+    __aicore__ inline void Init(
+        GM_ADDR dy, GM_ADDR x, GM_ADDR mean, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
+        GM_ADDR workspace)
     {
         blkIdx_ = GetBlockIdx();
         isLastCore_ = blkIdx_ == (tilingData_->usedCoreNums - 1) ? true : false;
@@ -52,8 +51,7 @@ public:
         dbetaGm_.SetGlobalBuffer((__gm__ WEIGHT_DTYPE*)(dbeta));
 
         dbetaTmpGm_.SetGlobalBuffer((__gm__ float*)(workspace));
-        dgammaTmpGm_.SetGlobalBuffer((__gm__ float*)(workspace) +
-                                     tilingData_->usedCoreNums * tilingData_->aDimAligned);
+        dgammaTmpGm_.SetGlobalBuffer((__gm__ float*)(workspace) + tilingData_->usedCoreNums * tilingData_->aDimAligned);
 
         dyGm_.SetGlobalBuffer((__gm__ DY_DTYPE*)(dy));
         xGm_.SetGlobalBuffer((__gm__ DY_DTYPE*)(x));
@@ -161,8 +159,8 @@ public:
         }
     }
 
-    __aicore__ inline void CalcReduceSum(uint32_t curAInnerLen, int64_t aOffset, __local_mem__ float* meanLocal,
-                                         __local_mem__ float* rstdLocal)
+    __aicore__ inline void CalcReduceSum(
+        uint32_t curAInnerLen, int64_t aOffset, __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal)
     {
         LocalTensor<float> dbetaCacheTensor = dbetaCacheBuffer_.Get<float>();
         LocalTensor<float> dgammaCacheTensor = dgammaCacheBuffer_.Get<float>();
@@ -188,8 +186,9 @@ public:
             int64_t r1OuterIdx = basicBlockIdx / r0OuterInCore;
             int64_t r0OuterIdx = basicBlockIdx % r0OuterInCore;
             int64_t dyOffset = r1OuterIdx * tilingData_->r1InnerStg0 * tilingData_->aDim * tilingData_->r0Dim +
-                               aOffset * tilingData_->r0Dim + r0OuterIdx * tilingData_->r0InnerInnerStg0 + r0BlockOffset_;
-            uint32_t curR1Len = 
+                               aOffset * tilingData_->r0Dim + r0OuterIdx * tilingData_->r0InnerInnerStg0 +
+                               r0BlockOffset_;
+            uint32_t curR1Len =
                 r1OuterIdx != (tilingData_->r1OuterStg0 - 1) ? tilingData_->r1InnerStg0 : tilingData_->r1TailStg0;
             uint32_t curR0Len = r0OuterIdx != (r0OuterInCore - 1) ? r0InerIncore : r0TailIncore;
             uint32_t curR0AlignedLen = curR0Len;
@@ -205,55 +204,58 @@ public:
                 int64_t dyOffsetFold =
                     r1OuterIdxFold * tilingData_->r1InnerStg0 * tilingData_->aDim * tilingData_->r0Dim +
                     aOffset * tilingData_->r0Dim + r0OuterIdxFold * tilingData_->r0InnerInnerStg0 + r0BlockOffset_;
-                uint32_t curR1LenFold = r1OuterIdxFold != (tilingData_->r1OuterStg0  - 1) ?
-                    tilingData_->r1InnerStg0 : tilingData_->r1TailStg0;
+                uint32_t curR1LenFold = r1OuterIdxFold != (tilingData_->r1OuterStg0 - 1) ? tilingData_->r1InnerStg0 :
+                                                                                           tilingData_->r1TailStg0;
                 uint32_t curR0LenFold = r0OuterIdxFold != (r0OuterInCore - 1) ? r0InerIncore : r0TailIncore;
                 uint32_t curR0AlignedLenFold = curR0LenFold;
                 if (r0OuterIdxFold == (r0OuterInCore - 1) && isLastCore_) {
                     curR0AlignedLenFold = tilingData_->r0TailTailAlignedStg0;
                 }
 
-                ProcessFoldBlock(meanLocal, rstdLocal, curAInnerLen, curR1LenFold, curR0LenFold, curR0AlignedLenFold,
-                                 dyOffsetFold);
+                ProcessFoldBlock(
+                    meanLocal, rstdLocal, curAInnerLen, curR1LenFold, curR0LenFold, curR0AlignedLenFold, dyOffsetFold);
             }
             int64_t cacheID = GetCacheID(basicBlockIdx);
-            UpdateCache(dbetaCacheTensor, dbetaMainTmpTensor_, cacheID, tilingData_->aInnerAlignedStg0,
-                        tilingData_->aInnerAlignedStg0);
-            UpdateCache(dgammaCacheTensor, dgammaMainTmpTensor_, cacheID, tilingData_->aInnerAlignedStg0,
-                        tilingData_->aInnerAlignedStg0);
+            UpdateCache(
+                dbetaCacheTensor, dbetaMainTmpTensor_, cacheID, tilingData_->aInnerAlignedStg0,
+                tilingData_->aInnerAlignedStg0);
+            UpdateCache(
+                dgammaCacheTensor, dgammaMainTmpTensor_, cacheID, tilingData_->aInnerAlignedStg0,
+                tilingData_->aInnerAlignedStg0);
         }
 
-        if (basicLoop == 0) {  // 直接输出到dbetaMainTmpTensor_，dgammaMainTmpTensor_
+        if (basicLoop == 0) { // 直接输出到dbetaMainTmpTensor_，dgammaMainTmpTensor_
             int64_t dyOffset = aOffset * tilingData_->r0Dim + r0BlockOffset_;
             uint32_t r0AlignedLen = isLastCore_ ? tilingData_->r0TailTailAlignedStg0 : r0TailIncore;
-            ProcessMainBlock(meanLocal, rstdLocal, curAInnerLen, tilingData_->r1TailStg0, r0TailIncore,
-                             r0AlignedLen, dyOffset);
+            ProcessMainBlock(
+                meanLocal, rstdLocal, curAInnerLen, tilingData_->r1TailStg0, r0TailIncore, r0AlignedLen, dyOffset);
         } else {
             // ub to ub copy
             uint32_t resCacheId =
                 isLastCore_ ? tilingData_->lastCoreBinAddResultCacheID : tilingData_->binAddResultCacheID;
-            DataCopy(dbetaMainTmpTensor_, dbetaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
-                     tilingData_->aInnerAlignedStg0);  // curAInnerLen < tilingData_->aInnerAlignedStg0
-            DataCopy(dgammaMainTmpTensor_, dgammaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
-                     tilingData_->aInnerAlignedStg0);
+            DataCopy(
+                dbetaMainTmpTensor_, dbetaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
+                tilingData_->aInnerAlignedStg0); // curAInnerLen < tilingData_->aInnerAlignedStg0
+            DataCopy(
+                dgammaMainTmpTensor_, dgammaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
+                tilingData_->aInnerAlignedStg0);
         }
 
         dbetaTmpOutQue_.EnQue(dbetaMainTmpTensor_);
         dgammaTmpOutQue_.EnQue(dgammaMainTmpTensor_);
     }
 
-    __aicore__ inline void ProcessMainBlock(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
-                                            const uint32_t curAInnerLen, const uint32_t curR1Len,
-                                            const uint32_t curR0Len, const uint32_t curR0AlignedLen,
-                                            const int64_t dyOffset)
+    __aicore__ inline void ProcessMainBlock(
+        __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, const uint32_t curAInnerLen,
+        const uint32_t curR1Len, const uint32_t curR0Len, const uint32_t curR0AlignedLen, const int64_t dyOffset)
     {
         CopyInDyAndX(curAInnerLen, curR1Len, curR0Len, curR0AlignedLen, dyOffset);
 
         LocalTensor<DY_DTYPE> dyTensor = dyInQue_.DeQue<DY_DTYPE>();
         LocalTensor<DY_DTYPE> xTensor = xInQue_.DeQue<DY_DTYPE>();
 
-        CalcDyAndX(dyTensor, xTensor, reduceInTmpTensor_, meanLocal, rstdLocal, curR0AlignedLen, curAInnerLen,
-                   curR1Len);
+        CalcDyAndX(
+            dyTensor, xTensor, reduceInTmpTensor_, meanLocal, rstdLocal, curR0AlignedLen, curAInnerLen, curR1Len);
         xInQue_.FreeTensor(xTensor);
         if constexpr (!IsSameType<DY_DTYPE, float>::value) {
             dyInQue_.FreeTensor(dyTensor);
@@ -267,31 +269,30 @@ public:
         Duplicate(dgammaMainTmpTensor_, float(0.0), tilingData_->aInnerAlignedStg0);
 
         if constexpr (IsSameType<DY_DTYPE, float>::value) {
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dbetaMainTmpTensor_, dyTensor, srcShape,
-                                                                          false);
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
+                dbetaMainTmpTensor_, dyTensor, srcShape, false);
             dyInQue_.FreeTensor(dyTensor);
         } else {
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
                 dbetaMainTmpTensor_, reduceInTmpTensor_[reduceTmpBufOffset_], srcShape, false);
         }
 
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dgammaMainTmpTensor_, reduceInTmpTensor_[0],
-                                                                      srcShape, false);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
+            dgammaMainTmpTensor_, reduceInTmpTensor_[0], srcShape, false);
     }
 
     // fold cast fp32 加到main
-    __aicore__ inline void ProcessFoldBlock(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
-                                            const uint32_t curAInnerLen, const uint32_t curR1Len,
-                                            const uint32_t curR0Len, const uint32_t curR0AlignedLen,
-                                            const int64_t dyOffset)
+    __aicore__ inline void ProcessFoldBlock(
+        __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, const uint32_t curAInnerLen,
+        const uint32_t curR1Len, const uint32_t curR0Len, const uint32_t curR0AlignedLen, const int64_t dyOffset)
     {
         CopyInDyAndX(curAInnerLen, curR1Len, curR0Len, curR0AlignedLen, dyOffset);
 
         LocalTensor<DY_DTYPE> dyTensor = dyInQue_.DeQue<DY_DTYPE>();
         LocalTensor<DY_DTYPE> xTensor = xInQue_.DeQue<DY_DTYPE>();
 
-        CalcDyAndX(dyTensor, xTensor, reduceInTmpTensor_, meanLocal, rstdLocal, curR0AlignedLen, curAInnerLen,
-                   curR1Len);
+        CalcDyAndX(
+            dyTensor, xTensor, reduceInTmpTensor_, meanLocal, rstdLocal, curR0AlignedLen, curAInnerLen, curR1Len);
 
         xInQue_.FreeTensor(xTensor);
         if constexpr (!IsSameType<DY_DTYPE, float>::value) {
@@ -309,16 +310,16 @@ public:
         Duplicate(dgammaFoldTmpTensor, float(0.0), tilingData_->aInnerAlignedStg0);
 
         if constexpr (IsSameType<DY_DTYPE, float>::value) {
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dbetaFoldTmpTensor, dyTensor, srcShape,
-                                                                          false);
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
+                dbetaFoldTmpTensor, dyTensor, srcShape, false);
             dyInQue_.FreeTensor(dyTensor);
         } else {
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
                 dbetaFoldTmpTensor, reduceInTmpTensor_[reduceTmpBufOffset_], srcShape, false);
         }
 
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dgammaFoldTmpTensor, reduceInTmpTensor_[0],
-                                                                      srcShape, false);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
+            dgammaFoldTmpTensor, reduceInTmpTensor_[0], srcShape, false);
 
         Add(dbetaMainTmpTensor_, dbetaMainTmpTensor_, dbetaFoldTmpTensor, tilingData_->aInnerAlignedStg0);
         Add(dgammaMainTmpTensor_, dgammaMainTmpTensor_, dgammaFoldTmpTensor, tilingData_->aInnerAlignedStg0);
@@ -327,10 +328,10 @@ public:
         dgammaTmpOutQue_.FreeTensor(dgammaFoldTmpTensor);
     }
 
-    __aicore__ inline void CalcDyAndX(LocalTensor<DY_DTYPE>& dyTensor, LocalTensor<DY_DTYPE>& xTensor,
-                                      LocalTensor<float>& reduceTmpBufferTensor, __local_mem__ float* meanLocal,
-                                      __local_mem__ float* rstdLocal, uint32_t curR0AlignedLen, uint16_t curAInnerLen,
-                                      uint16_t curR1Len)
+    __aicore__ inline void CalcDyAndX(
+        LocalTensor<DY_DTYPE>& dyTensor, LocalTensor<DY_DTYPE>& xTensor, LocalTensor<float>& reduceTmpBufferTensor,
+        __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, uint32_t curR0AlignedLen, uint16_t curAInnerLen,
+        uint16_t curR1Len)
     {
         __local_mem__ DY_DTYPE* dyLocal = (__local_mem__ DY_DTYPE*)dyTensor.GetPhyAddr();
         __local_mem__ DY_DTYPE* xLocal = (__local_mem__ DY_DTYPE*)xTensor.GetPhyAddr();
@@ -395,8 +396,9 @@ public:
         return ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
     }
 
-    __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                       const int64_t cacheID, const uint32_t stride, const uint32_t count)
+    __aicore__ inline void UpdateCache(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheID,
+        const uint32_t stride, const uint32_t count)
     {
         uint16_t outerLoopTimes = ops::CeilDiv(count, VL_FP32);
         uint16_t innerLoopTimes = cacheID;
@@ -439,8 +441,8 @@ public:
             LocalTensor<float> dbetaTmpOutTensor = dbetaTmpOutQue_.AllocTensor<float>();
             LocalTensor<float> dgammaTmpOutTensor = dgammaTmpOutQue_.AllocTensor<float>();
 
-            uint32_t srcShape[2] = {static_cast<uint32_t>(tilingData_->usedCoreNums),
-                                    static_cast<uint32_t>(tilingData_->aInnerStg1)};
+            uint32_t srcShape[2] = {
+                static_cast<uint32_t>(tilingData_->usedCoreNums), static_cast<uint32_t>(tilingData_->aInnerStg1)};
 
             ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(dbetaTmpOutTensor, dbetaTmpIn, srcShape, false);
             ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(dgammaTmpOutTensor, dgammaTmpIn, srcShape, false);
@@ -500,13 +502,13 @@ public:
         copyInParams.dstStride = (tilingData_->aInnerStg1 - curALen) * sizeof(float) / BLOCK_SIZE;
 
         LocalTensor<float> dbetaTmpTensor = dbetaTmpInQue_.AllocTensor<float>();
-        DataCopyPad<float, PaddingMode::Normal>(dbetaTmpTensor, dbetaTmpGm_[offset], copyInParams,
-                                                dataCopyPadExtParams);
+        DataCopyPad<float, PaddingMode::Normal>(
+            dbetaTmpTensor, dbetaTmpGm_[offset], copyInParams, dataCopyPadExtParams);
         dbetaTmpInQue_.EnQue(dbetaTmpTensor);
 
         LocalTensor<float> dgammaTmpTensor = dgammaTmpInQue_.AllocTensor<float>();
-        DataCopyPad<float, PaddingMode::Normal>(dgammaTmpTensor, dgammaTmpGm_[offset], copyInParams,
-                                                dataCopyPadExtParams);
+        DataCopyPad<float, PaddingMode::Normal>(
+            dgammaTmpTensor, dgammaTmpGm_[offset], copyInParams, dataCopyPadExtParams);
         dgammaTmpInQue_.EnQue(dgammaTmpTensor);
     }
 
@@ -573,7 +575,7 @@ public:
             }
 
             for (int64_t j = 0; j < tilingData_->r1OuterStg2; j++) {
-                uint16_t curR1Len = 
+                uint16_t curR1Len =
                     j != (tilingData_->r1OuterStg2 - 1) ? tilingData_->r1InnerStg2 : tilingData_->r1TailStg2;
                 for (int64_t k = 0; k < r0OuterInCore; k++) {
                     int64_t dyOffset = j * tilingData_->aDim * tilingData_->r0Dim * tilingData_->r1InnerStg2 +
@@ -615,7 +617,7 @@ public:
                             LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
 
                             uint32_t sreg = curR0Len;
-                            for (uint16_t j = 0; j < loopNum; j++) {  // r0
+                            for (uint16_t j = 0; j < loopNum; j++) { // r0
                                 pregMask = UpdateMask<float>(sreg);
                                 for (uint16_t k = 0; k < curR1Len; k++) {
                                     uint32_t offset =
@@ -653,8 +655,8 @@ public:
         }
     }
 
-    __aicore__ inline void CopyInDyAndX(uint32_t curAInnerLen, uint32_t curR1Len, uint32_t curR0Len,
-                                        uint32_t curR0AlignedLen, int64_t gmOffset)
+    __aicore__ inline void CopyInDyAndX(
+        uint32_t curAInnerLen, uint32_t curR1Len, uint32_t curR0Len, uint32_t curR0AlignedLen, int64_t gmOffset)
     {
         // RAR -> AR
         LoopModeParams loopParams;
@@ -668,7 +670,7 @@ public:
         DataCopyPadExtParams<DY_DTYPE> dataCopyPadExtParams;
         dataCopyPadExtParams.isPad = true;
         dataCopyPadExtParams.leftPadding = 0;
-        dataCopyPadExtParams.rightPadding = 0;  // 默认补齐到block对齐，实际大小（curR0AlignedLen - curR0Len）;
+        dataCopyPadExtParams.rightPadding = 0; // 默认补齐到block对齐，实际大小（curR0AlignedLen - curR0Len）;
         dataCopyPadExtParams.paddingValue = 0;
 
         DataCopyExtParams copyInParams;
@@ -690,8 +692,8 @@ public:
         dyInQue_.EnQue(dy);
     }
 
-    __aicore__ inline void CopyOutDx(uint32_t curAInnerLen, uint32_t curR1Len, uint32_t curR0Len,
-                                     uint32_t curR0AlignedLen, int64_t offset)
+    __aicore__ inline void CopyOutDx(
+        uint32_t curAInnerLen, uint32_t curR1Len, uint32_t curR0Len, uint32_t curR0AlignedLen, int64_t offset)
     {
         // AR-> RAR
         LoopModeParams loopParams;
@@ -830,5 +832,5 @@ private:
     bool isLastCore_{false};
     int64_t r0BlockOffset_{0};
 };
-}  // namespace BatchNormGrad
-#endif  // __BATCH_NORM_GRAD_SPLIT_CORE_R0_H__
+} // namespace BatchNormGrad
+#endif // __BATCH_NORM_GRAD_SPLIT_CORE_R0_H__

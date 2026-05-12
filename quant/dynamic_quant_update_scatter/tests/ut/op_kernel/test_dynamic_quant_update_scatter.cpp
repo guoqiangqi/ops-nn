@@ -26,14 +26,8 @@ extern "C" __global__ __aicore__ void dynamic_quant_update_scatter(
 
 class dynamic_quant_update_scatter_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "dynamic_quant_update_scatter_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "dynamic_quant_update_scatter_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "dynamic_quant_update_scatter_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "dynamic_quant_update_scatter_test TearDown\n" << endl; }
 };
 
 TEST_F(dynamic_quant_update_scatter_test, test_case_100)

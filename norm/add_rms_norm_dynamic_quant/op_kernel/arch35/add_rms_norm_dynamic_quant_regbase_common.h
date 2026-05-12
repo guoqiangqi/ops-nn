@@ -30,13 +30,13 @@ using namespace AscendC;
 using namespace AscendC::MicroAPI;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
-using RmsNorm::GetOverflowMode;
-using RmsNorm::SetOverflowMode;
 using RmsNorm::castTraitFp322Fp8;
 using RmsNorm::castTraitFp322Hifp8;
 using RmsNorm::CopyInX;
 using RmsNorm::CopyOutX;
 using RmsNorm::CopyOutY;
+using RmsNorm::GetOverflowMode;
+using RmsNorm::SetOverflowMode;
 using RmsNorm::YCopyOutImpl;
 
 constexpr uint64_t ALIGN_512_FACTOR = 512;
@@ -72,10 +72,9 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
 
 template <typename TilingData>
 __aicore__ inline void InitTiling(
-    uint64_t& numM, uint64_t& numN, uint64_t& baseM, uint64_t& baseN,
-    uint64_t& baseNDtypeAlign, uint64_t& baseNReduceAlign, uint64_t& powerSplit,
-    uint64_t& mPerCore, uint64_t& mLastCore, float& epsilon, float& avgFactor,
-    const TilingData* tilingData)
+    uint64_t& numM, uint64_t& numN, uint64_t& baseM, uint64_t& baseN, uint64_t& baseNDtypeAlign,
+    uint64_t& baseNReduceAlign, uint64_t& powerSplit, uint64_t& mPerCore, uint64_t& mLastCore, float& epsilon,
+    float& avgFactor, const TilingData* tilingData)
 {
     numM = tilingData->numM;
     numN = tilingData->numN;
@@ -103,8 +102,8 @@ template <
     bool HAS_BETA = false, typename T_Y>
 __aicore__ inline void ComputeYScale(
     LocalTensor<T_Y>& yLocal, LocalTensor<float>& scaleLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal,
-    LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal, LocalTensor<float>& yTmpLocal,
-    uint32_t rstdScaleOffset, uint32_t calCount)
+    LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTH_SCALE>& smoothScaleLocal,
+    LocalTensor<float>& yTmpLocal, uint32_t rstdScaleOffset, uint32_t calCount)
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
 
@@ -203,7 +202,9 @@ __aicore__ inline void ComputeYScale(
     }
 }
 
-template <typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true, bool HAS_BETA = false, typename T_Y>
+template <
+    typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true,
+    bool HAS_BETA = false, typename T_Y>
 __aicore__ inline void ComputeReduceMax(
     LocalTensor<float>& scaleLocal, LocalTensor<float>& yTmpLocal, LocalTensor<T_X>& xLocal,
     LocalTensor<float>& rstdLocal, LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal,

@@ -36,19 +36,12 @@ struct MaskedScatterV1CompileInfo {
     uint64_t ubSize = 0;
     uint32_t sysWorkspace = 0;
 };
-}
-class MaskedScatterV1Tiling : public testing::Test
-{
+} // namespace optiling
+class MaskedScatterV1Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaskedScatterV1Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaskedScatterV1Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaskedScatterV1Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaskedScatterV1Tiling TearDown" << std::endl; }
 };
 
 TEST_F(MaskedScatterTiling, test_masked_scatter_tilingKey0)
@@ -108,20 +101,20 @@ TEST_F(MaskedScatterTiling, test_masked_scatter_tilingKey0)
 
     // tilingParseFunc simulate
     auto holder = gert::TilingContextFaker()
-                        .SetOpType("MaskedScatter")
-                        .NodeIoNum(3, 1)
-                        .IrInstanceNum({1, 1})
-                        .InputShapes({&x_shape, &mask_shape, &updates_shape})
-                        .OutputShapes({&y_shape})
-                        .CompileInfo(&compile_info)
-                        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                        .NodeInputTd(1, ge::DT_BOOL, ge::FORMAT_ND, ge::FORMAT_ND)
-                        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                        .TilingData(param.get())
-                        .Workspace(ws_size)
-                        .Build();
+                      .SetOpType("MaskedScatter")
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x_shape, &mask_shape, &updates_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_BOOL, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -194,20 +187,20 @@ TEST_F(MaskedScatterTiling, test_masked_scatter_tilingKey1)
 
     // tilingParseFunc simulate
     auto holder = gert::TilingContextFaker()
-                        .SetOpType("MaskedScatter")
-                        .NodeIoNum(3, 1)
-                        .IrInstanceNum({1, 1})
-                        .InputShapes({&x_shape, &mask_shape, &updates_shape})
-                        .OutputShapes({&y_shape})
-                        .CompileInfo(&compile_info)
-                        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                        .NodeInputTd(1, ge::DT_BOOL, ge::FORMAT_ND, ge::FORMAT_ND)
-                        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                        .TilingData(param.get())
-                        .Workspace(ws_size)
-                        .Build();
+                      .SetOpType("MaskedScatter")
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x_shape, &mask_shape, &updates_shape})
+                      .OutputShapes({&y_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_BOOL, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);

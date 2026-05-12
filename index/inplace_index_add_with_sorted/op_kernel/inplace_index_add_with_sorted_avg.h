@@ -20,8 +20,7 @@
 using namespace AscendC;
 
 template <typename T>
-class InplaceIndexAddWithSortedAvg
-{
+class InplaceIndexAddWithSortedAvg {
 public:
     __aicore__ inline InplaceIndexAddWithSortedAvg(
         TPipe* pipeIn, const InplaceIndexAddWithSortedTilingData* __restrict tilingData)

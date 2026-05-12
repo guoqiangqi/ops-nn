@@ -40,15 +40,9 @@ struct AvgPool3dGradCompileInfo {
 
 class AvgPool3DBackwardTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AvgPool3DBackwardTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AvgPool3DBackwardTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AvgPool3DBackwardTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AvgPool3DBackwardTiling TearDown" << std::endl; }
 };
 
 template <typename T>

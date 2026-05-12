@@ -44,10 +44,7 @@ private:
     using yCopyDtype = std::conditional_t<IsSameType<yDtype, int4b_t>::value, uint8_t, yDtype>;
 
 public:
-    __aicore__ inline DynamicQuantRegbaseMoeFullLoadPertensor(TPipe* pipe)
-    {
-        pPipe = pipe;
-    }
+    __aicore__ inline DynamicQuantRegbaseMoeFullLoadPertensor(TPipe* pipe) { pPipe = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR smooth_scales, GM_ADDR group_index, GM_ADDR y, GM_ADDR scale, GM_ADDR offset,
@@ -255,7 +252,8 @@ private:
         uint32_t smoothBufSize = sizeHalfLen * sizeof(xDtype);
         pPipe->InitBuffer(smoothQueue, useBufferNum, smoothBufSize);
 
-        uint32_t groupIndexAlignSize = ((tilingData_.groupNum * sizeof(int32_t) + ALIGN_32B - 1) / ALIGN_32B) * ALIGN_32B;
+        uint32_t groupIndexAlignSize =
+            ((tilingData_.groupNum * sizeof(int32_t) + ALIGN_32B - 1) / ALIGN_32B) * ALIGN_32B;
         pPipe->InitBuffer(groupIndexQueue, 1, groupIndexAlignSize);
     }
 
@@ -276,8 +274,7 @@ private:
         }
         smoothLocal = smoothQueue.template AllocTensor<xDtype>();
         DataCopyExtParams copyParams = {
-            static_cast<uint16_t>(1),
-            static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)), 0, 0, 0};
+            static_cast<uint16_t>(1), static_cast<uint32_t>(tilingData_.rowLen * sizeof(xDtype)), 0, 0, 0};
         DataCopyPadExtParams<xDtype> padParams{true, 0, rightPadding, 0};
         DataCopyPad(smoothLocal, smoothGm[smoothIdx * tilingData_.rowLen], copyParams, padParams);
         smoothQueue.template EnQue(smoothLocal);
@@ -643,8 +640,7 @@ private:
             int32_t segLen = segEnd - segStart;
 
             ComputeMaxRowScaleVF(
-                inLocalAddr + segStart * sizeHalfLen, smoothRowAddr,
-                scaleToWorkSpaceLocalAddr, maxToWorkSpaceLocalAddr,
+                inLocalAddr + segStart * sizeHalfLen, smoothRowAddr, scaleToWorkSpaceLocalAddr, maxToWorkSpaceLocalAddr,
                 minToWorkSpaceLocalAddr, segLen);
 
             segStart = segEnd;
@@ -683,7 +679,7 @@ private:
             scaleFromWorkSpaceQueue.FreeTensor(scaleFromWorkSpaceLocal);
         }
     }
-    
+
     __aicore__ inline void ComputeYMoE(
         int32_t multiRow, int32_t offsetRow, __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr)
     {
@@ -704,8 +700,9 @@ private:
             int32_t segEnd = boundary < multiRow ? boundary : multiRow;
             int32_t segLen = segEnd - segStart;
 
-            ComputeYVF(xAddr + segStart * sizeHalfLen, smoothRowAddr,
-                       yAddr + segStart * outAlignLen, scaleAddr, offsetAddr, segLen);
+            ComputeYVF(
+                xAddr + segStart * sizeHalfLen, smoothRowAddr, yAddr + segStart * outAlignLen, scaleAddr, offsetAddr,
+                segLen);
 
             segStart = segEnd;
         }

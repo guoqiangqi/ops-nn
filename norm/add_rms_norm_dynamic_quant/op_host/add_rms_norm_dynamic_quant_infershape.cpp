@@ -89,8 +89,9 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
     const gert::Shape* smooth2Shape = context->GetOptionalInputShape(SMOOTH2_IDX);
     bool smooth2Exist = CheckOptionalShapeExisting(smooth2Shape);
     bool isOnlyExistSmooth2 = (!smooth1Exist) && smooth2Exist;
-    OP_CHECK_IF(isOnlyExistSmooth2, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support only have scale2."),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        isOnlyExistSmooth2, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support only have scale2."),
+        return GRAPH_FAILED);
 
     // unknown rank
     if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
@@ -107,8 +108,9 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
     }
 
     auto ret = InferReduceShape(x1Shape, gammaShape, outScale1Shape);
-    OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support gammaDimNum > xDimNum."),
-                return GRAPH_FAILED);
+    OP_CHECK_IF(
+        !ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support gammaDimNum > xDimNum."),
+        return GRAPH_FAILED);
     if (smooth2Exist) {
         *outScale2Shape = *outScale1Shape;
         *y2Shape = *x1Shape;

@@ -24,8 +24,7 @@ template <
     QuantType antiQuantType, bool hasAntiQuantOffset>
 class WeightQuantBatchMatmulV2WeightNzPerformanceKernel
     : public WeightQuantBatchMatmulV2WeightNzBasePerformanceKernel<
-          xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset>
-{
+          xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset> {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2WeightNzPerformanceKernel(){};
     __aicore__ inline void Process();
@@ -114,8 +113,7 @@ template <
     QuantType antiQuantType, bool hasAntiQuantOffset>
 class WeightQuantBatchMatmulV2WeightNzKernel
     : public WeightQuantBatchMatmulV2WeightNzPerformanceKernel<
-          xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset>
-{
+          xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset> {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2WeightNzKernel(){};
     __aicore__ inline void Process();

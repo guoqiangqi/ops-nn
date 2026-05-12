@@ -12,37 +12,30 @@
  * \brief
  */
 
- #include <iostream>
- #include <fstream>
- #include <vector>
- #include <gtest/gtest.h>
- #include "log/log.h"
- #include "kernel_run_context_facker.h"
- #include "exe_graph/runtime/storage_format.h"
- #include "exe_graph/runtime/storage_shape.h"
- #include "test_cube_util.h"
- #include "ut_op_util.h"
- #include "ut_op_common.h"
- #include "platform/platform_infos_def.h"
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <gtest/gtest.h>
+#include "log/log.h"
+#include "kernel_run_context_facker.h"
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "test_cube_util.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
 
- #include "../../../op_host/cross_entropy_loss_tiling.h"
+#include "../../../op_host/cross_entropy_loss_tiling.h"
 
 using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class CrossEntropyLossRegBaseTiling : public testing::Test
-{
+class CrossEntropyLossRegBaseTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "CrossEntropyLossRegBaseTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "CrossEntropyLossRegBaseTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "CrossEntropyLossRegBaseTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "CrossEntropyLossRegBaseTiling TearDown" << std::endl; }
 };
 
 static void InitPlatForm(
@@ -86,8 +79,7 @@ static void DoCrossEntropyLossTilingCase(
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, soc_version_infos);
 
     // compile info
-    struct CrossEntropyLossCompileInfo {
-    };
+    struct CrossEntropyLossCompileInfo {};
     CrossEntropyLossCompileInfo compileInfo;
 
     std::string opType("CrossEntropyLoss");
@@ -111,7 +103,8 @@ static void DoCrossEntropyLossTilingCase(
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 

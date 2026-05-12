@@ -24,47 +24,47 @@
 /**
  * Conv2DRunInfo define here
  * BEGIN_TILING_DATA_DEF and TILING_DATA_FIELD_DEF should same with CANN
-*/
+ */
 
 namespace optiling {
-    BEGIN_TILING_DATA_DEF(Conv2DRunInfo)
-    TILING_DATA_FIELD_DEF(uint64_t, hin);
-    TILING_DATA_FIELD_DEF(uint64_t, win);
-    TILING_DATA_FIELD_DEF(uint64_t, hout);
-    TILING_DATA_FIELD_DEF(uint64_t, wout);
-    TILING_DATA_FIELD_DEF(uint32_t, batch);
-    TILING_DATA_FIELD_DEF(uint32_t, cin);
-    TILING_DATA_FIELD_DEF(uint32_t, cout);
-    TILING_DATA_FIELD_DEF(uint32_t, kh);
-    TILING_DATA_FIELD_DEF(uint32_t, kw);
-    TILING_DATA_FIELD_DEF(uint32_t, batchDim);
-    TILING_DATA_FIELD_DEF(uint32_t, groupDim);
-    TILING_DATA_FIELD_DEF(uint32_t, nDim);
-    TILING_DATA_FIELD_DEF(uint32_t, hoDim);
-    TILING_DATA_FIELD_DEF(uint32_t, woDim);
-    TILING_DATA_FIELD_DEF(uint32_t, strideH);
-    TILING_DATA_FIELD_DEF(uint32_t, strideW);
-    TILING_DATA_FIELD_DEF(uint32_t, dilationH);
-    TILING_DATA_FIELD_DEF(uint32_t, dilationW);
-    TILING_DATA_FIELD_DEF(uint32_t, padTop);
-    TILING_DATA_FIELD_DEF(uint32_t, padLeft);
-    TILING_DATA_FIELD_DEF(uint32_t, groups);
-    TILING_DATA_FIELD_DEF(uint32_t, enlarge);
-    TILING_DATA_FIELD_DEF(uint32_t, cinOpt);
-    TILING_DATA_FIELD_DEF(uint32_t, coutOpt);
-    TILING_DATA_FIELD_DEF(uint32_t, groupOpt);
-    TILING_DATA_FIELD_DEF(uint8_t, hasBias);
-    END_TILING_DATA_DEF;
+BEGIN_TILING_DATA_DEF(Conv2DRunInfo)
+TILING_DATA_FIELD_DEF(uint64_t, hin);
+TILING_DATA_FIELD_DEF(uint64_t, win);
+TILING_DATA_FIELD_DEF(uint64_t, hout);
+TILING_DATA_FIELD_DEF(uint64_t, wout);
+TILING_DATA_FIELD_DEF(uint32_t, batch);
+TILING_DATA_FIELD_DEF(uint32_t, cin);
+TILING_DATA_FIELD_DEF(uint32_t, cout);
+TILING_DATA_FIELD_DEF(uint32_t, kh);
+TILING_DATA_FIELD_DEF(uint32_t, kw);
+TILING_DATA_FIELD_DEF(uint32_t, batchDim);
+TILING_DATA_FIELD_DEF(uint32_t, groupDim);
+TILING_DATA_FIELD_DEF(uint32_t, nDim);
+TILING_DATA_FIELD_DEF(uint32_t, hoDim);
+TILING_DATA_FIELD_DEF(uint32_t, woDim);
+TILING_DATA_FIELD_DEF(uint32_t, strideH);
+TILING_DATA_FIELD_DEF(uint32_t, strideW);
+TILING_DATA_FIELD_DEF(uint32_t, dilationH);
+TILING_DATA_FIELD_DEF(uint32_t, dilationW);
+TILING_DATA_FIELD_DEF(uint32_t, padTop);
+TILING_DATA_FIELD_DEF(uint32_t, padLeft);
+TILING_DATA_FIELD_DEF(uint32_t, groups);
+TILING_DATA_FIELD_DEF(uint32_t, enlarge);
+TILING_DATA_FIELD_DEF(uint32_t, cinOpt);
+TILING_DATA_FIELD_DEF(uint32_t, coutOpt);
+TILING_DATA_FIELD_DEF(uint32_t, groupOpt);
+TILING_DATA_FIELD_DEF(uint8_t, hasBias);
+END_TILING_DATA_DEF;
 
-    REGISTER_TILING_DATA_CLASS(Conv2DRunInfoOp, Conv2DRunInfo)
+REGISTER_TILING_DATA_CLASS(Conv2DRunInfoOp, Conv2DRunInfo)
 
-    BEGIN_TILING_DATA_DEF(Conv2DTilingData)
-    TILING_DATA_FIELD_DEF_STRUCT(TConv2DTiling, convApiTiling);
-    TILING_DATA_FIELD_DEF_STRUCT(Conv2DRunInfo, convRunInfo);
-    END_TILING_DATA_DEF;
+BEGIN_TILING_DATA_DEF(Conv2DTilingData)
+TILING_DATA_FIELD_DEF_STRUCT(TConv2DTiling, convApiTiling);
+TILING_DATA_FIELD_DEF_STRUCT(Conv2DRunInfo, convRunInfo);
+END_TILING_DATA_DEF;
 
-    REGISTER_TILING_DATA_CLASS(Conv2DV2, Conv2DTilingData)
-    REGISTER_TILING_DATA_CLASS(QuantConv2D, Conv2DTilingData)
-    REGISTER_TILING_DATA_CLASS(ExtendConv2D, Conv2DTilingData)
-}
+REGISTER_TILING_DATA_CLASS(Conv2DV2, Conv2DTilingData)
+REGISTER_TILING_DATA_CLASS(QuantConv2D, Conv2DTilingData)
+REGISTER_TILING_DATA_CLASS(ExtendConv2D, Conv2DTilingData)
+} // namespace optiling
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_CONV2D_V2_TILING_H

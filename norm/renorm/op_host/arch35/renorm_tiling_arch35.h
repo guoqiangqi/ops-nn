@@ -23,17 +23,15 @@
 
 using namespace Ops::Base;
 
-namespace optiling
-{
+namespace optiling {
 struct RenormTilingKey {
     ReduceTilingKey reduceTiling;
     uint32_t templateNum;
 };
 
-class RenormTiling
-{
+class RenormTiling {
 public:
-    explicit RenormTiling(gert::TilingContext* context) : tilingContext_(context) {};
+    explicit RenormTiling(gert::TilingContext* context) : tilingContext_(context){};
     ge::graphStatus RunTiling(const ReduceOpCompileInfo* compileInfo);
 
 private:
@@ -42,18 +40,18 @@ private:
     ge::graphStatus GetAndCheckOtherAttrs(ge::DataType xDtype);
     ge::graphStatus GetAndCheckReduceAxis();
     ge::graphStatus GetAndCheckDtypes();
-    ge::graphStatus HandleP0(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
-                             ReduceOpTilingData& reduceTiling);
-    ge::graphStatus HandleP1(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
-                             ReduceOpTilingData& reduceTiling);
-    ge::graphStatus HandleP2(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
-                             ReduceOpTilingData& reduceTiling);
-    ge::graphStatus HandleP3(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
-                             ReduceOpTilingData& reduceTiling);
-    ge::graphStatus HandlePInf(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
-                               ReduceOpTilingData& reduceTiling);
-    ge::graphStatus HandlePOther(const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput,
-                                 ReduceOpTilingData& reduceTiling);
+    ge::graphStatus HandleP0(
+        const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput, ReduceOpTilingData& reduceTiling);
+    ge::graphStatus HandleP1(
+        const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput, ReduceOpTilingData& reduceTiling);
+    ge::graphStatus HandleP2(
+        const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput, ReduceOpTilingData& reduceTiling);
+    ge::graphStatus HandleP3(
+        const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput, ReduceOpTilingData& reduceTiling);
+    ge::graphStatus HandlePInf(
+        const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput, ReduceOpTilingData& reduceTiling);
+    ge::graphStatus HandlePOther(
+        const ReduceOpCompileInfo* compileInfo, ReduceOpInputParam& opInput, ReduceOpTilingData& reduceTiling);
     bool CheckReduceAxisIsOne();
 
 private:
@@ -70,5 +68,5 @@ private:
     bool dtypeXEqualY = false;
 };
 
-}  // namespace optiling
-#endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_RENORM_H_
+} // namespace optiling
+#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_RENORM_H_

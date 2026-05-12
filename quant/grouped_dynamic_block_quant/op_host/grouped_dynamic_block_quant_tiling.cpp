@@ -172,8 +172,7 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
         tilingParam.rowBlockSize != BLOCK_SIZE_1 && tilingParam.rowBlockSize != BLOCK_SIZE_128 &&
             tilingParam.rowBlockSize != BLOCK_SIZE_256 && tilingParam.rowBlockSize != BLOCK_SIZE_512,
         OP_LOGE(
-            context, "The row_block_size is %ld but should be 1/128/256/512, please check.",
-            tilingParam.rowBlockSize),
+            context, "The row_block_size is %ld but should be 1/128/256/512, please check.", tilingParam.rowBlockSize),
         return ge::GRAPH_FAILED);
 
     auto* attrColBlockSize = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_COL_BLOCK_SIZE);
@@ -183,8 +182,7 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
         tilingParam.colBlockSize != BLOCK_SIZE_64 && tilingParam.colBlockSize != BLOCK_SIZE_128 &&
             tilingParam.colBlockSize != BLOCK_SIZE_192 && tilingParam.colBlockSize != BLOCK_SIZE_256,
         OP_LOGE(
-            context, "The col_block_size is %ld but should be 64/128/192/256, please check.",
-            tilingParam.colBlockSize),
+            context, "The col_block_size is %ld but should be 64/128/192/256, please check.", tilingParam.colBlockSize),
         return ge::GRAPH_FAILED);
 
     auto* attrGroupListType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_GROUP_LIST_TYPE);
@@ -284,10 +282,9 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, GroupedDyn
              (static_cast<int64_t>(scaleShape.GetDim(DIGIT_TWO)) !=
               Ops::Base::CeilDiv(xShape.GetDim(DIGIT_TWO), tilingParam.colBlockSize))),
             OP_LOGE(
-                context,
-                "When the shape dim of x is 3, the shape of output scale must be same with [x.batch, x.rows / "
-                "row_block_size + groupListSize, ceil(x.cols / col_block_size)], "
-                "please check."),
+                context, "When the shape dim of x is 3, the shape of output scale must be same with [x.batch, x.rows / "
+                         "row_block_size + groupListSize, ceil(x.cols / col_block_size)], "
+                         "please check."),
             return ge::GRAPH_FAILED);
     } else {
         OP_CHECK_IF(

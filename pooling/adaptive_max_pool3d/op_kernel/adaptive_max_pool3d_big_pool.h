@@ -24,15 +24,14 @@ constexpr int32_t BUFFER_NUM = 1;
 constexpr int64_t BLOCK_DATA = 32;
 constexpr int64_t REPEAT_DATA = 256;
 
-constexpr uint16_t FP16_EXPONENT_ALL_1_MASK = 0x7C00;  // 指数位全为1的掩码（5位指数位）
-constexpr uint16_t FP16_MANTISSA_NON_ZERO_MASK = 0x03FF;  // 尾数位非0的掩码（10位尾数位）
+constexpr uint16_t FP16_EXPONENT_ALL_1_MASK = 0x7C00;        // 指数位全为1的掩码（5位指数位）
+constexpr uint16_t FP16_MANTISSA_NON_ZERO_MASK = 0x03FF;     // 尾数位非0的掩码（10位尾数位）
 
-constexpr uint32_t FP32_EXPONENT_ALL_1_MASK = 0x7F800000;  // 指数位全为1的掩码（8位指数位）
-constexpr uint32_t FP32_MANTISSA_NON_ZERO_MASK = 0x007FFFFF;  // 尾数位非0的掩码（23位尾数位）
+constexpr uint32_t FP32_EXPONENT_ALL_1_MASK = 0x7F800000;    // 指数位全为1的掩码（8位指数位）
+constexpr uint32_t FP32_MANTISSA_NON_ZERO_MASK = 0x007FFFFF; // 尾数位非0的掩码（23位尾数位）
 
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         LocalTensor<T>& xLocal, LocalTensor<float>& castToFP32, TBuf<>& maxUB, TBuf<>& workLocalUB, uint32_t dataCount)
@@ -60,8 +59,7 @@ public:
 };
 
 template <>
-class InnerComputer<bfloat16_t>
-{
+class InnerComputer<bfloat16_t> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<bfloat16_t>& xLocal, LocalTensor<float>& castToFP32, TBuf<>& maxUB, TBuf<>& workLocalUB,
@@ -93,8 +91,7 @@ public:
 };
 
 template <typename T1, typename T2>
-class AdaptiveMaxPool3dBigPool
-{
+class AdaptiveMaxPool3dBigPool {
 public:
     __aicore__ inline AdaptiveMaxPool3dBigPool(){};
     __aicore__ inline void Init(
@@ -128,10 +125,7 @@ private:
         return (inputValue + upperValue - 1) / upperValue * upperValue;
     }
 
-    __aicore__ inline int64_t min(int64_t a, int64_t b)
-    {
-        return (a > b) ? b : a;
-    }
+    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     __aicore__ inline int64_t startIndex(int64_t idx, int64_t inLen, int64_t outLen)
     {
@@ -172,10 +166,12 @@ private:
     {
         if (inputDataTypeKey == 1) { // 输入数据为fp16
             uint16_t nan = *reinterpret_cast<uint16_t*>(&value);
-            return (nan & FP16_EXPONENT_ALL_1_MASK) == FP16_EXPONENT_ALL_1_MASK && (nan & FP16_MANTISSA_NON_ZERO_MASK) != 0;
+            return (nan & FP16_EXPONENT_ALL_1_MASK) == FP16_EXPONENT_ALL_1_MASK &&
+                   (nan & FP16_MANTISSA_NON_ZERO_MASK) != 0;
         } else { // 输入数据为fp32或bf16
             uint32_t nan = *reinterpret_cast<uint32_t*>(&value);
-            return (nan & FP32_EXPONENT_ALL_1_MASK) == FP32_EXPONENT_ALL_1_MASK && (nan & FP32_MANTISSA_NON_ZERO_MASK) != 0;
+            return (nan & FP32_EXPONENT_ALL_1_MASK) == FP32_EXPONENT_ALL_1_MASK &&
+                   (nan & FP32_MANTISSA_NON_ZERO_MASK) != 0;
         }
         return false;
     }

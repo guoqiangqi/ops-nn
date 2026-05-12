@@ -40,15 +40,13 @@ using Ops::NN::Optiling::TilingRegistry;
 
 namespace rms_norm_dynamic_mx_quant {
 
-enum class ComputeMode : uint64_t
-{
+enum class ComputeMode : uint64_t {
     FULL_LOAD = 0,
     RECOMPUTE = 1,
     REDUCE_EMPTY = 2,
 };
 
-enum class OptimizeMode : uint64_t
-{
+enum class OptimizeMode : uint64_t {
     NORMAL = 0,
     OPTIMIZE = 1,
 };
@@ -79,8 +77,7 @@ private:
 
 } // namespace rms_norm_dynamic_mx_quant
 
-enum class RoundModeList
-{
+enum class RoundModeList {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,
@@ -156,42 +153,20 @@ std::string Shape2String(const T& shape)
 // ============== Base Class ==============
 class RmsNormDynamicMxQuantTilingBase : virtual public TilingBaseClass {
 public:
-    explicit RmsNormDynamicMxQuantTilingBase(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
+    explicit RmsNormDynamicMxQuantTilingBase(gert::TilingContext* context) : TilingBaseClass(context) {}
     ~RmsNormDynamicMxQuantTilingBase() override = default;
 
-    void Reset(gert::TilingContext* context) override
-    {
-        TilingBaseClass::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { TilingBaseClass::Reset(context); }
 
 protected:
-    bool IsCapable() override
-    {
-        return false;
-    }
+    bool IsCapable() override { return false; }
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus DoOpTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
-    ge::graphStatus DoLibApiTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
-    uint64_t GetTilingKey() const override
-    {
-        return 0;
-    }
-    ge::graphStatus GetWorkspaceSize() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
-    ge::graphStatus PostTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
+    ge::graphStatus DoOpTiling() override { return ge::GRAPH_SUCCESS; }
+    ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; }
+    uint64_t GetTilingKey() const override { return 0; }
+    ge::graphStatus GetWorkspaceSize() override { return ge::GRAPH_SUCCESS; }
+    ge::graphStatus PostTiling() override { return ge::GRAPH_SUCCESS; }
 
     ge::graphStatus CheckDtype();
     ge::graphStatus GetAttr();

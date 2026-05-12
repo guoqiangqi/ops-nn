@@ -124,7 +124,7 @@ __aicore__ inline void LoadL0c2GmForKernelSplit(
             self->ctx.tiling_->strideH * self->ctx.tiling_->strideW * self->ctx.tiling_->c0 + // M方向偏移
         static_cast<int64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN * hiWi +        // N方向偏移
         static_cast<int64_t>(self->ctx.curDinIdx_) * hiWi * self->ctx.tiling_->cin1 *
-            self->ctx.tiling_->c0; // D方向偏移
+            self->ctx.tiling_->c0;                                                            // D方向偏移
     int64_t inOneComputeDstOffset = 0;
     int64_t dstOffset = 0;
     int srcOffset = 0;

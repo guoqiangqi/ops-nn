@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
+/*!
  * \file test_multi_add_rms_norm_dynamic_quant_tiling.cpp
  * \brief
  */
@@ -34,18 +34,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class MultiAddRmsNormDynamicQuantTiling : public testing::Test
-{
+class MultiAddRmsNormDynamicQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MultiAddRmsNormDynamicQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MultiAddRmsNormDynamicQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MultiAddRmsNormDynamicQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MultiAddRmsNormDynamicQuantTiling TearDown" << std::endl; }
 };
 
 TEST_F(MultiAddRmsNormDynamicQuantTiling, test_001_normal_x1a_fp16)
@@ -71,7 +64,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_001_normal_x1a_fp16)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -170,7 +163,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_002_single_row_x1abc_fp16)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -247,7 +240,6 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_002_single_row_x1abc_fp16)
     ASSERT_EQ(tiling_key, 2);
 }
 
-
 TEST_F(MultiAddRmsNormDynamicQuantTiling, test_003_cut_d_x1abc_bf16)
 {
     gert::StorageShape input_shape = {{234, 1, 21264}, {234, 1, 21264}};
@@ -271,7 +263,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_003_cut_d_x1abc_bf16)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -371,7 +363,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_004_single_row_x1abc_smooth_no1no
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -467,7 +459,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_005_single_row_x1abc_smooth_has1n
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -564,7 +556,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_006_single_row_x1abc_smooth_no1ha
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -658,7 +650,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_007_single_row_x1abcdef_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -754,7 +746,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_008_single_row_x1_x2_shape_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -848,7 +840,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_009_single_row_x1ab_shape_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -941,7 +933,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_010_single_row_x1_gamma_shape_err
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1041,7 +1033,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_011_single_row_x1_smooth_shape_er
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1142,7 +1134,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_012_single_row_smooth1smooth2_sha
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1238,7 +1230,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_013_normal_y2_shape_err_no_s2_no_
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1336,7 +1328,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_014_normal_y1y2_shape_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1431,7 +1423,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_015_normal_scale1scale2_shape_err
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1527,7 +1519,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_016_normal_x_shape_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1624,7 +1616,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_017_normal_y_shape_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1720,7 +1712,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_018_normal_minus_eps_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1815,7 +1807,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_019_normal_x1_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -1910,7 +1902,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_020_normal_xab_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2005,7 +1997,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_021_normal_x1x2_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2100,7 +2092,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_022_normal_x1_gamma_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2195,7 +2187,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_023_normal_x1_smooth1_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2290,7 +2282,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_024_normal_x1_smooth2_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2385,7 +2377,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_025_normal_x1_x_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2480,7 +2472,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_026_normal_x1_y_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2575,7 +2567,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_027_normal_y1y2_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2670,7 +2662,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_028_normal_y2_dtype_err_no_s2_no_
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -2767,7 +2759,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_029_normal_scal1scale2_dtype_err)
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version = { { "Short_SoC_version", "Ascend910B" } };
+    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info

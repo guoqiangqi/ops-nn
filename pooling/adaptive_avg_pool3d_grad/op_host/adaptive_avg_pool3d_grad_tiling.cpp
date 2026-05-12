@@ -50,10 +50,9 @@ constexpr size_t DIM2 = 2;
 constexpr size_t DIM3 = 3;
 constexpr size_t DIM4 = 4;
 
-class AdaptiveAvgPool3dGradTiling
-{
+class AdaptiveAvgPool3dGradTiling {
 public:
-    explicit AdaptiveAvgPool3dGradTiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
+    explicit AdaptiveAvgPool3dGradTiling(gert::TilingContext* tilingContext) : context(tilingContext){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void PrintTilingData();
@@ -287,18 +286,15 @@ ge::graphStatus TilingPrepare4AdaptiveAvgPool3dGrad(gert::TilingParseContext* co
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-        OP_LOGE(nodeName, "Failed to get core num."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
 
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = ubSizePlatForm;
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0),
-        OP_LOGE(nodeName, "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(nodeName, "Failed to get ub size."), return ge::GRAPH_FAILED);
 
     OP_LOGD(nodeName, "TilingPrepare4AdaptiveAvgPool3dGrad end.");
     return ge::GRAPH_SUCCESS;
@@ -322,4 +318,4 @@ IMPL_OP_OPTILING(AdaptiveAvgPool3dGrad)
     .Tiling(TilingFunc4AdaptiveAvgPool3dGrad)
     .TilingParse<AdaptiveAvgPool3dGradCompileInfo>(TilingPrepare4AdaptiveAvgPool3dGrad);
 
-}  // namespace optiling
+} // namespace optiling

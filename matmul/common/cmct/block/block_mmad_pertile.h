@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -47,9 +47,9 @@ struct PertileMmParam {
 
 using namespace Cmct::Gemm::QuantBatchMatmul;
 
-template <class BlockMatmulPolicy_, class AType_, class LayoutA_, class BType_, class LayoutB_, class CType_,
-          class LayoutC_, class BiasType_, class LayoutBias_, class L1TileShape_, class L0TileShape_,
-          class TileCopyParam_ = void>
+template <
+    class BlockMatmulPolicy_, class AType_, class LayoutA_, class BType_, class LayoutB_, class CType_, class LayoutC_,
+    class BiasType_, class LayoutBias_, class L1TileShape_, class L0TileShape_, class TileCopyParam_ = void>
 class BlockMmadPertile {
     static_assert(AscendC::Std::always_false_v<BlockMatmulPolicy_>, "Should not be here!");
 };
@@ -90,8 +90,9 @@ public:
     __aicore__ inline void Init(
         const TupleShape& l0Shape, const TupleTileShape& tileL12L0, AscendC::LocalTensor<CType>* ping,
         AscendC::LocalTensor<CType>* pong, uint8_t l1BufNum = 2);
-    __aicore__ inline void operator()(const TupleShape& actualSingleShape, const AscendC::GlobalTensor<AType>& aGlobal,
-                                      const AscendC::GlobalTensor<BType>& bGlobal);
+    __aicore__ inline void operator()(
+        const TupleShape& actualSingleShape, const AscendC::GlobalTensor<AType>& aGlobal,
+        const AscendC::GlobalTensor<BType>& bGlobal);
     __aicore__ inline void UpdateParamsForNextProblem(const TupleShape& problemShape);
     __aicore__ inline void End();
     __aicore__ inline ~BlockMmadPertile();
@@ -118,8 +119,8 @@ private:
     __aicore__ inline void NotifyVector(uint16_t crossPingPongID)
     {
         AscendC::CrossCoreSetFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIV_SYNC_AIC_FLAG + crossPingPongID);
-        AscendC::CrossCoreSetFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIV_SYNC_AIC_FLAG + crossPingPongID +
-                                                                   QBMM_FLAG_ID_MAX);
+        AscendC::CrossCoreSetFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(
+            QBMM_AIV_SYNC_AIC_FLAG + crossPingPongID + QBMM_FLAG_ID_MAX);
     }
 
 public:
@@ -164,7 +165,7 @@ QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::BlockMmadPertile()
 {
     if ASCEND_IS_AIC {
-        #pragma unroll
+#pragma unroll
         for (uint8_t i = 0; i < MTE1_MTE2_EVENT_ID_NUM; ++i) {
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(i);
         }
@@ -280,7 +281,7 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
             isTailAL1 = (kOuter + maxKL1_) >= Get<MNK_K>(problemShape_);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(aL1BufferID_);
             CopyInA1Nd2Nz(aGlobal, kOuter, isTailAL1);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_); 
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_);
             for (uint64_t kInner = kOuter;
                  kInner < AscendC::Std::min(kOuter + maxKL1_, static_cast<uint64_t>(Get<MNK_K>(problemShape_)));
@@ -310,7 +311,7 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
                 isTailAL1 = (kInner + minKL1_) >= Get<MNK_K>(problemShape_);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(aL1BufferID_);
                 CopyInA1Nd2Nz(aGlobal, kInner, isTailAL1);
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_); 
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_);
                 AicBaseMadProcess(kInner, 0UL, isTailAL1, kInner - kOuter, isTailBL1);
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(aL1BufferID_);
@@ -421,8 +422,9 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
     }
     mmadParams.k = mmadK;
     mmadParams.disableGemv = true;
-    AscendC::Mmad(l0PingPongID_ == 0 ? cL0Ping_ : cL0Pong_, l0PingPongID_ == 0 ? aL0Ping_ : aL0Pong_,
-                  l0PingPongID_ == 0 ? bL0Ping_ : bL0Pong_, mmadParams);
+    AscendC::Mmad(
+        l0PingPongID_ == 0 ? cL0Ping_ : cL0Pong_, l0PingPongID_ == 0 ? aL0Ping_ : aL0Pong_,
+        l0PingPongID_ == 0 ? bL0Ping_ : bL0Pong_, mmadParams);
 }
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
@@ -462,8 +464,8 @@ QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::~BlockMmadPertile()
 {
     if ASCEND_IS_AIC {
-        #pragma unroll
-        for(uint8_t i = 0; i < MTE1_MTE2_EVENT_ID_NUM; ++i) {
+#pragma unroll
+        for (uint8_t i = 0; i < MTE1_MTE2_EVENT_ID_NUM; ++i) {
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(i);
         }
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(0 + QBMM_CUBE_SYNC_MTE1_FLAG);
@@ -475,4 +477,3 @@ __aicore__ inline BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::~
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

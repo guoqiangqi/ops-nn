@@ -43,10 +43,7 @@ static const int32_t DTYPE_INT4 = 29;
 static const size_t WORKSPACES_DEFAULT_SIZE_32B = 32;
 static const int64_t EVEN_FACTOR = 2;
 
-bool GroupQuantTiling::IsCapable()
-{
-    return true;
-}
+bool GroupQuantTiling::IsCapable() { return true; }
 const gert::Shape g_vec_1_shape = {1};
 const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
 {
@@ -270,10 +267,7 @@ ge::graphStatus GroupQuantTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupQuantTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GroupQuantTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t GroupQuantTiling::GetTilingKey() const
 {

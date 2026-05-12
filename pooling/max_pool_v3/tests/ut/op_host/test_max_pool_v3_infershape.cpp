@@ -19,42 +19,42 @@
 #include "../../../../../tests/ut/common/any_value.h"
 
 namespace {
-class MaxPoolV3UT : public testing::Test {protected:
-  static void SetUpTestCase() {
-    std::cout << "MaxPoolV3UT Proto Test SetUp" << std::endl;
-  }
+class MaxPoolV3UT : public testing::Test {
+protected:
+    static void SetUpTestCase() { std::cout << "MaxPoolV3UT Proto Test SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "MaxPoolV3UT Proto Test TearDown" << std::endl;
-  }};
+    static void TearDownTestCase() { std::cout << "MaxPoolV3UT Proto Test TearDown" << std::endl; }
+};
 
-TEST_F(MaxPoolV3UT, InferShapeOk) {
-  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3"), nullptr);
-  auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3")->infer_shape;
-  ASSERT_NE(infer_shape_func, nullptr);
+TEST_F(MaxPoolV3UT, InferShapeOk)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3"), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
 
-  gert::StorageShape x_shape = {{1, 4, 56, 56, 16}, {1, 4, 56, 56, 16}};
+    gert::StorageShape x_shape = {{1, 4, 56, 56, 16}, {1, 4, 56, 56, 16}};
 
-  std::vector<gert::StorageShape> output_shapes(1);
-  std::vector<void *> output_shapes_ref(1);
-  for (size_t i = 0; i < output_shapes.size(); ++i) {
-    output_shapes_ref[i] = &output_shapes[i];
-  }
+    std::vector<gert::StorageShape> output_shapes(1);
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
 
-  auto holder = gert::InferShapeContextFaker()
-                    .NodeIoNum(1, 1)
-                    .IrInstanceNum({1})
-                    .InputShapes({&x_shape})
-                    .OutputShapes(output_shapes_ref)
-                    .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 3, 3})},
-                                {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                                {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
-                                {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                                {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                                {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                    .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&x_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 3, 3})},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                           {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                           {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
 
-  EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
-}
+} // namespace

@@ -36,8 +36,7 @@ ACLNN_API aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(
 /**
  * @brief aclnnAddmm的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus
-aclnnAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 /**
  * @brief aclnnInplaceAddmm的第二段接口，用于执行计算。
@@ -53,7 +52,8 @@ aclnnInplaceAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* execut
  * @param [in] mat1: matmul左矩阵，数据类型支持：float16, bfloat16, format只支持ND。
  * @param [in] mat2: matmul右矩阵，数据类型支持：float16, bfloat16, 支持NZ格式。
  * @param [in] beta: self矩阵系数，数据类型支持：FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
- * @param [in] alpha: (mat1 @ mat2)矩阵计算结果系数，数据类型支持：FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
+ * @param [in] alpha: (mat1 @
+ * mat2)矩阵计算结果系数，数据类型支持：FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8。
  * @param [in] cubeMathType: 用于指定Cube单元的计算逻辑，类型为Host侧的整型int8_t。
  * @param [out] out: 计算结果，数据类型：float16, bfloat16, float32。
  * @param [out] workspaceSize: 返回需要在npu device侧申请的workspace大小。

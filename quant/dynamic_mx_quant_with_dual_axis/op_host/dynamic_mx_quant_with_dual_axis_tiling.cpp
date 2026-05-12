@@ -331,8 +331,9 @@ void DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSi
     uint64_t scale1UbSize = blockSize * BLOCK_PER_GROUP *
                             Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockW, blockSize), blockSize) * UINT8_BYTES_SIZE;
     uint64_t tmpscale2UbSize = scale2Tmp;
-    tilingParams.groupPerUb = (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
-                              (xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize + tmpscale2UbSize);
+    tilingParams.groupPerUb =
+        (tilingParams.ubSize - RESERVED_UB_SIZE) / N_BUFFER /
+        (xUbSize + y1UbSize + y2UbSize + scale2Tmp + scale1Tmp + scale2UbSize + scale1UbSize + tmpscale2UbSize);
 
     tilingParams.splitBlockH = BLOCK_PER_GROUP * blockSize * tilingParams.groupPerUb;
     tilingParams.dimNeg2SplitBlockNum = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.splitBlockH);
@@ -360,7 +361,8 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::SetTilingParams()
     tilingParams.dimNeg1IsOdd =
         Ops::Base::CeilDiv(tilingParams.dimNeg1, tilingParams.blockSize) % DIGIT_TWO == 0 ? 0 : 1; // 尾轴scale奇数列补0
     tilingParams.dimNeg2IsOdd = Ops::Base::CeilDiv(tilingParams.dimNeg2, tilingParams.blockSize) % DIGIT_TWO == 0 ?
-                                    0 : 1; // 非尾轴scale奇数行补0
+                                    0 :
+                                    1; // 非尾轴scale奇数行补0
 
     tilingParams.blockCountPerBatch = tilingParams.dimNeg2SplitBlockNum * tilingParams.dimNeg1BlockNum;
     tilingParams.scale1ColCountPerBatch =

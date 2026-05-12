@@ -24,15 +24,14 @@ template <typename T, int TILING_KEY>
 class KernelAddLayerNormGrad {
 #define HAS_ADDITIONAL_INPUT ((TILING_KEY % 10) == 1)
 public:
-    __aicore__ inline KernelAddLayerNormGrad()
-    {}
+    __aicore__ inline KernelAddLayerNormGrad() {}
 
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x_1, GM_ADDR x_2, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR dsum, GM_ADDR d_x,
         GM_ADDR d_gamma, GM_ADDR d_beta, const AddLayerNormGradTilingData tiling, GM_ADDR workspace)
     {
         InitVar(tiling);
-        if(isDeterministicKey) {
+        if (isDeterministicKey) {
             deterministicWorkSpaceSize = roundUpNumLastDimFloatLen * CONSTANT_TWO * selfTiling.numCore;
             workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace, deterministicWorkSpaceSize);
         }
@@ -40,12 +39,13 @@ public:
         if (selfTiling.numLastDim < BLOCK_AlIGN / sizeof(T)) {
             if (GetBlockIdx() == 0) {
                 GlobalTensor<T> dXGmAll;
-                dXGmAll.SetGlobalBuffer((__gm__ T *)d_x, selfTiling.numLastDim * selfTiling.numFirstDim);
-                uint32_t fullAlign = selfTiling.numFirstDim * selfTiling.numLastDim * sizeof(T) / FULL_ALIGN_BLOCK * FULL_ALIGN_BLOCK / sizeof(T);
-                if(fullAlign != 0) {
+                dXGmAll.SetGlobalBuffer((__gm__ T*)d_x, selfTiling.numLastDim * selfTiling.numFirstDim);
+                uint32_t fullAlign = selfTiling.numFirstDim * selfTiling.numLastDim * sizeof(T) / FULL_ALIGN_BLOCK *
+                                     FULL_ALIGN_BLOCK / sizeof(T);
+                if (fullAlign != 0) {
                     InitGlobalMemory(dXGmAll, fullAlign, static_cast<T>(0.0));
                 }
-                for(uint32_t i = 0; i < selfTiling.numLastDim * selfTiling.numFirstDim - fullAlign; i++) {
+                for (uint32_t i = 0; i < selfTiling.numLastDim * selfTiling.numFirstDim - fullAlign; i++) {
                     dXGmAll.SetValue(i + fullAlign, static_cast<T>(0.0));
                 }
                 DataCacheCleanAndInvalid<T, AscendC::CacheLine::SINGLE_CACHE_LINE>(dXGmAll[fullAlign]);
@@ -55,21 +55,26 @@ public:
 #endif
         InitOutputQueue();
         InitOuputGmBuffer(d_gamma, d_beta);
-        if(isComputedCore) {
-            if(isDeterministicKey) {
+        if (isComputedCore) {
+            if (isDeterministicKey) {
                 InitWorkspaceGmBuffer(workspace);
             }
             InitInputGmBuffer(dy, x_1, x_2, rstd, mean, gamma, dsum);
             InitInputQueue();
-            dXGm.SetGlobalBuffer((__gm__ T *)d_x + GetBlockIdx() * selfTiling.ndInOneCoreLength, gmOneCoreElemXY);
+            dXGm.SetGlobalBuffer((__gm__ T*)d_x + GetBlockIdx() * selfTiling.ndInOneCoreLength, gmOneCoreElemXY);
             InitTmpBuffer(workspace);
         }
 #if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
         SyncAll();
 #else
         uint32_t each_core_handle_num = BLOCK_AlIGN / sizeof(int32_t);
-        syncGlobal1_.SetGlobalBuffer((__gm__ int32_t*)workspace + isDeterministicKey * deterministicWorkSpaceSize + GetBlockNum() * FLOAT_BLOCK_ELEM, GetBlockNum() * FLOAT_BLOCK_ELEM);
-        syncGlobal_.SetGlobalBuffer((__gm__ int32_t*)workspace + isDeterministicKey * deterministicWorkSpaceSize, GetBlockNum() * FLOAT_BLOCK_ELEM);
+        syncGlobal1_.SetGlobalBuffer(
+            (__gm__ int32_t*)workspace + isDeterministicKey * deterministicWorkSpaceSize +
+                GetBlockNum() * FLOAT_BLOCK_ELEM,
+            GetBlockNum() * FLOAT_BLOCK_ELEM);
+        syncGlobal_.SetGlobalBuffer(
+            (__gm__ int32_t*)workspace + isDeterministicKey * deterministicWorkSpaceSize,
+            GetBlockNum() * FLOAT_BLOCK_ELEM);
 
         LocalTensor<int32_t> tmp_init_buf = dBetaQue.AllocTensor<int32_t>();
         Duplicate(tmp_init_buf, 0, each_core_handle_num);
@@ -118,7 +123,7 @@ public:
         }
         eachCoreHandleNum = BLOCK_AlIGN / sizeof(int32_t);
 
-        if(GetBlockIdx() < selfTiling.numCore) {
+        if (GetBlockIdx() < selfTiling.numCore) {
             isComputedCore = true;
         }
     }
@@ -137,11 +142,18 @@ public:
         }
     }
 
-    __aicore__ inline void InitWorkspaceGmBuffer(GM_ADDR workspace) {
-        workspaceGmGamma.SetGlobalBuffer((__gm__ float*)workspace + GetBlockIdx() * CONSTANT_TWO * roundUpNumLastDimFloatLen, roundUpNumLastDimFloatLen);
-        workspaceGmBeta.SetGlobalBuffer((__gm__ float*)workspace + (1 + GetBlockIdx() * CONSTANT_TWO) * roundUpNumLastDimFloatLen, roundUpNumLastDimFloatLen);
+    __aicore__ inline void InitWorkspaceGmBuffer(GM_ADDR workspace)
+    {
+        workspaceGmGamma.SetGlobalBuffer(
+            (__gm__ float*)workspace + GetBlockIdx() * CONSTANT_TWO * roundUpNumLastDimFloatLen,
+            roundUpNumLastDimFloatLen);
+        workspaceGmBeta.SetGlobalBuffer(
+            (__gm__ float*)workspace + (1 + GetBlockIdx() * CONSTANT_TWO) * roundUpNumLastDimFloatLen,
+            roundUpNumLastDimFloatLen);
         LocalTensor<float> temp_local_tensor = dGammaQue.AllocTensor<float>();
-        InitGmData(workspaceGmGamma, workspaceGmBeta, roundUpNumLastDimFloatLen, temp_local_tensor, selfTiling.roundUpNumLastDimFloat);
+        InitGmData(
+            workspaceGmGamma, workspaceGmBeta, roundUpNumLastDimFloatLen, temp_local_tensor,
+            selfTiling.roundUpNumLastDimFloat);
         dGammaQue.FreeTensor(temp_local_tensor);
     }
 
@@ -193,7 +205,7 @@ public:
 
     __aicore__ inline void CutNProcess()
     {
-        if(isComputedCore){
+        if (isComputedCore) {
             CopyInGamma(selfTiling.numLastDim, selfTiling.dyPadRight);
             LocalTensor<T> inputGamma = GammaQue.DeQue<T>();
             float reduceAxisSize = (float)1.0 / selfTiling.numLastDim;
@@ -204,13 +216,15 @@ public:
                 uint32_t offsetUbMeanVar = NOuterUbIndex * nAvailInUb;
                 uint32_t DRstdInUb = 1;
 
-                CopyIn(offsetUbXY, offsetUbMeanVar, selfTiling.numLastDim, DRstdInUb, nInOnceUb, selfTiling.dyPadRight, selfTiling.rstdPadRight);
+                CopyIn(
+                    offsetUbXY, offsetUbMeanVar, selfTiling.numLastDim, DRstdInUb, nInOnceUb, selfTiling.dyPadRight,
+                    selfTiling.rstdPadRight);
                 PrecisionCompute(nInOnceUb, inputGamma, reduceAxisSize);
                 CopyOut(offsetUbXY, selfTiling.numLastDim, nInOnceUb);
             }
             GammaQue.FreeTensor(inputGamma);
         }
-        if(isDeterministicKey) {
+        if (isDeterministicKey) {
 #if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310
             SyncAll();
 #else
@@ -357,8 +371,8 @@ private:
 
                 MainCompute(
                     dyFp32Local, x1Fp32Local, x2Fp32Local, inputRstd[offsetDMeanVar], inputMean[offsetDMeanVar],
-                    gammaFp32Local, dSumFp32Local, dXLocal, outputDgamma, outputDbeta, selfTiling.numLastDim, selfTiling.numLastDim,
-                    reduceAxisSize);
+                    gammaFp32Local, dSumFp32Local, dXLocal, outputDgamma, outputDbeta, selfTiling.numLastDim,
+                    selfTiling.numLastDim, reduceAxisSize);
 
                 if constexpr (is_same<T, half>::value) {
                     Cast(outputDx[offsetDXY], dXLocal, RoundMode::CAST_NONE, selfTiling.numLastDim);
@@ -475,7 +489,7 @@ private:
         DataCopyCustom<T>(dXGm, outputDx, d_y_in_ub, offsetUbXY, false, (uint16_t)nInOnceUb);
 
         SetAtomicAdd<float>();
-        if(isDeterministicKey){
+        if (isDeterministicKey) {
             DataCopyAutomicAdd(workspaceGmBeta, outputDbeta, selfTiling.numLastDim, 0, (uint16_t)1);
         } else {
             DataCopyAutomicAdd(dBetaGm, outputDbeta, selfTiling.numLastDim, 0, (uint16_t)1);
@@ -483,7 +497,7 @@ private:
         SetAtomicNone();
 
         SetAtomicAdd<float>();
-        if(isDeterministicKey){
+        if (isDeterministicKey) {
             DataCopyAutomicAdd(workspaceGmGamma, outputDgamma, selfTiling.numLastDim, 0, (uint16_t)1);
         } else {
             DataCopyAutomicAdd(dGammaGm, outputDgamma, selfTiling.numLastDim, 0, (uint16_t)1);
@@ -549,6 +563,6 @@ private:
     uint32_t deterministicWorkSpaceSize = 0;
     bool isComputedCore = false;
 };
-}
+} // namespace AddLayerNormGrad
 
 #endif // OPS_BUILT_IN_TBE_IMPL_ASCENDC_ADD_LAYER_NORM_GRAD_ADD_LAYER_NORM_GRAD_CUT_N

@@ -19,18 +19,11 @@
 
 using namespace std;
 
-class l2_ascend_anti_quant_test : public testing::Test
-{
+class l2_ascend_anti_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_ascend_anti_quant_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_ascend_anti_quant_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_ascend_anti_quant_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_ascend_anti_quant_test TearDown" << endl; }
 };
 
 TEST_F(l2_ascend_anti_quant_test, ascend910B2_normal_1)
@@ -772,8 +765,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_per_head_1)
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_per_head_2)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    auto tensor_1_desc = TensorDesc({3, 4}, ACL_INT4, ACL_FORMAT_ND)
-                             .ValueRange(-2, 2);
+    auto tensor_1_desc = TensorDesc({3, 4}, ACL_INT4, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_scale = TensorDesc({3}, ACL_BF16, ACL_FORMAT_ND);
     auto tensor_offset = TensorDesc({3}, ACL_BF16, ACL_FORMAT_ND);
     auto out_tensor_desc = TensorDesc({3, 4}, ACL_BF16, ACL_FORMAT_ND);

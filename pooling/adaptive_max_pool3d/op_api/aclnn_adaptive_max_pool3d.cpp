@@ -53,7 +53,8 @@ static bool isSelf4D = false;
 static const std::initializer_list<op::DataType> dtypeSupportList = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> indicesSupportList = {op::DataType::DT_INT32};
-static const std::initializer_list<op::DataType> indicesDavSupportList = {op::DataType::DT_INT32, op::DataType::DT_INT64};
+static const std::initializer_list<op::DataType> indicesDavSupportList = {
+    op::DataType::DT_INT32, op::DataType::DT_INT64};
 static const std::initializer_list<op::DataType> nullSupportList = {};
 static inline bool CheckNotNull(
     const aclTensor* self, const aclIntArray* outputSize, const aclTensor* out, const aclTensor* indices)
@@ -95,7 +96,7 @@ static inline const std::initializer_list<DataType>& GetDtypeSupportList()
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
         return dtypeSupportList;
-    } 
+    }
     return nullSupportList;
 }
 
@@ -108,15 +109,16 @@ static inline bool CheckDtypeValid(const aclTensor* self, const aclTensor* out, 
         OP_CHECK_DTYPE_NOT_SUPPORT(indices, indicesDavSupportList, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(indices, indicesSupportList, return false);
-    }	
+    }
     return true;
-} 
+}
 
 // 校验输入输出格式
 static inline bool CheckFormat(const aclTensor* self, const aclTensor* out)
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        if (self->GetStorageFormat() != ge::FORMAT_NCDHW && self->GetStorageFormat() != ge::FORMAT_NCHW && self->GetStorageFormat() != ge::FORMAT_ND) {
+        if (self->GetStorageFormat() != ge::FORMAT_NCDHW && self->GetStorageFormat() != ge::FORMAT_NCHW &&
+            self->GetStorageFormat() != ge::FORMAT_ND) {
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "Format of input is not supported, self [%s].",
                 op::ToString(self->GetStorageFormat()).GetString());
@@ -126,8 +128,8 @@ static inline bool CheckFormat(const aclTensor* self, const aclTensor* out)
         if (self->GetStorageFormat() != ge::FORMAT_NCDHW && self->GetStorageFormat() != ge::FORMAT_NCHW) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input should be NCDHW or NCHW.");
             return false;
-        } 
-    } 
+        }
+    }
 
     if (self->GetStorageFormat() != out->GetStorageFormat()) {
         OP_LOGE(
@@ -139,10 +141,7 @@ static inline bool CheckFormat(const aclTensor* self, const aclTensor* out)
 }
 
 static bool CheckOutputSize4DAV3510(
-    uint64_t size,
-    const aclIntArray* outputSize,
-    const op::Shape& selfShape,
-    const op::Shape& outputShape,
+    uint64_t size, const aclIntArray* outputSize, const op::Shape& selfShape, const op::Shape& outputShape,
     size_t offset)
 {
     for (size_t i = 0; i < OUTPUT_SIZE_THREE; ++i) {
@@ -171,7 +170,8 @@ static bool CheckOutShape(
 {
     uint64_t size = outputSize->Size();
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        if (size != static_cast<uint64_t>(OUTPUT_SIZE_NONE) && size != static_cast<uint64_t>(OUTPUT_SIZE_ONE) && size != static_cast<uint64_t>(OUTPUT_SIZE_THREE)) {
+        if (size != static_cast<uint64_t>(OUTPUT_SIZE_NONE) && size != static_cast<uint64_t>(OUTPUT_SIZE_ONE) &&
+            size != static_cast<uint64_t>(OUTPUT_SIZE_THREE)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outputSize length should be 0, 1 or 3.");
             return false;
         }
@@ -211,7 +211,7 @@ static bool CheckOutShape(
         if (indicesShape.GetDim(i) != outputShape.GetDim(i)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The [%lu] dim of outShape value should match the indicesShape value.", i);
             return false;
-        } 
+        }
     }
     return true;
 }
@@ -227,7 +227,7 @@ static inline bool checkPlatformValid()
     return (
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase());
-} 
+}
 
 static bool checkExceptiveValue(const aclTensor* self, const aclIntArray* outputSize, const aclTensor* indices)
 {
@@ -249,18 +249,20 @@ static bool checkExceptiveValue(const aclTensor* self, const aclIntArray* output
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (indices->GetDataType() == op::DataType::DT_INT32) {
-            OP_CHECK( (selfSize <= MAX_INT32),
+            OP_CHECK(
+                (selfSize <= MAX_INT32),
                 OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID, "The size of self is more than MAX_INT32, but the data type of indices should be int64."),
-            return false);
+                    ACLNN_ERR_PARAM_INVALID,
+                    "The size of self is more than MAX_INT32, but the data type of indices should be int64."),
+                return false);
         }
     } else {
         OP_CHECK(
             (selfSize <= MAX_INT32),
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "The size of self should be less than or equal to 2^31 - 1, but got selfSize:%ld",
-                selfSize),
-        return false); 
+                ACLNN_ERR_PARAM_INVALID,
+                "The size of self should be less than or equal to 2^31 - 1, but got selfSize:%ld", selfSize),
+            return false);
     }
 
     // outputSize中元素值小于0
@@ -344,13 +346,13 @@ static aclnnStatus DoMaxPool3D(
     std::string dataFormat = "NCDHW";
     const aclTensor* outResult = nullptr;
     const aclTensor* indicesResult = nullptr;
-    if (Ops::NN::AclnnUtil::IsRegbase()){
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         auto indicesDtype = indices->GetDataType();
-        std::tie(outResult, indicesResult) =
-            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize, stride, padding, dilation, ceilMode, dataFormat, executor, indicesDtype);
+        std::tie(outResult, indicesResult) = l0op::MaxPool3DWithArgmaxV2Ncdhw(
+            self, kernelSize, stride, padding, dilation, ceilMode, dataFormat, executor, indicesDtype);
     } else {
-        std::tie(outResult, indicesResult) = 
-            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize, stride, padding, dilation, ceilMode, dataFormat, executor);
+        std::tie(outResult, indicesResult) = l0op::MaxPool3DWithArgmaxV2Ncdhw(
+            self, kernelSize, stride, padding, dilation, ceilMode, dataFormat, executor);
     }
     CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(indicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -420,8 +422,12 @@ static aclnnStatus SelectAdaptiveMaxPool3D(
         size_t selfDimNum = selfShape.GetDimNum();
         const aclIntArray& outputRef = *outputSize;
         const int64_t outputD = (outputRef.Size() == 0) ? selfShape.GetDim(selfDimNum + D_DIM) : outputRef[0];
-        const int64_t outputH = (outputRef.Size() == 0) ? selfShape.GetDim(selfDimNum + H_DIM) : (outputRef.Size() == 1) ? outputD : outputRef[1];
-        const int64_t outputW = (outputRef.Size() == 0) ? selfShape.GetDim(selfDimNum + W_DIM) : (outputRef.Size() == 1) ? outputD : outputRef[2];
+        const int64_t outputH = (outputRef.Size() == 0) ? selfShape.GetDim(selfDimNum + H_DIM) :
+                                (outputRef.Size() == 1) ? outputD :
+                                                          outputRef[1];
+        const int64_t outputW = (outputRef.Size() == 0) ? selfShape.GetDim(selfDimNum + W_DIM) :
+                                (outputRef.Size() == 1) ? outputD :
+                                                          outputRef[2];
         FVector<int64_t> outputSizeData{outputD, outputH, outputW};
         aclIntArray* outputSize3 = executor->AllocIntArray(outputSizeData.data(), DHW_DIMS);
         int64_t dValueRemainder = self->GetViewShape()[INDEX_DIM2] % (*outputSize3)[INDEX_DIM0];
@@ -458,11 +464,10 @@ aclnnStatus aclnnAdaptiveMaxPool3dGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        if (self->IsEmpty() || 
-        (outputSize->Size() == OUTPUT_SIZE_NONE && self->IsEmpty()) || 
-        (outputSize->Size() == OUTPUT_SIZE_ONE &&  (*outputSize)[INDEX_DIM0] == 0) ||  
-        (outputSize->Size() == OUTPUT_SIZE_THREE &&  
-        (*outputSize)[INDEX_DIM0] * (*outputSize)[INDEX_DIM1] * (*outputSize)[INDEX_DIM2] == 0)) {
+        if (self->IsEmpty() || (outputSize->Size() == OUTPUT_SIZE_NONE && self->IsEmpty()) ||
+            (outputSize->Size() == OUTPUT_SIZE_ONE && (*outputSize)[INDEX_DIM0] == 0) ||
+            (outputSize->Size() == OUTPUT_SIZE_THREE &&
+             (*outputSize)[INDEX_DIM0] * (*outputSize)[INDEX_DIM1] * (*outputSize)[INDEX_DIM2] == 0)) {
             *workspaceSize = 0UL;
             uniqueExecutor.ReleaseTo(executor);
             return ACLNN_SUCCESS;

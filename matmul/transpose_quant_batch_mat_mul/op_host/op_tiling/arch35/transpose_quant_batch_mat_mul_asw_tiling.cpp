@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -44,14 +44,13 @@ bool TransposeQuantBatchMatMulAswTiling::IsCapable()
 {
     if (!IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX)) &&
         compileInfo_.aivNum != compileInfo_.aicNum * NUM_TWO) {
-        OP_LOGE(args_.opName,
-                "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *2.aivNum:%llu,aicNum:%llu",
-                compileInfo_.aivNum, compileInfo_.aicNum);
+        OP_LOGE(
+            args_.opName, "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *2.aivNum:%llu,aicNum:%llu",
+            compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
     return true;
 }
-
 
 void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 {
@@ -76,7 +75,8 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
-        batchSplitMode_ = batchSplitFactor_ > 1 ? TQBMMBatchSplit::BATCH_SPLIT_TRUE : TQBMMBatchSplit::BATCH_SPLIT_FALSE;
+        batchSplitMode_ =
+            batchSplitFactor_ > 1 ? TQBMMBatchSplit::BATCH_SPLIT_TRUE : TQBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
 }
 
@@ -112,8 +112,8 @@ void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
     return;
 }
 
-void TransposeQuantBatchMatMulAswTiling::CalScaleFactors(uint64_t baseASize, uint64_t baseBSize,
-                                                         uint64_t baseScaleASize, uint64_t baseScaleBSize)
+void TransposeQuantBatchMatMulAswTiling::CalScaleFactors(
+    uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize)
 {
     uint64_t biasDtypeSize = ge::GetSizeByDataType(args_.biasType);
     uint64_t baseBiasSize = args_.hasBias ? runInfo_.baseN * biasDtypeSize : 0;
@@ -143,8 +143,9 @@ void TransposeQuantBatchMatMulAswTiling::CalScaleFactors(uint64_t baseASize, uin
         leftL1sie -= (static_cast<uint64_t>(scaleFactorB_) * runInfo_.depthB1 * baseScaleBSize);
         scaleFactorA_ = std::min(static_cast<uint32_t>(leftL1sie / (runInfo_.depthA1 * baseScaleASize)), scaleFactorA_);
     } else if (scaleFactorA_ > scaleInit && scaleFactorB_ > scaleInit) {
-        leftL1sie -= (static_cast<uint64_t>(scaleInit) * runInfo_.depthB1 * baseScaleBSize +
-                      static_cast<uint64_t>(scaleInit) * runInfo_.depthA1 * baseScaleASize);
+        leftL1sie -=
+            (static_cast<uint64_t>(scaleInit) * runInfo_.depthB1 * baseScaleBSize +
+             static_cast<uint64_t>(scaleInit) * runInfo_.depthA1 * baseScaleASize);
         uint32_t scaleASec =
             std::min(static_cast<uint32_t>(leftL1sie / (runInfo_.depthA1 * baseScaleASize)), scaleFactorA_ - scaleInit);
         uint32_t scaleBSec =
@@ -173,10 +174,8 @@ void TransposeQuantBatchMatMulAswTiling::CalStepKs()
     if (runInfo_.stepKb > runInfo_.stepKa) {
         runInfo_.stepKb = runInfo_.stepKb / runInfo_.stepKa * runInfo_.stepKa;
     }
-    runInfo_.stepKa =
-        std::min(runInfo_.stepKa, static_cast<uint64_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
-    runInfo_.stepKb =
-        std::min(runInfo_.stepKb, static_cast<uint64_t>(4)); // 限制stepKb最大为4, 防止issue queue阻塞
+    runInfo_.stepKa = std::min(runInfo_.stepKa, static_cast<uint64_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
+    runInfo_.stepKb = std::min(runInfo_.stepKb, static_cast<uint64_t>(4)); // 限制stepKb最大为4, 防止issue queue阻塞
     runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
     runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
@@ -211,14 +210,12 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
 
 uint64_t TransposeQuantBatchMatMulAswTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
-                              static_cast<uint64_t>(batchSplitMode_), static_cast<uint64_t>(precisionMode_));
+    return GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_), static_cast<uint64_t>(batchSplitMode_),
+        static_cast<uint64_t>(precisionMode_));
 }
 
-uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const
-{
-    return compileInfo_.aicNum;
-}
+uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingData(TilingResult& tiling) const
 {

@@ -27,21 +27,15 @@ using namespace ut_util;
 
 class ApplyAdamWTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ApplyAdamWTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyAdamWTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ApplyAdamWTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ApplyAdamWTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(ApplyAdamWTilingTest, apply_adam_w_tiling_1000)
 {
     std::string op_type("ApplyAdamW");
-    
+
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;

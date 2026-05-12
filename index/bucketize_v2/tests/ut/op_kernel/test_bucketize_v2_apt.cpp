@@ -23,14 +23,8 @@
 using namespace std;
 class bucketize_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "bucketize_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "bucketize_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "bucketize_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "bucketize_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(bucketize_v2_test, test_case_fp32_right_false)
@@ -48,8 +42,8 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_false)
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(BucketizeV2FullLoadTilingData);
 
-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
     system("cp -r ../../../../index/bucketize_v2/tests/ut/op_kernel/bucketize_v2_data ./");
     system("chmod -R 755 ./bucketize_v2_data/");
@@ -76,18 +70,17 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_false)
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto KernelBucketizeV2 = [](GM_ADDR x, GM_ADDR boundaries, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::bucketize_v2<1,false>(x, boundaries, y, workspace, tiling);
+        ::bucketize_v2<1, false>(x, boundaries, y, workspace, tiling);
     };
-    ICPU_RUN_KF(KernelBucketizeV2, blockDim,
-                x, boundaries, y, workspace, tiling);
+    ICPU_RUN_KF(KernelBucketizeV2, blockDim, x, boundaries, y, workspace, tiling);
 
     WriteFile(path + "/bucketize_v2_data/res_output.bin", y, outputByteSize);
 
-    AscendC::GmFree((void *)x);
-    AscendC::GmFree((void *)boundaries);
-    AscendC::GmFree((void *)y);
-    AscendC::GmFree((void *)workspace);
-    AscendC::GmFree((void *)tiling);
+    AscendC::GmFree((void*)x);
+    AscendC::GmFree((void*)boundaries);
+    AscendC::GmFree((void*)y);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
 
     int ret = system(("cd " + path + "/bucketize_v2_data && python3 compare_data.py int32").c_str());
     std::cout << "compare exit = " << ret << std::endl;
@@ -110,8 +103,8 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_true)
     size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(BucketizeV2FullLoadTilingData);
 
-    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(workspaceFileSize);
-    uint8_t *tiling = (uint8_t *)AscendC::GmAlloc(tilingDataSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
     system("cp -r ../../../../index/bucketize_v2/tests/ut/op_kernel/bucketize_v2_data ./");
     system("chmod -R 755 ./bucketize_v2_data/");
@@ -138,18 +131,17 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_true)
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto KernelBucketizeV2 = [](GM_ADDR x, GM_ADDR boundaries, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::bucketize_v2<1,true>(x, boundaries, y, workspace, tiling);
+        ::bucketize_v2<1, true>(x, boundaries, y, workspace, tiling);
     };
-    ICPU_RUN_KF(KernelBucketizeV2, blockDim,
-                x, boundaries, y, workspace, tiling);
+    ICPU_RUN_KF(KernelBucketizeV2, blockDim, x, boundaries, y, workspace, tiling);
 
     WriteFile(path + "/bucketize_v2_data/res_output.bin", y, outputByteSize);
 
-    AscendC::GmFree((void *)x);
-    AscendC::GmFree((void *)boundaries);
-    AscendC::GmFree((void *)y);
-    AscendC::GmFree((void *)workspace);
-    AscendC::GmFree((void *)tiling);
+    AscendC::GmFree((void*)x);
+    AscendC::GmFree((void*)boundaries);
+    AscendC::GmFree((void*)y);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
 
     int ret = system(("cd " + path + "/bucketize_v2_data && python3 compare_data.py int32").c_str());
     std::cout << "compare exit = " << ret << std::endl;

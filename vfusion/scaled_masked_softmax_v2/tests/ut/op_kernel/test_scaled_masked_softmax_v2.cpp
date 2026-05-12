@@ -25,17 +25,10 @@ using namespace std;
 extern "C" __global__ __aicore__ void scaled_masked_softmax_v2(
     GM_ADDR x, GM_ADDR mask, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
-class scaled_masked_softmax_v2_test : public testing::Test
-{
+class scaled_masked_softmax_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "scaled_masked_softmax_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "scaled_masked_softmax_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "scaled_masked_softmax_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "scaled_masked_softmax_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(scaled_masked_softmax_v2_test, test_case_half_align)

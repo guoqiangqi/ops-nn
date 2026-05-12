@@ -20,5 +20,6 @@ TEST_P(SPARSE_SUITE_NAME_test, generalTest)
     Sparse4to2QuantMatmulTestUtils::TestOneParamCase(param);
 }
 
-INSTANTIATE_TEST_CASE_P(SPARSECASE, SPARSE_SUITE_NAME_test,
-                        testing::ValuesIn(Sparse4to2QuantMatmulTestUtils::GetParams("Ascend910B2", "sparse_bf16")));
+INSTANTIATE_TEST_CASE_P(
+    SPARSECASE, SPARSE_SUITE_NAME_test,
+    testing::ValuesIn(Sparse4to2QuantMatmulTestUtils::GetParams("Ascend910B2", "sparse_bf16")));

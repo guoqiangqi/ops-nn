@@ -31,32 +31,29 @@ using namespace std;
 using namespace ge;
 
 class MaxPool3DTiling : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "MaxPool3DTiling SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase() { std::cout << "MaxPool3DTiling SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "MaxPool3DTiling TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "MaxPool3DTiling TearDown" << std::endl; }
 };
 
 template <typename T>
-static string to_string(void* buf, size_t size) {
-  std::string result;
-  const T* data = reinterpret_cast<const T*>(buf);
-  size_t len = size / sizeof(T);
-  for (size_t i = 0; i < len; i++) {
-    result += std::to_string(data[i]);
-    result += " ";
-  }
-  return result;
+static string to_string(void* buf, size_t size)
+{
+    std::string result;
+    const T* data = reinterpret_cast<const T*>(buf);
+    size_t len = size / sizeof(T);
+    for (size_t i = 0; i < len; i++) {
+        result += std::to_string(data[i]);
+        result += " ";
+    }
+    return result;
 }
 
-static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape, std::vector<int64_t> ksize,
-                            std::vector<int64_t> strides, std::string padding, std::vector<int64_t> pads,
-                            std::vector<int64_t> dilation, std::string data_format, int64_t ceil_mode,
-                            ge::DataType dtype, uint64_t except_tilingkey, std::string expect)
+static void ExecuteTestCase(
+    gert::StorageShape xShape, gert::StorageShape yShape, std::vector<int64_t> ksize, std::vector<int64_t> strides,
+    std::string padding, std::vector<int64_t> pads, std::vector<int64_t> dilation, std::string data_format,
+    int64_t ceil_mode, ge::DataType dtype, uint64_t except_tilingkey, std::string expect)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -96,10 +93,10 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -117,13 +114,14 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(padding)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilation)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(ceil_mode)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)}})
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(padding)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilation)},
+                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(ceil_mode)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -163,7 +161,8 @@ TEST_F(MaxPool3DTiling, MaxPool3DTiling_TreeDim)
     uint64_t except_tilingkey = 211110;
     std::string expect =
         "21 12 7 17 3 2 3 5 4 2 5 4 3 4 4 4 1 3 3 2 1 1 1 38 1 1 1 3 17 3 2 1 4 10608 16 0 1 0 2 2 0 0 0 0 ";
-    
-    ExecuteTestCase(xShape, yShape, ksize, strides, padding_mode, pads, dilation, data_format, ceil_mode, dtype,
-                         except_tilingkey, expect);
+
+    ExecuteTestCase(
+        xShape, yShape, ksize, strides, padding_mode, pads, dilation, data_format, ceil_mode, dtype, except_tilingkey,
+        expect);
 }

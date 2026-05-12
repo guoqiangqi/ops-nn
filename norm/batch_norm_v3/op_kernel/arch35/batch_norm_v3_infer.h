@@ -49,10 +49,7 @@ class BatchNormV3Infer {
 public:
     __aicore__ inline BatchNormV3Infer(){};
 
-    __aicore__ inline BatchNormV3Infer(const BatchNormV3InferTilingData* tilingDataIn)
-    {
-        tilingData_ = tilingDataIn;
-    }
+    __aicore__ inline BatchNormV3Infer(const BatchNormV3InferTilingData* tilingDataIn) { tilingData_ = tilingDataIn; }
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y, TPipe* pipeIn)

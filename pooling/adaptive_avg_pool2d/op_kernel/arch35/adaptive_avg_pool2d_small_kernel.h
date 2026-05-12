@@ -54,11 +54,8 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB642B32 = {
 };
 
 constexpr AscendC::MicroAPI::CastTrait castTraitI32F32 = {
-    AscendC::MicroAPI::RegLayout::UNKNOWN,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT
-};
+    AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 class AdaptiveAvgPool2dSmallKernel {
@@ -109,9 +106,10 @@ protected:
     uint32_t ubAlignNum_;
     BlockSplitParam blockPara_;
     const AdaptivePool2dSmallKernelTilingData* tilingData_;
-    using IndexRegType = typename std::conditional<IsSameType<ID_T, int64_t>::value,
-                         typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-                         typename AscendC::MicroAPI::RegTensor<int32_t>>::type;  
+    using IndexRegType = typename std::conditional<
+        IsSameType<ID_T, int64_t>::value,
+        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
+        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
 };
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -138,10 +136,8 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::Init(GM
 
     uint64_t startBufSize =
         ops::CeilAlign(tilingData_->maxDimOut * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
-    uint64_t hBufSize =
-        ops::CeilAlign(tilingData_->hoFactor * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
-    uint64_t wBufSize =
-        ops::CeilAlign(tilingData_->woFactor * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
+    uint64_t hBufSize = ops::CeilAlign(tilingData_->hoFactor * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
+    uint64_t wBufSize = ops::CeilAlign(tilingData_->woFactor * sizeof(int32_t), static_cast<uint64_t>(UB_BLOCK_SIZE));
 
     pipe_->InitBuffer(startIdxBuf, startBufSize);
     pipe_->InitBuffer(hKerSizeBuf, hBufSize);
@@ -374,7 +370,6 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::CalKern
                 MicroAPI::DataCopy(startIdxAddr + i * vfLen, startIdxReg, calMask);
                 MicroAPI::DataCopy(kernelSizeAddr + i * vfLen, kerSizeReg, calMask);
             }
-            
         }
     }
 }

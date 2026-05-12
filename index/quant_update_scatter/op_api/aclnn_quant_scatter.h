@@ -39,11 +39,10 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码
  */
-ACLNN_API aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(aclTensor* selfRef, const aclTensor* indices,
-                                                               const aclTensor* updates, const aclTensor* quantScales,
-                                                               const aclTensor* quantZeroPoints, int64_t axis,
-                                                               int64_t quantAxis, int64_t reduction,
-                                                               uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(
+    aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates, const aclTensor* quantScales,
+    const aclTensor* quantZeroPoints, int64_t axis, int64_t quantAxis, int64_t reduction, uint64_t* workspaceSize,
+    aclOpExecutor** executor);
 
 /**
  * @brief: aclnnInplaceQuantScatter的第二段接口，用于执行计算
@@ -58,11 +57,11 @@ ACLNN_API aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(aclTensor* selfRe
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnInplaceQuantScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                               aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnInplaceQuantScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_LEVEL2_ACLNN_QUANT_SCATTER_H_
+#endif // OP_API_INC_LEVEL2_ACLNN_QUANT_SCATTER_H_

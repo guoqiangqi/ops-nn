@@ -26,10 +26,7 @@ constexpr static uint32_t WELFORD_DEFAULT_WORKSPACE = 16 * 1024 * 1024;
 constexpr static int64_t WELFORD_B32_SIZE = 4;
 constexpr static int64_t WELFORD_B16_SIZE = 2;
 
-bool LayerNormV3WelfordTiling::IsCapable()
-{
-    return commonParams.isRegBase;
-}
+bool LayerNormV3WelfordTiling::IsCapable() { return commonParams.isRegBase; }
 
 ge::graphStatus LayerNormV3WelfordTiling::DoOpTiling()
 {

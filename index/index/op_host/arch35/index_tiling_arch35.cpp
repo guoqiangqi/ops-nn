@@ -219,15 +219,9 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
     return GenerateTilingKey();
 }
 
-ge::graphStatus IndexSimtTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus IndexSimtTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus IndexSimtTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus IndexSimtTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus IndexSimtTiling::GenerateTilingKey()
 {
@@ -318,10 +312,7 @@ ge::graphStatus IndexSimtTiling::GenIndexTilingKey()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t IndexSimtTiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
+uint64_t IndexSimtTiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus IndexSimtTiling::GetWorkspaceSize()
 {

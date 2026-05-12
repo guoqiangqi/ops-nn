@@ -84,16 +84,15 @@ bool GemmV3BaseTiling::IsCapable()
     ge::DataType dtypeC = context_->GetInputDesc(INDEX_C)->GetDataType();
     ge::DataType dtypeY = context_->GetOutputDesc(INDEX_Y)->GetDataType();
     if (dtypeC != dtypeY) {
-        OP_LOGW(params_.opName,
-                "self dtype (%s) and out dtype (%s) are not the same.",
-                Ops::Base::ToString(dtypeC).c_str(),
-                Ops::Base::ToString(dtypeY).c_str());
+        OP_LOGW(
+            params_.opName, "self dtype (%s) and out dtype (%s) are not the same.", Ops::Base::ToString(dtypeC).c_str(),
+            Ops::Base::ToString(dtypeY).c_str());
         return false;
     }
     if (dtypeY != ge::DT_FLOAT16 && dtypeY != ge::DT_BF16) {
-        OP_LOGW(params_.opName,
-                "invalid out dtype (%s), only support half or bfloat16 output.",
-                Ops::Base::ToString(dtypeY).c_str());
+        OP_LOGW(
+            params_.opName, "invalid out dtype (%s), only support half or bfloat16 output.",
+            Ops::Base::ToString(dtypeY).c_str());
         return false;
     }
     return true;
@@ -124,12 +123,10 @@ ge::graphStatus GemmV3BaseTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     using namespace optiling::matmul_v3;
-    tilingKey_ = GET_TPL_TILING_KEY(static_cast<uint64_t>(TilingEnableFullLoad::BASE),
-                                    static_cast<uint64_t>(TilingEnableSplitCore::BASE),
-                                    static_cast<uint64_t>(TilingEnableFixOpti::BASE),
-                                    static_cast<uint64_t>(MixNd2NzType::NO_ND2NZ),
-                                    static_cast<uint64_t>(TilingEnableSpecialOpti::BASE),
-                                    static_cast<uint64_t>(TilingEnableFp32Addmm::TRUE));
+    tilingKey_ = GET_TPL_TILING_KEY(
+        static_cast<uint64_t>(TilingEnableFullLoad::BASE), static_cast<uint64_t>(TilingEnableSplitCore::BASE),
+        static_cast<uint64_t>(TilingEnableFixOpti::BASE), static_cast<uint64_t>(MixNd2NzType::NO_ND2NZ),
+        static_cast<uint64_t>(TilingEnableSpecialOpti::BASE), static_cast<uint64_t>(TilingEnableFp32Addmm::TRUE));
     return ge::GRAPH_SUCCESS;
 }
 ge::graphStatus GemmV3BaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
@@ -150,17 +147,17 @@ ge::graphStatus GemmV3BaseTiling::PostTiling()
 {
     tiling_.PrintTiling();
     size_t sizeTilingData = sizeof(GemmV3TilingData);
-    OP_TILING_CHECK(sizeTilingData % sizeof(uint64_t) != 0,
-                    OP_LOGE(params_.opName, "tiling data size[%zu] is not aligned to 8", sizeTilingData),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        sizeTilingData % sizeof(uint64_t) != 0,
+        OP_LOGE(params_.opName, "tiling data size[%zu] is not aligned to 8", sizeTilingData), return ge::GRAPH_FAILED);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     context_->GetRawTilingData()->SetDataSize(sizeTilingData);
     context_->SetBlockDim(tilingData_.blockDim);
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_TILING_CHECK(workspaces == nullptr,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        workspaces == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "workspaces is null"),
+        return ge::GRAPH_FAILED);
     workspaces[0] = workspaceSize_;
 
     auto tilingPtr = static_cast<GemmV3TilingData*>(context_->GetRawTilingData()->GetData());

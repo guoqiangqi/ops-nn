@@ -183,16 +183,16 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::GetShapeAttrsInfo()
     if (format == FORMAT_NHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NHWC_DIM_NUM,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x",
-                std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NHWC format"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                opName, "x", std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NHWC format"),
             return ge::GRAPH_FAILED);
         fusedALen = xStorageShape.GetDim(DIM_3);
         fusedBLen = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
     } else if (format == FORMAT_NDHWC) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NDHWC_DIM_NUM,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x",
-                std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NDHWC format"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                opName, "x", std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NDHWC format"),
             return ge::GRAPH_FAILED);
         fusedALen = xStorageShape.GetDim(DIM_4);
         fusedBLen = xStorageShape.GetDim(DIM_0) * xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) *
@@ -200,8 +200,8 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::GetShapeAttrsInfo()
     } else if (format == FORMAT_NCHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NHWC_DIM_NUM,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x",
-                std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NCHW format"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                opName, "x", std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NCHW format"),
             return ge::GRAPH_FAILED);
         bool hwIsOne = xStorageShape.GetDim(DIM_2) == 1 && xStorageShape.GetDim(DIM_3) == 1;
         if (!hwIsOne) {
@@ -212,8 +212,8 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::GetShapeAttrsInfo()
     } else if (format == FORMAT_NCDHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != NDHWC_DIM_NUM,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x",
-                std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NCDHW format"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                opName, "x", std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NCDHW format"),
             return ge::GRAPH_FAILED);
         bool dhwIsOne =
             xStorageShape.GetDim(DIM_2) == 1 && xStorageShape.GetDim(DIM_3) == 1 && xStorageShape.GetDim(DIM_4) == 1;
@@ -234,9 +234,10 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
 {
     // 切分A、B基本块， （B,A） -- >(Bouter, Aouter, Binner*Ainner*ATileBase)
     int64_t aInner = 1;
-    int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
-                            (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement) * aInner * aTileBase) /
-                           bytesPerElement / INPUT_OUTPUT_NUM;
+    int64_t ubBufferSize =
+        (aicoreParams_.ubSize / DOUBLE_BUFFER -
+         (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement) * aInner * aTileBase) /
+        bytesPerElement / INPUT_OUTPUT_NUM;
 
     // 先按照B切分，再切A
     int64_t bFactorMax = ubBufferSize / aTileBase;
@@ -245,9 +246,9 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
     int64_t bTail = fusedBLen % bInner;
     int64_t tileBlockBTail = bTail == 0 ? bInner : bTail;
 
-    int64_t aFactorMax =
-        aicoreParams_.ubSize / DOUBLE_BUFFER / aTileBase /
-        (bInner * INPUT_OUTPUT_NUM * bytesPerElement + WEIGHT_BIAS_NUM * bytesPerWeightElement + MEAN_VAR_NUM * FLOAT32_BYTES);
+    int64_t aFactorMax = aicoreParams_.ubSize / DOUBLE_BUFFER / aTileBase /
+                         (bInner * INPUT_OUTPUT_NUM * bytesPerElement + WEIGHT_BIAS_NUM * bytesPerWeightElement +
+                          MEAN_VAR_NUM * FLOAT32_BYTES);
     int64_t aInnerMax = fusedALen / aTileBase;
     aInner = aInnerMax <= aFactorMax ? aInnerMax : aFactorMax;
 
@@ -278,15 +279,9 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus BatchNormV3InferLastChannelTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus BatchNormV3InferLastChannelTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t BatchNormV3InferLastChannelTiling::GetTilingKey() const
-{
-    return TILINGKEY_INFER_LAST_CHANNEL;
-}
+uint64_t BatchNormV3InferLastChannelTiling::GetTilingKey() const { return TILINGKEY_INFER_LAST_CHANNEL; }
 
 ge::graphStatus BatchNormV3InferLastChannelTiling::GetWorkspaceSize()
 {

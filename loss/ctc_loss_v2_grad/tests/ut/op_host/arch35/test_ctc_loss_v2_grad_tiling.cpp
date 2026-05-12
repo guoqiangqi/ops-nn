@@ -28,15 +28,9 @@ using namespace ge;
 
 class CTCLossV2GradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "CTCLossV2Grad Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "CTCLossV2Grad Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "CTCLossV2Grad Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "CTCLossV2Grad Tiling TearDown" << std::endl; }
 };
 
 TEST_F(CTCLossV2GradTiling, test_rt2_success)

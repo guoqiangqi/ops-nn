@@ -22,15 +22,9 @@
 
 class gelugrad : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "gelugrad SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "gelugrad SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "gelugrad TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "gelugrad TearDown" << std::endl; }
 };
 
 TEST_F(gelugrad, gelugrad_infershape_95_test)

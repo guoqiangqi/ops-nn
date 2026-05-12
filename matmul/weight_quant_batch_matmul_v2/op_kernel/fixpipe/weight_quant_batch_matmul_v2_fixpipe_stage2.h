@@ -26,8 +26,7 @@ using AscendC::LoadData2DParams;
 
 // a * weight_fp16 + bias_fp16 = y_fp16
 template <bool hasBias>
-class WeightQuantBatchMatmulV2FixpipeStage2
-{
+class WeightQuantBatchMatmulV2FixpipeStage2 {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2FixpipeStage2(){};
     __aicore__ inline void Init(

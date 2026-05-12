@@ -41,8 +41,7 @@ constexpr float MAX_TANH = 8.8;
 constexpr float MIN_TANH = -8.8;
 
 template <typename T>
-class GeGluGradV2Base310p
-{
+class GeGluGradV2Base310p {
 public:
     __aicore__ inline GeGluGradV2Base310p(
         GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, GM_ADDR workspace, const GeGluGradV2TilingData* tilingDataPtr)

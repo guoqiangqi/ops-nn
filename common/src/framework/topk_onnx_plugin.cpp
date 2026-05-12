@@ -119,8 +119,8 @@ static Status ParseOpToGraphTopKV9(const ge::Operator& op, ge::Graph& graph)
 
 REGISTER_CUSTOM_OP("PartitionedCall")
     .FrameworkType(ONNX)
-    .OriginOpType(std::vector<ge::AscendString>{ge::AscendString("ai.onnx::8::TopK"),
-                                                ge::AscendString("ai.onnx::9::TopK")})
+    .OriginOpType(std::vector<ge::AscendString>{
+        ge::AscendString("ai.onnx::8::TopK"), ge::AscendString("ai.onnx::9::TopK")})
     .ParseParamsFn(ParseParamsTopKV9)
     .ParseOpToGraphFn(ParseOpToGraphTopKV9)
     .ImplyType(ImplyType::TVM);
@@ -128,14 +128,10 @@ REGISTER_CUSTOM_OP("PartitionedCall")
 REGISTER_CUSTOM_OP("TopK")
     .FrameworkType(ONNX)
     .OriginOpType(
-        {ge::AscendString("ai.onnx::10::TopK"),
-         ge::AscendString("ai.onnx::11::TopK"),
-         ge::AscendString("ai.onnx::12::TopK"),
-         ge::AscendString("ai.onnx::13::TopK"),
-         ge::AscendString("ai.onnx::14::TopK"),
-         ge::AscendString("ai.onnx::15::TopK"),
-         ge::AscendString("ai.onnx::16::TopK"),
-         ge::AscendString("ai.onnx::17::TopK"),
+        {ge::AscendString("ai.onnx::10::TopK"), ge::AscendString("ai.onnx::11::TopK"),
+         ge::AscendString("ai.onnx::12::TopK"), ge::AscendString("ai.onnx::13::TopK"),
+         ge::AscendString("ai.onnx::14::TopK"), ge::AscendString("ai.onnx::15::TopK"),
+         ge::AscendString("ai.onnx::16::TopK"), ge::AscendString("ai.onnx::17::TopK"),
          ge::AscendString("ai.onnx::18::TopK")})
     .ParseParamsFn(ParseParamsTopK)
     .ImplyType(ImplyType::TVM);

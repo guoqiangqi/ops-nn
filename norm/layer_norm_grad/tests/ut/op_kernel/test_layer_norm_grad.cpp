@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -21,19 +21,13 @@
 using namespace std;
 
 extern "C" void layer_norm_grad(
-    uint8_t* dy, uint8_t* x, uint8_t* variance, uint8_t* mean, uint8_t* gamma, uint8_t* dx, uint8_t* dgamma, uint8_t* dbeta,
-    uint8_t* workspace, uint8_t* tiling);
+    uint8_t* dy, uint8_t* x, uint8_t* variance, uint8_t* mean, uint8_t* gamma, uint8_t* dx, uint8_t* dgamma,
+    uint8_t* dbeta, uint8_t* workspace, uint8_t* tiling);
 
 class layer_norm_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "layer_norm_grad_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "layer_norm_grad_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "layer_norm_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "layer_norm_grad_test TearDown\n" << endl; }
 };
 
 TEST_F(layer_norm_grad_test, test_case_float32_recompute)
@@ -66,8 +60,7 @@ TEST_F(layer_norm_grad_test, test_case_float32_recompute)
     char* path_ = get_current_dir_name();
     string path(path_);
 
-    LayerNormGradTilingDataRecompute* tilingDatafromBin =
-        reinterpret_cast<LayerNormGradTilingDataRecompute*>(tiling);
+    LayerNormGradTilingDataRecompute* tilingDatafromBin = reinterpret_cast<LayerNormGradTilingDataRecompute*>(tiling);
 
     tilingDatafromBin->row = 1;
     tilingDatafromBin->col = 1024;
@@ -278,7 +271,7 @@ TEST_F(layer_norm_grad_test, test_case_float32_big_n)
     tilingDatafromBin->gammaBetaResultCacheID = 1;
     tilingDatafromBin->gammaBetaNfactor = 160;
     tilingDatafromBin->gammaBetaMfactor = 64;
-    
+
     tilingDatafromBin->backwardBlockDim = 64;
     tilingDatafromBin->backwardNPerBlock = 156;
     tilingDatafromBin->backwardNRem = 16;

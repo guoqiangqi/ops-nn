@@ -26,8 +26,7 @@ template <typename T>
 using OneScalarBinaryOp = void(const LocalTensor<T>&, const LocalTensor<T>&, const T&, const int32_t&);
 
 template <typename T, typename P, OneScalarBinaryOp<P>* op, uint8_t paramsCount>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         const LocalTensor<T>& dataLocal, const LocalTensor<T>& outLocal, LocalTensor<float>& float32Tensor, T scalarVal,
@@ -41,8 +40,7 @@ public:
 
 #if __CCE_AICORE__ >= 220
 template <OneScalarBinaryOp<float>* op, uint8_t paramsCount>
-class InnerComputer<bfloat16_t, float, op, paramsCount>
-{
+class InnerComputer<bfloat16_t, float, op, paramsCount> {
 public:
     __aicore__ inline void Compute(
         const LocalTensor<bfloat16_t>& dataLocal, const LocalTensor<bfloat16_t>& outLocal,
@@ -80,10 +78,9 @@ private:
 template <
     typename T, typename P, OneScalarBinaryOp<P>* op, int32_t bufferNum = BUFFER_NUM,
     uint8_t paramsCount = INPUT_PARAMETER_COUNT, bool needCopyOut = NEED_COPY_OUT>
-class ForeachOneScalarBinary
-    : public KernelForeachUnary<
-          T, ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum, paramsCount, needCopyOut>
-{
+class ForeachOneScalarBinary : public KernelForeachUnary<
+                                   T, ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum,
+                                   paramsCount, needCopyOut> {
 public:
     using Base = KernelForeachUnary<
         T, ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum, paramsCount, needCopyOut>;
@@ -116,22 +113,15 @@ private:
         Base::outQueue.template EnQue<T>(outLocal);
     }
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
 
-    __aicore__ inline void BeforeProcess()
-    {}
+    __aicore__ inline void BeforeProcess() {}
 
-    __aicore__ inline void AfterProcess()
-    {}
+    __aicore__ inline void AfterProcess() {}
 
-    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
-    {
-        return false;
-    }
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
 
-    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
-    {}
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
 
     friend Base;
 };

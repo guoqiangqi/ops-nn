@@ -26,25 +26,22 @@ using namespace std;
 using namespace ge;
 
 class HardtanhGradTilingTest : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "HardtanhGradTilingTest SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase() { std::cout << "HardtanhGradTilingTest SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "HardtanhGradTilingTest TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "HardtanhGradTilingTest TearDown" << std::endl; }
 };
 
-static string TilingData2Str(const gert::TilingData *tiling_data) {
-  auto data = tiling_data->GetData();
-  string result;
-  for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int64_t)) {
-    result += std::to_string((reinterpret_cast<const int64_t *>(tiling_data->GetData())[i / sizeof(int64_t)]));
-    result += " ";
-  }
+static string TilingData2Str(const gert::TilingData* tiling_data)
+{
+    auto data = tiling_data->GetData();
+    string result;
+    for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int64_t)) {
+        result += std::to_string((reinterpret_cast<const int64_t*>(tiling_data->GetData())[i / sizeof(int64_t)]));
+        result += " ";
+    }
 
-  return result;
+    return result;
 }
 
 static void DoTilingTest(
@@ -130,7 +127,7 @@ static void DoTilingTest(
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), expect_status);
-    if(expect_status != ge::GRAPH_SUCCESS){
+    if (expect_status != ge::GRAPH_SUCCESS) {
         return;
     }
     // todo check tiling result
@@ -164,15 +161,18 @@ TEST_F(HardtanhGradTilingTest, test_tiling_bf16_03)
     DoTilingTest(Shape, Shape, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, expect_tilingKey, expect_tiling_data);
 }
 
-TEST_F(HardtanhGradTilingTest, test_tiling_failed_diff_shape_04) {
+TEST_F(HardtanhGradTilingTest, test_tiling_failed_diff_shape_04)
+{
     gert::StorageShape input_shape = {{1, 1024}, {1, 1024}};
     gert::StorageShape output_shape = {{2, 1024}, {2, 1024}};
     int expect_tilingKey = 0;
     string expect_tiling_data = "";
-    DoTilingTest(input_shape, output_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, expect_tilingKey, expect_tiling_data);
+    DoTilingTest(
+        input_shape, output_shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED, expect_tilingKey, expect_tiling_data);
 }
 
-TEST_F(HardtanhGradTilingTest, test_tiling_failed_diff_dtype_05) {
+TEST_F(HardtanhGradTilingTest, test_tiling_failed_diff_dtype_05)
+{
     gert::StorageShape Shape = {{1, 1024}, {1, 1024}};
     int expect_tilingKey = 0;
     string expect_tiling_data = "";

@@ -409,7 +409,8 @@ static void CalNInUb(const uint32_t blockNumberTdtype, TilingStruct& tilingStruc
 
     tilingStruct.roundUpNumLastDim = ROUND_UP(tilingStruct.numLastDim, blockNumberTdtype);
     tilingStruct.roundUp1Dtype = ROUND_UP(1, BLOCK_NUMBER);
-    tilingStruct.roundUpNumLastDimFloat = (static_cast<uint64_t>(tilingStruct.numLastDim) + BLOCK_NUMBER -1) / BLOCK_NUMBER * BLOCK_NUMBER * sizeof(float);
+    tilingStruct.roundUpNumLastDimFloat = (static_cast<uint64_t>(tilingStruct.numLastDim) + BLOCK_NUMBER - 1) /
+                                          BLOCK_NUMBER * BLOCK_NUMBER * sizeof(float);
 }
 
 void SetTiling(
@@ -526,11 +527,10 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     OP_LOGD(context, "Begin to do Tiling4AddLayerNormGrad");
     context->SetScheduleMode(SCHEDULE_MODE);
     bool hasDxInput = false;
-    OP_CHECK_IF(!BasicCheck(context, tilingStruct, hasDxInput), OP_LOGE(context, "Basic check is Invaild."),
-        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        !CheckInputOutputShape(context), OP_LOGE(context, "Input shape is Invaild."),
+        !BasicCheck(context, tilingStruct, hasDxInput), OP_LOGE(context, "Basic check is Invaild."),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape is Invaild."), return ge::GRAPH_FAILED);
     const gert::StorageShape* dyShape = context->GetInputShape(0);
     const gert::StorageShape* gammaShape = context->GetInputShape(5);
     auto dyTensor = context->GetInputDesc(0);
@@ -538,8 +538,8 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     uint32_t dtypeKey = 0;
     uint32_t blockNumberTdtype = 0;
     OP_CHECK_IF(
-        !CheckAndSetDtype(dyDataType, dtypeKey, blockNumberTdtype),
-        OP_LOGE(context, "Dtype is not support."), return ge::GRAPH_FAILED);
+        !CheckAndSetDtype(dyDataType, dtypeKey, blockNumberTdtype), OP_LOGE(context, "Dtype is not support."),
+        return ge::GRAPH_FAILED);
     uint32_t numFirstDim = 1;
     uint32_t gammaDims = gammaShape->GetStorageShape().GetDimNum();
     for (uint32_t i = 0; i < dyShape->GetStorageShape().GetDimNum() - gammaDims; i++) {
@@ -591,7 +591,8 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     size_t usrWorkSpaceSize = 20 * 1024 * 1024;
     size_t deterministicWorkSpaceSize = numCore * tilingStruct.roundUpNumLastDimFloat * NUMBER_TWO;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    currentWorkspace[0] = sysWorkspaceSize + usrWorkSpaceSize + tilingStruct.isDeterministicKey * deterministicWorkSpaceSize;
+    currentWorkspace[0] =
+        sysWorkspaceSize + usrWorkSpaceSize + tilingStruct.isDeterministicKey * deterministicWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
 

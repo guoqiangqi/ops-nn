@@ -33,8 +33,8 @@ static constexpr int OUTPUT_PD_SHIFT_INDEX = 2;
 static constexpr int OUTPUT_PD_GAMMA_INDEX = 3;
 static constexpr int OUTPUT_PD_BETA_INDEX = 4;
 
-
-static bool CheckAllNotNull(const std::vector<const gert::Shape*>& shapes) {
+static bool CheckAllNotNull(const std::vector<const gert::Shape*>& shapes)
+{
     for (auto shape : shapes) {
         if (shape == nullptr) {
             return false;
@@ -43,8 +43,8 @@ static bool CheckAllNotNull(const std::vector<const gert::Shape*>& shapes) {
     return true;
 }
 
-static void SetOutputShapeFromInput(const gert::Shape* input_shape,
-                                   gert::Shape* output_shape) {
+static void SetOutputShapeFromInput(const gert::Shape* input_shape, gert::Shape* output_shape)
+{
     if (Ops::Base::IsUnknownRank(*input_shape)) {
         Ops::Base::SetUnknownRank(*output_shape);
     } else {
@@ -52,9 +52,9 @@ static void SetOutputShapeFromInput(const gert::Shape* input_shape,
     }
 }
 
-static void SetOutputShapeFromInput(const gert::Shape* input_shape,
-                                   gert::Shape* output_shape1,
-                                   gert::Shape* output_shape2) {
+static void SetOutputShapeFromInput(
+    const gert::Shape* input_shape, gert::Shape* output_shape1, gert::Shape* output_shape2)
+{
     if (Ops::Base::IsUnknownRank(*input_shape)) {
         Ops::Base::SetUnknownRank(*output_shape1);
         Ops::Base::SetUnknownRank(*output_shape2);
@@ -64,7 +64,8 @@ static void SetOutputShapeFromInput(const gert::Shape* input_shape,
     }
 }
 
-static ge::graphStatus InferShapeAdaLayerNormGrad(gert::InferShapeContext* context) {
+static ge::graphStatus InferShapeAdaLayerNormGrad(gert::InferShapeContext* context)
+{
     if (context == nullptr) {
         OP_LOGE("AdaLayerNormGrad", "InferShapeContext is nullptr");
         return ge::GRAPH_FAILED;
@@ -79,7 +80,7 @@ static ge::graphStatus InferShapeAdaLayerNormGrad(gert::InferShapeContext* conte
     const gert::Shape* scale_shape = context->GetInputShape(INPUT_SCALE_INDEX);
     const gert::Shape* gamma_shape = context->GetInputShape(INPUT_GAMMA_INDEX);
     const gert::Shape* beta_shape = context->GetInputShape(INPUT_BETA_INDEX);
-    
+
     // 空指针检查
     if (!CheckAllNotNull({dy_shape, x_shape, rstd_shape, mean_shape, scale_shape, gamma_shape, beta_shape})) {
         return ge::GRAPH_FAILED;
@@ -91,9 +92,10 @@ static ge::graphStatus InferShapeAdaLayerNormGrad(gert::InferShapeContext* conte
     gert::Shape* output_pd_shift_shape = context->GetOutputShape(OUTPUT_PD_SHIFT_INDEX);
     gert::Shape* output_pd_gamma_shape = context->GetOutputShape(OUTPUT_PD_GAMMA_INDEX);
     gert::Shape* output_pd_beta_shape = context->GetOutputShape(OUTPUT_PD_BETA_INDEX);
-    
-    if (!CheckAllNotNull({output_pd_x_shape, output_pd_scale_shape, output_pd_shift_shape, 
-                                   output_pd_gamma_shape, output_pd_beta_shape})) {
+
+    if (!CheckAllNotNull(
+            {output_pd_x_shape, output_pd_scale_shape, output_pd_shift_shape, output_pd_gamma_shape,
+             output_pd_beta_shape})) {
         return ge::GRAPH_FAILED;
     }
 
@@ -112,7 +114,6 @@ static ge::graphStatus InferShapeAdaLayerNormGrad(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-
 static ge::graphStatus InferDataTypeAdaLayerNormGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataTypeAdaLayerNormGrad");
@@ -126,5 +127,7 @@ static ge::graphStatus InferDataTypeAdaLayerNormGrad(gert::InferDataTypeContext*
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(AdaLayerNormGrad).InferShape(InferShapeAdaLayerNormGrad).InferDataType(InferDataTypeAdaLayerNormGrad);
+IMPL_OP_INFERSHAPE(AdaLayerNormGrad)
+    .InferShape(InferShapeAdaLayerNormGrad)
+    .InferDataType(InferDataTypeAdaLayerNormGrad);
 } // namespace ops

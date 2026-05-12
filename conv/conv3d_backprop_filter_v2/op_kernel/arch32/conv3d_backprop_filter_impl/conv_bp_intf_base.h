@@ -35,10 +35,9 @@ public:
     ContextData ctx;
 
 public:
-    __aicore__ inline ConvBpIntf()
-    {}
+    __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(const TConv3DDwTiling *__restrict tiling)
+    __aicore__ inline void Init(const TConv3DDwTiling* __restrict tiling)
     {
         using Local = typename Ext::Init;
         // CheckFun检查impl是否实现了Init的call函数
@@ -47,7 +46,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetFmap(const GlobalTensor<SrcT> &fmap)
+    __aicore__ inline void SetFmap(const GlobalTensor<SrcT>& fmap)
     {
         using Local = typename Ext::SetFmap;
         if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, fmap)) {
@@ -55,7 +54,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetOutBackprop(const GlobalTensor<SrcT> &outBackprop)
+    __aicore__ inline void SetOutBackprop(const GlobalTensor<SrcT>& outBackprop)
     {
         using Local = typename Ext::SetOutBackprop;
         if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, outBackprop)) {
@@ -63,12 +62,12 @@ public:
         }
     }
 
-    __aicore__ inline void SetSingleShape(uint64_t singleCoreM, uint64_t singleCoreN, uint64_t singleCoreK,
-                                          uint32_t hoStartIdx)
+    __aicore__ inline void SetSingleShape(
+        uint64_t singleCoreM, uint64_t singleCoreN, uint64_t singleCoreK, uint32_t hoStartIdx)
     {
         using Local = typename Ext::SetSingleShape;
-        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, singleCoreM, singleCoreN, singleCoreK,
-                                                                      hoStartIdx)) {
+        if constexpr (CHECK_FUN(
+                          Local, ConvolutionBackpropFunc, this, singleCoreM, singleCoreN, singleCoreK, hoStartIdx)) {
             Local::call(this, singleCoreM, singleCoreN, singleCoreK, hoStartIdx);
         }
     }
@@ -83,7 +82,7 @@ public:
     }
 
     template <bool sync = true>
-    __aicore__ inline void IterateAll(const GlobalTensor<DstT> &output, uint8_t enAtomic = 0)
+    __aicore__ inline void IterateAll(const GlobalTensor<DstT>& output, uint8_t enAtomic = 0)
     {
         using Local = typename Ext::template IterateAll<sync>;
         if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, output, enAtomic)) {
@@ -92,7 +91,7 @@ public:
     }
 
     template <bool sync = true>
-    __aicore__ inline void IterateAllDeterministic(const GlobalTensor<DstT> &output, uint8_t enAtomic = 0)
+    __aicore__ inline void IterateAllDeterministic(const GlobalTensor<DstT>& output, uint8_t enAtomic = 0)
     {
         using Local = typename Ext::template IterateAllDeterministic<sync>;
         if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, output, enAtomic)) {
@@ -102,7 +101,7 @@ public:
 
     template <bool sync = true>
     __aicore__ inline void GetTensorC(
-        const GlobalTensor<DstT> &output, uint8_t enAtomic = 0, bool enSequentialWrite = false)
+        const GlobalTensor<DstT>& output, uint8_t enAtomic = 0, bool enSequentialWrite = false)
     {
         using Local = typename Ext::template GetTensorC<sync>;
         if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, output, enAtomic, enSequentialWrite)) {
@@ -119,6 +118,6 @@ public:
     }
 };
 
-}  // namespace ConvolutionBackprop
+} // namespace ConvolutionBackprop
 
 #endif

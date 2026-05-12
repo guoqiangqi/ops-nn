@@ -27,18 +27,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class LogitGradTilingData : public testing::Test
-{
+class LogitGradTilingData : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LogitGradTilingData SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LogitGradTilingData SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LogitGradTilingData TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LogitGradTilingData TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

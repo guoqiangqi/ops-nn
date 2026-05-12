@@ -21,15 +21,9 @@
 
 class Conv3DBackpropInputV2ProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "Conv3DBackpropInputV2 Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Conv3DBackpropInputV2 Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "Conv3DBackpropInputV2 Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "Conv3DBackpropInputV2 Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(Conv3DBackpropInputV2ProtoTest, basic)

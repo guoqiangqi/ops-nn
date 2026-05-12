@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /* !
  * \file inplace_index_add_simt_sort_tiling.h
  * \brief
@@ -18,8 +18,7 @@
 
 #include "inplace_index_add_tiling_arch35.h"
 
-namespace optiling
-{
+namespace optiling {
 BEGIN_TILING_DATA_DEF(InplaceIndexAddSimtSortTilingData)
 TILING_DATA_FIELD_DEF(int64_t, preAxis);
 TILING_DATA_FIELD_DEF(int64_t, varInAxis);
@@ -45,11 +44,9 @@ REGISTER_TILING_DATA_CLASS(InplaceIndexAdd_500001, InplaceIndexAddSimtSortTiling
 REGISTER_TILING_DATA_CLASS(InplaceIndexAdd_500010, InplaceIndexAddSimtSortTilingData)
 REGISTER_TILING_DATA_CLASS(InplaceIndexAdd_500011, InplaceIndexAddSimtSortTilingData)
 
-class InplaceIndexAddSimtSortTiling : public InplaceIndexAddTiling
-{
+class InplaceIndexAddSimtSortTiling : public InplaceIndexAddTiling {
 public:
-    explicit InplaceIndexAddSimtSortTiling(gert::TilingContext* context) : InplaceIndexAddTiling(context)
-    {}
+    explicit InplaceIndexAddSimtSortTiling(gert::TilingContext* context) : InplaceIndexAddTiling(context) {}
     ~InplaceIndexAddSimtSortTiling() override = default;
 
 protected:
@@ -65,5 +62,5 @@ protected:
     void SetTilingData();
     InplaceIndexAddSimtSortTilingData tilingData_;
 };
-}  // namespace optiling
-#endif  // AIR_CXX_RUNTIME_V2_OP_IMPL_INPLACE_INDEX_ADD_TILING_H_
+} // namespace optiling
+#endif // AIR_CXX_RUNTIME_V2_OP_IMPL_INPLACE_INDEX_ADD_TILING_H_

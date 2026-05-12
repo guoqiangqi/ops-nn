@@ -22,8 +22,7 @@
 #include "index_fill_tiling_arch35.h"
 #include "index_fill_tiling_common.h"
 
-namespace optiling
-{
+namespace optiling {
 void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputData)
 {
     // 非尾轴场景，统一合轴为shape: (P, N, Q); 尾轴场景，统一合轴为shape: (P, N),该shape可以看成是(P, N, 1)
@@ -48,9 +47,9 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto outputDesc = context->GetOutputDesc(INDEX_OUTPUT_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     ge::DataType yDtype = outputDesc->GetDataType();
-    OP_CHECK_IF(xDtype != yDtype,
-                    OP_LOGE(context->GetNodeName(), "x and y should have same dtype, please check."),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDtype != yDtype, OP_LOGE(context->GetNodeName(), "x and y should have same dtype, please check."),
+        return ge::GRAPH_FAILED);
 
     auto xShapePtr = context->GetInputShape(INDEX_INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
@@ -59,9 +58,9 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto yShapePtr = context->GetOutputShape(INDEX_OUTPUT_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
     auto yShape = yShapePtr->GetStorageShape();
-    OP_CHECK_IF(xShape != yShape,
-                    OP_LOGE(context->GetNodeName(), "x and y should have same shape, please check."),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xShape != yShape, OP_LOGE(context->GetNodeName(), "x and y should have same shape, please check."),
+        return ge::GRAPH_FAILED);
     inputData.dtype = xDtype;
     inputData.dtypeSize = ge::GetSizeByDataType(xDtype);
 
@@ -69,9 +68,9 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto valueDesc = context->GetInputDesc(INDEX_INPUT_VALUE);
     OP_CHECK_NULL_WITH_CONTEXT(context, valueDesc);
     ge::DataType valueDtype = valueDesc->GetDataType();
-    OP_CHECK_IF(xDtype != valueDtype,
-                    OP_LOGE(context->GetNodeName(), "x and value should have same dtype, please check."),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDtype != valueDtype, OP_LOGE(context->GetNodeName(), "x and value should have same dtype, please check."),
+        return ge::GRAPH_FAILED);
 
     int64_t xDims = xShape.GetDimNum();
     auto attrs = context->GetAttrs();
@@ -79,9 +78,10 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     int64_t dim = *(attrs->GetAttrPointer<int64_t>(0)); // 获取算子输入的dim属性值.
     dim = dim >= 0 ? dim : dim + xDims;
     // dim如果不在[0, xDims)这个范围内，需要校验报错
-    OP_CHECK_IF(dim < 0 || dim >= xDims,
-                    OP_LOGE(context->GetNodeName(), "Dim value error, abs(input dim) is greater than the dim of x, please check."),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        dim < 0 || dim >= xDims,
+        OP_LOGE(context->GetNodeName(), "Dim value error, abs(input dim) is greater than the dim of x, please check."),
+        return ge::GRAPH_FAILED);
 
     inputData.dim = dim;
     inputData.xDims = xDims;
@@ -130,10 +130,7 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus IndexFillCommonTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus IndexFillCommonTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()
 {
@@ -156,4 +153,4 @@ ge::graphStatus Tiling4IndexFillArch35(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-}  // namespace optiling
+} // namespace optiling

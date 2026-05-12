@@ -63,8 +63,9 @@ constexpr int DEBUG_T_PRECISION = 6;
 constexpr int DEBUG_HALF_WIDTH = 14;
 constexpr int DEBUG_HALF_PRECISION = 4;
 
-template<typename T>
-void FormatElement(std::ostream& oss, T value) {
+template <typename T>
+void FormatElement(std::ostream& oss, T value)
+{
     if constexpr (std::is_same_v<T, uint8_t> || std::is_same_v<T, int8_t>) {
         oss << static_cast<int>(value);
     } else if constexpr (std::is_same_v<T, half>) {
@@ -95,10 +96,11 @@ std::string DoPrintData(
     return oss.str();
 }
 
-template<typename Tensor>
+template <typename Tensor>
 inline std::string DoPrintData(
-    const Tensor& tensor, size_t count, size_t stride, size_t elementsPerRow,
-    const std::string& block_id, const std::string& core_type) {
+    const Tensor& tensor, size_t count, size_t stride, size_t elementsPerRow, const std::string& block_id,
+    const std::string& core_type)
+{
     return DoPrintDataImpl(tensor, count, stride, elementsPerRow, block_id, core_type);
 }
 
@@ -394,11 +396,9 @@ constexpr int32_t GetBlockSize()
 }
 
 template <HardEvent event>
-class SyncProcessor
-{
+class SyncProcessor {
 public:
-    __aicore__ inline SyncProcessor()
-    {}
+    __aicore__ inline SyncProcessor() {}
     TEventID eventIds_[DOUBLE_BUFFER_NUM];
     uint32_t doubleBufferNum_ = DOUBLE_BUFFER_NUM;
     uint64_t setTaskId_ = 0;

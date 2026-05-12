@@ -14,8 +14,7 @@
  */
 
 #include "layer_norm_grad_v3_tiling.h"
-namespace optiling
-{
+namespace optiling {
 constexpr static int64_t CONST_ZERO = 0;
 constexpr static int64_t CONST_ONE = 1;
 constexpr static int64_t CONST_TWO = 2;
@@ -69,12 +68,14 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::GammaBetaKernelTiling()
     int64_t tailBlockFactor = colSize - (numBlocks - CONST_ONE) * mainBlockFactor;
     int64_t nFactorMax = (commonParams.ubSizePlatForm / sizeof(float) - mFactor * CONST_TWO) /
                          (mFactor * CONST_SIX + CONST_THREE + cacheBufferCount * CONST_TWO);
-    OP_TILING_CHECK(nFactorMax < nFactorBase,
-                    OP_LOGI(context_->GetNodeName(),
-                            "Big N template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-                            "nFactorMax: %ld.",
-                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, nFactorMax),
-                    return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(
+        nFactorMax < nFactorBase,
+        OP_LOGI(
+            context_->GetNodeName(),
+            "Big N template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
+            "nFactorMax: %ld.",
+            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, nFactorMax),
+        return ge::GRAPH_PARAM_INVALID);
 
     int64_t nFactor = ops::FloorAlign(nFactorMax, nFactorBase);
     int64_t nLoopMain = ops::CeilDiv(mainBlockFactor, nFactor);
@@ -107,8 +108,8 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::BackwardKernelTiling()
     int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
 
     // 1. N轴分核
-    int64_t nFactor = rowSize > BACKWARD_BIG_R_FACTOR_THRES ? BACKWARD_DEFAULT_BIN_ADD_R_FACTOR_64
-                                                            : BACKWARD_DEFAULT_BIN_ADD_R_FACTOR_128;
+    int64_t nFactor = rowSize > BACKWARD_BIG_R_FACTOR_THRES ? BACKWARD_DEFAULT_BIN_ADD_R_FACTOR_64 :
+                                                              BACKWARD_DEFAULT_BIN_ADD_R_FACTOR_128;
     // kernel二分计算部分限制核数不超过nfactor
     coreNum = std::min(coreNum, nFactor);
     int64_t mainBlockFactor = ops::CeilDiv(colSize, coreNum);
@@ -151,12 +152,14 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::BackwardKernelTiling()
                                 (nFactor * CONST_NINE + CONST_NINE + cacheBufferCountMain * CONST_TWO);
     mFactorAlignedMax =
         ops::FloorAlign(mFactorAlignedMax, static_cast<int64_t>(commonParams.blockSize / sizeof(float)));
-    OP_TILING_CHECK(mFactorAlignedMax <= 0,
-                    OP_LOGI(context_->GetNodeName(),
-                            "Big N template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-                            "backwardMfactorAlignedMax: %ld.",
-                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, mFactorAlignedMax),
-                    return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(
+        mFactorAlignedMax <= 0,
+        OP_LOGI(
+            context_->GetNodeName(),
+            "Big N template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
+            "backwardMfactorAlignedMax: %ld.",
+            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, mFactorAlignedMax),
+        return ge::GRAPH_PARAM_INVALID);
 
     int64_t mFactor = (rowSize < mFactorAlignedMax) ? rowSize : mFactorAlignedMax;
     int64_t mFactorAligned = ops::CeilAlign(mFactor, static_cast<int64_t>(commonParams.blockSize / sizeof(float)));
@@ -221,7 +224,7 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::PostTiling()
 {
     int64_t numBlocks = commonParams.coreNum;
     context_->SetBlockDim(numBlocks);
-    context_->SetScheduleMode(CONST_ONE);  // Set to batch mode, all cores start simultaneously
+    context_->SetScheduleMode(CONST_ONE); // Set to batch mode, all cores start simultaneously
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
 
@@ -235,4 +238,4 @@ uint64_t LayerNormGradV3GroupedReduceBigNTiling::GetTilingKey() const
 }
 
 REGISTER_TILING_TEMPLATE("LayerNormGradV3", LayerNormGradV3GroupedReduceBigNTiling, 6000);
-}  // namespace optiling
+} // namespace optiling

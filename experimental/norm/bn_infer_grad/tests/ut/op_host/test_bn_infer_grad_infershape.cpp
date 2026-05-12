@@ -34,11 +34,8 @@ using OpAttr = gert::InfershapeContextPara::OpAttr;
 // Output: x_backprop (same shape as grads)
 // Attr: epsilon (float)
 static gert::InfershapeContextPara MakeInfershapePara(
-    const gert::StorageShape& gradsShape,
-    int64_t channelSize,
-    ge::DataType dtype = ge::DT_FLOAT,
-    ge::Format format = ge::FORMAT_NCHW,
-    float epsilon = 0.0001f)
+    const gert::StorageShape& gradsShape, int64_t channelSize, ge::DataType dtype = ge::DT_FLOAT,
+    ge::Format format = ge::FORMAT_NCHW, float epsilon = 0.0001f)
 {
     // Attributes: epsilon (index=0)
     std::vector<OpAttr> attrs = {

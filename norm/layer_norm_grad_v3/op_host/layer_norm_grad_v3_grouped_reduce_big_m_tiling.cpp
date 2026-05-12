@@ -16,8 +16,7 @@
 #include <iostream>
 #include <vector>
 #include "layer_norm_grad_v3_tiling.h"
-namespace optiling
-{
+namespace optiling {
 constexpr static int64_t CONST_ZERO = 0;
 constexpr static int64_t CONST_ONE = 1;
 constexpr static int64_t CONST_TWO = 2;
@@ -28,7 +27,6 @@ constexpr static int64_t CONST_SIX = 6;
 constexpr static int64_t CONST_EIGHT = 8;
 constexpr static int64_t CONST_NINE = 9;
 constexpr static int64_t MAX_CORE_NUM = 64;
-
 
 bool LayerNormGradV3GroupedReduceBigMTiling::IsCapable()
 {
@@ -59,12 +57,14 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::GammaBetaKernelTiling()
     int64_t nLoop = ops::FloorDiv(col, gammaBetaNfactor);
     int64_t nTail = col - nLoop * gammaBetaNfactor;
 
-    int64_t nFactorBlockAligned = ops::CeilAlign(static_cast<int64_t>(gammaBetaNfactor * sizeof(float)),
-                                                 static_cast<int64_t>(commonParams.blockSize)) /
-                                  sizeof(float);
-    int64_t mFactorBlockAligned = ops::CeilAlign(static_cast<int64_t>(gammaBetaMfactor * sizeof(float)),
-                                                 static_cast<int64_t>(commonParams.blockSize)) /
-                                  sizeof(float);
+    int64_t nFactorBlockAligned =
+        ops::CeilAlign(
+            static_cast<int64_t>(gammaBetaNfactor * sizeof(float)), static_cast<int64_t>(commonParams.blockSize)) /
+        sizeof(float);
+    int64_t mFactorBlockAligned =
+        ops::CeilAlign(
+            static_cast<int64_t>(gammaBetaMfactor * sizeof(float)), static_cast<int64_t>(commonParams.blockSize)) /
+        sizeof(float);
 
     int64_t mToProcessMainBlock = mPerBlock + 1;
     int64_t mToProcessTailBlock = mPerBlock;
@@ -78,7 +78,8 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::GammaBetaKernelTiling()
     int64_t cacheBufferCountMainBlock = 1;
     int64_t resultCacheIDMainBlock = 0;
     if (basicBlockLoopMainBlock != 0) {
-        cacheBufferCountMainBlock = ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(basicBlockLoopMainBlock)));
+        cacheBufferCountMainBlock =
+            ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(basicBlockLoopMainBlock)));
         resultCacheIDMainBlock = GetCacheID(basicBlockLoopMainBlock - 1);
     }
 
@@ -90,19 +91,22 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::GammaBetaKernelTiling()
     int64_t cacheBufferCountTailBlock = 1;
     int64_t resultCacheIDTailBlock = 0;
     if (basicBlockLoopTailBlock != 0) {
-        cacheBufferCountTailBlock = ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(basicBlockLoopTailBlock)));
+        cacheBufferCountTailBlock =
+            ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(basicBlockLoopTailBlock)));
         resultCacheIDTailBlock = GetCacheID(basicBlockLoopTailBlock - 1);
     }
 
     int64_t ubSizeNeed = (gammaBetaMfactor * gammaBetaNfactor * CONST_SIX + gammaBetaMfactor * CONST_TWO +
                           gammaBetaNfactor * CONST_THREE + gammaBetaNfactor * cacheBufferCountMainBlock * CONST_TWO) *
                          sizeof(float);
-    OP_TILING_CHECK(ubSizeNeed > static_cast<int64_t>(commonParams.ubSizePlatForm),
-                    OP_LOGI(context_->GetNodeName(),
-                            "Big M template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-                            "ubSizeNeed: %ldB for gamma beta compute.",
-                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, ubSizeNeed),
-                    return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(
+        ubSizeNeed > static_cast<int64_t>(commonParams.ubSizePlatForm),
+        OP_LOGI(
+            context_->GetNodeName(),
+            "Big M template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
+            "ubSizeNeed: %ldB for gamma beta compute.",
+            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, ubSizeNeed),
+        return ge::GRAPH_PARAM_INVALID);
 
     // core 0做核间结果二分
     int64_t mLoopStg2 = ops::FloorDiv(usableBlocks, gammaBetaMfactor);
@@ -115,13 +119,15 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::GammaBetaKernelTiling()
         mResultCacheIDStg2 = GetCacheID(mBasicBlockLoopStg2 - 1);
     }
     // stage2 核间二分计算复用核内二分存活空间大小
-    OP_TILING_CHECK(cacheBufferCountMainBlock < mBasicBlockLoopStg2,
-                    OP_LOGI(context_->GetNodeName(),
-                            "Big M template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-                            "betaGammaCacheBufferCount: %ld, betaGammaCacheBufferCountStg2: %ld.",
-                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, cacheBufferCountMainBlock,
-                            mBasicBlockLoopStg2),
-                    return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(
+        cacheBufferCountMainBlock < mBasicBlockLoopStg2,
+        OP_LOGI(
+            context_->GetNodeName(),
+            "Big M template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
+            "betaGammaCacheBufferCount: %ld, betaGammaCacheBufferCountStg2: %ld.",
+            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, cacheBufferCountMainBlock,
+            mBasicBlockLoopStg2),
+        return ge::GRAPH_PARAM_INVALID);
 
     td_.set_gammaBetaUsableBlocks(usableBlocks);
     td_.set_gammaBetaMPerBlock(mPerBlock);
@@ -156,10 +162,7 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::GammaBetaKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::BackwardKernelTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::BackwardKernelTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::DoOpTiling()
 {
@@ -169,11 +172,9 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigMTiling::DoOpTiling()
     td_.set_pdgammaIsRequire(static_cast<int32_t>(commonParams.pdgammaIsRequire));
     td_.set_pdbetaIsRequire(static_cast<int32_t>(commonParams.pdbetaIsRequire));
     ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
-    OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS,,
-            return statusGammaBeta);
+    OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
     ge::graphStatus statusBackward = BackwardKernelTiling();
-    OP_TILING_CHECK(statusBackward != ge::GRAPH_SUCCESS,,
-            return statusBackward);
+    OP_TILING_CHECK(statusBackward != ge::GRAPH_SUCCESS, , return statusBackward);
     return ge::GRAPH_SUCCESS;
 }
 

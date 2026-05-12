@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file add_layer_norm_dynamic_quant_regbase_full_load_kernel.h
  * \brief
@@ -33,10 +32,7 @@ class KernelAddLayerNormDynamicQuantRegbaseFullLoad {
 #define ROWS_PER_LOOP_ (tilingData_->rowsPerLoop)
 
 public:
-    __aicore__ inline KernelAddLayerNormDynamicQuantRegbaseFullLoad(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormDynamicQuantRegbaseFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1,

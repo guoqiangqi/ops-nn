@@ -32,18 +32,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class MSELossV2Tiling : public testing::Test
-{
+class MSELossV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MSELossV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MSELossV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MSELossV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MSELossV2Tiling TearDown" << std::endl; }
 };
 
 TEST_F(MSELossV2Tiling, test_tiling_mean_bf16_33)
@@ -70,8 +63,7 @@ TEST_F(MSELossV2Tiling, test_tiling_mean_bf16_33)
     platform_info.Init();
 
     // compile info
-    struct MSELossV2CompileInfo {
-    };
+    struct MSELossV2CompileInfo {};
     MSELossV2CompileInfo compile_info;
 
     std::string op_type("MSELossV2");

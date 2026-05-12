@@ -27,14 +27,8 @@ extern "C" __global__ __aicore__ void gemma_rms_norm(
 
 class gemma_rms_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "gemma_rms_norm_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "gemma_rms_norm_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "gemma_rms_norm_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "gemma_rms_norm_test TearDown\n" << endl; }
 };
 
 TEST_F(gemma_rms_norm_test, test_case_0)

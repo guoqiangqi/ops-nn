@@ -24,8 +24,7 @@ template <
     bool hasAntiQuantOffset, QuantType antiQuantType, bool weightNz = false>
 class WeightQuantBatchMatmulV2RegBaseKernel
     : public WeightQuantBatchMatmulV2RegBaseCommonKernel<
-          xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, weightNz>
-{
+          xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, weightNz> {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2RegBaseKernel(){};
     __aicore__ inline void Process();
@@ -62,4 +61,3 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseKernel<
     this->EndSync(eventIdsMte1ToMte2, biasEventIdsMte1ToMte2);
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

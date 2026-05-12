@@ -24,15 +24,9 @@ using namespace ge;
 
 class LeakyReluTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LeakyReluTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LeakyReluTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LeakyReluTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LeakyReluTest TearDown" << std::endl; }
 };
 
 TEST_F(LeakyReluTest, leaky_relu_infershape_test_float16)

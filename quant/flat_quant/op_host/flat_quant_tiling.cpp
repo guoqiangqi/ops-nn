@@ -65,7 +65,7 @@ constexpr uint64_t WORK_SPACE_SIZE_APT = 48 * 1024 * 1024;
 
 class FlatQuantTiling {
 public:
-    explicit FlatQuantTiling(gert::TilingContext* context) : tilingContext_(context) {};
+    explicit FlatQuantTiling(gert::TilingContext* context) : tilingContext_(context){};
     ge::graphStatus RunBigKernelTiling();
 
 private:

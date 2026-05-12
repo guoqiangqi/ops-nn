@@ -161,8 +161,8 @@ int aclnnConvolutionTest(int32_t deviceId, aclrtStream& stream)
     // 调用aclnnConvolution第一段接口
     ret = aclnnConvolutionGetWorkspaceSize(
         input, weight, nullptr, strides, pads, dilations, false, outPads, 1, result, 1, &workspaceSize, &executor);
-    CHECK_FREE_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionGetWorkspaceSize failed. ERROR: %d\n", ret);
+                   return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
@@ -185,8 +185,8 @@ int aclnnConvolutionTest(int32_t deviceId, aclrtStream& stream)
     ret = aclrtMemcpy(
         resultData.data(), resultData.size() * sizeof(resultData[0]), deviceDataResult, size * sizeof(float),
         ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_FREE_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
+                   return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }

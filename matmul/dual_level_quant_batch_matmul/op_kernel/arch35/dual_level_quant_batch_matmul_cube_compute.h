@@ -12,7 +12,7 @@
  * \file dual_level_quant_batch_matmul_cube_compute.h
  * \brief
  */
- 
+
 #pragma once
 
 #if ASC_DEVKIT_MAJOR >= 9
@@ -293,4 +293,3 @@ __aicore__ inline void DLQBMM_CUBE_COMPUTE_CLASS::EndSync()
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

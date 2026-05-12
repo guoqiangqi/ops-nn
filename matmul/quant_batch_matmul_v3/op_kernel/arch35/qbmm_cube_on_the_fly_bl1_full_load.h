@@ -19,7 +19,6 @@
 #include "qbmm_asw_block.h"
 #include "qbmm_cube_on_the_fly.h"
 
-
 namespace QuantBatchMatmulV3 {
 
 using namespace AscendC;
@@ -36,16 +35,16 @@ constexpr auto cfg_v = [] {
 }();
 }
 
-template <class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1,
-          CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut = false,
-          FusedOpType fusedOpType = FusedOpType::NONE>
+template <
+    class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1,
+    CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut = false,
+    FusedOpType fusedOpType = FusedOpType::NONE>
 class MatmulAswKernelBL1FullLoad : public MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS> {
 public:
-    __aicore__ inline MatmulAswKernelBL1FullLoad()
-    {
-    }
-    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale,
-                                GM_ADDR cGM, GM_ADDR workspace, const void *tilingData, TPipe *pipe);
+    __aicore__ inline MatmulAswKernelBL1FullLoad() {}
+    __aicore__ inline void Init(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workspace,
+        const void* tilingData, TPipe* pipe);
     __aicore__ inline void SetScaleTensor();
     __aicore__ inline void Process();
     __aicore__ inline void ProcessWithoutBatch();
@@ -59,17 +58,15 @@ protected:
     using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
     matmul::MatmulImpl<aType, bType, cType, biasMatmulType, BL1FullLoad::cfg_v<fusedOpType>> mm_;
     TQue<QuePosition::B1, 1> InQueueBL1_;
-    TPipe *pipe_;
+    TPipe* pipe_;
     LocalTensor<x2Type> bl1Local_;
     bool isNMultiCore_;
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void MatmulAswKernelBL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(GM_ADDR aGM, GM_ADDR bGM,
-                                                                                    GM_ADDR bias, GM_ADDR scale,
-                                                                                    GM_ADDR perTokenScale, GM_ADDR cGM,
-                                                                                    GM_ADDR workSpace,
-                                                                                    const void *tilingData, TPipe *pipe)
+__aicore__ inline void MatmulAswKernelBL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workSpace,
+    const void* tilingData, TPipe* pipe)
 {
     if ASCEND_IS_AIV {
         return;
@@ -77,7 +74,7 @@ __aicore__ inline void MatmulAswKernelBL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::I
     pipe_ = pipe;
     this->blockIdx_ = GetBlockIdx();
     // 在kernel中定义tilingData结构体
-    this->quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
+    this->quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
     this->UpdateGlobalAddr(aGM, bGM, bias, scale, perTokenScale, nullptr, cGM, workSpace);
 }
 
@@ -97,8 +94,7 @@ __aicore__ inline void MatmulAswKernelBL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
         nAligned = DequantBmm::Align(this->block_.tilingData_->matmulTiling.singleCoreN, BMM_BLOCK_NUM);
     } else {
         kbAligned = DequantBmm::Align(this->block_.tilingData_->matmulTiling.Ka, BMM_BLOCK_NUM);
-        nAligned =
-            DequantBmm::Align(this->block_.tilingData_->matmulTiling.singleCoreN, innerX2AlignedBlock);
+        nAligned = DequantBmm::Align(this->block_.tilingData_->matmulTiling.singleCoreN, innerX2AlignedBlock);
     }
     pipe_->InitBuffer(InQueueBL1_, 1, DequantBmm::GetSizeWithDataType<x2Type>(kbAligned * nAligned));
 
@@ -111,8 +107,8 @@ __aicore__ inline void MatmulAswKernelBL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
     if constexpr (formatX2 == CubeFormat::ND) {
         CopyInNDB1<x2Type, bTrans>(this->block_, this->block_.params_.nIndex, isNMultiCore_, bl1Local_, this->bGlobal_);
     } else {
-        CopyInNZB1<x2Type, bTrans>(this->block_, this->block_.params_.nIndex, isNMultiCore_, bl1Local_, this->bGlobal_,
-                                   innerX2AlignedBlock);
+        CopyInNZB1<x2Type, bTrans>(
+            this->block_, this->block_.params_.nIndex, isNMultiCore_, bl1Local_, this->bGlobal_, innerX2AlignedBlock);
     }
 
     this->block_.offset_.batchCOffset = 0;
@@ -150,16 +146,17 @@ __aicore__ inline void MatmulAswKernelBL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
                 }
                 mm_.SetTensorA(this->aGlobal_[this->block_.offset_.offsetA], aTrans);
                 mm_.SetTensorB(bl1Local_, bTrans);
-                mm_.SetSingleShape(this->block_.params_.singleCoreM, this->block_.params_.singleCoreN,
-                                   this->block_.tilingData_->matmulTiling.singleCoreK);
-                mm_.SetOrgShape(this->block_.tilingData_->matmulTiling.M, this->block_.params_.singleCoreN,
-                                this->block_.tilingData_->matmulTiling.Ka, this->block_.tilingData_->matmulTiling.Kb,
-                                this->block_.tilingData_->matmulTiling.N);
+                mm_.SetSingleShape(
+                    this->block_.params_.singleCoreM, this->block_.params_.singleCoreN,
+                    this->block_.tilingData_->matmulTiling.singleCoreK);
+                mm_.SetOrgShape(
+                    this->block_.tilingData_->matmulTiling.M, this->block_.params_.singleCoreN,
+                    this->block_.tilingData_->matmulTiling.Ka, this->block_.tilingData_->matmulTiling.Kb,
+                    this->block_.tilingData_->matmulTiling.N);
                 mm_.Iterate();
                 mm_.GetTensorC(this->cGlobal_[this->block_.offset_.offsetC]);
             }
         }
     }
 }
-}  // namespace QuantBatchMatmulV3
-
+} // namespace QuantBatchMatmulV3

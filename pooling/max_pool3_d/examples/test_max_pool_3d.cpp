@@ -182,13 +182,8 @@ int CreateOppInGraph(
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto add1 = op::MaxPool3D("max_pool3_d");
-    vector<vector<int64_t>> shapes = {
-        {4, 1, 4, 4, 6},
-        {4, 1, 1, 3, 6}};
-    vector<vector<int64_t>> attrs = {
-        {1, 2, 3, 2, 1},
-        {1, 4, 4, 1, 1},
-        {0, 0, 0, 0, 0, 0}};
+    vector<vector<int64_t>> shapes = {{4, 1, 4, 4, 6}, {4, 1, 1, 3, 6}};
+    vector<vector<int64_t>> attrs = {{1, 2, 3, 2, 1}, {1, 4, 4, 1, 1}, {0, 0, 0, 0, 0, 0}};
 
     ADD_INPUT(1, x, inDtype, shapes[0]);
     ADD_OUTPUT(2, y, inDtype, shapes[1]);

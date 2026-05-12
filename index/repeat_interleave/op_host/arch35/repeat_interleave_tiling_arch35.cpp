@@ -20,7 +20,6 @@
 #include "op_api/runtime2_util.h"
 #include "../../../../matmul/common/op_host/op_tiling/hash.h"
 
-
 namespace optiling {
 constexpr size_t ATTR_AXIS_IDX = 0;
 constexpr size_t INPUT_INDEX_X = 0;

@@ -20,8 +20,7 @@
 
 namespace MSELossV2Namespace {
 template <typename T>
-class MSELossV2Sum : public MSELossV2Base<T>
-{
+class MSELossV2Sum : public MSELossV2Base<T> {
 public:
     __aicore__ inline MSELossV2Sum(AscendC::TPipe* pipe, const MSELossV2TilingData* tilingData)
         : MSELossV2Base<T>(pipe, tilingData)
@@ -38,9 +37,8 @@ public:
         MSELossV2Base<T>::Init(dst, src0, src1, usrWorkspace);
 
         this->dstGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dst));
-        this->usrGlobal.SetGlobalBuffer(
-            reinterpret_cast<__gm__ float*>(
-                usrWorkspace + this->BYTES_PER_BLOCK * (AscendC::GetBlockNum() + AscendC::GetBlockIdx())));
+        this->usrGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(
+            usrWorkspace + this->BYTES_PER_BLOCK * (AscendC::GetBlockNum() + AscendC::GetBlockIdx())));
     }
 
     __aicore__ inline void Process()
@@ -113,7 +111,7 @@ protected:
             castLocal = this->uploadQue.template DeQue<T>();
             AscendC::Duplicate<T>(castLocal[1], 0, this->HALF_PER_BLOCK - 1); // set others zero
             AscendC::DataCopy(this->dstGlobal, castLocal, this->HALF_PER_BLOCK);
-#else // A2
+#else                                                                         // A2
             AscendC::Cast(castLocal, dstLocal, AscendC::RoundMode::CAST_RINT, 1);
             this->downloadQue.template FreeTensor<float>(dstLocal);
             this->uploadQue.template EnQue<T>(castLocal);
@@ -140,8 +138,7 @@ protected:
 };
 
 template <>
-class MSELossV2Sum<float> : public MSELossV2Base<float>
-{
+class MSELossV2Sum<float> : public MSELossV2Base<float> {
 public:
     __aicore__ inline MSELossV2Sum(AscendC::TPipe* pipe, const MSELossV2TilingData* tilingData)
         : MSELossV2Base<float>(pipe, tilingData)
@@ -158,9 +155,8 @@ public:
         MSELossV2Base<float>::Init(dst, src0, src1, usrWorkspace);
 
         this->dstGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dst));
-        this->usrGlobal.SetGlobalBuffer(
-            reinterpret_cast<__gm__ float*>(
-                usrWorkspace + this->BYTES_PER_BLOCK * (AscendC::GetBlockNum() + AscendC::GetBlockIdx())));
+        this->usrGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(
+            usrWorkspace + this->BYTES_PER_BLOCK * (AscendC::GetBlockNum() + AscendC::GetBlockIdx())));
     }
 
     __aicore__ inline void Process()

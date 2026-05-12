@@ -284,7 +284,7 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeQuant(
         ComputeCast<fp8_e5m2_t, AscendC::RoundMode::CAST_RINT>(geluRes, outLocal);
     } else if (roundMode_ == AscendC::RoundMode::CAST_ROUND) { // hifloat8 roundMode hi8_round
         ComputeCast<hifloat8_t, AscendC::RoundMode::CAST_ROUND>(geluRes, outLocal);
-    } else { // hifloat8 roundMode hi8_hybrid
+    } else {                                                   // hifloat8 roundMode hi8_hybrid
         ComputeCast<hifloat8_t, AscendC::RoundMode::CAST_HYBRID>(geluRes, outLocal);
     }
 

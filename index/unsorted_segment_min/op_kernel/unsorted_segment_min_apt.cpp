@@ -24,17 +24,18 @@
 using namespace AscendC;
 using namespace UnsortedSegment;
 
-#define TEMPLATE_SIMT_TILING_KEY  1000
-#define TEMPLATE_ADD_TILING_KEY  4000
-#define TEMPLATE_SIMD_SPLIT_COL  5000
-#define TEMPLATE_SIMD_NON_SORT  6000
-#define TEMPLATE_SIMD_DYN_SORT  7000
+#define TEMPLATE_SIMT_TILING_KEY 1000
+#define TEMPLATE_ADD_TILING_KEY 4000
+#define TEMPLATE_SIMD_SPLIT_COL 5000
+#define TEMPLATE_SIMD_NON_SORT 6000
+#define TEMPLATE_SIMD_DYN_SORT 7000
 #define TEMPLATE_SORT_SIMT 4100
 constexpr uint8_t MODE_FLAGE = 0; // 0:unsorted_segment_min;
 
 template <typename X_T, typename SEGMENT_IDS_T, uint8_t MODE>
- __aicore__ inline void KernelSimdDynSortWithCast(
-    GM_ADDR x, GM_ADDR segment_ids, GM_ADDR num_segments, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling, TPipe &pipe)
+__aicore__ inline void KernelSimdDynSortWithCast(
+    GM_ADDR x, GM_ADDR segment_ids, GM_ADDR num_segments, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling,
+    TPipe& pipe)
 {
     REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 7000", UnsortedSegmentSimdDynSortTilingData);
     GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdDynSortTilingData, tilingData, tiling);
@@ -66,8 +67,8 @@ template <typename X_T, typename SEGMENT_IDS_T, uint8_t MODE>
     }
 }
 
-extern "C" __global__ __aicore__ void unsorted_segment_min(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR num_segments,
-    GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void unsorted_segment_min(
+    GM_ADDR x, GM_ADDR segment_ids, GM_ADDR num_segments, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
     REGISTER_TILING_DEFAULT(UnsortedSegmentSimtTilingData);
@@ -103,7 +104,8 @@ extern "C" __global__ __aicore__ void unsorted_segment_min(GM_ADDR x, GM_ADDR se
             std::is_same<int64_t, DTYPE_X>::value) {
             return;
         } else {
-            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE>(x, segment_ids, num_segments, output, workspace, tiling, pipe);
+            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, MODE_FLAGE>(
+                x, segment_ids, num_segments, output, workspace, tiling, pipe);
         }
     } else if (TILING_KEY_IS(TEMPLATE_ADD_TILING_KEY)) {
         REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 4000", UnsortedSegmentOutFlTilingData);

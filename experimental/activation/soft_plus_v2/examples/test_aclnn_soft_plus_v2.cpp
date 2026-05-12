@@ -124,7 +124,8 @@ int main()
 
     // 4. 调用aclnnSoftPlusV2Example第一段接口
     ret = aclnnSoftPlusV2GetWorkspaceSize(selfX, out, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftPlusV2ExampleGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftPlusV2ExampleGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;

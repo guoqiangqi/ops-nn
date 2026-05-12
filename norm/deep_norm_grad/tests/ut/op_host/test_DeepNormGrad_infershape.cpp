@@ -13,18 +13,11 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/deep_norm_grad_proto.h"
 
-class DeepNormGrad : public testing::Test
-{
+class DeepNormGrad : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DeepNormGrad Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DeepNormGrad Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DeepNormGrad Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DeepNormGrad Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(DeepNormGrad, DeepNormGrad_infershape_case_0)

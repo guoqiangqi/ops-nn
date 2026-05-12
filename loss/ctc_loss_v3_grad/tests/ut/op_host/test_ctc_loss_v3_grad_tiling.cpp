@@ -32,18 +32,11 @@
 using namespace std;
 using namespace ge;
 
-class CTCLossV3GradTiling : public testing::Test
-{
+class CTCLossV3GradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "CTCLossV3GradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "CTCLossV3GradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "CTCLossV3GradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "CTCLossV3GradTiling TearDown" << std::endl; }
 };
 
 void TestCTCLossV3GradTiling(
@@ -140,7 +133,8 @@ void TestCTCLossV3GradTiling(
 
 TEST_F(CTCLossV3GradTiling, ctc_loss_v3_grad_tilingkey_0)
 {
-    std::cout << "run case: " << "ctc_loss_v3_grad_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "ctc_loss_v3_grad_tilingkey_0" << std::endl;
     gert::StorageShape gradOutShape = {{1}, {1}};
     gert::StorageShape logProbsShape = {{32, 1, 1024}, {32, 1, 1024}};
     gert::StorageShape targetsShape = {{1, 32}, {1, 32}};

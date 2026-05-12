@@ -103,8 +103,8 @@ ge::graphStatus InferShapeForMaxPool3DGradWithArgmax(gert::InferShapeContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
     auto inputXFormat = inputXDesc->GetOriginFormat();
     OP_CHECK_IF(
-        inputXFormat != FORMAT_ND && inputXFormat != FORMAT_NCDHW && inputXFormat != FORMAT_NDHWC && 
-            inputXFormat != FORMAT_NCHW, 
+        inputXFormat != FORMAT_ND && inputXFormat != FORMAT_NCDHW && inputXFormat != FORMAT_NDHWC &&
+            inputXFormat != FORMAT_NCHW,
         OP_LOGE(context->GetNodeName(), "format only supports ND, NCDHW, NDHWC"), return GRAPH_FAILED);
 
     size_t input_d_dim = SHAPE_D_DIM;

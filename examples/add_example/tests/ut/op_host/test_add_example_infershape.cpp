@@ -16,18 +16,11 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
-class AddExampleInfershape : public testing::Test
-{
+class AddExampleInfershape : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddExampleInfershape SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddExampleInfershape SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddExampleInfershape TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddExampleInfershape TearDown" << std::endl; }
 };
 
 TEST_F(AddExampleInfershape, add_example_infershape_test1)
@@ -39,14 +32,13 @@ TEST_F(AddExampleInfershape, add_example_infershape_test1)
     gert::StorageShape x2Shape = {{1, -1, -1, 64}, {1, -1, -1, 64}};
     gert::StorageShape outputShape;
 
-    int64_t dtype = static_cast<int64_t> (ge::DT_FLOAT16);
-    auto holder =
-        gert::InferShapeContextFaker()
-            .NodeIoNum(2, 1)
-            .IrInstanceNum({1, 1})
-            .InputShapes({&x1Shape, &x2Shape})
-            .OutputShapes({&outputShape})
-            .Build();
+    int64_t dtype = static_cast<int64_t>(ge::DT_FLOAT16);
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&outputShape})
+                      .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);

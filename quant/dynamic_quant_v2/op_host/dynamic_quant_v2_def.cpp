@@ -14,8 +14,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class DynamicQuantV2 : public OpDef
-{
+class DynamicQuantV2 : public OpDef {
 public:
     explicit DynamicQuantV2(const char* name) : OpDef(name)
     {

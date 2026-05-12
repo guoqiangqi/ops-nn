@@ -27,10 +27,7 @@ using namespace ge;
 
 class SigmoidCrossEntropyWithLogitsGradV2TilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SigmoidCrossEntropyWithLogitsGradV2TilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SigmoidCrossEntropyWithLogitsGradV2TilingTest SetUp" << std::endl; }
 
     static void TearDownTestCase()
     {
@@ -61,8 +58,7 @@ TEST_F(SigmoidCrossEntropyWithLogitsGradV2TilingTest, test_tiling_fp32_none)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
-    struct SigmoidCrossEntropyWithLogitsGradV2CompileInfo {
-    };
+    struct SigmoidCrossEntropyWithLogitsGradV2CompileInfo {};
     SigmoidCrossEntropyWithLogitsGradV2CompileInfo compile_info;
 
     auto kernel_holder =

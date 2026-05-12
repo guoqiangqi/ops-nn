@@ -57,10 +57,7 @@ inline static int64_t CeilDiv(int64_t x, int64_t y)
     }
 }
 
-inline static int64_t FloorDiv(int64_t x, int64_t y)
-{
-    return y == 0 ? x : x / y;
-}
+inline static int64_t FloorDiv(int64_t x, int64_t y) { return y == 0 ? x : x / y; }
 
 static bool CheckOptionalShapeExisting(const gert::StorageShape* storageShape)
 {
@@ -312,8 +309,7 @@ ge::graphStatus AdvanceStepTilingHelper::Tiling4AdvanceStepLegacy()
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         this->numSeqs_ >= MAX_NUMSEQS,
-        OP_LOGE(
-            "CheckAdvTiling", "numSeqs %ld should be smaller to 200000000", this->numSeqs_),
+        OP_LOGE("CheckAdvTiling", "numSeqs %ld should be smaller to 200000000", this->numSeqs_),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         input0_storage_shape.GetDim(0) != this->numSeqs_,
@@ -352,9 +348,7 @@ ge::graphStatus AdvanceStepTilingHelper::Tiling4AdvanceStepLegacy()
             input1_storage_shape.GetDim(0)),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        input1_storage_shape.GetDim(1) != 1,
-        OP_LOGE(
-            "CheckAdvTiling", "sampledTokenIds's last dim should be 1"),
+        input1_storage_shape.GetDim(1) != 1, OP_LOGE("CheckAdvTiling", "sampledTokenIds's last dim should be 1"),
         return ge::GRAPH_FAILED);
     this->blockTablesStride_ = input5_storage_shape.GetShapeSize() / input5_storage_shape.GetDim(0);
 

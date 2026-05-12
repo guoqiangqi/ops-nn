@@ -91,4 +91,3 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t
 }
 } // namespace fused_matmul
 } // namespace optiling
-

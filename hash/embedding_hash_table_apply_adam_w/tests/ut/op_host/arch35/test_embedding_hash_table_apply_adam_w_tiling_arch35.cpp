@@ -31,18 +31,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class EmbeddingHashTableApplyAdamWTiling : public testing::Test
-{
+class EmbeddingHashTableApplyAdamWTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "EmbeddingHashTableApplyAdamWTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "EmbeddingHashTableApplyAdamWTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "EmbeddingHashTableApplyAdamWTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "EmbeddingHashTableApplyAdamWTiling TearDown" << std::endl; }
 };
 
 TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_FP32_Tiling_Test1)
@@ -100,8 +93,8 @@ TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_FP32_Til
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -114,9 +107,10 @@ TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_FP32_Til
                       .SetOpType(op_type)
                       .NodeIoNum(13, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&table_handle_shape, &keys_shape, &m_shape, &v_shape, &beta1_power_shape,
-                                    &beta2_power_shape, &lr_shape, &weight_decay_shape, &beta1_shape, &beta2_shape,
-                                    &epsilon_shape, &grad_shape, &max_grad_norm_shape})
+                      .InputShapes(
+                          {&table_handle_shape, &keys_shape, &m_shape, &v_shape, &beta1_power_shape, &beta2_power_shape,
+                           &lr_shape, &weight_decay_shape, &beta1_shape, &beta2_shape, &epsilon_shape, &grad_shape,
+                           &max_grad_norm_shape})
                       .OutputShapes({&m_shape, &v_shape, &beta1_power_shape, &beta2_power_shape, &max_grad_norm_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -138,10 +132,11 @@ TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_FP32_Til
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                                  {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(16)},
-                                  {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs(
+                          {{"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                           {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(16)},
+                           {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -218,8 +213,8 @@ TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_FP32_Til
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -232,9 +227,10 @@ TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_FP32_Til
                       .SetOpType(op_type)
                       .NodeIoNum(13, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&table_handle_shape, &keys_shape, &m_shape, &v_shape, &beta1_power_shape,
-                                    &beta2_power_shape, &lr_shape, &weight_decay_shape, &beta1_shape, &beta2_shape,
-                                    &epsilon_shape, &grad_shape, &max_grad_norm_shape})
+                      .InputShapes(
+                          {&table_handle_shape, &keys_shape, &m_shape, &v_shape, &beta1_power_shape, &beta2_power_shape,
+                           &lr_shape, &weight_decay_shape, &beta1_shape, &beta2_shape, &epsilon_shape, &grad_shape,
+                           &max_grad_norm_shape})
                       .OutputShapes({&m_shape, &v_shape, &beta1_power_shape, &beta2_power_shape, &max_grad_norm_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -256,10 +252,11 @@ TEST_F(EmbeddingHashTableApplyAdamWTiling, EmbeddingHashTableApplyAdamW_FP32_Til
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                                  {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(16)},
-                                  {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs(
+                          {{"embedding_dim", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                           {"bucket_size", Ops::NN::AnyValue::CreateFrom<int64_t>(16)},
+                           {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

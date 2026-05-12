@@ -1,12 +1,12 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 #include <iostream>
 #include <memory>
@@ -145,8 +145,9 @@ int AclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::vector<uint8_t> x1HostData(m * k, 0b00111000);                  // float8_e4m3的1.0
     std::vector<float> x2HostData(n * k, 1);                             // 输入为fp32，转Nz后再Cast成fp4
     std::vector<uint8_t> x1ScaleHostData(m * k / groupSize, 0b01111111); // float8_e8m0的1.0
-    std::vector<uint8_t> x2ScaleHostData(n * k / groupSize, 0b10000101); // float8_e8m0的1.0*64，参考文档需要扩大64倍输入
-    std::vector<uint16_t> outHostData(m * k, 0);                         // 实际上是bfloat16
+    std::vector<uint8_t> x2ScaleHostData(
+        n * k / groupSize, 0b10000101);          // float8_e8m0的1.0*64，参考文档需要扩大64倍输入
+    std::vector<uint16_t> outHostData(m * k, 0); // 实际上是bfloat16
     std::vector<int32_t> x2NzHostData(k * n, 0);
     std::vector<int32_t> x2NzFp4HostData(k * n, 0);
     int64_t* dstShape = nullptr;
@@ -240,7 +241,8 @@ int AclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(
         x1, x2NzFp4, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, bias, transposeX1, transposeX2, groupSize,
         out, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);

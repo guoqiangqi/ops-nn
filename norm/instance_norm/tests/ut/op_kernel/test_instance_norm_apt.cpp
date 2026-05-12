@@ -32,14 +32,8 @@ extern "C" __global__ __aicore__ void instance_norm(
 
 class instance_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << " instance_norm_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << " instance_norm_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << " instance_norm_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << " instance_norm_test TearDown\n" << endl; }
 };
 
 TEST_F(instance_norm_test, test_case_200000)
@@ -111,8 +105,7 @@ TEST_F(instance_norm_test, test_case_300000)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
-    InstanceNormARWelfordTilingData* tilingDatafromBin =
-        reinterpret_cast<InstanceNormARWelfordTilingData*>(tiling);
+    InstanceNormARWelfordTilingData* tilingDatafromBin = reinterpret_cast<InstanceNormARWelfordTilingData*>(tiling);
 
     tilingDatafromBin->a1 = 2;
     tilingDatafromBin->a0 = 1;
@@ -215,8 +208,7 @@ TEST_F(instance_norm_test, test_case_500000)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
-    InstanceNormARAWelfordTilingData* tilingDatafromBin =
-        reinterpret_cast<InstanceNormARAWelfordTilingData*>(tiling);
+    InstanceNormARAWelfordTilingData* tilingDatafromBin = reinterpret_cast<InstanceNormARAWelfordTilingData*>(tiling);
 
     tilingDatafromBin->a1 = 2;
     tilingDatafromBin->r = 1000;

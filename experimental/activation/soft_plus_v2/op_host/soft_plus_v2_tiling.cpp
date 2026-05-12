@@ -74,7 +74,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
-    auto ascendcPlatform = platform_ascendc:: PlatformAscendC(context->GetPlatformInfo());
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
@@ -82,7 +82,8 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SoftPlusV2TilingFunc(gert::TilingContext *context) {
+static ge::graphStatus SoftPlusV2TilingFunc(gert::TilingContext* context)
+{
     // 获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
@@ -128,5 +129,5 @@ static ge::graphStatus SoftPlusV2TilingFunc(gert::TilingContext *context) {
 
 // tiling注册入口.
 IMPL_OP_OPTILING(SoftPlusV2).Tiling(SoftPlusV2TilingFunc);
-} 
+} // namespace optiling
 // namespace optiling

@@ -28,18 +28,11 @@
 
 using namespace std;
 
-class QuantizeTiling : public testing::Test
-{
+class QuantizeTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "QuantizeTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "QuantizeTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "QuantizeTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "QuantizeTiling TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -55,10 +48,11 @@ static string to_string(void* buf, size_t size)
     return result;
 }
 
-static void ExecuteTestCase(ge::DataType xDtype, ge::DataType scalesDtype, ge::DataType zeroPointsDtype,
-                            ge::DataType yDtype, gert::StorageShape xShape, gert::StorageShape scalesShape,
-                            gert::StorageShape zeroPointsShape, gert::StorageShape yShape, string dtype, int64_t axis,
-                            string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS)
+static void ExecuteTestCase(
+    ge::DataType xDtype, ge::DataType scalesDtype, ge::DataType zeroPointsDtype, ge::DataType yDtype,
+    gert::StorageShape xShape, gert::StorageShape scalesShape, gert::StorageShape zeroPointsShape,
+    gert::StorageShape yShape, string dtype, int64_t axis, string expectTilingData,
+    ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -99,8 +93,8 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType scalesDtype, ge::D
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
@@ -110,23 +104,24 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType scalesDtype, ge::D
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
-    auto holder =
-        gert::TilingContextFaker()
-            .SetOpType(op_type)
-            .NodeIoNum(3, 1)
-            .IrInstanceNum({1, 1, 1})
-            .InputShapes({&xShape, &scalesShape, &zeroPointsShape})
-            .OutputShapes({&yShape})
-            .CompileInfo(&compile_info)
-            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-            .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(1, scalesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(2, zeroPointsDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<string>(dtype)}, {"axis", Ops::NN::AnyValue::CreateFrom(axis)}})
-            .TilingData(param.get())
-            .Workspace(ws_size)
-            .Build();
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&xShape, &scalesShape, &zeroPointsShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, scalesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, zeroPointsDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"dtype", Ops::NN::AnyValue::CreateFrom<string>(dtype)},
+                           {"axis", Ops::NN::AnyValue::CreateFrom(axis)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -160,8 +155,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_TENSOR)
 
     string expectTilingData = "1 1 1 1 16 2 1 32 16 1 32 1 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_PER_TENSOR1)
@@ -176,8 +172,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_TENSOR1)
 
     string expectTilingData = "2 1 1 1 120 4 1 64 56 1 64 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_PER_TENSOR2)
@@ -192,8 +189,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_TENSOR2)
 
     string expectTilingData = "2 1 1 1 120 4 1 64 56 1 64 1 3 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_PER_TENSOR3)
@@ -208,8 +206,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_TENSOR3)
 
     string expectTilingData = "";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_PER_CHANNEL1)
@@ -224,8 +223,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_CHANNEL1)
 
     string expectTilingData = "64 1 0 24 4096 4 1 64 64 24 64 1 3 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_PER_CHANNEL2)
@@ -240,8 +240,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_CHANNEL2)
 
     string expectTilingData = "64 0 0 49152 2 3 1 768 768 768 2 1 3 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_PER_HEAD1)
@@ -256,8 +257,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_HEAD1)
 
     string expectTilingData = "64 1 1 1 4096 8 64 64 64 64 32 1 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_PER_HEAD2)
@@ -272,8 +274,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_HEAD2)
 
     string expectTilingData = "64 0 0 4096 2 4 1 64 64 2 64 1 1 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_PER_HEAD3)
@@ -288,8 +291,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_PER_HEAD3)
 
     string expectTilingData = "64 0 0 8192 2 2 1 128 128 2 64 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_X_UNSUPPORT_DTYPE)
@@ -302,8 +306,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_X_UNSUPPORT_DTYPE)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_SCALES_UNSUPPORT_DTYPE)
@@ -316,8 +321,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_SCALES_UNSUPPORT_DTYPE)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_ZERO_POINTS_UNSUPPORT_DTYPE)
@@ -330,8 +336,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_ZERO_POINTS_UNSUPPORT_DTYPE)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_Y_UNSUPPORT_DTYPE)
@@ -344,8 +351,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_Y_UNSUPPORT_DTYPE)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_BF16_NOT_SAME_CASE1)
@@ -358,8 +366,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_BF16_NOT_SAME_CASE1)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape,
-                    dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_BF16, ge::DT_BF16, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype, axis,
+        "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_BF16_NOT_SAME_CASE2)
@@ -372,8 +381,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_BF16_NOT_SAME_CASE2)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_BF16, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape,
-                    dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_BF16, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype, axis,
+        "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_BF16_NOT_SAME_CASE3)
@@ -386,8 +396,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_BF16_NOT_SAME_CASE3)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape,
-                    dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_BF16_NOT_SAME_CASE4)
@@ -400,8 +411,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_BF16_NOT_SAME_CASE4)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape,
-                    dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype, axis,
+        "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_AXIS_INVALID1)
@@ -414,8 +426,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_AXIS_INVALID1)
     string dtype = "torch.qint32";
     int64_t axis = 5;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_AXIS_INVALID2)
@@ -428,8 +441,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_AXIS_INVALID2)
     string dtype = "torch.qint32";
     int64_t axis = -5;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_DTYPE_NOT_SUPPORT)
@@ -442,8 +456,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_DTYPE_NOT_SUPPORT)
     string dtype = "torch.float32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_INVALID_SCALES)
@@ -456,8 +471,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_INVALID_SCALES)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_INVALID_SCALES2)
@@ -470,8 +486,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_INVALID_SCALES2)
     string dtype = "torch.qint32";
     int64_t axis = 1;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_INVALID_ZERO_POINTS1)
@@ -484,8 +501,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_INVALID_ZERO_POINTS1)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_INVALID_ZERO_POINTS2)
@@ -498,8 +516,9 @@ TEST_F(QuantizeTiling, QuantizeTiling_INVALID_ZERO_POINTS2)
     string dtype = "torch.qint32";
     int64_t axis = 0;
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, "", ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, "", ge::GRAPH_FAILED);
 }
 
 TEST_F(QuantizeTiling, QuantizeTiling_special_axis)
@@ -514,6 +533,7 @@ TEST_F(QuantizeTiling, QuantizeTiling_special_axis)
 
     string expectTilingData = "1 1 1 1 16 2 1 32 16 1 32 1 3 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape,
-                    yShape, dtype, axis, expectTilingData, ge::GRAPH_SUCCESS);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, xShape, scalesShape, zeroPointsShape, yShape, dtype,
+        axis, expectTilingData, ge::GRAPH_SUCCESS);
 }

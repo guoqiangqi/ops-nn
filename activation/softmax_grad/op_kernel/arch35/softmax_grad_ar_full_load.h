@@ -21,8 +21,7 @@
 #include "../inc/platform.h"
 #include "softmax_grad_base.h"
 
-namespace SoftmaxGradOps
-{
+namespace SoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
@@ -37,13 +36,9 @@ static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
 static constexpr uint32_t AR_FULL_LOAD_BINARY_TMP_BYTES = 512;
 
 template <typename T>
-class SoftmaxGradAR : public SoftmaxGradOpsBase
-{
+class SoftmaxGradAR : public SoftmaxGradOpsBase {
 public:
-    __aicore__ inline SoftmaxGradAR(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline SoftmaxGradAR(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(GM_ADDR x0, GM_ADDR x1, GM_ADDR y, const SoftmaxGradARTilingData* tilingData);
 
@@ -54,9 +49,9 @@ private:
 
     __aicore__ inline void NormCompute(const int64_t aSize);
 
-    __aicore__ inline void NormComputePost(const LocalTensor<T>& dstTensor, const LocalTensor<T>& x0Tensor,
-                                           const LocalTensor<T>& x1Tensor, const LocalTensor<float>& binAddTmpTensor,
-                                           const int64_t aSize, const int64_t rSize, const int64_t stride);
+    __aicore__ inline void NormComputePost(
+        const LocalTensor<T>& dstTensor, const LocalTensor<T>& x0Tensor, const LocalTensor<T>& x1Tensor,
+        const LocalTensor<float>& binAddTmpTensor, const int64_t aSize, const int64_t rSize, const int64_t stride);
 
     __aicore__ inline void NormComputeSmallR(const int64_t aSize);
 
@@ -64,11 +59,11 @@ private:
 
     __aicore__ inline void CopyOutY(int64_t ubA, int64_t offset);
 
-    __aicore__ inline void StoreTensorForDtypeTOut(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg,
-                                                   uint32_t offset);
+    __aicore__ inline void StoreTensorForDtypeTOut(
+        __local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset);
 
-    __aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
-                                                 uint32_t offset);
+    __aicore__ inline void LoadTensorForDtypeTIn(
+        __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset);
 
 private:
     /* global memory address */
@@ -83,20 +78,20 @@ private:
     TQue<QuePosition::VECOUT, 1> yQueue_;
     TBuf<> binaryTmpLocalBuffer_;
 
-    int64_t blockA_ = 0;  // 获取分块操作中的单个块的大小
+    int64_t blockA_ = 0; // 获取分块操作中的单个块的大小
     const SoftmaxGradARTilingData* tl_ = nullptr;
 };
 
 template <typename T>
-__aicore__ inline void SoftmaxGradAR<T>::Init(GM_ADDR x0, GM_ADDR x1, GM_ADDR y,
-                                              const SoftmaxGradARTilingData* tilingData)
+__aicore__ inline void SoftmaxGradAR<T>::Init(
+    GM_ADDR x0, GM_ADDR x1, GM_ADDR y, const SoftmaxGradARTilingData* tilingData)
 {
     tl_ = tilingData;
 
     // 获取分块操作中的单个块的大小。判断是否是最后一块，是最后一块，则等于剩余元素的数量，否则等于固定的单核处理的行数
-    blockA_ = (AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1)
-                  ? (tl_->a - tl_->aBlockFactor * (AscendC::GetBlockNum() - 1))
-                  : tl_->aBlockFactor;
+    blockA_ = (AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1) ?
+                  (tl_->a - tl_->aBlockFactor * (AscendC::GetBlockNum() - 1)) :
+                  tl_->aBlockFactor;
 
     // 初始化GM Tensor
     int64_t aGmOffset = tl_->aBlockFactor * AscendC::GetBlockIdx() * tl_->r;
@@ -334,10 +329,9 @@ __aicore__ inline void SoftmaxGradAR<T>::NormCompute(const int64_t aSize)
 }
 
 template <typename T>
-__aicore__ inline void SoftmaxGradAR<T>::NormComputePost(const LocalTensor<T>& dstTensor,
-                                                         const LocalTensor<T>& x0Tensor, const LocalTensor<T>& x1Tensor,
-                                                         const LocalTensor<float>& binAddTmpTensor, const int64_t aSize,
-                                                         const int64_t rSize, const int64_t stride)
+__aicore__ inline void SoftmaxGradAR<T>::NormComputePost(
+    const LocalTensor<T>& dstTensor, const LocalTensor<T>& x0Tensor, const LocalTensor<T>& x1Tensor,
+    const LocalTensor<float>& binAddTmpTensor, const int64_t aSize, const int64_t rSize, const int64_t stride)
 {
     if (rSize <= 0) {
         return;
@@ -425,12 +419,12 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputePost(const LocalTensor<T>& d
 }
 
 template <typename T>
-__aicore__ inline void SoftmaxGradAR<T>::LoadTensorForDtypeTIn(__local_mem__ T* src, RegTensor<float>& dst,
-                                                               MaskReg& preg, uint32_t offset)
+__aicore__ inline void SoftmaxGradAR<T>::LoadTensorForDtypeTIn(
+    __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-    } else {  // fp16、bf16
+    } else { // fp16、bf16
         RegTensor<T> xFp16;
         DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
         Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
@@ -457,9 +451,8 @@ __aicore__ inline void SoftmaxGradAR<T>::CopyInX(int64_t ubA, int64_t offset)
 }
 
 template <typename T>
-__aicore__ inline void SoftmaxGradAR<T>::StoreTensorForDtypeTOut(__local_mem__ T* dst,
-                                                                 AscendC::MicroAPI::RegTensor<float>& src,
-                                                                 AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void SoftmaxGradAR<T>::StoreTensorForDtypeTOut(
+    __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
@@ -484,5 +477,5 @@ __aicore__ inline void SoftmaxGradAR<T>::CopyOutY(int64_t ubA, int64_t offset)
     yQueue_.FreeTensor(yOutUb);
 }
 
-}  // namespace SoftmaxGradOps
-#endif  // SOFTMAX_GRAD_AR_FULL_LOAD_H
+} // namespace SoftmaxGradOps
+#endif // SOFTMAX_GRAD_AR_FULL_LOAD_H

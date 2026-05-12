@@ -38,10 +38,10 @@ constexpr uint32_t BLK_B32 = BLOCK_SIZE / sizeof(float);
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 
 constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN,
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
 };
 
 constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {

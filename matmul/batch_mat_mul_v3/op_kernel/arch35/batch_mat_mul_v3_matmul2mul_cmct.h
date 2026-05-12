@@ -72,4 +72,3 @@ __aicore__ inline void BatchMatMulToMulActKernel(
     BatchMatmulKernel bmm;
     bmm(params);
 }
-

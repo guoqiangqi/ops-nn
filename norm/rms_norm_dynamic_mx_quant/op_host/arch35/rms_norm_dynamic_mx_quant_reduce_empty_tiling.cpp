@@ -112,10 +112,7 @@ ge::graphStatus RmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormDynamicMxQuantReduceEmptyTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RmsNormDynamicMxQuantReduceEmptyTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t RmsNormDynamicMxQuantReduceEmptyTiling::GetTilingKey() const
 {

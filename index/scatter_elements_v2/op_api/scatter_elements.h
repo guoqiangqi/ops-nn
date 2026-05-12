@@ -27,8 +27,9 @@ bool UseScatterElementsV2(
 bool UseScatterElements(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
     const std::string& reduction);
-bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const aclTensor* updates,
-                        int64_t axis, const std::string& reduction);
+bool SupportNoTranspose(
+    const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
+    const std::string& reduction);
 const aclTensor* ScatterElementsNoTranspose(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
     const std::string& reduction, aclOpExecutor* executor);

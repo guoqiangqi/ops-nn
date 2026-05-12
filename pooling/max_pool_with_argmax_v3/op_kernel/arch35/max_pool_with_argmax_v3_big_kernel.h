@@ -193,10 +193,10 @@ __aicore__ inline void MergeMaxRes(
     MicroAPI::RegTensor<U> lastRes;
     MicroAPI::RegTensor<TINDEX> lastResIndex;
     LoadOneElement<T, U>(dstLocalAddr, lastRes, pregOne, offset);
-    MicroAPI::Compare<U, CMPMODE::NE>(nanMaskReg, res, res, maskAll);        // cur nan
-    MicroAPI::Compare<U, CMPMODE::GT>(notNanMaskReg, res, lastRes, maskAll); // cur large > last
-    MicroAPI::MaskXor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);    // gt & nan
-    MicroAPI::Select(res, res, lastRes, notNanMaskReg);                      // nan index
+    MicroAPI::Compare<U, CMPMODE::NE>(nanMaskReg, res, res, maskAll);          // cur nan
+    MicroAPI::Compare<U, CMPMODE::GT>(notNanMaskReg, res, lastRes, maskAll);   // cur large > last
+    MicroAPI::MaskXor(notNanMaskReg, notNanMaskReg, nanMaskReg, maskAll);      // gt & nan
+    MicroAPI::Select(res, res, lastRes, notNanMaskReg);                        // nan index
     LoadOneElement<TINDEX, TINDEX>(indexLocalAddr, lastResIndex, pregOne, offset);
     MicroAPI::Select(realResIndex, realResIndex, lastResIndex, notNanMaskReg); // nan index
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
@@ -226,10 +226,7 @@ private:
     __aicore__ inline void ComputeSingle(int32_t localCurIdx, int64_t dataCount, int64_t offset, int64_t curKw);
     template <bool CLEAR>
     __aicore__ inline void InitOutLocal(int32_t localCurIdx);
-    __aicore__ inline int64_t min(int64_t a, int64_t b)
-    {
-        return (a > b) ? b : a;
-    }
+    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     // 输入队列

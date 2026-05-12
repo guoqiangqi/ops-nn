@@ -21,4 +21,3 @@ const aclTensor* FusedMatMul16Cast32(
     bool transposeX2, bool enableHf32, const char* fusedOpType, aclOpExecutor* executor);
 
 } // namespace l0op
-

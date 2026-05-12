@@ -35,15 +35,9 @@ struct MaxPool3DWithArgmaxV2CompileInfo {
 
 class MaxPool3DWithArgmaxV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPool3DWithArgmaxV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPool3DWithArgmaxV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPool3DWithArgmaxV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPool3DWithArgmaxV2Tiling TearDown" << std::endl; }
 };
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_001_float_correct_check)
@@ -135,12 +129,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_001_float_corre
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 100000);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_002_half_correct_check)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 16, 6, 6, 6}, {1, 16, 6, 6, 6}};
     gert::StorageShape out_shape = {{1, 16, 1, 1, 1}, {1, 16, 1, 1, 1}};
     gert::StorageShape indices_shape = {{1, 16, 1, 1, 1}, {1, 16, 1, 1, 1}};
@@ -227,12 +221,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_002_half_correc
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 100001);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_003_dtype_check)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 8, 6, 6, 6}, {1, 8, 6, 6, 6}};
     gert::StorageShape out_shape = {{1, 8, 1, 1, 1}, {1, 8, 1, 1, 1}};
     gert::StorageShape indices_shape = {{1, 8, 1, 1, 1}, {1, 8, 1, 1, 1}};
@@ -319,12 +313,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_003_dtype_check
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     auto tiling_key = tiling_context->GetTilingKey();
     // ASSERT_EQ(tiling_key, 0);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_004_format_check)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{6, 6, 6}, {6, 6, 6}};
     gert::StorageShape out_shape = {{2, 2, 2}, {2, 2, 2}};
     gert::StorageShape indices_shape = {{2, 2, 2}, {2, 2, 2}};
@@ -411,12 +405,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_004_format_chec
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     auto tiling_key = tiling_context->GetTilingKey();
     // ASSERT_EQ(tiling_key, 0);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_005_one_channel)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 8, 16, 16, 16}, {1, 8, 16, 16, 16}};
     gert::StorageShape out_shape = {{1, 8, 2, 2, 2}, {1, 8, 2, 2, 2}};
     gert::StorageShape indices_shape = {{1, 8, 2, 2, 2}, {1, 8, 2, 2, 2}};
@@ -503,12 +497,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_005_one_channel
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 110000);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_006_cut_data)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 8, 144, 144, 144}, {1, 8, 144, 144, 144}};
     gert::StorageShape out_shape = {{1, 8, 47, 47, 47}, {1, 8, 47, 47, 47}};
     gert::StorageShape indices_shape = {{1, 8, 47, 47, 47}, {1, 8, 47, 47, 47}};
@@ -595,12 +589,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_006_cut_data)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 111000);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_007_one_channel_cut_data)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 1, 144, 144, 144}, {1, 1, 144, 144, 144}};
     gert::StorageShape out_shape = {{1, 1, 17, 17, 17}, {1, 1, 17, 17, 17}};
     gert::StorageShape indices_shape = {{1, 1, 17, 17, 17}, {1, 1, 17, 17, 17}};
@@ -687,12 +681,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_007_one_channel
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 111100);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_008_float_stride_less_than_kernel)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 8, 144, 144, 144}, {1, 8, 144, 144, 144}};
     gert::StorageShape out_shape = {{1, 8, 33, 33, 33}, {1, 8, 33, 33, 33}};
     gert::StorageShape indices_shape = {{1, 8, 33, 33, 33}, {1, 8, 33, 33, 33}};
@@ -779,12 +773,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_008_float_strid
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 111100);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_009_large_kernel)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 8, 63, 63, 63}, {1, 8, 63, 63, 63}};
     gert::StorageShape out_shape = {{1, 8, 1, 1, 1}, {1, 8, 1, 1, 1}};
     gert::StorageShape indices_shape = {{1, 8, 1, 1, 1}, {1, 8, 1, 1, 1}};
@@ -871,12 +865,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_009_large_kerne
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 111110);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_010_no_expand_indices)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 100, 200, 300, 400}, {1, 100, 200, 300, 400}};
     gert::StorageShape out_shape = {{1, 100, 99, 149, 199}, {1, 100, 99, 149, 199}};
     gert::StorageShape indices_shape = {{1, 100, 99, 149, 199}, {1, 100, 99, 149, 199}};
@@ -963,12 +957,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_010_no_expand_i
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 300001);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_011_no_expand_indices_pad)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 100, 200, 300, 400}, {1, 100, 200, 300, 400}};
     gert::StorageShape out_shape = {{1, 100, 100, 150, 200}, {1, 100, 100, 150, 200}};
     gert::StorageShape indices_shape = {{1, 100, 100, 150, 200}, {1, 100, 100, 150, 200}};
@@ -1055,12 +1049,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_011_no_expand_i
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 300002);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_012_no_expand_indices_ceilmode)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 100, 200, 300, 400}, {1, 100, 200, 300, 400}};
     gert::StorageShape out_shape = {{1, 100, 99, 149, 199}, {1, 100, 99, 149, 199}};
     gert::StorageShape indices_shape = {{1, 100, 99, 149, 199}, {1, 100, 99, 149, 199}};
@@ -1147,12 +1141,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_012_no_expand_i
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 300002);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_013_no_expand_indices_pad_ceilmode)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{1, 100, 200, 300, 400}, {1, 100, 200, 300, 400}};
     gert::StorageShape out_shape = {{1, 100, 100, 150, 200}, {1, 100, 100, 150, 200}};
     gert::StorageShape indices_shape = {{1, 100, 100, 150, 200}, {1, 100, 100, 150, 200}};
@@ -1239,12 +1233,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_013_no_expand_i
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 300002);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_014_large_kernel_for_fp32)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{10, 10, 64, 64, 64}, {10, 10, 64, 64, 64}};
     gert::StorageShape out_shape = {{10, 10, 1, 1, 1}, {10, 10, 1, 1, 1}};
     gert::StorageShape indices_shape = {{10, 10, 1, 1, 1}, {10, 10, 1, 1, 1}};
@@ -1331,12 +1325,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_014_large_kerne
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 311110);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_015_large_kernel_for_fp16)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{10, 10, 64, 64, 64}, {10, 10, 64, 64, 64}};
     gert::StorageShape out_shape = {{10, 10, 1, 1, 1}, {10, 10, 1, 1, 1}};
     gert::StorageShape indices_shape = {{10, 10, 1, 1, 1}, {10, 10, 1, 1, 1}};
@@ -1423,12 +1417,12 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_015_large_kerne
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 311111);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_large_kernel_for_bf16)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{5, 5, 64, 64, 64}, {5, 5, 64, 64, 64}};
     gert::StorageShape out_shape = {{5, 5, 1, 1, 1}, {5, 5, 1, 1, 1}};
     gert::StorageShape indices_shape = {{5, 5, 1, 1, 1}, {5, 5, 1, 1, 1}};
@@ -1515,13 +1509,13 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_large_kerne
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 311112);
-    //dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
-static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape argmaxShape,
-                            std::vector<int64_t> ksize, std::vector<int64_t> strides, std::vector<int64_t> pads,
-                            std::vector<int64_t> dilation, ge::DataType dtype, int64_t index_dtype, bool ceil_mode,
-                            std::string data_format, uint64_t except_tilingkey, std::string expect)
+static void ExecuteTestCase(
+    gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape argmaxShape, std::vector<int64_t> ksize,
+    std::vector<int64_t> strides, std::vector<int64_t> pads, std::vector<int64_t> dilation, ge::DataType dtype,
+    int64_t index_dtype, bool ceil_mode, std::string data_format, uint64_t except_tilingkey, std::string expect)
 {
     dlog_setlevel(0, 0, 0);
 
@@ -1565,10 +1559,10 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
@@ -1578,7 +1572,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ge::DataType indices_dtype = ge::DT_INT32;
-    if(index_dtype == 9){
+    if (index_dtype == 9) {
         indices_dtype = ge::DT_INT64;
     }
     ASSERT_NE(param, nullptr);
@@ -1593,13 +1587,14 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, indices_dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilation)},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(ceil_mode)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
-                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(index_dtype)}})
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilation)},
+                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(ceil_mode)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(index_dtype)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -1611,7 +1606,7 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
-    
+
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
@@ -1636,8 +1631,9 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_017_simt_test_N
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 600001;
     std::string expect = " ";
-    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode, data_format,
+        except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_018_simt_test_NDHWC)
@@ -1655,8 +1651,9 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_018_simt_test_N
     std::string data_format = "NDHWC";
     uint64_t except_tilingkey = 600002;
     std::string expect = " ";
-    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode, data_format,
+        except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_019_simt_test_NDHWC)
@@ -1674,8 +1671,9 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_019_simt_test_N
     std::string data_format = "NDHWC";
     uint64_t except_tilingkey = 600002;
     std::string expect = " ";
-    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode, data_format,
+        except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_little_gather_91095)
@@ -1693,8 +1691,9 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_little_gath
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 400001;
     std::string expect = " ";
-    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode, data_format,
+        except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_little_gather_padding_int64_91095)
@@ -1712,8 +1711,9 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_little_gath
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 400002;
     std::string expect = " ";
-    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode, data_format,
+        except_tilingkey, expect);
 }
 
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2BigKernelRegbase_tiling)
@@ -1731,6 +1731,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2BigKernelRegbase_tiling
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 611110;
     std::string expect = " ";
-    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
-                    data_format, except_tilingkey, expect);
+    ExecuteTestCase(
+        xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode, data_format,
+        except_tilingkey, expect);
 }

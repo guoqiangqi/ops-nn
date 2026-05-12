@@ -25,15 +25,9 @@ class KernelAddLayerNormNormalSpecialReduce {
 #define IS_BIAS_BROADCAST ((TILING_KEY % 10) == 2)
 
 public:
-    __aicore__ inline KernelAddLayerNormNormalSpecialReduce(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormNormalSpecialReduce(TPipe* pipe) { Ppipe = pipe; }
 
-    __aicore__ inline uint32_t ROUND_UP32(uint32_t x)
-    {
-        return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
-    }
+    __aicore__ inline uint32_t ROUND_UP32(uint32_t x) { return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE; }
 
     __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     {
@@ -51,15 +45,9 @@ public:
         return 0;
     }
 
-    __aicore__ inline uint32_t MIN(uint32_t a, uint32_t b)
-    {
-        return a < b ? a : b;
-    }
+    __aicore__ inline uint32_t MIN(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
-    __aicore__ inline uint32_t MAX(uint32_t a, uint32_t b)
-    {
-        return a > b ? a : b;
-    }
+    __aicore__ inline uint32_t MAX(uint32_t a, uint32_t b) { return a > b ? a : b; }
 
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
@@ -180,8 +168,12 @@ public:
             auto x1x2Local = x1x2Que.template DeQue<T>();
 
             if constexpr (!is_same<T, float>::value) {
-                Cast(gammaLocalReduce, gammaLocalReduce.ReinterpretCast<T>()[numLastDimAligned], RoundMode::CAST_NONE, numLastDim);
-                Cast(betaLocalReduce, betaLocalReduce.ReinterpretCast<T>()[numLastDimAligned], RoundMode::CAST_NONE, numLastDim);
+                Cast(
+                    gammaLocalReduce, gammaLocalReduce.ReinterpretCast<T>()[numLastDimAligned], RoundMode::CAST_NONE,
+                    numLastDim);
+                Cast(
+                    betaLocalReduce, betaLocalReduce.ReinterpretCast<T>()[numLastDimAligned], RoundMode::CAST_NONE,
+                    numLastDim);
             }
 
             if constexpr (IS_BIAS_BROADCAST) {
@@ -486,11 +478,14 @@ private:
         // 2.2. broadcast reducesum value
         uint64_t srcLocalList[16];
         uint64_t dstLocalList[16];
-        InitVAForTransposeAscendC((__ubuf__ half *)transposeDstLocal.GetPhyAddr(), (__ubuf__ half *)transposeSrcLocal.GetPhyAddr(), dstLocalList, srcLocalList);
-        CCEBroadCastShortAscendC(xLocalFp32.ReinterpretCast<int16_t>(), xLocalFp32.ReinterpretCast<float>(),
-                        transposeDstLocal.ReinterpretCast<int16_t>(), transposeSrcLocal.ReinterpretCast<int16_t>(),
-                        orOffsetINT16.ReinterpretCast<int16_t>(), dstLocalList, srcLocalList,
-                        forCount, tailCount, repeat, repStride);
+        InitVAForTransposeAscendC(
+            (__ubuf__ half*)transposeDstLocal.GetPhyAddr(), (__ubuf__ half*)transposeSrcLocal.GetPhyAddr(),
+            dstLocalList, srcLocalList);
+        CCEBroadCastShortAscendC(
+            xLocalFp32.ReinterpretCast<int16_t>(), xLocalFp32.ReinterpretCast<float>(),
+            transposeDstLocal.ReinterpretCast<int16_t>(), transposeSrcLocal.ReinterpretCast<int16_t>(),
+            orOffsetINT16.ReinterpretCast<int16_t>(), dstLocalList, srcLocalList, forCount, tailCount, repeat,
+            repStride);
         PipeBarrier<PIPE_V>();
 
         // 3. rstd process: x - mean
@@ -519,10 +514,11 @@ private:
         PipeBarrier<PIPE_V>();
 
         // 7. broadcast reducesum value
-        CCEBroadCastShortAscendC(xLocalFp32.ReinterpretCast<int16_t>(), xLocalFp32.ReinterpretCast<float>(),
-                      transposeDstLocal.ReinterpretCast<int16_t>(), transposeSrcLocal.ReinterpretCast<int16_t>(),
-                      orOffsetINT16.ReinterpretCast<int16_t>(), dstLocalList, srcLocalList,
-                      forCount, tailCount, repeat, repStride);
+        CCEBroadCastShortAscendC(
+            xLocalFp32.ReinterpretCast<int16_t>(), xLocalFp32.ReinterpretCast<float>(),
+            transposeDstLocal.ReinterpretCast<int16_t>(), transposeSrcLocal.ReinterpretCast<int16_t>(),
+            orOffsetINT16.ReinterpretCast<int16_t>(), dstLocalList, srcLocalList, forCount, tailCount, repeat,
+            repStride);
         PipeBarrier<PIPE_V>();
         Mul(zLocalFp32, zLocalFp32, xLocalFp32, elementNum);
         PipeBarrier<PIPE_V>();

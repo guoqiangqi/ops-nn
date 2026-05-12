@@ -158,7 +158,7 @@ int main()
     std::vector<uint16_t> x1HostData(GetShapeSize(x1Shape), 0x3C00); // float16的1.0
     std::vector<uint16_t> x2HostData(GetShapeSize(x2Shape), 0x3C00); // float16的1.0
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0);
-    int8_t cubeMathType = 0; // 与BMMV3保持一致
+    int8_t cubeMathType = 0;                                         // 与BMMV3保持一致
     int32_t batchSplitFactor = 1;
 
     // 创建x1 aclTensor (ND格式)
@@ -191,8 +191,8 @@ int main()
     void* tbmmWorkspaceAddr = nullptr;
     // 计算目标tensor的shape和format
     ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
-    CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
+              return ret);
 
     ret = CreateAclTensorWithFormat(
         x2HostData, x2Shape, &dstShape, &dstShapeSize, &x2NzDeviceAddr, srcDtype, &x2NZ,
@@ -221,9 +221,9 @@ int main()
     ret = aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize(
         x1, x2NZ, (const aclTensor*)nullptr, (const aclTensor*)nullptr, permX1, permX2, permY, cubeMathType,
         batchSplitFactor, out, &tbmmWorkspaceSize, &executor);
-    CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
-        return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclnnTransposeBatchMatMulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (tbmmWorkspaceSize > 0) {

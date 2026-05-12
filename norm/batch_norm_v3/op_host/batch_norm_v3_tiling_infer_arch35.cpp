@@ -189,8 +189,8 @@ ge::graphStatus BatchNormV3InferTiling::GetShapeAttrsInfo()
     if (format == FORMAT_NCHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != DIM_NUM_4,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x",
-                std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NCHW format"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                opName, "x", std::to_string(xStorageShape.GetDimNum()).c_str(), "4D with NCHW format"),
             return ge::GRAPH_FAILED);
         fusedB0Len_ = xStorageShape.GetDim(DIM_0);
         fusedALen_ = xStorageShape.GetDim(DIM_1);
@@ -198,8 +198,8 @@ ge::graphStatus BatchNormV3InferTiling::GetShapeAttrsInfo()
     } else if (format == FORMAT_NCDHW) {
         OP_CHECK_IF(
             xStorageShape.GetDimNum() != DIM_NUM_5,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x",
-                std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NCDHW format"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                opName, "x", std::to_string(xStorageShape.GetDimNum()).c_str(), "5D with NCDHW format"),
             return ge::GRAPH_FAILED);
         fusedB0Len_ = xStorageShape.GetDim(DIM_0);
         fusedALen_ = xStorageShape.GetDim(DIM_1);
@@ -216,9 +216,10 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
 {
     // 切分A、B基本块， （B0,A,B1） -- >(b0Outer*aOuter*b1Outer, B0inner*Ainner*B1innerA(TileBase))
     int64_t aInner = 1;
-    int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
-                            (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner * aTileBase_) /
-                           bytesPerElement_ / INPUT_OUTPUT_NUM;
+    int64_t ubBufferSize =
+        (aicoreParams_.ubSize / DOUBLE_BUFFER -
+         (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner * aTileBase_) /
+        bytesPerElement_ / INPUT_OUTPUT_NUM;
 
     // 先按照B切分，再切A
     // UB可载入最大tile块数
@@ -268,15 +269,9 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus BatchNormV3InferTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus BatchNormV3InferTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t BatchNormV3InferTiling::GetTilingKey() const
-{
-    return TILINGKEY_INFER;
-}
+uint64_t BatchNormV3InferTiling::GetTilingKey() const { return TILINGKEY_INFER; }
 
 ge::graphStatus BatchNormV3InferTiling::GetWorkspaceSize()
 {

@@ -20,8 +20,7 @@
 using namespace AscendC;
 
 template <typename T, typename Tiling, typename Predicate>
-class ForeachRegbaseUnaryScalarList
-{
+class ForeachRegbaseUnaryScalarList {
 public:
     __aicore__ inline ForeachRegbaseUnaryScalarList(Predicate& p) : pred(p){};
     __aicore__ inline void Init(

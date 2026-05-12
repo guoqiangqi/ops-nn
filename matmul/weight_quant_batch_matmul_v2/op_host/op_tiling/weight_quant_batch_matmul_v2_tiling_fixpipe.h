@@ -20,8 +20,7 @@
 
 namespace optiling {
 
-class WeightQuantBatchMatmulV2TilingFixpipe : public WeightQuantBatchMatmulV2Tiling
-{
+class WeightQuantBatchMatmulV2TilingFixpipe : public WeightQuantBatchMatmulV2Tiling {
 public:
     explicit WeightQuantBatchMatmulV2TilingFixpipe(gert::TilingContext* context)
         : WeightQuantBatchMatmulV2Tiling(context)
@@ -63,10 +62,7 @@ protected:
     ge::graphStatus DoOpTiling() override;
 
     // 4、计算高阶API的TilingData
-    ge::graphStatus DoLibApiTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
+    ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; }
 
     // 5、计算TilingKey
     uint64_t GetTilingKey() const override;

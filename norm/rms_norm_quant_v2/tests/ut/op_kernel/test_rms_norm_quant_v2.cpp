@@ -28,14 +28,8 @@ extern "C" __global__ __aicore__ void rms_norm_quant_v2(
 
 class rms_norm_quant_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "rms_norm_quant_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "rms_norm_quant_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "rms_norm_quant_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "rms_norm_quant_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(rms_norm_quant_v2_test, test_case_0)

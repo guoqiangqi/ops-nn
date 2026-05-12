@@ -16,14 +16,10 @@
 namespace RmsNorm {
 using namespace AscendC;
 
-
 /**
  * Get the block size of unified buffer in bytes
  */
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 /**
  * Get the size of vector registers in bytes
@@ -40,7 +36,7 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ != 220 && __CCE_AICORE__ != 220 && __CCE_AICORE__ != 310
 #define bfloat16_t int16_t
 #endif
-constexpr int32_t BUFFER_NUM = 1; // tensor num for each queue
+constexpr int32_t BUFFER_NUM = 1;        // tensor num for each queue
 constexpr int32_t NUM_PER_REP_FP32 = 64; // ONE_REPEAT_BYTE_SIZE / sizeof(float);
 constexpr int32_t NUM_PER_BLK_FP32 = 8;
 constexpr int32_t DOUBLE_BUFFER_NUM = 2;
@@ -232,7 +228,8 @@ __aicore__ inline void BlockReduceSumFP32(
 template <typename T, typename U, typename R>
 __aicore__ inline void DataCopyCustom(const U& dstTensorV1, const R& srcTensor, const uint32_t count)
 {
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     DataCopyParams copyParams;
     copyParams.blockLen = count * sizeof(T);
     copyParams.blockCount = 1;

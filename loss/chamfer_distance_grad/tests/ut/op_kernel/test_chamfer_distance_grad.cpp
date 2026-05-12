@@ -30,14 +30,8 @@ extern "C" __global__ __aicore__ void chamfer_distance_grad(
     GM_ADDR grad_xyz2, GM_ADDR workspace, GM_ADDR tiling_data);
 class chamfer_distance_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "chamfer_distance_grad_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "chamfer_distance_grad_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "chamfer_distance_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "chamfer_distance_grad_test TearDown\n" << endl; }
 };
 
 TEST_F(chamfer_distance_grad_test, test_case_fp32)

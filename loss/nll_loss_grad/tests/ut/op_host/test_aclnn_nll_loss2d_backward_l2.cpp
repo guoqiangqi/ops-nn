@@ -19,18 +19,11 @@
 
 using namespace std;
 
-class l2_nll_loss2d_backward_test : public testing::Test
-{
+class l2_nll_loss2d_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "nll_loss2d_backward SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "nll_loss2d_backward SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "nll_loss2d_backward TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "nll_loss2d_backward TearDown" << endl; }
 };
 
 TEST_F(l2_nll_loss2d_backward_test, case_001)

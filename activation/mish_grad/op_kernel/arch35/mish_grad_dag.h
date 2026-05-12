@@ -120,7 +120,7 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 MicroAPI::Muls(vregInputNeg, vregInputNeg, FP32_TWO, mask);
                 MicroAPI::Adds(vregInputNeg, vregInputNeg, FP32_ONE, mask); // x = 2e^(-x)+1
                 MicroAPI::Muls(vregInputNeg2, vregInputNeg2, FP32_TWO, mask);
-                MicroAPI::Add(vregInputNeg2, vregInputNeg2, vregInputNeg, mask); 
+                MicroAPI::Add(vregInputNeg2, vregInputNeg2, vregInputNeg, mask);
                 MicroAPI::Div(vregOutput, vregInputNeg, vregInputNeg2, mask);
 
                 MicroAPI::Muls(vregInputMid, vregInput, FP32_TWO, mask);

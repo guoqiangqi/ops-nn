@@ -28,17 +28,16 @@ class KernelAddRmsNormDynamicQuantRegbasePerf {
 #define HAS_Y2_SCALE2 HAS_SMOOTH_SCALE2
 #define T_SMOOTH_SCALE T_X
 public:
-    __aicore__ inline KernelAddRmsNormDynamicQuantRegbasePerf(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormDynamicQuantRegbasePerf(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-        GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1,
+        GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2,
+        const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
-        InitTiling(numM_, numN_, baseM_, baseN_, baseNDtypeAlign_, baseNReduceAlign_, powerSplit_,
-                   mPerCore_, mLastCore_, epsilon_, avgFactor_, tilingData);
+        InitTiling(
+            numM_, numN_, baseM_, baseN_, baseNDtypeAlign_, baseNReduceAlign_, powerSplit_, mPerCore_, mLastCore_,
+            epsilon_, avgFactor_, tilingData);
         blockNum_ = GetBlockNum();
         blockIdx_ = GetBlockIdx();
         oriOverflowMode_ = GetOverflowMode<T_Y>();
@@ -57,8 +56,8 @@ public:
     }
 
     __aicore__ inline void InitBuffer(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-        GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1,
+        GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2)
     {
         uint64_t gmOffset = blockIdx_ * mPerCore_ * numN_;
         uint64_t gmLen = mCore_ * numN_;
@@ -176,12 +175,14 @@ public:
             }
             SetOverflowMode<T_Y>(0);
             ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE1, T_Y>(
-                scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+                scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_,
+                realM, baseN_, baseNDtypeAlign_);
             PipeBarrier<PIPE_V>();
             ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM);
             if constexpr (HAS_SMOOTH_SCALE2) {
                 ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE2, T_Y>(
-                    scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+                    scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, baseN_,
+                    realM, baseN_, baseNDtypeAlign_);
                 PipeBarrier<PIPE_V>();
                 ComputeMutlY<T_Y>(y2Local, scale2Local, y2TmpLocal, baseN_, realM);
             }
@@ -345,7 +346,8 @@ private:
     }
 
     __aicore__ inline void CalculateSquareReduceSumLessThanVL(
-        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, uint16_t realM, uint64_t baseN, uint64_t baseNDtypeAlign)
+        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, uint16_t realM, uint64_t baseN,
+        uint64_t baseNDtypeAlign)
     {
         __VEC_SCOPE__
         {
@@ -370,7 +372,8 @@ private:
     }
 
     __aicore__ inline void CalculateSquareReduceSumLessThanTwoVL(
-        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, uint16_t realM, uint64_t baseN, uint64_t baseNDtypeAlign)
+        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, uint16_t realM, uint64_t baseN,
+        uint64_t baseNDtypeAlign)
     {
         uint32_t tailLen = baseN - V_LENGTH;
         __VEC_SCOPE__
@@ -432,7 +435,8 @@ private:
 
     template <int32_t LAST_LOOP_NUMS>
     __aicore__ inline void CalculateSquareReduceSumCommon(
-        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, __local_mem__ float* tmpUb, uint16_t realM, uint64_t baseN, uint64_t baseNDtypeAlign)
+        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, __local_mem__ float* tmpUb, uint16_t realM,
+        uint64_t baseN, uint64_t baseNDtypeAlign)
     {
         uint32_t binaryAddQuotient = powerSplit_;
         uint16_t binaryAddQuotientLoop = (binaryAddQuotient + V_LENGTH - 1) / V_LENGTH;

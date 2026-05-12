@@ -21,9 +21,10 @@
 
 // isLut是supportMmads8s4平台qbmmv4用的
 // fusedOpType用于fixpipe做激活，如relu
-#define LOCAL_TEMPLATE_CLASS_PARAMS                                                                               \
-    template <class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1, \
-              CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut, FusedOpType fusedOpType>
+#define LOCAL_TEMPLATE_CLASS_PARAMS                                                                         \
+    template <                                                                                              \
+        class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1, \
+        CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut, FusedOpType fusedOpType>
 
 #define LOCAL_TEMPLATE_FUNC_PARAMS \
     x1Type, x2Type, inputScaleType, biasType, yType, formatX1, formatX2, formatY, aTrans, bTrans, isLut, fusedOpType
@@ -33,7 +34,7 @@ constexpr uint64_t DEQ_SCALE_MUL = 0xFFFFE000;
 
 namespace ASW {
 template <bool isLut, class x2Type, FusedOpType fusedOpType>
-constexpr auto cfg_v = []{
+constexpr auto cfg_v = [] {
     auto cfg = MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG;
     if constexpr (isLut) {
         cfg = CFG_NORM;
@@ -52,21 +53,25 @@ constexpr auto cfg_v = []{
     }
     return cfg;
 }();
-}
+} // namespace ASW
 
-template <class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1,
-          CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut = false,
-          FusedOpType fusedOpType = FusedOpType::NONE>
+template <
+    class x1Type, class x2Type, class inputScaleType, class biasType, class yType, CubeFormat formatX1,
+    CubeFormat formatX2, CubeFormat formatY, bool aTrans, bool bTrans, bool isLut = false,
+    FusedOpType fusedOpType = FusedOpType::NONE>
 class MatMulASWKernel {
 public:
     __aicore__ inline MatMulASWKernel() {}
     // 分成两个Init函数，包含x2Table和不包含x2Table, 分别用于qbmmv4,qbmmv3
-    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale,
-                                GM_ADDR x2Table, GM_ADDR cGM, GM_ADDR workSpace, const void *tilingData, TPipe *que);
-    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale,
-                                GM_ADDR cGM, GM_ADDR workSpace, const void *tilingData, TPipe *que);
-    __aicore__ inline void UpdateGlobalAddr(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale,
-                                            GM_ADDR perTokenScale, GM_ADDR x2Table, GM_ADDR cGM, GM_ADDR workSpace);
+    __aicore__ inline void Init(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR x2Table, GM_ADDR cGM,
+        GM_ADDR workSpace, const void* tilingData, TPipe* que);
+    __aicore__ inline void Init(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workSpace,
+        const void* tilingData, TPipe* que);
+    __aicore__ inline void UpdateGlobalAddr(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR x2Table, GM_ADDR cGM,
+        GM_ADDR workSpace);
     __aicore__ inline void Process();
 
 protected:
@@ -76,7 +81,7 @@ protected:
     GlobalTensor<uint64_t> x2TableGlobal_;
 
     uint32_t blockIdx_;
-    const DequantBmm::QuantBatchMatmulV3TilingDataParams *quantBmmTilingData_;
+    const DequantBmm::QuantBatchMatmulV3TilingDataParams* quantBmmTilingData_;
 
     GlobalTensor<x1Type> aGlobal_;
     GlobalTensor<x2Type> bGlobal_;
@@ -103,23 +108,22 @@ protected:
         matmul::MatmulType<AscendC::TPosition::GM, formatX2, x2Type, bTrans>>::type;
     using MmType = typename AscendC::Conditional<
         DequantBmm::IsMxType<scaleType>(),
-        matmul::MatmulImpl<aType, bType, cType, biasMatmulType, ASW::cfg_v<isLut, x2Type, fusedOpType>,
-                           MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
+        matmul::MatmulImpl<
+            aType, bType, cType, biasMatmulType, ASW::cfg_v<isLut, x2Type, fusedOpType>,
+            MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
         matmul::MatmulImpl<aType, bType, cType, biasMatmulType, ASW::cfg_v<isLut, x2Type, fusedOpType>>>::type;
     MmType mm_;
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias,
-                                                                         GM_ADDR scale, GM_ADDR perTokenScale,
-                                                                         GM_ADDR x2Table, GM_ADDR cGM,
-                                                                         GM_ADDR workSpace, const void *tilingData,
-                                                                         TPipe *que)
+__aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR x2Table, GM_ADDR cGM,
+    GM_ADDR workSpace, const void* tilingData, TPipe* que)
 {
     if ASCEND_IS_AIV {
         return;
     }
-    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
+    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
     blockIdx_ = GetBlockIdx();
     UpdateGlobalAddr(aGM, bGM, bias, scale, perTokenScale, x2Table, cGM, workSpace);
     mm_.SetSubBlockIdx(0);
@@ -127,15 +131,14 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(GM_ADDR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias,
-                                                                         GM_ADDR scale, GM_ADDR perTokenScale,
-                                                                         GM_ADDR cGM, GM_ADDR workSpace,
-                                                                         const void *tilingData, TPipe *que)
+__aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workSpace,
+    const void* tilingData, TPipe* que)
 {
     if ASCEND_IS_AIV {
         return;
     }
-    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
+    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
     blockIdx_ = GetBlockIdx();
     UpdateGlobalAddr(aGM, bGM, bias, scale, perTokenScale, nullptr, cGM, workSpace);
     mm_.SetSubBlockIdx(0);
@@ -143,39 +146,37 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Init(GM_ADDR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::UpdateGlobalAddr(GM_ADDR aGM, GM_ADDR bGM,
-                                                                                     GM_ADDR bias, GM_ADDR scale,
-                                                                                     GM_ADDR perTokenScale,
-                                                                                     GM_ADDR x2Table, GM_ADDR cGM,
-                                                                                     GM_ADDR workSpace)
+__aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::UpdateGlobalAddr(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR x2Table, GM_ADDR cGM,
+    GM_ADDR workSpace)
 {
     block_.template Init<x2Type, isLut>(quantBmmTilingData_, blockIdx_);
     if constexpr (DequantBmm::IsMxType<scaleType>()) {
         scaleAGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)perTokenScale);
         scaleBGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)scale);
     } else {
-        if (static_cast<bool>(quantBmmTilingData_->params.isDoubleScale)) {  // doubleScale
-            float deqScale = (*((__gm__ float *)scale)) * (*((__gm__ float *)perTokenScale));
-            uint32_t uint32Scale = *(reinterpret_cast<uint32_t *>(&deqScale));
-            block_.offset_.scaleScalar = uint32Scale & DEQ_SCALE_MUL;             // fixpipe只能取高19位
-        } else if (static_cast<bool>(quantBmmTilingData_->params.isPerTensor)) {  // pertensor
+        if (static_cast<bool>(quantBmmTilingData_->params.isDoubleScale)) { // doubleScale
+            float deqScale = (*((__gm__ float*)scale)) * (*((__gm__ float*)perTokenScale));
+            uint32_t uint32Scale = *(reinterpret_cast<uint32_t*>(&deqScale));
+            block_.offset_.scaleScalar = uint32Scale & DEQ_SCALE_MUL;            // fixpipe只能取高19位
+        } else if (static_cast<bool>(quantBmmTilingData_->params.isPerTensor)) { // pertensor
             if constexpr (!IsSameType<scaleType, uint64_t>::value) {
                 uint32_t uint32Scale = 0;
                 if constexpr (IsSameType<scaleType, bfloat16_t>::value) {
-                    uint16_t uint16Scale = *((__gm__ uint16_t *)scale);
+                    uint16_t uint16Scale = *((__gm__ uint16_t*)scale);
                     uint32Scale = static_cast<uint32_t>(uint16Scale << BMM_BLOCK_NUM);
                 } else {
-                    uint32Scale = *((__gm__ uint32_t *)scale);
+                    uint32Scale = *((__gm__ uint32_t*)scale);
                 }
                 block_.offset_.scaleScalar = uint32Scale & DEQ_SCALE_MUL;
             } else {
-                block_.offset_.scaleScalar = *((__gm__ uint64_t *)scale);
+                block_.offset_.scaleScalar = *((__gm__ uint64_t*)scale);
             }
         } else {
-            scaleGlobal_.SetGlobalBuffer((__gm__ uint64_t *)scale);
+            scaleGlobal_.SetGlobalBuffer((__gm__ uint64_t*)scale);
         }
         if constexpr (isLut) {
-            x2TableGlobal_.SetGlobalBuffer((__gm__ uint64_t *)x2Table);
+            x2TableGlobal_.SetGlobalBuffer((__gm__ uint64_t*)x2Table);
         }
     }
 
@@ -258,8 +259,8 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::ComputeBasic
         if (block_.params_.singleCoreM == 0 || block_.params_.singleCoreN == 0) {
             continue;
         }
-        mm_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
-                           quantBmmTilingData_->matmulTiling.Ka);
+        mm_.SetSingleShape(
+            block_.params_.singleCoreM, block_.params_.singleCoreN, quantBmmTilingData_->matmulTiling.Ka);
         // 2. compute offset
         block_.template CalcGMOffset<aTrans, bTrans, scaleType, formatX2, isLut>();
         // 3. set offset and compute
@@ -302,5 +303,4 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetMMParaAnd
     mm_.Iterate();
     mm_.GetTensorC(cGlobal_[block_.offset_.offsetC]);
 }
-}
-
+} // namespace AscendC

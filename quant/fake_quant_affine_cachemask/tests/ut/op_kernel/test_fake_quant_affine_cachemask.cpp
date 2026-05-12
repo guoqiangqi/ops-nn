@@ -28,22 +28,15 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void fake_quant_affine_cachemask(
     GM_ADDR x, GM_ADDR scale, GM_ADDR zero_point, GM_ADDR y, GM_ADDR mask, GM_ADDR workspace, GM_ADDR tiling);
-class fake_quant_affine_achemask_test : public testing::Test
-{
+class fake_quant_affine_achemask_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "fake_quant_affine_achemask_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "fake_quant_affine_achemask_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "fake_quant_affine_achemask_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "fake_quant_affine_achemask_test TearDown\n" << endl; }
 };
 
 TEST_F(fake_quant_affine_achemask_test, test_case_fp32)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t totalLength = 1;
 
     // inputs
@@ -63,9 +56,8 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
 
-    system(
-        "cp -r "
-        "../../../../quant/fake_quant_affine_cachemask/tests/ut/op_kernel/fake_quant_affine_cachemask_data ./");
+    system("cp -r "
+           "../../../../quant/fake_quant_affine_cachemask/tests/ut/op_kernel/fake_quant_affine_cachemask_data ./");
     system("chmod -R 755 ./fake_quant_affine_cachemask_data/");
     system("cd ./fake_quant_affine_cachemask_data/ && rm -rf ./*bin");
     system("cd ./fake_quant_affine_cachemask_data/ && python3 gen_data.py 1 float32");
@@ -106,7 +98,7 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32)
 
 TEST_F(fake_quant_affine_achemask_test, test_case_fp16)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t totalLength = 1;
 
     // inputs
@@ -126,9 +118,8 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
 
-    system(
-        "cp -r "
-        "../../../../quant/fake_quant_affine_cachemask/tests/ut/op_kernel/fake_quant_affine_cachemask_data ./");
+    system("cp -r "
+           "../../../../quant/fake_quant_affine_cachemask/tests/ut/op_kernel/fake_quant_affine_cachemask_data ./");
     system("chmod -R 755 ./fake_quant_affine_cachemask_data/");
     system("cd ./fake_quant_affine_cachemask_data/ && rm -rf ./*bin");
     system("cd ./fake_quant_affine_cachemask_data/ && python3 gen_data.py 1 float16");

@@ -33,15 +33,9 @@ using namespace ut_util;
 
 class DynamicDualLevelMxQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DynamicDualLevelMxQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicDualLevelMxQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DynamicDualLevelMxQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicDualLevelMxQuantTiling TearDown" << std::endl; }
 };
 
 template <typename T>

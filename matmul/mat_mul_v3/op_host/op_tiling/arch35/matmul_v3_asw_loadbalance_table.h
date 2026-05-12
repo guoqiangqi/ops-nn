@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
  * \file matmul_v3_asw_loadbalance_table.h
  * \brief
@@ -84,8 +83,6 @@ const std::vector<std::tuple<uint64_t, uint64_t, uint64_t, double, double>> BLOC
     {144, 224, 64, 1.234, 1},     {144, 208, 64, 1.271, 1},     {128, 336, 48, 1.167, 1.126},
     {128, 320, 48, 1.183, 1.126}, {128, 304, 48, 1.201, 1.126}, {128, 288, 48, 1.220, 1.126},
     {128, 272, 48, 1.242, 1.126}, {128, 256, 64, 1.267, 1},     {128, 240, 64, 1.295, 1},
-    {112, 336, 48, 1.287, 1.126}
-};
+    {112, 336, 48, 1.287, 1.126}};
 } // namespace matmul_v3_advanced
 } // namespace optiling
-

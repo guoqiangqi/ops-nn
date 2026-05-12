@@ -33,8 +33,10 @@ static const aclTensor* AdaptiveAvgPool3dGradAiCore(
 {
     L0_DFX(AdaptiveAvgPool3dGradAiCore, gradOutput, self, out);
     std::string dataFormat = Ops::NN::AclnnUtil::IsRegbase() ? "NCDHW" : "NDHWC";
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3dGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(out), OP_ATTR(dataFormat));
-    OP_CHECK(ret == ACLNN_SUCCESS, 
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
+        AdaptiveAvgPool3dGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(out), OP_ATTR(dataFormat));
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AdaptiveAvgPool3dGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
         return nullptr);
     return out;
@@ -59,7 +61,7 @@ const aclTensor* AdaptiveAvgPool3dGrad(const aclTensor* gradOutput, const aclTen
         outShape.SetDim(DIM_1, selfShape.GetDim(dimNum - DIM_H));
         outShape.SetDim(DIM_2, selfShape.GetDim(dimNum - DIM_W));
     }
-    
+
     auto out = executor->AllocTensor(outShape, gradOutput->GetDataType(), gradOutput->GetStorageFormat());
     if (out == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "out is nullptr.");

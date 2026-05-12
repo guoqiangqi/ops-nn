@@ -637,8 +637,7 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::Process()
         return;
     }
     CalInputBlockPara(startBlockIdx_, blockPara_);
-    CopyInput(blockPara_.ncNum, blockPara_.diDataLen, blockPara_.hiDataLen,
-              blockPara_.wiDataLen, blockPara_.xOffset);
+    CopyInput(blockPara_.ncNum, blockPara_.diDataLen, blockPara_.hiDataLen, blockPara_.wiDataLen, blockPara_.xOffset);
     for (auto curIdx = startBlockIdx_; curIdx < endBlockIdx_ - 1; curIdx++) {
         auto ncIdx = blockPara_.ncIdx;
         auto doIdx = blockPara_.doIdx;
@@ -661,8 +660,8 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::Process()
         TransInput(diDataLen, hiDataLen, wiDataLen);
 
         CalInputBlockPara(curIdx + 1, blockPara_);
-        CopyInput(blockPara_.ncNum, blockPara_.diDataLen, blockPara_.hiDataLen,
-                  blockPara_.wiDataLen, blockPara_.xOffset);
+        CopyInput(
+            blockPara_.ncNum, blockPara_.diDataLen, blockPara_.hiDataLen, blockPara_.wiDataLen, blockPara_.xOffset);
 
         /* outshape: [woNum, hiDataLen, diDataLen, vl] */
         AvgPoolOnW(diDataLen, hiDataLen, wiDataLen, woIdx, woNum);
@@ -688,10 +687,9 @@ __aicore__ inline void AdaptiveAvgPool3dParaPool<T, ID_T>::Process()
     AvgPoolOnH(blockPara_.diDataLen, blockPara_.hiDataLen, blockPara_.woNum, blockPara_.hoIdx, blockPara_.hoNum);
     /* outshape: [doNum, hoNum, woNumAlign, vl] */
     AvgPoolOnD(blockPara_.diDataLen, blockPara_.hoNum, blockPara_.woNum, blockPara_.doIdx, blockPara_.doNum);
-    int64_t yOffset = blockPara_.ncIdx * tilingData_.ncFactor * outDHW_ +
-                      blockPara_.doIdx * tilingData_.doFactor * outHW_ +
-                      blockPara_.hoIdx * tilingData_.hoFactor * tilingData_.wOut +
-                      blockPara_.woIdx * tilingData_.woFactor;
+    int64_t yOffset =
+        blockPara_.ncIdx * tilingData_.ncFactor * outDHW_ + blockPara_.doIdx * tilingData_.doFactor * outHW_ +
+        blockPara_.hoIdx * tilingData_.hoFactor * tilingData_.wOut + blockPara_.woIdx * tilingData_.woFactor;
     CalAvg(blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum);
     TransOut(blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum);
     CopyOut(blockPara_.ncNum, blockPara_.doNum, blockPara_.hoNum, blockPara_.woNum, yOffset);

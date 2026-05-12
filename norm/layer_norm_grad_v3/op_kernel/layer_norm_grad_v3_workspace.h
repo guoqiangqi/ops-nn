@@ -88,7 +88,8 @@ public:
     __aicore__ inline void Process(const LayerNormGradV3TilingDataWorkspace* tilingData)
     {
         if (GetBlockIdx() < tilingData->blockNum) {
-            int64_t rowCount = (GetBlockIdx() == tilingData->blockNum - 1) ? tilingData->blockTail : tilingData->blockFormer;
+            int64_t rowCount =
+                (GetBlockIdx() == tilingData->blockNum - 1) ? tilingData->blockTail : tilingData->blockFormer;
             for (int64_t rowIndex = 0; rowIndex < rowCount; rowIndex++) {
                 float reduce2 = 0.0f;
                 float reduce3 = 0.0f;
@@ -121,10 +122,13 @@ public:
                 PipeBarrier<PIPE_ALL>();
                 for (int64_t ubIndex = 0; ubIndex < tilingData->ubLoop - 1; ubIndex++) {
                     CopyInPhase1(ubIndex, tilingData->ubFormer, tilingData->ubFormer);
-                    ComputePhase1(rowIndex, ubIndex, tilingData->ubFormer, tilingData->ubFormer, reduce2, reduce3, rstdIn);
+                    ComputePhase1(
+                        rowIndex, ubIndex, tilingData->ubFormer, tilingData->ubFormer, reduce2, reduce3, rstdIn);
                 }
                 CopyInPhase1(tilingData->ubLoop - 1, tilingData->ubFormer, tilingData->ubTail);
-                ComputePhase1(rowIndex, tilingData->ubLoop - 1, tilingData->ubFormer, tilingData->ubTail, reduce2, reduce3, rstdIn);
+                ComputePhase1(
+                    rowIndex, tilingData->ubLoop - 1, tilingData->ubFormer, tilingData->ubTail, reduce2, reduce3,
+                    rstdIn);
             }
         }
 
@@ -255,7 +259,8 @@ public:
         queOut5.FreeTensor(buffer5);
     }
 
-    __aicore__ inline float ReducePhase0(const LocalTensor<float>& src, const LocalTensor<float>& tmp, int64_t reduceNum)
+    __aicore__ inline float ReducePhase0(
+        const LocalTensor<float>& src, const LocalTensor<float>& tmp, int64_t reduceNum)
     {
         ReduceSum(tmp, src, tmp, reduceNum);
         event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));

@@ -21,8 +21,7 @@
 namespace GroupNormSilu {
 using namespace AscendC;
 template <typename T1, typename T2, int32_t BUFFER_NUM = 2>
-class GroupNormSiluTwoPassGeneralized
-{
+class GroupNormSiluTwoPassGeneralized {
 public:
     __aicore__ inline GroupNormSiluTwoPassGeneralized(){};
     __aicore__ inline void Init(

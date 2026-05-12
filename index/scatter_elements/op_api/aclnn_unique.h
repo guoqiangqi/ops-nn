@@ -48,9 +48,9 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnUniqueGetWorkspaceSize(const aclTensor* self, bool sorted, bool returnInverse,
-                                                  aclTensor* valueOut, aclTensor* inverseOut, uint64_t* workspaceSize,
-                                                  aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnUniqueGetWorkspaceSize(
+    const aclTensor* self, bool sorted, bool returnInverse, aclTensor* valueOut, aclTensor* inverseOut,
+    uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnUnique的第二段接口，用于执行计算。
@@ -67,4 +67,4 @@ ACLNN_API aclnnStatus aclnnUnique(void* workspace, uint64_t workspaceSize, aclOp
 }
 #endif
 
-#endif  // OP_API_INC_UNIQUE_H_
+#endif // OP_API_INC_UNIQUE_H_

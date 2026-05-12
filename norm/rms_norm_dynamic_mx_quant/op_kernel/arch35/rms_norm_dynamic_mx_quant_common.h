@@ -499,7 +499,7 @@ __aicore__ inline void ComputeScalecuBLAS(
     static constexpr uint32_t Exp254 = 0x000000fe;
     static constexpr uint32_t halfForMan = 0x00400000;
 
-    uint32_t dtypeMax = 0; //算法暂不支持fp4量化
+    uint32_t dtypeMax = 0; // 算法暂不支持fp4量化
     if constexpr (IsSameType<T2, fp8_e4m3fn_t>::value) {
         dtypeMax = FP8_E4M3_MAX;
     } else if constexpr (IsSameType<T2, fp8_e5m2_t>::value) {

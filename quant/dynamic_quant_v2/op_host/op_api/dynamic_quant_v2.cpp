@@ -40,7 +40,6 @@ static op::Shape GetOutPutShapePerchannel(const aclTensor* x)
     return outputShape;
 }
 
-
 std::tuple<aclTensor*, aclTensor*, aclTensor*> DynamicQuantV2(
     const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* groupIndexsOptional, int32_t dstType,
     bool isSymmetrical, const char* quantMode, float dstTypeMax, aclOpExecutor* executor)

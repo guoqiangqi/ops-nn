@@ -19,20 +19,19 @@
 #include "top_k_top_p_comm.h"
 
 namespace TopKTopPSample {
-// Sub queue length as depletion merge-sort unit in single cut_s segmentation in MrgSort4Que     
-constexpr uint32_t MRG_SORT_INNER_LEN = 256;    //  MRG_SORT_INNER_LEN * 16 ≤ 8192
-constexpr uint32_t MRG_PER_MAX_NUM = 4;         // queue amount involved in single merge group 
-constexpr uint32_t REPEAT_MAX = 512;            
+// Sub queue length as depletion merge-sort unit in single cut_s segmentation in MrgSort4Que
+constexpr uint32_t MRG_SORT_INNER_LEN = 256; //  MRG_SORT_INNER_LEN * 16 ≤ 8192
+constexpr uint32_t MRG_PER_MAX_NUM = 4;      // queue amount involved in single merge group
+constexpr uint32_t REPEAT_MAX = 512;
 
-constexpr uint32_t S_PART_MIN_LEN = 1024;  
-constexpr uint32_t MRG_FIRST_MAX_NUM = 1024; 
+constexpr uint32_t S_PART_MIN_LEN = 1024;
+constexpr uint32_t MRG_FIRST_MAX_NUM = 1024;
 constexpr uint32_t GM_COPY_PER_DATA_LEN = 32768;
 constexpr uint32_t GM_COPY_PER_FLOAT_MAX = GM_COPY_PER_DATA_LEN / 4;
 constexpr uint32_t GM_COPY_PER_FLOAT_SORT_MAX = GM_COPY_PER_DATA_LEN / 8;
 
 template <typename T>
-class TopKTopPSampleSortKernel
-{
+class TopKTopPSampleSortKernel {
 public:
     using MrgSrcGMList = GlobalTensor<float> (&)[MRG_PER_MAX_NUM];
     __aicore__ inline TopKTopPSampleSortKernel(){};
@@ -113,7 +112,8 @@ public:
             WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
             auto destPos = destGlobal[gmOutOffset];
             DataCopyPad(
-                destPos, sortReslut, {1, (uint32_t)(countLen * sizeof(float) * MRG_PER_ELE), 0, 0, 0}); // 分段排好的结果存在了destGlobal里面
+                destPos, sortReslut,
+                {1, (uint32_t)(countLen * sizeof(float) * MRG_PER_ELE), 0, 0, 0}); // 分段排好的结果存在了destGlobal里面
             SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
             WaitFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
         }
@@ -144,7 +144,9 @@ public:
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         uint16_t elementLengths[MRG_PER_MAX_NUM] = {mrgInnerLen, mrgInnerLen, mrgInnerLen, mrgInnerLen};
         MrgSort4Info localParams = {elementLengths, true, valueBits[queNum], 1};
-        MrgSort<float>(mrgRsLocal, {srcSortLocal[NUM_ZERO], srcSortLocal[NUM_ONE], srcSortLocal[NUM_TWO], srcSortLocal[NUM_THREE]}, localParams);
+        MrgSort<float>(
+            mrgRsLocal, {srcSortLocal[NUM_ZERO], srcSortLocal[NUM_ONE], srcSortLocal[NUM_TWO], srcSortLocal[NUM_THREE]},
+            localParams);
         PipeBarrier<PIPE_V>();
         GetMrgSortResult(mrgLen[NUM_ZERO], mrgLen[NUM_ONE], mrgLen[NUM_TWO], mrgLen[NUM_THREE]);
         PipeBarrier<PIPE_V>();
@@ -154,10 +156,10 @@ public:
         LocalTensor<float>& bufLocal, uint32_t& totalMrgCnt, uint32_t& partTotalMrg, float* sumVal, float topp,
         bool& ifRet, const GlobalTensor<float>& sortValeGM, const GlobalTensor<uint32_t>& sortIndexGM)
     {
-        LocalTensor<float> mrgRsValLocal = bufLocal; // 0k
+        LocalTensor<float> mrgRsValLocal = bufLocal;                                      // 0k
         LocalTensor<uint32_t> mrgRsIndexLocal =
             bufLocal[MRG_SORT_INNER_LEN * NUM_FOUR].template ReinterpretCast<uint32_t>(); // 12k
-        LocalTensor<float> mrgRsLocal = bufLocal[MRG_SORT_INNER_LEN * EIGHT];          // 24k
+        LocalTensor<float> mrgRsLocal = bufLocal[MRG_SORT_INNER_LEN * EIGHT];             // 24k
         TEventID eventIDVToS = GetTPipePtr()->FetchEventID<HardEvent::V_S>();
         TEventID eventIDSToMTE3 = GetTPipePtr()->FetchEventID<HardEvent::S_MTE3>();
         uint64_t rsvdCnt = 0;
@@ -321,13 +323,13 @@ public:
             if (ifCumsum) {
                 if (ifRet) {
                     LastCumsumAndOut(
-                        params, bufLocal, queLenToMrg[NUM_ZERO], srcMrgGM[queIndex[NUM_ZERO]][currOffset[NUM_ZERO]], totalMrgCnt, &sumVal,
-                        sortValeGM, sortIndexGM);
+                        params, bufLocal, queLenToMrg[NUM_ZERO], srcMrgGM[queIndex[NUM_ZERO]][currOffset[NUM_ZERO]],
+                        totalMrgCnt, &sumVal, sortValeGM, sortIndexGM);
                 }
             } else {
                 CopyGMToGM(
-                    mrgRsLocal, srcMrgGM[queIndex[NUM_ZERO]][currOffset[NUM_ZERO]], destGlobal[totalMrgCnt * MRG_PER_ELE],
-                    queLenToMrg[NUM_ZERO], MRG_PER_ELE);
+                    mrgRsLocal, srcMrgGM[queIndex[NUM_ZERO]][currOffset[NUM_ZERO]],
+                    destGlobal[totalMrgCnt * MRG_PER_ELE], queLenToMrg[NUM_ZERO], MRG_PER_ELE);
             }
         }
     }
@@ -379,8 +381,7 @@ public:
     __aicore__ inline void MrgSPartAll(
         TOPKPParams& params, LocalTensor<float>& bufLocal,
         const GlobalTensor<float>& srcGlobal, // 存了分段排序结果
-        const GlobalTensor<float>& destGlobal,
-        const GlobalTensor<float>& sortValueResult, 
+        const GlobalTensor<float>& destGlobal, const GlobalTensor<float>& sortValueResult,
         const GlobalTensor<uint32_t>& sortIndexResult)
     {
         uint32_t queToMrgNum = params.eightKPartNum;
@@ -395,7 +396,9 @@ public:
             queLenToMrg[NUM_ZERO] = params.eightKPartTail > 0 ? params.eightKPartTail : S_PART_MIN_LEN;
             uint32_t totalMrgCnt = 0;
             float sumVal = 0.0f;
-            LastCumsumAndOut(params, bufLocal, queLenToMrg[NUM_ZERO], mrgGM[NUM_ZERO], totalMrgCnt, &sumVal, sortValeGM, sortIndexGM);
+            LastCumsumAndOut(
+                params, bufLocal, queLenToMrg[NUM_ZERO], mrgGM[NUM_ZERO], totalMrgCnt, &sumVal, sortValeGM,
+                sortIndexGM);
         } else if (queToMrgNum <= MRG_PER_MAX_NUM) {
             for (int32_t i = 0; i < queToMrgNum; i++) {
                 queLenToMrg[i] = S_PART_MIN_LEN;

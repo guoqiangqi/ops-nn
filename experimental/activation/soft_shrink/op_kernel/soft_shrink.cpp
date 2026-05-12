@@ -15,14 +15,15 @@
 
 #include "soft_shrink.h"
 
-
 template <uint32_t schMode>
 __global__ __aicore__ void soft_shrink(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SoftShrinkTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftShrinkTilingData, tilingData, tiling);
     NsSoftShrink::KernelSoftShrink<DTYPE_X> op; // 算子kernel实例获取
-    op.Init(x, y, tilingData.smallCoreDataNum, tilingData.bigCoreDataNum, tilingData.finalBigTileNum, tilingData.finalSmallTileNum, tilingData.tileDataNum,
-       tilingData.smallTailDataNum, tilingData.bigTailDataNum, tilingData.tailBlockNum, tilingData.lambd);
+    op.Init(
+        x, y, tilingData.smallCoreDataNum, tilingData.bigCoreDataNum, tilingData.finalBigTileNum,
+        tilingData.finalSmallTileNum, tilingData.tileDataNum, tilingData.smallTailDataNum, tilingData.bigTailDataNum,
+        tilingData.tailBlockNum, tilingData.lambd);
     op.Process();
 }

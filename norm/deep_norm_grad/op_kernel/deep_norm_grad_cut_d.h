@@ -19,8 +19,7 @@
 template <typename T>
 class KernelDeepNormGradCutD : public KernelDeepNormGradBase<T> {
 public:
-    __aicore__ inline KernelDeepNormGradCutD()
-    {}
+    __aicore__ inline KernelDeepNormGradCutD() {}
     __aicore__ inline void InitGM(
         GM_ADDR dataDy, GM_ADDR dataX, GM_ADDR dataGx, GM_ADDR dataRstd, GM_ADDR dataMean, GM_ADDR dataGamma,
         GM_ADDR outputPdX, GM_ADDR outputPdGx, GM_ADDR outputPdGamma, GM_ADDR outputPdBeta)
@@ -258,7 +257,8 @@ private:
         LocalTensor<T> xLocal = xQue.AllocTensor<T>();
         LocalTensor<T> gxLocal = gxQue.AllocTensor<T>();
 
-        uint64_t offsetND = static_cast<uint64_t>(processID) * static_cast<uint64_t>(dDimNum) + static_cast<uint64_t>(cutDIndex) * static_cast<uint64_t>(cutDPerTime);
+        uint64_t offsetND = static_cast<uint64_t>(processID) * static_cast<uint64_t>(dDimNum) +
+                            static_cast<uint64_t>(cutDIndex) * static_cast<uint64_t>(cutDPerTime);
 #if __CCE_AICORE__ == 220
         // dy&x&gx
         DataCopyParams dataCopyParamsND{(uint16_t)1, (uint16_t)(processElem * sizeof(T)), 0, 0};

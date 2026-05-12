@@ -34,15 +34,9 @@ using namespace ge;
 
 class SiluMulTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SiluMulTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SiluMulTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SiluMulTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SiluMulTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

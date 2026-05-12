@@ -144,9 +144,9 @@ __aicore__ inline void WQBMM_EXP_VEC_COMPUTE_CLASS::Init(GM_ADDR antiquantScale,
     yS32Ub_ = ubBuffer_.Get<CUBE_FIXP_DTYPE>()[21 * GetKBUnit<CUBE_FIXP_DTYPE>()]; // 21k - 41k分配给Y_Int矩阵
     aMaxUb_ = ubBuffer_.Get<float>()[41 * GetKBUnit<float>()];                     // 31k - 34k分配给aMax后处理
 
-    yF32ComputeUb_ = ubBuffer_.Get<float>()[44 * GetKBUnit<float>()]; // 34k
-    yF32CastUb_ = ubBuffer_.Get<float>()[54 * GetKBUnit<float>()];    // 34k
-    yF32UbSum_ = ubBuffer_.Get<float>()[64 * GetKBUnit<float>()];     // 当前空间预留10k，支持M<=5
+    yF32ComputeUb_ = ubBuffer_.Get<float>()[44 * GetKBUnit<float>()];              // 34k
+    yF32CastUb_ = ubBuffer_.Get<float>()[54 * GetKBUnit<float>()];                 // 34k
+    yF32UbSum_ = ubBuffer_.Get<float>()[64 * GetKBUnit<float>()];                  // 当前空间预留10k，支持M<=5
     yOutputUb_ = ubBuffer_.Get<xType>()[74 * GetKBUnit<xType>()];
     scaleF16Ub_ = ubBuffer_.Get<xType>()[79 * GetKBUnit<xType>()];
     scaleF32Ub_ = ubBuffer_.Get<float>()[84 * GetKBUnit<float>()];

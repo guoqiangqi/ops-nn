@@ -70,15 +70,11 @@ REGISTER_TILING_DATA_CLASS(IndexPutV2, IndexSimtTilingData);
 
 class IndexSimtTiling : public IndexTilingCommon {
 public:
-    explicit IndexSimtTiling(gert::TilingContext* context) : IndexTilingCommon(context)
-    {}
+    explicit IndexSimtTiling(gert::TilingContext* context) : IndexTilingCommon(context) {}
     bool isIndexPut_{false};
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    }
+    bool IsCapable() override { return true; }
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;

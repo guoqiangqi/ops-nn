@@ -26,9 +26,10 @@ protected:
     std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& match_result) override;
 };
 
-static void GetInputsInfo(const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
+static void GetInputsInfo(
+    const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
     std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats);
 static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs);
 
-} //namespace ops
+} // namespace ops
 #endif // NN_PRELU_GRAD_FUSION_PASS_H

@@ -30,26 +30,27 @@ constexpr int64_t CONST_TWO = 2;
 constexpr int64_t CONST_FOUR = 4;
 constexpr int64_t CONST_TEN = 10;
 
-class BatchNormGradInferChannelLastTiling : public BatchNormGradInferBase
-{
+class BatchNormGradInferChannelLastTiling : public BatchNormGradInferBase {
 public:
-    explicit BatchNormGradInferChannelLastTiling(gert::TilingContext* context) : BatchNormGradInferBase(context)
-    {}
+    explicit BatchNormGradInferChannelLastTiling(gert::TilingContext* context) : BatchNormGradInferBase(context) {}
     ~BatchNormGradInferChannelLastTiling() override = default;
     int64_t GetCacheID(const int64_t idx);
 
 protected:
     bool IsCapable() override
     {
-        OP_CHECK_IF(r0Dim != 1,
-            OP_LOGD(context_, "BatchNormGradInferChannelLastTiling BA template is not capable, fused shape: (%ld, %ld, %ld)",
-                r1Dim, aDim, r0Dim),
+        OP_CHECK_IF(
+            r0Dim != 1,
+            OP_LOGD(
+                context_,
+                "BatchNormGradInferChannelLastTiling BA template is not capable, fused shape: (%ld, %ld, %ld)", r1Dim,
+                aDim, r0Dim),
             return false);
 
         CalcBasicInfo();
 
-        OP_LOGD(context_,
-            "BatchNormGradInferChannelLastTiling BA template is capable, fused shape: (%ld, %ld, %ld)", r1Dim,
+        OP_LOGD(
+            context_, "BatchNormGradInferChannelLastTiling BA template is capable, fused shape: (%ld, %ld, %ld)", r1Dim,
             aDim, r0Dim);
         return true;
     }
@@ -167,7 +168,9 @@ ge::graphStatus BatchNormGradInferChannelLastTiling::DoOpTilingForStage1()
 
     OP_CHECK_IF(
         factorMax <= 0,
-        OP_LOGE(context_, "RA recompute template is not capable. merged shape is (%ld, %ld), ub size: %luB, "
+        OP_LOGE(
+            context_,
+            "RA recompute template is not capable. merged shape is (%ld, %ld), ub size: %luB, "
             "tileBase: %ld, ub factor: %ld.",
             r1Dim, aDim, aicoreParams_.ubSize, aBase, factorMax),
         return ge::GRAPH_PARAM_INVALID);
@@ -199,10 +202,7 @@ ge::graphStatus BatchNormGradInferChannelLastTiling::DoOpTilingForStage1()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradInferChannelLastTiling::GetTilingKey() const
-{
-    return TILINGKEY_INFER_CHANNEL_LAST_BASE;
-}
+uint64_t BatchNormGradInferChannelLastTiling::GetTilingKey() const { return TILINGKEY_INFER_CHANNEL_LAST_BASE; }
 
 int64_t BatchNormGradInferChannelLastTiling::GetCacheID(const int64_t idx)
 {
@@ -211,7 +211,8 @@ int64_t BatchNormGradInferChannelLastTiling::GetCacheID(const int64_t idx)
 
 ge::graphStatus BatchNormGradInferChannelLastTiling::PostTiling()
 {
-    context_->SetBlockDim(static_cast<uint32_t>(std::max(tilingData_.get_usedCoreNumsStg1(), tilingData_.dxTilingData.get_usedCoreNums())));
+    context_->SetBlockDim(static_cast<uint32_t>(
+        std::max(tilingData_.get_usedCoreNumsStg1(), tilingData_.dxTilingData.get_usedCoreNums())));
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;

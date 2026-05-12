@@ -27,8 +27,7 @@ constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t DIM_2 = 2;
 
 template <typename IDX_T, const uint16_t SIMD_MODE>
-class ScatterSimd
-{
+class ScatterSimd {
 public:
     __aicore__ inline ScatterSimd(const ScatterTilingData* tiling, TPipe* pipe) : tilingData_(tiling), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y);

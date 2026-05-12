@@ -133,7 +133,7 @@ int AclnnQuantMatmulV5Test(int32_t deviceId, aclrtStream& stream)
     std::vector<uint16_t> x2ScaleHostData(8 * 2, 0b0011111110000000); // bf16的1.0
     std::vector<float> yScaleHostData(8, 1.0);                        // fp32的1.0
     std::vector<uint64_t> quantParamHostData(8, 0);
-    std::vector<uint16_t> outHostData(40, 0); // 实际上是bfloat16
+    std::vector<uint16_t> outHostData(40, 0);                         // 实际上是bfloat16
     // 创建x1 aclTensor
     ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &x1);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);

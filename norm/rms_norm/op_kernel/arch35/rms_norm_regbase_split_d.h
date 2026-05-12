@@ -22,8 +22,7 @@ using namespace AscendC;
 template <typename DX, typename DG>
 class KernelRmsNormRegBaseSplitD {
 public:
-    __aicore__ inline KernelRmsNormRegBaseSplitD()
-    {}
+    __aicore__ inline KernelRmsNormRegBaseSplitD() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");

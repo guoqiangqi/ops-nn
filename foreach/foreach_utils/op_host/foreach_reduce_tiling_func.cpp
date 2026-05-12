@@ -36,10 +36,9 @@ constexpr uint8_t UB_DIVIDER_FOR_TEMP_CASTING = 10;
 
 constexpr int32_t MAX_SUPPORT_DIMS_NUMS = 8;
 
-class ForeachReduceTiling
-{
+class ForeachReduceTiling {
 public:
-    explicit ForeachReduceTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit ForeachReduceTiling(gert::TilingContext* context) : tilingContext(context){};
     /**
      ** function: Init
      */
@@ -289,22 +288,24 @@ private:
                 return ge::GRAPH_FAILED);
 
             // check max dim
-            if(x1Shape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS){
+            if (x1Shape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS) {
                 OP_LOGE_FOR_INVALID_SHAPEDIM(
-                    tilingContext->GetNodeName(), "x",
-                    std::to_string(x1Shape->GetStorageShape().GetDimNum()).c_str(),
+                    tilingContext->GetNodeName(), "x", std::to_string(x1Shape->GetStorageShape().GetDimNum()).c_str(),
                     "less than or equal to 8");
                 return ge::GRAPH_FAILED;
-            }                
+            }
 
             // check tensorlist input consistent
             for (size_t listId = startListIndex + 1; listId < static_cast<size_t>(inputTensorsNum); listId++) {
                 if (x1Shape->GetStorageShape() !=
                     tilingContext->GetDynamicInputShape(listId, tensorId)->GetStorageShape()) {
                     std::string paramName = "x " + std::to_string(listId + 1);
-                    std::string errMsg = Ops::Base::ToString(tilingContext->GetDynamicInputShape(listId, tensorId)->GetStorageShape());
-                    std::string reasonMsg = "The shape of x" + std::to_string(listId + 1) + " should be the same as x" + std::to_string(startListIndex + 1);
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), paramName.c_str(),errMsg.c_str(),reasonMsg.c_str());
+                    std::string errMsg =
+                        Ops::Base::ToString(tilingContext->GetDynamicInputShape(listId, tensorId)->GetStorageShape());
+                    std::string reasonMsg = "The shape of x" + std::to_string(listId + 1) + " should be the same as x" +
+                                            std::to_string(startListIndex + 1);
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        tilingContext->GetNodeName(), paramName.c_str(), errMsg.c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
                 }
             }
@@ -318,7 +319,7 @@ private:
     ge::graphStatus CheckOutputShapeAndDtype()
     {
         size_t outputCount = tilingContext->GetComputeNodeOutputNum();
-        if(static_cast<size_t>(totalTensorCount) != outputCount){
+        if (static_cast<size_t>(totalTensorCount) != outputCount) {
             OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
                 tilingContext->GetNodeName(), "x and y",
                 (std::to_string(totalTensorCount) + " and " + std::to_string(outputCount)).c_str(),
@@ -334,8 +335,7 @@ private:
             OP_CHECK_IF(
                 dstDtype != dataType,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    tilingContext->GetNodeName(), "y",
-                    ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
+                    tilingContext->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
                     "The dtype of y must be the same as x"),
                 return ge::GRAPH_FAILED);
             auto dstShape = tilingContext->GetOutputShape(i);

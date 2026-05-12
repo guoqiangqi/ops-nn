@@ -19,15 +19,9 @@ using namespace op;
 
 class GroupedDynamicBlockQuantProto : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GroupedDynamicBlockQuantProto SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GroupedDynamicBlockQuantProto SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GroupedDynamicBlockQuantProto TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GroupedDynamicBlockQuantProto TearDown" << std::endl; }
 };
 
 TEST_F(GroupedDynamicBlockQuantProto, inferDtype_case_1)

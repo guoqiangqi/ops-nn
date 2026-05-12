@@ -15,8 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class BatchNormGrad : public OpDef
-{
+class BatchNormGrad : public OpDef {
 public:
     explicit BatchNormGrad(const char* name) : OpDef(name)
     {

@@ -24,25 +24,25 @@ namespace l0op {
 OP_TYPE_REGISTER(ScatterAddWithAxis);
 
 // AICPU算子kernel
-static const aclTensor *ScatterAddAiCPU(const aclTensor *self, int64_t dim, const aclTensor *index,
-                                        const aclTensor *src, aclOpExecutor *executor)
+static const aclTensor* ScatterAddAiCPU(
+    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, aclOpExecutor* executor)
 {
     // 使用框架宏ADD_TO_LAUNCHER_LIST，将AiCPU ScatterAddWithAxis
     // ScatterAddWithAxis, dim, src是算子的输入，out是算子的输出
     L0_DFX(ScatterAddAiCPU, self, dim, index, src);
 
     static internal::AicpuTaskSpace space("ScatterAddWithAxis");
-    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(ScatterAddWithAxis, OP_ATTR_NAMES({"axis"}), OP_INPUT(self, index, src),
-                                          OP_OUTPUT(self), OP_ATTR(dim));
+    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(
+        ScatterAddWithAxis, OP_ATTR_NAMES({"axis"}), OP_INPUT(self, index, src), OP_OUTPUT(self), OP_ATTR(dim));
     CHECK_RET(ret == ACLNN_SUCCESS, nullptr);
 
     return self;
 }
 
 // 只支持 AICPU
-const aclTensor *ScatterAddWithAxis(const aclTensor *self, int64_t dim, const aclTensor *index,
-                                    const aclTensor *src, aclOpExecutor *executor)
+const aclTensor* ScatterAddWithAxis(
+    const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src, aclOpExecutor* executor)
 {
     return ScatterAddAiCPU(self, dim, index, src, executor);
 }
-}
+} // namespace l0op

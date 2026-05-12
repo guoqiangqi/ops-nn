@@ -139,7 +139,7 @@ __aicore__ inline uint64_t DLQBMM_VEC_COMPUTE_CLASS::CalcRealMSizeForVec(uint64_
  * - mL0Size: 每轮L0处理的大小（min(128, mL1Size)），分两轮处理完mL1Size
  * - mUbSize: 每个vector core处理的大小（ceil(mL0Size/2)，典型值64）
  * - 两个vector core分别处理每轮的前半段和后半段
- * 
+ *
  * 切分处理：
  * 1. mL1Size < 256: 第二轮数据不足128，vec1可能无数据需要处理
  * 2. mL0Size为奇数: 第一轮vec1的处理量 = mL0Size - mUbSize < mUbSize
@@ -389,10 +389,7 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::WaitMte3ToV(uint64_t cFp32BufId
 }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
-__aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::WaitVToMte2ForX1()
-{
-    WaitFlag<HardEvent::V_MTE2>(EVENT_V_MTE2_ID_X1);
-}
+__aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::WaitVToMte2ForX1() { WaitFlag<HardEvent::V_MTE2>(EVENT_V_MTE2_ID_X1); }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::SetVToMte2ForX1()
@@ -414,7 +411,6 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::SetVToMTE2ForX2()
     mte2BufIdx_++;
 }
 
-
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::WaitVectorFlag()
 {
@@ -432,4 +428,3 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_CLASS::SetAndWaitMte2ToV()
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

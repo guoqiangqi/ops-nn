@@ -27,8 +27,8 @@ namespace optiling {
 
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 constexpr uint64_t DECODEM = 1024;
-constexpr uint64_t L2_REAL_SIZE = 168;  // B4真实的L2Size大小
-constexpr uint64_t L2_FAKE_SIZE = 96;   // B4被上层修改后的L2Size大小
+constexpr uint64_t L2_REAL_SIZE = 168; // B4真实的L2Size大小
+constexpr uint64_t L2_FAKE_SIZE = 96;  // B4被上层修改后的L2Size大小
 
 const gert::Shape QuantBatchMatmulV4PergroupTiling::GetShape(const size_t index)
 {
@@ -63,7 +63,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::CalcDequantTiling(uint32_t bas
     uint64_t elesize = ubSize / sizeof(float);
     uint64_t AivM = ops::CeilDiv(baseM, 2U);
     // K方向累加结果常驻L1
-    elesize -= (AivM) * baseN;
+    elesize -= (AivM)*baseN;
     // X1 scale [AivM] brcb [AivM, 8]
     uint64_t align8 = 8UL;
     elesize -= ops::CeilAlign(AivM, align8);
@@ -97,7 +97,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::DoOpTiling()
     InitCompileInfo();
     SetTransAttr(trans_);
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
-    OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");\
+    OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
 
     constexpr uint32_t BASE_M = 128;
     constexpr uint32_t BASE_N = 256;
@@ -132,9 +132,9 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::DoOpTiling()
 
 uint64_t QuantBatchMatmulV4PergroupTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(/*not trans*/0, static_cast<uint64_t>(QuantBatchMatmulV4QuantType::MX),
-                              /*hasAntiQuantOffset*/0, /*weightNz*/0,
-                              static_cast<uint64_t>(KernelTemplateType::PERGROUP_BASIS));
+    return GET_TPL_TILING_KEY(
+        /*not trans*/ 0, static_cast<uint64_t>(QuantBatchMatmulV4QuantType::MX),
+        /*hasAntiQuantOffset*/ 0, /*weightNz*/ 0, static_cast<uint64_t>(KernelTemplateType::PERGROUP_BASIS));
 }
 
 ge::graphStatus QuantBatchMatmulV4PergroupTiling::CheckContext()
@@ -254,12 +254,13 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeDtype()
     return true;
 }
 
-bool QuantBatchMatmulV4PergroupTiling::CheckInputLen(size_t actualLen, size_t expectedLen, const string& inputParamName) {
+bool QuantBatchMatmulV4PergroupTiling::CheckInputLen(size_t actualLen, size_t expectedLen, const string& inputParamName)
+{
     OP_TILING_CHECK(
         actualLen != expectedLen,
         VECTOR_INNER_ERR_REPORT_TILIING(
-            inputParams_.opName, "Input %s dimension should equal to %zu, but it is %zu actually", inputParamName.c_str(),
-            expectedLen, actualLen),
+            inputParams_.opName, "Input %s dimension should equal to %zu, but it is %zu actually",
+            inputParamName.c_str(), expectedLen, actualLen),
         return false);
     return true;
 }
@@ -329,17 +330,31 @@ bool QuantBatchMatmulV4PergroupTiling::CheckInputsShape(
     return true;
 }
 
-bool QuantBatchMatmulV4PergroupTiling::CheckFormat() {
+bool QuantBatchMatmulV4PergroupTiling::CheckFormat()
+{
     auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
-    OP_TILING_CHECK(x1Format != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Format Only support Nd"), return false);
+    OP_TILING_CHECK(
+        x1Format != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Format Only support Nd"),
+        return false);
     auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
-    OP_TILING_CHECK(x2Format != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2Format Only support Nd"), return false);
-    auto x1ScaleFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetStorageFormat()));
-    OP_TILING_CHECK(x1ScaleFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1ScaleFormat Only support Nd"), return false);
-    auto x2ScaleFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetStorageFormat()));
-    OP_TILING_CHECK(x2ScaleFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2ScaleFormat Only support Nd"), return false);
-    auto x2OffsetFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X2_OFFSET_IDX)->GetStorageFormat()));
-    OP_TILING_CHECK(x2OffsetFormat != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2OffsetFormat Only support Nd"), return false);
+    OP_TILING_CHECK(
+        x2Format != ge::FORMAT_ND, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2Format Only support Nd"),
+        return false);
+    auto x1ScaleFormat =
+        static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetStorageFormat()));
+    OP_TILING_CHECK(
+        x1ScaleFormat != ge::FORMAT_ND,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1ScaleFormat Only support Nd"), return false);
+    auto x2ScaleFormat =
+        static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetStorageFormat()));
+    OP_TILING_CHECK(
+        x2ScaleFormat != ge::FORMAT_ND,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2ScaleFormat Only support Nd"), return false);
+    auto x2OffsetFormat = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X2_OFFSET_IDX)->GetStorageFormat()));
+    OP_TILING_CHECK(
+        x2OffsetFormat != ge::FORMAT_ND,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2OffsetFormat Only support Nd"), return false);
 
     return true;
 }
@@ -355,7 +370,8 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeInputs()
     auto biasShapePtr = GetBiasShape(BIAS_IDX);
     inputParams_.hasBias = (biasShapePtr != nullptr);
     OP_TILING_CHECK(
-        inputParams_.hasBias, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Bias should be null right now."), return false);
+        inputParams_.hasBias, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Bias should be null right now."),
+        return false);
 
     auto x1Inner = x1Shape.GetDim(1);
     auto x1Outer = x1Shape.GetDim(0);
@@ -372,11 +388,11 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeInputs()
     int ALIGN1024 = 1024;
     int ALIGN256 = 256;
     OP_TILING_CHECK(
-        inputParams_.kSize % ALIGN1024 != 0,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "k should align with 1024."), return false);
+        inputParams_.kSize % ALIGN1024 != 0, CUBE_INNER_ERR_REPORT(inputParams_.opName, "k should align with 1024."),
+        return false);
     OP_TILING_CHECK(
-        inputParams_.nSize % ALIGN256 != 0,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "n should align with 256."), return false);
+        inputParams_.nSize % ALIGN256 != 0, CUBE_INNER_ERR_REPORT(inputParams_.opName, "n should align with 256."),
+        return false);
 
     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     OP_TILING_CHECK(
@@ -389,7 +405,9 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeInputs()
     OP_TILING_CHECK(
         !CheckInputsShape(x1Shape, x2Shape, x1ScaleShape, x2ScaleShape, x2OffsetShape),
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "There is at least one input with wrong dim."), return false);
-    OP_TILING_CHECK(!CheckFormat(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "There is at least one format wrong."), return false);
+    OP_TILING_CHECK(
+        !CheckFormat(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "There is at least one format wrong."),
+        return false);
 
     return true;
 }
@@ -403,8 +421,7 @@ bool QuantBatchMatmulV4PergroupTiling::SetPlatformInfoForTiling()
     aicoreParams_.aicNum = compileInfo_.aicNum;
     OP_LOGE_IF(compileInfo_.l2Size <= 0, false, inputParams_.opName, "l2Size <= 0");
     // 纠正L2实际物理大小
-    compileInfo_.l2Size =
-        compileInfo_.l2Size == L2_FAKE_SIZE * MB_SIZE ? L2_REAL_SIZE * MB_SIZE : compileInfo_.l2Size;
+    compileInfo_.l2Size = compileInfo_.l2Size == L2_FAKE_SIZE * MB_SIZE ? L2_REAL_SIZE * MB_SIZE : compileInfo_.l2Size;
     inputParams_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
     aicoreParams_.ubSize = compileInfo_.ubSize;
     aicoreParams_.l1Size = compileInfo_.l1Size;

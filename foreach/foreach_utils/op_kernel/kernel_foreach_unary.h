@@ -29,8 +29,7 @@ constexpr bool NEED_COPY_OUT = true;
 template <
     typename T, typename Predicate, int32_t bufferNum = BUFFER_NUM, uint8_t paramsCount = INPUT_PARAMETER_COUNT,
     bool needCopyOut = NEED_COPY_OUT>
-class KernelForeachUnary : public KernelForeachBase<T>
-{
+class KernelForeachUnary : public KernelForeachBase<T> {
 protected:
     using Base = KernelForeachBase<T>;
 

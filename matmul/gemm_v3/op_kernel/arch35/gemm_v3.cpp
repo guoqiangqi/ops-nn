@@ -48,11 +48,11 @@ using namespace matmul;
         using aType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_A, transA>; \
         using bType = MatmulType<AscendC::TPosition::GM, CubeFormat::ND, DTYPE_B, transB>; \
                                                                                            \
-        /* 创建模板类实例并初始化 */                                                         \
+        /* 创建模板类实例并初始化 */                                            \
         templateClass<aType, bType, cType, biasType, __VA_ARGS__> op;                      \
         op.Init(aGM, bGM, yGM, biasGM, nullptr, user, &tilingData, &pipe);                 \
                                                                                            \
-        /* 执行处理逻辑 */                                                                  \
+        /* 执行处理逻辑 */                                                           \
         op.Process(1);                                                                     \
     } while (0)
 

@@ -22,16 +22,12 @@
 #include "op_host/tiling_templates_registry.h"
 #include "index_fill_tiling_simt.h"
 
-namespace optiling
-{
+namespace optiling {
 using namespace IndexFill;
 
 constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 
-bool IndexFillSimtTiling::IsCapable()
-{
-    return true;
-}
+bool IndexFillSimtTiling::IsCapable() { return true; }
 
 int64_t IndexFillSimtTiling::CalcSimtUsedCoreNum()
 {
@@ -52,7 +48,8 @@ void IndexFillSimtTiling::DoUBTiling()
     int64_t numelForTailCore = 0;
     int64_t blockSize = 0;
     int64_t tailBlockSize = 0;
-    // 如果所有核均分后，每个核要搬运的数据小于阈值BLOCK_SPLIT_THREHOLD个字节(1k), 则以阈值大小为准，重新计算需要多少核来搬运.
+    // 如果所有核均分后，每个核要搬运的数据小于阈值BLOCK_SPLIT_THREHOLD个字节(1k),
+    // 则以阈值大小为准，重新计算需要多少核来搬运.
     if (numelPerCore * inputData.dtypeSize <= BLOCK_SPLIT_THREHOLD) {
         uint64_t numelMinThrehold = BLOCK_SPLIT_THREHOLD / inputData.dtypeSize;
         numelPerCore = numelMinThrehold;
@@ -72,7 +69,8 @@ void IndexFillSimtTiling::DoUBTiling()
         // 判断numelPerCore是否超过ub大小，进行ub切分
         int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / inputData.dtypeSize;
         // maxUbAvailable表示ub最大能承载的元素数
-        int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>((ubSize_ - DCACHE_SIZE_SIMT) / N_BUFFER / inputData.dtypeSize), oneBlockNum);
+        int64_t maxUbAvailable = Ops::Base::FloorAlign(
+            static_cast<int64_t>((ubSize_ - DCACHE_SIZE_SIMT) / N_BUFFER / inputData.dtypeSize), oneBlockNum);
         int64_t ubFactor = std::min(numelPerCore, maxUbAvailable);
 
         blockSize = ubFactor;
@@ -83,7 +81,7 @@ void IndexFillSimtTiling::DoUBTiling()
         // 对切分的块，分核
         int64_t frontCoreNum = totalSliceNum % simdUsedCoreNum;
         int64_t loopsPerFrontCore = Ops::Base::CeilDiv(totalSliceNum, simdUsedCoreNum);
-        int64_t loopsPerTailCore = totalSliceNum /simdUsedCoreNum;
+        int64_t loopsPerTailCore = totalSliceNum / simdUsedCoreNum;
         numelPerCore = loopsPerFrontCore * blockSize;
         numelForTailCore = (loopsPerTailCore - 1) * blockSize + tailBlockSize;
 
@@ -161,4 +159,4 @@ void IndexFillSimtTiling::DumpTilingInfo()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimtTiling, 10);
-}  // namespace optiling
+} // namespace optiling

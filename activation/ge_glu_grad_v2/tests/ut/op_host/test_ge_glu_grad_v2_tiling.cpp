@@ -51,10 +51,7 @@ protected:
         tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     }
 
-    static void TearDownTestSuite()
-    {
-        cout << "GeGluGradV2Tiling TearDownTestSuite" << endl;
-    }
+    static void TearDownTestSuite() { cout << "GeGluGradV2Tiling TearDownTestSuite" << endl; }
 
 protected:
     static map<string, string> socInfos;

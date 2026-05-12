@@ -22,8 +22,7 @@ namespace ApplyAdamWV2 {
 using namespace AscendC;
 
 template <typename T, typename U>
-class ApplyAdamWV2Fp
-{
+class ApplyAdamWV2Fp {
 public:
     __aicore__ inline ApplyAdamWV2Fp(){};
     __aicore__ inline void Init(
@@ -167,7 +166,8 @@ __aicore__ inline float ApplyAdamWV2Fp<T, U>::ScalarPow(float x, float y)
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     float result = outLocal.GetValue(0);
-    PipeBarrier<PIPE_ALL>();;
+    PipeBarrier<PIPE_ALL>();
+    ;
     return result;
 }
 

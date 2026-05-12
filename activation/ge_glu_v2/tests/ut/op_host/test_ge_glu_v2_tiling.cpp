@@ -28,15 +28,9 @@ using namespace ge;
 
 class GeGluV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GeGluV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GeGluV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GeGluV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GeGluV2Tiling TearDown" << std::endl; }
 };
 
 TEST_F(GeGluV2Tiling, ge_glu_v2_tiling_001)
@@ -772,8 +766,7 @@ TEST_F(GeGluV2Tiling, ge_glu_v2_tiling_007_Ascend310p_small)
         "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "version", socversions); // label:"version" res:socversions
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", npuarchs);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 

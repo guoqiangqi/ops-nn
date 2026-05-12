@@ -20,8 +20,7 @@
 
 namespace MSELossV2Namespace {
 template <typename T>
-class MSELossV2None : public MSELossV2Base<T>
-{
+class MSELossV2None : public MSELossV2Base<T> {
 public:
     __aicore__ inline MSELossV2None(AscendC::TPipe* pipe, const MSELossV2TilingData* tilingData)
         : MSELossV2Base<T>(pipe, tilingData)
@@ -85,8 +84,7 @@ private:
 };
 
 template <>
-class MSELossV2None<float> : public MSELossV2Base<float>
-{
+class MSELossV2None<float> : public MSELossV2Base<float> {
 public:
     __aicore__ inline MSELossV2None(AscendC::TPipe* pipe, const MSELossV2TilingData* tilingData)
         : MSELossV2Base<float>(pipe, tilingData)

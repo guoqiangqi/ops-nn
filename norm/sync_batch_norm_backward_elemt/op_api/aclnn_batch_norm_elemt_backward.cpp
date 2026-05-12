@@ -47,8 +47,8 @@ static const std::initializer_list<op::DataType> COUNTER_DTYPE_SUPPORT_LIST = {
 
 static bool CheckNotNull(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    [[maybe_unused]]const aclTensor*  weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
-    aclTensor* gradInput)
+    [[maybe_unused]] const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu,
+    const aclTensor* counter, aclTensor* gradInput)
 {
     OP_CHECK_NULL(gradOut, return false);
     OP_CHECK_NULL(input, return false);
@@ -217,7 +217,8 @@ static aclnnStatus CheckParams(
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
+    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+        Ops::NN::AclnnUtil::IsRegbase()) {
         CHECK_COND(
             Check910BDtypeValid(gradOut, input, mean, invstd, weight), ACLNN_ERR_PARAM_INVALID,
             "CheckDtypeValid failed!");

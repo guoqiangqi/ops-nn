@@ -32,11 +32,9 @@ struct integral_constant {
 using true_type = integral_constant<bool, true>;
 using false_type = integral_constant<bool, false>;
 template <typename, typename>
-struct is_same : public false_type {
-};
+struct is_same : public false_type {};
 template <typename Tp>
-struct is_same<Tp, Tp> : public true_type {
-};
+struct is_same<Tp, Tp> : public true_type {};
 
 struct InplaceIndexAddWithSortedCompileInfo {
     int32_t totalCoreNum = 40;
@@ -79,18 +77,11 @@ int64_t GetShapeSize(const std::vector<std::vector<int64_t>>& shapeInfo, const s
     return shapeSize;
 }
 
-class inplace_index_add_with_sorted_test : public testing::Test
-{
+class inplace_index_add_with_sorted_test : public testing::Test {
 protected:
-    static void SetUpTestSuite()
-    {
-        std::cout << "inplace_index_add_with_sorted_test SetUpTestSuite" << std::endl;
-    }
+    static void SetUpTestSuite() { std::cout << "inplace_index_add_with_sorted_test SetUpTestSuite" << std::endl; }
 
-    static void TearDownTestSuite()
-    {
-        std::cout << "inplace_index_add_with_sorted_test SetUpTestSuite" << std::endl;
-    }
+    static void TearDownTestSuite() { std::cout << "inplace_index_add_with_sorted_test SetUpTestSuite" << std::endl; }
 
     template <typename T>
     void SingleCallOperator(
@@ -102,10 +93,9 @@ protected:
         tilingObject.RunKernelTiling();
         int32_t tilingKey = tilingObject.GetTilingKey();
 
-        system(
-            "cp -r "
-            "../../../../index/inplace_index_add_with_sorted/tests/ut/op_kernel/"
-            "inplace_index_add_with_sorted_data ./");
+        system("cp -r "
+               "../../../../index/inplace_index_add_with_sorted/tests/ut/op_kernel/"
+               "inplace_index_add_with_sorted_data ./");
         system(
             "chmod -R 755 ./inplace_index_add_with_sorted_data/ && rm -rf ./inplace_index_add_with_sorted_data/*bin");
         std::string genCMD = "cd ./inplace_index_add_with_sorted_data/ && python3 gen_data.py '" +

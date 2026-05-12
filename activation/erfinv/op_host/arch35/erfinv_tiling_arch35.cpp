@@ -153,10 +153,7 @@ static ge::graphStatus Tiling4Erfinv(gert::TilingContext* tilingContextGen)
     return baseOpTiling.RunTiling();
 }
 
-ge::graphStatus TilingPrepare4Erfinv([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus TilingPrepare4Erfinv([[maybe_unused]] gert::TilingParseContext* context) { return ge::GRAPH_SUCCESS; }
 
 IMPL_OP_OPTILING(Erfinv).Tiling(Tiling4Erfinv).TilingParse<ElewiseCompileInfo>(TilingPrepare4Erfinv);
 } // namespace optiling

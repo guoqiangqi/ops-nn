@@ -24,8 +24,7 @@ using namespace AscendC;
 template <typename T>
 class ScaledMaskedSoftmaxGradV2LargeHeadDim : public ScaledMaskedSoftmaxGradV2Base<T> {
 public:
-    __aicore__ inline ScaledMaskedSoftmaxGradV2LargeHeadDim()
-    {}
+    __aicore__ inline ScaledMaskedSoftmaxGradV2LargeHeadDim() {}
     __aicore__ inline void Init(
         const GmTensor* gmTensor, const ScaledMaskedSoftmaxGradV2TilingData& tilingData, TPipe* pipeIn);
     __aicore__ inline void Process();

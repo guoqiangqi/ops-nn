@@ -41,11 +41,9 @@ struct AiCoreParams {
     uint64_t l0cSize = 0UL;
 };
 
-class TilingBaseClass
-{
+class TilingBaseClass {
 public:
-    explicit TilingBaseClass(gert::TilingContext* context) : context_(context)
-    {}
+    explicit TilingBaseClass(gert::TilingContext* context) : context_(context) {}
 
     virtual ~TilingBaseClass() = default;
 
@@ -88,10 +86,7 @@ public:
     }
 
     // 更新 context
-    virtual void Reset(gert::TilingContext* context)
-    {
-        context_ = context;
-    }
+    virtual void Reset(gert::TilingContext* context) { context_ = context; }
 
 protected:
     virtual bool IsCapable() = 0;
@@ -213,4 +208,4 @@ protected:
 
 } // namespace optiling
 
-#endif  // TILING_BASE_H__
+#endif // TILING_BASE_H__

@@ -61,10 +61,7 @@ static constexpr float SCALAR2 = 1.5f;
 static constexpr float SCALAR3 = 0.5f;
 static constexpr float SCALAR0 = -99.99f;
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 __aicore__ inline constexpr uint32_t GetVRegSize()
 {
@@ -84,7 +81,8 @@ __aicore__ inline T FloorDiv(T a, T b)
 template <typename T>
 __aicore__ inline T CeilDiv(T a, T b)
 {
-    using type = typename std::conditional<sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t, uint64_t>::type;
+    using type = typename std::conditional<
+        sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t, uint64_t>::type;
     type res = (static_cast<type>(a) + static_cast<type>(b) - 1) / static_cast<type>(b);
     return static_cast<T>(res);
 }
@@ -470,8 +468,8 @@ private:
 
     template <typename T_SRC>
     __aicore__ inline void LoadTwoTensorForDtypeTBrc(
-        __local_mem__ T_SRC* src1, __local_mem__ T_SRC* src2, RegTensor<float>& dst1, RegTensor<float>& dst2, MaskReg& dst1Preg,
-        MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
+        __local_mem__ T_SRC* src1, __local_mem__ T_SRC* src2, RegTensor<float>& dst1, RegTensor<float>& dst2,
+        MaskReg& dst1Preg, MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
     {
         if constexpr (IsSameType<T_SRC, half>::value) {
             RegTensor<half> xFp16Q;

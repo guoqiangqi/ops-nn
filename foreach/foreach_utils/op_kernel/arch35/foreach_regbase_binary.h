@@ -20,8 +20,7 @@
 using namespace AscendC;
 
 template <typename T, typename Tiling, typename Predicate>
-class ForeachRegbaseBinary
-{
+class ForeachRegbaseBinary {
 public:
     __aicore__ inline ForeachRegbaseBinary(Predicate& p) : pred_(p){};
     __aicore__ inline void Init(

@@ -21,18 +21,18 @@ extern "C" {
  * @brief aclnnMaxUnpool2d的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  */
-ACLNN_API aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTensor* indices,
-                                                       const aclIntArray* outputSize, aclTensor* out,
-                                                       uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(
+    const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize, aclTensor* out,
+    uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnMaxUnpool2d的第二段接口，用于执行计算。
  */
-ACLNN_API aclnnStatus aclnnMaxUnpool2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                       aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnMaxUnpool2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_MAX_UNPOOL2D_H_
+#endif // OP_API_INC_MAX_UNPOOL2D_H_

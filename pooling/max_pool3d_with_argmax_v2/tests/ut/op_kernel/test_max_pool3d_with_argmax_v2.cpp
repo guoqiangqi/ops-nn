@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
+/*!
  * \file test_max_pool3d_with_argmax_v2.cpp
  * \brief
  */
@@ -34,19 +34,13 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
 
 class max_pool3d_with_argmax_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "max_pool3d_with_argmax_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "max_pool3d_with_argmax_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "max_pool3d_with_argmax_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "max_pool3d_with_argmax_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_no_pad_float32)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 24;
     size_t inputByteSize = 1 * 16 * 32 * 32 * 32 * sizeof(float);
     size_t outByteSize = 1 * 16 * 16 * 16 * 16 * sizeof(float);
@@ -119,7 +113,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_no_pad_float32)
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_with_pad_float32)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 2;
     size_t inputByteSize = 1 * 1 * 6 * 6 * 6 * sizeof(float);
     size_t outByteSize = 1 * 1 * 4 * 4 * 4 * sizeof(float);
@@ -192,7 +186,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_no_expand_with_pad_float32)
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwContinue_dhw_bigger_than_10240)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 1;
     size_t inputByteSize = 1 * 1 * 12 * 32 * 32 * sizeof(float);
     size_t outByteSize = 1 * 1 * 1 * 1 * 1 * sizeof(float);
@@ -246,8 +240,8 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwC
 }
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwContinue_dhw_smaller_than_10240)
-{   
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+{
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 1;
     size_t inputByteSize = 1 * 1 * 8 * 32 * 32 * sizeof(float);
     size_t outByteSize = 1 * 1 * 1 * 1 * 1 * sizeof(float);
@@ -302,7 +296,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_dhwC
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_hwContinue_dhw_smaller_than_10240)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 6;
     size_t inputByteSize = 1 * 1 * 3 * 64 * 32 * sizeof(float);
     size_t outByteSize = 1 * 1 * 2 * 4 * 1 * sizeof(float);
@@ -357,7 +351,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float32_with_hwCo
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwContinue_hw_bigger_than_10240)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t inputByteSize = 1 * 1 * 9 * 4409 * 3 * sizeof(half);
     size_t outByteSize = 1 * 1 * 4 * 1 * 1 * sizeof(half);
@@ -412,7 +406,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwCo
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwContinue_hw_smaller_than_10240_padding)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 8;
     size_t inputByteSize = 1 * 1 * 40 * 69 * 35 * sizeof(half);
     size_t outByteSize = 1 * 1 * 2 * 4 * 1 * sizeof(half);
@@ -467,7 +461,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_float16_with_hwCo
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_dhw_smaller_than_10240_padding)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 10;
     size_t inputByteSize = 1 * 1 * 8 * 78 * 11 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 5 * 1 * 2 * sizeof(bfloat16_t);
@@ -522,7 +516,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wContinue_w_bigger_than_10240)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 9;
     size_t inputByteSize = 1 * 1 * 3 * 3 * 10245 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 3 * 3 * 1 * sizeof(bfloat16_t);
@@ -685,7 +679,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_bfloat16_with_wCo
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_simt_float32_int32_NCDHW_600001)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 20;
     size_t inputByteSize = 4 * 30 * 14 * 8 * 14 * sizeof(float);
     size_t outByteSize = 4 * 30 * 7 * 2 * 3 * sizeof(float);
@@ -740,7 +734,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_simt_float32_int32_NCDHW_60
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_simt_float16_NCDHW_600002)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 19;
     size_t inputByteSize = 21 * 21 * 15 * 24 * 4 * sizeof(half);
     size_t outByteSize = 21 * 4 * 2 * 7 * 4 * sizeof(half);
@@ -795,7 +789,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_simt_float16_NCDHW_600002)
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_no_split)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 20;
     size_t inputByteSize = 1 * 1 * 14 * 12 * 122 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 1 * 1 * 1 * sizeof(bfloat16_t);
@@ -852,7 +846,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_no_split)
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_split_d)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 20;
     size_t inputByteSize = 1 * 1 * 3 * 6 * 62000 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 1 * 4 * 3 * 336 * sizeof(bfloat16_t);
@@ -909,7 +903,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_split_d)
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_split_dh)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 20;
     size_t inputByteSize = 1 * 2 * 10 * 512 * 141 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 2 * 7 * 8 * 5 * sizeof(bfloat16_t);
@@ -966,7 +960,7 @@ TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_split_dh)
 
 TEST_F(max_pool3d_with_argmax_v2_test, test_case_for_bigkernel_split_dhw)
 {
-    AscendC:: SetKernelMode(KernelMode::AIV_MODE);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 20;
     size_t inputByteSize = 1 * 8 * 32 * 32 * 256 * sizeof(bfloat16_t);
     size_t outByteSize = 1 * 8 * 9 * 9 * 65 * sizeof(bfloat16_t);

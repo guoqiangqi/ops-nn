@@ -13,18 +13,11 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/quantize_add_layer_norm_proto.h"
 
-class QuantizeAddLayerNorm : public testing::Test
-{
+class QuantizeAddLayerNorm : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "QuantizeAddLayerNorm infershape Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "QuantizeAddLayerNorm infershape Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "QuantizeAddLayerNorm infershape Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "QuantizeAddLayerNorm infershape Test TearDown" << std::endl; }
 };
 
 TEST_F(QuantizeAddLayerNorm, QuantizeAddLayerNorm_infershape_case_0)

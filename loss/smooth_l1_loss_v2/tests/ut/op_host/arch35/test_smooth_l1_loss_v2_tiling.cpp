@@ -31,15 +31,9 @@ using namespace ut_util;
 
 class SmoothL1LossV2DavidTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SmoothL1LossV2DavidTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SmoothL1LossV2DavidTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SmoothL1LossV2DavidTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SmoothL1LossV2DavidTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -68,7 +62,8 @@ static void InitPlatForm(
 
 static void DoSmoothL1LossV2TilingCase(
     std::initializer_list<int64_t>& predictShape, std::initializer_list<int64_t>& labelShape,
-    std::initializer_list<int64_t>& outputShape, ge::DataType inputDtype, float sigma, std::string reduction, std::string& expectStr)
+    std::initializer_list<int64_t>& outputShape, ge::DataType inputDtype, float sigma, std::string reduction,
+    std::string& expectStr)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
@@ -123,8 +118,9 @@ static void DoSmoothL1LossV2TilingCase(
                       .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"sigma", Ops::NN::AnyValue::CreateFrom<float>(sigma)},
-                                  {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
+                      .NodeAttrs(
+                          {{"sigma", Ops::NN::AnyValue::CreateFrom<float>(sigma)},
+                           {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();

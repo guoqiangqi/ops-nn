@@ -102,17 +102,10 @@ static inline bool AddReduceMeanCof(
 template <typename T>
 class OpHashInput {
 public:
-    OpHashInput(const OpHashInput& rhs)
-    {
-        content = rhs.content;
-    }
-    OpHashInput()
-    {}
+    OpHashInput(const OpHashInput& rhs) { content = rhs.content; }
+    OpHashInput() {}
 
-    explicit OpHashInput(T& input)
-    {
-        content = input;
-    }
+    explicit OpHashInput(T& input) { content = input; }
 
     OpHashInput& operator=(const OpHashInput& rhs)
     {

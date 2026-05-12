@@ -18,15 +18,9 @@ using namespace op;
 
 class AscendQuantV2Proto : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AscendQuantV2Proto SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AscendQuantV2Proto SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AscendQuantV2Proto TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AscendQuantV2Proto TearDown" << std::endl; }
 };
 
 TEST_F(AscendQuantV2Proto, AscendQuantV2_proto_0)

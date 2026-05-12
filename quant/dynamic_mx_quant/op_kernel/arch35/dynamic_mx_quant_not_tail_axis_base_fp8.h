@@ -113,10 +113,7 @@ __aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::ParseTilingData(cons
     mxScaleSize_ = tilingData->mxScaleSize;
 }
 
-__aicore__ inline int64_t min(int64_t a, int64_t b)
-{
-    return a > b ? b : a;
-}
+__aicore__ inline int64_t min(int64_t a, int64_t b) { return a > b ? b : a; }
 
 template <typename T, typename U, const bool isTail>
 __aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::CopyIn(int64_t offset)

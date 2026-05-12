@@ -54,16 +54,14 @@ template <
     typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
     QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType, CubeFormat weightFormat,
     typename preciseType>
-class WeightQuantBatchMatMulV2MsdGroupKernel
-{
+class WeightQuantBatchMatMulV2MsdGroupKernel {
     static constexpr int32_t SYNC_VECTOR_CUBE_P_FLAG = 2;
     static constexpr int32_t SYNC_VECTOR_CUBE_Q_FLAG = 3;
     static constexpr uint64_t GM_ADDR_ALIGN_BASIC_BLOCK = 512;
     static constexpr uint64_t GROUP_DIM = 32;
 
 public:
-    __aicore__ inline WeightQuantBatchMatMulV2MsdGroupKernel()
-    {}
+    __aicore__ inline WeightQuantBatchMatMulV2MsdGroupKernel() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
@@ -297,7 +295,8 @@ __aicore__ inline void WeightQuantBatchMatMulV2MsdGroupKernel<
 
     // reduce sum和reduce max各需要占用一份reduceSumSize的空间
     workspaceCGlobal_.SetGlobalBuffer(
-        reinterpret_cast<__gm__ preciseType*>(workspace + aUnfoldSize + atomicAddSize * sizeof(float) + 2 * reduceSumSize),
+        reinterpret_cast<__gm__ preciseType*>(
+            workspace + aUnfoldSize + atomicAddSize * sizeof(float) + 2 * reduceSumSize),
         multiScaleTimes_ * tiling_->mSize * tiling_->nSize * DOUBLE_BUFFER_NUM * sizeof(preciseType));
 
     InitAtomicAddr(workspaceAtomicGlobal_, atomicAddSize, curBlockIdx_);
@@ -360,9 +359,9 @@ __aicore__ inline void WeightQuantBatchMatMulV2MsdGroupKernel<
     aF32Tensor_ = tBuf_.Get<float>()[42 * FLOAT_DATA_BENCHMARK];            // 42-98k分配给float的a矩阵
     aF32MultiScaleTensor_ = tBuf_.Get<float>()[98 * FLOAT_DATA_BENCHMARK];  // 98-154k分配给float的a矩阵
     if (IsSameType<wType, int4b_t>::value) {
-        aUnfoldLocal_ = tBuf_.Get<wType>()[154 * INT4_DATA_BENCHMARK]; // 156-184k分配给展开的a矩阵
+        aUnfoldLocal_ = tBuf_.Get<wType>()[154 * INT4_DATA_BENCHMARK];      // 156-184k分配给展开的a矩阵
     } else {
-        aUnfoldLocal_ = tBuf_.Get<wType>()[154 * INT8_DATA_BENCHMARK]; // 156-184k分配给展开的a矩阵
+        aUnfoldLocal_ = tBuf_.Get<wType>()[154 * INT8_DATA_BENCHMARK];      // 156-184k分配给展开的a矩阵
     }
 }
 

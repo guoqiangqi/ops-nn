@@ -84,4 +84,4 @@ struct DeformableConv2dTilingData {
     (tilingData).tailVecNum = tilingDataPointer->tailVecNum;                        \
     (tilingData).mmTilingData = tilingDataPointer->mmTilingData;
 
-#endif  // DEFORMABLE_CONV2D_TILING_DEFH
+#endif // DEFORMABLE_CONV2D_TILING_DEFH

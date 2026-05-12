@@ -39,7 +39,8 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<op::DataType> OUT_BF16_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-inline static aclIntArray* GetTensorShape(const aclTensor* x, aclOpExecutor* executor) {
+inline static aclIntArray* GetTensorShape(const aclTensor* x, aclOpExecutor* executor)
+{
     auto shape = x->GetViewShape();
     size_t dimSize = x->GetViewShape().GetDimNum();
 
@@ -81,8 +82,8 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out)
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ExecLogSigmoidGetWorkspaceSize(const aclTensor* self, aclTensor* out, uint64_t* workspaceSize,
-                                                  aclOpExecutor** executor)
+static aclnnStatus ExecLogSigmoidGetWorkspaceSize(
+    const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -129,8 +130,8 @@ static aclnnStatus ExecLogSigmoidGetWorkspaceSize(const aclTensor* self, aclTens
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnLogSigmoidGetWorkspaceSize(const aclTensor* self, aclTensor* out, uint64_t* workspaceSize,
-                                            aclOpExecutor** executor)
+aclnnStatus aclnnLogSigmoidGetWorkspaceSize(
+    const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -138,8 +139,8 @@ aclnnStatus aclnnLogSigmoidGetWorkspaceSize(const aclTensor* self, aclTensor* ou
     return ExecLogSigmoidGetWorkspaceSize(self, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnLogSigmoidForwardGetWorkspaceSize(const aclTensor* self, aclTensor* out, aclTensor* buffer,
-                                                   uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnLogSigmoidForwardGetWorkspaceSize(
+    const aclTensor* self, aclTensor* out, aclTensor* buffer, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
@@ -154,8 +155,8 @@ aclnnStatus aclnnLogSigmoid(void* workspace, uint64_t workspaceSize, aclOpExecut
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnLogSigmoidForward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                   const aclrtStream stream)
+aclnnStatus aclnnLogSigmoidForward(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
 {
     // 固定写法，调用框架能力，完成计算
     L2_DFX_PHASE_2(aclnnLogSigmoidForward);

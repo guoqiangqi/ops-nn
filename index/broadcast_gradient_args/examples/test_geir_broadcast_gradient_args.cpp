@@ -62,7 +62,7 @@ using std::vector;
         placeholder##intputIndex.update_output_desc_y(placeholder##intputIndex##_desc);                             \
         input.push_back(tensor_placeholder##intputIndex);                                                           \
         graph.AddOp(placeholder##intputIndex);                                                                      \
-        broadcast_gradient_args1.set_input_##intputName(placeholder##intputIndex);                                               \
+        broadcast_gradient_args1.set_input_##intputName(placeholder##intputIndex);                                  \
         inputs.push_back(placeholder##intputIndex);                                                                 \
     } while (0)
 

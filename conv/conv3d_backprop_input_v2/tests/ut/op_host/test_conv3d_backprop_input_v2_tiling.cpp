@@ -34,7 +34,7 @@
 using namespace std;
 using namespace ge;
 
-namespace{
+namespace {
 extern std::string GetTestSuiteName();
 extern std::string GetTestCaseName();
 
@@ -1046,10 +1046,7 @@ static void TestMultiThread(const Conv3DBpInputV2TilingTestParam* params, size_t
     }
 }
 
-TEST_P(Conv3DBackpropInputV2TilingRunTime2, general_cases)
-{
-    TestOneParamCase(GetParam());
-}
+TEST_P(Conv3DBackpropInputV2TilingRunTime2, general_cases) { TestOneParamCase(GetParam()); }
 
 TEST_F(Conv3DBackpropInputV2TilingRunTime2, general_cases_params_multi_thread)
 {

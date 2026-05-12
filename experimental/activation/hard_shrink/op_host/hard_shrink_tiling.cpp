@@ -43,7 +43,8 @@ constexpr int64_t UB_RESERVED_BYTE = 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape) {
+static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
+{
     if (inShape.GetDimNum() == 0) {
         return g_vec_1_shape;
     }
@@ -82,8 +83,8 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, HardShrinkInpu
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     info.dataType = inputDesc->GetDataType();
     if (info.dataType != ge::DT_FLOAT16 && info.dataType != ge::DT_FLOAT && info.dataType != ge::DT_BF16) {
-        OP_LOGE(context, "HardShrink: unsupported dtype=%d, expected FLOAT16/FLOAT/BF16",
-                static_cast<int>(info.dataType));
+        OP_LOGE(
+            context, "HardShrink: unsupported dtype=%d, expected FLOAT16/FLOAT/BF16", static_cast<int>(info.dataType));
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -112,8 +113,7 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(HardShrinkTilingData), 0, sizeof(HardShrinkTilingData)) != EOK,
-        OP_LOGE(context, "memset_s failed"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "memset_s failed"), return ge::GRAPH_FAILED);
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
@@ -124,27 +124,29 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSize,
-                                     bool isBf16, int64_t computeTypeSize,
-                                     int64_t BM, int64_t alignElems, int64_t& ubFactor)
+static ge::graphStatus CalcUbFactor(
+    gert::TilingContext* context, uint64_t ubSize, bool isBf16, int64_t computeTypeSize, int64_t BM, int64_t alignElems,
+    int64_t& ubFactor)
 {
     int64_t mainBufBytesPerElem;
     if (isBf16) {
-        // bf16: inputQueue(bf16)*BM + outputQueue(bf16)*BM + lambdBuf(f32) + negLambdBuf(f32) + tmpBuf(f32) + tmp2Buf(f32)
+        // bf16: inputQueue(bf16)*BM + outputQueue(bf16)*BM + lambdBuf(f32) + negLambdBuf(f32) + tmpBuf(f32) +
+        // tmp2Buf(f32)
         mainBufBytesPerElem = 2 * 2 * BM + computeTypeSize * 4;
     } else {
         // fp16/fp32: inputQueue*BM + outputQueue*BM + lambdBuf + negLambdBuf + tmpBuf
         mainBufBytesPerElem = computeTypeSize * 2 * BM + computeTypeSize * 3;
     }
     constexpr uint64_t MAX_UB_SIZE = 512 * 1024 * 1024ULL;
-    OP_CHECK_IF(ubSize > MAX_UB_SIZE,
-        OP_LOGE(context, "ubSize=%lu exceeds max expected size %lu", ubSize, MAX_UB_SIZE),
+    OP_CHECK_IF(
+        ubSize > MAX_UB_SIZE, OP_LOGE(context, "ubSize=%lu exceeds max expected size %lu", ubSize, MAX_UB_SIZE),
         return ge::GRAPH_FAILED);
     int64_t ubFactorRaw = ((static_cast<int64_t>(ubSize) - UB_RESERVED_BYTE) * 8) / (mainBufBytesPerElem * 8 + 1);
     ubFactor = FloorAlign(ubFactorRaw, alignElems);
-    OP_CHECK_IF(ubFactor <= 0,
-        OP_LOGE(context, "ubFactor is %ld, invalid (ubSize=%lu, UB_RESERVED_BYTE=%ld)",
-                ubFactor, ubSize, UB_RESERVED_BYTE),
+    OP_CHECK_IF(
+        ubFactor <= 0,
+        OP_LOGE(
+            context, "ubFactor is %ld, invalid (ubSize=%lu, UB_RESERVED_BYTE=%ld)", ubFactor, ubSize, UB_RESERVED_BYTE),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -153,11 +155,15 @@ static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
 {
     HardShrinkPlatInfo platInfo;
     auto ret = GetPlatformInfo(context, platInfo);
-    if (ret != ge::GRAPH_SUCCESS) { return ret; }
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
 
     HardShrinkInputInfo inputInfo;
     ret = GetInputInfo(context, inputInfo);
-    if (ret != ge::GRAPH_SUCCESS) { return ret; }
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
 
     float lambd = GetLambdAttr(context);
 
@@ -176,8 +182,7 @@ static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(HardShrinkTilingData), 0, sizeof(HardShrinkTilingData)) != EOK,
-        OP_LOGE(context, "memset_s failed"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "memset_s failed"), return ge::GRAPH_FAILED);
 
     tiling->totalNum = inputInfo.totalNum;
     tiling->blockFactor = CeilDiv(inputInfo.totalNum, platInfo.coreNum);
@@ -189,7 +194,9 @@ static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
 
     int64_t ubFactor;
     ret = CalcUbFactor(context, platInfo.ubSize, isBf16, computeTypeSize, BM, alignElems, ubFactor);
-    if (ret != ge::GRAPH_SUCCESS) { return ret; }
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
     tiling->ubFactor = ubFactor;
     tiling->lambd = lambd;
 
@@ -209,8 +216,6 @@ static ge::graphStatus TilingParseForHardShrink([[maybe_unused]] gert::TilingPar
 
 struct HardShrinkCompileInfo {};
 
-IMPL_OP_OPTILING(HardShrink)
-    .Tiling(HardShrinkTilingFunc)
-    .TilingParse<HardShrinkCompileInfo>(TilingParseForHardShrink);
+IMPL_OP_OPTILING(HardShrink).Tiling(HardShrinkTilingFunc).TilingParse<HardShrinkCompileInfo>(TilingParseForHardShrink);
 
 } // namespace optiling

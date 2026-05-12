@@ -13,7 +13,6 @@
  * \brief
  */
 
-
 #ifndef ADA_LAYER_NORM_GRAD_MERGE_BS_COMMON_H
 #define ADA_LAYER_NORM_GRAD_MERGE_BS_COMMON_H
 
@@ -28,8 +27,7 @@ using namespace AscendC;
 template <typename T, typename U, bool isDeterministic>
 class AdaLayerNormGradMergeBSCommon {
 public:
-    __aicore__ inline AdaLayerNormGradMergeBSCommon()
-    {}
+    __aicore__ inline AdaLayerNormGradMergeBSCommon() {}
 
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR scale, GM_ADDR gamma, GM_ADDR beta, GM_ADDR pdX,
@@ -183,7 +181,6 @@ private:
     LocalTensor<float> buffer4_;
     LocalTensor<float> buffer6_;
 
-
     GlobalTensor<T> dyInTensorGM_;
     GlobalTensor<T> xInTensorGM_;
     GlobalTensor<float> rstdInTensorGM_;
@@ -191,7 +188,7 @@ private:
     GlobalTensor<U> gammaInTensorGM_;
     GlobalTensor<T> scaleInTensorGM_;
     GlobalTensor<U> betaInTensorGM_;
-    
+
     GlobalTensor<float> dScaleWorkspaceGM;
     GlobalTensor<float> dShiftWorkspaceGM;
     GlobalTensor<float> workspaceGM;

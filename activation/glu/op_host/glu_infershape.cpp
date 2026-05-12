@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -57,8 +57,8 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
     OP_CHECK_IF(
         (split_dim < 0 || split_dim >= static_cast<int64_t>(x_dim_num)),
         OP_LOGE(
-            "GLU", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", x_dim_num,
-            x_dim_num - 1, split_dim),
+            "GLU", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", x_dim_num, x_dim_num - 1,
+            split_dim),
         return GRAPH_FAILED);
 
     // 动态shape场景split_dim_value传入-1不做处理

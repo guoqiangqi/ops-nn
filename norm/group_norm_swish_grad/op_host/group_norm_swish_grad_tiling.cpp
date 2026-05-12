@@ -23,7 +23,7 @@ using namespace std;
 
 namespace {
 #define VECTOR_INNER_ERR_REPORT_TILIING(op_name, err_msg, ...) std::printf(err_msg, ##__VA_ARGS__)
-}  // namespace ops
+} // namespace
 
 namespace {
 constexpr int64_t FP32_MODE = 0;
@@ -64,8 +64,7 @@ constexpr uint64_t STEP_SIZE = 64;
 
 namespace optiling {
 
-class GroupNormSwishGradTiling
-{
+class GroupNormSwishGradTiling {
 public:
     explicit GroupNormSwishGradTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus Init();
@@ -102,8 +101,7 @@ bool GroupNormSwishGradTiling::CheckInputDtype()
          tilingContext->GetInputDesc(INPUT_2) == nullptr || tilingContext->GetInputDesc(INPUT_3) == nullptr ||
          tilingContext->GetInputDesc(INPUT_4) == nullptr || tilingContext->GetInputDesc(INPUT_5) == nullptr),
         VECTOR_INNER_ERR_REPORT_TILIING(
-            tilingContext->GetNodeName(),
-            "tilingContext->GetInputDesc(INPUT_0) is nullptr   \
+            tilingContext->GetNodeName(), "tilingContext->GetInputDesc(INPUT_0) is nullptr   \
     or tilingContext->GetInputDesc(INPUT_1) is nullptr \
     or tilingContext->GetInputDesc(INPUT_2) is nullptr \
     or tilingContext->GetInputDesc(INPUT_3) is nullptr \
@@ -359,7 +357,8 @@ ge::graphStatus GroupNormSwishGradTiling::CalStage1TilingInfo(uint64_t reserveSp
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormSwishGradTiling::SetTilingKeyMode(ge::DataType dtypeStrLocal, uint64_t isDeterministicKey) const
+ge::graphStatus GroupNormSwishGradTiling::SetTilingKeyMode(
+    ge::DataType dtypeStrLocal, uint64_t isDeterministicKey) const
 {
     switch (dtypeStrLocal) {
         case ge::DT_BF16:
@@ -586,7 +585,7 @@ static ge::graphStatus TilingGroupNormSwishGrad(gert::TilingContext* context)
 
 static ge::graphStatus TilingPrepareForGroupNormSwishGrad(gert::TilingParseContext* context)
 {
-    if(context == nullptr) {
+    if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

@@ -57,11 +57,9 @@ void MaxPoolGradNCHWTilingHelper::DoBufferCalculate()
         }
     } else {
         const int64_t hArgmaxInner = std::min<int64_t>(
-            inputData->hGrad,
-            Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
+            inputData->hGrad, Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
         const int64_t wArgmaxInner = std::min<int64_t>(
-            inputData->wGrad,
-            Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride));
+            inputData->wGrad, Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride));
 
         const int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
         const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
@@ -127,10 +125,7 @@ ge::graphStatus MaxPoolGradNCHWTiling::DoOpTiling()
     return commonTiling.DoOpTiling(context_, GetTilingKey());
 }
 
-ge::graphStatus MaxPoolGradNCHWTiling::PostTiling()
-{
-    return commonTiling.PostTiling(context_);
-}
+ge::graphStatus MaxPoolGradNCHWTiling::PostTiling() { return commonTiling.PostTiling(context_); }
 
 ge::graphStatus MaxPoolGradNCHWTiling::GetShapeAttrsInfo()
 {

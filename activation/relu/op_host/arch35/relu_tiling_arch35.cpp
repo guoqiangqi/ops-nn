@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -25,7 +25,7 @@ namespace optiling {
 using namespace ge;
 using namespace Ops::Base;
 
-constexpr uint64_t SYS_WORKSPACE = 16777216; //16M
+constexpr uint64_t SYS_WORKSPACE = 16777216; // 16M
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP16 = 101;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_BF16 = 102;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP32 = 103;
@@ -43,8 +43,8 @@ ge::graphStatus ReluTiling::CalcOutputDtype()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
 
-    OP_CHECK_IF(inputDtype != this->outputDtype,
-        OP_LOGE(tilingContext, "input and output dtype is diff, check failed"),
+    OP_CHECK_IF(
+        inputDtype != this->outputDtype, OP_LOGE(tilingContext, "input and output dtype is diff, check failed"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -53,9 +53,9 @@ ge::graphStatus ReluTiling::RunTiling()
 {
     auto tiling = tilingContext->GetTilingData<Ops::Base::EleBaseTilingData16B>();
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
-    OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED,
-               OP_LOGE(tilingContext, "get output dtype failed"),
-               return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get output dtype failed"),
+        return ge::GRAPH_FAILED);
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
         res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<half, half>::OpDag>(*tiling);
@@ -74,9 +74,7 @@ ge::graphStatus ReluTiling::RunTiling()
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(res == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext, "DoTiling failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "DoTiling failed"), return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
@@ -99,7 +97,7 @@ ge::graphStatus ReluTiling::RunTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus Tiling4Relu(gert::TilingContext *context)
+static ge::graphStatus Tiling4Relu(gert::TilingContext* context)
 {
     OP_LOGD("ReluTiling", "Enter Tiling4Relu");
     if (context == nullptr) {
@@ -127,6 +125,5 @@ ge::graphStatus TilingPrepareForRelu(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(Relu).Tiling(Tiling4Relu)
-                            .TilingParse<ReluCompileInfo>(TilingPrepareForRelu);
-}  // namespace optiling
+IMPL_OP_OPTILING(Relu).Tiling(Tiling4Relu).TilingParse<ReluCompileInfo>(TilingPrepareForRelu);
+} // namespace optiling

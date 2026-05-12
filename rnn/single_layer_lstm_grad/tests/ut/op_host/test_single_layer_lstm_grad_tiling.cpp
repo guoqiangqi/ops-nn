@@ -39,18 +39,11 @@ struct SingleLayerLstmGradCompileInfo {
     int64_t l1SizePlatForm = 0;
 };
 
-
 class SingleLayerLstmGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SingleLayerLstmGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SingleLayerLstmGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SingleLayerLstmGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SingleLayerLstmGradTiling TearDown" << std::endl; }
 };
 
 void TestSingleLayerLstmGradTiling(
@@ -94,8 +87,9 @@ void TestSingleLayerLstmGradTiling(
                       .SetOpType("SingleLayerLstmGrad")
                       .NodeIoNum(16, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&xShape, &wShape, &bShape, &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape,
-                                    &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape, &hShape, &hShape, &hShape})
+                      .InputShapes(
+                          {&xShape, &wShape, &bShape, &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape, &hShape,
+                           &inith0Shape, &inith0Shape, &hShape, &hShape, &hShape, &hShape, &hShape})
                       .OutputShapes({&wShape, &bShape, &xShape, &inith0Shape, &inith0Shape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -121,8 +115,8 @@ void TestSingleLayerLstmGradTiling(
                       .NodeOutputTd(3, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                        {{"direction", Ops::NN::AnyValue::CreateFrom<string>("UNIDIRECTIONAL")},
-                        {"gate_order", Ops::NN::AnyValue::CreateFrom<string>("ijfo")}})
+                          {{"direction", Ops::NN::AnyValue::CreateFrom<string>("UNIDIRECTIONAL")},
+                           {"gate_order", Ops::NN::AnyValue::CreateFrom<string>("ijfo")}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -183,8 +177,9 @@ void TestSingleLayerLstmGradDataTiling(
                       .SetOpType("SingleLayerLstmGrad")
                       .NodeIoNum(17, 5)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&xShape, &wShape, &bShape, &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape,
-                        &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape, &hShape, &hShape, &hShape, &hShape})
+                      .InputShapes(
+                          {&xShape, &wShape, &bShape, &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape, &hShape,
+                           &inith0Shape, &inith0Shape, &hShape, &hShape, &hShape, &hShape, &hShape, &hShape})
                       .OutputShapes({&wShape, &bShape, &xShape, &inith0Shape, &inith0Shape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -211,8 +206,8 @@ void TestSingleLayerLstmGradDataTiling(
                       .NodeOutputTd(3, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(4, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                        {{"direction", Ops::NN::AnyValue::CreateFrom<string>("UNIDIRECTIONAL")},
-                        {"gate_order", Ops::NN::AnyValue::CreateFrom<string>("ijfo")}})
+                          {{"direction", Ops::NN::AnyValue::CreateFrom<string>("UNIDIRECTIONAL")},
+                           {"gate_order", Ops::NN::AnyValue::CreateFrom<string>("ijfo")}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -234,12 +229,14 @@ void TestSingleLayerLstmGradDataTiling(
 
 TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_tilingkey_0)
 {
-    std::cout << "run case: " << "single_layer_lstm_grad_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "single_layer_lstm_grad_tilingkey_0" << std::endl;
     TestSingleLayerLstmGradTiling(8, 40, 8, 16, ge::DT_FLOAT, 0);
 }
 
 TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_tilingkey_seq_0)
 {
-    std::cout << "run case: " << "single_layer_lstm_grad_tilingkey_0" << std::endl;
+    std::cout << "run case: "
+              << "single_layer_lstm_grad_tilingkey_0" << std::endl;
     TestSingleLayerLstmGradDataTiling(8, 40, 8, 16, ge::DT_FLOAT, 0);
 }

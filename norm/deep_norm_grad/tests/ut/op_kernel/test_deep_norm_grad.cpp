@@ -19,17 +19,10 @@
 
 using namespace std;
 
-class deep_norm_grad_test : public testing::Test
-{
+class deep_norm_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "deep_norm_grad_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "deep_norm_grad_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "deep_norm_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "deep_norm_grad_test TearDown\n" << endl; }
 };
 
 extern "C" __global__ __aicore__ void deep_norm_grad(

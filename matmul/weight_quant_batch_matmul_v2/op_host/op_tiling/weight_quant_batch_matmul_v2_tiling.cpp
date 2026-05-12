@@ -25,7 +25,7 @@ using Ops::NN::TilingPrepareForOpCache;
 namespace {
 // aiv和aic核数比例
 constexpr uint32_t CORE_RATIO = 2U;
-}  // namespace
+} // namespace
 
 namespace optiling {
 
@@ -46,8 +46,7 @@ constexpr int32_t IDX_N_LOW = 4;
 constexpr int32_t IDX_N_HIGH = 5;
 constexpr int32_t IDX_B_LOW = 6;
 static const std::initializer_list<ge::DataType> WEIGHT_DTYPE_LIST = {
-    ge::DT_INT32, ge::DT_INT8,        ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8,
-    ge::DT_INT4,  ge::DT_FLOAT4_E2M1, ge::DT_FLOAT};
+    ge::DT_INT32, ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8, ge::DT_INT4, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT};
 static const std::initializer_list<ge::DataType> BIT8_WEIGHT_DTYPE_LIST = {
     ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8};
 static const std::initializer_list<uint64_t> GROUP_SIZE_LIST = {32, 64, 128, 256};
@@ -230,7 +229,8 @@ void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext
     }
 }
 
-void WeightQuantBatchMatmulV2Tiling::ConfigureReuseScenarios() {
+void WeightQuantBatchMatmulV2Tiling::ConfigureReuseScenarios()
+{
     // A16F8场景per-tensor复用per-channel逻辑
     if ((matmulInfoPtr_->bDtype == ge::DT_FLOAT8_E4M3FN || matmulInfoPtr_->bDtype == ge::DT_HIFLOAT8) &&
         matmulInfoPtr_->antiQuantType == QuantType::PER_TENSOR) {
@@ -252,8 +252,9 @@ void WeightQuantBatchMatmulV2Tiling::ConfigureReuseScenarios() {
     }
 }
 
-bool CheckFusionBatchA(const WeightQuantBatchMatmulInfo& matmulInfo, const gert::Shape &x1Shape,
-                       const gert::Shape &x2Shape, const uint64_t fusedDimValue)
+bool CheckFusionBatchA(
+    const WeightQuantBatchMatmulInfo& matmulInfo, const gert::Shape& x1Shape, const gert::Shape& x2Shape,
+    const uint64_t fusedDimValue)
 {
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
@@ -446,8 +447,7 @@ bool CheckInputShape(
             kBSize),
         return false);
     if (inputParams->bDtype == ge::DT_INT4 || inputParams->bDtype == ge::DT_INT32 ||
-        inputParams->bDtype == ge::DT_FLOAT4_E2M1 ||
-        inputParams->bDtype == ge::DT_FLOAT) {
+        inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT) {
         uint64_t innerAxisDim = static_cast<uint64_t>(weightLastDim);
         OP_TILING_CHECK(
             (innerAxisDim & 1) != 0,
@@ -518,12 +518,10 @@ bool CheckAntiQuantOffsetShape(
     }
     if (inputParams->hasAntiQuantOffset) {
         OP_TILING_CHECK(
-            inputParams->bDtype == ge::DT_FLOAT4_E2M1 ||
-                inputParams->bDtype == ge::DT_FLOAT8_E4M3FN ||
+            inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT8_E4M3FN ||
                 inputParams->bDtype == ge::DT_HIFLOAT8 || inputParams->bDtype == ge::DT_FLOAT,
             VECTOR_INNER_ERR_REPORT_TILIING(
-                inputParams->opName,
-                "AntiQuantOffset is not supported with FP32/FP4_E2M1/FP8_E4M3/HIFLOAT8 weights."),
+                inputParams->opName, "AntiQuantOffset is not supported with FP32/FP4_E2M1/FP8_E4M3/HIFLOAT8 weights."),
             return false);
     }
     if (inputParams->hasAntiQuantOffset) {
@@ -679,8 +677,7 @@ The function is check the shape limit:
     6. nk must <= 65535, m <= 65535(trans_a) or int32_max(not trans_a);
     7. group_size < k, align to 32
 */
-bool CheckShape(
-    gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch)
+bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch)
 {
     size_t idx = 0;
     auto xShape = context->GetInputShape(idx++);
@@ -968,8 +965,8 @@ bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams, const gert::TilingC
 {
     // check aic and aiv core num
     OP_TILING_CHECK(
-        !CheckCoreNum(inputParams, context), VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check CoreNum fail."),
-        return false);
+        !CheckCoreNum(inputParams, context),
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check CoreNum fail."), return false);
 
     // not support transposeA and int8 out
     OP_TILING_CHECK(
@@ -988,22 +985,21 @@ bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams, const gert::TilingC
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "A16F8 only support perchannel"), return false);
     }
     // A16F4 support Mx and pergroup
-    if (inputParams->bDtype == ge::DT_FLOAT4_E2M1 ||
-        inputParams->bDtype == ge::DT_FLOAT) {
+    if (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT) {
         OP_TILING_CHECK(
             inputParams->antiQuantType == QuantType::PER_TENSOR || inputParams->antiQuantType == QuantType::PER_CHANNEL,
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "A16F4 only support Mx and pergroup"), return false);
     }
 
     if (inputParams->antiQuantType == QuantType::PER_GROUP &&
-        (inputParams->bDtype == ge::DT_FLOAT4_E2M1 ||
-         inputParams->bDtype == ge::DT_FLOAT)) {
+        (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT)) {
         OP_TILING_CHECK(
             std::find(GROUP_SIZE_LIST.begin(), GROUP_SIZE_LIST.end(), inputParams->groupSize) == GROUP_SIZE_LIST.end(),
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName,
-                                            "In the A16Fp4 pergroup scenario of the DAV3510 , groupsize only "
-                                            "supports 32, 64, 128, 256, but is [%lu]",
-                                            inputParams->groupSize),
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams->opName,
+                "In the A16Fp4 pergroup scenario of the DAV3510 , groupsize only "
+                "supports 32, 64, 128, 256, but is [%lu]",
+                inputParams->groupSize),
             return false);
     }
 
@@ -1108,13 +1104,11 @@ ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVer
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "WeightNZ cannot be supported in this scenario"),
             return ge::GRAPH_FAILED);
     }
-    if (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN ||
-        inputParams.bDtype == ge::DT_HIFLOAT8) {
+    if (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_HIFLOAT8) {
         OP_TILING_CHECK(
             inputParams.transA || (inputParams.cDtype == ge::DT_INT8) || (inputParams.bFormat == ge::FORMAT_FRACTAL_NZ),
             VECTOR_INNER_ERR_REPORT_TILIING(
-                inputParams.opName,
-                "Weight FP8_E4M3/HIFLOAT8 input cannot support transA, int8 output or weightNz"),
+                inputParams.opName, "Weight FP8_E4M3/HIFLOAT8 input cannot support transA, int8 output or weightNz"),
             return ge::GRAPH_FAILED);
     }
     if (npuArch == NpuArch::DAV_3510) {

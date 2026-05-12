@@ -24,7 +24,7 @@ namespace Gemm {
 namespace Block {
 template <
     class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class BType_, class CType_,
-          class BiasType_, class TileCopy_>
+    class BiasType_, class TileCopy_>
 class BlockMmad<
     DispatchPolicy_, L1TileShape_, L0TileShape_, AType_, BType_, CType_, BiasType_, TileCopy_,
     AscendC::Std::enable_if_t<
@@ -103,7 +103,8 @@ public:
 
 public:
     __aicore__ inline void Init(
-        const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0, bool isBias, bool isSplitSingleK = false)
+        const TupleShape& shape, const TupleShape& tileL1, const TupleShape& tileL0, bool isBias,
+        bool isSplitSingleK = false)
     {
         m_ = Get<DIMENSION_M>(shape);
         n_ = Get<DIMENSION_N>(shape);
@@ -412,8 +413,9 @@ public:
                 }
 
                 // copy bias to biastable
-                CopyInC2(BiasL1Local[nL1_ * l1BufId], biasBt_[nL1_ * BiasBufId], nl1Align,
-                         NeedBias(iter0, iter1, kCntIndex));
+                CopyInC2(
+                    BiasL1Local[nL1_ * l1BufId], biasBt_[nL1_ * BiasBufId], nl1Align,
+                    NeedBias(iter0, iter1, kCntIndex));
 
                 uint64_t offsetBl1 = BType::isTrans ? iter1 * baseK_ * nl1Align : iter1 * baseK_ * C0_SIZE;
                 CopyInB2(l0bLocal_[l0Offset], bl1Local[offsetBl1], curNL1, curKL1, curK0);
@@ -421,18 +423,20 @@ public:
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 mmadParams.k = curK0;
-                mmadParams.unitFlag = (iter0 + 1 == curKL1Iter && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION :
-                                                                                          NON_FINAL_ACCUMULATION;
+                mmadParams.unitFlag =
+                    (iter0 + 1 == curKL1Iter && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
                 if (isSplitSingleK_) {
-                    mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && (!isBias_ || (isBias_ && !(kCntIndex ==0 && isFirstSplitK_))));
+                    mmadParams.cmatrixInitVal =
+                        (iter0 == 0 && iter1 == 0 && (!isBias_ || (isBias_ && !(kCntIndex == 0 && isFirstSplitK_))));
                 } else {
                     mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && (!isBias_ || (isBias_ && kCntIndex != 0)));
                 }
 
                 if (NeedBias(iter0, iter1, kCntIndex)) {
                     mmadParams.cmatrixSource = true;
-                    AscendC::Mmad(c1Local_, l0aLocal_[l0Offset], l0bLocal_[l0Offset],
-                                  biasBt_[nL1_ * (abL1LoopCnt_ & 0x1)], mmadParams);
+                    AscendC::Mmad(
+                        c1Local_, l0aLocal_[l0Offset], l0bLocal_[l0Offset], biasBt_[nL1_ * (abL1LoopCnt_ & 0x1)],
+                        mmadParams);
                 } else {
                     mmadParams.cmatrixSource = false;
                     AscendC::Mmad(c1Local_, l0aLocal_[l0Offset], l0bLocal_[l0Offset], mmadParams);
@@ -488,4 +492,3 @@ private:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

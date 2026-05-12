@@ -24,15 +24,9 @@ using namespace ge;
 
 class MishGradTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MishGradTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MishGradTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MishGradTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MishGradTest TearDown" << std::endl; }
 };
 
 TEST_F(MishGradTest, mish_grad_infershape_test_float16)

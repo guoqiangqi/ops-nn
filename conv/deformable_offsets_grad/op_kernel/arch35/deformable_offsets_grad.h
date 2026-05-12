@@ -31,8 +31,7 @@ const uint32_t OFFSET_DIM_VALUE = 3;
 template <typename T, typename T1>
 class DeformableOffsetGrad {
 public:
-    __aicore__ inline DeformableOffsetGrad()
-    {}
+    __aicore__ inline DeformableOffsetGrad() {}
     __aicore__ inline void Init(
         GM_ADDR grad, GM_ADDR x, GM_ADDR offsets, GM_ADDR grad_x, GM_ADDR grad_offsets,
         const DeformableOffsetsGradTilingData* __restrict tilingData);
@@ -71,9 +70,8 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline T1 GetFloorValu
 
 template <typename T, typename T1>
 __simt_callee__ __aicore__ __attribute__((always_inline)) inline void ComputeForGetFloorValueDeformableGrad(
-    __gm__ T* gradGmAddr, T1 c, T1 gradPrevIdx, float mask, float& gradOffsetsValueH, float vRow1,
-    float Row1_2, float& gradOffsetsValueW, float vRow2, float Row2_2, float& gradOffsetsValueMask, float w,
-    float vRow3)
+    __gm__ T* gradGmAddr, T1 c, T1 gradPrevIdx, float mask, float& gradOffsetsValueH, float vRow1, float Row1_2,
+    float& gradOffsetsValueW, float vRow2, float Row2_2, float& gradOffsetsValueMask, float w, float vRow3)
 {
     gradOffsetsValueH += (vRow1 * Row1_2) * static_cast<float>(gradGmAddr[gradPrevIdx + c]) * mask;
     gradOffsetsValueW += (vRow2 * Row2_2) * static_cast<float>(gradGmAddr[gradPrevIdx + c]) * mask;
@@ -83,9 +81,9 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline void ComputeFor
 template <typename T, typename T1>
 __simt_callee__ __aicore__ __attribute__((always_inline)) inline void BilinearInterpolate(
     __gm__ T* gradGmAddr, __gm__ T* inputXGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGradXGmAddr,
-    __gm__ T* yGradOffsetsGmAddr, T1 gradPrevIdx, float mask, T1 inputXIdx, T1 yGradXIdx,
-    T1 gradOffsetsHIdx, T1 gradOffsetsWIdx, T1 gradOffsetsMaskIdx, float posH, float posW,
-    T1 channelPerGroup, T1 inW_, T1 inChannel_, T1 inH_)
+    __gm__ T* yGradOffsetsGmAddr, T1 gradPrevIdx, float mask, T1 inputXIdx, T1 yGradXIdx, T1 gradOffsetsHIdx,
+    T1 gradOffsetsWIdx, T1 gradOffsetsMaskIdx, float posH, float posW, T1 channelPerGroup, T1 inW_, T1 inChannel_,
+    T1 inH_)
 {
     T1 lowH = GetFloorValue<T1>(posH);
     T1 lowW = GetFloorValue<T1>(posW);
@@ -162,11 +160,10 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline void BilinearIn
 template <typename T, typename T1>
 __simt_callee__ __aicore__ __attribute__((always_inline)) inline void DoComputePerGroup(
     __gm__ T* gradGmAddr, __gm__ T* inputXGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGradXGmAddr,
-    __gm__ T* yGradOffsetsGmAddr, T1 gradIdx, T1 inputXIdx, T1 offsetsIdx, T1 yGradXIdx,
-    T1 yGradOffsetsIdx, T1 channelPerGroup, T1 iHo, T1 iWo, T1 iKh, T1 iKw,
-    T1 outW_, T1 inW_, T1 inChannel_, T1 strideH_, T1 strideW_, T1 dilationH_,
-    T1 dilationW_, T1 padsH_, T1 padsW_, T1 kSizeH_, T1 kSizeW_, T1 batchSize_,
-    T1 deformableGroup_, T1 offsetsChannel_, T1 inH_)
+    __gm__ T* yGradOffsetsGmAddr, T1 gradIdx, T1 inputXIdx, T1 offsetsIdx, T1 yGradXIdx, T1 yGradOffsetsIdx,
+    T1 channelPerGroup, T1 iHo, T1 iWo, T1 iKh, T1 iKw, T1 outW_, T1 inW_, T1 inChannel_, T1 strideH_, T1 strideW_,
+    T1 dilationH_, T1 dilationW_, T1 padsH_, T1 padsW_, T1 kSizeH_, T1 kSizeW_, T1 batchSize_, T1 deformableGroup_,
+    T1 offsetsChannel_, T1 inH_)
 {
     T zero = static_cast<T>(0);
     // calculate input coordinates based on output
@@ -215,9 +212,8 @@ __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__ void ComputeSetValueGradX(
 template <typename T, typename T1>
 __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__ void ComputeDeformableOffsetGrad(
     __gm__ T* gradGmAddr, __gm__ T* inputXGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGradXGmAddr,
-    __gm__ T* yGradOffsetsGmAddr, T1 blockProcessNum, T1 blockStartOffset, T1 kSizeH_,
-    T1 kSizeW_, T1 deformableGroup_, T1 offsetsChannel_, T1 outH_, T1 outW_,
-    T1 inH_, T1 inW_, T1 inChannel_, T1 strideH_, T1 strideW_, T1 dilationH_,
+    __gm__ T* yGradOffsetsGmAddr, T1 blockProcessNum, T1 blockStartOffset, T1 kSizeH_, T1 kSizeW_, T1 deformableGroup_,
+    T1 offsetsChannel_, T1 outH_, T1 outW_, T1 inH_, T1 inW_, T1 inChannel_, T1 strideH_, T1 strideW_, T1 dilationH_,
     T1 dilationW_, T1 padsH_, T1 padsW_, T1 batchSize_)
 {
     T1 channelPerGroup = inChannel_ / deformableGroup_;

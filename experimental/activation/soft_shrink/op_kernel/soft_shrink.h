@@ -8,9 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
-* \file soft_shrink.h
-* \brief
-*/
+ * \file soft_shrink.h
+ * \brief
+ */
 #ifndef SOFT_SHRINK_H
 #define SOFT_SHRINK_H
 #include "kernel_operator.h"
@@ -25,13 +25,17 @@ template <typename TYPE_X>
 class KernelSoftShrink {
 public:
     __aicore__ inline KernelSoftShrink(){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, float lambd);
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
+        uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum,
+        uint64_t tailBlockNum, float lambd);
     __aicore__ inline void Process();
+
 private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
+
 private:
     AscendC::TPipe pipe;
     AscendC::TQue<AscendC::TPosition::VECIN, BUFFER_NUM> inQueueX;
@@ -52,8 +56,10 @@ private:
     float lambd = 0.5f;
 };
 template <typename TYPE_X>
-__aicore__ inline void KernelSoftShrink<TYPE_X>::Init(GM_ADDR x, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
-    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum, uint64_t tailBlockNum, float lambd)
+__aicore__ inline void KernelSoftShrink<TYPE_X>::Init(
+    GM_ADDR x, GM_ADDR y, uint64_t smallCoreDataNum, uint64_t bigCoreDataNum, uint64_t finalBigTileNum,
+    uint64_t finalSmallTileNum, uint64_t tileDataNum, uint64_t smallTailDataNum, uint64_t bigTailDataNum,
+    uint64_t tailBlockNum, float lambd)
 {
     ASSERT(AscendC::GetBlockNum() != 0 && "block dim can not be zero!");
     uint64_t coreId = AscendC::GetBlockIdx();
@@ -70,8 +76,8 @@ __aicore__ inline void KernelSoftShrink<TYPE_X>::Init(GM_ADDR x, GM_ADDR y, uint
         this->tailDataNum = smallTailDataNum;
         globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreId - tailBlockNum);
     }
-    xGm.SetGlobalBuffer((__gm__ TYPE_X *)x + globalBufferIndex, this->coreDataNum);
-    yGm.SetGlobalBuffer((__gm__ TYPE_X *)y + globalBufferIndex, this->coreDataNum);
+    xGm.SetGlobalBuffer((__gm__ TYPE_X*)x + globalBufferIndex, this->coreDataNum);
+    yGm.SetGlobalBuffer((__gm__ TYPE_X*)y + globalBufferIndex, this->coreDataNum);
     pipe.InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
     pipe.InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
     if constexpr (std::is_same_v<TYPE_X, float32_t>) {
@@ -88,20 +94,20 @@ __aicore__ inline void KernelSoftShrink<TYPE_X>::Init(GM_ADDR x, GM_ADDR y, uint
         pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t) + 255) / 256 * 256 / 8);
         pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(float));
     } else if constexpr (std::is_same_v<TYPE_X, half>) {
-    #if defined(HIGH_PRECISION) && HIGH_PRECISION == 1
+#if defined(HIGH_PRECISION) && HIGH_PRECISION == 1
         pipe.InitBuffer(castTemp, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(float));
         pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t) + 255) / 256 * 256 / 8);
         pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(float));
-    #else
+#else
         pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(TYPE_X));
         pipe.InitBuffer(tmpQueue1, this->tileDataNum * sizeof(TYPE_X));
         pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(TYPE_X));
         pipe.InitBuffer(maskQueue, (this->tileDataNum * sizeof(uint8_t) + 255) / 256 * 256 / 8);
         pipe.InitBuffer(lambdQueue, this->tileDataNum * sizeof(TYPE_X));
-    #endif
+#endif
     }
 }
 template <typename TYPE_X>
@@ -133,67 +139,99 @@ __aicore__ inline void KernelSoftShrink<TYPE_X>::Compute(int32_t progress)
         AscendC::Cast(castLocal, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
         AscendC::Abs(tmp0Local, castLocal, this->processDataNum);
         AscendC::Duplicate(lambdTensor, static_cast<float>(this->lambd), this->processDataNum);
-        AscendC::CompareScalar(maskLocal, tmp0Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT, (this->processDataNum+255)/256*256);
-        AscendC::Select(tmp1Local, maskLocal, castLocal, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
+        AscendC::CompareScalar(
+            maskLocal, tmp0Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT,
+            (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp1Local, maskLocal, castLocal, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE,
+            this->processDataNum);
         AscendC::Sub(tmp0Local, tmp1Local, lambdTensor, this->processDataNum);
-        AscendC::CompareScalar(maskLocal, tmp1Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT, (this->processDataNum+255)/256*256);
-        AscendC::Select(tmp1Local, maskLocal, tmp0Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
+        AscendC::CompareScalar(
+            maskLocal, tmp1Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT,
+            (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp1Local, maskLocal, tmp0Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+            this->processDataNum);
         AscendC::Add(tmp2Local, tmp1Local, lambdTensor, this->processDataNum);
         AscendC::Muls(lambdTensor, lambdTensor, static_cast<float>(-1.0), this->processDataNum);
-        AscendC::Compare(maskLocal, tmp1Local, lambdTensor, AscendC::CMPMODE::LT, (this->processDataNum+255)/256*256);
-        AscendC::Select(tmp0Local, maskLocal, tmp2Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
+        AscendC::Compare(
+            maskLocal, tmp1Local, lambdTensor, AscendC::CMPMODE::LT, (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp0Local, maskLocal, tmp2Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+            this->processDataNum);
         AscendC::Cast(yLocal, tmp0Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
         outQueueY.EnQue<TYPE_X>(yLocal);
         inQueueX.FreeTensor(xLocal);
-    }else if constexpr (std::is_same_v<TYPE_X, half>) {
-        #if defined(HIGH_PERFORMANCE) && HIGH_PERFORMANCE == 1
-            AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
-            AscendC::LocalTensor<TYPE_X> yLocal = outQueueY.AllocTensor<TYPE_X>();
-            AscendC::LocalTensor<TYPE_X> lambdTensor = lambdQueue.AllocTensor<TYPE_X>();
-            AscendC::LocalTensor<TYPE_X> tmp0Local = tmpQueue0.AllocTensor<TYPE_X>();
-            AscendC::LocalTensor<TYPE_X> tmp1Local = tmpQueue1.AllocTensor<TYPE_X>();
-            AscendC::LocalTensor<TYPE_X> tmp2Local = tmpQueue2.AllocTensor<TYPE_X>();
-            AscendC::LocalTensor<uint8_t> maskLocal = maskQueue.AllocTensor<uint8_t>();
-            AscendC::Abs(tmp0Local, xLocal, this->processDataNum);
-            AscendC::Duplicate(lambdTensor, static_cast<half>(this->lambd), this->processDataNum);
-            AscendC::CompareScalar(maskLocal, tmp0Local, static_cast<half>(this->lambd), AscendC::CMPMODE::GT, (this->processDataNum+255)/256*256);
-            AscendC::Select(tmp1Local, maskLocal, xLocal, static_cast<half>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-            AscendC::Sub(tmp0Local, tmp1Local, lambdTensor, this->processDataNum);
-            AscendC::CompareScalar(maskLocal, tmp1Local, static_cast<half>(this->lambd), AscendC::CMPMODE::GT, (this->processDataNum+255)/256*256);
-            AscendC::Select(tmp1Local, maskLocal, tmp0Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
-            AscendC::Add(tmp2Local, tmp1Local, lambdTensor, this->processDataNum);
-            AscendC::Muls(lambdTensor, lambdTensor, static_cast<half>(-1.0), this->processDataNum);
-            AscendC::Compare(maskLocal, tmp1Local, lambdTensor, AscendC::CMPMODE::LT, (this->processDataNum+255)/256*256);
-            AscendC::Select(yLocal, maskLocal, tmp2Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
-            outQueueY.EnQue<TYPE_X>(yLocal);
-            inQueueX.FreeTensor(xLocal);
-        #else
-            AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
-            AscendC::LocalTensor<TYPE_X> yLocal = outQueueY.AllocTensor<TYPE_X>();
-            AscendC::LocalTensor<float> castLocal = castTemp.AllocTensor<float>();
-            AscendC::LocalTensor<float> lambdTensor = lambdQueue.AllocTensor<float>();
-            AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
-            AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
-            AscendC::LocalTensor<float> tmp2Local = tmpQueue2.AllocTensor<float>();
-            AscendC::LocalTensor<uint8_t> maskLocal = maskQueue.AllocTensor<uint8_t>();
-            AscendC::Cast(castLocal, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            AscendC::Abs(tmp0Local, castLocal, this->processDataNum);
-            AscendC::Duplicate(lambdTensor, static_cast<float>(this->lambd), this->processDataNum);
-            AscendC::CompareScalar(maskLocal, tmp0Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT, (this->processDataNum+255)/256*256);
-            AscendC::Select(tmp1Local, maskLocal, castLocal, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-            AscendC::Sub(tmp0Local, tmp1Local, lambdTensor, this->processDataNum);
-            AscendC::CompareScalar(maskLocal, tmp1Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT, (this->processDataNum+255)/256*256);
-            AscendC::Select(tmp1Local, maskLocal, tmp0Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
-            AscendC::Add(tmp2Local, tmp1Local, lambdTensor, this->processDataNum);
-            AscendC::Muls(lambdTensor, lambdTensor, static_cast<float>(-1.0), this->processDataNum);
-            AscendC::Compare(maskLocal, tmp1Local, lambdTensor, AscendC::CMPMODE::LT, (this->processDataNum+255)/256*256);
-            AscendC::Select(tmp0Local, maskLocal, tmp2Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
-            AscendC::Cast(yLocal, tmp0Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
-            outQueueY.EnQue<TYPE_X>(yLocal);
-            inQueueX.FreeTensor(xLocal);
-        #endif
-        
-    }else {
+    } else if constexpr (std::is_same_v<TYPE_X, half>) {
+#if defined(HIGH_PERFORMANCE) && HIGH_PERFORMANCE == 1
+        AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> yLocal = outQueueY.AllocTensor<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> lambdTensor = lambdQueue.AllocTensor<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> tmp0Local = tmpQueue0.AllocTensor<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> tmp1Local = tmpQueue1.AllocTensor<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> tmp2Local = tmpQueue2.AllocTensor<TYPE_X>();
+        AscendC::LocalTensor<uint8_t> maskLocal = maskQueue.AllocTensor<uint8_t>();
+        AscendC::Abs(tmp0Local, xLocal, this->processDataNum);
+        AscendC::Duplicate(lambdTensor, static_cast<half>(this->lambd), this->processDataNum);
+        AscendC::CompareScalar(
+            maskLocal, tmp0Local, static_cast<half>(this->lambd), AscendC::CMPMODE::GT,
+            (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp1Local, maskLocal, xLocal, static_cast<half>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE,
+            this->processDataNum);
+        AscendC::Sub(tmp0Local, tmp1Local, lambdTensor, this->processDataNum);
+        AscendC::CompareScalar(
+            maskLocal, tmp1Local, static_cast<half>(this->lambd), AscendC::CMPMODE::GT,
+            (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp1Local, maskLocal, tmp0Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+            this->processDataNum);
+        AscendC::Add(tmp2Local, tmp1Local, lambdTensor, this->processDataNum);
+        AscendC::Muls(lambdTensor, lambdTensor, static_cast<half>(-1.0), this->processDataNum);
+        AscendC::Compare(
+            maskLocal, tmp1Local, lambdTensor, AscendC::CMPMODE::LT, (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            yLocal, maskLocal, tmp2Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
+        outQueueY.EnQue<TYPE_X>(yLocal);
+        inQueueX.FreeTensor(xLocal);
+#else
+        AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
+        AscendC::LocalTensor<TYPE_X> yLocal = outQueueY.AllocTensor<TYPE_X>();
+        AscendC::LocalTensor<float> castLocal = castTemp.AllocTensor<float>();
+        AscendC::LocalTensor<float> lambdTensor = lambdQueue.AllocTensor<float>();
+        AscendC::LocalTensor<float> tmp0Local = tmpQueue0.AllocTensor<float>();
+        AscendC::LocalTensor<float> tmp1Local = tmpQueue1.AllocTensor<float>();
+        AscendC::LocalTensor<float> tmp2Local = tmpQueue2.AllocTensor<float>();
+        AscendC::LocalTensor<uint8_t> maskLocal = maskQueue.AllocTensor<uint8_t>();
+        AscendC::Cast(castLocal, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        AscendC::Abs(tmp0Local, castLocal, this->processDataNum);
+        AscendC::Duplicate(lambdTensor, static_cast<float>(this->lambd), this->processDataNum);
+        AscendC::CompareScalar(
+            maskLocal, tmp0Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT,
+            (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp1Local, maskLocal, castLocal, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE,
+            this->processDataNum);
+        AscendC::Sub(tmp0Local, tmp1Local, lambdTensor, this->processDataNum);
+        AscendC::CompareScalar(
+            maskLocal, tmp1Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT,
+            (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp1Local, maskLocal, tmp0Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+            this->processDataNum);
+        AscendC::Add(tmp2Local, tmp1Local, lambdTensor, this->processDataNum);
+        AscendC::Muls(lambdTensor, lambdTensor, static_cast<float>(-1.0), this->processDataNum);
+        AscendC::Compare(
+            maskLocal, tmp1Local, lambdTensor, AscendC::CMPMODE::LT, (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp0Local, maskLocal, tmp2Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+            this->processDataNum);
+        AscendC::Cast(yLocal, tmp0Local, AscendC::RoundMode::CAST_RINT, this->processDataNum);
+        outQueueY.EnQue<TYPE_X>(yLocal);
+        inQueueX.FreeTensor(xLocal);
+#endif
+
+    } else {
         AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> yLocal = outQueueY.AllocTensor<TYPE_X>();
         AscendC::LocalTensor<TYPE_X> lambdTensor = lambdQueue.AllocTensor<TYPE_X>();
@@ -203,15 +241,25 @@ __aicore__ inline void KernelSoftShrink<TYPE_X>::Compute(int32_t progress)
         AscendC::LocalTensor<uint8_t> maskLocal = maskQueue.AllocTensor<uint8_t>();
         AscendC::Abs(tmp0Local, xLocal, this->processDataNum);
         AscendC::Duplicate(lambdTensor, static_cast<float>(this->lambd), this->processDataNum);
-        AscendC::CompareScalar(maskLocal, tmp0Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT, (this->processDataNum+255)/256*256);
-        AscendC::Select(tmp1Local, maskLocal, xLocal, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
+        AscendC::CompareScalar(
+            maskLocal, tmp0Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT,
+            (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp1Local, maskLocal, xLocal, static_cast<float>(0.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE,
+            this->processDataNum);
         AscendC::Sub(tmp0Local, tmp1Local, lambdTensor, this->processDataNum);
-        AscendC::CompareScalar(maskLocal, tmp1Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT, (this->processDataNum+255)/256*256);
-        AscendC::Select(tmp1Local, maskLocal, tmp0Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
+        AscendC::CompareScalar(
+            maskLocal, tmp1Local, static_cast<float>(this->lambd), AscendC::CMPMODE::GT,
+            (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            tmp1Local, maskLocal, tmp0Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+            this->processDataNum);
         AscendC::Add(tmp2Local, tmp1Local, lambdTensor, this->processDataNum);
         AscendC::Muls(lambdTensor, lambdTensor, static_cast<float>(-1.0), this->processDataNum);
-        AscendC::Compare(maskLocal, tmp1Local, lambdTensor, AscendC::CMPMODE::LT, (this->processDataNum+255)/256*256);
-        AscendC::Select(yLocal, maskLocal, tmp2Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
+        AscendC::Compare(
+            maskLocal, tmp1Local, lambdTensor, AscendC::CMPMODE::LT, (this->processDataNum + 255) / 256 * 256);
+        AscendC::Select(
+            yLocal, maskLocal, tmp2Local, tmp1Local, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
         outQueueY.EnQue<TYPE_X>(yLocal);
         inQueueX.FreeTensor(xLocal);
     }

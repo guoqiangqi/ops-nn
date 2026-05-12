@@ -21,8 +21,7 @@ using namespace AscendC;
 constexpr uint32_t NON_SORT_DB_BUF = 2;
 
 template <typename X_T, typename IDS_T, uint8_t Mode>
-class KernelSimdNonSort
-{
+class KernelSimdNonSort {
 public:
     __aicore__ inline KernelSimdNonSort(const UnsortedSegmentSimdNonSortTilingData* tiling, TPipe* pipe)
         : td_(tiling), pipe_(pipe){};

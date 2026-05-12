@@ -85,10 +85,7 @@ public:
         pipe.InitBuffer(out_queue_block, 1, this->t_per_block * sizeof(T));
     }
 
-    __aicore__ inline void process()
-    {
-        main_fuc_of_mode_zero(this->start_task_id);
-    }
+    __aicore__ inline void process() { main_fuc_of_mode_zero(this->start_task_id); }
 
 private:
     __aicore__ inline void init_ub_mode_zero()

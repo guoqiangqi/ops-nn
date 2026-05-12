@@ -93,8 +93,7 @@ __aicore__ inline void AddMulWithBroadcastPerChannel(
 #if defined(__CCE_KT_TEST__)
     ascendc_assert(n < 256, "repeatTimes must < 256, actual is %d", n);
     int32_t dstRepStride = kAlign / (ONE_BLK_SIZE / sizeof(T));
-    ascendc_assert(dstRepStride < 256,
-        "dstRepStride/src1RepStride(%d) must < 256, actual is %d", dstRepStride);
+    ascendc_assert(dstRepStride < 256, "dstRepStride/src1RepStride(%d) must < 256, actual is %d", dstRepStride);
 #endif
     AddMulWithBroadcastHelper<T, HasOffset>(dst, src, scale, offset, n, repeatParams, mainLoop, tailElements);
 }
@@ -236,8 +235,7 @@ __aicore__ inline void AddMulWithoutBroadcastPerChannel(
     repeatParams.src1RepStride = 0;
 #if defined(__CCE_KT_TEST__)
     int32_t dstRepStride = n / (ONE_BLK_SIZE / sizeof(T));
-    ascendc_assert(
-        dstRepStride < 256, "dstRepStride/src0RepStride(%d) must < 256", dstRepStride);
+    ascendc_assert(dstRepStride < 256, "dstRepStride/src0RepStride(%d) must < 256", dstRepStride);
 #endif
     AddMulWithoutBroadcastHelper<T, HasOffset>(dst, src, scale, offset, k, repeatParams, mainLoop, tailElements);
 }
@@ -253,11 +251,13 @@ __aicore__ inline void AntiQuant(
 
 #if defined(__CCE_KT_TEST__)
     if (IsSameType<SrcDataType, float>::value) {
-        ascendc_assert((IsSameType<ScaleOffsetDataType, float>::value && IsSameType<DstDataType, float>::value),
+        ascendc_assert(
+            (IsSameType<ScaleOffsetDataType, float>::value && IsSameType<DstDataType, float>::value),
             "dtype of src, scale, offset, dst must be float");
     }
     if (IsSameType<SrcDataType, half>::value) {
-        ascendc_assert((IsSameType<ScaleOffsetDataType, half>::value && IsSameType<DstDataType, half>::value),
+        ascendc_assert(
+            (IsSameType<ScaleOffsetDataType, half>::value && IsSameType<DstDataType, half>::value),
             "dtype of src, scale, offset, dst must be half");
     }
 #endif
@@ -414,11 +414,13 @@ __aicore__ inline void AntiQuant(
 
 #if defined(__CCE_KT_TEST__)
     if (IsSameType<SrcDataType, float>::value) {
-        ascendc_assert((IsSameType<ScaleOffsetDataType, float>::value && IsSameType<DstDataType, float>::value), 
+        ascendc_assert(
+            (IsSameType<ScaleOffsetDataType, float>::value && IsSameType<DstDataType, float>::value),
             "dtype of src, scale, offset, dst must be float");
     }
     if (IsSameType<SrcDataType, half>::value) {
-        ascendc_assert((IsSameType<ScaleOffsetDataType, half>::value && IsSameType<DstDataType, half>::value),
+        ascendc_assert(
+            (IsSameType<ScaleOffsetDataType, half>::value && IsSameType<DstDataType, half>::value),
             "dtype of src, scale, offset, dst must be half");
     }
 #endif
@@ -442,8 +444,7 @@ __aicore__ inline void AntiQuant(
             //   full load group-count (n, gc, 32B)
             //   not full load group-count (n*gc, 32B)
 #if defined(__CCE_KT_TEST__)
-            ascendc_assert(
-                preGroupSize == 0, "preGroupSize must = 0, actual is %d", preGroupSize);
+            ascendc_assert(preGroupSize == 0, "preGroupSize must = 0, actual is %d", preGroupSize);
 #endif
             AscendAntiQuantPerGroupWithTranspose<SrcDataType, ScaleOffsetDataType, DstDataType, HasOffset>(
                 dst, src, scale, offset, tensorShape, sharedTmpBuffer, groupSize);

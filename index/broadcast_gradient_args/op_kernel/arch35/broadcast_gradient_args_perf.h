@@ -21,15 +21,11 @@ namespace BroadcastGradientArgs {
 using namespace AscendC;
 
 template <typename T>
-class BroadcastGradientArgsPerf : public BroadcastGradientArgsBase<T>
-{
+class BroadcastGradientArgsPerf : public BroadcastGradientArgsBase<T> {
 public:
     __aicore__ inline BroadcastGradientArgsPerf(){};
 
-    __aicore__ inline uint16_t CEIL_DIV(uint16_t x, uint16_t y)
-    {
-        return (x + y - 1) / y;
-    }
+    __aicore__ inline uint16_t CEIL_DIV(uint16_t x, uint16_t y) { return (x + y - 1) / y; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR y1, GM_ADDR y2, GM_ADDR outShape,
@@ -219,7 +215,7 @@ public:
             y2ShapeUb.SetValue(SHAPE_DIM0_IDX, 0);
             SetFlag<HardEvent::S_MTE3>(2);
             WaitFlag<HardEvent::S_MTE3>(2);
-            DataCopyExtParams copyOutShapeParams {1, 2 * sizeof(uint64_t), 0, 0, 0};
+            DataCopyExtParams copyOutShapeParams{1, 2 * sizeof(uint64_t), 0, 0, 0};
             DataCopyPad(this->outShapeGm, y1ShapeUb, copyOutShapeParams);
             DataCopyPad(this->outShapeGm[SHAPE1_GM_IDX], y2ShapeUb, copyOutShapeParams);
             return;
@@ -269,7 +265,7 @@ public:
         y2ShapeUb.SetValue(SHAPE_DIM0_IDX, y2Num);
         SetFlag<HardEvent::S_MTE3>(2);
         WaitFlag<HardEvent::S_MTE3>(2);
-        DataCopyExtParams copyOutShapeParams {1, 2 * sizeof(uint64_t), 0, 0, 0};
+        DataCopyExtParams copyOutShapeParams{1, 2 * sizeof(uint64_t), 0, 0, 0};
         DataCopyPad(this->outShapeGm, y1ShapeUb, copyOutShapeParams);
         DataCopyPad(this->outShapeGm[SHAPE1_GM_IDX], y2ShapeUb, copyOutShapeParams);
     }

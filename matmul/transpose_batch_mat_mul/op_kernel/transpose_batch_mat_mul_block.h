@@ -25,18 +25,13 @@ namespace TransposeBatchMatmulSpace {
 
 using namespace AscendC;
 using namespace matmul;
-enum class TBMM_MODE : int32_t {
-    BMM_TRANS = 0,
-    TRANS_BMM_TRANS = 1,
-    BMM_TRANS_TRANS = 2,
-    TRANS_BMM_TRANS_TRANS = 3
-};
+enum class TBMM_MODE : int32_t { BMM_TRANS = 0, TRANS_BMM_TRANS = 1, BMM_TRANS_TRANS = 2, TRANS_BMM_TRANS_TRANS = 3 };
 
 class TransposeBatchMatMulBlock {
-   public:
+public:
     __aicore__ inline TransposeBatchMatMulBlock() {}
     template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-    __aicore__ inline void Init(const void *tilingData);
+    __aicore__ inline void Init(const void* tilingData);
     template <class C_TYPE>
     __aicore__ inline void InitBatchCount();
     __aicore__ inline void InitL2Cache();
@@ -53,15 +48,15 @@ class TransposeBatchMatMulBlock {
     template <class B_TYPE>
     __aicore__ inline void CalcBOffset(uint64_t batchBIndex, uint64_t nCntIndex);
     template <class C_TYPE, int MODE>
-    __aicore__ inline void CalcCOffset(uint64_t batchCIndex, uint64_t mCntIndex, uint64_t nCntIndex,
-                                       uint64_t mInnerBatchOffset);
+    __aicore__ inline void CalcCOffset(
+        uint64_t batchCIndex, uint64_t mCntIndex, uint64_t nCntIndex, uint64_t mInnerBatchOffset);
 
-   public:
+public:
     static constexpr uint64_t DIAGONAL_THRESHOLD = 5;
 
     CommonKernelBlockOffset offset_;
     CommonKernelBaseBlockArgs params_;
-    const TBMMTilingData *tbmmTilingData_;
+    const TBMMTilingData* tbmmTilingData_;
     bool indexInit_ = false;
     bool batchLastFlag_ = false;
     uint64_t offsetScales_ = 0;
@@ -69,9 +64,9 @@ class TransposeBatchMatMulBlock {
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE>
-__aicore__ inline void TransposeBatchMatMulBlock::Init(const void *tilingData)
+__aicore__ inline void TransposeBatchMatMulBlock::Init(const void* tilingData)
 {
-    tbmmTilingData_ = static_cast<const TBMMTilingData *>(tilingData);
+    tbmmTilingData_ = static_cast<const TBMMTilingData*>(tilingData);
 
     InitBatchCount<C_TYPE>();
 
@@ -95,17 +90,14 @@ __aicore__ inline void TransposeBatchMatMulBlock::Init(const void *tilingData)
     using A_T = typename A_TYPE::T;
     GetSizeC0<A_T>(params_.c0Size);
     params_.alignedOriM = MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.M, ALIGNED_H) * ALIGNED_H;
-    params_.alignedOriN =
-        MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.N, params_.c0Size) * params_.c0Size;
-    params_.alignedKaSize =
-        MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.Ka, params_.c0Size) * params_.c0Size;
+    params_.alignedOriN = MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.N, params_.c0Size) * params_.c0Size;
+    params_.alignedKaSize = MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.Ka, params_.c0Size) * params_.c0Size;
     params_.alignedKbSize = MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.Kb, ALIGNED_H) * ALIGNED_H;
     // A B矩阵都是对齐矩阵
     if constexpr (A_TYPE::isTrans) {
         params_.alignedOriM =
             MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.M, params_.c0Size) * params_.c0Size;
-        params_.alignedKaSize =
-            MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.Ka, ALIGNED_H) * ALIGNED_H;
+        params_.alignedKaSize = MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.Ka, ALIGNED_H) * ALIGNED_H;
     }
     if constexpr (B_TYPE::isTrans) {
         params_.alignedOriN = MMV3DivCeil(tbmmTilingData_->matmulTiling.matmulTiling.N, ALIGNED_H) * ALIGNED_H;
@@ -139,24 +131,23 @@ __aicore__ inline void TransposeBatchMatMulBlock::InitBatchCount()
     params_.batchCnt = params_.batchC1 * params_.batchC2 * params_.batchC3 * params_.batchC4;
     params_.mCnt = MMV3DivCeil(
         tbmmTilingData_->matmulTiling.matmulTiling.M,
-        static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM));  // m方向上分多少个base块
+        static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM)); // m方向上分多少个base块
     params_.nCnt = MMV3DivCeil(
         tbmmTilingData_->matmulTiling.matmulTiling.N,
-        static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN));  // n方向上分多少个base块
-    params_.index = 0;  // 当前block_idx的起始基本块Index，这个idex是按照先循环N，再循环M的次序
+        static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN)); // n方向上分多少个base块
+    params_.index = 0; // 当前block_idx的起始基本块Index，这个idex是按照先循环N，再循环M的次序
     params_.nBaseTail =
         tbmmTilingData_->matmulTiling.matmulTiling.N -
-        (params_.nCnt - 1) * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN;  // n方向上的baseN尾块
+        (params_.nCnt - 1) * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN; // n方向上的baseN尾块
     params_.mBaseTail =
         tbmmTilingData_->matmulTiling.matmulTiling.M -
-        (params_.mCnt - 1) * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM;  // m方向上的baseM尾块
-    params_.totalCnt = params_.batchCnt * params_.mCnt * params_.nCnt;  // 所有的基本块个数
+        (params_.mCnt - 1) * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM; // m方向上的baseM尾块
+    params_.totalCnt = params_.batchCnt * params_.mCnt * params_.nCnt;               // 所有的基本块个数
     params_.round = (params_.totalCnt + tbmmTilingData_->multiBatchInfo.batchUsedCoreNum - 1) /
-                    tbmmTilingData_->multiBatchInfo.batchUsedCoreNum;  // 每一个core最大做base块计算的次数
-    params_.realRound = 0;                                                    // 单核做多少次base块计算
+                    tbmmTilingData_->multiBatchInfo.batchUsedCoreNum; // 每一个core最大做base块计算的次数
+    params_.realRound = 0;                                            // 单核做多少次base块计算
     params_.preCoreNum =
-        params_.totalCnt %
-        tbmmTilingData_->multiBatchInfo.batchUsedCoreNum;  // 从0core开始有多少个core会多做一次base块
+        params_.totalCnt % tbmmTilingData_->multiBatchInfo.batchUsedCoreNum; // 从0core开始有多少个core会多做一次base块
     params_.blockIdxStart = 0;
     params_.blockIdxEnd = 0;
     params_.preTotalBlock = 0;
@@ -164,7 +155,7 @@ __aicore__ inline void TransposeBatchMatMulBlock::InitBatchCount()
 
 __aicore__ inline void TransposeBatchMatMulBlock::InitL2Cache()
 {
-    const L2cacheTilePara &tilingL2 = tbmmTilingData_->matmulTiling.tileL2cacheTiling;
+    const L2cacheTilePara& tilingL2 = tbmmTilingData_->matmulTiling.tileL2cacheTiling;
     params_.mTileCntL2 = static_cast<uint64_t>(tilingL2.mTileCntL2); // M 方向上Tile份数
     params_.nTileCntL2 = static_cast<uint64_t>(tilingL2.nTileCntL2); // N 方向上Tile份数
     params_.enableL2Cache = ((params_.mTileCntL2 > 1) || (params_.nTileCntL2 > 1));
@@ -172,7 +163,8 @@ __aicore__ inline void TransposeBatchMatMulBlock::InitL2Cache()
         params_.mTileCnt = tilingL2.mTileBlock; // 每份mTile包含的base块个数
         params_.nTileCnt = tilingL2.nTileBlock; // 每份nTile包含的base块个数
         params_.totalTileCnt = params_.mTileCnt * params_.nTileCnt;
-        params_.mCntTail = params_.mCnt - (params_.mTileCnt * (DivCeil(params_.mCnt, params_.mTileCnt) - 1)); // M方向上mtile尾块的个数
+        params_.mCntTail =
+            params_.mCnt - (params_.mTileCnt * (DivCeil(params_.mCnt, params_.mTileCnt) - 1)); // M方向上mtile尾块的个数
         params_.nCntTail = params_.nCnt - (params_.nTileCntL2 - 1) * params_.nTileCnt; // N方向nTile尾块base块个数
         params_.mCntUse = params_.mTileCnt;
         params_.nCntUse = params_.nTileCnt;
@@ -182,14 +174,14 @@ __aicore__ inline void TransposeBatchMatMulBlock::InitL2Cache()
 
 __aicore__ inline void TransposeBatchMatMulBlock::InitBlockIndex()
 {
-    if (indexInit_) {                                 // ND
-        params_.blockIdxStart = params_.blockIdxEnd;  // 开始运算时，首核的索引
+    if (indexInit_) {                                // ND
+        params_.blockIdxStart = params_.blockIdxEnd; // 开始运算时，首核的索引
     } else {
-        params_.blockIdxStart = 0;  // 第一次调用初始化为 0
+        params_.blockIdxStart = 0;                   // 第一次调用初始化为 0
         indexInit_ = true;
     }
     params_.blockIdxEnd = (params_.blockIdxStart + params_.preCoreNum) %
-                          tbmmTilingData_->matmulTiling.matmulTiling.usedCoreNum;  // 结束运算时，尾核的索引
+                          tbmmTilingData_->matmulTiling.matmulTiling.usedCoreNum; // 结束运算时，尾核的索引
     if (params_.rowOrder == 0) {
         uint64_t indexStart = params_.blockIdxStart;
         uint64_t indexEnd = params_.blockIdxEnd;
@@ -217,7 +209,7 @@ __aicore__ inline void TransposeBatchMatMulBlock::InitBlockIndex()
                 params_.index =
                     params_.preTotalBlock / params_.mCnt + params_.preTotalBlock % params_.mCnt * params_.nCnt;
             }
-            params_.realRound = params_.round;  // 前面preCoreNum个core会多做一次
+            params_.realRound = params_.round; // 前面preCoreNum个core会多做一次
         } else {
             if (params_.rowOrder == ROW_FIRST) {
                 params_.index = GetBlockIdx() * (params_.round - 1) + params_.preCoreNum;
@@ -226,13 +218,13 @@ __aicore__ inline void TransposeBatchMatMulBlock::InitBlockIndex()
                 params_.index =
                     params_.preTotalBlock / params_.mCnt + params_.preTotalBlock % params_.mCnt * params_.nCnt;
             }
-            params_.realRound = params_.round - 1;  // 后面的core会少做一次
+            params_.realRound = params_.round - 1; // 后面的core会少做一次
         }
     }
 }
 
-__aicore__ inline void TransposeBatchMatMulBlock::UpdateBasicIndex(const uint64_t roundIdx, uint64_t mTileIndex,
-                                                                   uint64_t nTileIndex)
+__aicore__ inline void TransposeBatchMatMulBlock::UpdateBasicIndex(
+    const uint64_t roundIdx, uint64_t mTileIndex, uint64_t nTileIndex)
 {
     uint64_t newBlockIdx =
         (GetBlockIdx() + tbmmTilingData_->matmulTiling.matmulTiling.usedCoreNum - params_.blockIdxStart) %
@@ -290,14 +282,13 @@ __aicore__ inline void TransposeBatchMatMulBlock::UpdateBlockCnt(uint64_t bmTile
 {
     // 当前Tile切分不跨Batch
     // 计算偏移时每一个Tile块的起始偏移是无需区分尾块场景的，跨batch用M计算偏移，batch内用singcoreM计算
-    uint32_t batchTileCnt = CeilDiv(params_.mCnt, params_.mTileCnt);  // mCnt > 0 mtileCnt > 0 无等于0场景
+    uint32_t batchTileCnt = CeilDiv(params_.mCnt, params_.mTileCnt); // mCnt > 0 mtileCnt > 0 无等于0场景
     uint64_t curBatchCnt = bmTileIndex / batchTileCnt;
     uint64_t curBatchTileIdx = bmTileIndex % batchTileCnt;
     params_.mTileAddrOffset =
         curBatchCnt * tbmmTilingData_->matmulTiling.matmulTiling.M +
         curBatchTileIdx * params_.mTileCnt * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM;
-    params_.nTileAddrOffset =
-        nTileIndex * params_.nTileCnt * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN;
+    params_.nTileAddrOffset = nTileIndex * params_.nTileCnt * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN;
     batchLastFlag_ = ((bmTileIndex + 1) % DivCeil(params_.mCnt, params_.mTileCnt) == 0);
     if (batchLastFlag_ && (nTileIndex == (params_.nTileCntL2 - 1))) {
         params_.totalTileCnt = params_.mCntTail * params_.nCntTail;
@@ -316,8 +307,8 @@ __aicore__ inline void TransposeBatchMatMulBlock::UpdateBlockCnt(uint64_t bmTile
         params_.mCntUse = params_.mTileCnt;
         params_.nCntUse = params_.nTileCnt;
     }
-    params_.round = DivCeil(params_.totalTileCnt,
-                            static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.usedCoreNum));
+    params_.round =
+        DivCeil(params_.totalTileCnt, static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.usedCoreNum));
     params_.preCoreNum = params_.totalTileCnt % tbmmTilingData_->matmulTiling.matmulTiling.usedCoreNum;
     if (params_.preCoreNum == 0) {
         params_.preCoreNum = static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.usedCoreNum);
@@ -388,34 +379,36 @@ __aicore__ inline void TransposeBatchMatMulBlock::CalcGMOffset(uint64_t mTileInd
     CalcBOffset<B_TYPE>(batchBIndex, nCntIndex);
 
     offsetScales_ = batchBIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.N) +
-                    (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN) +
-                    params_.nTileAddrOffset;
+                    (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN) + params_.nTileAddrOffset;
 
     if (tbmmTilingData_->matmulTiling.matmulTiling.isBias) {
         offset_.offsetBias =
-            params_.biasWithBatch
-                ? batchCIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.N) +
-                      nCntIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN) +
-                      params_.nTileAddrOffset
-                : nCntIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN) +
-                      params_.nTileAddrOffset;
+            params_.biasWithBatch ?
+                batchCIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.N) +
+                    nCntIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN) +
+                    params_.nTileAddrOffset :
+                nCntIndex * static_cast<uint64_t>(tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN) +
+                    params_.nTileAddrOffset;
     }
 }
 
 template <class A_TYPE, int MODE>
-__aicore__ inline void TransposeBatchMatMulBlock::CalcAOffset(uint64_t batchAIndex, uint64_t mCntIndex,
-                                                              uint64_t mInnerBatchOffset)
+__aicore__ inline void TransposeBatchMatMulBlock::CalcAOffset(
+    uint64_t batchAIndex, uint64_t mCntIndex, uint64_t mInnerBatchOffset)
 {
     uint64_t offsetAM = mCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM;
-    if constexpr (MODE == static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS) || MODE == static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS)) {
+    if constexpr (
+        MODE == static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS) ||
+        MODE == static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS)) {
         offset_.offsetA =
-            A_TYPE::isTrans
-                ? batchAIndex * tbmmTilingData_->matmulTiling.matmulTiling.M + offsetAM + mInnerBatchOffset
-                : offsetAM * params_.batchCnt * tbmmTilingData_->matmulTiling.matmulTiling.Ka +
+            A_TYPE::isTrans ?
+                batchAIndex * tbmmTilingData_->matmulTiling.matmulTiling.M + offsetAM + mInnerBatchOffset :
+                offsetAM * params_.batchCnt * tbmmTilingData_->matmulTiling.matmulTiling.Ka +
                     batchAIndex * tbmmTilingData_->matmulTiling.matmulTiling.Ka +
                     mInnerBatchOffset * tbmmTilingData_->matmulTiling.matmulTiling.Ka;
     }
-    if constexpr (MODE == static_cast<int>(TBMM_MODE::BMM_TRANS) || MODE == static_cast<int>(TBMM_MODE::BMM_TRANS_TRANS)) {
+    if constexpr (
+        MODE == static_cast<int>(TBMM_MODE::BMM_TRANS) || MODE == static_cast<int>(TBMM_MODE::BMM_TRANS_TRANS)) {
         offset_.offsetA =
             offsetAM * tbmmTilingData_->matmulTiling.matmulTiling.Ka +
             batchAIndex * tbmmTilingData_->matmulTiling.matmulTiling.Ka * tbmmTilingData_->matmulTiling.matmulTiling.M +
@@ -431,10 +424,13 @@ __aicore__ inline void TransposeBatchMatMulBlock::CalcBOffset(uint64_t batchBInd
         // false : (b, n1, k1, k0, n0)
         // true : (b, k1, n1, n0, k0)
         if constexpr (B_TYPE::isTrans) {
-            offset_.offsetB = offsetBBatch + (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.c0Size) +
-                (params_.nTileAddrOffset * params_.c0Size);
+            offset_.offsetB = offsetBBatch +
+                              (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.c0Size) +
+                              (params_.nTileAddrOffset * params_.c0Size);
         } else {
-            offset_.offsetB = offsetBBatch + (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.alignedKbSize) +
+            offset_.offsetB =
+                offsetBBatch +
+                (nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN * params_.alignedKbSize) +
                 params_.nTileAddrOffset * params_.alignedKbSize;
         }
     } else {
@@ -451,26 +447,29 @@ __aicore__ inline void TransposeBatchMatMulBlock::CalcBOffset(uint64_t batchBInd
 }
 
 template <class C_TYPE, int MODE>
-__aicore__ inline void TransposeBatchMatMulBlock::CalcCOffset(uint64_t batchCIndex, uint64_t mCntIndex,
-                                                              uint64_t nCntIndex, uint64_t mInnerBatchOffset)
+__aicore__ inline void TransposeBatchMatMulBlock::CalcCOffset(
+    uint64_t batchCIndex, uint64_t mCntIndex, uint64_t nCntIndex, uint64_t mInnerBatchOffset)
 {
-    if constexpr (MODE == static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS) || MODE == static_cast<int>(TBMM_MODE::BMM_TRANS)) {
+    if constexpr (
+        MODE == static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS) || MODE == static_cast<int>(TBMM_MODE::BMM_TRANS)) {
         offset_.offsetC = mCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM * params_.batchCnt *
-                          tbmmTilingData_->matmulTiling.matmulTiling.N +
+                              tbmmTilingData_->matmulTiling.matmulTiling.N +
                           batchCIndex * tbmmTilingData_->matmulTiling.matmulTiling.N +
                           nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN +
                           mInnerBatchOffset * tbmmTilingData_->matmulTiling.matmulTiling.N + params_.nTileAddrOffset;
     }
-    if constexpr (MODE == static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS) || MODE == static_cast<int>(TBMM_MODE::BMM_TRANS_TRANS)) {
+    if constexpr (
+        MODE == static_cast<int>(TBMM_MODE::TRANS_BMM_TRANS_TRANS) ||
+        MODE == static_cast<int>(TBMM_MODE::BMM_TRANS_TRANS)) {
         uint64_t innerBatch = params_.batchCnt / batchSplitFactor_;
         uint64_t batchIdx1 = batchCIndex % innerBatch;
         uint64_t batchIdx2 = batchCIndex / innerBatch;
         offset_.offsetC = (batchIdx2 * tbmmTilingData_->matmulTiling.matmulTiling.M +
-                           mCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM) * innerBatch *
-                           tbmmTilingData_->matmulTiling.matmulTiling.N +
-                           batchIdx1 * tbmmTilingData_->matmulTiling.matmulTiling.N +
-                           nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN +
-                           mInnerBatchOffset * tbmmTilingData_->matmulTiling.matmulTiling.N + params_.nTileAddrOffset;
+                           mCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreM) *
+                              innerBatch * tbmmTilingData_->matmulTiling.matmulTiling.N +
+                          batchIdx1 * tbmmTilingData_->matmulTiling.matmulTiling.N +
+                          nCntIndex * tbmmTilingData_->matmulTiling.matmulTiling.singleCoreN +
+                          mInnerBatchOffset * tbmmTilingData_->matmulTiling.matmulTiling.N + params_.nTileAddrOffset;
     }
 }
 

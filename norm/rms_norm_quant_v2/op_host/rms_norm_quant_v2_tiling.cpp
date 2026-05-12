@@ -45,13 +45,11 @@ ge::graphStatus TilingPrepare4RmsNormQuantV2(gert::TilingParseContext* context)
     OP_LOGD(context, "Enter TilingPrepare4RmsNormQuantV2.");
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_IF(
-        platformInfoPtr == nullptr, OP_LOGE("RmsNormQuantV2", "PlatformInfoPtr is null"),
-        return ge::GRAPH_FAILED);
+        platformInfoPtr == nullptr, OP_LOGE("RmsNormQuantV2", "PlatformInfoPtr is null"), return ge::GRAPH_FAILED);
 
     auto compileInfoPtr = context->GetCompiledInfo<RmsNormQuantV2CompileInfo>();
     OP_CHECK_IF(
-        compileInfoPtr == nullptr, OP_LOGE("RmsNormQuantV2", "CompileInfoPtr is null"),
-        return ge::GRAPH_FAILED);
+        compileInfoPtr == nullptr, OP_LOGE("RmsNormQuantV2", "CompileInfoPtr is null"), return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->curSocVersion = ascendcPlatform.GetCurNpuArch();
@@ -65,8 +63,7 @@ inline ge::graphStatus GenSimplifiedKey4RmsNormQuantV2(gert::TilingContext* cont
     OP_CHECK_IF(nullptr == context, OP_LOGE("RmsNormQuantV2", "Context is null"), return ge::GRAPH_FAILED);
     OP_LOGW(context, "Enter RmsNormQuantV2 genSimplifiedKey.");
 
-    OP_CHECK_IF(
-        nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X_INDEX));
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(GAMMA_INDEX));
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(SCALES1_INDEX));
@@ -83,8 +80,7 @@ inline ge::graphStatus GenSimplifiedKey4RmsNormQuantV2(gert::TilingContext* cont
     int32_t y1Dtype = static_cast<int32_t>(context->GetOutputDesc(Y1_INDEX)->GetDataType());
 
     OP_CHECK_IF(
-        context->GetOptionalInputDesc(SCALES2_INDEX) != nullptr,
-        OP_LOGW(context, "Optional input scale2 exist"),
+        context->GetOptionalInputDesc(SCALES2_INDEX) != nullptr, OP_LOGW(context, "Optional input scale2 exist"),
         scales2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALES2_INDEX)->GetDataType()));
     OP_CHECK_IF(
         context->GetOptionalInputDesc(ZERO_POINTS1_INDEX) != nullptr,
@@ -95,28 +91,27 @@ inline ge::graphStatus GenSimplifiedKey4RmsNormQuantV2(gert::TilingContext* cont
         OP_LOGW(context, "Optional input zeroPoints2 exist"),
         zeroPoints2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS2_INDEX)->GetDataType()));
     OP_CHECK_IF(
-        context->GetOptionalInputDesc(BETA_INDEX) != nullptr,
-        OP_LOGW(context, "Optional input beta exist"),
+        context->GetOptionalInputDesc(BETA_INDEX) != nullptr, OP_LOGW(context, "Optional input beta exist"),
         betaDtype = static_cast<int32_t>(context->GetOptionalInputDesc(BETA_INDEX)->GetDataType()));
 
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, DEST_MAX, "diy,");
     simpleKeyTemp
-        .append(std::to_string(xDtype)) // x
+        .append(std::to_string(xDtype))           // x
         .append("/")
-        .append(std::to_string(gammaDtype)) // gammaDtype
+        .append(std::to_string(gammaDtype))       // gammaDtype
         .append("/")
-        .append(std::to_string(scales1Dtype)) // scales1
+        .append(std::to_string(scales1Dtype))     // scales1
         .append("/")
-        .append(std::to_string(scales2Dtype)) // scales2
+        .append(std::to_string(scales2Dtype))     // scales2
         .append("/")
         .append(std::to_string(zeroPoints1Dtype)) // zeroPoints1
         .append("/")
         .append(std::to_string(zeroPoints2Dtype)) // zeroPoints2
         .append("/")
-        .append(std::to_string(betaDtype)) // beta
+        .append(std::to_string(betaDtype))        // beta
         .append("/")
-        .append(std::to_string(y1Dtype)); // y1Dtype
+        .append(std::to_string(y1Dtype));         // y1Dtype
     OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
     errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
     OP_CHECK_IF(

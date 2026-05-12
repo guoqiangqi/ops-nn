@@ -74,8 +74,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InitCompute(
 }
 
 template <typename Tkey, typename Tvalue>
-class KernelInitEmbeddingHashTable
-{
+class KernelInitEmbeddingHashTable {
 public:
     __aicore__ inline KernelInitEmbeddingHashTable(){};
 

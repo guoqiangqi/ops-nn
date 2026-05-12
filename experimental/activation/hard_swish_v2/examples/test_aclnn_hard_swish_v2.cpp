@@ -124,8 +124,9 @@ int main()
 
     // 4. 调用aclnnHardSwishV2第一段接口
     ret = aclnnHardSwishV2GetWorkspaceSize(selfX, out, &workspaceSize, &executor);
-    LOG_PRINT("aclnnHardSwishV2GetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n",
-          ret, (unsigned long long)workspaceSize, (void*)executor);
+    LOG_PRINT(
+        "aclnnHardSwishV2GetWorkspaceSize returned %d, workspaceSize=%llu, executor=%p\n", ret,
+        (unsigned long long)workspaceSize, (void*)executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnHardSwishV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存

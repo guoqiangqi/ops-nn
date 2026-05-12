@@ -52,15 +52,9 @@ void SetConstInput(
 
 class SwishTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SwishTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SwishTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SwishTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SwishTiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

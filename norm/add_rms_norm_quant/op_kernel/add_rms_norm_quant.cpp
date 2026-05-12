@@ -21,10 +21,10 @@ using namespace AscendC;
 #define DTYPE_ZERO_POINTS1 int32_t
 #endif
 
-#define INIT_AND_PROCESS                                                                                    \
-    do {                                                                                                    \
+#define INIT_AND_PROCESS                                                                                             \
+    do {                                                                                                             \
         op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, x, nullptr, &tilingData); \
-        op.Process();                                                                                       \
+        op.Process();                                                                                                \
     } while (0)
 
 extern "C" __global__ __aicore__ void add_rms_norm_quant(

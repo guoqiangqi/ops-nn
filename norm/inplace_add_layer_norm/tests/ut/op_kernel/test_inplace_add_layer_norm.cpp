@@ -25,17 +25,10 @@ extern "C" void inplace_add_layer_norm(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
     GM_ADDR workspace, GM_ADDR tiling);
 
-class inplace_add_layer_norm_test : public testing::Test
-{
+class inplace_add_layer_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "inplace_add_layer_norm_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "inplace_add_layer_norm_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "inplace_add_layer_norm_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "inplace_add_layer_norm_test TearDown\n" << endl; }
 };
 
 TEST_F(inplace_add_layer_norm_test, test_case_fp16)

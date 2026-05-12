@@ -33,18 +33,14 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 constexpr int32_t BUFFER_NUM = 2;
 constexpr uint32_t BYTE_BLOCK = GetUbBlockSize();
 constexpr uint32_t TEM_BUFFER_REMAIN = 32;
 
 template <typename T>
-class ForeachNonFiniteCheckAndUnscaleNDRegbase
-{
+class ForeachNonFiniteCheckAndUnscaleNDRegbase {
 public:
     __aicore__ inline ForeachNonFiniteCheckAndUnscaleNDRegbase(){};
     __aicore__ inline void Init(

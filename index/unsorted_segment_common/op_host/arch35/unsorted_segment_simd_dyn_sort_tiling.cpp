@@ -45,7 +45,7 @@ uint64_t UnsortedSegmentSimdDynSortTiling::GetTilingKey() const
 
 void UnsortedSegmentSimdDynSortTiling::SetTilingData()
 {
-    UnsortedSegment::UnsortedSegmentSimdDynSortTilingData *tilingData = 
+    UnsortedSegment::UnsortedSegmentSimdDynSortTilingData* tilingData =
         context_->GetTilingData<UnsortedSegment::UnsortedSegmentSimdDynSortTilingData>();
 
     tilingData->outputOuterDim = outputOuterDim_;
@@ -98,23 +98,25 @@ uint64_t UnsortedSegmentSimdDynSortTiling::CalBestBaseSize(uint64_t baseXoStart,
         baseXoMid = (baseXoStart + baseXoEnd) / DOUBLE;
         if (idCastMode_ == 0) {
             uint64_t sortNeedTmpSize = static_cast<uint64_t>(GetSortTmpSize(idType_, baseXoMid, false));
-            tmpTotalSize = Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * dataTypeBytes_, ubBlockSize_) * BUFFER_NUM + // xQue
-                        Ops::Base::CeilAlign(baseXoMid * idTypeBytes_, ubBlockSize_) * BUFFER_NUM +                 // idQue
-                        Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * dataTypeBytes_, ubBlockSize_) +              // resBuf
-                        Ops::Base::CeilAlign(baseXoMid * idTypeBytes_, ubBlockSize_) +                     // sortedkeyBuf
-                        Ops::Base::CeilAlign(baseXoMid * sizeof(uint32_t), ubBlockSize_) * idsSortBufCnt + // sortedIdxBuf
-                        SORT_STAT_PADDING + SORT_STAT_PADDING +                                      // sort padding
-                        Ops::Base::CeilAlign(sortNeedTmpSize, ubBlockSize_); // sort shared buf size
+            tmpTotalSize =
+                Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * dataTypeBytes_, ubBlockSize_) * BUFFER_NUM + // xQue
+                Ops::Base::CeilAlign(baseXoMid * idTypeBytes_, ubBlockSize_) * BUFFER_NUM +                // idQue
+                Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * dataTypeBytes_, ubBlockSize_) +              // resBuf
+                Ops::Base::CeilAlign(baseXoMid * idTypeBytes_, ubBlockSize_) +                     // sortedkeyBuf
+                Ops::Base::CeilAlign(baseXoMid * sizeof(uint32_t), ubBlockSize_) * idsSortBufCnt + // sortedIdxBuf
+                SORT_STAT_PADDING + SORT_STAT_PADDING +                                            // sort padding
+                Ops::Base::CeilAlign(sortNeedTmpSize, ubBlockSize_); // sort shared buf size
         } else {
             uint64_t sortNeedTmpSize = static_cast<uint64_t>(GetSortTmpSize(idCastDtype_, baseXoMid, false));
-            tmpTotalSize = Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * dataTypeBytes_, ubBlockSize_) * BUFFER_NUM + // xQue
-                        Ops::Base::CeilAlign(baseXoMid * idTypeBytes_, ubBlockSize_) * BUFFER_NUM +                 // idQue
-                        Ops::Base::CeilAlign(baseXoMid * idCastDtypeSize_, ubBlockSize_) * BUFFER_NUM +        // idCastQue
-                        Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * dataTypeBytes_, ubBlockSize_) +              // resBuf
-                        Ops::Base::CeilAlign(baseXoMid * idCastDtypeSize_, ubBlockSize_) +                     // sortedkeyBuf
-                        Ops::Base::CeilAlign(baseXoMid * sizeof(uint32_t), ubBlockSize_) * idsSortBufCnt + // sortedIdxBuf
-                        SORT_STAT_PADDING + SORT_STAT_PADDING +                                      // sort padding
-                        Ops::Base::CeilAlign(sortNeedTmpSize, ubBlockSize_); // sort shared buf size
+            tmpTotalSize =
+                Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * dataTypeBytes_, ubBlockSize_) * BUFFER_NUM + // xQue
+                Ops::Base::CeilAlign(baseXoMid * idTypeBytes_, ubBlockSize_) * BUFFER_NUM +                // idQue
+                Ops::Base::CeilAlign(baseXoMid * idCastDtypeSize_, ubBlockSize_) * BUFFER_NUM +            // idCastQue
+                Ops::Base::CeilAlign(baseXoMid * sortBaseA_ * dataTypeBytes_, ubBlockSize_) +              // resBuf
+                Ops::Base::CeilAlign(baseXoMid * idCastDtypeSize_, ubBlockSize_) +                 // sortedkeyBuf
+                Ops::Base::CeilAlign(baseXoMid * sizeof(uint32_t), ubBlockSize_) * idsSortBufCnt + // sortedIdxBuf
+                SORT_STAT_PADDING + SORT_STAT_PADDING +                                            // sort padding
+                Ops::Base::CeilAlign(sortNeedTmpSize, ubBlockSize_); // sort shared buf size
         }
         if (tmpTotalSize <= ubSize_) {
             baseXoStart = baseXoMid;
@@ -158,16 +160,16 @@ ge::graphStatus UnsortedSegmentSimdDynSortTiling::DoOpTiling()
         if (idCastMode_ == 0) {
             sortNeedTmpSize = static_cast<uint64_t>(GetSortTmpSize(idType_, sortBaseS_, false));
             remainSize = ubSize_ - Ops::Base::CeilAlign(sortBaseS_ * idTypeBytes_, ubBlockSize_) * BUFFER_NUM -
-                        Ops::Base::CeilAlign(sortBaseS_ * idTypeBytes_, ubBlockSize_) -
-                        Ops::Base::CeilAlign(sortBaseS_ * sizeof(uint32_t), ubBlockSize_) * idsSortBufCnt -
-                        Ops::Base::CeilAlign(sortNeedTmpSize, ubBlockSize_) - SORT_STAT_PADDING - SORT_STAT_PADDING;
+                         Ops::Base::CeilAlign(sortBaseS_ * idTypeBytes_, ubBlockSize_) -
+                         Ops::Base::CeilAlign(sortBaseS_ * sizeof(uint32_t), ubBlockSize_) * idsSortBufCnt -
+                         Ops::Base::CeilAlign(sortNeedTmpSize, ubBlockSize_) - SORT_STAT_PADDING - SORT_STAT_PADDING;
         } else {
             sortNeedTmpSize = static_cast<uint64_t>(GetSortTmpSize(idCastDtype_, sortBaseS_, false));
             remainSize = ubSize_ - Ops::Base::CeilAlign(sortBaseS_ * idTypeBytes_, ubBlockSize_) * BUFFER_NUM -
-                        Ops::Base::CeilAlign(sortBaseS_ * idCastDtypeSize_, ubBlockSize_) * BUFFER_NUM -
-                        Ops::Base::CeilAlign(sortBaseS_ * idCastDtypeSize_, ubBlockSize_) -
-                        Ops::Base::CeilAlign(sortBaseS_ * sizeof(uint32_t), ubBlockSize_) * idsSortBufCnt -
-                        Ops::Base::CeilAlign(sortNeedTmpSize, ubBlockSize_) - SORT_STAT_PADDING - SORT_STAT_PADDING;
+                         Ops::Base::CeilAlign(sortBaseS_ * idCastDtypeSize_, ubBlockSize_) * BUFFER_NUM -
+                         Ops::Base::CeilAlign(sortBaseS_ * idCastDtypeSize_, ubBlockSize_) -
+                         Ops::Base::CeilAlign(sortBaseS_ * sizeof(uint32_t), ubBlockSize_) * idsSortBufCnt -
+                         Ops::Base::CeilAlign(sortNeedTmpSize, ubBlockSize_) - SORT_STAT_PADDING - SORT_STAT_PADDING;
         }
         sortBaseA_ =
             (remainSize - BUFFER_NUM * ubBlockSize_ - ubBlockSize_) / (BUFFER_NUM + 1) / (sortBaseS_ * dataTypeBytes_);
@@ -179,7 +181,7 @@ ge::graphStatus UnsortedSegmentSimdDynSortTiling::DoOpTiling()
     } else {
         sortSharedBufSize_ = GetSortTmpSize(idCastDtype_, sortBaseS_, false);
     }
-    SetTilingData(); 
+    SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -192,7 +194,7 @@ ge::graphStatus UnsortedSegmentSimdDynSortTiling::PostTiling()
 
 void UnsortedSegmentSimdDynSortTiling::DumpTilingInfo()
 {
-    UnsortedSegment::UnsortedSegmentSimdDynSortTilingData *tilingData = 
+    UnsortedSegment::UnsortedSegmentSimdDynSortTilingData* tilingData =
         context_->GetTilingData<UnsortedSegment::UnsortedSegmentSimdDynSortTilingData>();
 
     std::ostringstream info;

@@ -41,10 +41,7 @@ public:
     __aicore__ inline void Init(
         GM_ADDR grad, GM_ADDR x1, GM_ADDR x2, GM_ADDR y, const SoftmaxGradExtARSmallRTilingData* tilingDataIn);
     __aicore__ inline void Process();
-    __aicore__ inline SoftmaxGradExtARSmallR(TPipe* pipeIn)
-    {
-        pipe_ = pipeIn;
-    }
+    __aicore__ inline SoftmaxGradExtARSmallR(TPipe* pipeIn) { pipe_ = pipeIn; }
 
 private:
     __aicore__ inline void CopyInAndTransPose(int64_t xGmOffset, uint32_t curTileALen);

@@ -1,5 +1,5 @@
 /**
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -21,13 +21,12 @@
 #include "../inc/kernel_utils.h"
 #include "ascend_anti_quant_v2_common.h"
 
-
 namespace AscendAntiQuantV2 {
 using namespace AscendC;
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 class AscendAntiQuantV2PerHeadRegbase : public AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode> {
 public:
-     __aicore__ inline AscendAntiQuantV2PerHeadRegbase(const AscendAntiQuantV2TilingData* tilingData)
+    __aicore__ inline AscendAntiQuantV2PerHeadRegbase(const AscendAntiQuantV2TilingData* tilingData)
         : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y);
     __aicore__ inline void Process();
@@ -64,13 +63,18 @@ private:
         int64_t nLoopLen, int64_t baseXOffset, LocalTensor<T1>& scaleLocal, LocalTensor<T2>& offsetLocal);
     template <typename dtypeCopyIn>
     __aicore__ inline void CopyInParam(
-        TQue<QuePosition::VECIN, bufferNum>& inQueue, GlobalTensor<dtypeCopyIn>& inGm, int64_t paramLen, int64_t paramOffset);
-    __aicore__ inline void ParseCoreBlocks(const AscendAntiQuantV2TilingData* tilingData, int32_t blockIdx, int64_t& blockN, int64_t& blockS, int64_t& blockLen);
+        TQue<QuePosition::VECIN, bufferNum>& inQueue, GlobalTensor<dtypeCopyIn>& inGm, int64_t paramLen,
+        int64_t paramOffset);
+    __aicore__ inline void ParseCoreBlocks(
+        const AscendAntiQuantV2TilingData* tilingData, int32_t blockIdx, int64_t& blockN, int64_t& blockS,
+        int64_t& blockLen);
     __aicore__ inline void ProcessParamOneLoop(int64_t nLoopLen, int64_t baseSOffset, int64_t baseXOffset);
-    __aicore__ inline void GetXInCopyParams(const AscendAntiQuantV2TilingData* tilingData, int64_t xN, int64_t xLen, int64_t lastDimLen,
-                                            DataCopyExtParams& copyParams);
-    __aicore__ inline void GetOutCopyParams(const AscendAntiQuantV2TilingData* tilingData, int64_t yN, int64_t yLen, int64_t lastDimLen,
-                                            DataCopyExtParams& copyParams);
+    __aicore__ inline void GetXInCopyParams(
+        const AscendAntiQuantV2TilingData* tilingData, int64_t xN, int64_t xLen, int64_t lastDimLen,
+        DataCopyExtParams& copyParams);
+    __aicore__ inline void GetOutCopyParams(
+        const AscendAntiQuantV2TilingData* tilingData, int64_t yN, int64_t yLen, int64_t lastDimLen,
+        DataCopyExtParams& copyParams);
     __aicore__ inline void CopyInX(int64_t xN, int64_t xLen, int64_t xInOffset);
     __aicore__ inline void CopyOutY(int64_t yN, int64_t yLen, int64_t yOutOffset);
     __aicore__ inline void Compute(int64_t nRow, int64_t dataCount, LocalTensor<T1>& sLocal, LocalTensor<T2>& oLocal);
@@ -114,7 +118,7 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
     } else {
         gmXOffset_ =
             (blockIdx_ / tilingData_->blockUnion * tilingData_->dim2 +
-                blockIdx_ % tilingData_->blockUnion * tilingData_->blockFactor);
+             blockIdx_ % tilingData_->blockUnion * tilingData_->blockFactor);
         gmSOffset_ = blockIdx_ / tilingData_->blockUnion;
     }
 
@@ -144,7 +148,8 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
-__aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::ProcessParamOneLoop(int64_t nLoopLen, int64_t baseSOffset, int64_t baseXOffset)
+__aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::ProcessParamOneLoop(
+    int64_t nLoopLen, int64_t baseSOffset, int64_t baseXOffset)
 {
     // copy in scale and offset
     CopyInParam<T1>(inQueueScale_, scaleGm_, nLoopLen, baseSOffset % tilingData_->dim1);
@@ -176,7 +181,8 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::ParseCoreBlocks(
-    const AscendAntiQuantV2TilingData* tilingData, int32_t blockIdx, int64_t& blockN, int64_t& blockS, int64_t& blockLen)
+    const AscendAntiQuantV2TilingData* tilingData, int32_t blockIdx, int64_t& blockN, int64_t& blockS,
+    int64_t& blockLen)
 {
     if (tilingData->blockAxis == 0) {
         // blockFactor is in [1, S]
@@ -208,7 +214,7 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::ProcessInputLoop(
-        int64_t nLoopLen, int64_t baseXOffset, LocalTensor<T1>& scaleLocal, LocalTensor<T2>& offsetLocal)
+    int64_t nLoopLen, int64_t baseXOffset, LocalTensor<T1>& scaleLocal, LocalTensor<T2>& offsetLocal)
 {
     for (auto i = 0; i < lenLoopNum; ++i) {
         CopyInX(nLoopLen, loopLen, baseXOffset);
@@ -336,8 +342,7 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
                     // int8
                     AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
                         vregX, xLocalAddr + i * VL + j * xLocalOffset);
-                    AscendC::Reg::Cast<
-                        half, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
+                    AscendC::Reg::Cast<half, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
                         vregHalfX, vregX, mask);
                     AscendC::Reg::Cast<
                         float, half, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
@@ -350,8 +355,7 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
                         vregX, xLocalAddr + i * HalfVL + j * xLocalOffset);
                     AscendC::Reg::Cast<
                         half, int4x2_t, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
-                        (AscendC::Reg::RegTensor<half>&)vregTmpU16X,
-                        (AscendC::Reg::RegTensor<int4x2_t>&)vregX, mask);
+                        (AscendC::Reg::RegTensor<half>&)vregTmpU16X, (AscendC::Reg::RegTensor<int4x2_t>&)vregX, mask);
                     AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)vregTmpX, vregTmpU16X);
                     AscendC::Reg::Cast<
                         float, half, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
@@ -361,8 +365,7 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
                 // ld and cast for scale
                 if constexpr (IsSameType<T1, float>::value) {
                     // fp32
-                    AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
-                        vregFloatS, scaleLocalAddr + j);
+                    AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vregFloatS, scaleLocalAddr + j);
                 } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                     // bf16
                     AscendC::Reg::DataCopy<T1, AscendC::Reg::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr + j);
@@ -416,8 +419,8 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
 
 template <typename T, typename T1, typename T2, typename U, uint64_t SqrtMode>
 __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::GetOutCopyParams(
-        const AscendAntiQuantV2TilingData* tilingData, int64_t yN, int64_t yLen, int64_t lastDimLen,
-        DataCopyExtParams& copyParams)
+    const AscendAntiQuantV2TilingData* tilingData, int64_t yN, int64_t yLen, int64_t lastDimLen,
+    DataCopyExtParams& copyParams)
 {
     copyParams.blockCount = yN;
     copyParams.blockLen = yLen * sizeof(U);
@@ -444,4 +447,4 @@ __aicore__ inline void AscendAntiQuantV2PerHeadRegbase<T, T1, T2, U, SqrtMode>::
     outQueueY_.FreeTensor(outLocal);
 }
 } // namespace AscendAntiQuantV2
-#endif //ASCEND_ANTI_QUANT_V2_PER_HEAD_REGBASE_H
+#endif // ASCEND_ANTI_QUANT_V2_PER_HEAD_REGBASE_H

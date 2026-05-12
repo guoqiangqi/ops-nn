@@ -154,18 +154,18 @@ bool ComputeMatmulTiling::MsdA16W8CommonTiling(
     matmulTiling.singleBatchM = 1;
     matmulTiling.singleBatchN = 1;
     multiCoreResult.mDim = 1;
-    multiCoreResult.nDim = std::min(
-        aicoreParams.aicNum, ops::CeilDiv(params.nSize, static_cast<uint64_t>(matmulTiling.singleCoreN)));
+    multiCoreResult.nDim =
+        std::min(aicoreParams.aicNum, ops::CeilDiv(params.nSize, static_cast<uint64_t>(matmulTiling.singleCoreN)));
     multiCoreResult.batchDim = 1;
     return true;
 }
 
 void ComputeMatmulTiling::CalcMsdBufferSize(AscendC::tiling::TCubeTiling& matmulTiling, const MatmulParams& params)
 {
-    int32_t a1Length = static_cast<int32_t>(
-        GetShapeSizeWithDataType(matmulTiling.baseM * matmulTiling.baseK, params.aDtype));
-    int32_t b1Length = static_cast<int32_t>(
-        GetShapeSizeWithDataType(matmulTiling.baseN * matmulTiling.baseK, params.bDtype));
+    int32_t a1Length =
+        static_cast<int32_t>(GetShapeSizeWithDataType(matmulTiling.baseM * matmulTiling.baseK, params.aDtype));
+    int32_t b1Length =
+        static_cast<int32_t>(GetShapeSizeWithDataType(matmulTiling.baseN * matmulTiling.baseK, params.bDtype));
     int32_t c1Length = matmulTiling.baseN * matmulTiling.baseM * sizeof(float);
     int32_t aL1Size = a1Length * matmulTiling.depthA1;
     int32_t bL1Size = b1Length * matmulTiling.depthB1;
@@ -311,18 +311,19 @@ void ComputeMatmulTiling::Convert2AscendCTiling(
     matmulTiling.stepN = tbeTiling.n_bl1;
     matmulTiling.stepKa = ops::CeilDiv(tbeTiling.kal1_16, tbeTiling.k_l0);
     matmulTiling.stepKb = ops::CeilDiv(tbeTiling.kbl1_16, tbeTiling.k_l0);
-    int32_t a1Length = static_cast<int32_t>(
-        GetShapeSizeWithDataType(matmulTiling.baseM * matmulTiling.baseK, params.aDtype));
-    int32_t b1Length = static_cast<int32_t>(
-        GetShapeSizeWithDataType(matmulTiling.baseN * matmulTiling.baseK, params.aDtype));
+    int32_t a1Length =
+        static_cast<int32_t>(GetShapeSizeWithDataType(matmulTiling.baseM * matmulTiling.baseK, params.aDtype));
+    int32_t b1Length =
+        static_cast<int32_t>(GetShapeSizeWithDataType(matmulTiling.baseN * matmulTiling.baseK, params.aDtype));
     int32_t c1Length = matmulTiling.baseN * matmulTiling.baseM * sizeof(float); // L0C
 
     matmulTiling.isBias = params.hasBias ? 1 : 0;
     matmulTiling.transLength = std::max(std::max(a1Length, b1Length), c1Length);
     // MatrixTraverse枚举值和matmul api使用的枚举值相差1
     matmulTiling.iterateOrder =
-        static_cast<int32_t>(GetIteratorOrder(tbeTiling, matmulTiling.singleCoreM,
-        matmulTiling.singleCoreN, matmulTiling.singleCoreK, params.aDtype)) - 1;
+        static_cast<int32_t>(GetIteratorOrder(
+            tbeTiling, matmulTiling.singleCoreM, matmulTiling.singleCoreN, matmulTiling.singleCoreK, params.aDtype)) -
+        1;
     matmulTiling.shareMode = 0;
     matmulTiling.dbL0A = 2; // db switch, 1: off, 2: on
     matmulTiling.dbL0B = 2; // db switch, 1: off, 2: on
@@ -409,16 +410,17 @@ bool ComputeMatmulTiling::tryComputeSimpleTiling(
             aicoreParams.l0cSize);
         return false;
     }
-    int32_t a1Length = static_cast<int32_t>(
-        GetShapeSizeWithDataType(matmulTiling.baseM * matmulTiling.baseK, params.aDtype));
-    int32_t b1Length = static_cast<int32_t>(
-        GetShapeSizeWithDataType(matmulTiling.baseN * matmulTiling.baseK, params.bDtype));
+    int32_t a1Length =
+        static_cast<int32_t>(GetShapeSizeWithDataType(matmulTiling.baseM * matmulTiling.baseK, params.aDtype));
+    int32_t b1Length =
+        static_cast<int32_t>(GetShapeSizeWithDataType(matmulTiling.baseN * matmulTiling.baseK, params.bDtype));
     int32_t c1Length = matmulTiling.baseN * matmulTiling.baseM * sizeof(float) * matmulTiling.stepN;
     matmulTiling.transLength = std::max(std::max(a1Length, b1Length), c1Length);
     // MatrixTraverse枚举值和matmul api使用的枚举值相差1
     matmulTiling.iterateOrder = static_cast<int32_t>(MatrixTraverse::FIRSTN) - 1;
     matmulTiling.shareL0CSize = c1Length;
-    matmulTiling.singleCoreN = ops::CeilAlign(ops::CeilDiv(params.nSize, aicoreParams.aicNum), static_cast<uint64_t>(BLOCK_CUBE));
+    matmulTiling.singleCoreN =
+        ops::CeilAlign(ops::CeilDiv(params.nSize, aicoreParams.aicNum), static_cast<uint64_t>(BLOCK_CUBE));
     matmulTiling.dbL0C = std::min(DOUBLE_BUFFER_FACTOR, aicoreParams.l0cSize / realL0cSize);
     return true;
 }

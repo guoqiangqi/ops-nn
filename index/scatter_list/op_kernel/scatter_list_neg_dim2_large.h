@@ -21,8 +21,7 @@ namespace ScatterList {
 using namespace AscendC;
 
 template <typename T1, typename T2>
-class ScatterListNegDim2Large : public ScatterListBase<T1>
-{
+class ScatterListNegDim2Large : public ScatterListBase<T1> {
 public:
     __aicore__ inline ScatterListNegDim2Large(){};
     __aicore__ inline void Init(

@@ -32,16 +32,12 @@ constexpr uint32_t TEMP_BUFFER_NUM_FOR_MIN_MAX = 2;
 constexpr uint32_t TEM_BUFFER_REMAIN = 32;
 constexpr int64_t DOUBLE_BUFFER = 2;
 
-class ForeachNonFiniteCheckAndUnscaleRegbaseTiling : public ForeachNonFiniteCheckAndUnscaleBaseClass
-{
+class ForeachNonFiniteCheckAndUnscaleRegbaseTiling : public ForeachNonFiniteCheckAndUnscaleBaseClass {
 public:
     explicit ForeachNonFiniteCheckAndUnscaleRegbaseTiling(gert::TilingContext* context)
-        : ForeachNonFiniteCheckAndUnscaleBaseClass(context) {};
+        : ForeachNonFiniteCheckAndUnscaleBaseClass(context){};
     ~ForeachNonFiniteCheckAndUnscaleRegbaseTiling() override = default;
-    void Reset(gert::TilingContext* context) override
-    {
-        ForeachNonFiniteCheckAndUnscaleBaseClass::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { ForeachNonFiniteCheckAndUnscaleBaseClass::Reset(context); }
 
 protected:
     bool IsCapable() override
@@ -107,8 +103,9 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetShapeAttrsInfo(
     totalTensorCount_ = allTensorCount - NON_DYN_CNT;
     OP_CHECK_IF(
         totalTensorCount_ > MAX_TENSOR_COUNT || totalTensorCount_ <= 0,
-        OP_LOGE_FOR_INVALID_TENSORNUM(nodeName_.c_str(), "scaled_grads", totalTensorCount_,
-                                       ("within the range (0, " + std::to_string(MAX_TENSOR_COUNT) + "]").c_str()),
+        OP_LOGE_FOR_INVALID_TENSORNUM(
+            nodeName_.c_str(), "scaled_grads", totalTensorCount_,
+            ("within the range (0, " + std::to_string(MAX_TENSOR_COUNT) + "]").c_str()),
         return ge::GRAPH_FAILED);
 
     // Get shape, dtype information, and the total number of data.
@@ -124,17 +121,18 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetShapeAttrsInfo(
             dataTypeSize_ = ge::GetSizeByDataType(dataType_);
             OP_CHECK_IF(
                 dataTypeSize_ <= 0,
-                OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scaled_grads",
-                    ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
+                OP_LOGE_FOR_INVALID_DTYPE(
+                    nodeName_.c_str(), "scaled_grads", ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
                     "The dtype size of scaled_grads must be greater than 0"),
                 return ge::GRAPH_FAILED);
             elementsPerBlock_ = blockSize_ / dataTypeSize_;
         } else if (tempDtype != dataType_) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_.c_str(), "scaled_grads",
-                ge::TypeUtils::DataTypeToSerialString(tempDtype).c_str(),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                nodeName_.c_str(), "scaled_grads", ge::TypeUtils::DataTypeToSerialString(tempDtype).c_str(),
                 ("The dtypes of all tensors in the tensor list must be the same, expected " +
-                 ge::TypeUtils::DataTypeToSerialString(dataType_) +
-                 ".Currently, the dtype of scaled_grads[" + std::to_string(i) + "] is inconsistent with that of other tensors").c_str());
+                 ge::TypeUtils::DataTypeToSerialString(dataType_) + ".Currently, the dtype of scaled_grads[" +
+                 std::to_string(i) + "] is inconsistent with that of other tensors")
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
         auto shapePtr = context_->GetDynamicInputShape(SCALE_GRADS_INDEX, i);
@@ -166,10 +164,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetShapeAttrsInfo(
     return CheckParams();
 }
 
-uint64_t ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetTilingKey() const
-{
-    return context_->GetTilingKey();
-}
+uint64_t ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetTilingKey() const { return context_->GetTilingKey(); }
 
 ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::RunBigKernelTiling()
 {
@@ -224,8 +219,9 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::CheckParams() cons
         totalTensorCount_, totalDataCountAligned_);
     OP_CHECK_IF(
         dataType_ != ge::DT_FLOAT16 && dataType_ != ge::DT_BF16 && dataType_ != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(nodeName_.c_str(), "scaled_grads",
-            ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(), "float16, bfloat16 or float"),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            nodeName_.c_str(), "scaled_grads", ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
+            "float16, bfloat16 or float"),
         return ge::GRAPH_FAILED);
     auto flagDescPtr = context_->GetInputDesc(totalTensorCount_);
     OP_CHECK_NULL_WITH_CONTEXT(context_, flagDescPtr);
@@ -233,19 +229,18 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleRegbaseTiling::CheckParams() cons
     OP_CHECK_NULL_WITH_CONTEXT(context_, scaleDescPtr);
     OP_CHECK_IF(
         flagDescPtr->GetDataType() != ge::DT_FLOAT || scaleDescPtr->GetDataType() != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_.c_str(), "found_inf and inv_scale",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName_.c_str(), "found_inf and inv_scale",
             (ge::TypeUtils::DataTypeToSerialString(flagDescPtr->GetDataType()) + " and " +
-             ge::TypeUtils::DataTypeToSerialString(scaleDescPtr->GetDataType())).c_str(),
+             ge::TypeUtils::DataTypeToSerialString(scaleDescPtr->GetDataType()))
+                .c_str(),
             "The dtypes of found_inf and inv_scale must be float"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetTilingKeyVal()
-{
-    return TILING_KEY_REGBASE;
-}
+uint64_t ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetTilingKeyVal() { return TILING_KEY_REGBASE; }
 
 uint32_t ForeachNonFiniteCheckAndUnscaleRegbaseTiling::GetNeedCoreNum(uint32_t coreNumPlatform)
 {

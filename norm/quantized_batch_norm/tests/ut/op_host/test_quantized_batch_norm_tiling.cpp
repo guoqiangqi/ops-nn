@@ -38,15 +38,9 @@ struct QuantizedBatchNormCompileInfo {
 
 class QuantizedBatchNormTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "QuantizedBatchNormTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "QuantizedBatchNormTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "QuantizedBatchNormTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "QuantizedBatchNormTiling TearDown" << std::endl; }
 };
 
 TEST_F(QuantizedBatchNormTiling, quantized_batch_norm_1000)

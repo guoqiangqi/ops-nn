@@ -23,15 +23,9 @@
 
 class DynamicQuantUpdateScatterV2Test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DynamicQuantUpdateScatterV2 SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicQuantUpdateScatterV2 SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DynamicQuantUpdateScatterV2 TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicQuantUpdateScatterV2 TearDown" << std::endl; }
 };
 
 TEST_F(DynamicQuantUpdateScatterV2Test, DynamicQuantUpdateScatterV2_infershape_case_0)

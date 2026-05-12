@@ -76,8 +76,7 @@ struct InplaceIndexAddWithSortedCompileInfo {
     int64_t ubSizePlatForm = 0;
 };
 
-class InplaceIndexAddWithSortedTilingDef
-{
+class InplaceIndexAddWithSortedTilingDef {
 public:
     InplaceIndexAddWithSortedTilingDef(
         const std::vector<std::vector<int64_t>> shapesInfo, const std::vector<int64_t> attsInfo,
@@ -106,14 +105,8 @@ public:
 
     ge::graphStatus RunKernelTiling();
     void TilingDataSet(uint8_t* tilingPtr);
-    int32_t GetTilingKey()
-    {
-        return static_cast<int32_t>(tilingKey);
-    };
-    int32_t GetNeedCoreNum()
-    {
-        return static_cast<int32_t>(usedCoreNum);
-    };
+    int32_t GetTilingKey() { return static_cast<int32_t>(tilingKey); };
+    int32_t GetNeedCoreNum() { return static_cast<int32_t>(usedCoreNum); };
 
 private:
     template <typename T1, typename T2>

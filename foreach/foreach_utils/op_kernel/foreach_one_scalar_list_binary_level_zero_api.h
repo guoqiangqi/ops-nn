@@ -30,8 +30,7 @@ template <
 class ForeachOneScalarListBinaryLevelZeroApi
     : public KernelForeachUnary<
           T, ForeachOneScalarListBinaryLevelZeroApi<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum,
-          paramsCount, needCopyOut>
-{
+          paramsCount, needCopyOut> {
 public:
     using Base = KernelForeachUnary<
         T, ForeachOneScalarListBinaryLevelZeroApi<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum,
@@ -64,11 +63,9 @@ private:
         Base::outQueue.template EnQue<T>(outLocal);
     }
 
-    __aicore__ inline void BeforeProcess()
-    {}
+    __aicore__ inline void BeforeProcess() {}
 
-    __aicore__ inline void AfterProcess()
-    {}
+    __aicore__ inline void AfterProcess() {}
 
     __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
     {
@@ -97,8 +94,7 @@ private:
         return true;
     }
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
 
     friend Base;
 };

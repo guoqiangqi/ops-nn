@@ -31,8 +31,7 @@ static constexpr int32_t DEFAULT_AXIS = -1;
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST_WITH_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_INT = {
     op::DataType::DT_INT8, op::DataType::DT_INT32, op::DataType::DT_INT4};
@@ -51,7 +50,7 @@ static const std::initializer_list<DataType>& GetInDtypeSupportList()
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201:{
+        case NpuArch::DAV_2201: {
             return X_DTYPE_SUPPORT_LIST_WITH_BF16;
         }
         case NpuArch::DAV_2002:
@@ -77,7 +76,7 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201:{
+        case NpuArch::DAV_2201: {
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_WITH_BF16;
         }
         case NpuArch::DAV_2002:
@@ -284,8 +283,7 @@ static bool CheckRoundMode(const char* roundMode)
     const std::string mode = std::string(roundMode);
     if (mode != "round" && mode != "floor" && mode != "ceil" && mode != "trunc") {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "check roundMode failed, roundMode[%s] not in ['round','floor','ceil','trunc'].",
+            ACLNN_ERR_PARAM_INVALID, "check roundMode failed, roundMode[%s] not in ['round','floor','ceil','trunc'].",
             mode.c_str());
         return false;
     }

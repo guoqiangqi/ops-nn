@@ -23,23 +23,16 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class AddRmsNormDynamicQuantV2Tiling : public testing::Test
-{
+class AddRmsNormDynamicQuantV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddRmsNormDynamicQuantV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddRmsNormDynamicQuantV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddRmsNormDynamicQuantV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddRmsNormDynamicQuantV2Tiling TearDown" << std::endl; }
 };
 
 TEST_F(AddRmsNormDynamicQuantV2Tiling, add_rms_norm_dynamic_quant_v2_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 11264}, {24, 1, 11264}};
     gert::StorageShape gamma_shape = {
         {
@@ -67,8 +60,7 @@ TEST_F(AddRmsNormDynamicQuantV2Tiling, add_rms_norm_dynamic_quant_v2_tiling_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct AddRmsNormDynamicQuantV2CompileInfo {
-    };
+    struct AddRmsNormDynamicQuantV2CompileInfo {};
     AddRmsNormDynamicQuantV2CompileInfo compile_info;
 
     std::string op_type("AddRmsNormDynamicQuantV2");
@@ -137,12 +129,12 @@ TEST_F(AddRmsNormDynamicQuantV2Tiling, add_rms_norm_dynamic_quant_v2_tiling_001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 2);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
 TEST_F(AddRmsNormDynamicQuantV2Tiling, add_rms_norm_dynamic_quant_v2_tiling_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape = {{24, 1, 30000}, {24, 1, 30000}};
     gert::StorageShape gamma_shape = {
         {
@@ -170,8 +162,7 @@ TEST_F(AddRmsNormDynamicQuantV2Tiling, add_rms_norm_dynamic_quant_v2_tiling_002)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct AddRmsNormDynamicQuantV2CompileInfo {
-    };
+    struct AddRmsNormDynamicQuantV2CompileInfo {};
     AddRmsNormDynamicQuantV2CompileInfo compile_info;
 
     std::string op_type("AddRmsNormDynamicQuantV2");
@@ -240,5 +231,5 @@ TEST_F(AddRmsNormDynamicQuantV2Tiling, add_rms_norm_dynamic_quant_v2_tiling_002)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 3);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }

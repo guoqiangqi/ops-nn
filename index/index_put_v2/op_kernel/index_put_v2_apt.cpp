@@ -20,9 +20,10 @@
 using namespace Index;
 using namespace IndexPutV2;
 
-extern "C" __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes,
-                                                   GM_ADDR indexedStrides, GM_ADDR indices, GM_ADDR output,
-                                                   GM_ADDR workspace, GM_ADDR tiling) {
+extern "C" __global__ __aicore__ void index_put_v2(
+    GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices, GM_ADDR output,
+    GM_ADDR workspace, GM_ADDR tiling)
+{
     if (workspace == nullptr) {
         return;
     }

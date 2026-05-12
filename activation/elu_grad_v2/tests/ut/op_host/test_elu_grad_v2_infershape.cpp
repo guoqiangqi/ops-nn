@@ -22,15 +22,9 @@
 
 class EluGradV2Test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "elu_grad_v2 test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "elu_grad_v2 test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "elu_grad_v2 test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "elu_grad_v2 test TearDown" << std::endl; }
 };
 
 TEST_F(EluGradV2Test, elu_grad_v2_infershape_success_fp16_1)

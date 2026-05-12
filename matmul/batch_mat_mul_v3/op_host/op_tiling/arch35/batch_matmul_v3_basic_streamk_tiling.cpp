@@ -44,8 +44,8 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
     }
     constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
     if (ops::CeilAlign(static_cast<uint64_t>(args_.kValue), BASIC_BLOCK_SIZE_256) <
-        ops::FloorDiv(std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo_.aicNum * BASIC_BLOCK_K_256_BYTE),
-                      args_.aDtypeSize)) {
+        ops::FloorDiv(
+            std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo_.aicNum * BASIC_BLOCK_K_256_BYTE), args_.aDtypeSize)) {
         OP_LOGD(args_.opName, "BatchMatMulV3 tiling unenable state is DoStreamK value[%lu]", args_.kValue);
         return false;
     }
@@ -58,8 +58,9 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, alignValue);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, alignValue);
     if (batchInfo_->batchC * mCnt * nCnt > compileInfo_.aicNum / NUM_TWO) {
-        OP_LOGD(args_.opName, "BatchMatMulV3 tiling unenable state is DoStreamK batch[%lu] mCnt[%lu], nCnt[%lu]",
-                batchInfo_->batchC, mCnt, nCnt);
+        OP_LOGD(
+            args_.opName, "BatchMatMulV3 tiling unenable state is DoStreamK batch[%lu] mCnt[%lu], nCnt[%lu]",
+            batchInfo_->batchC, mCnt, nCnt);
         return false;
     }
     OP_LOGI(args_.opName, "BatchMatMulV3 tiling enable state is DoBasicApiSplitK.");

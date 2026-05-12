@@ -28,15 +28,15 @@ struct RmsNormQuantV2RegbaseFullLoadTilingData {
     int64_t a;           // a
     int64_t r;           // r
     int64_t q;           // q 传入的scales值，1或者R
-    int64_t blockFactor; //单核处理a行数
-    int64_t blockTail;   //尾核处理a行数
+    int64_t blockFactor; // 单核处理a行数
+    int64_t blockTail;   // 尾核处理a行数
     int64_t ubFactor;    // ub处理a行数
     int64_t binaryAdd;   // r轴二分累加折叠点
     uint64_t optionMask; // scales2  zero_points1  zero_points2 beta是否存在
-    int64_t divMode;     //量化参数
-    int64_t dstDtype;    //输出类型
+    int64_t divMode;     // 量化参数
+    int64_t dstDtype;    // 输出类型
     float epsilon;
-    float avgFactor; // avg_value  1/R
+    float avgFactor;     // avg_value  1/R
 };
 
 struct RmsNormQuantV2RegbaseRecomputeTilingData {
@@ -55,7 +55,7 @@ struct RmsNormQuantV2RegbaseRecomputeTilingData {
     uint64_t divMode;       // 量化模式
     uint64_t dstDtype;      // 输出类型
     float epsilon;
-    float avgFactor; // 1 / R
+    float avgFactor;        // 1 / R
 };
 
 #pragma pack()

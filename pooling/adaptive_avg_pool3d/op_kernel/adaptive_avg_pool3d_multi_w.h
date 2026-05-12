@@ -21,11 +21,9 @@
 
 namespace AdaptiveAvgPool3d {
 template <typename T, int32_t QUEUE_DEPTH>
-class KernelAdaptiveAvgPool3dMultiW
-{
+class KernelAdaptiveAvgPool3dMultiW {
 public:
-    __aicore__ inline KernelAdaptiveAvgPool3dMultiW()
-    {}
+    __aicore__ inline KernelAdaptiveAvgPool3dMultiW() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const AdaptiveAvgPool3dTilingData* __restrict__ tiling, TPipe* pipe);
     __aicore__ inline void Process();

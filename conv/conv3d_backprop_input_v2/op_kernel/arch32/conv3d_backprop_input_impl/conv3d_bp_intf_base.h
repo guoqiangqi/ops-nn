@@ -38,8 +38,7 @@ public:
     constexpr static Conv3dConfig conv3dConfig = Config::conv3dConfig_;
 
 public:
-    __aicore__ inline ConvBpIntf()
-    {}
+    __aicore__ inline ConvBpIntf() {}
 
     __aicore__ inline void Init(const TConv3DInputV2Tiling* __restrict tiling)
     {

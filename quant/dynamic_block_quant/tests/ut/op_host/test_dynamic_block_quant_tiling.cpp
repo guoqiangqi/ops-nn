@@ -33,17 +33,13 @@ using namespace ut_util;
 
 class DynamicBlockQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "DynamicBlockQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicBlockQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase() {
-        std::cout << "DynamicBlockQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicBlockQuantTiling TearDown" << std::endl; }
 };
 
 template <typename T>
-static string to_string(void *buf, size_t size)
+static string to_string(void* buf, size_t size)
 {
     std::string result;
     const T* data = reinterpret_cast<const T*>(buf);
@@ -55,9 +51,11 @@ static string to_string(void *buf, size_t size)
     return result;
 }
 
-static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::StorageShape shape,
-    gert::StorageShape scaleShape, float minScale, string roundMode, int64_t rowBlockSize, int64_t colBlockSize, float dstTypeMax, string expectTilingData,
-    ge::graphStatus status = ge::GRAPH_SUCCESS) {
+static void ExecuteTestCase(
+    ge::DataType inDtype, ge::DataType outDtype, gert::StorageShape shape, gert::StorageShape scaleShape,
+    float minScale, string roundMode, int64_t rowBlockSize, int64_t colBlockSize, float dstTypeMax,
+    string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS)
+{
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
@@ -86,43 +84,45 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
 
     // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
-                        .KernelIONum(2, 1)
-                        .Inputs({const_cast<char *>("{}"), reinterpret_cast<void *>(&platform_info)})
-                        .Outputs({&compile_info})
-                        .Build();
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_versions);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                    .NodeIoNum(1, 2)
-                    .IrInstanceNum({1})
-                    .InputShapes({&shape})
-                    .OutputShapes({&shape, &scaleShape})
-                    .CompileInfo(&compile_info)
-                    .PlatformInfo(reinterpret_cast<char *>(&platform_info))
-                    .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs({{"min_scale", Ops::NN::AnyValue::CreateFrom<float>(minScale)},
-                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundMode)},
-                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(outDtype)},
-                                {"row_block_size", Ops::NN::AnyValue::CreateFrom(rowBlockSize)},
-                                {"col_block_size", Ops::NN::AnyValue::CreateFrom(colBlockSize)},
-                                {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(dstTypeMax)}})
-                    .TilingData(param.get())
-                    .Workspace(ws_size)
-                    .Build();
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&shape})
+                      .OutputShapes({&shape, &scaleShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"min_scale", Ops::NN::AnyValue::CreateFrom<float>(minScale)},
+                           {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundMode)},
+                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(outDtype)},
+                           {"row_block_size", Ops::NN::AnyValue::CreateFrom(rowBlockSize)},
+                           {"col_block_size", Ops::NN::AnyValue::CreateFrom(colBlockSize)},
+                           {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(dstTypeMax)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -144,9 +144,10 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
-static void ExecuteTestCaseA2(ge::DataType inDtype, ge::DataType outDtype, gert::StorageShape shape,
-    gert::StorageShape scaleShape, float minScale, string roundMode, int64_t rowBlockSize, int64_t colBlockSize, float dstTypeMax, string expectTilingData,
-    ge::graphStatus status = ge::GRAPH_SUCCESS)
+static void ExecuteTestCaseA2(
+    ge::DataType inDtype, ge::DataType outDtype, gert::StorageShape shape, gert::StorageShape scaleShape,
+    float minScale, string roundMode, int64_t rowBlockSize, int64_t colBlockSize, float dstTypeMax,
+    string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
                                         "hardware_info": {
@@ -186,43 +187,45 @@ static void ExecuteTestCaseA2(ge::DataType inDtype, ge::DataType outDtype, gert:
 
     // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
-                        .KernelIONum(2, 1)
-                        .Inputs({const_cast<char *>("{}"), reinterpret_cast<void *>(&platform_info)})
-                        .Outputs({&compile_info})
-                        .Build();
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_versions);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                    .NodeIoNum(1, 2)
-                    .IrInstanceNum({1})
-                    .InputShapes({&shape})
-                    .OutputShapes({&shape, &scaleShape})
-                    .CompileInfo(&compile_info)
-                    .PlatformInfo(reinterpret_cast<char *>(&platform_info))
-                    .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs({{"min_scale", Ops::NN::AnyValue::CreateFrom<float>(minScale)},
-                                {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundMode)},
-                                {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(outDtype)},
-                                {"row_block_size", Ops::NN::AnyValue::CreateFrom(rowBlockSize)},
-                                {"col_block_size", Ops::NN::AnyValue::CreateFrom(colBlockSize)},
-                                {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(dstTypeMax)}})
-                    .TilingData(param.get())
-                    .Workspace(ws_size)
-                    .Build();
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&shape})
+                      .OutputShapes({&shape, &scaleShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"min_scale", Ops::NN::AnyValue::CreateFrom<float>(minScale)},
+                           {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(roundMode)},
+                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(outDtype)},
+                           {"row_block_size", Ops::NN::AnyValue::CreateFrom(rowBlockSize)},
+                           {"col_block_size", Ops::NN::AnyValue::CreateFrom(colBlockSize)},
+                           {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(dstTypeMax)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -243,7 +246,8 @@ static void ExecuteTestCaseA2(ge::DataType inDtype, ge::DataType outDtype, gert:
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -253,10 +257,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     float dstTypeMax = 0.0;
     string expectTilingData = "1100 64 253952 256 0 1 35 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -266,10 +273,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3
     float dstTypeMax = 0.0;
     string expectTilingData = "1110 64 253952 256 0 1 36 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat8) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat8)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -279,10 +289,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat
     float dstTypeMax = 0.0;
     string expectTilingData = "4120 64 253952 256 0 4 34 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m2) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m2)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -292,10 +305,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m
     float dstTypeMax = 0.0;
     string expectTilingData = "1200 64 253952 256 0 1 35 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m3) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m3)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -305,10 +321,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m
     float dstTypeMax = 0.0;
     string expectTilingData = "1210 64 253952 256 0 1 36 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloat8) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloat8)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -318,10 +337,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloa
     float dstTypeMax = 0.0;
     string expectTilingData = "4220 64 253952 256 0 4 34 128 128 0 1 128 256 1 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_one_row) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_one_row)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{128, 2}, {128, 2}};
     float minScale = 0.0;
@@ -329,12 +351,16 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1101 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
+    string expectTilingData =
+        "1101 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3_one_row) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3_one_row)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{128, 2}, {128, 2}};
     float minScale = 0.0;
@@ -342,12 +368,16 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1111 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
+    string expectTilingData =
+        "1111 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat8_one_row) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat8_one_row)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{128, 2}, {128, 2}};
     float minScale = 0.0;
@@ -355,12 +385,16 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4121 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
+    string expectTilingData =
+        "4121 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m2_one_row) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m2_one_row)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{128, 2}, {128, 2}};
     float minScale = 0.0;
@@ -368,12 +402,16 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1201 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
+    string expectTilingData =
+        "1201 64 253952 256 0 1 35 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m3_one_row) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m3_one_row)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{128, 2}, {128, 2}};
     float minScale = 0.0;
@@ -381,12 +419,16 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "1211 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
+    string expectTilingData =
+        "1211 64 253952 256 0 1 36 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloat8_one_row) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloat8_one_row)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{128, 2}, {128, 2}};
     float minScale = 0.0;
@@ -394,12 +436,16 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloa
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "4221 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
+    string expectTilingData =
+        "4221 64 253952 256 0 4 34 1 128 0 1 128 256 128 128 2 4 1 4 128 64 32 2 4 1 4 1 32 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_unsupport_round_mode) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_unsupport_round_mode)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -409,11 +455,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     float dstTypeMax = 0.0;
     string expectTilingData = "64 45 0 0 0 0 0 0 4 0 137438953512 32 0 0 0 0 204 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat8_unsupport_round_mode) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat8_unsupport_round_mode)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -423,11 +471,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat
     float dstTypeMax = 0.0;
     string expectTilingData = "64 45 0 0 0 0 0 0 4 0 137438953512 32 0 0 0 0 204 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_unsupport_rowBlockSize) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_unsupport_rowBlockSize)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -437,11 +487,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     float dstTypeMax = 0.0;
     string expectTilingData = "64 45 0 0 0 0 0 0 4 0 137438953512 32 0 0 0 0 204 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_unsupport_colBlockSize) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_unsupport_colBlockSize)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -451,11 +503,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     float dstTypeMax = 0.0;
     string expectTilingData = "64 45 0 0 0 0 0 0 4 0 137438953512 32 0 0 0 0 204 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_input_dtype) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_input_dtype)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -465,11 +519,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_input
     float dstTypeMax = 0.0;
     string expectTilingData = "64 45 0 0 0 0 0 0 4 0 137438953512 32 0 0 0 0 204 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_output_dtype) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_output_dtype)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = 0.0;
@@ -479,11 +535,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_outpu
     float dstTypeMax = 0.0;
     string expectTilingData = "64 45 0 0 0 0 0 0 4 0 137438953512 32 0 0 0 0 204 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_dim_num) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_dim_num)
+{
     gert::StorageShape shape = {{128, 256, 128}, {128, 256, 128}};
     gert::StorageShape scaleShape = {{1, 2, 1}, {1, 2, 1}};
     float minScale = 0.0;
@@ -493,11 +551,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_dim_n
     float dstTypeMax = 0.0;
     string expectTilingData = "64 45 0 0 0 0 0 0 4 0 137438953512 32 0 0 0 0 204 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_min_scale) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_min_scale)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 2}, {1, 2}};
     float minScale = -1.0;
@@ -507,11 +567,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_unsupport_min_s
     float dstTypeMax = 0.0;
     string expectTilingData = "64 45 0 0 0 0 0 0 4 0 137438953512 32 0 0 0 0 204 152 4 2 1 1 4 44 0 128 64 0 0 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData,
-                    ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_unsupport_shape) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_unsupport_shape)
+{
     gert::StorageShape shape = {{128, 256}, {128, 256}};
     gert::StorageShape scaleShape = {{1, 1}, {1, 1}};
     float minScale = 0.0;
@@ -521,11 +583,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_unsuppo
     float dstTypeMax = 0.0;
     string expectTilingData = "1100 64 253952 256 0 1 35 128 128 0 128 256 1 2 1 1 128 128 2 1 2 1 1 1 1 1 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
-                    expectTilingData, ge::GRAPH_FAILED);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_1) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_1)
+{
     gert::StorageShape shape = {{40, 256}, {40, 256}};
     gert::StorageShape scaleShape = {{40, 2}, {40, 2}};
     float minScale = 0.0;
@@ -535,10 +599,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_1) {
     float dstTypeMax = 0.0;
     string expectTilingData = "10 48 196352 0 0 1 2 1 128 0 0 40 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 0 ";
 
-    ExecuteTestCaseA2(ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCaseA2(
+        ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_fploat16_1) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_fploat16_1)
+{
     gert::StorageShape shape = {{40, 256}, {40, 256}};
     gert::StorageShape scaleShape = {{40, 2}, {40, 2}};
     float minScale = 0.0;
@@ -548,10 +615,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_fploat16_1) {
     float dstTypeMax = 0.0;
     string expectTilingData = "0 48 196352 0 0 1 2 1 128 0 0 40 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 0 ";
 
-    ExecuteTestCaseA2(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCaseA2(
+        ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_largeShape) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_largeShape)
+{
     gert::StorageShape shape = {{851, 312}, {851, 312}};
     gert::StorageShape scaleShape = {{4, 2}, {4, 2}};
     float minScale = 0.0;
@@ -561,10 +631,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2
     float dstTypeMax = 0.0;
     string expectTilingData = "1102 64 253952 256 0 1 35 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3_largeShape) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3_largeShape)
+{
     gert::StorageShape shape = {{851, 312}, {851, 312}};
     gert::StorageShape scaleShape = {{4, 2}, {4, 2}};
     float minScale = 0.0;
@@ -574,10 +647,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e4m3
     float dstTypeMax = 0.0;
     string expectTilingData = "1112 64 253952 256 0 1 36 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat8_largeShape) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat8_largeShape)
+{
     gert::StorageShape shape = {{851, 312}, {851, 312}};
     gert::StorageShape scaleShape = {{4, 2}, {4, 2}};
     float minScale = 0.0;
@@ -587,10 +663,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_hifloat
     float dstTypeMax = 0.0;
     string expectTilingData = "4122 64 253952 256 0 4 34 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_FLOAT16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m2_largeShape) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m2_largeShape)
+{
     gert::StorageShape shape = {{851, 312}, {851, 312}};
     gert::StorageShape scaleShape = {{4, 2}, {4, 2}};
     float minScale = 0.0;
@@ -600,10 +679,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e5m
     float dstTypeMax = 0.0;
     string expectTilingData = "1202 64 253952 256 0 1 35 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_FLOAT8_E5M2, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m3_largeShape) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m3_largeShape)
+{
     gert::StorageShape shape = {{851, 312}, {851, 312}};
     gert::StorageShape scaleShape = {{4, 2}, {4, 2}};
     float minScale = 0.0;
@@ -613,10 +695,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_fp8e4m
     float dstTypeMax = 0.0;
     string expectTilingData = "1212 64 253952 256 0 1 36 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloat8_largeShape) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloat8_largeShape)
+{
     gert::StorageShape shape = {{851, 312}, {851, 312}};
     gert::StorageShape scaleShape = {{4, 2}, {4, 2}};
     float minScale = 0.0;
@@ -626,10 +711,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_hifloa
     float dstTypeMax = 0.0;
     string expectTilingData = "4222 64 253952 256 0 4 34 256 192 0 1 851 312 4 4 2 1 1 256 192 8 4 2 1 1 1 1 4 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_single_row) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_single_row)
+{
     gert::StorageShape shape = {{2, 40, 256}, {2, 40, 256}};
     gert::StorageShape scaleShape = {{2, 40, 2}, {2, 40, 2}};
     float minScale = 0.0;
@@ -639,11 +727,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_sin
     float dstTypeMax = 0.0;
     string expectTilingData = "10 48 196352 0 0 1 2 1 128 0 0 80 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 1 ";
 
-    ExecuteTestCaseA2(ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCaseA2(
+        ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }
 
-
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_fp8e4m3_smallBlock) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_fp8e4m3_smallBlock)
+{
     gert::StorageShape shape = {{2, 128, 256}, {2, 128, 256}};
     gert::StorageShape scaleShape = {{2, 1, 2}, {2, 1, 2}};
     float minScale = 0.0;
@@ -653,10 +743,13 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_fp8
     float dstTypeMax = 0.0;
     string expectTilingData = "1210 64 253952 256 0 1 36 128 128 0 2 128 256 1 2 2 1 1 128 128 4 2 2 1 1 1 1 2 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+        dstTypeMax, expectTilingData);
 }
 
-TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_hifloat8_largeBlock) {
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_hifloat8_largeBlock)
+{
     gert::StorageShape shape = {{2, 851, 312}, {2, 851, 312}};
     gert::StorageShape scaleShape = {{2, 4, 2}, {2, 4, 2}};
     float minScale = 0.0;
@@ -666,5 +759,7 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_hif
     float dstTypeMax = 0.0;
     string expectTilingData = "4222 64 253952 256 0 4 34 256 192 0 2 851 312 4 8 2 1 1 256 192 16 8 2 1 1 1 1 8 2 0 0 ";
 
-    ExecuteTestCase(ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax, expectTilingData);
+    ExecuteTestCase(
+        ge::DT_BF16, ge::DT_HIFLOAT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize, dstTypeMax,
+        expectTilingData);
 }

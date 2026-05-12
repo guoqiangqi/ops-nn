@@ -82,8 +82,7 @@ __aicore__ inline void GroupNormGradCFullLoad<T, U>::InitBuffer(const GroupNormG
     this->pipe->InitBuffer(this->tempMeanBuf_, this->BLOCK_BYTES);
     this->pipe->InitBuffer(this->tempRstdBuf_, this->BLOCK_BYTES);
     uint32_t capElemAllocSpace =
-        CeilAlign(static_cast<uint32_t>(this->eleNumPerC_ * this->mode1UbCapCNum_), this->elemTPerBlock_) *
-        sizeof(T);
+        CeilAlign(static_cast<uint32_t>(this->eleNumPerC_ * this->mode1UbCapCNum_), this->elemTPerBlock_) * sizeof(T);
     uint32_t cGAllocSpace = CeilAlign(this->C_G_, this->elemUPerBlock_) * sizeof(float);
     // VEC_IN
     this->pipe->InitBuffer(this->inQueDy_, DOUBLE_BUFFER, capElemAllocSpace);

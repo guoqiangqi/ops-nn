@@ -26,7 +26,7 @@ namespace optiling {
 // const defination
 static constexpr uint32_t BYTE_32 = 32;
 
-static constexpr uint32_t SLICE_SIZE = 8192;          // 用于切分过长的行
+static constexpr uint32_t SLICE_SIZE = 8192;           // 用于切分过长的行
 static constexpr uint32_t SLICE_SIZE_WITH_BIAS = 8192; // 用于切分过长的行
 static constexpr uint32_t FP16_PER_BLOCK = 16;
 static constexpr size_t WORKAPCE_RESERVE = 16 * 1024 * 1024;
@@ -34,15 +34,9 @@ static constexpr uint32_t BIT_OFFSET_SIX = 6;
 constexpr uint32_t DST_TYPE_INDEX = 3;
 constexpr uint32_t CONST_ROUR = 8;
 // enum defination
-enum class PrePostType : uint32_t
-{
-    Norm = 0,
-    PreNorm = 1,
-    PostNorm = 2
-};
+enum class PrePostType : uint32_t { Norm = 0, PreNorm = 1, PostNorm = 2 };
 
-enum class NormType : uint32_t
-{ // 没用到
+enum class NormType : uint32_t { // 没用到
     LayerNorm = 0,
     RmsNorm = 1
 };
@@ -88,7 +82,8 @@ static ge::graphStatus PrepareForRmsNormCommonTiling(gert::TilingParseContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetQuantAttrs([[maybe_unused]]gert::TilingContext* context, NormCommonTilingData1* tilingDataPtr)
+static ge::graphStatus GetQuantAttrs(
+    [[maybe_unused]] gert::TilingContext* context, NormCommonTilingData1* tilingDataPtr)
 {
     const char* quantMinFlagPtr = std::getenv("ASDOPS_QUANT_MIN_NEG_127");
     if (quantMinFlagPtr != nullptr && strcmp(quantMinFlagPtr, "1") == 0) {
@@ -113,10 +108,7 @@ void LogTilingData(const std::string& opName, NormCommonTilingData1* tilingDataP
     OP_LOGD(opName, "%s", tilingDataLogStringSS.str().c_str());
 }
 
-inline static int64_t RoundUp(int64_t a, int64_t b)
-{
-    return Ops::Base::CeilDiv(a, b) * b;
-}
+inline static int64_t RoundUp(int64_t a, int64_t b) { return Ops::Base::CeilDiv(a, b) * b; }
 
 // template defination and implementation
 template <bool EN_QUANT>
@@ -200,8 +192,9 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
 
     auto yDtype = context->GetOutputDesc(static_cast<int>(NormOutputIndex::Y))->GetDataType();
     if (yDtype == ge::DT_INT4 && numCol % static_cast<int32_t>(CONST_ROUR) != 0) {
-      OP_LOGE(context->GetNodeName(), "if y datatype is int4, the last dim(%u) of x should be divisible by 8.", numCol);
-      return ge::GRAPH_FAILED;
+        OP_LOGE(
+            context->GetNodeName(), "if y datatype is int4, the last dim(%u) of x should be divisible by 8.", numCol);
+        return ge::GRAPH_FAILED;
     }
 
     const uint32_t maxSliceSize = CalcMaxSliceSize<EN_QUANT>(prePostType, enableBeta, compileInfo->ubSize);
@@ -233,7 +226,9 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
     if (dstTypePtr != nullptr) {
         dstType = static_cast<int64_t>(*dstTypePtr);
     }
-    OP_CHECK_IF((dstType != ge::DT_INT8 && dstType != ge::DT_INT4), OP_LOGE(opName, "dstType can only be 2 or 29."), return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(
+        (dstType != ge::DT_INT8 && dstType != ge::DT_INT4), OP_LOGE(opName, "dstType can only be 2 or 29."),
+        return ge::GRAPH_PARAM_INVALID);
     tilingData.set_dstType(dstType);
 
     if (EN_QUANT) { // if constexpr (EN_QUANT) 会有编译错误
@@ -268,7 +263,8 @@ static ge::graphStatus RmsNormTilingFunc(gert::TilingContext* context)
 {
     std::string opName = context->GetNodeName();
     auto ret = NormCommonTiling<EN_QUANT>(context, PrePostType::Norm);
-    OP_CHECK_IF((ret == ge::GRAPH_FAILED), OP_LOGD(opName, "RmsNormTilingFunc running error!"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (ret == ge::GRAPH_FAILED), OP_LOGD(opName, "RmsNormTilingFunc running error!"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -278,7 +274,8 @@ static ge::graphStatus PreRmsNormTilingFunc(gert::TilingContext* context)
 {
     std::string opName = context->GetNodeName();
     auto ret = NormCommonTiling<EN_QUANT>(context, PrePostType::PreNorm);
-    OP_CHECK_IF((ret == ge::GRAPH_FAILED), OP_LOGD(opName, "PreRmsNormTilingFunc running error!"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (ret == ge::GRAPH_FAILED), OP_LOGD(opName, "PreRmsNormTilingFunc running error!"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

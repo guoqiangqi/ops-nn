@@ -26,10 +26,10 @@ using namespace std;
 using namespace op;
 
 class quant_batch_matmul_inplace_add_test : public testing::Test {
- protected:
-  static void SetUpTestCase() { cout << "quant_batch_matmul_inplace_add_test SetUp" << endl; }
+protected:
+    static void SetUpTestCase() { cout << "quant_batch_matmul_inplace_add_test SetUp" << endl; }
 
-  static void TearDownTestCase() { cout << "quant_batch_matmul_inplace_add_test TearDown" << endl; }
+    static void TearDownTestCase() { cout << "quant_batch_matmul_inplace_add_test TearDown" << endl; }
 };
 
 TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_illegal_format_case_01)
@@ -46,10 +46,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_illegal_format_case_0
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 32;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -69,10 +69,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_illegal_shape_case_01
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 32;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -92,10 +92,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_illegal_shape_case_02
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 32;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -115,10 +115,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_illegal_shape_case_03
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 111;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -138,10 +138,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_illegal_shape_case_04
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 32;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -161,10 +161,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_illegal_shape_case_05
     bool transposeX1 = false;
     bool transposeX2 = false;
     int64_t groupsize = 32;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -184,10 +184,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_mxfp8_illegal_transpo
     bool transposeX1 = false;
     bool transposeX2 = true;
     int64_t groupsize = 32;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -207,10 +207,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_mxfp8_support_transpo
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 32;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -230,10 +230,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_hif8_tt_pertensor_sup
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 0;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
@@ -253,10 +253,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_hif8_tt_illegal_trans
     bool transposeX1 = true;
     bool transposeX2 = true;
     int64_t groupsize = 0;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -276,10 +276,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_hif8_tt_illegal_x1_sc
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 0;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -299,10 +299,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_hif8_tt_illegal_group
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 32;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
@@ -322,10 +322,10 @@ TEST_F(quant_batch_matmul_inplace_add_test, ascend950_test_hif8_tt_illegal_x1_sc
     bool transposeX1 = true;
     bool transposeX2 = false;
     int64_t groupsize = 0;
-    auto ut = OP_API_UT(aclnnQuantBatchMatmulInplaceAdd,
-                        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc,
-                              y_input_desc, transposeX1, transposeX2, groupsize),
-                        OUTPUT());
+    auto ut = OP_API_UT(
+        aclnnQuantBatchMatmulInplaceAdd,
+        INPUT(x1_desc, x2_desc, x1_scale_desc, x2_scale_desc, y_input_desc, transposeX1, transposeX2, groupsize),
+        OUTPUT());
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);

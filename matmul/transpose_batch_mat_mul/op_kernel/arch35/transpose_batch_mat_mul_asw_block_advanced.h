@@ -97,9 +97,9 @@ __aicore__ inline void TransposeBatchMatMulAswBlock::Init(const void* tilingData
     params_.blockBaseM = static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.baseM);
     params_.blockBaseN = static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.tCubeTiling.baseN);
     params_.mCnt = (batchMatmulTilingData_->matMulTilingData.tCubeTiling.M + params_.blockBaseM - 1) /
-                   params_.blockBaseM; // 总的m方向base块个数
+                   params_.blockBaseM;                           // 总的m方向base块个数
     params_.nCnt = (batchMatmulTilingData_->matMulTilingData.tCubeTiling.N + params_.blockBaseN - 1) /
-                   params_.blockBaseN; // 总的n方向base块个数
+                   params_.blockBaseN;                           // 总的n方向base块个数
     params_.nBaseTail = batchMatmulTilingData_->matMulTilingData.tCubeTiling.N -
                         (params_.nCnt - 1) * params_.blockBaseN; // n方向上的base尾块
     params_.mBaseTail = batchMatmulTilingData_->matMulTilingData.tCubeTiling.M -
@@ -107,8 +107,9 @@ __aicore__ inline void TransposeBatchMatMulAswBlock::Init(const void* tilingData
     params_.totalCnt = params_.cBatchDimAll * params_.mCnt * params_.nCnt;
     params_.round = (params_.totalCnt + batchMatmulTilingData_->matMulTilingData.tCubeTiling.usedCoreNum - 1) /
                     batchMatmulTilingData_->matMulTilingData.tCubeTiling.usedCoreNum;
-    params_.mainWindow = AscendC::Std::min(static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.aswWindowLen),
-                                           params_.mCnt);                     // 主划窗m方向的块个数
+    params_.mainWindow = AscendC::Std::min(
+        static_cast<uint64_t>(batchMatmulTilingData_->matMulTilingData.aswWindowLen),
+        params_.mCnt);                                                        // 主划窗m方向的块个数
     params_.mainRow = params_.mCnt / params_.mainWindow - 1;                  // 主划窗数量
     params_.tailWindow = params_.mCnt - params_.mainRow * params_.mainWindow; // 尾划窗m方向的块个数
     batchSplitFactor_ = batchMatmulTilingData_->batchSplitFactor <= 0 ? 1 : batchMatmulTilingData_->batchSplitFactor;
@@ -184,9 +185,10 @@ __aicore__ inline void TransposeBatchMatMulAswBlock::CalcGMOffset()
                           totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka;
     }
     if constexpr (MODE == TBMM_MODE::BMM_TRANS || MODE == TBMM_MODE::BMM_TRANS_TRANS) {
-        offset_.offsetA = totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.M *
-                          batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka + params_.mCntIndex *
-                          params_.blockBaseM * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka;
+        offset_.offsetA =
+            totalBmTileIndex * batchMatmulTilingData_->matMulTilingData.tCubeTiling.M *
+                batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka +
+            params_.mCntIndex * params_.blockBaseM * batchMatmulTilingData_->matMulTilingData.tCubeTiling.Ka;
     }
     if constexpr (B_TYPE::format == CubeFormat::NZ) {
         uint64_t offsetBBatch = totalBmTileIndex * params_.alignedOriN * params_.alignedKbSize;
@@ -214,4 +216,3 @@ __aicore__ inline void TransposeBatchMatMulAswBlock::CalcGMOffset()
 }
 
 } // namespace TransposeBatchMatMulAdvanced
-

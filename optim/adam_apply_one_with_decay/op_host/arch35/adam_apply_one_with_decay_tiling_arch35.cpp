@@ -91,10 +91,7 @@ ge::graphStatus AdamApplyOneWithDecayTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdamApplyOneWithDecayTiling::IsCapable()
-{
-    return true;
-}
+bool AdamApplyOneWithDecayTiling::IsCapable() { return true; }
 
 ge::graphStatus AdamApplyOneWithDecayTiling::DoOpTiling()
 {
@@ -127,37 +124,21 @@ ge::graphStatus AdamApplyOneWithDecayTiling::DoOpTiling()
         _tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "input0", Ops::Base::ToString(input0DType).c_str(),
-            "fp16, bf16 or fp32");
+            context_->GetNodeName(), "input0", Ops::Base::ToString(input0DType).c_str(), "fp16, bf16 or fp32");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdamApplyOneWithDecayTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneWithDecayTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t AdamApplyOneWithDecayTiling::GetTilingKey() const
-{
-    return _tilingKey;
-}
+uint64_t AdamApplyOneWithDecayTiling::GetTilingKey() const { return _tilingKey; }
 
-ge::graphStatus AdamApplyOneWithDecayTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneWithDecayTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdamApplyOneWithDecayTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneWithDecayTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdamApplyOneWithDecayTiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneWithDecayTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 static ge::graphStatus TilingForAdamApplyOneWithDecay(gert::TilingContext* context)
 {

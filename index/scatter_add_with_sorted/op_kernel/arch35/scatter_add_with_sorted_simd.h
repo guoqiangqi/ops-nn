@@ -22,8 +22,7 @@ using namespace AscendC;
 template <typename T, typename U, bool updatesIsScalar, bool withPos>
 class ScatterAddWithSortedSIMD {
 public:
-    __aicore__ inline ScatterAddWithSortedSIMD(void)
-    {}
+    __aicore__ inline ScatterAddWithSortedSIMD(void) {}
     __aicore__ inline void Init(
         GM_ADDR var, GM_ADDR updates, GM_ADDR indices, GM_ADDR pos, GM_ADDR varRef, GM_ADDR workspace, TPipe& pipeIn,
         const ScatterAddWithSortedSimdTilingData* tilingData);

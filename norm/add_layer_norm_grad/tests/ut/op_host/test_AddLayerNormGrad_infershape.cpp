@@ -16,15 +16,9 @@
 
 class AddLayerNormGrad : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AddLayerNormGrad Proto Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AddLayerNormGrad Proto Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AddLayerNormGrad Proto Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AddLayerNormGrad Proto Test TearDown" << std::endl; }
 };
 
 TEST_F(AddLayerNormGrad, AddLayerNormGrad_infershape_case_0)

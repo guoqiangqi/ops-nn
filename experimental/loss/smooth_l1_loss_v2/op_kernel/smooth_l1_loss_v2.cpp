@@ -14,8 +14,7 @@
  */
 #include "smooth_l1_loss_v2.h"
 
-enum class SmoothL1LossV2TilingKey : uint32_t
-{
+enum class SmoothL1LossV2TilingKey : uint32_t {
     TILING_KEY_EXAMPLE_FLOAT = 0,
     TILING_KEY_EXAMPLE_OTHER = 1,
 };

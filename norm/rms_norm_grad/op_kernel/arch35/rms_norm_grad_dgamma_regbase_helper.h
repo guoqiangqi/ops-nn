@@ -36,10 +36,7 @@ constexpr int32_t REDUCEBY1ELENUM = 2;
 constexpr int32_t COMPRESSBY8ELENUM = 8;
 constexpr int32_t RESERVESIZE = 32;
 
-__aicore__ inline int64_t CEIL_DIV(int64_t x, int64_t y)
-{
-    return (y > 0) ? (x + y - 1) / y : 0;
-}
+__aicore__ inline int64_t CEIL_DIV(int64_t x, int64_t y) { return (y > 0) ? (x + y - 1) / y : 0; }
 
 __aicore__ inline uint32_t BLOCK_ALIGN(uint32_t x, uint32_t blockSize)
 {
@@ -245,9 +242,6 @@ __aicore__ inline void UpdateCache(
     }
 }
 
-__aicore__ inline int64_t GetCacheID(const int64_t idx)
-{
-    return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1;
-}
+__aicore__ inline int64_t GetCacheID(const int64_t idx) { return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1; }
 } // namespace RmsNormGrad
 #endif // RMS_NORM_GRAD_REGBASE_DGAMMA_H

@@ -40,10 +40,9 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* kroneckerP1,
-                                                     const aclTensor* kroneckerP2, double clipRatio, aclTensor* out,
-                                                     aclTensor* quantScale, uint64_t* workspaceSize,
-                                                     aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnFlatQuantGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* kroneckerP1, const aclTensor* kroneckerP2, double clipRatio, aclTensor* out,
+    aclTensor* quantScale, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnFlatQuant的第二段接口，用于执行计算。
@@ -56,11 +55,11 @@ ACLNN_API aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor* x, const a
  * @param [in] stream: 指定执行任务的Stream。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnFlatQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                     aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnFlatQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_FLAT_QUANT_H_
+#endif // OP_API_INC_FLAT_QUANT_H_

@@ -50,4 +50,4 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
 
 } // namespace LayerNormV4
 
-#endif  // LAYER_NORM_V4_COMMON_H
+#endif // LAYER_NORM_V4_COMMON_H

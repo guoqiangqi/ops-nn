@@ -25,15 +25,9 @@ using namespace std;
 
 class l2_repeat_interleave_tensor_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "repeat_interleave_tensor_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "repeat_interleave_tensor_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "repeat_interleave_tensor_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "repeat_interleave_tensor_test TearDown" << std::endl; }
 
     void test_run(
         vector<int64_t> repeatsDims, aclDataType repeatsDtype, aclFormat repeatsFormat, vector<int64_t> repeatsRange,

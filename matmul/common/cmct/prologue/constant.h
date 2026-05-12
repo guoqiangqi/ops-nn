@@ -60,4 +60,3 @@ template <typename Dst, typename Src = Dst>
 constexpr uint32_t VECTOR_REG_SIZE = detail::VectorRegSize<
     typename AscendC::Std::remove_cvref_t<Dst>, typename AscendC::Std::remove_cvref_t<Src>>::VALUE;
 } // namespace Cmct::Prologue
-

@@ -106,30 +106,41 @@ ge::graphStatus CheckAttrInfo(const gert::InferShapeContext* context)
 
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(KSIZE_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    OP_CHECK_IF(ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
+    OP_CHECK_IF(
+        ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
         OP_LOGE(context->GetNodeName(), "Length of ksize %lu must be equal 5!", ksize->GetSize()), return GRAPH_FAILED);
 
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
     for (uint32_t i = 0; i < static_cast<uint32_t>(ksize->GetSize()); i++) {
-        OP_CHECK_IF((ksize_data[i] <= 0), OP_LOGE(context->GetNodeName(), "Attr value invalid, ksize_data[%u] is %ld, should bigger than 0.", i, ksize_data[i]),
+        OP_CHECK_IF(
+            (ksize_data[i] <= 0),
+            OP_LOGE(
+                context->GetNodeName(), "Attr value invalid, ksize_data[%u] is %ld, should bigger than 0.", i,
+                ksize_data[i]),
             return ge::GRAPH_FAILED);
     }
 
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, strides);
-    OP_CHECK_IF(strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
-        OP_LOGE(context->GetNodeName(), "Length of strides %lu must be equal 5!", strides->GetSize()), return GRAPH_FAILED);
+    OP_CHECK_IF(
+        strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
+        OP_LOGE(context->GetNodeName(), "Length of strides %lu must be equal 5!", strides->GetSize()),
+        return GRAPH_FAILED);
 
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
     for (uint32_t i = 0; i < static_cast<uint32_t>(strides->GetSize()); i++) {
-        OP_CHECK_IF((strides_data[i] <= 0),
-            OP_LOGE(context->GetNodeName(), "Attr value invalid, strides_data[%u] is %ld, should bigger than 0.", i, strides_data[i]), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (strides_data[i] <= 0),
+            OP_LOGE(
+                context->GetNodeName(), "Attr value invalid, strides_data[%u] is %ld, should bigger than 0.", i,
+                strides_data[i]),
+            return ge::GRAPH_FAILED);
     }
     auto ret = CheckPadInfoForMaxPool3DGrad(context);
     OP_CHECK_IF(
         ret != ge::GRAPH_SUCCESS, OP_LOGE("InferShapeForMaxPool3DGrad", "CheckAttrInfo return failure"),
         return ge::GRAPH_FAILED);
-    
+
     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, data_format);
 
@@ -146,7 +157,7 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     auto inputXDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
 
-    auto ret =CheckAttrInfo(context);
+    auto ret = CheckAttrInfo(context);
     OP_CHECK_IF(
         ret != GRAPH_SUCCESS, OP_LOGD("InferShapeForMaxPool3DGrad", "CheckAttrInfo return unsuccess"),
         return ge::GRAPH_FAILED);
@@ -161,7 +172,8 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     size_t xDimNum = xShape->GetDimNum();
 
-    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*origYShape) || Ops::Base::IsUnknownShape(*gradsShape)) {
+    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*origYShape) ||
+        Ops::Base::IsUnknownShape(*gradsShape)) {
         SetAllUnknownDim(xDimNum, yShape);
         OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGrad infershape handle unknown shape.");
         return ge::GRAPH_SUCCESS;
@@ -191,7 +203,5 @@ static ge::graphStatus InferDataTypeForMaxPool3DGrad(gert::InferDataTypeContext*
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MaxPool3DGrad)
-    .InferShape(InferShapeForMaxPool3DGrad)
-    .InferDataType(InferDataTypeForMaxPool3DGrad);
+IMPL_OP_INFERSHAPE(MaxPool3DGrad).InferShape(InferShapeForMaxPool3DGrad).InferDataType(InferDataTypeForMaxPool3DGrad);
 } // namespace ops

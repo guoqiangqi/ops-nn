@@ -17,7 +17,6 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 
-
 struct ScatterListTilingData {
     int64_t dim0Count = 0;
     int64_t dim1Count = 0;

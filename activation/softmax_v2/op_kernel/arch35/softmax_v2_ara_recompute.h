@@ -21,8 +21,7 @@
 #include "kernel_operator.h"
 #include "softmax_v2_base.h"
 
-namespace SoftmaxV2Ops
-{
+namespace SoftmaxV2Ops {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
@@ -33,8 +32,7 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 
 template <typename T1, typename T2>
-class SoftmaxV2ARARecompute : public SoftmaxV2OpsBase
-{
+class SoftmaxV2ARARecompute : public SoftmaxV2OpsBase {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
@@ -174,19 +172,23 @@ private:
         reduceSumTempTensor_ = reduceSumTempBuffer_.Get<float>();
 
         for (int64_t basicBlockIdx = 0; basicBlockIdx < tilingData_->binAddBasicBlockLoop; basicBlockIdx++) {
-            ProcessMainBlock(tilingData_->binAddRFactor, curTileA0Len,
-                             xOffsetStart + basicBlockIdx * xSrcStride * tilingData_->binAddRFactor, loopA0Num);
+            ProcessMainBlock(
+                tilingData_->binAddRFactor, curTileA0Len,
+                xOffsetStart + basicBlockIdx * xSrcStride * tilingData_->binAddRFactor, loopA0Num);
             if (basicBlockIdx < tilingData_->binAddMainFoldCount) {
-                ProcessFoldBlock(tilingData_->binAddRFactor, curTileA0Len,
-                                 xOffsetStart + (basicBlockIdx + tilingData_->binAddBasicBlockLoop) * xSrcStride *
-                                                    tilingData_->binAddRFactor,
-                                 loopA0Num);
-            } else if (basicBlockIdx == tilingData_->binAddMainFoldCount && tilingData_->binAddRTail > 0 &&
-                       tilingData_->binAddRTail != tilingData_->binAddRFactor) {
-                ProcessFoldBlock(tilingData_->binAddRTail, curTileA0Len,
-                                 xOffsetStart + (basicBlockIdx + tilingData_->binAddBasicBlockLoop) * xSrcStride *
-                                                    tilingData_->binAddRFactor,
-                                 loopA0Num);
+                ProcessFoldBlock(
+                    tilingData_->binAddRFactor, curTileA0Len,
+                    xOffsetStart +
+                        (basicBlockIdx + tilingData_->binAddBasicBlockLoop) * xSrcStride * tilingData_->binAddRFactor,
+                    loopA0Num);
+            } else if (
+                basicBlockIdx == tilingData_->binAddMainFoldCount && tilingData_->binAddRTail > 0 &&
+                tilingData_->binAddRTail != tilingData_->binAddRFactor) {
+                ProcessFoldBlock(
+                    tilingData_->binAddRTail, curTileA0Len,
+                    xOffsetStart +
+                        (basicBlockIdx + tilingData_->binAddBasicBlockLoop) * xSrcStride * tilingData_->binAddRFactor,
+                    loopA0Num);
             }
             ProcessSummation(basicBlockIdx, tilingData_->binAddRFactor);
         }
@@ -196,13 +198,14 @@ private:
             ProcessSummation(0, tilingData_->binAddRTail);
         }
         LocalTensor<float> xSumTensor = xSumBuf_.Get<float>();
-        DataCopy(xSumTensor, cacheTensor_[tilingData_->binAddResultCacheID * tilingData_->tileA0Len],
-                 tilingData_->tileA0Len);
+        DataCopy(
+            xSumTensor, cacheTensor_[tilingData_->binAddResultCacheID * tilingData_->tileA0Len],
+            tilingData_->tileA0Len);
     }
 
     // copy to main
-    __aicore__ inline void ProcessMainBlock(const int64_t curTileRLen, const int64_t curTileA0Len,
-                                            const int64_t gmOffset, uint16_t loopA0Num)
+    __aicore__ inline void ProcessMainBlock(
+        const int64_t curTileRLen, const int64_t curTileA0Len, const int64_t gmOffset, uint16_t loopA0Num)
     {
         LocalTensor<T1> xMain_ = xQueue_.AllocTensor<T1>();
         CopyIn(xMain_, xGm_[gmOffset], curTileRLen, curTileA0Len);
@@ -244,8 +247,8 @@ private:
     }
 
     // fold cast fp32 加到main
-    __aicore__ inline void ProcessFoldBlock(const int64_t curTileRLen, const int64_t curTileA0Len,
-                                            const int64_t gmOffset, uint16_t loopA0Num)
+    __aicore__ inline void ProcessFoldBlock(
+        const int64_t curTileRLen, const int64_t curTileA0Len, const int64_t gmOffset, uint16_t loopA0Num)
     {
         LocalTensor<T1> xFold = xQueue_.AllocTensor<T1>();
         LocalTensor<float> xMaxTensor = xMaxBuf_.Get<float>();
@@ -287,8 +290,9 @@ private:
         xQueue_.FreeTensor(xFold);
     }
 
-    __aicore__ inline void CopyIn(const LocalTensor<T1>& dstTensor, const GlobalTensor<T1>& srcTensor,
-                                  const int64_t curTileRLen, const int64_t curTileA0Len)
+    __aicore__ inline void CopyIn(
+        const LocalTensor<T1>& dstTensor, const GlobalTensor<T1>& srcTensor, const int64_t curTileRLen,
+        const int64_t curTileA0Len)
     {
         DataCopyExtParams params;
         params.blockCount = curTileRLen;
@@ -303,8 +307,8 @@ private:
     __aicore__ inline void ProcessSummation(const int64_t basicBlockIdx, int64_t binAddRLen)
     {
         int64_t cacheID = GetCacheID(basicBlockIdx);
-        NlastReduceSum(tempTensor_, yMain_, reduceSumTempTensor_, binAddRLen, tilingData_->tileA0Len,
-                       tilingData_->tileA0Len);
+        NlastReduceSum(
+            tempTensor_, yMain_, reduceSumTempTensor_, binAddRLen, tilingData_->tileA0Len, tilingData_->tileA0Len);
         yQueue_.FreeTensor(yMain_);
         UpdateCache(cacheTensor_, tempTensor_, cacheID, tilingData_->tileA0Len, tilingData_->tileA0Len);
     }
@@ -368,7 +372,7 @@ private:
                     // copy out
                     if constexpr (IsSameType<T2, float>::value) {
                         DataCopy(((__local_mem__ float*)yLocal) + xOffset, yReg, pregMask);
-                    } else {  // fp16、bf16
+                    } else { // fp16、bf16
                         RegTensor<T2> xFp16;
                         Cast<T2, float, castTraitFp32ToFp16>(xFp16, yReg, pregMask);
                         DataCopy<T2, StoreDist::DIST_PACK_B32>(((__local_mem__ T2*)yLocal) + xOffset, xFp16, pregMask);
@@ -382,12 +386,12 @@ private:
         xQueue_.FreeTensor<T1>(x);
     }
 
-    __aicore__ inline void LoadTensorForDtypeT1(__local_mem__ T1* src, RegTensor<float>& dst, MaskReg& preg,
-                                                uint32_t offset)
+    __aicore__ inline void LoadTensorForDtypeT1(
+        __local_mem__ T1* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
     {
         if constexpr (IsSameType<T1, float>::value) {
             DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-        } else {  // fp16、bf16
+        } else { // fp16、bf16
             RegTensor<T1> xFp16;
             DataCopy<T1, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T1*)src + offset));
             Cast<float, T1, castTraitFp16ToFp32>(dst, xFp16, preg);
@@ -431,6 +435,6 @@ private:
 
     LocalTensor<float> yMain_;
 };
-}  // namespace SoftmaxV2Ops
+} // namespace SoftmaxV2Ops
 
 #endif

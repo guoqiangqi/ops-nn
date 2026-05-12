@@ -28,10 +28,7 @@ using AscendC::MicroAPI::MemType;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RAFullLoad {
 public:
-    __aicore__ inline BatchNormGradV3RAFullLoad(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline BatchNormGradV3RAFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma,

@@ -109,7 +109,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape0 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape0) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", ToString(storageShape0).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "dy", ToString(storageShape0).c_str(),
             "All axes of input dy must be positive numbers");
         return ge::GRAPH_FAILED;
     }
@@ -119,7 +120,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape1 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape1) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(storageShape1).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "x", ToString(storageShape1).c_str(),
             "All axes of input x must be positive numbers");
         return ge::GRAPH_FAILED;
     }
@@ -127,7 +129,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     // check shapes of input0 and input1 are equal
     if (CheckShapesEqual(storageShape0, storageShape1) != ge::GRAPH_SUCCESS) {
         std::string shapeMsg = ToString(storageShape0) + " and " + ToString(storageShape1);
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "dy and x", shapeMsg.c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "dy and x", shapeMsg.c_str(),
             "The shapes of input dy and input x must be the same");
         return ge::GRAPH_FAILED;
     }
@@ -137,7 +140,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape2 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape2) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "rstd", ToString(storageShape2).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "rstd", ToString(storageShape2).c_str(),
             "All axes of input rstd must be positive numbers");
         return ge::GRAPH_FAILED;
     }
@@ -147,7 +151,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape3 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape3) != ge::GRAPH_SUCCESS) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma", ToString(storageShape3).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "gamma", ToString(storageShape3).c_str(),
             "All axes of input gamma must be positive numbers");
         return ge::GRAPH_FAILED;
     }
@@ -185,7 +190,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto xDtype = xDesc->GetDataType();
     if (dyDtype_ != xDtype) {
         std::string dtypeMsg = ToString(xDtype) + " and " + ToString(dyDtype_);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x and dy", dtypeMsg.c_str(),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "x and dy", dtypeMsg.c_str(),
             "The dtypes of input x and input dy must be the same");
         return ge::GRAPH_FAILED;
     }
@@ -203,10 +209,9 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto gammaDtype = gammaDesc->GetDataType();
     if (gammaDtype != ge::DataType::DT_FLOAT && gammaDtype != dyDtype_) {
         std::string dtypeMsg = ToString(gammaDtype);
-        std::string reasonMsg = "The dtype of input gamma must be FLOAT or the same as the dtype {" +
-            ToString(dyDtype_) + "} of input dy";
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(),
-            reasonMsg.c_str());
+        std::string reasonMsg =
+            "The dtype of input gamma must be FLOAT or the same as the dtype {" + ToString(dyDtype_) + "} of input dy";
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(), reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -215,7 +220,8 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     auto dxDtype = dxDesc->GetDataType();
     if (dyDtype_ != dxDtype) {
         std::string dtypeMsg = ToString(dxDtype) + " and " + ToString(dyDtype_);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dx and dy", dtypeMsg.c_str(),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "dx and dy", dtypeMsg.c_str(),
             "The dtypes of output dx and input dy must be the same");
         return ge::GRAPH_FAILED;
     }
@@ -251,15 +257,9 @@ ge::graphStatus RmsNormGradRegbaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool RmsNormGradRegbaseTiling::IsCapable()
-{
-    return true;
-}
+bool RmsNormGradRegbaseTiling::IsCapable() { return true; }
 
-uint64_t RmsNormGradRegbaseTiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
+uint64_t RmsNormGradRegbaseTiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus RmsNormGradRegbaseTiling::PostTiling()
 {
@@ -272,10 +272,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RmsNormGradRegbaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus RmsNormGradRegbaseTiling::GetWorkspaceSize()
 {
@@ -383,10 +380,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CalcTilingDataDgamma()
     return ge::GRAPH_SUCCESS;
 }
 
-void RmsNormGradRegbaseTiling::LogTilingResult()
-{
-    OP_LOGI(OP_NAME, "rows: %ld, cols_: %ld", rows_, cols_);
-}
+void RmsNormGradRegbaseTiling::LogTilingResult() { OP_LOGI(OP_NAME, "rows: %ld, cols_: %ld", rows_, cols_); }
 
 ge::graphStatus RmsNormGradRegbaseTiling::DoOpTiling()
 {

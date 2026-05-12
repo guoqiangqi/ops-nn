@@ -31,7 +31,7 @@ constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t ZERO_POINTS1_BIN_OFFSET = 2;
 constexpr uint32_t SCALES2_BIN_OFFSET = 1;
 constexpr uint32_t FULL_LOAD_R_MAX = 16384;
-constexpr uint32_t ALIGN_SPACE = 256; 
+constexpr uint32_t ALIGN_SPACE = 256;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t CONST_ZERO = 0;
 constexpr uint32_t CONST_ONE = 1;
@@ -45,7 +45,8 @@ const gert::Shape g_vec_1_shape = {1};
  * @param in_shape input shape
  * @return non-scalar shape
  */
-inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
+inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
+{
     if (in_shape.IsScalar()) {
         return g_vec_1_shape;
     }
@@ -133,7 +134,7 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
     size_t scales1DimNum = scales1Shape.GetDimNum();
     size_t scales2DimNum = 0;
     if (tilingParams.hasScales2) {
-        auto scales2Shape = EnsureNotScalar(scales2StorageShape->GetStorageShape());        
+        auto scales2Shape = EnsureNotScalar(scales2StorageShape->GetStorageShape());
         scales2DimNum = scales2Shape.GetDimNum();
     }
     size_t zp1DimNum = 0;
@@ -169,9 +170,8 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
 }
 
 bool AddRmsNormQuantRegbaseTiling::CheckMainInputShapes(
-    const gert::StorageShape* x1Shape, const gert::StorageShape* x2Shape,
-    const gert::StorageShape* y1Shape, const gert::StorageShape* y2Shape,
-    const gert::StorageShape* xShape)
+    const gert::StorageShape* x1Shape, const gert::StorageShape* x2Shape, const gert::StorageShape* y1Shape,
+    const gert::StorageShape* y2Shape, const gert::StorageShape* xShape)
 {
     if (!NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2")) {
         return false;
@@ -244,17 +244,18 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
     return true;
 }
 
-bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype() 
+bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling CheckOutputDtype.");
-    std::vector<ge::DataType> supportedYDtypes = {ge::DataType::DT_INT8, ge::DataType::DT_HIFLOAT8,
-                                                  ge::DataType::DT_FLOAT8_E4M3FN, ge::DataType::DT_FLOAT8_E5M2};
+    std::vector<ge::DataType> supportedYDtypes = {
+        ge::DataType::DT_INT8, ge::DataType::DT_HIFLOAT8, ge::DataType::DT_FLOAT8_E4M3FN, ge::DataType::DT_FLOAT8_E5M2};
     auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
     auto y2DataType = context_->GetOutputDesc(Y2_INDEX)->GetDataType();
-    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "AddRmsNormQuant")) || 
-        (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "AddRmsNormQuant")) || 
+    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "AddRmsNormQuant")) ||
+        (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "AddRmsNormQuant")) ||
         (y1DataType != y2DataType)) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "y1 and y2",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "y1 and y2",
             (Ops::Base::ToString(y1DataType) + " and " + Ops::Base::ToString(y2DataType)).c_str(),
             "The dtypes of y1 and y2 should be int8, fp8e4m3, fp8e5m2 or hifp8, and y1, y2 should have the same dtype");
         return false;
@@ -273,14 +274,22 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
         ge::DataType::DT_INT32, ge::DataType::DT_FLOAT, ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16};
 
     const uint32_t totalCheckCnt = 8;
-    string checkNameList[totalCheckCnt] = {"x1", "x2", "gamma", "scales1", "scales2", "zeroPoints1", "zeroPoints2", "beta"};
-    uint32_t idxList[totalCheckCnt] = {X1_INDEX,      X2_INDEX,           GAMMA_INDEX,       SCALES1_INDEX,
+    string checkNameList[totalCheckCnt] = {"x1",      "x2",          "gamma",       "scales1",
+                                           "scales2", "zeroPoints1", "zeroPoints2", "beta"};
+    uint32_t idxList[totalCheckCnt] = {X1_INDEX,      X2_INDEX,           GAMMA_INDEX,        SCALES1_INDEX,
                                        SCALES2_INDEX, ZERO_POINTS1_INDEX, ZERO_POINTS2_INDEX, BETA_INDEX};
     bool isOptionalList[totalCheckCnt] = {false, false, false, false, true, true, true, true};
     bool needCheckList[totalCheckCnt] = {
-        true, true, true, true, tilingParams.hasScales2, tilingParams.hasZeroPoints1, tilingParams.hasZeroPoints2, tilingParams.hasBeta};
+        true,
+        true,
+        true,
+        true,
+        tilingParams.hasScales2,
+        tilingParams.hasZeroPoints1,
+        tilingParams.hasZeroPoints2,
+        tilingParams.hasBeta};
     std::vector<ge::DataType>* supportedList[totalCheckCnt] = {
-        &supportedXGammaDtypes, &supportedXGammaDtypes,     &supportedXGammaDtypes,    &supportedScalesDtypes,
+        &supportedXGammaDtypes, &supportedXGammaDtypes,     &supportedXGammaDtypes,     &supportedScalesDtypes,
         &supportedScalesDtypes, &supportedZeroPointsDtypes, &supportedZeroPointsDtypes, &supportedXGammaDtypes};
 
     for (uint32_t checkIdx = 0; checkIdx < totalCheckCnt; checkIdx++) {
@@ -306,9 +315,9 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
     ge::DataType scales2Dtype = ge::DT_BOOL;     // Init one not support dtype
     ge::DataType zeroPoints1Dtype = ge::DT_BOOL; // Init one not support dtype
     ge::DataType zeroPoints2Dtype = ge::DT_BOOL; // Init one not support dtype
-    ge::DataType zeroPointsDtype = ge::DT_BOOL; // Init one not support dtype
+    ge::DataType zeroPointsDtype = ge::DT_BOOL;  // Init one not support dtype
     ge::DataType betaDtype = ge::DT_BOOL;        // Init one not support dtype
-    bool hasZeroPoints = false;        
+    bool hasZeroPoints = false;
     if (tilingParams.hasScales2) {
         scales2Dtype = context_->GetOptionalInputTensor(SCALES2_INDEX)->GetDataType();
     }
@@ -321,33 +330,38 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
     if (tilingParams.hasBeta) {
         betaDtype = context_->GetOptionalInputTensor(BETA_INDEX)->GetDataType();
     }
-    if(tilingParams.hasZeroPoints1){
+    if (tilingParams.hasZeroPoints1) {
         zeroPointsDtype = zeroPoints1Dtype;
         hasZeroPoints = true;
-    }else if(tilingParams.hasScales2 && tilingParams.hasZeroPoints2){
+    } else if (tilingParams.hasScales2 && tilingParams.hasZeroPoints2) {
         zeroPointsDtype = zeroPoints2Dtype;
         hasZeroPoints = true;
-    }    
+    }
     if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "x1, x2 and gamma",
             (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x2Dtype) + " and " +
-             Ops::Base::ToString(gammaDtype)).c_str(),
+             Ops::Base::ToString(gammaDtype))
+                .c_str(),
             "The dtypes of x1, x2 and gamma should be the same");
         return false;
     }
     if (tilingParams.hasBeta && (x1Dtype != betaDtype)) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1 and beta",
-            (Ops::Base::ToString(x1Dtype) +  " and " + Ops::Base::ToString(betaDtype)).c_str(),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "x1 and beta",
+            (Ops::Base::ToString(x1Dtype) + " and " + Ops::Base::ToString(betaDtype)).c_str(),
             "The dtypes of x1 and beta should be the same");
         return false;
     }
     if ((x1Dtype != scales1Dtype) && (scales1Dtype != ge::DataType::DT_FLOAT)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName.c_str(), "scales1", Ops::Base::ToString(x1Dtype).c_str(),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            nodeName.c_str(), "scales1", Ops::Base::ToString(x1Dtype).c_str(),
             "The dtype of scales1 must be fp32 when the dtype of x1 and scales1 are not the same");
         return false;
     }
     if (tilingParams.hasScales2 && (scales1Dtype != scales2Dtype)) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "scales1 and scales2",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "scales1 and scales2",
             (Ops::Base::ToString(scales1Dtype) + " and " + Ops::Base::ToString(scales2Dtype)).c_str(),
             "The dtypes of scales1 and scales2 should be the same when scales2 exists");
         return false;
@@ -428,7 +442,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling SetInputParams.");
     // Set input dim
     const gert::StorageShape* x1StoregeShape = context_->GetInputShape(X1_INDEX);
-    auto x1Shape = EnsureNotScalar(x1StoregeShape->GetStorageShape());    
+    auto x1Shape = EnsureNotScalar(x1StoregeShape->GetStorageShape());
     const gert::StorageShape* gammaStoregeShape = context_->GetInputShape(GAMMA_INDEX);
     auto gammaShape = EnsureNotScalar(gammaStoregeShape->GetStorageShape());
     size_t x1DimNum = x1Shape.GetDimNum();
@@ -453,12 +467,11 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     tilingParams.xReduceAlignNum = ALING_FACTOR_512 / tilingParams.xDtypeSize;
     tilingParams.quantDtypeAlignNum = BLOCK_SIZE / tilingParams.quantDtypeSize;
     tilingParams.vecLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
-    if(tilingParams.hasZeroPoints1){
+    if (tilingParams.hasZeroPoints1) {
         auto zeroPointDtype = context_->GetOptionalInputTensor(ZERO_POINTS1_INDEX)->GetDataType();
         tilingParams.zeroPointDtypeSize = GetSizeByDataType(zeroPointDtype);
         tilingParams.zeroPointDtypeAlignNum = BLOCK_SIZE / tilingParams.zeroPointDtypeSize;
-    }
-    else if(tilingParams.hasZeroPoints2){
+    } else if (tilingParams.hasZeroPoints2) {
         auto zeroPointDtype = context_->GetOptionalInputTensor(ZERO_POINTS2_INDEX)->GetDataType();
         tilingParams.zeroPointDtypeSize = GetSizeByDataType(zeroPointDtype);
         tilingParams.zeroPointDtypeAlignNum = BLOCK_SIZE / tilingParams.zeroPointDtypeSize;
@@ -492,7 +505,8 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::GetShapeAttrsInfo()
         !CheckInputShapeValue(), OP_LOGE(nodeName.c_str(), "The input shape relationship is invalid."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "The input dtype is invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(nodeName.c_str(), "The output dtype is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !CheckOutputDtype(), OP_LOGE(nodeName.c_str(), "The output dtype is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "Set input shape failed."),
         return ge::GRAPH_FAILED);
@@ -515,10 +529,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AddRmsNormQuantRegbaseTiling::IsCapable()
-{
-    return true;
-}
+bool AddRmsNormQuantRegbaseTiling::IsCapable() { return true; }
 
 /**
  * @brief: Cal base UB total size
@@ -555,7 +566,7 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(
         totalSize += 1 * baseNB8Align * sizeof(int8_t); // y2
     }
     if (TILING_TYPE_NORMAL == tilingType) {
-        totalSize += 1 * baseMB32Align * sizeof(float); // rstd
+        totalSize += 1 * baseMB32Align * sizeof(float);                   // rstd
     } else {
         totalSize += 1 * B32_BLOCK_NUM * sizeof(float);                   // rstd
         totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
@@ -567,29 +578,31 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(
 
 int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& tmpPower)
 {
-    uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));  
+    uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
     tmpPower = std::floor(std::log(baseNDtypeAlign - 1) / std::log(LOG_2));
-    tmpPower = std::pow(LOG_2, tmpPower);   //二分折叠点
-    int64_t firstVcaddLength = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tmpPower, static_cast<int64_t>(tilingParams.vecLength)), static_cast<int64_t>(BLOCK_SIZE)) * BLOCK_SIZE;
-    int64_t scalesNum      = tilingParams.hasScales2 ? CONST_TWO : CONST_ONE;
-    int64_t zeroPointsNum  = (tilingParams.hasZeroPoints1 ? CONST_ONE : CONST_ZERO)
-                            + (tilingParams.hasZeroPoints2 ? CONST_ONE : CONST_ZERO);
-    int64_t betaNum        = tilingParams.hasBeta ? CONST_ONE : CONST_ZERO;
-    int64_t yNum           = tilingParams.hasY2 ? CONST_TWO : CONST_ONE;
+    tmpPower = std::pow(LOG_2, tmpPower); // 二分折叠点
+    int64_t firstVcaddLength = Ops::Base::CeilDiv(
+                                   Ops::Base::CeilDiv(tmpPower, static_cast<int64_t>(tilingParams.vecLength)),
+                                   static_cast<int64_t>(BLOCK_SIZE)) *
+                               BLOCK_SIZE;
+    int64_t scalesNum = tilingParams.hasScales2 ? CONST_TWO : CONST_ONE;
+    int64_t zeroPointsNum =
+        (tilingParams.hasZeroPoints1 ? CONST_ONE : CONST_ZERO) + (tilingParams.hasZeroPoints2 ? CONST_ONE : CONST_ZERO);
+    int64_t betaNum = tilingParams.hasBeta ? CONST_ONE : CONST_ZERO;
+    int64_t yNum = tilingParams.hasY2 ? CONST_TWO : CONST_ONE;
     int64_t yDtypeSize = ge::GetSizeByDataType(context_->GetOutputDesc(Y1_INDEX)->GetDataType());
-    int64_t LastUbSize =
-        tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize -   // gamma
-        betaNum * baseNDtypeAlign * tilingParams.xDtypeSize -                  // beta
-        scalesNum * baseNDtypeAlign * tilingParams.quantDtypeSize -            // scale
-        zeroPointsNum * baseNDtypeAlign * tilingParams.zeroPointDtypeSize -    // zeropoints
-        ALIGN_SPACE;                                                           // align space
+    int64_t LastUbSize = tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize - // gamma
+                         betaNum * baseNDtypeAlign * tilingParams.xDtypeSize -                // beta
+                         scalesNum * baseNDtypeAlign * tilingParams.quantDtypeSize -          // scale
+                         zeroPointsNum * baseNDtypeAlign * tilingParams.zeroPointDtypeSize -  // zeropoints
+                         ALIGN_SPACE;                                                         // align space
 
-    int64_t mutilBaseM = DOUBLE_BUFFER * 3 * baseNDtypeAlign * tilingParams.xDtypeSize +       // x1/x2/xout
-                         baseNDtypeAlign * sizeof(float) +                                     // xoutTmp
-                         DOUBLE_BUFFER * yNum * baseNB8Align * yDtypeSize +                    // y
-                         sizeof(float) +                                                       // rstd
-                         firstVcaddLength * sizeof(float);                                     // binaryAddTmp
+    int64_t mutilBaseM = DOUBLE_BUFFER * 3 * baseNDtypeAlign * tilingParams.xDtypeSize +      // x1/x2/xout
+                         baseNDtypeAlign * sizeof(float) +                                    // xoutTmp
+                         DOUBLE_BUFFER * yNum * baseNB8Align * yDtypeSize +                   // y
+                         sizeof(float) +                                                      // rstd
+                         firstVcaddLength * sizeof(float);                                    // binaryAddTmp
 
     int64_t fullLoadBaseM = LastUbSize / mutilBaseM;
     return fullLoadBaseM;
@@ -727,10 +740,7 @@ void AddRmsNormQuantRegbaseTiling::PrintTilingData()
         tilingData.get_avgFactor(), tilingData.get_divMode());
 }
 
-ge::graphStatus AddRmsNormQuantRegbaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AddRmsNormQuantRegbaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::GetWorkspaceSize()
 {

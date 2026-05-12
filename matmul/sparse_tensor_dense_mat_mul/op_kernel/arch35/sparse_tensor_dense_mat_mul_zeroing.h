@@ -48,4 +48,3 @@ __aicore__ inline void SparseTensorDenseMatMulZeroing<T_VAL>::InitAndProcessZero
 }
 
 } // namespace SparseTensorDenseMatMul
-

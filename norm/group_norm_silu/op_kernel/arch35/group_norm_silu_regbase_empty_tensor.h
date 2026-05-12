@@ -26,8 +26,7 @@ using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
 
 template <typename T>
-class GroupNormSiluEmpty
-{
+class GroupNormSiluEmpty {
 public:
     __aicore__ inline GroupNormSiluEmpty(){};
     __aicore__ inline void Init(

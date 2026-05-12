@@ -259,7 +259,8 @@ void AscendQuantV2::MergeInputShape(const gert::Shape& input)
     OP_LOGI(context_->GetNodeName(), "merge shape0:%ld, shape1:%ld, shape2:%ld", shape0, shape1, shape2);
 }
 
-void AscendQuantV2::MergeInputShapeNz(const gert::Shape& input) {
+void AscendQuantV2::MergeInputShapeNz(const gert::Shape& input)
+{
     int64_t shape0 = input.GetDim(0);
     int64_t shape1 = input.GetDim(1);
     int64_t shape2 = input.GetDim(dim_2);
@@ -326,9 +327,9 @@ ge::graphStatus AscendQuantV2::GetOpParam()
         isPerHead_ = isAscend910B_;
     }
 
-    if(xFormat != nz_format){
+    if (xFormat != nz_format) {
         MergeInputShape(xInputShape);
-    }else {
+    } else {
         MergeInputShapeNz(xInputShape);
     }
     return ge::GRAPH_SUCCESS;
@@ -531,7 +532,7 @@ void AscendQuantV2::CalcTilingNz()
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
     needCoreNum_ = K_ / length;
-    if(needCoreNum_ >= static_cast<int64_t>(coreNum_)){
+    if (needCoreNum_ >= static_cast<int64_t>(coreNum_)) {
         needCoreNum_ = static_cast<int64_t>(coreNum_);
     }
 }
@@ -653,14 +654,14 @@ void AscendQuantV2::CalcTilingKey()
     tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_CHANNEL);
     auto xInputDesc = context_->GetInputDesc(g_XInputIndex);
     auto xFormat = xInputDesc->GetFormat().GetStorageFormat();
-    if(xFormat != nz_format){
+    if (xFormat != nz_format) {
         if (isPerTensor_) {
-        tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_TENSOR);
+            tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_TENSOR);
         }
         if (isPerHead_) {
             tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_PER_HEAD);
         }
-    }else{
+    } else {
         tilingKey_ = static_cast<uint64_t>(QuantKey::KEY_NZ);
     }
 }
@@ -708,9 +709,11 @@ void AscendQuantV2::WriteTilingDataNz()
     context_->SetBlockDim(coreNum_);
     context_->SetTilingKey(tilingKey_);
 
-    OP_LOGI(context_->GetNodeName(), "actCoreNum:%d, blockAxis:%d, blockUnion:%ld, blockFactor:%ld, blockTailFactor:%ld,"
-            "ubAxis:%d, baseN:%ld, baseLen:%ld",
-            actCoreNum_, blockAxis_, blockUnion_, blockFactor_, blockTailFactor_, ubAxis_, baseN_, baseLen_);
+    OP_LOGI(
+        context_->GetNodeName(),
+        "actCoreNum:%d, blockAxis:%d, blockUnion:%ld, blockFactor:%ld, blockTailFactor:%ld,"
+        "ubAxis:%d, baseN:%ld, baseLen:%ld",
+        actCoreNum_, blockAxis_, blockUnion_, blockFactor_, blockTailFactor_, ubAxis_, baseN_, baseLen_);
     tilingData_.set_E(E_);
     tilingData_.set_K(K_);
     tilingData_.set_N(N_);
@@ -743,7 +746,8 @@ static ge::graphStatus TilingPrepare4AscendQuantV2(gert::TilingParseContext* con
     OP_LOGD(context->GetNodeName(), "GetCoreNum:%d, ubSize:%lu", compileInfo->vectorCoreNum, compileInfo->ubSize);
 
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo->isAscend910B = ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3003) || (npuArch == NpuArch::DAV_3113));
+    compileInfo->isAscend910B =
+        ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3003) || (npuArch == NpuArch::DAV_3113));
 
     return ge::GRAPH_SUCCESS;
 }
@@ -762,10 +766,9 @@ static ge::graphStatus Tiling4AscendQuantV2(gert::TilingContext* context)
     auto xFormat = xInputDesc->GetFormat().GetStorageFormat();
     ge::graphStatus status;
     ascendquantv2::AscendQuantV2 tiling(context);
-    if(xFormat == optiling::ascendquantv2::nz_format){
+    if (xFormat == optiling::ascendquantv2::nz_format) {
         status = tiling.DoAscendQuantV2NZTiling();
-    }
-    else{
+    } else {
         status = tiling.DoAscendQuantV2Tiling();
     }
     return status;

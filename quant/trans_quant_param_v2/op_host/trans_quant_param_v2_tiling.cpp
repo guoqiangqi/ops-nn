@@ -58,8 +58,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     bool supportL12btBf16 = false;
-    GetChipFeature(
-        *platformInfo, "AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", "bf16", supportL12btBf16);
+    GetChipFeature(*platformInfo, "AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", "bf16", supportL12btBf16);
     auto scaleInputShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleInputShape);
     auto scaleOriShape = scaleInputShape->GetOriginShape();

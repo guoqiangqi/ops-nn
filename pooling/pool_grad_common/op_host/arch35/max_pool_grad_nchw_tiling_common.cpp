@@ -111,7 +111,7 @@ void MaxPoolGradNCHWTilingCommon::DoBufferCalculate()
     splitData.inputBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE; 
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
 
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
@@ -406,15 +406,9 @@ void MaxPoolGradNCHWTilingCommon::SetTilingData(gert::TilingContext* context_, u
     tilingData->isPad = baseData.isPad;
 }
 
-MaxPoolGradNCHWSplitInfo MaxPoolGradNCHWTilingCommon::GetSplitData() const
-{
-    return splitData;
-}
+MaxPoolGradNCHWSplitInfo MaxPoolGradNCHWTilingCommon::GetSplitData() const { return splitData; }
 
-MaxPoolGradNCHWBaseInfo MaxPoolGradNCHWTilingCommon::GetBaseData()
-{
-    return baseData;
-}
+MaxPoolGradNCHWBaseInfo MaxPoolGradNCHWTilingCommon::GetBaseData() { return baseData; }
 
 ge::graphStatus MaxPoolGradNCHWTilingCommon::PostTiling(gert::TilingContext* context_)
 {

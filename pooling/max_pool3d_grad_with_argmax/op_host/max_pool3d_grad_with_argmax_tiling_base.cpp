@@ -334,20 +334,11 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPool3DGradWithArgmaxTilingBase::IsCapable()
-{
-    return false;
-}
+bool MaxPool3DGradWithArgmaxTilingBase::IsCapable() { return false; }
 
-ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::GetPlatformInfo()
 {
@@ -371,10 +362,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 void MaxPool3DGradWithArgmaxTilingBase::SetCntTailTilingParams()
 {
@@ -430,19 +418,19 @@ void MaxPool3DGradWithArgmaxTilingBase::SetBaseTilingData()
 
 void MaxPool3DGradWithArgmaxTilingBase::PrintTilingData()
 {
-    maxPoolGradParams.isInitOutput = 
-        (maxPoolGradParams.doDim * maxPoolGradParams.kd < maxPoolGradParams.diDim + maxPoolGradParams.pDTop + 
-            maxPoolGradParams.pDBottom) ||
-        (maxPoolGradParams.hoDim * maxPoolGradParams.kh < maxPoolGradParams.hiDim + maxPoolGradParams.pHTop +
-            maxPoolGradParams.pHBottom) ||
-        (maxPoolGradParams.woDim * maxPoolGradParams.kw < maxPoolGradParams.wiDim + maxPoolGradParams.pWTop +
-            maxPoolGradParams.pWBottom) ||
-        (maxPoolGradParams.doDim - 1) * maxPoolGradParams.sd + maxPoolGradParams.kd < maxPoolGradParams.diDim +
-        maxPoolGradParams.pDTop ||
-        (maxPoolGradParams.hoDim - 1) * maxPoolGradParams.sh + maxPoolGradParams.kh < maxPoolGradParams.hiDim +
-        maxPoolGradParams.pHTop ||
-        (maxPoolGradParams.woDim - 1) * maxPoolGradParams.sw + maxPoolGradParams.kw < maxPoolGradParams.wiDim +
-        maxPoolGradParams.pWTop || maxPoolGradParams.isOverLap;
+    maxPoolGradParams.isInitOutput = (maxPoolGradParams.doDim * maxPoolGradParams.kd <
+                                      maxPoolGradParams.diDim + maxPoolGradParams.pDTop + maxPoolGradParams.pDBottom) ||
+                                     (maxPoolGradParams.hoDim * maxPoolGradParams.kh <
+                                      maxPoolGradParams.hiDim + maxPoolGradParams.pHTop + maxPoolGradParams.pHBottom) ||
+                                     (maxPoolGradParams.woDim * maxPoolGradParams.kw <
+                                      maxPoolGradParams.wiDim + maxPoolGradParams.pWTop + maxPoolGradParams.pWBottom) ||
+                                     (maxPoolGradParams.doDim - 1) * maxPoolGradParams.sd + maxPoolGradParams.kd <
+                                         maxPoolGradParams.diDim + maxPoolGradParams.pDTop ||
+                                     (maxPoolGradParams.hoDim - 1) * maxPoolGradParams.sh + maxPoolGradParams.kh <
+                                         maxPoolGradParams.hiDim + maxPoolGradParams.pHTop ||
+                                     (maxPoolGradParams.woDim - 1) * maxPoolGradParams.sw + maxPoolGradParams.kw <
+                                         maxPoolGradParams.wiDim + maxPoolGradParams.pWTop ||
+                                     maxPoolGradParams.isOverLap;
     OP_LOGI(
         context_->GetNodeName(),
         "TilingData nc: %lu, di: %lu, hi: %lu, wi: %lu do: %lu, ho: %lu, wo: %lu, "

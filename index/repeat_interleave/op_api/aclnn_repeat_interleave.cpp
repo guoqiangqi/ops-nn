@@ -63,16 +63,10 @@ static const std::string STR_REPEATS = "repeats";
 static const std::string STR_OUT = "out";
 
 // 得到tensor的维度数
-static inline int64_t GetTensorDimNum(const aclTensor* self)
-{
-    return (int64_t)(self->GetViewShape().GetDimNum());
-}
+static inline int64_t GetTensorDimNum(const aclTensor* self) { return (int64_t)(self->GetViewShape().GetDimNum()); }
 
 // 将dim转变为正整数
-static inline int64_t WrapDim(int64_t dim, int64_t dimNum)
-{
-    return (dim < 0) ? dim + dimNum : dim;
-}
+static inline int64_t WrapDim(int64_t dim, int64_t dimNum) { return (dim < 0) ? dim + dimNum : dim; }
 
 // 取得tensor的元素个数
 static inline int64_t GetTensorElementsNum(const aclTensor* self)
@@ -202,8 +196,7 @@ static bool CheckEmptyTensor(const aclTensor* self, const aclTensor* repeats)
             return true;
         }
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "When tensor self is empty, repeats should be empty / 0 dim tensor / 1 dim \
+            ACLNN_ERR_PARAM_INVALID, "When tensor self is empty, repeats should be empty / 0 dim tensor / 1 dim \
 tensor with only 1 elements, but got shape %s.",
             op::ToString(repeats->GetViewShape()).GetString());
         return false;

@@ -216,21 +216,19 @@ void Conv3DBackpropInputV2Tiling::AlignCout1(uint32_t& cout1A, uint32_t& cout1B,
 
 void Conv3DBackpropInputV2Tiling::Reset()
 {
-    OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                             0, context_->GetRawTilingData()->GetCapacity()) != EOK,
-                    CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
+    OP_TILING_CHECK(
+        memset_s(
+            context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
+            context_->GetRawTilingData()->GetCapacity()) != EOK,
+        CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     opName_ = nullptr;
 }
 
-ge::graphStatus Conv3DBackpropInputV2Tiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus Conv3DBackpropInputV2Tiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch ==
-            NpuArch::DAV_3510) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
         return ge::GRAPH_SUCCESS;
     }
     opName_ = context_->GetNodeName();
@@ -241,8 +239,7 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo()
 
 bool Conv3DBackpropInputV2Tiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch ==
-            NpuArch::DAV_3510) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
         return false;
     }
     return true;
@@ -275,8 +272,9 @@ uint64_t Conv3DBackpropInputV2Tiling::GetTilingKey() const
 {
     const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, enableKernelSplit_, useBasicBlock_);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
-    OP_LOGD(context_->GetNodeName(), "loadB2Condition_, enableKernelSplit_, useBasicBlock_ is: [%u, %u, %u]", \
-            loadB2Condition_, enableKernelSplit_, useBasicBlock_);
+    OP_LOGD(
+        context_->GetNodeName(), "loadB2Condition_, enableKernelSplit_, useBasicBlock_ is: [%u, %u, %u]",
+        loadB2Condition_, enableKernelSplit_, useBasicBlock_);
     return tilingKey;
 }
 
@@ -292,7 +290,8 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::GetWorkspaceSize()
         context_->GetOutputDesc(Y_INDEX) == nullptr,
         CUBE_INNER_ERR_REPORT(opName_, "failed to get y tensor desc from context"), return ge::GRAPH_FAILED);
     if (context_->GetOutputDesc(Y_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW) {
-        size_t singleCoreUsrSpaceSize = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->l0c_size;
+        size_t singleCoreUsrSpaceSize =
+            context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->l0c_size;
         uint32_t coreNum = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
         size_t usrSpaceSize = coreNum * singleCoreUsrSpaceSize;
         workspaces[0] += usrSpaceSize;
@@ -306,8 +305,9 @@ ge::graphStatus Conv3DBackpropInputV2Tiling::PostTiling()
 {
     size_t tilingDataSize = sizeof(Conv3DBackpropInputV2TilingData);
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize);
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           &tilingData_, tilingDataSize);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), &tilingData_,
+        tilingDataSize);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -355,7 +355,7 @@ bool Conv3DBackpropInputV2Tiling::AnalyzeDtype() const
 // currently only supports conv3d_transpose_videogpt_f240_h256_net_ID_1 and conv3d_transpose_videogpt_f240_h256_net_ID_2
 bool Conv3DBackpropInputV2Tiling::CheckKernelSplitEnable() const
 {
-    return (//Below are the fixed values for these two use cases.
+    return ( // Below are the fixed values for these two use cases.
         (runInfo_.real_g == 1 && runInfo_.batch_n == 1 && runInfo_.dedy_d == 62 && runInfo_.dedy_cout1 == 16 &&
          runInfo_.dedy_h == 66 && runInfo_.dedy_w == 66 && runInfo_.dedx_d == 120 && runInfo_.dedx_cin1 == 16 &&
          runInfo_.dedx_h == 128 && runInfo_.dedx_w == 128 && runInfo_.kernel_d == 4 && runInfo_.kernel_h == 4 &&
@@ -973,30 +973,25 @@ void Conv3DBackpropInputV2Tiling::SetDxTilingFromTbeTiling()
 
 void Conv3DBackpropInputV2Tiling::PrintTilingData()
 {
-    TConv3DInputV2Tiling &tiling = tilingData_.conv3DDxTiling;
+    TConv3DInputV2Tiling& tiling = tilingData_.conv3DDxTiling;
     std::stringstream ss;
-    ss << " batch: " << tiling.batch << " cin: " << tiling.cin << " cout: " << tiling.cout
-       << " di: " << tiling.di << " dout: " << tiling.dout << " dk: " << tiling.dk
-       << " ho: " << tiling.ho << " wo: " << tiling.wo << " hi: " << tiling.hi
-       << " wi: " << tiling.wi << " hk: " << tiling.hk << " wk: " << tiling.wk
+    ss << " batch: " << tiling.batch << " cin: " << tiling.cin << " cout: " << tiling.cout << " di: " << tiling.di
+       << " dout: " << tiling.dout << " dk: " << tiling.dk << " ho: " << tiling.ho << " wo: " << tiling.wo
+       << " hi: " << tiling.hi << " wi: " << tiling.wi << " hk: " << tiling.hk << " wk: " << tiling.wk
        << " singleCoreBatch: " << tiling.singleCoreBatch << " singleCoreGroup: " << tiling.singleCoreGroup
        << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreCin: " << tiling.singleCoreCin
-       << " singleCoreHo: " << tiling.singleCoreHo << " baseM: " << tiling.baseM
-       << " baseK: " << tiling.baseK << " baseN: " << tiling.baseN << " baseD: " << tiling.baseD
-       << " baseBatch: " << tiling.baseBatch << " baseGroup: " << tiling.baseGroup
-       << " stepM: " << tiling.stepM << " stepN: " << tiling.stepN << " stepKa: " << tiling.stepKa
-       << " stepKb: " << tiling.stepKb << " stepBatch: " << tiling.stepBatch
+       << " singleCoreHo: " << tiling.singleCoreHo << " baseM: " << tiling.baseM << " baseK: " << tiling.baseK
+       << " baseN: " << tiling.baseN << " baseD: " << tiling.baseD << " baseBatch: " << tiling.baseBatch
+       << " baseGroup: " << tiling.baseGroup << " stepM: " << tiling.stepM << " stepN: " << tiling.stepN
+       << " stepKa: " << tiling.stepKa << " stepKb: " << tiling.stepKb << " stepBatch: " << tiling.stepBatch
        << " stepGroup: " << tiling.stepGroup << " al0Pbuffer: " << tiling.al0Pbuffer
        << " bl0Pbuffer: " << tiling.bl0Pbuffer << " cl0Pbuffer: " << tiling.cl0Pbuffer
-       << " al1Pbuffer: " << tiling.al1Pbuffer << " bl1Pbuffer: " << tiling.bl1Pbuffer
-       << " group: " << tiling.group << " strideH: " << tiling.strideH
-       << " strideW: " << tiling.strideW << " strideD: " << tiling.strideD
-       << " padFront: " << tiling.padFront << " padBack: " << tiling.padBack
-       << " padUp: " << tiling.padUp << " padDown: " << tiling.padDown
-       << " padLeft: " << tiling.padLeft << " padRight: " << tiling.padRight
-       << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW
-       << " dilationD: " << tiling.dilationD << " iterateOrder: " << tiling.iterateOrder
-       << " hf32Flag: " << tiling.hf32Flag;
+       << " al1Pbuffer: " << tiling.al1Pbuffer << " bl1Pbuffer: " << tiling.bl1Pbuffer << " group: " << tiling.group
+       << " strideH: " << tiling.strideH << " strideW: " << tiling.strideW << " strideD: " << tiling.strideD
+       << " padFront: " << tiling.padFront << " padBack: " << tiling.padBack << " padUp: " << tiling.padUp
+       << " padDown: " << tiling.padDown << " padLeft: " << tiling.padLeft << " padRight: " << tiling.padRight
+       << " dilationH: " << tiling.dilationH << " dilationW: " << tiling.dilationW << " dilationD: " << tiling.dilationD
+       << " iterateOrder: " << tiling.iterateOrder << " hf32Flag: " << tiling.hf32Flag;
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
 }
 

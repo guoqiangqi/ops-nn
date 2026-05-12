@@ -29,15 +29,9 @@ using namespace ge;
 
 class GeluGradTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GeluGradTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GeluGradTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GeluGradTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GeluGradTilingTest TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

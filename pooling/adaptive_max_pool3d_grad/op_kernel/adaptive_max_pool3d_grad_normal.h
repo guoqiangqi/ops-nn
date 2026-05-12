@@ -25,13 +25,9 @@ using namespace AscendC;
 using namespace AdaptiveMaxPool3DGradComm;
 
 template <typename TX, typename TGrad, typename TArgmax, typename TY, bool IsOverlap>
-class AdaptiveMaxPool3DGradNormal
-{
+class AdaptiveMaxPool3DGradNormal {
 public:
-    __aicore__ inline AdaptiveMaxPool3DGradNormal(TPipe* Pipe)
-    {
-        pipe = Pipe;
-    }
+    __aicore__ inline AdaptiveMaxPool3DGradNormal(TPipe* Pipe) { pipe = Pipe; }
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR usrWorkspace,
         const AdaptiveMaxPool3DGradTilingData* __restrict__ tiling)
@@ -79,7 +75,8 @@ public:
     __aicore__ inline void InitInputsOutputs(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR usrWorkspace)
     {
         gradGm.SetGlobalBuffer((__gm__ TGrad*)grad, params_.ncDim * params_.doDim * params_.hoDim * params_.woDim);
-        argmaxGm.SetGlobalBuffer((__gm__ TArgmax*)argmax, params_.ncDim * params_.doDim * params_.hoDim * params_.woDim);
+        argmaxGm.SetGlobalBuffer(
+            (__gm__ TArgmax*)argmax, params_.ncDim * params_.doDim * params_.hoDim * params_.woDim);
         yGm.SetGlobalBuffer((__gm__ TY*)y, params_.ncDim * params_.diHiWiLen);
         if constexpr (!is_same<TY, float>::value && IsOverlap) {
             workspaceGm.SetGlobalBuffer((__gm__ float*)usrWorkspace, params_.ncDim * params_.diHiWiLen);

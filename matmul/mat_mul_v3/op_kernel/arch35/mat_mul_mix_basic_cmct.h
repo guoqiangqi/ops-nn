@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -23,28 +23,30 @@ namespace MatmulV3Advanced {
 using namespace Cmct;
 using namespace Cmct::Gemm;
 
-template<uint64_t OpType, class OutType>
+template <uint64_t OpType, class OutType>
 struct FusionOpSelector;
 
-template<class OutType>
+template <class OutType>
 struct FusionOpSelector<OP_TYPE_MUL, OutType> {
     using type = Block::FusionMul<OutType, OutType>;
 };
 
-template<class OutType>
+template <class OutType>
 struct FusionOpSelector<OP_TYPE_ADD, OutType> {
     using type = Block::FusionAdd<OutType, OutType>;
 };
 
-template<class OutType>
+template <class OutType>
 struct FusionOpSelector<0, OutType> {
     using type = Block::DefaultFusion<OutType, OutType>;
 };
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
-          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
-__aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
+template <
+    class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
+    uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
+__aicore__ inline void MatMulMixWithoutQueActKernel(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData,
+    int64_t batch = 0)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -74,7 +76,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
 
     // 定义BlockEpilogue类型
     using BlockEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, OutType, FusionOp>;
-    
+
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
 
@@ -86,9 +88,8 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
         {aGM, bGM, yGM, biasGM},                           // gm addr
         {yGM, {x3GM}},                                     // epilogue and fusion args
         {&tilingData}};
-   
+
     MatmulKernel mm;
     mm(params);
 }
-}
-
+} // namespace MatmulV3Advanced

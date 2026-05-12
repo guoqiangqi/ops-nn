@@ -65,4 +65,3 @@ struct TensorTraitL1<false, T, TPos> {
                 AscendC::Stride<Cmct::Gemm::_16, Cmct::Gemm::_256>, AscendC::Stride<Cmct::Gemm::_1, uint64_t>>>>;
 };
 } // namespace Cmct::Gemm
-

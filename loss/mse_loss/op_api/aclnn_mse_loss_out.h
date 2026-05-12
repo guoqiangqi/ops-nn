@@ -23,7 +23,7 @@ extern "C" {
  * @domain aclnn_ops_train
  *
  * 算子功能：计算输入x和目标y中每个元素之间的均方误差。
- *  
+ *
  * @param [in] self: npu device侧的aclTensor。
  * @param [in] target: npu device侧的aclTensor。
  * @param [in] reduction: host侧的int64。
@@ -32,9 +32,9 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction,
-                                                      aclTensor* out, uint64_t* workspaceSize,
-                                                      aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnMseLossOutGetWorkspaceSize(
+    const aclTensor* self, const aclTensor* target, int64_t reduction, aclTensor* out, uint64_t* workspaceSize,
+    aclOpExecutor** executor);
 
 /**
  * @brief aclnnMseLossOut的第二段接口，用于执行计算。
@@ -47,11 +47,11 @@ ACLNN_API aclnnStatus aclnnMseLossOutGetWorkspaceSize(const aclTensor* self, con
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnMseLossOut(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                      aclrtStream stream);
+ACLNN_API aclnnStatus
+aclnnMseLossOut(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_MSE_LOSS_OUT_H_
+#endif // OP_API_INC_MSE_LOSS_OUT_H_

@@ -93,12 +93,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     std::vector<int64_t> xShape = {4, 4};
-    std::vector<float> xHostData = {
-        1.0f, -1.0f, 2.0f, -2.0f,
-        0.5f, -0.5f, 3.0f, -3.0f,
-        0.0f, -0.1f, 4.0f, -4.0f,
-        0.1f, -5.0f, 1.5f, -1.5f
-    };
+    std::vector<float> xHostData = {1.0f, -1.0f, 2.0f, -2.0f, 0.5f, -0.5f, 3.0f, -3.0f,
+                                    0.0f, -0.1f, 4.0f, -4.0f, 0.1f, -5.0f, 1.5f, -1.5f};
 
     aclTensor* x = nullptr;
     void* xDeviceAddr = nullptr;

@@ -26,13 +26,12 @@ constexpr uint64_t KERNEL_TEMPLATE_TYPE_PPMATMUL = 3;
 constexpr uint64_t PPMATMUL_PRIORITY_M = 1024;
 constexpr uint64_t PPMATMUL_WORKSPACE_SIZE = 24 * 1024 * 1024;
 constexpr uint64_t NO_BATCH_DIM_SUM = 2;
-}  // namespace
+} // namespace
 
 namespace optiling {
 
-PpMatmulInt8Tiling::PpMatmulInt8Tiling(gert::TilingContext *context)
-    : QuantBatchMatmulV3TilingBase(context, false),
-      tilingData_(tilingDataSelf_)
+PpMatmulInt8Tiling::PpMatmulInt8Tiling(gert::TilingContext* context)
+    : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
 {
     Reset();
 }
@@ -41,16 +40,15 @@ void PpMatmulInt8Tiling::Reset()
 {
     if (!isTilingOut_) {
         tilingData_ = PpMatmulTilingData();
-        OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                                 0, context_->GetRawTilingData()->GetCapacity()) != EOK,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return );
+        OP_TILING_CHECK(
+            memset_s(
+                context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
+                context_->GetRawTilingData()->GetCapacity()) != EOK,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
     }
 }
 
-ge::graphStatus PpMatmulInt8Tiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus PpMatmulInt8Tiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus PpMatmulInt8Tiling::GetShapeAttrsInfo()
 {
@@ -69,9 +67,9 @@ bool PpMatmulInt8Tiling::IsCapable()
     if (attrs) {
         size_t idx = 0;
         auto dtypePtr = attrs->GetAttrPointer<int64_t>(idx++);
-        OP_TILING_CHECK(!dtypePtr,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "There should be at least the required dtype attr."),
-                        return false);
+        OP_TILING_CHECK(
+            !dtypePtr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "There should be at least the required dtype attr."),
+            return false);
         auto transposeX1Ptr = attrs->GetAttrPointer<bool>(idx++);
         auto transposeX2Ptr = attrs->GetAttrPointer<bool>(idx++);
         bool transA = transposeX1Ptr ? *transposeX1Ptr : false;
@@ -92,18 +90,15 @@ ge::graphStatus PpMatmulInt8Tiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus PpMatmulInt8Tiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus PpMatmulInt8Tiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 uint64_t PpMatmulInt8Tiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(1, KERNEL_TEMPLATE_TYPE_PPMATMUL, 0, 0);  // 13
+    return GET_TPL_TILING_KEY(1, KERNEL_TEMPLATE_TYPE_PPMATMUL, 0, 0); // 13
 }
 
 ge::graphStatus PpMatmulInt8Tiling::GetWorkspaceSize()
 {
-    workspaceSize_ = static_cast<size_t>(PPMATMUL_WORKSPACE_SIZE);  // 24M same as ppmatmul tiling
+    workspaceSize_ = static_cast<size_t>(PPMATMUL_WORKSPACE_SIZE); // 24M same as ppmatmul tiling
     return ge::GRAPH_SUCCESS;
 }
 
@@ -131,18 +126,19 @@ ge::graphStatus PpMatmulInt8Tiling::PostTiling()
         tilingDataSize_ % sizeof(uint64_t) != 0UL,
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
         return ge::GRAPH_FAILED);
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), tilingDataSize_);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(ppMatmulDefaultTilingData_.blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
-    size_t *workspaces = context_->GetWorkspaceSizes(1);  // set workspace
+    size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
 
-}  // namespace optiling
+} // namespace optiling

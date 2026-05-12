@@ -21,13 +21,10 @@
 using namespace MultiAddRmsNormDynQnt;
 
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
-class KernelMultiAddRmsNormDynamicQuantNormal : public KernelMultiAddRmsNormDynamicQuantBase<T, TILING_KEY, BUFFER_NUM>
-{
+class KernelMultiAddRmsNormDynamicQuantNormal
+    : public KernelMultiAddRmsNormDynamicQuantBase<T, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelMultiAddRmsNormDynamicQuantNormal(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelMultiAddRmsNormDynamicQuantNormal(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
@@ -37,7 +34,8 @@ public:
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2);
         this->InitOutGlobalTensors(y1, y2, x, y, outScale1, outScale2);
-        this->numRowsAligned = (this->rowStep + MultiAddRNDQ::ELEM_PER_BLK_FP32 - 1) / MultiAddRNDQ::ELEM_PER_BLK_FP32 * MultiAddRNDQ::ELEM_PER_BLK_FP32;
+        this->numRowsAligned = (this->rowStep + MultiAddRNDQ::ELEM_PER_BLK_FP32 - 1) / MultiAddRNDQ::ELEM_PER_BLK_FP32 *
+                               MultiAddRNDQ::ELEM_PER_BLK_FP32;
         this->ubAligned = (this->numLastDimAligned - this->numLastDim) >= ELEM_PER_BLK_FP16;
         /*
           UB = 3 * this->rowStep * alignedCol * sizeof(T)
@@ -294,7 +292,7 @@ private:
             eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventVS);
             WaitFlag<HardEvent::V_S>(eventVS);
-            
+
             maxTemp = tmpTensor[rid * this->numLastDimAligned].GetValue(0); // Reduce
             scaleTemp = SafeDiv(DYNAMIC_QUANT_DIVIDEND, maxTemp);
             scaleTensor.SetValue(rid, 1 / scaleTemp);

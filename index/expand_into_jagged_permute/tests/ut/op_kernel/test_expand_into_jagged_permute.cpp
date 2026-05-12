@@ -36,14 +36,8 @@ extern "C" __global__ __aicore__ void expand_into_jagged_permute(
 
 class expand_into_jagged_permute_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "expand_into_jagged_permute_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "expand_into_jagged_permute_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "expand_into_jagged_permute_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "expand_into_jagged_permute_test TearDown\n" << endl; }
 };
 
 TEST_F(expand_into_jagged_permute_test, test_int32)

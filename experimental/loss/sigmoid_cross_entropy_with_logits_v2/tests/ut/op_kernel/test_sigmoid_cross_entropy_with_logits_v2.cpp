@@ -33,14 +33,8 @@ extern "C" __global__ __aicore__ void sigmoid_cross_entropy_with_logits_v2(
 
 class sigmoid_cross_entropy_with_logits_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "sigmoid_cross_entropy_with_logits_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "sigmoid_cross_entropy_with_logits_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "sigmoid_cross_entropy_with_logits_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "sigmoid_cross_entropy_with_logits_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(sigmoid_cross_entropy_with_logits_v2_test, test_case_0)

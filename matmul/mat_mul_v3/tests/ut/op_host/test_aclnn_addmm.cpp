@@ -24,18 +24,11 @@
 using namespace std;
 using namespace op;
 
-class l2_addmm_test : public testing::Test
-{
+class l2_addmm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "addmm_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "addmm_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "addmm_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "addmm_test TearDown" << endl; }
 
     void test_run(
         vector<int64_t> selfDims, aclDataType selfDtype, aclFormat selfFormat, vector<int64_t> selfRange,

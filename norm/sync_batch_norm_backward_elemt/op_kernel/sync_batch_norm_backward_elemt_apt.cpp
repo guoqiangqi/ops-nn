@@ -30,7 +30,8 @@ extern "C" __global__ __aicore__ void sync_batch_norm_backward_elemt(
     GET_TILING_DATA(tilingData, tiling);
     TPipe pipe;
     if (TILING_KEY_IS(0)) {
-        ElementwiseSch<0UL, SyncBatchNormBackwardElemtDag<DTYPE_GRAD_OUTPUT, DTYPE_MEAN>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+        ElementwiseSch<0UL, SyncBatchNormBackwardElemtDag<DTYPE_GRAD_OUTPUT, DTYPE_MEAN>::OpDag> sch(
+            &(tilingData.baseTiling), &pipe);
         sch.Init(grad_output, save_input, mean, invstd, weight, mean_dy, mean_dy_xmu, grad_input);
         sch.Process();
     }

@@ -23,10 +23,9 @@
 #include "op_cache_def_tiling.h"
 #include "../../op_kernel/weight_quant_batch_matmul_v2_kernel_tiling_key.h"
 
-using Ops::NN::Optiling::RecursiveSum;
-using Ops::NN::Optiling::RecursiveSum;
 using Ops::NN::GenWqbmmTiling;
 using Ops::NN::WQBMM_MSD;
+using Ops::NN::Optiling::RecursiveSum;
 
 namespace optiling {
 
@@ -79,12 +78,14 @@ ge::graphStatus WeightQuantBatchMatmulV2Msd::PostTiling()
     OP_LOGD(opName_, "set blkDim %d", blkDim);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    if ( npuArch == NpuArch::DAV_2201 ) {
+    if (npuArch == NpuArch::DAV_2201) {
         // WeightQuantBatchMatmulV2MsdMultiCoreKernel/WeightQuantBatchMatmulV2MsdSplitKKernel kernel use SyncAll()
-        context_->SetScheduleMode(1); 
+        context_->SetScheduleMode(1);
     }
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(), tilingDataSize);
-    if (ret != EOK){
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(),
+        tilingDataSize);
+    if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
@@ -353,8 +354,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Msd::DoMSDGroupSplitKOpTiling()
             matmulInfoPtr_->kSize),
         return ge::GRAPH_FAILED);
     // cube开db，需要乘以2
-    tilingData_->matmulTiling.depthB1 =
-        DB_BUFFER * tilingData_->matmulTiling.stepKb * tilingData_->matmulTiling.stepN;
+    tilingData_->matmulTiling.depthB1 = DB_BUFFER * tilingData_->matmulTiling.stepKb * tilingData_->matmulTiling.stepN;
     blkDim_ = std::max(
         std::min(
             kBlockNum * ops::CeilDiv(matmulInfoPtr_->mSize, static_cast<uint64_t>(tilingData_->v1BaseM)),
@@ -371,7 +371,8 @@ uint64_t WeightQuantBatchMatmulV2Msd::GetInnerPreciseTilingKey() const
     uint64_t socVersionType = tilingKeyConfigure.socVersionType / 10UL;
     uint64_t subSocVersionType = 0UL;
     uint64_t antiquantScenario = tilingKeyConfigure.quantizationScenario;
-    uint64_t algorithm = static_cast<uint64_t>(OptimizationAlgorithmCategory::MULTI_SCALE_DEQUANT); // 3 means CUSTOM tilingkey algorithm
+    uint64_t algorithm =
+        static_cast<uint64_t>(OptimizationAlgorithmCategory::MULTI_SCALE_DEQUANT); // 3 means CUSTOM tilingkey algorithm
     uint64_t subAlgorithm = static_cast<uint64_t>(OptimizationAlgorithmSubCategory::SPLIT_K);
     uint64_t subAlgorithmCustom = 0UL;
     uint64_t innerPrecise = matmulInfoPtr_->innerPrecise;
@@ -385,20 +386,17 @@ uint64_t WeightQuantBatchMatmulV2Msd::GetInnerPreciseTilingKey() const
     bool hasBias = false;
     bool isBiasFp32 = false;
     bool isWeightNz = (tilingKeyConfigure.weightFormat == 1UL) ? true : false; // WeightFormat::ND
-    uint64_t templateExtra = 3UL; // 3 means TEMPLATE_EXTRA_NOT_USED
-    uint64_t fullLoadMode = 5UL; // 5 means FULL_LOAD_MODE_NOT_USED
+    uint64_t templateExtra = 3UL;                                              // 3 means TEMPLATE_EXTRA_NOT_USED
+    uint64_t fullLoadMode = 5UL;                                               // 5 means FULL_LOAD_MODE_NOT_USED
     uint64_t batch = 0UL;
     return GET_TPL_TILING_KEY(
-        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-        innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-        hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom, innerPrecise,
+        templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset, hasBias, isBiasFp32,
+        isWeightNz, templateExtra, fullLoadMode, batch);
 }
 
 // 4、计算高阶API的TilingData
-ge::graphStatus WeightQuantBatchMatmulV2Msd::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus WeightQuantBatchMatmulV2Msd::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 // 5、计算TilingKey
 uint64_t WeightQuantBatchMatmulV2Msd::GetTilingKey() const
@@ -435,23 +433,23 @@ uint64_t WeightQuantBatchMatmulV2Msd::GetTilingKey() const
             templateExtra = static_cast<uint64_t>(KernelTemplateTypeExtra::HIGH_PRECISION);
             return GET_TPL_TILING_KEY(
                 socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-                innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-                hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+                innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType,
+                hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
         } else {
             if (splitKFlag_) {
                 isWeightNz = true; // KernelTemplateType::WEIGHT_NZ
                 templateExtra = static_cast<uint64_t>(KernelTemplateTypeExtra::MSD_GENERAL);
                 return GET_TPL_TILING_KEY(
                     socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-                    innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-                    hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+                    innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType,
+                    hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
             }
-            isWeightNz = true; // KernelTemplateType::WEIGHT_NZ
+            isWeightNz = true;   // KernelTemplateType::WEIGHT_NZ
             templateExtra = 3UL; // 3 means TEMPLATE_EXTRA_NOT_USED
             return GET_TPL_TILING_KEY(
                 socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-                innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-                hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+                innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType,
+                hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
         }
     }
 
@@ -468,15 +466,15 @@ uint64_t WeightQuantBatchMatmulV2Msd::GetTilingKey() const
             templateExtra = static_cast<uint64_t>(KernelTemplateTypeExtra::HIGH_PRECISION);
             return GET_TPL_TILING_KEY(
                 socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-                innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-                hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+                innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType,
+                hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
         } else {
             isWeightNz = false;
             templateExtra = 3UL; // 3 means TEMPLATE_EXTRA_NOT_USED
             return GET_TPL_TILING_KEY(
                 socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-                innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-                hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+                innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType,
+                hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
         }
     }
 }
@@ -506,11 +504,9 @@ bool WeightQuantBatchMatmulV2Msd::CheckCacheTiling()
     }
 
     int kaStepIter = ops::CeilDiv(
-        tilingData_->matmulTiling.singleCoreK,
-        tilingData_->matmulTiling.baseK * tilingData_->matmulTiling.stepKa);
+        tilingData_->matmulTiling.singleCoreK, tilingData_->matmulTiling.baseK * tilingData_->matmulTiling.stepKa);
     int kbStepIter = ops::CeilDiv(
-        tilingData_->matmulTiling.singleCoreK,
-        tilingData_->matmulTiling.baseK * tilingData_->matmulTiling.stepKb);
+        tilingData_->matmulTiling.singleCoreK, tilingData_->matmulTiling.baseK * tilingData_->matmulTiling.stepKb);
     OP_TILING_CHECK(
         !splitKFlag_ && kaStepIter % kbStepIter != 0 && kbStepIter % kaStepIter != 0,
         OP_LOGW(
@@ -522,8 +518,7 @@ bool WeightQuantBatchMatmulV2Msd::CheckCacheTiling()
 
     OP_TILING_CHECK(
         tilingData_->matmulTiling.singleCoreM % order_ != 0,
-        OP_LOGW(
-            opName_, "singleCoreM must %%  %d = 0, actual is %d", order_, tilingData_->matmulTiling.singleCoreM),
+        OP_LOGW(opName_, "singleCoreM must %%  %d = 0, actual is %d", order_, tilingData_->matmulTiling.singleCoreM),
         return false);
 
     // int8场景：ND-NK 和 NZ-KN singleCoreN允许产生非256对齐的解; int4场景：singleCoreN允许产生非256对齐的解
@@ -631,10 +626,9 @@ bool WeightQuantBatchMatmulV2Msd::InvokeCacheTiling()
             tilingData_->matmulTiling, multiCoreResult,
             {order_ * matmulInfoPtr_->mSize,
              std::min(matmulInfoPtr_->kSize, static_cast<uint64_t>(tilingData_->v1BaseK)),
-             std::min(matmulInfoPtr_->nSize, static_cast<uint64_t>(tilingData_->taskNSize)),
-             matmulInfoPtr_->bDtype, matmulInfoPtr_->bDtype, ge::DT_INT32, ge::DT_INT32, matmulInfoPtr_->transA,
-             matmulInfoPtr_->transB, false, matmulInfoPtr_->aFormat, matmulInfoPtr_->bFormat, ge::FORMAT_ND,
-             matmulInfoPtr_->quantType, false},
+             std::min(matmulInfoPtr_->nSize, static_cast<uint64_t>(tilingData_->taskNSize)), matmulInfoPtr_->bDtype,
+             matmulInfoPtr_->bDtype, ge::DT_INT32, ge::DT_INT32, matmulInfoPtr_->transA, matmulInfoPtr_->transB, false,
+             matmulInfoPtr_->aFormat, matmulInfoPtr_->bFormat, ge::FORMAT_ND, matmulInfoPtr_->quantType, false},
             aicoreParams_, context_);
         OP_LOGI_IF_RETURN(
             !result, false, opName_, "cannot get tiling from cachetiling, mnk[%lu, %lu, %u]", matmulInfoPtr_->mSize,
@@ -667,8 +661,7 @@ bool WeightQuantBatchMatmulV2Msd::GetMatMulTiling()
             cubeSingleCoreN = ops::CeilAlign(maxCubeSingleCoreN, static_cast<uint32_t>(32));
         }
         tilingData_->cubeBlockDimM = static_cast<uint8_t>(1);
-        tilingData_->cubeBlockDimN =
-            static_cast<uint8_t>(ops::CeilDiv(nSize, static_cast<uint64_t>(cubeSingleCoreN)));
+        tilingData_->cubeBlockDimN = static_cast<uint8_t>(ops::CeilDiv(nSize, static_cast<uint64_t>(cubeSingleCoreN)));
         matmul_tiling::CubeFormat bCube = matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ ?
                                               matmul_tiling::CubeFormat::NZ :
                                               matmul_tiling::CubeFormat::ND;
@@ -754,7 +747,8 @@ bool WeightQuantBatchMatmulV2Msd::GetTilingFromCache()
     }
 
     OP_LOGD(opName_, "the Msd template get mm tiling from cache");
-    SetMatmulTilingFromCacheData(matmulTilingCache, tilingData_->matmulTiling, matmulInfoPtr_->mSize * order_, nSize, 0);
+    SetMatmulTilingFromCacheData(
+        matmulTilingCache, tilingData_->matmulTiling, matmulInfoPtr_->mSize * order_, nSize, 0);
 
     tilingData_->cubeBlockDimM = matmulTilingCache.mDim_;
     tilingData_->cubeBlockDimN = matmulTilingCache.nDim_;

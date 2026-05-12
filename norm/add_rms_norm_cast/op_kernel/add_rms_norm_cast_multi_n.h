@@ -22,10 +22,7 @@ using namespace RmsNorm;
 template <typename T>
 class KernelAddRmsNormCastMultiN {
 public:
-    __aicore__ inline KernelAddRmsNormCastMultiN(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormCastMultiN(TPipe* pipe) { Ppipe = pipe; }
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y1, GM_ADDR y2, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace,
         const AddRMSNormCastTilingData* tiling)

@@ -88,10 +88,7 @@ const static std::map<NpuArch, CheckStreamKSKTilingFunc> CheckStreamKSKTilingFun
 };
 
 // ------------------------------ GetL0C2OutFlag -------------------------------------------//
-MatMulV3L0C2Out GetL0C2OutFlagDefault(const MatMulV3Args& /* args */)
-{
-    return MatMulV3L0C2Out::ON_THE_FLY;
-}
+MatMulV3L0C2Out GetL0C2OutFlagDefault(const MatMulV3Args& /* args */) { return MatMulV3L0C2Out::ON_THE_FLY; }
 
 MatMulV3L0C2Out GetL0C2OutFlagDav3510(const MatMulV3Args& args)
 {

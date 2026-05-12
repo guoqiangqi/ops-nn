@@ -25,8 +25,7 @@ const int32_t OFFSET_DIM_VALUE = 3;
 template <typename T, typename T1, typename T2>
 class DeformableOffset {
 public:
-    __aicore__ inline DeformableOffset()
-    {}
+    __aicore__ inline DeformableOffset() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR offsets, GM_ADDR y, GM_ADDR workspace,
         const DeformableOffsetsTilingDataSimt* __restrict tilingData);
@@ -52,15 +51,12 @@ __aicore__ inline void DeformableOffset<T, T1, T2>::Init(
     tiling_ = tilingData;
 }
 
-__simt_callee__ __aicore__ __attribute__((always_inline)) inline float GetFloorValue(float x)
-{
-    return __floorf(x);
-}
+__simt_callee__ __aicore__ __attribute__((always_inline)) inline float GetFloorValue(float x) { return __floorf(x); }
 
 template <typename T, typename T1, typename T2>
 __simt_callee__ __aicore__ __attribute__((always_inline)) inline T GetInputPointValue(
-    __gm__ T* inputImgGmAddr, T1 inputHeight, T1 inputWidth, T1 channelIndex,
-    T1 inputDataBatchOffset, T1 imgHeight, T1 imgWidth, T1 imgWidthStride, T1 imgChannel)
+    __gm__ T* inputImgGmAddr, T1 inputHeight, T1 inputWidth, T1 channelIndex, T1 inputDataBatchOffset, T1 imgHeight,
+    T1 imgWidth, T1 imgWidthStride, T1 imgChannel)
 {
     if (inputHeight >= 0 && inputWidth >= 0 && inputHeight < imgHeight && inputWidth < imgWidth) {
         return inputImgGmAddr
@@ -113,14 +109,12 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline T DeformableOff
 // LAUNCH_BOUND
 template <typename T, typename T1, typename T2>
 __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void ComputeDeformableOffset(
-    __gm__ T* inputImgGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGmAddr, T1 blockNumber, T1 numKernels,
-    T1 imgOutWidth, T1 imgChannel, T1 imgHeight, T1 imgWidth, T1 strideH,
-    T1 strideW, T1 dilationH, T1 dilationW, T1 padsH, T1 padsW, T1 dimKh,
-    T1 dimKw, T1 outputPointWidthStride, T1 outputWidthStride, T1 outputKernelWidthStride,
-    T1 outputBatchStride, T1 offsetBatchStride, T1 offsetKernelElementStride,
-    T1 offsetPointStride, T1 offsetWidthStride, T1 imgBatchStride, T1 imgWidthStride,
-    T1 groups, T1 outImgSize, T2 shiftB_, T2 mB_, T2 shiftH_, T2 mH_,
-    T2 shiftW_, T2 mW_, T2 shiftC_, T2 mC_, T1 blockId_)
+    __gm__ T* inputImgGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGmAddr, T1 blockNumber, T1 numKernels, T1 imgOutWidth,
+    T1 imgChannel, T1 imgHeight, T1 imgWidth, T1 strideH, T1 strideW, T1 dilationH, T1 dilationW, T1 padsH, T1 padsW,
+    T1 dimKh, T1 dimKw, T1 outputPointWidthStride, T1 outputWidthStride, T1 outputKernelWidthStride,
+    T1 outputBatchStride, T1 offsetBatchStride, T1 offsetKernelElementStride, T1 offsetPointStride,
+    T1 offsetWidthStride, T1 imgBatchStride, T1 imgWidthStride, T1 groups, T1 outImgSize, T2 shiftB_, T2 mB_,
+    T2 shiftH_, T2 mH_, T2 shiftW_, T2 mW_, T2 shiftC_, T2 mC_, T1 blockId_)
 {
     T1 offsetGroupKernelStride = dimKh * dimKw;
     T1 heightOffset = HEIGHT_OFFSET_INDEX * offsetKernelElementStride;
@@ -152,7 +146,7 @@ __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__ void ComputeDeformableOff
         T1 newInputIndex = batchNum * imgBatchStride;
 
         T1 offsetBaseAdrr = newOffsetIndex + heightCol * offsetWidthStride + widthCol * offsetPointStride +
-                                  groupsIndex * offsetGroupKernelStride;
+                            groupsIndex * offsetGroupKernelStride;
         for (T1 i = 0; i < dimKh; i++) {
             for (T1 j = 0; j < dimKw; j++) {
                 T1 offsetAdrr = offsetBaseAdrr + (i * dimKw + j);

@@ -76,5 +76,4 @@ __aicore__ inline void MatMulFixpipeOptiActKernel(
     MatmulKernel mm;
     mm(params);
 }
-}
-
+} // namespace MatmulV3Advanced

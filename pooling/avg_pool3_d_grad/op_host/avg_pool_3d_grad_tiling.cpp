@@ -83,18 +83,18 @@ auto max(T a, T b) -> T
     return a >= b ? a : b;
 }
 
-inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context) {
-  auto json_str = context->GetCompiledJson();
-  OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
-  std::unique_ptr<nlohmann::json> parsed_object_cinfo =
-      std::make_unique<nlohmann::json>(nlohmann::json(nlohmann::json::parse(json_str)));
-  return parsed_object_cinfo;
+inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context)
+{
+    auto json_str = context->GetCompiledJson();
+    OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
+    std::unique_ptr<nlohmann::json> parsed_object_cinfo =
+        std::make_unique<nlohmann::json>(nlohmann::json(nlohmann::json::parse(json_str)));
+    return parsed_object_cinfo;
 }
 
 class AvgPool3dGradTiling {
 public:
-    explicit AvgPool3dGradTiling(gert::TilingContext* context) : tilingContext_(context)
-    {}
+    explicit AvgPool3dGradTiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
     ge::graphStatus SetKernelTiling();
     void TilingDataPrint() const;
@@ -119,10 +119,10 @@ private:
     ge::graphStatus InitBaseParams(gert::Shape& gradShape, ge::DataType& dtype);
     void CalcShapeVars(const gert::Shape& gradShape, int64_t& ncShape, int64_t& ndhwShape, int64_t& cShape);
     void SetWorkspace(ge::DataType dtype, int64_t ncShape);
-    void CalcCoreNumAndDetermineFlag(const AvgPool3DGradCubeCompileInfo* compileInfo,
-                                                      int64_t ncShape, int64_t ndhwShape, int64_t gradDim0);
-    void DispatchTilingStrategy(uint64_t ubSizePlatform, ge::DataType dtype,
-                                                 int64_t cShape, int64_t ndhwShape);
+    void CalcCoreNumAndDetermineFlag(
+        const AvgPool3DGradCubeCompileInfo* compileInfo, int64_t ncShape, int64_t ndhwShape, int64_t gradDim0);
+    void DispatchTilingStrategy(uint64_t ubSizePlatform, ge::DataType dtype, int64_t cShape, int64_t ndhwShape);
+
 private:
     gert::TilingContext* tilingContext_ = nullptr;
     AvgPool3dGradTilingParam tilingData_;
@@ -205,10 +205,7 @@ private:
     uint64_t ubSize = 0;
 };
 
-int64_t AvgPool3dGradTiling::AlignDown(int64_t num, int64_t rnd)
-{
-    return ((rnd) == 0 ? 0 : ((num / rnd) * rnd));
-}
+int64_t AvgPool3dGradTiling::AlignDown(int64_t num, int64_t rnd) { return ((rnd) == 0 ? 0 : ((num / rnd) * rnd)); }
 
 int64_t AvgPool3dGradTiling::AlignUp(int64_t num, int64_t rnd) const
 {
@@ -378,7 +375,7 @@ void AvgPool3dGradTiling::Tiling4Block(const uint64_t ubSizePlatform, const ge::
     OP_LOGD(tilingContext_->GetNodeName(), "tiling for block param start");
     BasicBlockSizeGet(ubSizePlatform, dtype); // 核间信息
     BasicBlockCore();
-    BasicBlockUb(ubSizePlatform, dtype); // 核内信息
+    BasicBlockUb(ubSizePlatform, dtype);      // 核内信息
     OP_LOGD(tilingContext_->GetNodeName(), "tiling for block param end");
 }
 
@@ -536,7 +533,8 @@ void AvgPool3dGradTiling::SetTilingKey(const ge::DataType& dtype)
     bool isFp32 = dtype == ge::DT_FLOAT;
     uint64_t tilingKey;
     if ((isOnlyT_ != 0UL) && dataFormat_ == "NCDHW") {
-        tilingKey = isFp32 ? static_cast<uint64_t>(TILINGKEY_ONLY_T_FP32) : static_cast<uint64_t>(TILINGKEY_ONLY_T_BF16);
+        tilingKey =
+            isFp32 ? static_cast<uint64_t>(TILINGKEY_ONLY_T_FP32) : static_cast<uint64_t>(TILINGKEY_ONLY_T_BF16);
     } else if (dataFormat_ == "NCDHW") {
         tilingKey = isScatter ? static_cast<uint64_t>(TILINGKEY_SCATTER) : static_cast<uint64_t>(TILINGKEY_NORMAL);
     } else {
@@ -549,15 +547,15 @@ ge::graphStatus AvgPool3dGradTiling::Init()
 {
     OP_LOGD(tilingContext_->GetNodeName(), "Tiling initing");
     auto compileInfo = static_cast<const AvgPool3DGradCubeCompileInfo*>(tilingContext_->GetCompileInfo());
-    OP_CHECK_IF(compileInfo == nullptr,
-                OP_LOGE(tilingContext_->GetNodeName(), "compile info is nullptr"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        compileInfo == nullptr, OP_LOGE(tilingContext_->GetNodeName(), "compile info is nullptr"),
+        return ge::GRAPH_FAILED);
 
     gert::Shape gradShape;
     ge::DataType dtype;
-    OP_CHECK_IF(InitBaseParams(gradShape, dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(tilingContext_->GetNodeName(), "InitBaseParams failed"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        InitBaseParams(gradShape, dtype) != ge::GRAPH_SUCCESS,
+        OP_LOGE(tilingContext_->GetNodeName(), "InitBaseParams failed"), return ge::GRAPH_FAILED);
 
     int64_t ndhwShape = 1;
     int64_t ncShape = 1;
@@ -572,9 +570,8 @@ ge::graphStatus AvgPool3dGradTiling::Init()
     SetWorkspace(dtype, ncShape);
     CalcCoreNumAndDetermineFlag(compileInfo, ncShape, ndhwShape, gradShape.GetDim(0));
 
-    OP_CHECK_IF(coreNum_ == 0UL,
-                OP_LOGE(tilingContext_->GetNodeName(), "CoreNum is zero, error."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        coreNum_ == 0UL, OP_LOGE(tilingContext_->GetNodeName(), "CoreNum is zero, error."), return ge::GRAPH_FAILED);
     uint64_t ubSizePlatform = compileInfo->ub_size;
     DispatchTilingStrategy(ubSizePlatform, dtype, cShape, ndhwShape);
     if (dtype == ge::DT_BF16 || dtype == ge::DT_FLOAT16) {
@@ -607,7 +604,8 @@ ge::graphStatus AvgPool3dGradTiling::InitBaseParams(gert::Shape& gradShape, ge::
     return ge::GRAPH_SUCCESS;
 }
 
-void AvgPool3dGradTiling::CalcShapeVars(const gert::Shape& gradShape, int64_t& ncShape, int64_t& ndhwShape, int64_t& cShape)
+void AvgPool3dGradTiling::CalcShapeVars(
+    const gert::Shape& gradShape, int64_t& ncShape, int64_t& ndhwShape, int64_t& cShape)
 {
     if (dataFormat_ == "NDHWC") {
         cShape = gradShape.GetDim(GRAD_SHAPE - 1);
@@ -639,8 +637,8 @@ void AvgPool3dGradTiling::SetWorkspace(ge::DataType dtype, int64_t ncShape)
     currentWorkSpace[0] = sysWorkspaceSize + castWorkspaceSize;
 }
 
-void AvgPool3dGradTiling::CalcCoreNumAndDetermineFlag(const AvgPool3DGradCubeCompileInfo* compileInfo,
-                                                      int64_t ncShape, int64_t ndhwShape, int64_t gradDim0)
+void AvgPool3dGradTiling::CalcCoreNumAndDetermineFlag(
+    const AvgPool3DGradCubeCompileInfo* compileInfo, int64_t ncShape, int64_t ndhwShape, int64_t gradDim0)
 {
     if (dataFormat_ == "NDHWC") {
         coreNum_ = std::min(compileInfo->core_num, static_cast<uint32_t>(ndhwShape));
@@ -669,8 +667,8 @@ void AvgPool3dGradTiling::CalcCoreNumAndDetermineFlag(const AvgPool3DGradCubeCom
     }
 }
 
-void AvgPool3dGradTiling::DispatchTilingStrategy(uint64_t ubSizePlatform, ge::DataType dtype,
-                                                 int64_t cShape, int64_t ndhwShape)
+void AvgPool3dGradTiling::DispatchTilingStrategy(
+    uint64_t ubSizePlatform, ge::DataType dtype, int64_t cShape, int64_t ndhwShape)
 {
     if (dataFormat_ == "NCDHW") {
         if (isOnlyT_ == 0) {
@@ -683,7 +681,6 @@ void AvgPool3dGradTiling::DispatchTilingStrategy(uint64_t ubSizePlatform, ge::Da
         Tiling4CParam(ubSizePlatform, cShape, ndhwShape, dtype);
     }
 }
-
 
 ge::graphStatus AvgPool3dGradTiling::SetKernelTiling()
 {
@@ -870,8 +867,7 @@ ge::graphStatus TilingPrepareForAvgPool3dGradVec(gert::TilingParseContext* conte
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ub_size = static_cast<int64_t>(ubSizePlatForm);
     OP_CHECK_IF(
-        (compileInfo->ub_size <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
-        return ge::GRAPH_FAILED);
+        (compileInfo->ub_size <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ub_size);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
@@ -883,8 +879,7 @@ ge::graphStatus TilingPrepareForAvgPool3dGradVec(gert::TilingParseContext* conte
 
 ge::graphStatus TilingForAvgPool3DGrad(gert::TilingContext* context)
 {
-    OP_CHECK_IF(
-        context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3DGrad", "context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3DGrad", "context is null"), return ge::GRAPH_FAILED);
     auto compileInfo = static_cast<const AvgPool3DGradCubeCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     if (compileInfo->is_ascend_c) {

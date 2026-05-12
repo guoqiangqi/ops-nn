@@ -21,8 +21,7 @@ namespace BroadcastGradientArgs {
 using namespace AscendC;
 
 template <typename T>
-class BroadcastGradientArgsScalar : public BroadcastGradientArgsBase<T>
-{
+class BroadcastGradientArgsScalar : public BroadcastGradientArgsBase<T> {
 public:
     __aicore__ inline BroadcastGradientArgsScalar(){};
 

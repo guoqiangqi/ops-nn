@@ -46,11 +46,13 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMsdGroup::PostTiling()
     context_->SetBlockDim(CalcTschBlockDim(usedAivNum, compileInfoPtr_->aicNum, compileInfoPtr_->aivNum));
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    if ( npuArch == NpuArch::DAV_2201 ) {
+    if (npuArch == NpuArch::DAV_2201) {
         context_->SetScheduleMode(1); // WeightQuantBatchMatMulV2MsdGroupKernel kernel use SyncAll()
     }
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(), tilingDataSize);
-    if (ret != EOK){
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(),
+        tilingDataSize);
+    if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
@@ -170,25 +172,20 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMsdGroup::DoOpTiling()
     tilingData_->hasBias = matmulInfoPtr_->hasBias;
 
     // n方向，cube默认切分基本块为2048
-    tilingData_->cubeBlockDimN = 
-        ops::CeilDiv(matmulInfoPtr_->nSize, static_cast<uint64_t>(MSD_GROUP_CUBE_BASE_BLOCK));
+    tilingData_->cubeBlockDimN = ops::CeilDiv(matmulInfoPtr_->nSize, static_cast<uint64_t>(MSD_GROUP_CUBE_BASE_BLOCK));
     // n方向，vector默认切分基本块为1024
     tilingData_->vecSingleCoreN = 1024;
-    tilingData_->vecBlockDimN = 
+    tilingData_->vecBlockDimN =
         ops::CeilAlign(ops::CeilDiv(matmulInfoPtr_->nSize, static_cast<uint64_t>(MSD_GROUP_VEC_BASE_BLOCK)), 2UL);
 
-    tilingData_->singleCoreK = 
-        ops::CeilAlign(
-            ops::CeilDiv(
-                matmulInfoPtr_->kSize,
-                compileInfoPtr_->aicNum / static_cast<uint64_t>(tilingData_->cubeBlockDimN)),
-            matmulInfoPtr_->groupSize);
-    tilingData_->cubeBlockDimK = 
-        ops::CeilDiv(matmulInfoPtr_->kSize, static_cast<uint64_t>(tilingData_->singleCoreK));
-    tilingData_->singleCoreGroup = 
+    tilingData_->singleCoreK = ops::CeilAlign(
+        ops::CeilDiv(
+            matmulInfoPtr_->kSize, compileInfoPtr_->aicNum / static_cast<uint64_t>(tilingData_->cubeBlockDimN)),
+        matmulInfoPtr_->groupSize);
+    tilingData_->cubeBlockDimK = ops::CeilDiv(matmulInfoPtr_->kSize, static_cast<uint64_t>(tilingData_->singleCoreK));
+    tilingData_->singleCoreGroup =
         ops::CeilDiv(static_cast<uint64_t>(tilingData_->singleCoreK), matmulInfoPtr_->groupSize);
-    tilingData_->vec1SingleCoreM = 
-        ops::CeilDiv(matmulInfoPtr_->mSize, static_cast<uint64_t>(compileInfoPtr_->aivNum));
+    tilingData_->vec1SingleCoreM = ops::CeilDiv(matmulInfoPtr_->mSize, static_cast<uint64_t>(compileInfoPtr_->aivNum));
     OP_TILING_CHECK(
         !GetMatMulTiling(),
         VECTOR_INNER_ERR_REPORT_TILIING(
@@ -236,13 +233,11 @@ bool WeightQuantBatchMatmulV2TilingMsdGroup::GetMatMulTiling()
         VECTOR_INNER_ERR_REPORT_TILIING(opName_, "failed to get matmul tiling"), return false);
 
     tilingData_->matmulTiling.shareL1Size = 0;
-    tilingData_->matmulTiling.dbL0C = 
-        std::min(
-            DOUBLE_BUFFER_FACTOR,
-            ops::CeilDiv(
-                aicoreParams_.l0cSize, static_cast<uint64_t>(tilingData_->matmulTiling.shareL0CSize) *
-                                           tilingData_->matmulTiling.stepM *
-                                           tilingData_->matmulTiling.stepN));
+    tilingData_->matmulTiling.dbL0C = std::min(
+        DOUBLE_BUFFER_FACTOR,
+        ops::CeilDiv(
+            aicoreParams_.l0cSize, static_cast<uint64_t>(tilingData_->matmulTiling.shareL0CSize) *
+                                       tilingData_->matmulTiling.stepM * tilingData_->matmulTiling.stepN));
     return true;
 }
 

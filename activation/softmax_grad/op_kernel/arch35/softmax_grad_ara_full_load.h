@@ -21,8 +21,7 @@
 #include "kernel_operator.h"
 #include "softmax_grad_base.h"
 
-namespace SoftmaxGradOps
-{
+namespace SoftmaxGradOps {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
@@ -33,8 +32,7 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 
 template <typename T>
-class SoftmaxGradARA
-{
+class SoftmaxGradARA {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
@@ -45,10 +43,7 @@ class SoftmaxGradARA
 public:
     __aicore__ inline SoftmaxGradARA(){};
 
-    __aicore__ inline SoftmaxGradARA(const SoftmaxGradARATilingData* tilingDataIn)
-    {
-        tilingData_ = tilingDataIn;
-    }
+    __aicore__ inline SoftmaxGradARA(const SoftmaxGradARATilingData* tilingDataIn) { tilingData_ = tilingDataIn; }
 
     __aicore__ inline void Init(GM_ADDR x0, GM_ADDR x1, GM_ADDR y, TPipe* pipeIn)
     {
@@ -114,8 +109,8 @@ public:
     }
 
 private:
-    __aicore__ inline void CalcReduceSum(const __local_mem__ T* x0Local, const __local_mem__ T* x1Local,
-                                         uint32_t curTileA0Len, int64_t a0BlockOffset)
+    __aicore__ inline void CalcReduceSum(
+        const __local_mem__ T* x0Local, const __local_mem__ T* x1Local, uint32_t curTileA0Len, int64_t a0BlockOffset)
     {
         __local_mem__ float* yLocal = (__local_mem__ float*)yMain_.GetPhyAddr() + a0BlockOffset;
 
@@ -145,12 +140,12 @@ private:
 
         xSumTensor_ = xSumBuffer_.Get<float>();
         uint32_t srcShape[2] = {uint32_t(tilingData_->totalRLen), uint32_t(tilingData_->tileA0Len)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(xSumTensor_, yMain_[a0BlockOffset], srcShape,
-                                                                      false);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
+            xSumTensor_, yMain_[a0BlockOffset], srcShape, false);
     }
 
-    __aicore__ inline void CalcOutput(const __local_mem__ T* x0Local, const __local_mem__ T* x1Local,
-                                      uint32_t curTileA0Len, int64_t a0BlockOffset)
+    __aicore__ inline void CalcOutput(
+        const __local_mem__ T* x0Local, const __local_mem__ T* x1Local, uint32_t curTileA0Len, int64_t a0BlockOffset)
     {
         __local_mem__ T* yLocal = (__local_mem__ T*)yMain_.GetPhyAddr() + a0BlockOffset;
         __local_mem__ float* xSumLocal = (__local_mem__ float*)xSumTensor_.GetPhyAddr();
@@ -182,7 +177,7 @@ private:
 
                     if constexpr (IsSameType<T, float>::value) {
                         DataCopy(((__local_mem__ float*)yLocal) + xOffset, x0Reg, pregMask);
-                    } else {  // fp16、bf16
+                    } else { // fp16、bf16
                         RegTensor<T> xFp16;
                         Cast<T, float, castTraitFp32ToFp16>(xFp16, x0Reg, pregMask);
                         DataCopy<T, StoreDist::DIST_PACK_B32>(((__local_mem__ T*)yLocal) + xOffset, xFp16, pregMask);
@@ -192,12 +187,12 @@ private:
         }
     }
 
-    __aicore__ inline void LoadTensorForDtypeT(const __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
-                                               uint32_t offset)
+    __aicore__ inline void LoadTensorForDtypeT(
+        const __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
     {
         if constexpr (IsSameType<T, float>::value) {
             DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-        } else {  // fp16、bf16
+        } else { // fp16、bf16
             RegTensor<T> xFp16;
             DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
             Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
@@ -276,6 +271,6 @@ private:
 
     LocalTensor<float> yMain_;
 };
-}  // namespace SoftmaxGradOps
+} // namespace SoftmaxGradOps
 
 #endif

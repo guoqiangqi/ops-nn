@@ -19,8 +19,7 @@
 
 namespace optiling {
 
-class DynamicQuantRegbaseTiling
-{
+class DynamicQuantRegbaseTiling {
 public:
     DynamicQuantRegbaseTiling() = default;
     ~DynamicQuantRegbaseTiling() = default;
@@ -28,7 +27,7 @@ public:
     ge::graphStatus RunFusionKernelTiling(gert::TilingContext* context);
 
 private:
-    void SetTilingKey(gert::TilingContext* context)const;
+    void SetTilingKey(gert::TilingContext* context) const;
     ge::graphStatus CheckInputDtype(gert::TilingContext* context);
     ge::graphStatus CheckOutputDtype(gert::TilingContext* context);
     ge::graphStatus CheckOpInputShape(gert::TilingContext* context);
@@ -36,7 +35,8 @@ private:
     ge::graphStatus CheckAttrs(gert::TilingContext* context);
     ge::graphStatus CheckOpShape(gert::TilingContext* context);
     ge::graphStatus CheckOpDim(
-        const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape1Dim, uint32_t shape2Dim)const;
+        const gert::StorageShape* shape1, const gert::StorageShape* shape2, uint32_t shape1Dim,
+        uint32_t shape2Dim) const;
     ge::graphStatus CheckOpParams(gert::TilingContext* context);
     void ResetLargeTilingParams();
     void SetTilingData(gert::TilingContext* context) const;

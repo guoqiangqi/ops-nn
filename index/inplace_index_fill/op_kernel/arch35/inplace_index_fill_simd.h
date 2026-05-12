@@ -24,26 +24,26 @@ namespace InplaceIndexFill {
 using namespace AscendC;
 
 template <typename X_T, typename INDICES_T>
-class InplaceIndexFillSimd 
-{
+class InplaceIndexFillSimd {
 public:
-  __aicore__ inline InplaceIndexFillSimd(const InplaceIndexFillSimdTilingData& tilingData, TPipe& pipe):tilingData_(tilingData), pipe_(pipe) {};
+    __aicore__ inline InplaceIndexFillSimd(const InplaceIndexFillSimdTilingData& tilingData, TPipe& pipe)
+        : tilingData_(tilingData), pipe_(pipe){};
 
-  __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace);
 
-  __aicore__ inline void Process();
+    __aicore__ inline void Process();
 
-  __aicore__ inline void CopyOutValues(int64_t offset, int64_t dataLen, LocalTensor<X_T>& qValuesLocal);
+    __aicore__ inline void CopyOutValues(int64_t offset, int64_t dataLen, LocalTensor<X_T>& qValuesLocal);
 
-  __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
+    __aicore__ inline void CopyInIndices(int64_t offset, int64_t dataLen);
 
-  __aicore__ inline INDICES_T GetIndex(int64_t idx);
+    __aicore__ inline INDICES_T GetIndex(int64_t idx);
 
-  __aicore__ inline int64_t NormalizeIndex(int64_t indiceValue);
+    __aicore__ inline int64_t NormalizeIndex(int64_t indiceValue);
 
-  __aicore__ inline void ProcessSplitQ(LocalTensor<X_T>& qValues);
+    __aicore__ inline void ProcessSplitQ(LocalTensor<X_T>& qValues);
 
-  __aicore__ inline void ProcessNonSplitQ(LocalTensor<X_T>& qValues);
+    __aicore__ inline void ProcessNonSplitQ(LocalTensor<X_T>& qValues);
 
 private:
     TPipe& pipe_;
@@ -51,7 +51,7 @@ private:
     GlobalTensor<X_T> xGm_;
     GlobalTensor<INDICES_T> indicesGm_;
     GlobalTensor<X_T> valueGm_;
-    
+
     TBuf<QuePosition::VECCALC> qValueBuf_;
     TBuf<QuePosition::VECCALC> indicesBuf_;
 
@@ -67,7 +67,8 @@ private:
 };
 
 template <typename X_T, typename INDICES_T>
-__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Init(
+    GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
     blockIdx_ = GetBlockIdx();
     if (blockIdx_ >= tilingData_.usedCoreNum) {
@@ -98,8 +99,7 @@ __aicore__ inline int64_t InplaceIndexFillSimd<X_T, INDICES_T>::NormalizeIndex(i
 }
 
 template <typename X_T, typename INDICES_T>
-__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::ProcessSplitQ(
-    LocalTensor<X_T>& qValues)
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::ProcessSplitQ(LocalTensor<X_T>& qValues)
 {
     int64_t pmIdx = blockIdx_ / tilingData_.qUsedCoreNum;
     int64_t qCoreId = blockIdx_ - pmIdx * tilingData_.qUsedCoreNum;
@@ -117,15 +117,14 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::ProcessSplitQ(
 
     // 重新计算按Q切分分核场景，每一行的行尾的Q对应的blockFactor, loopSize
     if (qCoreId == tilingData_.qUsedCoreNum - 1) {
-        int64_t tailQBlockFactor = tilingData_.postDimProduct -
-            (tilingData_.qUsedCoreNum - 1) * tilingData_.qBlockFactor;
+        int64_t tailQBlockFactor =
+            tilingData_.postDimProduct - (tilingData_.qUsedCoreNum - 1) * tilingData_.qBlockFactor;
         qLoopSize = Ops::Base::CeilDiv(tailQBlockFactor, tilingData_.qUbFactor);
         qUbTailFactor = tailQBlockFactor - (qLoopSize - 1) * tilingData_.qUbFactor;
     }
 
     int64_t baseOffset = pIdx * tilingData_.dimSize * tilingData_.postDimProduct +
-        indiceValue * tilingData_.postDimProduct +
-        qCoreId * tilingData_.qBlockFactor;
+                         indiceValue * tilingData_.postDimProduct + qCoreId * tilingData_.qBlockFactor;
     for (int i = 0; i < qLoopSize; i++) {
         int64_t xGmOffset = baseOffset + i * tilingData_.qUbFactor;
         int64_t dataLen = i == qLoopSize - 1 ? qUbTailFactor : tilingData_.qUbFactor;
@@ -134,8 +133,7 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::ProcessSplitQ(
 }
 
 template <typename X_T, typename INDICES_T>
-__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::ProcessNonSplitQ(
-    LocalTensor<X_T>& qValues)
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::ProcessNonSplitQ(LocalTensor<X_T>& qValues)
 {
     start_ = blockOffsetBase_;
     end_ = blockOffsetBase_ + currentBlockElements_;
@@ -162,12 +160,11 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::ProcessNonSplitQ(
         if (indiceValue < 0) {
             continue;
         }
-        int64_t baseOffset = pIdx * tilingData_.dimSize * tilingData_.postDimProduct +
-            indiceValue * tilingData_.postDimProduct;
+        int64_t baseOffset =
+            pIdx * tilingData_.dimSize * tilingData_.postDimProduct + indiceValue * tilingData_.postDimProduct;
         for (int i = 0; i < tilingData_.qLoopSize; i++) {
             int64_t xGmOffset = baseOffset + i * tilingData_.qUbFactor;
-            int64_t dataLen = i == tilingData_.qLoopSize - 1 ?
-                tilingData_.qUbTailFactor : tilingData_.qUbFactor;
+            int64_t dataLen = i == tilingData_.qLoopSize - 1 ? tilingData_.qUbTailFactor : tilingData_.qUbFactor;
             CopyOutValues(xGmOffset, dataLen, qValues);
         }
     }
@@ -181,15 +178,15 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
     }
     if (blockIdx_ < tilingData_.tailBlockData) {
         // 前面的每个核多处理一个
-        blockOffsetBase_= (tilingData_.perBlockData + 1) * blockIdx_;
+        blockOffsetBase_ = (tilingData_.perBlockData + 1) * blockIdx_;
         currentBlockElements_ = tilingData_.perBlockData + 1;
     } else {
-        blockOffsetBase_= tilingData_.perBlockData  * blockIdx_ + tilingData_.tailBlockData;
+        blockOffsetBase_ = tilingData_.perBlockData * blockIdx_ + tilingData_.tailBlockData;
         currentBlockElements_ = tilingData_.perBlockData;
     }
 
     LocalTensor<X_T> qValues_ = qValueBuf_.Get<X_T>();
-    //Duplicate
+    // Duplicate
     Duplicate(qValues_, value_, tilingData_.qUbFactor);
     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -200,28 +197,29 @@ __aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::Process()
     } else {
         ProcessNonSplitQ(qValues_);
     }
-} 
+}
 
-template <typename X_T, typename INDICES_T> 
-__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(int64_t offset, int64_t count, LocalTensor<X_T>& valuesLocal) 
+template <typename X_T, typename INDICES_T>
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyOutValues(
+    int64_t offset, int64_t count, LocalTensor<X_T>& valuesLocal)
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(X_T)), 0, 0, 0};
     DataCopyPad(xGm_[offset], valuesLocal, copyParams);
 }
 
-template <typename X_T, typename INDICES_T> 
-__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyInIndices(int64_t offset, int64_t count) 
+template <typename X_T, typename INDICES_T>
+__aicore__ inline void InplaceIndexFillSimd<X_T, INDICES_T>::CopyInIndices(int64_t offset, int64_t count)
 {
     DataCopyExtParams copyParams = {1, static_cast<uint32_t>(count * sizeof(INDICES_T)), 0, 0, 0};
     DataCopyPadExtParams<INDICES_T> padParams = {false, 0, 0, 0};
     DataCopyPad(indicesLocal_, indicesGm_[offset], copyParams, padParams);
 }
 
-template <typename X_T, typename INDICES_T> 
-__aicore__ inline INDICES_T InplaceIndexFillSimd<X_T, INDICES_T>::GetIndex(int64_t idx) 
+template <typename X_T, typename INDICES_T>
+__aicore__ inline INDICES_T InplaceIndexFillSimd<X_T, INDICES_T>::GetIndex(int64_t idx)
 {
-    //gm idx不在当前ub里，需要重新取, 每次取一个indicesUbFactor或者取到indices尾部
-    if (idx >= indicesOffsetBase_ + copyInIndicesCount_ || idx < indicesOffsetBase_){
+    // gm idx不在当前ub里，需要重新取, 每次取一个indicesUbFactor或者取到indices尾部
+    if (idx >= indicesOffsetBase_ + copyInIndicesCount_ || idx < indicesOffsetBase_) {
         if (idx + copyInIndicesCount_ > tilingData_.indicesNum) {
             copyInIndicesCount_ = tilingData_.indicesNum - idx;
         }
@@ -233,8 +231,8 @@ __aicore__ inline INDICES_T InplaceIndexFillSimd<X_T, INDICES_T>::GetIndex(int64
     } else {
         // 命中UB缓存，恢复copyInIndicesCount_为默认值，避免尾部缩小后影响下次搬运判断
         copyInIndicesCount_ = tilingData_.indicesUbFactor;
-    } 
+    }
     return indicesLocal_.GetValue(idx - indicesOffsetBase_);
 }
-}
+} // namespace InplaceIndexFill
 #endif

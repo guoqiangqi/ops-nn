@@ -32,15 +32,9 @@ using namespace ge;
 
 class TestApplyAdamTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "TestApplyAdamTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "TestApplyAdamTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "TestApplyAdamTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "TestApplyAdamTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

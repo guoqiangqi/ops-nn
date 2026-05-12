@@ -105,7 +105,8 @@ __aicore__ inline void RepeatInterleaveImpl<T, U>::CopyInRepeats(int64_t repeatD
     /* repeats搬入地址起始位置 */
     int64_t offset = repeatDimIdx % tilingData_.mergedDims[1];
     int64_t dataLen = (offset + tilingData_.ubFactor) > tilingData_.mergedDims[1] ?
-        (tilingData_.mergedDims[1] - offset) : tilingData_.ubFactor;
+                          (tilingData_.mergedDims[1] - offset) :
+                          tilingData_.ubFactor;
 
     DataCopyExtParams inParams = {1, static_cast<uint32_t>(dataLen * sizeof(U)), 0, 0, 0};
     DataCopyPadExtParams<U> padParams = {false, 0, 0, 0};
@@ -207,7 +208,7 @@ __aicore__ inline void RepeatInterleaveImpl<T, U>::CopyXToMatchOut(int64_t start
     for (int64_t i = 0; i < cpCount; i++) {
         int64_t repeatDimIdx = i + startCpIdx;
         if (!isRepeatsScalar_ && ((repeatDimIdx % tilingData_.mergedDims[1]) >= curRepeatTailPos_ ||
-            (repeatDimIdx % tilingData_.mergedDims[1]) < curRepeatHeadPos_)) {
+                                  (repeatDimIdx % tilingData_.mergedDims[1]) < curRepeatHeadPos_)) {
             CopyInRepeats(repeatDimIdx);
         }
         ComputeRepeatsOnCurDim(repeatDimIdx);
@@ -350,7 +351,7 @@ __aicore__ inline void RepeatInterleaveImpl<T, U>::ProcessWholeCp()
     CopyInRepeats(0);
     for (int64_t repeatDimIdx = startCpIdx; repeatDimIdx < startCpIdx + curCoreCpCount; repeatDimIdx++) {
         if (!isRepeatsScalar_ && ((repeatDimIdx % tilingData_.mergedDims[1]) >= curRepeatTailPos_ ||
-            (repeatDimIdx % tilingData_.mergedDims[1]) < curRepeatHeadPos_)) {
+                                  (repeatDimIdx % tilingData_.mergedDims[1]) < curRepeatHeadPos_)) {
             CopyInRepeats(repeatDimIdx);
         }
         ComputeRepeatsOnCurDim(repeatDimIdx);
@@ -382,7 +383,7 @@ __aicore__ inline void RepeatInterleaveImpl<T, U>::ProcessSplitCp()
     CopyInRepeats(0);
     for (int64_t repeatDimIdx = startCpIdx; repeatDimIdx < startCpIdx + tilingData_.mergedDims[1]; repeatDimIdx++) {
         if (!isRepeatsScalar_ && ((repeatDimIdx % tilingData_.mergedDims[1]) >= curRepeatTailPos_ ||
-            (repeatDimIdx % tilingData_.mergedDims[1]) < curRepeatHeadPos_)) {
+                                  (repeatDimIdx % tilingData_.mergedDims[1]) < curRepeatHeadPos_)) {
             CopyInRepeats(repeatDimIdx);
         }
         ComputeRepeatsOnCurDim(repeatDimIdx);

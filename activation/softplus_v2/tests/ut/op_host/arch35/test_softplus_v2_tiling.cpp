@@ -34,25 +34,18 @@ using namespace std;
 using namespace ge;
 using namespace gert;
 
-
-struct SoftplusV2CompileInfo {} compileInfo;
+struct SoftplusV2CompileInfo {
+} compileInfo;
 
 // ============================================================================
 // Test Fixture
 // ============================================================================
 class SoftplusV2TilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SoftplusV2TilingTest SetUp." << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SoftplusV2TilingTest SetUp." << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SoftplusV2TilingTest TearDown." << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SoftplusV2TilingTest TearDown." << std::endl; }
 };
-
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
 {
@@ -134,22 +127,20 @@ TEST_F(SoftplusV2TilingTest, fp32_basic_shape_1024_default_params)
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
     auto holder = gert::TilingContextFaker()
-                    .SetOpType(op_type)
-                    .NodeIoNum(1, 1)
-                    .IrInstanceNum({1})
-                    .InputShapes({&x})
-                    .OutputShapes({&y})
-                    .CompileInfo(&compile_info)
-                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                    .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                    .NodeAttrs(
-                        {
-                            {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                            {"threshold", Ops::NN::AnyValue::CreateFrom<float>(20.0)}
-                        })
-                    .TilingData(param.get())
-                    .Workspace(ws_size)
-                    .Build();
+                      .SetOpType(op_type)
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&x})
+                      .OutputShapes({&y})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                           {"threshold", Ops::NN::AnyValue::CreateFrom<float>(20.0)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);

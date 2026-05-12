@@ -46,15 +46,9 @@ static string to_string(void* buf, size_t size)
 
 class EmbeddingDenseGradRegBaseTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "EmbeddingDenseGradRegBaseTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "EmbeddingDenseGradRegBaseTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "EmbeddingDenseGradRegBaseTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "EmbeddingDenseGradRegBaseTiling TearDown" << std::endl; }
 };
 
 TEST_F(EmbeddingDenseGradRegBaseTiling, embedding_dense_grad_tiling_full_load_bf16_scale)

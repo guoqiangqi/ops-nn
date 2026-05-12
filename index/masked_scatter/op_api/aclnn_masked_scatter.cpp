@@ -231,10 +231,7 @@ static void CalcBroadcastInfo(
     }
 }
 
-static bool IsLeftOverlap(int64_t tagLeft1, int64_t tagRight0)
-{
-    return tagLeft1 != -1 && tagLeft1 >= tagRight0;
-}
+static bool IsLeftOverlap(int64_t tagLeft1, int64_t tagRight0) { return tagLeft1 != -1 && tagLeft1 >= tagRight0; }
 
 static bool IsBroadcastAll(const std::vector<int64_t>& isBroadcast, int64_t end)
 {
@@ -260,7 +257,8 @@ static void AlignMaskRight(std::vector<int64_t>& maskAligned, const std::vector<
     }
 }
 
-static std::pair<std::vector<int64_t>, std::vector<int64_t>> MaskedScatterShapeFun(const std::vector<int64_t>& selfShape, const std::vector<int64_t>& maskShape,
+static std::pair<std::vector<int64_t>, std::vector<int64_t>> MaskedScatterShapeFun(
+    const std::vector<int64_t>& selfShape, const std::vector<int64_t>& maskShape,
     const std::vector<int64_t>& broadcastShape)
 {
     int64_t maxDim = broadcastShape.size();
@@ -282,7 +280,8 @@ static std::pair<std::vector<int64_t>, std::vector<int64_t>> MaskedScatterShapeF
         return {selfShape, maskShape};
     }
 
-    bool fullyBroadcast = tagLeft0 != -1 && tagRight1 != -1 && tagLeft0 > tagRight1 && IsBroadcastAll(isBroadcast, tagLeft0);
+    bool fullyBroadcast =
+        tagLeft0 != -1 && tagRight1 != -1 && tagLeft0 > tagRight1 && IsBroadcastAll(isBroadcast, tagLeft0);
     if (fullyBroadcast) {
         return {selfShape, maskShape};
     }
@@ -354,7 +353,8 @@ static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape& 
 }
 
 static aclnnStatus ProcessBroadcast(
-    const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source, const aclTensor** out, aclOpExecutor* executor)
+    const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source, const aclTensor** out,
+    aclOpExecutor* executor)
 {
     auto selfShape = ShapeToVector(selfRef->GetViewShape());
     auto maskShape = ShapeToVector(mask->GetViewShape());
@@ -426,7 +426,8 @@ static aclnnStatus ProcessBroadcast(
         const aclTensor* maskCumSumReshape = l0op::Reshape(maskCumSum, maskWithPosition->GetViewShape(), executor);
         CHECK_RET(maskCumSumReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        opResult = l0op::MaskedScatterWithPosition(selfRefProcessed, maskProcessed, maskCumSumReshape, sourceProcessed, executor);
+        opResult = l0op::MaskedScatterWithPosition(
+            selfRefProcessed, maskProcessed, maskCumSumReshape, sourceProcessed, executor);
     } else {
         OP_LOGD("aclnn_masked_scatter the call is MaskedScatter.");
         opResult = l0op::MaskedScatter(selfRefProcessed, maskProcessed, sourceProcessed, executor);
@@ -493,8 +494,9 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
 
     // input 0维转换维1维
     if (GetTensorDimNum(selfRefContiguous) == 0 && selfRefContiguous->Size() > 0) {
-        selfRefContiguous = uniqueExecutor.get()->CreateView(selfRefContiguous, {1}, selfRefContiguous->GetViewOffset());
-    } 
+        selfRefContiguous =
+            uniqueExecutor.get()->CreateView(selfRefContiguous, {1}, selfRefContiguous->GetViewOffset());
+    }
 
     // 当输入source不是空tensor时，将其换成连续的tensor
     const aclTensor* sourceContiguous = nullptr;
@@ -515,7 +517,7 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     CHECK_RET(maskBool != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* opOut = nullptr;
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {    // 判断芯片架构
+    if (!Ops::NN::AclnnUtil::IsRegbase()) { // 判断芯片架构
         opOut = l0op::MaskedScatter(selfRefContiguous, maskBool, sourceContiguous, uniqueExecutor.get());
     } else {
         auto retStatus = ProcessBroadcast(selfRefContiguous, maskBool, sourceContiguous, &opOut, uniqueExecutor.get());

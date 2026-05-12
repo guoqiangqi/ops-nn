@@ -57,23 +57,23 @@ struct BaseTilingData {
     int64_t r = 0;               // r轴
     int64_t blockFactor = 0;     // a轴分核，主核数据量
     int64_t tailBlockFactor = 0; // a轴分核，尾核数据量
-    int64_t rUbNumFactor = 0;    // R轴切分，一次UB可以放下的数据量，全载模板下等于r，注意32b对齐
-    int64_t aUbNumFactor = 0;    // A轴切分，一次UB可以放下的数据量，非全载模板下等于1，注意32b对齐
-    int64_t aLoopTimes = 0;      // 主核A方向循环搬移数据的次数
-    int64_t aLoopTimesT = 0;     // 尾核A方向循环搬移数据的次数
-    int64_t aLoopTail = 0;       // 主核A方向尾块的数据量
-    int64_t aLoopTailT = 0;      // 尾核A方向尾块的数据量
-    int64_t rLoopTime = 0;       // 不能全载时，R轴反向的循环次数
-    int64_t rLoopTile = 0;       // 不能全载时，R轴反向的尾块数据量
-    int64_t rLoopTileAlign = 0;  // 不能全载时，R轴反向的尾块数据量
-    int64_t kTimesTail = 0;      // 不能全载时，完全二分累加，存在主尾块相加的次数
-    int64_t kTimes = 0;          // 不能全载时，完全二分累加，2的k次方内循环次数
+    int64_t rUbNumFactor = 0; // R轴切分，一次UB可以放下的数据量，全载模板下等于r，注意32b对齐
+    int64_t aUbNumFactor = 0; // A轴切分，一次UB可以放下的数据量，非全载模板下等于1，注意32b对齐
+    int64_t aLoopTimes = 0;     // 主核A方向循环搬移数据的次数
+    int64_t aLoopTimesT = 0;    // 尾核A方向循环搬移数据的次数
+    int64_t aLoopTail = 0;      // 主核A方向尾块的数据量
+    int64_t aLoopTailT = 0;     // 尾核A方向尾块的数据量
+    int64_t rLoopTime = 0;      // 不能全载时，R轴反向的循环次数
+    int64_t rLoopTile = 0;      // 不能全载时，R轴反向的尾块数据量
+    int64_t rLoopTileAlign = 0; // 不能全载时，R轴反向的尾块数据量
+    int64_t kTimesTail = 0;     // 不能全载时，完全二分累加，存在主尾块相加的次数
+    int64_t kTimes = 0;         // 不能全载时，完全二分累加，2的k次方内循环次数
     int64_t tilingKey = 0;
 };
 
 class SoftmaxCrossEntropyWithLogitsRegbaseTiling {
 public:
-    explicit SoftmaxCrossEntropyWithLogitsRegbaseTiling(gert::TilingContext* context) : context_(context) {};
+    explicit SoftmaxCrossEntropyWithLogitsRegbaseTiling(gert::TilingContext* context) : context_(context){};
 
     ge::graphStatus Init();
     ge::graphStatus DoTiling();
@@ -120,15 +120,17 @@ ge::graphStatus SoftmaxCrossEntropyWithLogitsRegbaseTiling::CheckInputDtype()
 
     if (labelsDtype != featuresDtype) {
         std::string dtypeMsg = ToString(labelsDtype) + " and " + ToString(featuresDtype);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "labels and features", dtypeMsg.c_str(),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "labels and features", dtypeMsg.c_str(),
             "The dtypes of input labels and input features must be the same");
         return ge::GRAPH_FAILED;
     }
     bool validDtype = featuresDtype == ge::DT_BF16 || featuresDtype == ge::DT_FLOAT || featuresDtype == ge::DT_FLOAT16;
-    OP_CHECK_IF(!validDtype,
-                OP_LOGE_FOR_INVALID_DTYPE(
-                    context_->GetNodeName(), "features", ToString(featuresDtype).c_str(), "FLOAT, FLOAT16 or BF16"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !validDtype,
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context_->GetNodeName(), "features", ToString(featuresDtype).c_str(), "FLOAT, FLOAT16 or BF16"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -147,7 +149,8 @@ bool SoftmaxCrossEntropyWithLogitsRegbaseTiling::IsElewiseShape(const gert::Shap
     return true;
 }
 
-int64_t SoftmaxCrossEntropyWithLogitsRegbaseTiling::GetMod(int64_t l_value, int64_t r_value) {
+int64_t SoftmaxCrossEntropyWithLogitsRegbaseTiling::GetMod(int64_t l_value, int64_t r_value)
+{
     if (r_value == 0) {
         return l_value;
     }
@@ -241,11 +244,14 @@ ge::graphStatus SoftmaxCrossEntropyWithLogitsRegbaseTiling::CalTilingDataRSplit(
     int64_t cacheUbSize = (CONST_CACHE * vfLenB32 + baseTiling_.aUbNumFactor) * DTYPE_LEN_FP32;
     int64_t arAllUbSize =
         static_cast<int64_t>(ubSize) - (baseTiling_.aUbNumFactor * A_UB_NUMS * DTYPE_LEN_FP32) - cacheUbSize;
-    int64_t oneRowRNum = static_cast<int64_t>(Ops::Base::FloorDiv(arAllUbSize, (baseTiling_.aUbNumFactor * AR_UB_NUMS_B16)));
+    int64_t oneRowRNum =
+        static_cast<int64_t>(Ops::Base::FloorDiv(arAllUbSize, (baseTiling_.aUbNumFactor * AR_UB_NUMS_B16)));
     if (featuresDtype == ge::DT_FLOAT) {
-        oneRowRNum = static_cast<int64_t>(Ops::Base::FloorDiv(arAllUbSize, (baseTiling_.aUbNumFactor * AR_UB_NUMS_B32)));
+        oneRowRNum =
+            static_cast<int64_t>(Ops::Base::FloorDiv(arAllUbSize, (baseTiling_.aUbNumFactor * AR_UB_NUMS_B32)));
     }
-    int64_t rOnceNumByte = oneRowRNum < cacheLineSize ? cacheLineSize : Ops::Base::FloorAlign(oneRowRNum, cacheLineSize);
+    int64_t rOnceNumByte =
+        oneRowRNum < cacheLineSize ? cacheLineSize : Ops::Base::FloorAlign(oneRowRNum, cacheLineSize);
     baseTiling_.rUbNumFactor = baseTiling_.r <= perBlock ? perBlock : Ops::Base::FloorDiv(rOnceNumByte, inputByte);
     baseTiling_.rLoopTime = Ops::Base::CeilDiv(baseTiling_.r, baseTiling_.rUbNumFactor);
     int64_t rTail = GetMod(baseTiling_.r, baseTiling_.rUbNumFactor);

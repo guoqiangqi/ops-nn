@@ -68,8 +68,7 @@ __aicore__ inline RoundMode ConvertRoundMode(int64_t roundModeVal)
 };
 
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal, LocalTensor<float>& float32Tensor, int8_t roundModeValue,
@@ -121,8 +120,7 @@ private:
 };
 
 template <>
-class InnerComputer<float>
-{
+class InnerComputer<float> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<float>& dataLocal, LocalTensor<float>& outLocal, LocalTensor<float>& float32Tensor,
@@ -139,8 +137,7 @@ public:
 };
 
 template <typename T>
-class ForeachRoundOffNumberND
-{
+class ForeachRoundOffNumberND {
 public:
     __aicore__ inline ForeachRoundOffNumberND(){};
     __aicore__ inline void Init(

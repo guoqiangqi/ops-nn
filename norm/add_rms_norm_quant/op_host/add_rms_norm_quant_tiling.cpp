@@ -355,23 +355,23 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuant(gert::TilingContext* con
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, DEST_MAX, "diy,");
     simpleKeyTemp
-        .append(std::to_string(x1Dtype)) // x1
+        .append(std::to_string(x1Dtype))          // x1
         .append("/")
-        .append(std::to_string(x2Dtype)) // x2
+        .append(std::to_string(x2Dtype))          // x2
         .append("/")
-        .append(std::to_string(gammaDtype)) // gamma
+        .append(std::to_string(gammaDtype))       // gamma
         .append("/")
-        .append(std::to_string(scales1Dtype)) // scales1
+        .append(std::to_string(scales1Dtype))     // scales1
         .append("/")
-        .append(std::to_string(scales2Dtype)) // scales2
+        .append(std::to_string(scales2Dtype))     // scales2
         .append("/")
         .append(std::to_string(zeroPoints1Dtype)) // zeroPoints1
         .append("/")
         .append(std::to_string(zeroPoints2Dtype)) // zeroPoints2
         .append("/")
-        .append(std::to_string(betaDtype)) // beta
+        .append(std::to_string(betaDtype))        // beta
         .append("/")
-        .append(std::to_string(y1Dtype)) // y1Dtype
+        .append(std::to_string(y1Dtype))          // y1Dtype
         .append("/");
     OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
     errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());

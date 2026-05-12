@@ -39,8 +39,7 @@ constexpr uint32_t DATA_NUM_8B = 12;
 constexpr uint32_t SINGLE_BUFFER_NUM = 1;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 
-struct LpLossCompileInfo {
-};
+struct LpLossCompileInfo {};
 
 struct LpLossTilingInfo {
     uint64_t ubSize = 0;

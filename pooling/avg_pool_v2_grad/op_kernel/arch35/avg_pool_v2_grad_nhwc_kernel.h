@@ -1036,7 +1036,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
         AscendC::MicroAPI::DataCopy(helpAddrT3, initialHRegIdx, allMaskT3);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialHRegIdxOne, allMaskT3);
-        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne, allMaskT3);
+        AscendC::MicroAPI::DataCopy(
+            helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne, allMaskT3);
     }
 
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
@@ -1047,8 +1048,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                 T3 hGradOffset = hIdx * hConcurrentCount * hProBatchSize + hProBatchIdx + hGradActualStart;
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wGradActualStart;
-                    uint32_t offset = (wBatchIdx + hProBatchIdx * wGradActual + hIdx * wGradActual * hProBatchSize * hConcurrentCount) *
-                                          cOutputAligned + nGradOffset;
+                    uint32_t offset = (wBatchIdx + hProBatchIdx * wGradActual +
+                                       hIdx * wGradActual * hProBatchSize * hConcurrentCount) *
+                                          cOutputAligned +
+                                      nGradOffset;
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
@@ -1109,8 +1112,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                 // 尾段零散点
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
-                    uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wGradActual + hIdx * wGradActual * hProBatchSize * hConcurrentCount) *
-                                          cOutputAligned + nGradOffset;
+                    uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wGradActual +
+                                       hIdx * wGradActual * hProBatchSize * hConcurrentCount) *
+                                          cOutputAligned +
+                                      nGradOffset;
 
                     __VEC_SCOPE__
                     {
@@ -1180,8 +1185,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wGradActualStart;
-                uint32_t offset = (wBatchIdx + hProBatchIdx * wGradActual + blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual) *
-                                      cOutputAligned + nGradOffset;
+                uint32_t offset = (wBatchIdx + hProBatchIdx * wGradActual +
+                                   blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual) *
+                                      cOutputAligned +
+                                  nGradOffset;
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
@@ -1242,8 +1249,10 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
             // 尾段零散点
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
-                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wGradActual + blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual) *
-                                      cOutputAligned + nGradOffset;
+                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wGradActual +
+                                   blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual) *
+                                      cOutputAligned +
+                                  nGradOffset;
 
                 __VEC_SCOPE__
                 {
@@ -1279,7 +1288,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
                     AscendC::MicroAPI::DataCopy(initialRegIndexOne, helpAddr + vecElemCountU32);
                     AscendC::MicroAPI::DataCopy(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+                    AscendC::MicroAPI::DataCopy(
+                        initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);
@@ -1311,7 +1321,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wGradActualStart;
-                uint32_t offset = (wBatchIdx + hProBatchIdx * wGradActual + hRemainBatchCount * hProBatchSize * wGradActual +
+                uint32_t offset =
+                    (wBatchIdx + hProBatchIdx * wGradActual + hRemainBatchCount * hProBatchSize * wGradActual +
                      blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual) *
                         cOutputAligned +
                     nGradOffset;
@@ -1419,7 +1430,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
                     AscendC::MicroAPI::DataCopy(initialRegIndexOne, helpAddr + vecElemCountU32);
                     AscendC::MicroAPI::DataCopy(initialHRegIdxOne, helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
-                    AscendC::MicroAPI::DataCopy(initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+                    AscendC::MicroAPI::DataCopy(
+                        initialWRegIdxOne, helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdxOne, wGradOffset, allMaskT3);

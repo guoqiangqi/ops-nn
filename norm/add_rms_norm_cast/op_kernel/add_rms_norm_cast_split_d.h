@@ -65,10 +65,7 @@ public:
         Ppipe->InitBuffer(reduceFp32Buf, NUM_PER_REP_FP32 * sizeof(float));
     }
 
-    __aicore__ inline KernelAddRmsNormCastSplitD(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormCastSplitD(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Process()
     {
@@ -233,7 +230,8 @@ private:
     }
 
     __aicore__ inline void ComputeY(
-        uint32_t i_i_idx_1, LocalTensor<half>& gammaLocal, LocalTensor<float>& rstdLocal, uint32_t num, uint32_t gmOffset)
+        uint32_t i_i_idx_1, LocalTensor<half>& gammaLocal, LocalTensor<float>& rstdLocal, uint32_t num,
+        uint32_t gmOffset)
     {
         LocalTensor<float> x_fp32 = xFp32Buf.Get<float>();
         LocalTensor<float> sqx = sqxBuf.Get<float>();

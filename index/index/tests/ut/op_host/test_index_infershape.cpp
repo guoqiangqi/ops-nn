@@ -27,15 +27,9 @@
 
 class IndexTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "Index SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Index SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "Index TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "Index TearDown" << std::endl; }
 };
 
 TEST_F(IndexTest, index_infershape_success_01)
@@ -166,7 +160,6 @@ TEST_F(IndexTest, index_infershape_success_03)
     ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expected_output_shape));
 }
 
-
 TEST_F(IndexTest, index_inferdtype_success_01)
 {
     fe::PlatformInfo platformInfo;
@@ -186,9 +179,7 @@ TEST_F(IndexTest, index_inferdtype_success_01)
 
     auto holder = gert::InferDataTypeContextFaker()
                       .NodeIoNum(4, 1)
-                      .IrInstanceNum({
-                          1,1,1,1
-                      })
+                      .IrInstanceNum({1, 1, 1, 1})
                       .InputDataTypes({&x_dtype, &x_dtype, &x_dtype, &x_dtype})
                       .OutputDataTypes({&y_dtype})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)

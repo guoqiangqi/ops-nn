@@ -63,7 +63,6 @@ std::tuple<aclTensor*, aclTensor*> AdapativeMaxPool2dAiCore(
     return std::tuple<aclTensor*, aclTensor*>(outputOut, indicesOut);
 }
 
-
 std::tuple<aclTensor*, aclTensor*> AdaptiveMaxPool2d(
     const aclTensor* self, const aclIntArray* outputSize, aclOpExecutor* executor)
 {
@@ -81,7 +80,7 @@ std::tuple<aclTensor*, aclTensor*> AdaptiveMaxPool2d(
     }
 
     auto outputOut = executor->AllocTensor(outShape, self->GetDataType(), self->GetStorageFormat());
-    
+
     if (outputOut == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "outputOut is nullptr.");
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);

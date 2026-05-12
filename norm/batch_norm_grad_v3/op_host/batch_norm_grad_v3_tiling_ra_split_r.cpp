@@ -120,10 +120,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
-{
-    return BNG_V3_RA_SPLIT_R_TILING_KEY;
-}
+uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const { return BNG_V3_RA_SPLIT_R_TILING_KEY; }
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::GetWorkspaceSize()
 {

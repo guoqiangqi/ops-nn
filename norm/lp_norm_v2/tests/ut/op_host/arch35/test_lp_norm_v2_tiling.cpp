@@ -26,18 +26,11 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
-class LpNormV2DavidTiling : public testing::Test
-{
+class LpNormV2DavidTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LpNormV2DavidTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LpNormV2DavidTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LpNormV2DavidTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LpNormV2DavidTiling TearDown" << std::endl; }
 };
 
 TEST_F(LpNormV2DavidTiling, lp_norm_v2_david_tiling1_difftype)

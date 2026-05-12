@@ -28,18 +28,11 @@
 using namespace std;
 using namespace ge;
 
-class GatherElementsV2Tiling : public testing::Test
-{
+class GatherElementsV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GatherElementsV2Tiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GatherElementsV2Tiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GatherElementsV2Tiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GatherElementsV2Tiling TearDown" << std::endl; }
 };
 
 TEST_F(GatherElementsV2Tiling, gather_elements_v2_tiling_0_fp32)

@@ -33,9 +33,8 @@ struct WeightQuantBatchMatmulV2TilingRegBaseTestParam {
     uint64_t tilingKey;
 };
 
-class TestWeightQuantBatchMatmulV2RegBaseTiling : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingRegBaseTestParam>
-{
-};
+class TestWeightQuantBatchMatmulV2RegBaseTiling
+    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingRegBaseTestParam> {};
 
 using namespace ge;
 using namespace optiling;

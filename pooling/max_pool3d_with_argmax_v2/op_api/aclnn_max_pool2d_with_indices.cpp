@@ -343,9 +343,8 @@ static bool CheckShape(
 
     // 校验padding的值，padding的数值不能小于 0
     if (padH < 0 || padW < 0) {
-        OP_LOGW(
-            "Negative pad inputs are not supported, and the output precision is not guaranteed when the pad is "
-            "negative.");
+        OP_LOGW("Negative pad inputs are not supported, and the output precision is not guaranteed when the pad is "
+                "negative.");
     }
 
     // dilation目前算子只支持取值1
@@ -657,7 +656,7 @@ static std::tuple<aclIntArray*, aclIntArray*, aclIntArray*, aclIntArray*> Proces
 
 static aclnnStatus ExecMaxPool2dWithIndicesReshape3DGetWorkspaceSize(
     const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding,
-    const aclIntArray* dilation, bool ceilMode, aclTensor* out, aclTensor* indices, [[maybe_unused]]bool isMask,
+    const aclIntArray* dilation, bool ceilMode, aclTensor* out, aclTensor* indices, [[maybe_unused]] bool isMask,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     // 固定写法，创建OpExecutor
@@ -897,8 +896,7 @@ aclnnStatus aclnnMaxPool2dWithMaskGetWorkspaceSize(
     const int64_t kH = kernelRef[0];
     const int64_t kW = (kernelRef.Size() == 1) ? kH : kernelRef[1];
     L2_DFX_PHASE_1(
-        aclnnMaxPool2dWithMask, DFX_IN(self, kernelSize, stride, padding, dilation, ceilMode),
-        DFX_OUT(out, indices));
+        aclnnMaxPool2dWithMask, DFX_IN(self, kernelSize, stride, padding, dilation, ceilMode), DFX_OUT(out, indices));
     if (!(kH == 1 && kW == 1) && (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                                   GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) {
         return ExecMaxPool2dWithIndicesReshape3DGetWorkspaceSize(

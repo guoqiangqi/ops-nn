@@ -21,11 +21,9 @@ using namespace AscendC;
 using namespace std;
 
 template <typename yType>
-class FakeQuantAffineCachemaskFp16 : public FakeQuantAffineCachemaskBase<yType>
-{
+class FakeQuantAffineCachemaskFp16 : public FakeQuantAffineCachemaskBase<yType> {
 public:
-    __aicore__ inline FakeQuantAffineCachemaskFp16()
-    {}
+    __aicore__ inline FakeQuantAffineCachemaskFp16() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR scale, GM_ADDR zero_point, GM_ADDR y, GM_ADDR mask,
         const FakeQuantAffineCachemaskTilingData* tilingData)
@@ -139,8 +137,7 @@ private:
         Cast(curTemp, curInt32Temp, RoundMode::CAST_ROUND, calCount);
         Compare(maskTemp, xLocal, xLocal, CMPMODE::EQ, calCount);
         Select(
-            curTemp, maskTemp, curTemp, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE,
-            this->mask, repeatTimes, repeatParams);
+            curTemp, maskTemp, curTemp, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, this->mask, repeatTimes, repeatParams);
         Adds(curTemp, curTemp, static_cast<float>(-1 * static_cast<float>(zeroPointValue)), calCount);
         Muls(curTemp, curTemp, static_cast<float>(scaleValue), calCount);
         Cast(yLocal, curTemp, RoundMode::CAST_RINT, calCount);

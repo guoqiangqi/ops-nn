@@ -22,18 +22,11 @@
 using namespace op;
 using namespace std;
 
-class l2_adaptive_max_pool3d_test : public testing::Test
-{
+class l2_adaptive_max_pool3d_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2_adaptive_max_pool3d_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2_adaptive_max_pool3d_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2_adaptive_max_pool3d_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2_adaptive_max_pool3d_test TearDown" << std::endl; }
 };
 
 TEST_F(l2_adaptive_max_pool3d_test, ascend910B1_case_aicore_maxpool3d)

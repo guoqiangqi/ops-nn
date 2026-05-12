@@ -28,16 +28,18 @@ class LoadAL1ToolsBase {
 public:
     __aicore__ inline LoadAL1ToolsBase() {}
 
-    __aicore__ inline void SetIntf(Intf *self)
+    __aicore__ inline void SetIntf(Intf* self)
     {
         self_ = self;
         buffAddr.logicPos = static_cast<uint8_t>(QuePosition::A1);
     }
 
-    __aicore__ inline void Al1PadHeadSet2d(uint64_t hiLoadL1, uint64_t wiLoadL1) {
+    __aicore__ inline void Al1PadHeadSet2d(uint64_t hiLoadL1, uint64_t wiLoadL1)
+    {
         uint32_t padHeadSize = cin1LoadL1PadHead * hiLoadL1 * wiLoadL1;
         if constexpr (Intf::isQuantScene || Intf::isDeQuantFlag) {
-            uint16_t paddingValue = (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx)) << BIT_OFFSET_8 |
+            uint16_t paddingValue = (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx))
+                                        << BIT_OFFSET_8 |
                                     (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx));
             uint16_t b16PadHeadblockNum = padHeadSize / Intf::k0;
             InitConstValueParams<uint16_t> initConstValueParams(1, b16PadHeadblockNum, 0, paddingValue);
@@ -55,10 +57,12 @@ public:
         }
     }
 
-    __aicore__ inline void Al1PadTailSet2d(uint64_t hiLoadL1, uint64_t wiLoadL1) {
+    __aicore__ inline void Al1PadTailSet2d(uint64_t hiLoadL1, uint64_t wiLoadL1)
+    {
         uint32_t padTailSize = cin1LoadL1PadTail * hiLoadL1 * wiLoadL1;
         if constexpr (Intf::isQuantScene || Intf::isDeQuantFlag) {
-            uint16_t paddingValue = (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx)) << BIT_OFFSET_8 |
+            uint16_t paddingValue = (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx))
+                                        << BIT_OFFSET_8 |
                                     (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx));
             uint16_t b16PadTailblockNum = padTailSize / Intf::k0;
             InitConstValueParams<uint16_t> initConstValueParams(1, b16PadTailblockNum, 0, paddingValue);
@@ -77,10 +81,11 @@ public:
     __aicore__ inline void SetPadData()
     {
         if constexpr (Intf::isQuantScene || Intf::isDeQuantFlag) {
-            uint16_t padValue = (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx)) << BIT_OFFSET_8 |
+            uint16_t padValue = (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx))
+                                    << BIT_OFFSET_8 |
                                 (static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.offsetx));
-            InitConstValueParams<uint16_t> params(1, static_cast<uint16_t>(
-                self_->ctx.convTilingData->convApiTiling.aL1SpaceSize / C0_SIZE), 0, padValue);
+            InitConstValueParams<uint16_t> params(
+                1, static_cast<uint16_t>(self_->ctx.convTilingData->convApiTiling.aL1SpaceSize / C0_SIZE), 0, padValue);
             buffAddr.dataLen = self_->ctx.convTilingData->convApiTiling.aL1SpaceSize;
             buffAddr.bufferAddr = self_->ctx.al1.GetPhyAddr();
             al1tmp.SetAddr(buffAddr);
@@ -108,29 +113,38 @@ public:
             kdL1Idx = (self_->ctx.kAL1Iter / self_->ctx.aL1CinLoadNum) * self_->ctx.aL1Dk;
         }
 
-        uint64_t diStartWithPad = self_->ctx.diStartPos + self_->ctx.dOutIter * self_->ctx.convTilingData->convApiTiling.strideD +
+        uint64_t diStartWithPad = self_->ctx.diStartPos +
+                                  self_->ctx.dOutIter * self_->ctx.convTilingData->convApiTiling.strideD +
                                   kdL1Idx * self_->ctx.convTilingData->convApiTiling.dilationD;
         diIdx = self_->ctx.diStartPos <= self_->ctx.convTilingData->convApiTiling.padHead ?
-            diStartWithPad - self_->ctx.convTilingData->convApiTiling.padHead : diStartWithPad - self_->ctx.diStartPos;
+                    diStartWithPad - self_->ctx.convTilingData->convApiTiling.padHead :
+                    diStartWithPad - self_->ctx.diStartPos;
 
-        uint64_t diEndWithPad = diStartWithPad + (dkLoadL1 - 1) * self_->ctx.convTilingData->convApiTiling.dilationD + 1;
+        uint64_t diEndWithPad =
+            diStartWithPad + (dkLoadL1 - 1) * self_->ctx.convTilingData->convApiTiling.dilationD + 1;
 
         cin1LoadL1PadHead = 0;
         cin1LoadL1PadTail = 0;
 
         if (diStartWithPad < self_->ctx.convTilingData->convApiTiling.padHead) {
-            uint64_t kdTmp = CeilDiv((self_->ctx.convTilingData->convApiTiling.padHead - diStartWithPad),
+            uint64_t kdTmp = CeilDiv(
+                (self_->ctx.convTilingData->convApiTiling.padHead - diStartWithPad),
                 self_->ctx.convTilingData->convApiTiling.dilationD);
             kdTmp = kdTmp > dkLoadL1 ? dkLoadL1 : kdTmp;
-            diIdx = self_->ctx.convTilingData->convApiTiling.dilationD == 1 ? 0 :
-                kdTmp * self_->ctx.convTilingData->convApiTiling.dilationD - self_->ctx.convTilingData->convApiTiling.padHead + diStartWithPad;
+            diIdx = self_->ctx.convTilingData->convApiTiling.dilationD == 1 ?
+                        0 :
+                        kdTmp * self_->ctx.convTilingData->convApiTiling.dilationD -
+                            self_->ctx.convTilingData->convApiTiling.padHead + diStartWithPad;
             cin1LoadL1PadHead = kdTmp * AlignB(cinLoadL1, Intf::k0);
             dkLoadL1 -= kdTmp;
         }
 
-        if (diEndWithPad > self_->ctx.convTilingData->convApiTiling.orgDi + self_->ctx.convTilingData->convApiTiling.padHead) {
-            uint64_t kdTmp = CeilDiv(diEndWithPad - (self_->ctx.convTilingData->convApiTiling.orgDi + self_->ctx.convTilingData->convApiTiling.padHead),
-                                     self_->ctx.convTilingData->convApiTiling.dilationD);
+        if (diEndWithPad >
+            self_->ctx.convTilingData->convApiTiling.orgDi + self_->ctx.convTilingData->convApiTiling.padHead) {
+            uint64_t kdTmp = CeilDiv(
+                diEndWithPad -
+                    (self_->ctx.convTilingData->convApiTiling.orgDi + self_->ctx.convTilingData->convApiTiling.padHead),
+                self_->ctx.convTilingData->convApiTiling.dilationD);
             kdTmp = kdTmp > dkLoadL1 ? dkLoadL1 : kdTmp;
             cin1LoadL1PadTail = kdTmp * AlignB(cinLoadL1, Intf::k0);
             dkLoadL1 -= kdTmp;
@@ -146,8 +160,8 @@ public:
         }
     }
 
-    __aicore__ inline void SetLoad3dFMatrix(uint64_t padLeftL1, uint64_t padRightL1, uint64_t padTopL1,
-                                            uint64_t hiLoadL1, uint64_t wiLoadL1)
+    __aicore__ inline void SetLoad3dFMatrix(
+        uint64_t padLeftL1, uint64_t padRightL1, uint64_t padTopL1, uint64_t hiLoadL1, uint64_t wiLoadL1)
     {
         uint8_t padList[PAD_SIZE] = {MAX_PAD_R, MAX_PAD_R, MAX_PAD_R, MAX_PAD_R};
         if (unlikely(allPadFlag)) {
@@ -162,7 +176,7 @@ public:
     }
 
 public:
-    Intf *self_ = nullptr;
+    Intf* self_ = nullptr;
     uint64_t dkLoadL1 = 0;
     uint64_t cinLoadL1 = 0;
     uint64_t diIdx = 0;
@@ -178,13 +192,9 @@ public:
 template <class Intf>
 class LoadBL1Tools {
 public:
-    __aicore__ inline LoadBL1Tools()
-    {}
+    __aicore__ inline LoadBL1Tools() {}
 
-    __aicore__ inline void SetParams(Intf *self)
-    {
-        self_ = self;
-    }
+    __aicore__ inline void SetParams(Intf* self) { self_ = self; }
 
     __aicore__ inline void LoadBL1()
     {
@@ -211,18 +221,21 @@ public:
         uint64_t bL1GmPos = 0;
         uint64_t bL1GmOffset = 0;
         if constexpr (Intf::formatWeight == ConvFormat::NCDHW) {
-            bL1GmPos = dkIdx * self_->ctx.convTilingData->convApiTiling.kernelHxkernelW + cinIdx *
-                       self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD + coutIdx * self_->ctx.singleCoreCi *
-                       self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD;
+            bL1GmPos =
+                dkIdx * self_->ctx.convTilingData->convApiTiling.kernelHxkernelW +
+                cinIdx * self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD +
+                coutIdx * self_->ctx.singleCoreCi * self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD;
             bL1GmOffset = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW;
         } else {
             bL1GmPos = dkIdx * self_->ctx.convTilingData->convApiTiling.kernelHxkernelW * self_->ctx.singleCoreCi *
-                       self_->ctx.convTilingData->convApiTiling.orgCo + cinIdx * self_->ctx.convTilingData->convApiTiling.orgCo + coutIdx;
+                           self_->ctx.convTilingData->convApiTiling.orgCo +
+                       cinIdx * self_->ctx.convTilingData->convApiTiling.orgCo + coutIdx;
             bL1GmOffset = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW * self_->ctx.singleCoreCi *
-                       self_->ctx.convTilingData->convApiTiling.orgCo;
+                          self_->ctx.convTilingData->convApiTiling.orgCo;
         }
         uint64_t bL1Pos = 0;
-        uint64_t bL1Offset = AlignB(currentBL1Cin1, Intf::k0) * self_->ctx.convTilingData->convApiTiling.kernelHxkernelW *
+        uint64_t bL1Offset = AlignB(currentBL1Cin1, Intf::k0) *
+                             self_->ctx.convTilingData->convApiTiling.kernelHxkernelW *
                              self_->ctx.convTilingData->convApiTiling.nBL1;
 
         for (uint64_t dkIter = 0; dkIter < currentBL1Dk; ++dkIter) {
@@ -233,15 +246,17 @@ public:
     }
 
 private:
-    __aicore__ inline void SetDn2NzIntriParams(Dn2NzParams &intriParams, const uint64_t currentNBL1)
+    __aicore__ inline void SetDn2NzIntriParams(Dn2NzParams& intriParams, const uint64_t currentNBL1)
     {
         intriParams.dValue = currentBL1Cin1;
-        intriParams.dstNzC0Stride = self_->ctx.convTilingData->convApiTiling.nBL1 * self_->ctx.convTilingData->convApiTiling.kernelHxkernelW;
+        intriParams.dstNzC0Stride =
+            self_->ctx.convTilingData->convApiTiling.nBL1 * self_->ctx.convTilingData->convApiTiling.kernelHxkernelW;
         if constexpr (Intf::formatWeight == ConvFormat::NCDHW) {
             intriParams.srcDValue = self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD;
             intriParams.dnNum = currentNBL1;
             intriParams.nValue = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW;
-            intriParams.srcDnMatrixStride = self_->ctx.singleCoreCi * self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD;
+            intriParams.srcDnMatrixStride =
+                self_->ctx.singleCoreCi * self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD;
             intriParams.dstNzNStride = self_->ctx.convTilingData->convApiTiling.nBL1;
             intriParams.dstNzMatrixStride = C0_SIZE / Intf::sizeOfWeight;
         } else {
@@ -250,14 +265,12 @@ private:
             intriParams.srcDnMatrixStride = self_->ctx.singleCoreCi * self_->ctx.convTilingData->convApiTiling.orgCo;
             intriParams.srcDValue = self_->ctx.convTilingData->convApiTiling.orgCo;
             intriParams.dstNzNStride = 1;
-            intriParams.dstNzMatrixStride = self_->ctx.convTilingData->convApiTiling.nBL1 * C0_SIZE / Intf::sizeOfWeight;
+            intriParams.dstNzMatrixStride =
+                self_->ctx.convTilingData->convApiTiling.nBL1 * C0_SIZE / Intf::sizeOfWeight;
         }
     }
 
-    __aicore__ inline bool IsNBL1Tail()
-    {
-        return self_->ctx.nBL1Iter == self_->ctx.maxNBL1Iter;
-    }
+    __aicore__ inline bool IsNBL1Tail() { return self_->ctx.nBL1Iter == self_->ctx.maxNBL1Iter; }
 
     __aicore__ inline bool IsKBL1Tail()
     {
@@ -269,10 +282,10 @@ private:
     }
 
 private:
-    Intf *self_ = nullptr;
+    Intf* self_ = nullptr;
     uint64_t currentBL1Cin1 = 0;
 };
 
-};
+};     // namespace Conv3dFunc
 
-#endif  // CONV3D_V2_INSTR_BASE_IMPL_H
+#endif // CONV3D_V2_INSTR_BASE_IMPL_H

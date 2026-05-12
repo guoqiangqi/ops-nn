@@ -24,14 +24,8 @@ using namespace std;
 
 class l2_avgpool3dbackward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "avgpool3dbackward_test Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "avgpool3dbackward_test TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "avgpool3dbackward_test Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "avgpool3dbackward_test TearDown" << std::endl; }
 };
 
 // 正常场景

@@ -26,7 +26,7 @@ using namespace std;
 using namespace ge;
 
 template <typename T>
-static string to_string(void *buf, size_t size)
+static string to_string(void* buf, size_t size)
 {
     std::string result;
     const T* data = reinterpret_cast<const T*>(buf);
@@ -40,19 +40,13 @@ static string to_string(void *buf, size_t size)
 
 class SegmentSumTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "SegmentSumTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "SegmentSumTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "SegmentSumTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "SegmentSumTiling TearDown" << std::endl; }
 };
 
 static void ExecuteTestCase(
-    gert::StorageShape& dataStorageShape, gert::StorageShape& segmentIdsStorageShape, 
+    gert::StorageShape& dataStorageShape, gert::StorageShape& segmentIdsStorageShape,
     gert::StorageShape& outputStorageShape, ge::DataType dtype, ge::DataType segmentIds_dtype,
     uint64_t except_tilingkey, std::string expect)
 {
@@ -149,32 +143,30 @@ static void ExecuteTestCase(
     EXPECT_EQ(tiling_data_result, expect);
 }
 
-TEST_F(SegmentSumTiling, simt) {
+TEST_F(SegmentSumTiling, simt)
+{
     // input
     gert::StorageShape data_shape = {{4, 2}, {4, 2}};
     gert::StorageShape segment_ids_shape = {{4}, {4}};
     // output
-    gert::StorageShape y_shape = {{4, 2}, {4, 2}};   // assume that max segment_id is 3
+    gert::StorageShape y_shape = {{4, 2}, {4, 2}}; // assume that max segment_id is 3
     ge::DataType dtype = ge::DT_FLOAT;
     ge::DataType segment_ids_dtype = ge::DT_INT32;
     uint64_t except_tilingkey = 1000;
     std::string expect = "4 0 2 0 0 0 8 0 0 27640 0 1 0 4 0 4 ";
-    ExecuteTestCase(
-        data_shape, segment_ids_shape, y_shape, 
-        dtype, segment_ids_dtype, except_tilingkey, expect);
+    ExecuteTestCase(data_shape, segment_ids_shape, y_shape, dtype, segment_ids_dtype, except_tilingkey, expect);
 }
 
-TEST_F(SegmentSumTiling, simt_perf) {
+TEST_F(SegmentSumTiling, simt_perf)
+{
     // input
     gert::StorageShape data_shape = {{2500, 1}, {2500, 1}};
     gert::StorageShape segment_ids_shape = {{2500}, {2500}};
     // output
-    gert::StorageShape y_shape = {{2500, 1}, {2500, 1}};   // assume that max segment_id is 3
+    gert::StorageShape y_shape = {{2500, 1}, {2500, 1}}; // assume that max segment_id is 3
     ge::DataType dtype = ge::DT_FLOAT;
     ge::DataType segment_ids_dtype = ge::DT_INT32;
     uint64_t except_tilingkey = 1000;
     std::string expect = "2500 0 1 0 39 0 43 0 0 27640 1 1 39 43 39 43 ";
-    ExecuteTestCase(
-        data_shape, segment_ids_shape, y_shape, 
-        dtype, segment_ids_dtype, except_tilingkey, expect);
+    ExecuteTestCase(data_shape, segment_ids_shape, y_shape, dtype, segment_ids_dtype, except_tilingkey, expect);
 }

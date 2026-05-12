@@ -55,11 +55,11 @@ ACLNN_API aclnnStatus aclnnMultiScaleDeformableAttentionGradGetWorkspaceSize(
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnMultiScaleDeformableAttentionGrad(void* workspace, uint64_t workspaceSize,
-                                                             aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_MULTI_SCALE_DEFORMABLE_ATTENTION_GRAD_H_
+#endif // OP_API_INC_MULTI_SCALE_DEFORMABLE_ATTENTION_GRAD_H_

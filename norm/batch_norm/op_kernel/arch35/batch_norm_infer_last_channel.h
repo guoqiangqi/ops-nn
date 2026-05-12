@@ -17,8 +17,7 @@
 #define NORM_BATCH_NORM_INFER_LAST_CHANNEL_H
 
 #include "batch_norm_base.h"
-namespace BatchNormOps
-{
+namespace BatchNormOps {
 using namespace AscendC;
 
 using AscendC::MicroAPI::LoadDist;
@@ -28,8 +27,7 @@ using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 
 template <typename T1, typename T2>
-class BatchNormInferLastChannel
-{
+class BatchNormInferLastChannel {
 public:
     __aicore__ inline BatchNormInferLastChannel(){};
 
@@ -38,9 +36,9 @@ public:
         tilingData_ = tilingDataIn;
     }
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y,
-                                GM_ADDR batch_mean, GM_ADDR batch_variance, GM_ADDR reserve_space_1,
-                                GM_ADDR reserve_space_2, TPipe* pipeIn)
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y, GM_ADDR batch_mean,
+        GM_ADDR batch_variance, GM_ADDR reserve_space_1, GM_ADDR reserve_space_2, TPipe* pipeIn)
     {
         pipe_ = pipeIn;
 
@@ -221,10 +219,10 @@ private:
         varOutQueue_.EnQue(varOut);
     }
 
-    __aicore__ inline void VFNormalize(__local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal,
-                                       __local_mem__ T2* betaLocal, __local_mem__ T2* meanLocal,
-                                       __local_mem__ T2* varLocal, __local_mem__ T1* yLocal, uint16_t curTileBLen,
-                                       uint16_t curTileALen)
+    __aicore__ inline void VFNormalize(
+        __local_mem__ T1* xLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* betaLocal,
+        __local_mem__ T2* meanLocal, __local_mem__ T2* varLocal, __local_mem__ T1* yLocal, uint16_t curTileBLen,
+        uint16_t curTileALen)
     {
         __VEC_SCOPE__
         {
@@ -249,8 +247,8 @@ private:
                 CalRstdByHighPrecision(var, rstd, tilingData_->epsilon);
 
                 // load gamma、beta
-                LoadTwoTensorForDtypeT<T2>(gamma, beta, gammaLocal, betaLocal, pregMaskFp32, pregMaskFp32, offset,
-                                           offset);
+                LoadTwoTensorForDtypeT<T2>(
+                    gamma, beta, gammaLocal, betaLocal, pregMaskFp32, pregMaskFp32, offset, offset);
 
                 uint32_t tileBlockALenTmp = static_cast<uint32_t>(tilingData_->tileBlockALen);
                 for (uint16_t j = 0; j < curTileBLen; j++) {
@@ -331,6 +329,6 @@ private:
     GlobalTensor<T2> reserveSpace1Gm_;
     GlobalTensor<T2> reserveSpace2Gm_;
 };
-}  // namespace BatchNormOps
+} // namespace BatchNormOps
 
 #endif // NORM_BATCH_NORM_INFER_LAST_CHANNEL_H

@@ -48,10 +48,10 @@ public:
     __aicore__ inline void CalNd2NzParamB(AscendC::Nd2NzParams& nd2nzParam, bool isTailBL1);
     __aicore__ inline uint32_t CalcAL1Offset(uint64_t mAL1Offset, uint64_t kAL1Offset, bool isKTail);
     __aicore__ inline uint32_t CalcBL1Offset(uint64_t nBL1Offset, uint64_t kBL1Offset, bool isKTail);
-    __aicore__ inline void LoadData2dParamsA(AscendC::LoadData2DParamsV2& loadData2dParams, uint64_t kOffset,
-                                             bool isTailAL1);
-    __aicore__ inline void LoadData2dParamsB(AscendC::LoadData2DParamsV2& loadData2dParams, uint64_t kOffset,
-                                             bool isTailBL1);
+    __aicore__ inline void LoadData2dParamsA(
+        AscendC::LoadData2DParamsV2& loadData2dParams, uint64_t kOffset, bool isTailAL1);
+    __aicore__ inline void LoadData2dParamsB(
+        AscendC::LoadData2DParamsV2& loadData2dParams, uint64_t kOffset, bool isTailBL1);
 
 protected:
     uint64_t stepM_;
@@ -72,8 +72,8 @@ private:
 };
 
 template <bool aTrans, bool bTrans>
-__aicore__ inline void MatMulCommonParam<aTrans, bTrans>::Init(const TupleShape& l0Shape,
-                                                               const TupleTileShape& tileL12L0)
+__aicore__ inline void MatMulCommonParam<aTrans, bTrans>::Init(
+    const TupleShape& l0Shape, const TupleTileShape& tileL12L0)
 {
     l0Shape_ = l0Shape;
     stepM_ = Get<0>(tileL12L0); // 0: idx of stepM in tileshape
@@ -102,7 +102,7 @@ __aicore__ inline void MatMulCommonParam<aTrans, bTrans>::UpdateProblemParams(co
 {
     problemShape_ = problemShape;
     kA1Tail_ = Get<MNK_K>(problemShape_) % kA1_ == 0 ? kA1_ : Get<MNK_K>(problemShape_) % kA1_;
-    kB1Tail_ = Get<MNK_K>(problemShape_) % kB1_ == 0 ? kB1_ : Get<MNK_K>(problemShape_) % kB1_; 
+    kB1Tail_ = Get<MNK_K>(problemShape_) % kB1_ == 0 ? kB1_ : Get<MNK_K>(problemShape_) % kB1_;
 }
 
 template <bool aTrans, bool bTrans>
@@ -132,8 +132,8 @@ __aicore__ inline uint64_t MatMulCommonParam<aTrans, bTrans>::CalcBGMOffsetInner
 }
 
 template <bool aTrans, bool bTrans>
-__aicore__ inline void MatMulCommonParam<aTrans, bTrans>::CalNd2NzParamA(AscendC::Nd2NzParams& nd2nzParam,
-                                                                         bool isTailAL1)
+__aicore__ inline void MatMulCommonParam<aTrans, bTrans>::CalNd2NzParamA(
+    AscendC::Nd2NzParams& nd2nzParam, bool isTailAL1)
 {
     uint64_t currentK = isTailAL1 ? kA1Tail_ : kA1_;
     nd2nzParam.ndNum = 1;
@@ -154,8 +154,8 @@ __aicore__ inline void MatMulCommonParam<aTrans, bTrans>::CalNd2NzParamA(AscendC
 }
 
 template <bool aTrans, bool bTrans>
-__aicore__ inline void MatMulCommonParam<aTrans, bTrans>::CalNd2NzParamB(AscendC::Nd2NzParams& nd2nzParam,
-                                                                         bool isTailBL1)
+__aicore__ inline void MatMulCommonParam<aTrans, bTrans>::CalNd2NzParamB(
+    AscendC::Nd2NzParams& nd2nzParam, bool isTailBL1)
 {
     uint64_t currentK = isTailBL1 ? kB1Tail_ : kB1_;
     nd2nzParam.ndNum = 1;
@@ -176,8 +176,8 @@ __aicore__ inline void MatMulCommonParam<aTrans, bTrans>::CalNd2NzParamB(AscendC
 }
 
 template <bool aTrans, bool bTrans>
-__aicore__ inline uint32_t MatMulCommonParam<aTrans, bTrans>::CalcAL1Offset(uint64_t mAL1Offset, uint64_t kAL1Offset,
-                                                                            bool isKTail)
+__aicore__ inline uint32_t MatMulCommonParam<aTrans, bTrans>::CalcAL1Offset(
+    uint64_t mAL1Offset, uint64_t kAL1Offset, bool isKTail)
 {
     uint64_t kAL1 = isKTail ? kA1Tail_ : kA1_;
     kAL1 = Align(kAL1, static_cast<uint64_t>(K0_B8));
@@ -192,8 +192,8 @@ __aicore__ inline uint32_t MatMulCommonParam<aTrans, bTrans>::CalcAL1Offset(uint
 }
 
 template <bool aTrans, bool bTrans>
-__aicore__ inline uint32_t MatMulCommonParam<aTrans, bTrans>::CalcBL1Offset(uint64_t nBL1Offset, uint64_t kBL1Offset,
-                                                                            bool isKTail)
+__aicore__ inline uint32_t MatMulCommonParam<aTrans, bTrans>::CalcBL1Offset(
+    uint64_t nBL1Offset, uint64_t kBL1Offset, bool isKTail)
 {
     uint64_t kBL1 = isKTail ? kB1Tail_ : kB1_;
     kBL1 = Align(kBL1, static_cast<uint64_t>(K0_B8));
@@ -208,9 +208,8 @@ __aicore__ inline uint32_t MatMulCommonParam<aTrans, bTrans>::CalcBL1Offset(uint
 }
 
 template <bool aTrans, bool bTrans>
-__aicore__ inline void
-MatMulCommonParam<aTrans, bTrans>::LoadData2dParamsA(AscendC::LoadData2DParamsV2& loadData2dParams, uint64_t kOffset,
-                                                     bool isTailAL1)
+__aicore__ inline void MatMulCommonParam<aTrans, bTrans>::LoadData2dParamsA(
+    AscendC::LoadData2DParamsV2& loadData2dParams, uint64_t kOffset, bool isTailAL1)
 {
     uint64_t currM = AscendC::Std::min(Get<MNK_M>(actualSingleShape_), Get<MNK_M>(l0Shape_));
     uint64_t currK =
@@ -225,16 +224,14 @@ MatMulCommonParam<aTrans, bTrans>::LoadData2dParamsA(AscendC::LoadData2DParamsV2
     } else {
         loadData2dParams.mStep = Cmct::Gemm::CeilDiv(currM, static_cast<uint64_t>(QBMM_k0_FLOAT16));
         loadData2dParams.kStep = Cmct::Gemm::CeilDiv(currK, static_cast<uint64_t>(K0_B8));
-        loadData2dParams.srcStride =
-            Cmct::Gemm::CeilDiv(currM * stepM_, static_cast<uint64_t>(QBMM_k0_FLOAT16));
+        loadData2dParams.srcStride = Cmct::Gemm::CeilDiv(currM * stepM_, static_cast<uint64_t>(QBMM_k0_FLOAT16));
         loadData2dParams.dstStride = Cmct::Gemm::CeilDiv(currM, static_cast<uint64_t>(QBMM_k0_FLOAT16));
     }
 }
 
 template <bool aTrans, bool bTrans>
-__aicore__ inline void
-MatMulCommonParam<aTrans, bTrans>::LoadData2dParamsB(AscendC::LoadData2DParamsV2& loadData2dParams, uint64_t kOffset,
-                                                     bool isTailBL1)
+__aicore__ inline void MatMulCommonParam<aTrans, bTrans>::LoadData2dParamsB(
+    AscendC::LoadData2DParamsV2& loadData2dParams, uint64_t kOffset, bool isTailBL1)
 {
     uint64_t currN = AscendC::Std::min(Get<MNK_N>(actualSingleShape_), Get<MNK_N>(l0Shape_));
     uint64_t currK =
@@ -242,8 +239,7 @@ MatMulCommonParam<aTrans, bTrans>::LoadData2dParamsB(AscendC::LoadData2DParamsV2
     if constexpr (bTrans) {
         loadData2dParams.mStep = Cmct::Gemm::CeilDiv(currN, static_cast<uint64_t>(QBMM_k0_FLOAT16));
         loadData2dParams.kStep = Cmct::Gemm::CeilDiv(currK, static_cast<uint64_t>(K0_B8));
-        loadData2dParams.srcStride =
-            Cmct::Gemm::CeilDiv(currN * stepN_, static_cast<uint64_t>(QBMM_k0_FLOAT16));
+        loadData2dParams.srcStride = Cmct::Gemm::CeilDiv(currN * stepN_, static_cast<uint64_t>(QBMM_k0_FLOAT16));
         loadData2dParams.dstStride = Cmct::Gemm::CeilDiv(currN, static_cast<uint64_t>(QBMM_k0_FLOAT16));
     } else {
         loadData2dParams.ifTranspose = true;
@@ -257,4 +253,3 @@ MatMulCommonParam<aTrans, bTrans>::LoadData2dParamsB(AscendC::LoadData2DParamsV2
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

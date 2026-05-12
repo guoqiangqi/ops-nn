@@ -20,8 +20,7 @@
 
 namespace MSELossV2Namespace {
 template <typename T>
-class MSELossV2Mean : public MSELossV2Sum<T>
-{
+class MSELossV2Mean : public MSELossV2Sum<T> {
 public:
     __aicore__ inline MSELossV2Mean(AscendC::TPipe* pipe, const MSELossV2TilingData* tilingData)
         : MSELossV2Sum<T>(pipe, tilingData), scale(tilingData->scale)
@@ -64,8 +63,7 @@ private:
 };
 
 template <>
-class MSELossV2Mean<float> : public MSELossV2Sum<float>
-{
+class MSELossV2Mean<float> : public MSELossV2Sum<float> {
 public:
     __aicore__ inline MSELossV2Mean(AscendC::TPipe* pipe, const MSELossV2TilingData* tilingData)
         : MSELossV2Sum<float>(pipe, tilingData), scale(tilingData->scale)

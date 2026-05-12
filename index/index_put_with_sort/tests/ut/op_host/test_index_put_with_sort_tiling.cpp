@@ -31,17 +31,14 @@ using namespace ge;
 using namespace std;
 using namespace ut_util;
 class IndexPutWithSortTiling : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "IndexPutWithSortTiling SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase() { std::cout << "IndexPutWithSortTiling SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "IndexPutWithSortTiling TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "IndexPutWithSortTiling TearDown" << std::endl; }
 };
 
-TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_000) {
+TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_000)
+{
     std::string opType("IndexPutWithSort");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -81,8 +78,8 @@ TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_000) {
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -90,7 +87,7 @@ TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_000) {
     ASSERT_NE(param, nullptr);
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
-    
+
     gert::StorageShape self = {{48, 4096}, {48, 4096}};
     gert::StorageShape linearIndex = {{48}, {48}};
     gert::StorageShape posIdx = {{48}, {48}};
@@ -99,24 +96,25 @@ TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_000) {
 
     // tilingParseFunc simulate
     auto holder = gert::TilingContextFaker()
-          .SetOpType("IndexPutWithSort")
-          .NodeIoNum(4, 1)
-          .IrInstanceNum({1, 1, 1, 1})
-          .InputShapes({&self, &linearIndex, &posIdx, &values})
-          .OutputShapes({&output})
-          .CompileInfo(&compileInfo)
-          .NodeAttrs({{"sliceSize", Ops::NN::AnyValue::CreateFrom<int64_t>(4096)},
-                      {"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(1)}})
-          .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-          .DeterministicInfo(reinterpret_cast<int32_t*>(0))
-          .TilingData(param.get())
-          .Workspace(wsSize)
-          .Build();
+                      .SetOpType("IndexPutWithSort")
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&self, &linearIndex, &posIdx, &values})
+                      .OutputShapes({&output})
+                      .CompileInfo(&compileInfo)
+                      .NodeAttrs(
+                          {{"sliceSize", Ops::NN::AnyValue::CreateFrom<int64_t>(4096)},
+                           {"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(1)}})
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .DeterministicInfo(reinterpret_cast<int32_t*>(0))
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
 
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
@@ -129,7 +127,8 @@ TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_000) {
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_001) {
+TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_001)
+{
     std::string opType("IndexPutWithSort");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
@@ -169,8 +168,8 @@ TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_001) {
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -178,7 +177,7 @@ TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_001) {
     ASSERT_NE(param, nullptr);
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
-    
+
     gert::StorageShape self = {{96, 4096}, {96, 4096}};
     gert::StorageShape linearIndex = {{96}, {96}};
     gert::StorageShape posIdx = {{96}, {96}};
@@ -187,24 +186,25 @@ TEST_F(IndexPutWithSortTiling, test_index_put_with_sort_tiling_001) {
 
     // tilingParseFunc simulate
     auto holder = gert::TilingContextFaker()
-          .SetOpType("IndexPutWithSort")
-          .NodeIoNum(4, 1)
-          .IrInstanceNum({1, 1, 1, 1})
-          .InputShapes({&self, &linearIndex, &posIdx, &values})
-          .OutputShapes({&output})
-          .CompileInfo(&compileInfo)
-          .NodeAttrs({{"sliceSize", Ops::NN::AnyValue::CreateFrom<int64_t>(4096)},
-                      {"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(1)}})
-          .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
-          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-          .DeterministicInfo(reinterpret_cast<int32_t*>(0))
-          .TilingData(param.get())
-          .Workspace(wsSize)
-          .Build();
+                      .SetOpType("IndexPutWithSort")
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&self, &linearIndex, &posIdx, &values})
+                      .OutputShapes({&output})
+                      .CompileInfo(&compileInfo)
+                      .NodeAttrs(
+                          {{"sliceSize", Ops::NN::AnyValue::CreateFrom<int64_t>(4096)},
+                           {"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(1)}})
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .DeterministicInfo(reinterpret_cast<int32_t*>(0))
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
 
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);

@@ -26,8 +26,7 @@ namespace RepeatInterleaveGrad {
 using namespace AscendC;
 
 template <typename DataT, typename PromoteDataT, typename IndexT>
-class RepeatInterleaveGradBlockSplitR
-{
+class RepeatInterleaveGradBlockSplitR {
 public:
     constexpr static int32_t DOUBLE_BUFFER = 2;
     constexpr static uint64_t RES_BUF_SIZE = 8 * 1024;
@@ -39,10 +38,10 @@ public:
     constexpr static float INIT_FLOAT_VALUE = 0.0;
 
 public:
-    __aicore__ inline RepeatInterleaveGradBlockSplitR(TPipe& pipe) : pipe_(pipe)
-    {}
+    __aicore__ inline RepeatInterleaveGradBlockSplitR(TPipe& pipe) : pipe_(pipe) {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR repeats, GM_ADDR y, GM_ADDR workspace,
         const RepeatInterleaveGradDavidTilingData* __restrict tiling);
 
     __aicore__ inline void Process();
@@ -323,7 +322,7 @@ RepeatInterleaveGradBlockSplitR<DataT, PromoteDataT, IndexT>::ProcessRepeatInter
     pipe_.InitBuffer(tempResQue_, RES_BUF_SIZE);
     computeRes_ = tempResQue_.template Get<PromoteDataT>(); // ub内A轴大小
 
-    pipe_.InitBuffer(tempBufQue_, CACHE_BUF_SIZE); // ub内二分需要的buf块
+    pipe_.InitBuffer(tempBufQue_, CACHE_BUF_SIZE);          // ub内二分需要的buf块
     tempBuf_ = tempBufQue_.template Get<PromoteDataT>();
 
     pipe_.InitBuffer(tempUbQue_, BLOCK_SIZE_BYTE);

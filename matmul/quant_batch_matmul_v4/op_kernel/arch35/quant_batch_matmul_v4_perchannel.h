@@ -20,15 +20,14 @@
 
 using matmul::MatmulImpl;
 
-namespace QuantBatchMatmulV4
-{
+namespace QuantBatchMatmulV4 {
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz = false>
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz = false>
 class QuantBatchMatmulV4PerChannelKernel
-    : public QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset,
-                                                   antiQuantType, scaleType, weightNz>
-{
+    : public QuantBatchMatmulV4RegBaseCommonKernel<
+          xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz> {
 public:
     __aicore__ inline QuantBatchMatmulV4PerChannelKernel(){};
     __aicore__ inline void Init(
@@ -88,51 +87,98 @@ __aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
             int32_t bL1DataSizeTotal = this->DOUBLE_BUFFER * this->bL1DataSize_ * sizeof(xType);
             if (this->tiling_->AL1Pingpong == this->QUADRUPLE_BUFFER) {
                 this->bL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, 0, this->bL1DataSize_);
-                this->bL1LocalBuf2_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
-                this->aL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + bL1DataSizeTotal, this->aL1DataSize_);
-                this->aL1LocalBuf2_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType), this->aL1DataSize_);
-                this->aL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, this->aL1DataSize_);
-                this->aL1LocalBuf3_ = AscendC::LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType), this->aL1DataSize_);
-                this->bL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE, this->bL1DataSize_);
-                this->bL1LocalBuf3_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
+                this->bL1LocalBuf2_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
+                this->aL1LocalBuf0_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + bL1DataSizeTotal, this->aL1DataSize_);
+                this->aL1LocalBuf2_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType),
+                    this->aL1DataSize_);
+                this->aL1LocalBuf1_ =
+                    AscendC::LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, this->aL1DataSize_);
+                this->aL1LocalBuf3_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType), this->aL1DataSize_);
+                this->bL1LocalBuf1_ =
+                    AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE, this->bL1DataSize_);
+                this->bL1LocalBuf3_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + this->bL1DataSize_ * sizeof(xType),
+                    this->bL1DataSize_);
             } else if (this->tiling_->AL1Pingpong == this->DOUBLE_BUFFER) {
                 this->bL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, 0, this->bL1DataSize_);
-                this->bL1LocalBuf2_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
-                this->aL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + bL1DataSizeTotal, this->aL1DataSize_);
-                this->aL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, this->aL1DataSize_);
-                this->bL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE, this->bL1DataSize_);
-                this->bL1LocalBuf3_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
-            } else {  // this->tiling_->AL1Pingpong == 1
+                this->bL1LocalBuf2_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
+                this->aL1LocalBuf0_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + bL1DataSizeTotal, this->aL1DataSize_);
+                this->aL1LocalBuf1_ =
+                    AscendC::LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, this->aL1DataSize_);
+                this->bL1LocalBuf1_ =
+                    AscendC::LocalTensor<xType>(TPosition::TSCM, this->L1_BUFFER_HALF_SIZE, this->bL1DataSize_);
+                this->bL1LocalBuf3_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->L1_BUFFER_HALF_SIZE + this->bL1DataSize_ * sizeof(xType),
+                    this->bL1DataSize_);
+            } else { // this->tiling_->AL1Pingpong == 1
                 this->bL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, 0, this->bL1DataSize_);
-                this->bL1LocalBuf2_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
-                this->aL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, this->aL1DataSize_);
-                this->bL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->Max(this->L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType)), this->bL1DataSize_);
-                this->bL1LocalBuf3_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->Max(this->L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType)) + this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
+                this->bL1LocalBuf2_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
+                this->aL1LocalBuf0_ =
+                    AscendC::LocalTensor<xType>(TPosition::TSCM, bL1DataSizeTotal, this->aL1DataSize_);
+                this->bL1LocalBuf1_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM,
+                    this->Max(this->L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType)),
+                    this->bL1DataSize_);
+                this->bL1LocalBuf3_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM,
+                    this->Max(this->L1_BUFFER_HALF_SIZE, bL1DataSizeTotal + this->aL1DataSize_ * sizeof(xType)) +
+                        this->bL1DataSize_ * sizeof(xType),
+                    this->bL1DataSize_);
             }
         } else {
             // BL1 为 single buffer 或 double buffer (未考虑 L1 bank 冲突)
             this->bL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, 0, this->bL1DataSize_);
             if (this->tiling_->BL1Pingpong == this->DOUBLE_BUFFER) {
-                this->bL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
+                this->bL1LocalBuf1_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM, this->bL1DataSize_ * sizeof(xType), this->bL1DataSize_);
             }
-            this->aL1LocalBuf0_ = AscendC::LocalTensor<xType>(TPosition::TSCM, this->vecPingpong_ * this->bL1DataSize_ * sizeof(xType), this->aL1DataSize_);
+            this->aL1LocalBuf0_ = AscendC::LocalTensor<xType>(
+                TPosition::TSCM, this->vecPingpong_ * this->bL1DataSize_ * sizeof(xType), this->aL1DataSize_);
             if (this->tiling_->AL1Pingpong == this->QUADRUPLE_BUFFER) {
-                this->aL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, (this->aL1DataSize_ + this->tiling_->BL1Pingpong * this->bL1DataSize_) * sizeof(xType), this->aL1DataSize_);
-                this->aL1LocalBuf2_ = AscendC::LocalTensor<xType>(TPosition::TSCM, (this->aL1DataSize_ * IDX_2 + this->tiling_->BL1Pingpong * this->bL1DataSize_) * sizeof(xType), this->aL1DataSize_);
-                this->aL1LocalBuf3_ = AscendC::LocalTensor<xType>(TPosition::TSCM, (this->aL1DataSize_ * IDX_3 + this->tiling_->BL1Pingpong * this->bL1DataSize_) * sizeof(xType), this->aL1DataSize_);
+                this->aL1LocalBuf1_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM,
+                    (this->aL1DataSize_ + this->tiling_->BL1Pingpong * this->bL1DataSize_) * sizeof(xType),
+                    this->aL1DataSize_);
+                this->aL1LocalBuf2_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM,
+                    (this->aL1DataSize_ * IDX_2 + this->tiling_->BL1Pingpong * this->bL1DataSize_) * sizeof(xType),
+                    this->aL1DataSize_);
+                this->aL1LocalBuf3_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM,
+                    (this->aL1DataSize_ * IDX_3 + this->tiling_->BL1Pingpong * this->bL1DataSize_) * sizeof(xType),
+                    this->aL1DataSize_);
             } else if (this->tiling_->AL1Pingpong == this->DOUBLE_BUFFER) {
-                this->aL1LocalBuf1_ = AscendC::LocalTensor<xType>(TPosition::TSCM, (this->aL1DataSize_ + this->tiling_->BL1Pingpong * this->bL1DataSize_) * sizeof(xType), this->aL1DataSize_);
+                this->aL1LocalBuf1_ = AscendC::LocalTensor<xType>(
+                    TPosition::TSCM,
+                    (this->aL1DataSize_ + this->tiling_->BL1Pingpong * this->bL1DataSize_) * sizeof(xType),
+                    this->aL1DataSize_);
             }
         }
         mmObj_.SetSubBlockIdx(0);
         mmObj_.Init(&this->tiling_->matmulTiling, tPipe);
     } else {
-        this->weightInUb_ = AscendC::LocalTensor<wType>(TPosition::VECIN, 0, this->vecWeightInLen_ << this->INT4_DTYPE_PARAM );
-        this->scaleInUb_ = AscendC::LocalTensor<scaleType>(TPosition::VECIN, this->vecWeightInLen_, this->vecScaleOffsetLen_ / sizeof(scaleType));
-        this->weightOutUb_ = AscendC::LocalTensor<xType>(TPosition::VECOUT, this->vecWeightInLen_ + this->vecScaleOffsetLen_, this->vecWeightOutLen_ / sizeof(xType));
-        this->scaleMaskUb_ = AscendC::LocalTensor<uint64_t>(TPosition::VECIN, this->vecWeightInLen_ + this->vecScaleOffsetLen_ + this->vecWeightOutLen_, PERGROUP_NZ_MASK_REG / sizeof(uint64_t));
+        this->weightInUb_ =
+            AscendC::LocalTensor<wType>(TPosition::VECIN, 0, this->vecWeightInLen_ << this->INT4_DTYPE_PARAM);
+        this->scaleInUb_ = AscendC::LocalTensor<scaleType>(
+            TPosition::VECIN, this->vecWeightInLen_, this->vecScaleOffsetLen_ / sizeof(scaleType));
+        this->weightOutUb_ = AscendC::LocalTensor<xType>(
+            TPosition::VECOUT, this->vecWeightInLen_ + this->vecScaleOffsetLen_,
+            this->vecWeightOutLen_ / sizeof(xType));
+        this->scaleMaskUb_ = AscendC::LocalTensor<uint64_t>(
+            TPosition::VECIN, this->vecWeightInLen_ + this->vecScaleOffsetLen_ + this->vecWeightOutLen_,
+            PERGROUP_NZ_MASK_REG / sizeof(uint64_t));
         if constexpr (hasAntiQuantOffset) {
-            this->offsetInUb_ = AscendC::LocalTensor<xType>(TPosition::VECIN, this->vecWeightInLen_ + this->vecScaleOffsetLen_ + this->vecWeightOutLen_ + PERGROUP_NZ_MASK_REG, this->vecScaleOffsetLen_ / sizeof(xType));
+            this->offsetInUb_ = AscendC::LocalTensor<xType>(
+                TPosition::VECIN,
+                this->vecWeightInLen_ + this->vecScaleOffsetLen_ + this->vecWeightOutLen_ + PERGROUP_NZ_MASK_REG,
+                this->vecScaleOffsetLen_ / sizeof(xType));
         }
         this->scaleMaskUb_.SetValue(0, 0x00000000ffffffff);
         this->scaleMaskUb_.SetValue(1, 0x00000000ffffffff);
@@ -141,11 +187,12 @@ __aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, weightNz>::CopyND2NZ(int aL1Idx)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::CopyND2NZ(int aL1Idx)
 {
     AscendC::Nd2NzParams nd2nzParams;
     nd2nzParams.ndNum = 1;
@@ -175,12 +222,12 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
     WaitFlag<HardEvent::MTE2_MTE1>(aL1Idx);
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, weightNz>::GetAL1(int64_t kFactorIdx,
-                                                      AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::GetAL1(int64_t kFactorIdx, AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
 {
     if ASCEND_IS_AIC {
         this->kAL1Offset_ = kFactorIdx / this->kAl1Factor_ * this->kAL1Size_;
@@ -207,11 +254,11 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
  * 该函数作用为通过 IterMatmulOut 每次移动一个 baseM 或 baseN，并循环遍历 KL1，
  * 计算好 AL1 和 BL1 的搬运时刻和 index 后，调用 compute 进行计算
  */
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, weightNz>::Process()
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz>::Process()
 {
     uint64_t usedCoreNum = this->tiling_->cubeNumBlocksM * this->tiling_->cubeNumBlocksN;
     if ((this->curBlockIdx_) >= usedCoreNum) {
@@ -239,11 +286,12 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
     this->EndSync(eventIdsMte1ToMte2);
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, weightNz>::GetBL1(int64_t kFactorIdx)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::GetBL1(int64_t kFactorIdx)
 {
     this->kBL1Offset_ = kFactorIdx / this->kBl1Factor_ * this->kBL1Size_;
     this->kBL1Len_ = this->Min(this->tiling_->kSize - this->kBL1Offset_, this->kBL1Size_);
@@ -266,11 +314,12 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                   scaleType, weightNz>::IterateMatmul(int64_t kFactorIdx)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4PerChannelKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::IterateMatmul(int64_t kFactorIdx)
 {
     if ASCEND_IS_AIC {
         // 一次载入gm到L1载入，多次使用，需要有偏移
@@ -288,21 +337,23 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
         }
         if constexpr (aTrans) {
             if constexpr (bTrans) {
-                mmObj_.SetOrgShape(this->mAL1Len_, this->CeilAlign(this->nBL1Len_, BLOCK_CUBE),
-                                         this->CeilAlign(this->kAL1Len_, BLOCK_CUBE), this->kBL1Len_,
-                                         this->tiling_->nSize);
+                mmObj_.SetOrgShape(
+                    this->mAL1Len_, this->CeilAlign(this->nBL1Len_, BLOCK_CUBE),
+                    this->CeilAlign(this->kAL1Len_, BLOCK_CUBE), this->kBL1Len_, this->tiling_->nSize);
             } else {
-                mmObj_.SetOrgShape(this->mAL1Len_, this->nBL1Len_, this->CeilAlign(this->kAL1Len_, BLOCK_CUBE),
-                                         this->CeilAlign(this->kBL1Len_, BLOCK_CUBE), this->tiling_->nSize);
+                mmObj_.SetOrgShape(
+                    this->mAL1Len_, this->nBL1Len_, this->CeilAlign(this->kAL1Len_, BLOCK_CUBE),
+                    this->CeilAlign(this->kBL1Len_, BLOCK_CUBE), this->tiling_->nSize);
             }
         } else {
             if constexpr (bTrans) {
-                mmObj_.SetOrgShape(this->CeilAlign(this->mAL1Len_, BLOCK_CUBE),
-                                         this->CeilAlign(this->nBL1Len_, BLOCK_CUBE), this->kAL1Len_, this->kBL1Len_,
-                                         this->tiling_->nSize);
+                mmObj_.SetOrgShape(
+                    this->CeilAlign(this->mAL1Len_, BLOCK_CUBE), this->CeilAlign(this->nBL1Len_, BLOCK_CUBE),
+                    this->kAL1Len_, this->kBL1Len_, this->tiling_->nSize);
             } else {
-                mmObj_.SetOrgShape(this->CeilAlign(this->mAL1Len_, BLOCK_CUBE), this->nBL1Len_, this->kAL1Len_,
-                                         this->CeilAlign(this->kBL1Len_, BLOCK_CUBE), this->tiling_->nSize);
+                mmObj_.SetOrgShape(
+                    this->CeilAlign(this->mAL1Len_, BLOCK_CUBE), this->nBL1Len_, this->kAL1Len_,
+                    this->CeilAlign(this->kBL1Len_, BLOCK_CUBE), this->tiling_->nSize);
             }
         }
         if (this->curAL1BufIdx_ == IDX_0) {
@@ -345,5 +396,4 @@ QuantBatchMatmulV4PerChannelKernel<xType, wType, biasType, yType, aTrans, bTrans
         mmObj_.Iterate(kFactorIdx != 0);
     }
 }
-}  // namespace QuantBatchMatmulV4
-
+} // namespace QuantBatchMatmulV4

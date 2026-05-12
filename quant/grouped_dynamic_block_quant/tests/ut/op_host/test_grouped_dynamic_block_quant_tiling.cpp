@@ -34,15 +34,9 @@ using namespace ut_util;
 
 class GroupedDynamicBlockQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GroupedDynamicBlockQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GroupedDynamicBlockQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GroupedDynamicBlockQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GroupedDynamicBlockQuantTiling TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -96,12 +90,11 @@ static void ExecuteTestCase(
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 2)
-            .Inputs({compile_info_string.data(), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 2)
+                             .Inputs({compile_info_string.data(), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -117,10 +110,7 @@ static void ExecuteTestCase(
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
 
-    string_view sv(
-        reinterpret_cast<const char*>(&platform_info),
-        sizeof(platform_info)
-    );
+    string_view sv(reinterpret_cast<const char*>(&platform_info), sizeof(platform_info));
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(2, 2)
                       .IrInstanceNum({2})

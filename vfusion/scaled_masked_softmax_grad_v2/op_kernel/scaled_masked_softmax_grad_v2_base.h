@@ -31,12 +31,7 @@ struct LineInfo {
     uint64_t currentLineInChannel;
 };
 
-enum class CopyType : uint8_t
-{
-    INPUT = 0,
-    OUTPUT = 1,
-    MASK_INPUT = 2
-};
+enum class CopyType : uint8_t { INPUT = 0, OUTPUT = 1, MASK_INPUT = 2 };
 
 struct GmTensor {
     const GM_ADDR yGrad = nullptr;
@@ -60,11 +55,9 @@ constexpr float MASK_VALUE = 0.0;
 constexpr float DEFAULT_SCALE = 1.0;
 
 template <typename T>
-class ScaledMaskedSoftmaxGradV2Base
-{
+class ScaledMaskedSoftmaxGradV2Base {
 public:
-    __aicore__ inline ScaledMaskedSoftmaxGradV2Base()
-    {}
+    __aicore__ inline ScaledMaskedSoftmaxGradV2Base() {}
     __aicore__ inline void Init(
         const GmTensor* gmTensor, const ScaledMaskedSoftmaxGradV2TilingData& tilingData, TPipe* pipeIn);
     __aicore__ inline uint64_t CeilDiv(const uint64_t dividend, const uint64_t divisor);

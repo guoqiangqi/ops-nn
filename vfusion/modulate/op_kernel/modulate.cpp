@@ -46,20 +46,17 @@ protected:
 
         this->pipe->InitBuffer(this->QueueX, DOUBLE_BUFFER, this->ubLength * sizeof(T));
         this->pipe->InitBuffer(this->QueueY, DOUBLE_BUFFER, this->ubLength * sizeof(T));
-        if(this->parameterStatus != NO_SCALE) {
+        if (this->parameterStatus != NO_SCALE) {
             this->pipe->InitBuffer(this->QueueScale, 1, this->ubLength * sizeof(T));
         }
-        if(this->parameterStatus != NO_SHIFT) {
+        if (this->parameterStatus != NO_SHIFT) {
             this->pipe->InitBuffer(this->QueueShift, 1, this->ubLength * sizeof(T));
         }
         this->ubLength = std::is_same<T, bfloat16_t>::value ? this->ubLength / HALF_UBLENGTH : this->ubLength;
     }
 
 protected:
-    __aicore__ inline int64_t min(int64_t a, int64_t b)
-    {
-        return a < b ? a : b;
-    }
+    __aicore__ inline int64_t min(int64_t a, int64_t b) { return a < b ? a : b; }
 
     __aicore__ inline int64_t GetNum()
     {
@@ -118,7 +115,8 @@ protected:
         return offset;
     }
 
-    __aicore__ inline void CopyCommom(int64_t offset, int64_t opCopyLength, LocalTensor<T> &localData, GlobalTensor<T> &gmData)
+    __aicore__ inline void CopyCommom(
+        int64_t offset, int64_t opCopyLength, LocalTensor<T>& localData, GlobalTensor<T>& gmData)
     {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(opCopyLength * sizeof(T)), 0, 0, 0};
         DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
@@ -173,7 +171,7 @@ protected:
     __aicore__ inline void PreProcess(
         LocalTensor<T>& scaleLocal, LocalTensor<T>& shiftLocal, LocalTensor<float>& scaleLocalFp32,
         LocalTensor<float>& shiftLocalFp32, int64_t opCopyLength)
-    { 
+    {
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             Cast(scaleLocalFp32, scaleLocal[this->ubLength], RoundMode::CAST_NONE, opCopyLength);
             PipeBarrier<PIPE_V>();
@@ -182,7 +180,7 @@ protected:
             PipeBarrier<PIPE_V>();
             Cast(shiftLocalFp32, shiftLocal[this->ubLength], RoundMode::CAST_NONE, opCopyLength);
             PipeBarrier<PIPE_V>();
-        }else {
+        } else {
             T oneValue = 1;
             Adds(scaleLocal, scaleLocal, oneValue, opCopyLength);
             PipeBarrier<PIPE_V>();
@@ -195,7 +193,8 @@ protected:
     {
         int64_t alignedLength = ALIGNED_SIZE / sizeof(T);
         this->alignedD = (opCopyLength + alignedLength - 1) & ~(alignedLength - 1);
-        bool isDSmall = (!this->useDTiling) && (DId == 0) && (opCopyLength * sizeof(T) < MIN_DLENGTH); // 判断一行的个数是否太小，太小则一次搬入多行
+        bool isDSmall = (!this->useDTiling) && (DId == 0) &&
+                        (opCopyLength * sizeof(T) < MIN_DLENGTH); // 判断一行的个数是否太小，太小则一次搬入多行
         int64_t handleL = isDSmall ? min(loopLEnd - loopLStart, this->ubLength / this->alignedD) : 1; // 一次处理的行数
         LocalTensor<T> scaleLocal = this->QueueScale.template DeQue<T>();
         LocalTensor<T> shiftLocal = this->QueueShift.template DeQue<T>();
@@ -242,7 +241,8 @@ protected:
     {
         int64_t alignedLength = ALIGNED_SIZE / sizeof(T);
         this->alignedD = (opCopyLength + alignedLength - 1) & ~(alignedLength - 1);
-        bool isDSmall = (!this->useDTiling) && (DId == 0) && (opCopyLength * sizeof(T) < MIN_DLENGTH); // 判断一行的个数是否太小，太小则一次搬入多行
+        bool isDSmall = (!this->useDTiling) && (DId == 0) &&
+                        (opCopyLength * sizeof(T) < MIN_DLENGTH); // 判断一行的个数是否太小，太小则一次搬入多行
         int64_t handleL = isDSmall ? min(loopLEnd - loopLStart, this->ubLength / this->alignedD) : 1; // 一次处理的行数
         LocalTensor<T> shiftLocal = this->QueueShift.template DeQue<T>();
         LocalTensor<float> shiftLocalFp32 = shiftLocal.template ReinterpretCast<float>();
@@ -285,7 +285,8 @@ protected:
     {
         int64_t alignedLength = ALIGNED_SIZE / sizeof(T);
         this->alignedD = (opCopyLength + alignedLength - 1) & ~(alignedLength - 1);
-        bool isDSmall = (!this->useDTiling) && (DId == 0) && (opCopyLength * sizeof(T) < MIN_DLENGTH); // 判断一行的个数是否太小，太小则一次搬入多行
+        bool isDSmall = (!this->useDTiling) && (DId == 0) &&
+                        (opCopyLength * sizeof(T) < MIN_DLENGTH); // 判断一行的个数是否太小，太小则一次搬入多行
         int64_t handleL = isDSmall ? min(loopLEnd - loopLStart, this->ubLength / this->alignedD) : 1; // 一次处理的行数
         LocalTensor<T> scaleLocal = this->QueueScale.template DeQue<T>();
         LocalTensor<float> scaleLocalFp32 = scaleLocal.template ReinterpretCast<float>();
@@ -295,7 +296,7 @@ protected:
             float oneValue = 1;
             Adds(scaleLocalFp32, scaleLocalFp32, oneValue, opCopyLength);
             PipeBarrier<PIPE_V>();
-        }else {
+        } else {
             T oneValue = 1;
             Adds(scaleLocal, scaleLocal, oneValue, opCopyLength);
             PipeBarrier<PIPE_V>();
@@ -393,15 +394,15 @@ public:
         int64_t currentLength = (blockIdx < this->frontNum) ? this->frontLength : this->tailLength;
         int64_t baseOffset;
         int64_t scaleShiftOffset;
-        if(blockIdx < this->frontNum) {
+        if (blockIdx < this->frontNum) {
             baseOffset = this->frontLength * this->inputL * this->inputD * blockIdx;
             scaleShiftOffset = this->frontLength * this->inputD * blockIdx;
-        }else {
+        } else {
             int64_t relativeIdx = blockIdx - this->frontNum;
             baseOffset = this->frontLength * this->inputL * this->inputD * this->frontNum +
-                        this->tailLength * this->inputL * this->inputD * relativeIdx;
-            scaleShiftOffset = this->frontLength * this->inputD * this->frontNum +
-                        this->tailLength * this->inputD * relativeIdx;
+                         this->tailLength * this->inputL * this->inputD * relativeIdx;
+            scaleShiftOffset =
+                this->frontLength * this->inputD * this->frontNum + this->tailLength * this->inputD * relativeIdx;
         }
         int64_t baseBufferSize = currentLength * this->inputL * this->inputD;
         int64_t scaleShiftBufferSize = currentLength * this->inputD;
@@ -443,19 +444,18 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR shift, GM_ADDR y)
     {
         int64_t blockIdx = GetBlockIdx();
-        int64_t currentLength; 
+        int64_t currentLength;
         int64_t baseOffset;
-        if(blockIdx < this->frontNum) {
+        if (blockIdx < this->frontNum) {
             currentLength = this->frontLength;
             baseOffset = this->frontLength * this->inputD * blockIdx;
             this->batchStartId = (this->frontLength * blockIdx) / this->inputL;
-        }else {
+        } else {
             currentLength = this->tailLength;
             int64_t relativeIdx = blockIdx - this->frontNum;
-            baseOffset = this->frontLength * this->inputD * this->frontNum +
-                        this->tailLength * this->inputD * relativeIdx;
-            this->batchStartId = (this->frontLength * this->frontNum + 
-                                this->tailLength * relativeIdx) / this->inputL;
+            baseOffset =
+                this->frontLength * this->inputD * this->frontNum + this->tailLength * this->inputD * relativeIdx;
+            this->batchStartId = (this->frontLength * this->frontNum + this->tailLength * relativeIdx) / this->inputL;
         }
         int64_t bufferSize = currentLength * this->inputD;
         int64_t scaleShiftOffset = this->batchStartId * this->inputD;

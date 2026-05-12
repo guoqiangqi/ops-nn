@@ -22,19 +22,16 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 
-
 namespace GatherNd {
 using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
 constexpr int32_t HELP_BUFFER_SIZE = 256;
 
-
 template <typename INDICES_T, const bool NIS>
-class GatherNdAllLoad
-{
+class GatherNdAllLoad {
 public:
-    __aicore__ inline GatherNdAllLoad(TPipe *pipe): pipe_(pipe){};
+    __aicore__ inline GatherNdAllLoad(TPipe* pipe) : pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR y, const GatherNdGaAllLoadTilingData* tilingData);
     __aicore__ inline void GenIndexBuf();
     __aicore__ inline void Process();
@@ -48,15 +45,15 @@ public:
     __aicore__ inline void FixIndicesVfRank3(__local_mem__ INDICES_T* indicesAddr, int32_t indicesNumPro);
     __aicore__ inline void yProcess(int32_t indicesNumPro, int32_t indicesNumOffset);
     __aicore__ inline void GatherProcessVfWithGA(
-        int32_t indicesNumCurPro, __local_mem__ int32_t* curIndicesAddr,
-        __local_mem__ int8_t* xAddr, __local_mem__ int8_t* yAddr);
+        int32_t indicesNumCurPro, __local_mem__ int32_t* curIndicesAddr, __local_mem__ int8_t* xAddr,
+        __local_mem__ int8_t* yAddr);
     __aicore__ inline void CopyOutY(int32_t nBurst, int32_t indicesCoreOffset);
 
 private:
     GlobalTensor<int8_t> xGm_;
     GlobalTensor<INDICES_T> indicesGm_;
     GlobalTensor<int8_t> yGm_;
-    TPipe *pipe_;
+    TPipe* pipe_;
     TBuf<QuePosition::VECCALC> xBuf_;
     TBuf<QuePosition::VECCALC> indicesBuf_;
     TBuf<QuePosition::VECCALC> tmpIndexBuf_;
@@ -68,7 +65,6 @@ private:
     int64_t curCoreIndicesNum_;
 };
 
-
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::Init(
     GM_ADDR x, GM_ADDR indices, GM_ADDR y, const GatherNdGaAllLoadTilingData* tilingData)
@@ -77,12 +73,13 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::Init(
     blockIdx_ = GetBlockIdx();
 
     // 先分核再分UB
-    int64_t indicesIndex = blockIdx_ % tilingData_->indicesOuter; // 当前核处理的索引块的 index
+    int64_t indicesIndex = blockIdx_ % tilingData_->indicesOuter;        // 当前核处理的索引块的 index
 
     indicesGmOffset_ = indicesIndex * tilingData_->normalCoreIndicesNum; // Gm上真实indices的相对偏移
-    curCoreIndicesNum_ = (indicesIndex + 1 == tilingData_->indicesOuter) ? tilingData_->tailCoreIndicesNum : // 当前核处理的真实indices数
-                                                                           tilingData_->normalCoreIndicesNum;
-    
+    curCoreIndicesNum_ = (indicesIndex + 1 == tilingData_->indicesOuter) ?
+                             tilingData_->tailCoreIndicesNum :           // 当前核处理的真实indices数
+                             tilingData_->normalCoreIndicesNum;
+
     if (blockIdx_ >= tilingData_->usedCoreNum) {
         return;
     }
@@ -96,7 +93,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::Init(
     pipe_->InitBuffer(indicesBuf_, tilingData_->indicesBufferSize);
     pipe_->InitBuffer(tmpIndexBuf_, HELP_BUFFER_SIZE);
 }
-
 
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::GenIndexBuf()
@@ -117,7 +113,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::GenIndexBuf()
         AscendC::MicroAPI::DataCopy(helpAddr, vd1, preg);
     }
 }
-
 
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::InitializationX()
@@ -141,7 +136,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::InitializationX()
         }
     }
 }
-
 
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyInX(LocalTensor<int8_t>& xLocal)
@@ -168,7 +162,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::xProcess()
     CopyInX(xLocal);
 }
 
-
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyInIndices(
     LocalTensor<INDICES_T>& indicesLocal, int32_t burstLen, int32_t coreOffset)
@@ -184,9 +177,10 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyInIndices(
     dataCopyExtParams.blockLen = tilingData_->rank * sizeof(INDICES_T);
     dataCopyExtParams.srcStride = 0;
     dataCopyExtParams.dstStride = 0;
-    DataCopyPad(indicesLocal, indicesGm_[(indicesGmOffset_ + coreOffset) * tilingData_->rank], dataCopyExtParams, dataCopyPadExtParams);
+    DataCopyPad(
+        indicesLocal, indicesGm_[(indicesGmOffset_ + coreOffset) * tilingData_->rank], dataCopyExtParams,
+        dataCopyPadExtParams);
 }
-
 
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank1(
@@ -218,7 +212,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank1(
         AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
 
         uint32_t indicesMask = indicesNumPro;
-        
+
         MicroAPI::DataCopy<uint32_t>(upIndex, helpAddr);
         MicroAPI::MaskReg preg0 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int32_t>(indicesMask);
@@ -227,7 +221,8 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank1(
             MicroAPI::Copy(curUpIndex, upIndex, preg0);
             AscendC::MicroAPI::RegTensor<uint32_t> indicesOffset;
             AscendC::MicroAPI::Duplicate(indicesOffset, uint32_t(i * computeSizeT * indicesStride));
-            AscendC::MicroAPI::MaskReg fixMask = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALLF>(); // 当前repeat的最终mask，初始为全0
+            AscendC::MicroAPI::MaskReg fixMask =
+                MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALLF>(); // 当前repeat的最终mask，初始为全0
             AscendC::MicroAPI::Duplicate(indicesReg, int32_t(0));
             AscendC::MicroAPI::MaskReg tmpFixMask;
 
@@ -252,17 +247,18 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank1(
 
             AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
             AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpVd0, preg);
-            
+
             AscendC::MicroAPI::Duplicate(tmpReg, int32_t(-1), fixMask); // 补偿越界
             Copy<int32_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(indicesReg, tmpReg, fixMask);
 
             AscendC::MicroAPI::Adds(indicesReg, indicesReg, 1, preg);
             AscendC::MicroAPI::Muls(indicesReg, indicesReg, aSizeAligned, preg);
-            AscendC::MicroAPI::DataCopy((__local_mem__ int32_t*)indicesAddr + i * computeSizeT, indicesReg, preg); // k合1的indices拷出到indicesBuf
+            AscendC::MicroAPI::DataCopy(
+                (__local_mem__ int32_t*)indicesAddr + i * computeSizeT, indicesReg,
+                preg); // k合1的indices拷出到indicesBuf
         }
     }
 }
-
 
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(
@@ -295,7 +291,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(
         AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
 
         uint32_t indicesMask = indicesNumPro;
-        
+
         MicroAPI::DataCopy<uint32_t>(upIndex, helpAddr);
         MicroAPI::MaskReg preg0 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int32_t>(indicesMask);
@@ -304,7 +300,8 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(
             MicroAPI::Copy(curUpIndex, upIndex, preg0);
             AscendC::MicroAPI::RegTensor<uint32_t> indicesOffset;
             AscendC::MicroAPI::Duplicate(indicesOffset, uint32_t(i * computeSizeT * indicesStride));
-            AscendC::MicroAPI::MaskReg fixMask = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALLF>(); // 当前repeat的最终mask，初始为全0
+            AscendC::MicroAPI::MaskReg fixMask =
+                MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALLF>(); // 当前repeat的最终mask，初始为全0
             AscendC::MicroAPI::Duplicate(indicesReg, int32_t(0));
             AscendC::MicroAPI::MaskReg tmpFixMask;
 
@@ -313,7 +310,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(
             int32_t tmpGatherDimSize = xShape0;
             AscendC::MicroAPI::RegTensor<int32_t> tmpLimitConstReg;
             AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
-            
+
             MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
             MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
@@ -337,7 +334,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(
             AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
 
             MicroAPI::Adds(curUpIndex, curUpIndex, 1, preg0);
-            
+
             MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
             MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
@@ -356,17 +353,18 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank2(
             AscendC::MicroAPI::Muls(indicesReg, indicesReg, tmpGatherDimSize, preg);
             AscendC::MicroAPI::Add(indicesReg, indicesReg, tmpVd0, preg);
             // --- loop end
-            
+
             AscendC::MicroAPI::Duplicate(tmpReg, int32_t(-1), fixMask); // 补偿越界
             Copy<int32_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(indicesReg, tmpReg, fixMask);
 
             AscendC::MicroAPI::Adds(indicesReg, indicesReg, 1, preg);
             AscendC::MicroAPI::Muls(indicesReg, indicesReg, aSizeAligned, preg);
-            AscendC::MicroAPI::DataCopy((__local_mem__ int32_t*)indicesAddr + i * computeSizeT, indicesReg, preg); // k合1的indices拷出到indicesBuf
+            AscendC::MicroAPI::DataCopy(
+                (__local_mem__ int32_t*)indicesAddr + i * computeSizeT, indicesReg,
+                preg); // k合1的indices拷出到indicesBuf
         }
     }
 }
-
 
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(
@@ -400,7 +398,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(
         AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
 
         uint32_t indicesMask = indicesNumPro;
-        
+
         MicroAPI::DataCopy<uint32_t>(upIndex, helpAddr);
         MicroAPI::MaskReg preg0 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int32_t>(indicesMask);
@@ -409,7 +407,8 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(
             MicroAPI::Copy(curUpIndex, upIndex, preg0);
             AscendC::MicroAPI::RegTensor<uint32_t> indicesOffset;
             AscendC::MicroAPI::Duplicate(indicesOffset, uint32_t(i * computeSizeT * indicesStride));
-            AscendC::MicroAPI::MaskReg fixMask = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALLF>(); // 当前repeat的最终mask，初始为全0
+            AscendC::MicroAPI::MaskReg fixMask =
+                MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALLF>(); // 当前repeat的最终mask，初始为全0
             AscendC::MicroAPI::Duplicate(indicesReg, int32_t(0));
             AscendC::MicroAPI::MaskReg tmpFixMask;
 
@@ -419,7 +418,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(
             AscendC::MicroAPI::RegTensor<int32_t> tmpLimitConstReg;
             AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
 
-            
             MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
             MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
@@ -443,7 +441,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(
             AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
 
             MicroAPI::Adds(curUpIndex, curUpIndex, 1, preg0);
-            
+
             MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
             MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
@@ -467,7 +465,7 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(
             AscendC::MicroAPI::Duplicate(tmpLimitConstReg, int32_t(tmpGatherDimSize));
 
             MicroAPI::Adds(curUpIndex, curUpIndex, 1, preg0);
-            
+
             MicroAPI::Add(indicesIndicesReg, indicesOffset, curUpIndex, preg);
             MicroAPI::DataCopyGather(tmpVd0, curIndicesAddr, indicesIndicesReg, preg);
 
@@ -492,15 +490,15 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::FixIndicesVfRank3(
 
             AscendC::MicroAPI::Adds(indicesReg, indicesReg, 1, preg);
             AscendC::MicroAPI::Muls(indicesReg, indicesReg, aSizeAligned, preg);
-            AscendC::MicroAPI::DataCopy((__local_mem__ int32_t*)indicesAddr + i * computeSizeT, indicesReg, preg); // k合1的indices拷出到indicesBuf
+            AscendC::MicroAPI::DataCopy(
+                (__local_mem__ int32_t*)indicesAddr + i * computeSizeT, indicesReg,
+                preg); // k合1的indices拷出到indicesBuf
         }
     }
 }
 
-
 template <typename INDICES_T, const bool NIS>
-__aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::IndicesProcess(
-    int32_t indicesNumPro, int32_t indicesNumOffset)
+__aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::IndicesProcess(int32_t indicesNumPro, int32_t indicesNumOffset)
 {
     event_t eventIdMTE3toMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
     SetFlag<HardEvent::MTE3_MTE2>(eventIdMTE3toMTE2);
@@ -521,7 +519,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::IndicesProcess(
         FixIndicesVfRank3(indicesAddr, indicesNumPro);
     }
 }
-
 
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::GatherProcessVfWithGA(
@@ -571,7 +568,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::GatherProcessVfWithGA(
     }
 }
 
-
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyOutY(int32_t nBurst, int32_t indicesCoreOffset)
 {
@@ -586,7 +582,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyOutY(int32_t nBurst,
     yQueue_.FreeTensor(yLocal);
 }
 
-
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::yProcess(int32_t indicesNumPro, int32_t indicesNumOffset)
 {
@@ -599,15 +594,18 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::yProcess(int32_t indices
     LocalTensor<int8_t> xTensor = xBuf_.Get<int8_t>();
     __local_mem__ int8_t* xAddr = (__local_mem__ int8_t*)xTensor.GetPhyAddr();
 
-    int32_t indicesNumToDealWithGa = tilingData_->yBufferSize / tilingData_->aSizeAligned; // 一个yBuf能处理indices的个数
-    int32_t yloopCountWithGa = (indicesNumPro + indicesNumToDealWithGa - 1) / indicesNumToDealWithGa; // 处理完当前indicesBuf 需要yBuf的循环次数
+    int32_t indicesNumToDealWithGa =
+        tilingData_->yBufferSize / tilingData_->aSizeAligned; // 一个yBuf能处理indices的个数
+    int32_t yloopCountWithGa = (indicesNumPro + indicesNumToDealWithGa - 1) /
+                               indicesNumToDealWithGa;        // 处理完当前indicesBuf 需要yBuf的循环次数
 
     for (int32_t y = 0; y < yloopCountWithGa; y++) {
         LocalTensor<int8_t> yLocal = yQueue_.AllocTensor<int8_t>();
         __local_mem__ int8_t* yAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
-        int32_t indicesNumCurPro = y == (yloopCountWithGa - 1) ?
-                                        indicesNumPro - (yloopCountWithGa - 1) * indicesNumToDealWithGa : // 当前loop处理的indices数
-                                        indicesNumToDealWithGa;
+        int32_t indicesNumCurPro =
+            y == (yloopCountWithGa - 1) ?
+                indicesNumPro - (yloopCountWithGa - 1) * indicesNumToDealWithGa : // 当前loop处理的indices数
+                indicesNumToDealWithGa;
         int32_t indicesUbOffset = y * indicesNumToDealWithGa;
         __local_mem__ int32_t* curIndicesAddr = (__local_mem__ int32_t*)indicesAddr + indicesUbOffset;
 
@@ -618,7 +616,6 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::yProcess(int32_t indices
     }
 }
 
-
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::Process()
 {
@@ -626,8 +623,10 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::Process()
         return;
     }
 
-    int32_t indicesBufEleNum = tilingData_->indicesBufferSize / platform::GetUbBlockSize(); // indicesBuf中处理真实indices的个数
-    int32_t indicesLoopCount = (curCoreIndicesNum_ + indicesBufEleNum - 1) / indicesBufEleNum; // 处理当前核要处理的真实indices的循环次数
+    int32_t indicesBufEleNum =
+        tilingData_->indicesBufferSize / platform::GetUbBlockSize(); // indicesBuf中处理真实indices的个数
+    int32_t indicesLoopCount =
+        (curCoreIndicesNum_ + indicesBufEleNum - 1) / indicesBufEleNum; // 处理当前核要处理的真实indices的循环次数
 
     GenIndexBuf();
     InitializationX();
@@ -645,4 +644,4 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::Process()
 }
 
 } // namespace GatherNd
-#endif  // GATHER_ND_ALL_LOAD_H
+#endif // GATHER_ND_ALL_LOAD_H

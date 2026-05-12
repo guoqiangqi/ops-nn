@@ -31,17 +31,10 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void linear_index(
     GM_ADDR indices, GM_ADDR var, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
-class linear_index_test : public testing::Test
-{
+class linear_index_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "linear_index_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "linear_index_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "linear_index_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "linear_index_test TearDown\n" << endl; }
 };
 
 TEST_F(linear_index_test, test_case_int32)

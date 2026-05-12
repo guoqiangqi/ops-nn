@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file dynamic_quant_regbase_moe_full_load.h
  * \brief
@@ -20,7 +20,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
-
 
 namespace DynamicQuantPerChannel {
 using namespace AscendC;
@@ -36,10 +35,7 @@ class DynamicQuantRegbasePerChannnelRecompute {
     using yCopyDtype = std::conditional_t<IsSameType<yDtype, int4b_t>::value, uint8_t, yDtype>;
 
 public:
-    __aicore__ inline DynamicQuantRegbasePerChannnelRecompute(TPipe* pipe)
-    {
-        pPipe = pipe;
-    }
+    __aicore__ inline DynamicQuantRegbasePerChannnelRecompute(TPipe* pipe) { pPipe = pipe; }
 
     // 相比V1新增了group_index输入
     __aicore__ inline void Init(
@@ -620,7 +616,7 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
             MicroAPI::Mul<float>(vregScale, vregSub, vregOffsetDivVal, preg0); // (max(x)-min(x))/offsetMaxValue
 
             // offset
-            MicroAPI::Div<float, &divHighPrecisionMode >(vregDiv, vregColMax, vregScale, preg0);     // max(x)/scaleout
+            MicroAPI::Div<float, &divHighPrecisionMode>(vregDiv, vregColMax, vregScale, preg0); // max(x)/scaleout
             MicroAPI::Sub<float>(vregOffset, vregMaxFactor, vregDiv, preg0); // max_value - max(x)/scaleout
 
             // y

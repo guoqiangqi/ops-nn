@@ -24,8 +24,8 @@ bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 
 // 校验针对Addmm算子的cubeMathType和平台是否符合预期
-bool CheckCubeMathTypeForAddMm(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self,
-    const aclTensor* out, int8_t cubeMathType);
+bool CheckCubeMathTypeForAddMm(
+    const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self, const aclTensor* out, int8_t cubeMathType);
 
 // 返回芯片对应支持的数据类型
 const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion();
@@ -43,7 +43,8 @@ op::DataType CalcPromoteTypeCubeMathTypeNew(const op::DataType cubeTensorPromote
 bool NeedCubeGoHF32(const op::DataType cubeTensorPromoteType, int8_t cubeMathType);
 
 // 检查针对x芯片，cube算子是否支持FP32
-inline bool IsCubeSupportFp32() {
+inline bool IsCubeSupportFp32()
+{
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510) && (npuArch != NpuArch::DAV_3002)) {
         return false;
@@ -52,7 +53,8 @@ inline bool IsCubeSupportFp32() {
 }
 
 // 检查针对x芯片，cube算子是否支持HF32
-inline bool IsCubeSupportHf32() {
+inline bool IsCubeSupportHf32()
+{
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510) && (npuArch != NpuArch::DAV_3002)) {
         return false;
@@ -60,8 +62,7 @@ inline bool IsCubeSupportHf32() {
     return true;
 }
 
-bool CheckUnSupportDtype(const aclTensor *input, const aclTensor *weight);
+bool CheckUnSupportDtype(const aclTensor* input, const aclTensor* weight);
 
 } // namespace NN
 } // namespace Ops
-

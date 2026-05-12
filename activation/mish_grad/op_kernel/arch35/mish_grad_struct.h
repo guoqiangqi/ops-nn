@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #include "ascendc/host_api/tiling/template_argument.h"
 
 #ifndef OPS_NN_ACTIVATION_MISH_GRAD_OP_KERNEL_ARCH35_MISH_GRAD_STRUCT_H

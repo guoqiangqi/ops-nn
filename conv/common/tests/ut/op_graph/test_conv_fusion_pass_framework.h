@@ -38,18 +38,45 @@ using namespace es;
 struct TensorInfo {
     TensorInfo() = default;
 
-    TensorInfo(DataType dataType, Format dataFormat, const std::vector<int64_t>& tensorShape, const std::string& tensorName = std::string())
-        : dtype(dataType), format(dataFormat), shape(tensorShape), name(tensorName) {
+    TensorInfo(
+        DataType dataType, Format dataFormat, const std::vector<int64_t>& tensorShape,
+        const std::string& tensorName = std::string())
+        : dtype(dataType), format(dataFormat), shape(tensorShape), name(tensorName)
+    {
         tensorDesc.SetDataType(dataType);
         tensorDesc.SetFormat(dataFormat);
     }
 
-    TensorInfo& SetDtype(DataType dataType) { dtype = dataType; return *this; }
-    TensorInfo& SetFormat(Format dataFormat) { format = dataFormat; return *this; }
-    TensorInfo& SetShape(const std::vector<int64_t>& tensorShape) { shape = tensorShape; return *this; }
-    TensorInfo& SetName(const std::string& tensorName) { name = tensorName; return *this; }
-    TensorInfo& SetOptional(bool optional) { isOptional = optional; return *this; }
-    TensorInfo& SetEnabled(bool isEnabled) { enabled = isEnabled; return *this; }
+    TensorInfo& SetDtype(DataType dataType)
+    {
+        dtype = dataType;
+        return *this;
+    }
+    TensorInfo& SetFormat(Format dataFormat)
+    {
+        format = dataFormat;
+        return *this;
+    }
+    TensorInfo& SetShape(const std::vector<int64_t>& tensorShape)
+    {
+        shape = tensorShape;
+        return *this;
+    }
+    TensorInfo& SetName(const std::string& tensorName)
+    {
+        name = tensorName;
+        return *this;
+    }
+    TensorInfo& SetOptional(bool optional)
+    {
+        isOptional = optional;
+        return *this;
+    }
+    TensorInfo& SetEnabled(bool isEnabled)
+    {
+        enabled = isEnabled;
+        return *this;
+    }
 
     DataType dtype = DT_FLOAT16;
     Format format = FORMAT_NCHW;
@@ -71,7 +98,8 @@ struct SocConfig {
     static SocConfig Ascend950() { return SocConfig("Ascend950", "Ascend950PR_9589"); }
     static SocConfig MC62CM12A() { return SocConfig("MC62CM12A", "Ascend950PR_9589"); }
 
-    void Apply() const {
+    void Apply() const
+    {
         PlatformInfo platformInfo;
         OptionalInfo optiCompilationInfo;
         platformInfo.str_info.short_soc_version = shortSocVersion;
@@ -94,57 +122,73 @@ struct SocConfig {
 struct NodeConfig {
     NodeConfig(const std::string& nodeName = "") : name(nodeName) {}
 
-    NodeConfig& SetName(const std::string& nodeName) {name = nodeName; return *this; }
+    NodeConfig& SetName(const std::string& nodeName)
+    {
+        name = nodeName;
+        return *this;
+    }
 
-    NodeConfig& AddInput(const TensorInfo& info) {
+    NodeConfig& AddInput(const TensorInfo& info)
+    {
         inputs.push_back(info);
         return *this;
     }
 
-    NodeConfig& AddInput(DataType dataType, Format dataFormat, const std::vector<int64_t>& tensorShape,
-                        const std::string& inputName = std::string(), bool optional = false) {
+    NodeConfig& AddInput(
+        DataType dataType, Format dataFormat, const std::vector<int64_t>& tensorShape,
+        const std::string& inputName = std::string(), bool optional = false)
+    {
         inputs.emplace_back(dataType, dataFormat, tensorShape, inputName);
         inputs.back().isOptional = optional;
         return *this;
     }
 
-    NodeConfig& AddOutput(const TensorInfo& info) {
+    NodeConfig& AddOutput(const TensorInfo& info)
+    {
         outputs.push_back(info);
         return *this;
     }
 
-    NodeConfig& AddOutput(DataType dataType, Format dataFormat, const std::vector<int64_t>& tensorShape,
-                         const std::string& outputName = std::string()) {
+    NodeConfig& AddOutput(
+        DataType dataType, Format dataFormat, const std::vector<int64_t>& tensorShape,
+        const std::string& outputName = std::string())
+    {
         outputs.emplace_back(dataType, dataFormat, tensorShape, outputName);
         return *this;
     }
 
-    NodeConfig& SetAttr(const std::string& attrKey, int64_t attrValue) {
+    NodeConfig& SetAttr(const std::string& attrKey, int64_t attrValue)
+    {
         intAttrs[attrKey] = attrValue;
         return *this;
     }
 
-    NodeConfig& SetAttr(const std::string& attrKey, float attrValue) {
+    NodeConfig& SetAttr(const std::string& attrKey, float attrValue)
+    {
         floatAttrs[attrKey] = attrValue;
         return *this;
     }
 
-    NodeConfig& SetAttr(const std::string& attrKey, bool attrValue) {
+    NodeConfig& SetAttr(const std::string& attrKey, bool attrValue)
+    {
         boolAttrs[attrKey] = attrValue;
         return *this;
     }
 
-    NodeConfig& SetAttr(const std::string& attrKey, const std::string& attrValue) {
+    NodeConfig& SetAttr(const std::string& attrKey, const std::string& attrValue)
+    {
         strAttrs[attrKey] = attrValue;
         return *this;
     }
 
-    NodeConfig& SetAttr(const std::string& attrKey, const std::vector<int64_t>& attrValue) {
+    NodeConfig& SetAttr(const std::string& attrKey, const std::vector<int64_t>& attrValue)
+    {
         listIntAttrs[attrKey] = attrValue;
         return *this;
     }
 
-    NodeConfig& SetAttr(const std::string& attrKey, const std::vector<std::string>& attrValue) {
+    NodeConfig& SetAttr(const std::string& attrKey, const std::vector<std::string>& attrValue)
+    {
         listStrAttrs[attrKey] = attrValue;
         return *this;
     }
@@ -165,7 +209,8 @@ struct NodeConfig {
 // ============================================================================
 
 struct Conv2DConfig : public NodeConfig {
-    Conv2DConfig() {
+    Conv2DConfig()
+    {
         name = "Conv2D";
         SetAttr("strides", std::vector<int64_t>{1, 1, 1, 1});
         SetAttr("pads", std::vector<int64_t>{1, 1, 1, 1});
@@ -175,11 +220,11 @@ struct Conv2DConfig : public NodeConfig {
         SetAttr("offset_x", int64_t(0));
     }
 
-    static Conv2DConfig Basic(std::string nodeName, DataType dataType = DT_INT8,
-                              DataType outDataType = DT_INT32, Format format = FORMAT_NCHW,
-                              const std::vector<int64_t>& inputShape = {1, 16, 244, 244},
-                              const std::vector<int64_t>& filterShape = {3, 16, 3, 3},
-                              const std::vector<int64_t>& shape = {1, 3, 244, 244}) {
+    static Conv2DConfig Basic(
+        std::string nodeName, DataType dataType = DT_INT8, DataType outDataType = DT_INT32, Format format = FORMAT_NCHW,
+        const std::vector<int64_t>& inputShape = {1, 16, 244, 244},
+        const std::vector<int64_t>& filterShape = {3, 16, 3, 3}, const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
         Format filterFormat = format == FORMAT_NHWC ? FORMAT_HWCN : format;
         Conv2DConfig config;
         config.SetName(nodeName)
@@ -190,7 +235,8 @@ struct Conv2DConfig : public NodeConfig {
         return config;
     }
 
-    Conv2DConfig& WithBias(DataType dataType = DT_INT32, const std::vector<int64_t>& biasShape = {1}) {
+    Conv2DConfig& WithBias(DataType dataType = DT_INT32, const std::vector<int64_t>& biasShape = {1})
+    {
         biasTensor = TensorInfo(dataType, FORMAT_ND, biasShape, this->name + "_bias");
         biasTensor.enabled = true;
         this->AddInput(biasTensor);
@@ -202,7 +248,8 @@ struct Conv2DConfig : public NodeConfig {
 };
 
 struct Conv3DConfig : public NodeConfig {
-    Conv3DConfig() {
+    Conv3DConfig()
+    {
         name = "Conv3D";
         SetAttr("strides", std::vector<int64_t>{1, 1, 1, 1, 1});
         SetAttr("pads", std::vector<int64_t>{1, 1, 1, 1, 1, 1});
@@ -212,11 +259,12 @@ struct Conv3DConfig : public NodeConfig {
         SetAttr("offset_x", int64_t(0));
     }
 
-    static Conv3DConfig Basic(std::string nodeName,
-                              DataType dataType = DT_INT8, Format format = FORMAT_NCDHW,
-                              const std::vector<int64_t>& inputShape = {1, 16, 16, 244, 244},
-                              const std::vector<int64_t>& filterShape = {3, 16, 3, 3, 3},
-                              const std::vector<int64_t>& shape = {1, 3, 16, 244, 244}) {
+    static Conv3DConfig Basic(
+        std::string nodeName, DataType dataType = DT_INT8, Format format = FORMAT_NCDHW,
+        const std::vector<int64_t>& inputShape = {1, 16, 16, 244, 244},
+        const std::vector<int64_t>& filterShape = {3, 16, 3, 3, 3},
+        const std::vector<int64_t>& shape = {1, 3, 16, 244, 244})
+    {
         Format filterFormat = format == FORMAT_NDHWC ? FORMAT_DHWCN : format;
         Conv3DConfig config;
         config.SetName(nodeName)
@@ -226,7 +274,8 @@ struct Conv3DConfig : public NodeConfig {
         return config;
     }
 
-    Conv3DConfig& WithBias(DataType dataType = DT_INT32, const std::vector<int64_t>& biasShape = {1}) {
+    Conv3DConfig& WithBias(DataType dataType = DT_INT32, const std::vector<int64_t>& biasShape = {1})
+    {
         biasTensor = TensorInfo(dataType, FORMAT_ND, biasShape, this->name + "_bias");
         biasTensor.enabled = true;
         this->AddInput(biasTensor);
@@ -238,17 +287,18 @@ struct Conv3DConfig : public NodeConfig {
 };
 
 struct AscendDequantConfig : public NodeConfig {
-    AscendDequantConfig() {
+    AscendDequantConfig()
+    {
         name = "AscendDequant";
         SetAttr("sqrt_mode", false);
         SetAttr("relu_flag", false);
         SetAttr("dtype", int64_t(DT_FLOAT));
     }
 
-    static AscendDequantConfig Basic(std::string nodeName,
-                                     DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
-                                     const std::vector<int64_t>& shape = {1, 3, 244, 244},
-                                     const std::vector<int64_t>& scaleShape = {1}) {
+    static AscendDequantConfig Basic(
+        std::string nodeName, DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+        const std::vector<int64_t>& shape = {1, 3, 244, 244}, const std::vector<int64_t>& scaleShape = {1})
+    {
         AscendDequantConfig config;
         config.SetName(nodeName)
             .AddInput(DT_INT32, format, shape, nodeName + "_x")
@@ -259,16 +309,18 @@ struct AscendDequantConfig : public NodeConfig {
 };
 
 struct AscendQuantConfig : public NodeConfig {
-    AscendQuantConfig() {
+    AscendQuantConfig()
+    {
         name = "AscendQuant";
         SetAttr("sqrt_mode", false);
         SetAttr("round_mode", std::string("Round"));
         SetAttr("dst_type", int64_t(DT_INT8));
     }
 
-    static AscendQuantConfig Basic(std::string nodeName,
-                                   DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
-                                   const std::vector<int64_t>& shape = {1, 3, 244, 244}) {
+    static AscendQuantConfig Basic(
+        std::string nodeName, DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+        const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
         AscendQuantConfig config;
         config.SetName(nodeName)
             .AddInput(dataType, format, shape, nodeName + "_x")
@@ -280,13 +332,15 @@ struct AscendQuantConfig : public NodeConfig {
 };
 
 struct AscendRequantConfig : public NodeConfig {
-    AscendRequantConfig() {
+    AscendRequantConfig()
+    {
         name = "AscendRequant";
         SetAttr("relu_flag", false);
     }
 
-    static AscendRequantConfig Basic(std::string nodeName, Format format = FORMAT_NCHW,
-                                     const std::vector<int64_t>& shape = {1, 3, 244, 244}) {
+    static AscendRequantConfig Basic(
+        std::string nodeName, Format format = FORMAT_NCHW, const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
         AscendRequantConfig config;
         config.SetName(nodeName)
             .AddInput(DT_INT32, format, shape, nodeName + "_x")
@@ -297,13 +351,12 @@ struct AscendRequantConfig : public NodeConfig {
 };
 
 struct ReluConfig : public NodeConfig {
-    ReluConfig() {
-        name = "Relu";
-    }
+    ReluConfig() { name = "Relu"; }
 
-    static ReluConfig Basic(std::string nodeName,
-                            DataType dataType = DT_INT32, Format format = FORMAT_NCHW,
-                            const std::vector<int64_t>& shape = {1, 3, 244, 244}) {
+    static ReluConfig Basic(
+        std::string nodeName, DataType dataType = DT_INT32, Format format = FORMAT_NCHW,
+        const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
         ReluConfig config;
         config.SetName(nodeName)
             .AddInput(dataType, format, shape, nodeName + "_x")
@@ -313,14 +366,16 @@ struct ReluConfig : public NodeConfig {
 };
 
 struct LeakyReluConfig : public NodeConfig {
-    LeakyReluConfig() {
+    LeakyReluConfig()
+    {
         name = "LeakyRelu";
         SetAttr("negative_slope", 0.0f);
     }
 
-    static LeakyReluConfig Basic(std::string nodeName,
-                                 DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
-                                 const std::vector<int64_t>& shape = {1, 3, 244, 244}) {
+    static LeakyReluConfig Basic(
+        std::string nodeName, DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+        const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
         LeakyReluConfig config;
         config.SetName(nodeName)
             .AddInput(dataType, format, shape, nodeName + "_x")
@@ -331,13 +386,12 @@ struct LeakyReluConfig : public NodeConfig {
 };
 
 struct PostCubeConfig : public NodeConfig {
-    PostCubeConfig() {
-        name = "FixPipe";
-    }
+    PostCubeConfig() { name = "FixPipe"; }
 
-    static PostCubeConfig Basic(std::string nodeName,
-                               DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
-                               const std::vector<int64_t>& shape = {1, 3, 244, 244}) {
+    static PostCubeConfig Basic(
+        std::string nodeName, DataType dataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+        const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
         PostCubeConfig config;
         config.SetName(nodeName)
             .AddInput(DT_INT32, format, shape, nodeName + "_x1")
@@ -347,28 +401,32 @@ struct PostCubeConfig : public NodeConfig {
         return config;
     }
 
-    PostCubeConfig& WithScale0(DataType dataType = DT_UINT64, const std::vector<int64_t>& shape = {1}) {
+    PostCubeConfig& WithScale0(DataType dataType = DT_UINT64, const std::vector<int64_t>& shape = {1})
+    {
         quantScale0Tensor = TensorInfo(dataType, FORMAT_ND, shape, this->name + "_quant_scale_0");
         quantScale0Tensor.enabled = true;
         this->AddInput(quantScale0Tensor);
         return *this;
     }
 
-    PostCubeConfig& WithScale1(DataType dataType = DT_UINT64, const std::vector<int64_t>& shape = {1}) {
+    PostCubeConfig& WithScale1(DataType dataType = DT_UINT64, const std::vector<int64_t>& shape = {1})
+    {
         quantScale1Tensor = TensorInfo(dataType, FORMAT_ND, shape, this->name + "_quant_scale_1");
         quantScale1Tensor.enabled = true;
         this->AddInput(quantScale1Tensor);
         return *this;
     }
 
-    PostCubeConfig& WithRelu0(DataType dataType = DT_FLOAT, const std::vector<int64_t>& shape = {1}) {
+    PostCubeConfig& WithRelu0(DataType dataType = DT_FLOAT, const std::vector<int64_t>& shape = {1})
+    {
         reluWeight0Tensor = TensorInfo(dataType, FORMAT_ND, shape, this->name + "_relu_weight_0");
         reluWeight0Tensor.enabled = true;
         this->AddInput(reluWeight0Tensor);
         return *this;
     }
 
-    PostCubeConfig& WithRelu1(DataType dataType = DT_FLOAT, const std::vector<int64_t>& shape = {1}) {
+    PostCubeConfig& WithRelu1(DataType dataType = DT_FLOAT, const std::vector<int64_t>& shape = {1})
+    {
         reluWeight1Tensor = TensorInfo(dataType, FORMAT_ND, shape, this->name + "_relu_weight_1");
         reluWeight1Tensor.enabled = true;
         this->AddInput(reluWeight1Tensor);
@@ -416,32 +474,37 @@ class TestGraph {
 public:
     TestGraph(const std::string& name = "test_graph") : graphName(name), graphBuilder(name.c_str()) {}
 
-    TestGraph& SetSoc(const SocConfig& socConfig) {
+    TestGraph& SetSoc(const SocConfig& socConfig)
+    {
         socConfig.Apply();
         return *this;
     }
 
-    TestGraph& SetSocAscend950() {
+    TestGraph& SetSocAscend950()
+    {
         SetSoc(SocConfig::Ascend950());
         return *this;
     }
 
-    TestGraph& SetSocMC62CM12A() {
+    TestGraph& SetSocMC62CM12A()
+    {
         SetSoc(SocConfig::MC62CM12A());
-        
+
         return *this;
     }
 
-    es::EsTensorHolder CreateGraphInput(const TensorInfo& tensorInfo) {
-        auto input = graphBuilder.CreateInput(inputIndex++, tensorInfo.name.c_str(), tensorInfo.dtype,
-            tensorInfo.format, tensorInfo.shape);
+    es::EsTensorHolder CreateGraphInput(const TensorInfo& tensorInfo)
+    {
+        auto input = graphBuilder.CreateInput(
+            inputIndex++, tensorInfo.name.c_str(), tensorInfo.dtype, tensorInfo.format, tensorInfo.shape);
         graphInputs.push_back(input);
 
         return input;
     }
 
-    TestGraph& AddConv2D(const Conv2DConfig& conv2dConfig,
-        bool autoFmap = true, bool autoFilter = true, bool autoBias = true) {
+    TestGraph& AddConv2D(
+        const Conv2DConfig& conv2dConfig, bool autoFmap = true, bool autoFilter = true, bool autoBias = true)
+    {
         std::vector<es::EsTensorHolder> inputTensors;
         PendingNodeInfo nodeInfo;
 
@@ -459,7 +522,7 @@ public:
             if (conv2dConfig.biasTensor.enabled) {
                 auto bias = CreateGraphInput(conv2dConfig.biasTensor);
                 pendingConnections.push_back({"", 0, conv2dConfig.name, 2, bias}); // bias idx 2
-                nodeInfo.inputDesc[2] = conv2dConfig.inputs[2].tensorDesc; // bias idx 2
+                nodeInfo.inputDesc[2] = conv2dConfig.inputs[2].tensorDesc;         // bias idx 2
             }
         }
 
@@ -467,8 +530,9 @@ public:
 
         nodeInfo.nodeName = conv2dConfig.name;
         nodeInfo.opType = "Conv2D";
-        nodeInfo.inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                              {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        nodeInfo.inputDefs = {
+            {"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""}};
         nodeInfo.inputDefs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
         nodeInfo.inputDefs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
 
@@ -481,8 +545,9 @@ public:
         return *this;
     }
 
-    TestGraph& AddConv3D(const Conv3DConfig& conv3dConfig,
-        bool autoFmap = true, bool autoFilter = true, bool autoBias = true) {
+    TestGraph& AddConv3D(
+        const Conv3DConfig& conv3dConfig, bool autoFmap = true, bool autoFilter = true, bool autoBias = true)
+    {
         PendingNodeInfo nodeInfo;
 
         if (autoFmap) {
@@ -500,7 +565,7 @@ public:
             if (conv3dConfig.biasTensor.enabled) {
                 auto bias = CreateGraphInput(conv3dConfig.biasTensor);
                 pendingConnections.push_back({"", 0, conv3dConfig.name, 2, bias}); // bias idx 2
-                nodeInfo.inputDesc[2] = conv3dConfig.inputs[2].tensorDesc; // bias idx 2
+                nodeInfo.inputDesc[2] = conv3dConfig.inputs[2].tensorDesc;         // bias idx 2
             }
         }
 
@@ -508,8 +573,9 @@ public:
 
         nodeInfo.nodeName = conv3dConfig.name;
         nodeInfo.opType = "Conv3D";
-        nodeInfo.inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                              {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        nodeInfo.inputDefs = {
+            {"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""}};
         nodeInfo.inputDefs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
         nodeInfo.inputDefs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
 
@@ -522,8 +588,9 @@ public:
         return *this;
     }
 
-    TestGraph& AddAscendDequant(const AscendDequantConfig& ascendDequantConfig,
-        bool autoX = false, bool autoScale = true) {
+    TestGraph& AddAscendDequant(
+        const AscendDequantConfig& ascendDequantConfig, bool autoX = false, bool autoScale = true)
+    {
         PendingNodeInfo nodeInfo;
         if (autoX) {
             auto x = CreateGraphInput(ascendDequantConfig.inputs[0]);
@@ -539,8 +606,9 @@ public:
 
         nodeInfo.nodeName = ascendDequantConfig.name;
         nodeInfo.opType = "AscendDequant";
-        nodeInfo.inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                              {"deq_scale", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        nodeInfo.inputDefs = {
+            {"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"deq_scale", CompliantNodeBuilder::kEsIrInputRequired, ""}};
         nodeInfo.outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
         nodeInfo.boolAttrs = ascendDequantConfig.boolAttrs;
         nodeInfo.intAttrs = ascendDequantConfig.intAttrs;
@@ -549,8 +617,9 @@ public:
         return *this;
     }
 
-    TestGraph& AddAscendRequant(const AscendRequantConfig& ascendRequantConfig,
-        bool autoX = false, bool autoScale = true) {
+    TestGraph& AddAscendRequant(
+        const AscendRequantConfig& ascendRequantConfig, bool autoX = false, bool autoScale = true)
+    {
         PendingNodeInfo nodeInfo;
         if (autoX) {
             auto x = CreateGraphInput(ascendRequantConfig.inputs[0]);
@@ -566,8 +635,9 @@ public:
 
         nodeInfo.nodeName = ascendRequantConfig.name;
         nodeInfo.opType = "AscendRequant";
-        nodeInfo.inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                              {"req_scale", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+        nodeInfo.inputDefs = {
+            {"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"req_scale", CompliantNodeBuilder::kEsIrInputRequired, ""}};
         nodeInfo.outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
         nodeInfo.boolAttrs = ascendRequantConfig.boolAttrs;
         pendingNodes.push_back(nodeInfo);
@@ -575,7 +645,8 @@ public:
         return *this;
     }
 
-    TestGraph& AddAscendQuant(const AscendQuantConfig& ascendQuantConfig, bool autoInputs = false) {
+    TestGraph& AddAscendQuant(const AscendQuantConfig& ascendQuantConfig, bool autoInputs = false)
+    {
         PendingNodeInfo nodeInfo;
         if (autoInputs) {
             auto x = CreateGraphInput(ascendQuantConfig.inputs[0]);
@@ -596,7 +667,8 @@ public:
         return *this;
     }
 
-    TestGraph& AddRelu(const ReluConfig& reluConfig, bool autoInputs = false) {
+    TestGraph& AddRelu(const ReluConfig& reluConfig, bool autoInputs = false)
+    {
         PendingNodeInfo nodeInfo;
         if (autoInputs) {
             auto x = CreateGraphInput(reluConfig.inputs[0]);
@@ -613,7 +685,8 @@ public:
         return *this;
     }
 
-    TestGraph& AddLeakyRelu(const LeakyReluConfig& leakyReluConfig, bool autoInputs = false) {
+    TestGraph& AddLeakyRelu(const LeakyReluConfig& leakyReluConfig, bool autoInputs = false)
+    {
         PendingNodeInfo nodeInfo;
         if (autoInputs) {
             auto x = CreateGraphInput(leakyReluConfig.inputs[0]);
@@ -631,7 +704,8 @@ public:
         return *this;
     }
 
-    TestGraph& AddPostCube(const PostCubeConfig& postCubeConfig, bool autoInputs = true) {
+    TestGraph& AddPostCube(const PostCubeConfig& postCubeConfig, bool autoInputs = true)
+    {
         PendingNodeInfo nodeInfo;
 
         if (autoInputs) {
@@ -679,14 +753,14 @@ public:
         return *this;
     }
 
-    TestGraph& Connect(const std::string& fromNodeName, int fromOutputIndex,
-                        const std::string& toNodeName, int toInputIndex) {
+    TestGraph& Connect(
+        const std::string& fromNodeName, int fromOutputIndex, const std::string& toNodeName, int toInputIndex)
+    {
         if (graphBuilt) {
             auto fromIt = nodeMap.find(fromNodeName);
             auto toIt = nodeMap.find(toNodeName);
             if (fromIt != nodeMap.end() && toIt != nodeMap.end()) {
-                AddEdgeAndUpdatePeerDesc(*geGraph, fromIt->second, fromOutputIndex,
-                                         toIt->second, toInputIndex);
+                AddEdgeAndUpdatePeerDesc(*geGraph, fromIt->second, fromOutputIndex, toIt->second, toInputIndex);
             }
         } else {
             pendingConnections.push_back({fromNodeName, fromOutputIndex, toNodeName, toInputIndex, {}});
@@ -694,33 +768,35 @@ public:
         return *this;
     }
 
-    TestGraph& ConnectInput(const es::EsTensorHolder& graphInput, int inputIndex,
-                            const std::string& toNodeName, int toInputIndex) {
+    TestGraph& ConnectInput(
+        const es::EsTensorHolder& graphInput, int inputIndex, const std::string& toNodeName, int toInputIndex)
+    {
         auto it = nodeMap.find(toNodeName);
         if (it != nodeMap.end()) {
-            AddEdgeAndUpdatePeerDesc(*geGraph, *graphInput.GetProducer(), inputIndex,
-                                     it->second, toInputIndex);
+            AddEdgeAndUpdatePeerDesc(*geGraph, *graphInput.GetProducer(), inputIndex, it->second, toInputIndex);
         }
         return *this;
     }
 
-    TestGraph& SetOutput(const std::string& nodeName, int outputIndex = 0) {
+    TestGraph& SetOutput(const std::string& nodeName, int outputIndex = 0)
+    {
         outputs.emplace_back(std::make_pair(nodeName, outputIndex));
         return *this;
     }
 
-    std::shared_ptr<Graph> Build() {
+    std::shared_ptr<Graph> Build()
+    {
         if (!graphBuilt) {
             geGraph = graphBuilder.BuildAndReset();
 
             for (const auto& nodeInfo : pendingNodes) {
                 auto node = CompliantNodeBuilder(geGraph.get())
-                    .OpType(nodeInfo.opType.c_str())
-                    .Name(nodeInfo.nodeName.c_str())
-                    .IrDefInputs(nodeInfo.inputDefs)
-                    .IrDefOutputs(nodeInfo.outputDefs)
-                    .IrDefAttrs({})
-                    .Build();
+                                .OpType(nodeInfo.opType.c_str())
+                                .Name(nodeInfo.nodeName.c_str())
+                                .IrDefInputs(nodeInfo.inputDefs)
+                                .IrDefOutputs(nodeInfo.outputDefs)
+                                .IrDefAttrs({})
+                                .Build();
 
                 SetNodeAttr(node, nodeInfo);
                 UpdateDesc(node, nodeInfo);
@@ -734,16 +810,16 @@ public:
         return geGraph;
     }
 
-    GNode GetNode(const std::string& nodeName) {
+    GNode GetNode(const std::string& nodeName)
+    {
         auto it = nodeMap.find(nodeName);
         return (it != nodeMap.end()) ? it->second : GNode();
     }
 
-    const std::map<std::string, GNode>& GetAllNodes() const {
-        return nodeMap;
-    }
+    const std::map<std::string, GNode>& GetAllNodes() const { return nodeMap; }
 
-    void UpdateNodeInputDesc(const std::string& nodeName, int32_t index, DataType dtype, Format format) {
+    void UpdateNodeInputDesc(const std::string& nodeName, int32_t index, DataType dtype, Format format)
+    {
         TensorDesc tensorDesc;
         tensorDesc.SetDataType(dtype);
         tensorDesc.SetFormat(format);
@@ -752,7 +828,8 @@ public:
         it->second.UpdateInputDesc(index, tensorDesc);
     }
 
-    void UpdateNodeOutputDesc(const std::string& nodeName, int32_t index, DataType dtype, Format format) {
+    void UpdateNodeOutputDesc(const std::string& nodeName, int32_t index, DataType dtype, Format format)
+    {
         TensorDesc tensorDesc;
         tensorDesc.SetDataType(dtype);
         tensorDesc.SetFormat(format);
@@ -762,7 +839,8 @@ public:
     }
 
 private:
-    void SetNodeAttr(GNode &node, PendingNodeInfo nodeInfo) {
+    void SetNodeAttr(GNode& node, PendingNodeInfo nodeInfo)
+    {
         for (const auto& attr : nodeInfo.intAttrs) {
             int64_t attrValue = attr.second;
             node.SetAttr(AscendString(attr.first.c_str()), attrValue);
@@ -792,7 +870,8 @@ private:
         }
     }
 
-    void UpdateDesc(GNode &node, PendingNodeInfo nodeInfo) {
+    void UpdateDesc(GNode& node, PendingNodeInfo nodeInfo)
+    {
         for (auto desc : nodeInfo.inputDesc) {
             node.UpdateInputDesc(desc.first, desc.second);
         }
@@ -802,30 +881,34 @@ private:
         }
     }
 
-    void AddNodeEdge() {
+    void AddNodeEdge()
+    {
         for (const auto& connInfo : pendingConnections) {
             if (connInfo.fromNodeName.empty()) {
                 auto it = nodeMap.find(connInfo.toNodeName);
                 if (it != nodeMap.end()) {
-                    AddEdgeAndUpdatePeerDesc(*geGraph, *connInfo.graphInput.GetProducer(),
-                                             connInfo.fromOutputIndex, it->second, connInfo.toInputIndex);
+                    AddEdgeAndUpdatePeerDesc(
+                        *geGraph, *connInfo.graphInput.GetProducer(), connInfo.fromOutputIndex, it->second,
+                        connInfo.toInputIndex);
                 }
             } else {
                 auto fromIt = nodeMap.find(connInfo.fromNodeName);
                 auto toIt = nodeMap.find(connInfo.toNodeName);
                 if (fromIt != nodeMap.end() && toIt != nodeMap.end()) {
-                    AddEdgeAndUpdatePeerDesc(*geGraph, fromIt->second, connInfo.fromOutputIndex,
-                                             toIt->second, connInfo.toInputIndex);
+                    AddEdgeAndUpdatePeerDesc(
+                        *geGraph, fromIt->second, connInfo.fromOutputIndex, toIt->second, connInfo.toInputIndex);
                 }
             }
         }
     }
 
-    void SetGraphOutput() {
+    void SetGraphOutput()
+    {
         std::vector<std::pair<GNode, int32_t>> outputNodes = {};
         for (auto out : outputs) {
             auto iter = nodeMap.find(out.first);
-            if (iter == nodeMap.end()) continue;
+            if (iter == nodeMap.end())
+                continue;
             outputNodes.emplace_back(std::make_pair(iter->second, out.second));
         }
         geGraph->SetOutputs(outputNodes);
@@ -850,7 +933,8 @@ private:
 
 class GraphChecker {
 public:
-    static bool HasNode(std::shared_ptr<Graph>& graph, const std::string& nodeType) {
+    static bool HasNode(std::shared_ptr<Graph>& graph, const std::string& nodeType)
+    {
         for (auto node : graph->GetAllNodes()) {
             AscendString curType;
             node.GetType(curType);
@@ -861,7 +945,8 @@ public:
         return false;
     }
 
-    static int CountNodes(std::shared_ptr<Graph>& graph, const std::string& nodeType) {
+    static int CountNodes(std::shared_ptr<Graph>& graph, const std::string& nodeType)
+    {
         int count = 0;
         for (auto node : graph->GetAllNodes()) {
             AscendString curType;
@@ -873,7 +958,8 @@ public:
         return count;
     }
 
-    static void Print(std::shared_ptr<Graph>& graph) {
+    static void Print(std::shared_ptr<Graph>& graph)
+    {
         std::cout << "Graph: " << graph->GetName() << std::endl;
         for (auto node : graph->GetAllNodes()) {
             AscendString nodeName;

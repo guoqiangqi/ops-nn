@@ -400,9 +400,11 @@ ge::DataType infer_dtype(
     }
 }
 
-static aclnnStatus CreateContiguousTensorsAndComputeGrad(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd,
-    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional,const aclIntArray* normalizedShape, 
-    aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut, aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclOpExecutor* executor)
+static aclnnStatus CreateContiguousTensorsAndComputeGrad(
+    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* rstd,
+    const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional, const aclTensor* biasOptional,
+    const aclIntArray* normalizedShape, aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut,
+    aclTensor* gradWeightOut, aclTensor* gradBiasOut, aclOpExecutor* executor)
 {
     auto gradOutContiguous = l0op::Contiguous(gradOut, executor);
     CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -425,7 +427,8 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(const aclTensor* gradOu
         auto weightTensor = executor->ConvertToTensor(normalizedShape, DataType::DT_INT64);
         aclScalar* scalarOne = executor->AllocScalar(1);
         auto oneTensor = executor->ConvertToTensor(scalarOne, dtype);
-        weightContiguous = l0op::Fill(weightTensor, oneTensor, normalizedShape, executor);}
+        weightContiguous = l0op::Fill(weightTensor, oneTensor, normalizedShape, executor);
+    }
 
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -437,11 +440,13 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(const aclTensor* gradOu
         auto biasTensor = executor->ConvertToTensor(normalizedShape, DataType::DT_INT64);
         aclScalar* scalarZero = executor->AllocScalar(0);
         auto zeroTensor = executor->ConvertToTensor(scalarZero, dtype);
-        biasContiguous = l0op::Fill(biasTensor, zeroTensor, normalizedShape, executor);}
+        biasContiguous = l0op::Fill(biasTensor, zeroTensor, normalizedShape, executor);
+    }
 
     CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool gradCompute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B || GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
+    bool gradCompute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+                       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
     if (gradCompute) {
         OP_LOGD("Entering into ada_layer_norm_grad Func.");
         // AdaLayerNormGrad只支持fp32 rstd mean输入，如果不是fp32先转fp32
@@ -458,7 +463,8 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(const aclTensor* gradOu
         GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, true, executor);
         GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, true, executor);
         GenOutWithMask(gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, gradWeightOut != nullptr, executor);
-        GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, gradBiasOut != nullptr, executor);}
+        GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, gradBiasOut != nullptr, executor);
+    }
     return ACLNN_SUCCESS;
 }
 

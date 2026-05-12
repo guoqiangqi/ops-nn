@@ -153,9 +153,7 @@ void CubeCompileInfo::AnalyzeCompileInfoBlockDim(const json& compile_info)
     if (compile_info.contains("block_dim")) {
         const auto& tmp_block_dim = compile_info["block_dim"].get<map<string, uint32_t>>();
         bool is_digit = true;
-        auto is_digit_func = [&is_digit](char element) {
-            is_digit = is_digit && isdigit(element) != 0;
-        };
+        auto is_digit_func = [&is_digit](char element) { is_digit = is_digit && isdigit(element) != 0; };
         for (auto it = tmp_block_dim.begin(); it != tmp_block_dim.end(); ++it) {
             is_digit = true;
             std::for_each(it->first.begin(), it->first.end(), is_digit_func);
@@ -471,9 +469,8 @@ ge::graphStatus CubeTiling(
     if (tiling_id == kInvalidTilingId) {
         if (compile_info.correct_range_flag) {
             OP_LOGE(
-                op_name,
-                "The original range does not meet requirements,"
-                "new range is generated during op compile, but the shape is not covered by new range");
+                op_name, "The original range does not meet requirements,"
+                         "new range is generated during op compile, but the shape is not covered by new range");
         }
 
         OP_LOGE(op_name, "This shape is not covered by any tiling, please modify range and recompile");

@@ -46,8 +46,7 @@ namespace WeightQuantBatchMatmulV2 {
 template <
     typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
     QuantType antiQuantType, bool hasAntiQuantOffset>
-class WeightQuantBatchMatmulV2WeightNzBasePerformanceKernel
-{
+class WeightQuantBatchMatmulV2WeightNzBasePerformanceKernel {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2WeightNzBasePerformanceKernel(){};
 
@@ -653,8 +652,8 @@ template <
     typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
     QuantType antiQuantType, bool hasAntiQuantOffset>
 __aicore__ inline void WeightQuantBatchMatmulV2WeightNzBasePerformanceKernel<
-    xType, wType, biasType, yType, aTrans, bTrans, antiQuantType,
-    hasAntiQuantOffset>::TransNz2Nd(LocalTensor<xType> cubLocal)
+    xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset>::TransNz2Nd(LocalTensor<xType>
+                                                                                                      cubLocal)
 {
     uint64_t mask = min(128, nCubSize_);
     uint8_t repeat = min(255, mCubSize_);
@@ -896,8 +895,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2WeightNzBasePerformanceKernel<
             int32_t blockCount = CeilDiv(bubKLen, 32);
             int64_t srcStrideSize = CeilDiv(tiling_->nSize, BLOCK_CUBE) * BLOCK_CUBE - bubNLen;
 #if defined(__CCE_KT_TEST__)
-            ascendc_assert(srcStrideSize > 65535, 
-                "srcStride must <= 65535, actual is %ld", srcStrideSize);
+            ascendc_assert(srcStrideSize > 65535, "srcStride must <= 65535, actual is %ld", srcStrideSize);
 #endif
             int32_t srcStride = static_cast<int32_t>(srcStrideSize);
             int32_t dstStride = nL0Align - CeilDiv(bubNLen, BLOCK_CUBE) * BLOCK_CUBE;

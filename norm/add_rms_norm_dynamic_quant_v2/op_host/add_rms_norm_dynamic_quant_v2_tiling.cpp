@@ -52,8 +52,7 @@ bool CheckOptionalShapeExistingV2(const gert::StorageShape* smoothShape)
     OP_CHECK_IF(
         nullptr == smoothShape, OP_LOGD("CheckOptionalShapeExistingV2", "Get nullptr smoothShape"), return false);
     int64_t smoothShapeSize = smoothShape->GetOriginShape().GetShapeSize();
-    OP_CHECK_IF(
-        (smoothShapeSize <= 0),OP_LOGD("CheckOptionalShapeExistingV2", "Get empty smoothShape"), return false);
+    OP_CHECK_IF((smoothShapeSize <= 0), OP_LOGD("CheckOptionalShapeExistingV2", "Get empty smoothShape"), return false);
     return true;
 }
 
@@ -136,7 +135,8 @@ bool AddRmsNormDynamicQuantV2TilingHelper::DoBlockTiling()
     this->firstDimPerCore_ = Ops::Base::CeilDiv(this->numFirstDim_, this->useCore_);
     this->firstDimPerCoreTail_ = this->numFirstDim_ - this->firstDimPerCore_ * (this->useCore_ - 1);
     OP_LOGI(
-        "DoBlockTiling", "BlockTiling Factor: useCore_ is : %lu, firstDimPerCore_ is : %lu, firstDimPerCoreTail_ is : %lu",
+        "DoBlockTiling",
+        "BlockTiling Factor: useCore_ is : %lu, firstDimPerCore_ is : %lu, firstDimPerCoreTail_ is : %lu",
         this->useCore_, this->firstDimPerCore_, this->firstDimPerCoreTail_);
     return true;
 }

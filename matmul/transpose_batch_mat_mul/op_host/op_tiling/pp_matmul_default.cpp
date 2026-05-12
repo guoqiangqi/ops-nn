@@ -48,19 +48,22 @@ constexpr uint32_t ALIGNMENT_16 = 16;
 constexpr uint32_t ALIGNMENT_256 = 256;
 constexpr uint32_t L0AB_PINGPONG_BUFFER_LEN_FP16 = 131072;
 constexpr uint32_t TRANS_B_MASK = 0b001000;
-}
+} // namespace
 
 namespace optiling {
 namespace pp_matmul {
 
-void PpMatmulDefaultTilingData::SetBaseShape(uint64_t batchSize, uint64_t m, uint64_t k, uint64_t n) {
+void PpMatmulDefaultTilingData::SetBaseShape(uint64_t batchSize, uint64_t m, uint64_t k, uint64_t n)
+{
     opShape.batchSize = batchSize;
     opShape.m = m;
     opShape.k = k;
     opShape.n = n;
 }
 
-void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, uint64_t mBase, uint64_t nBase, const MatMulInfo &mmInfo, bool isAscend310P) {
+void PpMatmulDefaultTilingData::SetBaseOp(
+    uint64_t coreNum, uint64_t l0cSize, uint64_t mBase, uint64_t nBase, const MatMulInfo& mmInfo, bool isAscend310P)
+{
     opShape.m0 = mBase;
     opShape.n0 = nBase;
     mLoop = CeilDiv(opShape.m, opShape.m0);
@@ -82,8 +85,8 @@ void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, ui
         blockDim = std::min(coreLoop, coreNum);
         return;
     }
-    if (!isAscend310P && mLoop == 1UL && mmInfo.transB && static_cast<uint64_t>(coreLoop % coreNum) <
-        static_cast<uint64_t>(coreNum / CONST_4) * CONST_3) {
+    if (!isAscend310P && mLoop == 1UL && mmInfo.transB &&
+        static_cast<uint64_t>(coreLoop % coreNum) < static_cast<uint64_t>(coreNum / CONST_4) * CONST_3) {
         mBase = RoundUp(opShape.m, CONST_16);
         opShape.m0 = mBase;
         uint64_t maxN0 = l0cSize / (mBase * sizeof(float));
@@ -91,8 +94,7 @@ void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, ui
         uint64_t y = CeilDiv(x, maxN0);
         nBase = RoundUp(CeilDiv(x, y), CONST_16);
         uint64_t rqdL0CSize = mBase * nBase * sizeof(float);
-        if (rqdL0CSize < l0cSize &&
-            (mBase + nBase) * CONST_256 * sizeof(uint16_t) < L1AB_PINGPONG_BUFFER_SIZE) {
+        if (rqdL0CSize < l0cSize && (mBase + nBase) * CONST_256 * sizeof(uint16_t) < L1AB_PINGPONG_BUFFER_SIZE) {
             opShape.n0 = nBase;
             nLoop = CeilDiv(opShape.n, opShape.n0);
             coreLoop = opShape.batchSize * nLoop;
@@ -101,7 +103,8 @@ void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, ui
     blockDim = std::min(coreLoop, coreNum);
 }
 
-void PpMatmulDefaultTilingData::End(const MatMulInfo &mmInfo, bool isAscend310P) {
+void PpMatmulDefaultTilingData::End(const MatMulInfo& mmInfo, bool isAscend310P)
+{
     if (mmInfo.isQuantBatchMatmulV3) {
         uint32_t l1AbPpBuffLen = L0AB_PINGPONG_BUFFER_LEN_FP16;
         uint32_t shapeCount = opShape.m0 + opShape.n0;
@@ -113,22 +116,22 @@ void PpMatmulDefaultTilingData::End(const MatMulInfo &mmInfo, bool isAscend310P)
     }
     uint64_t shapeSum = opShape.m0 + opShape.n0;
     if (!isAscend310P) {
-        uint64_t k0Max = shapeSum == 0UL
-                        ? L1AB_PINGPONG_BUFFER_SIZE
-                        : static_cast<uint64_t>(static_cast<float>(L1AB_PINGPONG_BUFFER_SIZE)
-                            / (shapeSum * mmInfo.sizeInDtype));
+        uint64_t k0Max =
+            shapeSum == 0UL ?
+                L1AB_PINGPONG_BUFFER_SIZE :
+                static_cast<uint64_t>(static_cast<float>(L1AB_PINGPONG_BUFFER_SIZE) / (shapeSum * mmInfo.sizeInDtype));
         opShape.k0 = k0Max < CUBE_BLOCK_SIZE ? RoundDown(k0Max, BLOCK_SIZE) : RoundDown(k0Max, CUBE_BLOCK_SIZE);
         if (opShape.k0 > CONST_512) {
             opShape.k0 = RoundDown(opShape.k0, CONST_512);
         }
     } else {
         uint32_t k0Max = (shapeSum == 0UL) ? UB_LIMIT_SIZE_910A : (UB_LIMIT_SIZE_910A / shapeSum);
-        opShape.k0 = k0Max < CUBE_BLOCK_SIZE ? k0Max / BLOCK_SIZE * BLOCK_SIZE : \
-            k0Max / CUBE_BLOCK_SIZE * CUBE_BLOCK_SIZE; // k0Max less than 256, matrix 16
+        opShape.k0 = k0Max < CUBE_BLOCK_SIZE ?
+                         k0Max / BLOCK_SIZE * BLOCK_SIZE :
+                         k0Max / CUBE_BLOCK_SIZE * CUBE_BLOCK_SIZE; // k0Max less than 256, matrix 16
     }
-        kLoop = CeilDiv(opShape.k, opShape.k0);
+    kLoop = CeilDiv(opShape.k, opShape.k0);
 }
-
 
 void PpMatMulDefault::GetHardwareInfo()
 {
@@ -152,23 +155,24 @@ void PpMatMulDefault::GetHardwareInfo()
     hardwareInfo_ = hardwareInfo;
 }
 
-
 bool PpMatMulDefault::GetMatMulTilingData()
 {
     ppMatmulDefaultTilingData_.SetBaseShape(matMulInfo_.batchSize, matMulInfo_.m, matMulInfo_.k, matMulInfo_.n);
     OpShape opShape = ppMatmulDefaultTilingData_.opShape;
     if (opShape.m < opShape.n) {
-        TilingFunc<false, OpShape, PpMatmulDefaultTilingData, HardwareInfo, MatMulInfo>(opShape, ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_);
+        TilingFunc<false, OpShape, PpMatmulDefaultTilingData, HardwareInfo, MatMulInfo>(
+            opShape, ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_);
     } else {
-        TilingFunc<true, OpShape, PpMatmulDefaultTilingData, HardwareInfo, MatMulInfo>(opShape, ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_);
+        TilingFunc<true, OpShape, PpMatmulDefaultTilingData, HardwareInfo, MatMulInfo>(
+            opShape, ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_);
     }
     Swizzle<PpMatmulDefaultTilingData>(ppMatmulDefaultTilingData_);
     ppMatmulDefaultTilingData_.End(matMulInfo_, hardwareInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P);
     return true;
 }
 
-
-void PpMatMulDefault::PrintTiling() {
+void PpMatMulDefault::PrintTiling()
+{
     OP_LOGD(context_->GetNodeName(), "PpMatMul batchSize: %ld.", ppMatmulDefaultTilingData_.opShape.batchSize);
     OP_LOGD(context_->GetNodeName(), "PpMatMul m: %ld.", ppMatmulDefaultTilingData_.opShape.m);
     OP_LOGD(context_->GetNodeName(), "PpMatMul k: %ld.", ppMatmulDefaultTilingData_.opShape.k);
@@ -187,7 +191,6 @@ void PpMatMulDefault::PrintTiling() {
     OP_LOGD(context_->GetNodeName(), "PpMatMul splitk: %ld.", ppMatmulDefaultTilingData_.splitk);
     OP_LOGD(context_->GetNodeName(), "PpMatMul enShuffleK: %ld.", ppMatmulDefaultTilingData_.enShuffleK);
 }
-
 
 } // namespace pp_matmul
 } // namespace optiling

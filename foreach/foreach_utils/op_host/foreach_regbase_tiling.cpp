@@ -65,8 +65,7 @@ ge::graphStatus ForeachRegbaseTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(
         totalTensorCount_ > MAX_TENSOR_CONT_950 || totalTensorCount_ <= 0,
         OP_LOGE_FOR_INVALID_TENSORNUM(
-            context_->GetNodeName(), GetFirstTensorName(),
-            static_cast<int64_t>(totalTensorCount_),
+            context_->GetNodeName(), GetFirstTensorName(), static_cast<int64_t>(totalTensorCount_),
             ("within the range [1, " + std::to_string(MAX_TENSOR_CONT_950) + "]").c_str()),
         return ge::GRAPH_FAILED);
     totalDataCount_ = 0;
@@ -80,11 +79,12 @@ ge::graphStatus ForeachRegbaseTiling::GetShapeAttrsInfo()
             dataType_ = srcDtype;
         } else if (srcDtype != dataType_) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), GetFirstTensorName(),
-                ge::TypeUtils::DataTypeToSerialString(srcDtype).c_str(),
+                context_->GetNodeName(), GetFirstTensorName(), ge::TypeUtils::DataTypeToSerialString(srcDtype).c_str(),
                 ("The dtypes of all tensors in the tensor list must be the same. "
-                 "Currently, the dtype of the " + std::to_string(i) + "th tensor is inconsistent with that (" +
-                 ge::TypeUtils::DataTypeToSerialString(dataType_) + ") of other tensors").c_str());
+                 "Currently, the dtype of the " +
+                 std::to_string(i) + "th tensor is inconsistent with that (" +
+                 ge::TypeUtils::DataTypeToSerialString(dataType_) + ") of other tensors")
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
         auto tempShape = context_->GetDynamicInputShape(0, i);
@@ -93,10 +93,10 @@ ge::graphStatus ForeachRegbaseTiling::GetShapeAttrsInfo()
         OP_CHECK_IF(
             tempShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                context_->GetNodeName(),
-                GetFirstTensorName(),
+                context_->GetNodeName(), GetFirstTensorName(),
                 std::to_string(tempShape->GetStorageShape().GetDimNum()).c_str(),
-                "The shape dim of the " + std::to_string(i) + "th tensor in the tensor list should be less than or equal to 8"),
+                "The shape dim of the " + std::to_string(i) +
+                    "th tensor in the tensor list should be less than or equal to 8"),
             return ge::GRAPH_FAILED);
 
         // Make a 32-byte alignment for each Tensor
@@ -120,7 +120,8 @@ ge::graphStatus ForeachRegbaseTiling::CheckScalar(int64_t scalarIdx)
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             context_->GetNodeName(), "scalar",
             (ge::TypeUtils::DataTypeToSerialString(dataType_) + " and " +
-             ge::TypeUtils::DataTypeToSerialString(scalarDtype_)).c_str(),
+             ge::TypeUtils::DataTypeToSerialString(scalarDtype_))
+                .c_str(),
             "The dtypes of x and scalar must be within the range {F32/F32, INT32/INT32, BF16/F32, F16/F16, F16/F32}"),
         return ge::GRAPH_FAILED);
     auto scalarShape = context_->GetRequiredInputShape(scalarIdx);
@@ -128,15 +129,14 @@ ge::graphStatus ForeachRegbaseTiling::CheckScalar(int64_t scalarIdx)
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "scalar",
-            std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
+            context_->GetNodeName(), "scalar", std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
             "less than or equal to 8"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetShapeSize() != 1,
         OP_LOGE_FOR_INVALID_SHAPESIZE(
-            context_->GetNodeName(), "scalar",
-            std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(), "1"),
+            context_->GetNodeName(), "scalar", std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
+            "1"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -149,22 +149,20 @@ ge::graphStatus ForeachRegbaseTiling::CheckScalarList(int64_t scalarIdx)
     OP_CHECK_IF(
         scalarDtype_ != ge::DT_FLOAT,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "scalars",
-            ge::TypeUtils::DataTypeToSerialString(scalarDtype_).c_str(), "FP32"),
+            context_->GetNodeName(), "scalars", ge::TypeUtils::DataTypeToSerialString(scalarDtype_).c_str(), "FP32"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         dataType_ != ge::DT_FLOAT && dataType_ != ge::DT_FLOAT16 && dataType_ != ge::DT_BF16,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x",
-            ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(), "FP32, FP16 or BF16"),
+            context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
+            "FP32, FP16 or BF16"),
         return ge::GRAPH_FAILED);
     auto scalarShape = context_->GetRequiredInputShape(scalarIdx);
     OP_CHECK_IF(scalarShape == nullptr, OP_LOGE(context_, "The scalars shape is null."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetShapeSize() != totalTensorCount_,
         OP_LOGE_FOR_INVALID_SHAPESIZE(
-            context_->GetNodeName(), "scalars",
-            std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
+            context_->GetNodeName(), "scalars", std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
             (std::to_string(totalTensorCount_)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -176,8 +174,8 @@ ge::graphStatus ForeachRegbaseTiling::CheckScalarListInt(int64_t scalarIdx)
         dataType_ != ge::DT_FLOAT && dataType_ != ge::DT_FLOAT16 && dataType_ != ge::DT_BF16 &&
             dataType_ != ge::DT_INT32,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x",
-            ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(), "FP32, FP16, BF16 or INT32"),
+            context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
+            "FP32, FP16, BF16 or INT32"),
         return ge::GRAPH_FAILED);
     auto scalarDesc = context_->GetRequiredInputDesc(scalarIdx);
     OP_CHECK_IF(scalarDesc == nullptr, OP_LOGE(context_, "The scalars desc is null."), return ge::GRAPH_FAILED);
@@ -189,7 +187,8 @@ ge::graphStatus ForeachRegbaseTiling::CheckScalarListInt(int64_t scalarIdx)
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context_->GetNodeName(), "x and scalars",
             (ge::TypeUtils::DataTypeToSerialString(dataType_) + " and " +
-             ge::TypeUtils::DataTypeToSerialString(scalarDtype_)).c_str(),
+             ge::TypeUtils::DataTypeToSerialString(scalarDtype_))
+                .c_str(),
             "The dtypes of x and scalars must be within the range {F32/F32, INT32/INT64, BF16/F32, F16/F32}"),
         return ge::GRAPH_FAILED);
 
@@ -198,8 +197,7 @@ ge::graphStatus ForeachRegbaseTiling::CheckScalarListInt(int64_t scalarIdx)
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetShapeSize() != totalTensorCount_,
         OP_LOGE_FOR_INVALID_SHAPESIZE(
-            context_->GetNodeName(), "scalars",
-            std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
+            context_->GetNodeName(), "scalars", std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
             (std::to_string(totalTensorCount_)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -308,10 +306,10 @@ ge::graphStatus ForeachRegbaseTiling::CheckShapeAllPositive(const gert::Shape& s
         OP_CHECK_IF(
             shape.GetDim(i) < 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(),
-                GetFirstTensorName(),
-                std::to_string(shape.GetDim(i)).c_str(),
-                ("The " + std::to_string(i) + "th axis of the " + std::to_string(idx) + "th tensor in the tensor list must be 0 or a positive number").c_str()),
+                context_->GetNodeName(), GetFirstTensorName(), std::to_string(shape.GetDim(i)).c_str(),
+                ("The " + std::to_string(i) + "th axis of the " + std::to_string(idx) +
+                 "th tensor in the tensor list must be 0 or a positive number")
+                    .c_str()),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -350,8 +348,7 @@ ge::graphStatus ForeachRegbaseTiling::CheckOutput()
         OP_CHECK_IF(
             dstDtype != dataType_,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), "y",
-                ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
+                context_->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
                 "The dtype of y must be the same as x"),
             return ge::GRAPH_FAILED);
         auto srcShape = context_->GetDynamicInputShape(0, i);
@@ -362,13 +359,12 @@ ge::graphStatus ForeachRegbaseTiling::CheckOutput()
         OP_CHECK_IF(
             dstShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                context_->GetNodeName(), "y",
-                std::to_string(dstShape->GetStorageShape().GetDimNum()).c_str(),
+                context_->GetNodeName(), "y", std::to_string(dstShape->GetStorageShape().GetDimNum()).c_str(),
                 ("The " + std::to_string(i) + "th tensor in tensor list y must be less than or equal to 8").c_str()),
             return ge::GRAPH_FAILED);
 
         if (srcShape->GetStorageShape() != dstShape->GetStorageShape() &&
-                srcShape->GetStorageShape().GetShapeSize() > dstShape->GetStorageShape().GetShapeSize()) {
+            srcShape->GetStorageShape().GetShapeSize() > dstShape->GetStorageShape().GetShapeSize()) {
             std::string reasonMsg = "The shape size of " + std::to_string(i) +
                                     "th tensor in tensor list y should be greater than or equal to that of the tensor "
                                     "in the same position of the another tensor list x";
@@ -501,7 +497,8 @@ ge::graphStatus ForeachRegbaseTilingTernaryScalar::CheckContext()
         OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
             context_->GetNodeName(), "x1, x2 and x3",
             (std::to_string(totalTensorCount_) + ", " + std::to_string(totalTensorCountSecond) + " and " +
-             std::to_string(totalTensorCountThird)).c_str(),
+             std::to_string(totalTensorCountThird))
+                .c_str(),
             "The tensor nums in {x1, x2, x3} must be the same"),
         return ge::GRAPH_FAILED);
 
@@ -523,25 +520,28 @@ ge::graphStatus ForeachRegbaseTilingTernaryScalar::CheckShape(uint32_t idx)
     OP_CHECK_IF(
         tempShapeSecond->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x2",
-            std::to_string(tempShapeSecond->GetStorageShape().GetDimNum()).c_str(),
-            ("The shape dim of " + std::to_string(idx) + "th tensor in the tensor list x2 must be less than or equal to 8").c_str()),
+            context_->GetNodeName(), "x2", std::to_string(tempShapeSecond->GetStorageShape().GetDimNum()).c_str(),
+            ("The shape dim of " + std::to_string(idx) +
+             "th tensor in the tensor list x2 must be less than or equal to 8")
+                .c_str()),
         return ge::GRAPH_FAILED);
     // check max dim
     OP_CHECK_IF(
         tempShapeThird->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context_->GetNodeName(), "x3",
-            std::to_string(tempShapeThird->GetStorageShape().GetDimNum()).c_str(),
-            ("The shape dim of " + std::to_string(idx) + "th tensor in the tensor list x3 must be less than or equal to 8").c_str()),
+            context_->GetNodeName(), "x3", std::to_string(tempShapeThird->GetStorageShape().GetDimNum()).c_str(),
+            ("The shape dim of " + std::to_string(idx) +
+             "th tensor in the tensor list x3 must be less than or equal to 8")
+                .c_str()),
         return ge::GRAPH_FAILED);
     if (tempShapeFirst->GetStorageShape().GetShapeSize() != tempShapeSecond->GetStorageShape().GetShapeSize() ||
-            tempShapeFirst->GetStorageShape().GetShapeSize() != tempShapeThird->GetStorageShape().GetShapeSize()) {
+        tempShapeFirst->GetStorageShape().GetShapeSize() != tempShapeThird->GetStorageShape().GetShapeSize()) {
         OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
             context_->GetNodeName(), "x1, x2 and x3",
             (std::to_string(tempShapeFirst->GetStorageShape().GetShapeSize()) + ", " +
              std::to_string(tempShapeSecond->GetStorageShape().GetShapeSize()) + " and " +
-             std::to_string(tempShapeThird->GetStorageShape().GetShapeSize())).c_str(),
+             std::to_string(tempShapeThird->GetStorageShape().GetShapeSize()))
+                .c_str(),
             "The shape sizes of x1, x2 and x3 must be the same");
         return ge::GRAPH_FAILED;
     }
@@ -573,8 +573,10 @@ ge::graphStatus ForeachRegbaseTilingTernaryScalar::GetShapeAttrsInfo()
                 context_->GetNodeName(), "x1, x2 and x3",
                 (ge::TypeUtils::DataTypeToSerialString(dataType_) + ", " +
                  ge::TypeUtils::DataTypeToSerialString(srcDtypeSecond) + " and " +
-                 ge::TypeUtils::DataTypeToSerialString(srcDtypeThird)).c_str(),
-                "The dtypes of x1, x2 and x3 must be the same"), return ge::GRAPH_FAILED);
+                 ge::TypeUtils::DataTypeToSerialString(srcDtypeThird))
+                    .c_str(),
+                "The dtypes of x1, x2 and x3 must be the same"),
+            return ge::GRAPH_FAILED);
 
         if (CheckShape(i) != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
@@ -643,15 +645,16 @@ ge::graphStatus ForeachRegbaseTilingBinaryScalar::CheckShape(uint32_t idx)
     OP_CHECK_IF(
         tempShapeSecond->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context_->GetNodeName(), "x2",
-            std::to_string(tempShapeSecond->GetStorageShape().GetDimNum()).c_str(),
-            ("The shape dim of the " + std::to_string(idx) + "th tensor of x2 must be less than or equal to 8").c_str()),
+            context_->GetNodeName(), "x2", std::to_string(tempShapeSecond->GetStorageShape().GetDimNum()).c_str(),
+            ("The shape dim of the " + std::to_string(idx) + "th tensor of x2 must be less than or equal to 8")
+                .c_str()),
         return ge::GRAPH_FAILED);
     if (tempShapeFirst->GetStorageShape().GetShapeSize() != tempShapeSecond->GetStorageShape().GetShapeSize()) {
         OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
             context_->GetNodeName(), "x1 and x2",
             (std::to_string(tempShapeFirst->GetStorageShape().GetShapeSize()) + " and " +
-             std::to_string(tempShapeSecond->GetStorageShape().GetShapeSize())).c_str(),
+             std::to_string(tempShapeSecond->GetStorageShape().GetShapeSize()))
+                .c_str(),
             "The shape sizes of x1 and x2 must be the same");
         return ge::GRAPH_FAILED;
     }
@@ -667,29 +670,27 @@ ge::graphStatus ForeachRegbaseTilingBinaryScalar::CheckScalar()
     OP_CHECK_IF(
         scalarDtype_ != ge::DT_FLOAT,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "weight",
-            ge::TypeUtils::DataTypeToSerialString(scalarDtype_).c_str(), "FP32"),
+            context_->GetNodeName(), "weight", ge::TypeUtils::DataTypeToSerialString(scalarDtype_).c_str(), "FP32"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         dataType_ != ge::DT_FLOAT && dataType_ != ge::DT_FLOAT16 && dataType_ != ge::DT_BF16,
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "x1",
-            ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(), "FP32, FP16 or BF16"),
+            context_->GetNodeName(), "x1", ge::TypeUtils::DataTypeToSerialString(dataType_).c_str(),
+            "FP32, FP16 or BF16"),
         return ge::GRAPH_FAILED);
     auto scalarShape = context_->GetRequiredInputShape(THIRD_INPUT_IDX);
     OP_CHECK_IF(scalarShape == nullptr, OP_LOGE(context_, "The scalar shape is null."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "weight",
-            std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
+            context_->GetNodeName(), "weight", std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
             "less than or equal to 8"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetShapeSize() != 1,
         OP_LOGE_FOR_INVALID_SHAPESIZE(
-            context_->GetNodeName(), "weight",
-            std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(), "1"),
+            context_->GetNodeName(), "weight", std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
+            "1"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -714,7 +715,8 @@ ge::graphStatus ForeachRegbaseTilingBinaryScalar::GetShapeAttrsInfo()
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 context_->GetNodeName(), "x1 and x2",
                 (ge::TypeUtils::DataTypeToSerialString(dataType_) + " and " +
-                 ge::TypeUtils::DataTypeToSerialString(srcDtypeSecond)).c_str(),
+                 ge::TypeUtils::DataTypeToSerialString(srcDtypeSecond))
+                    .c_str(),
                 "The dtypes of x1 and x2 must be the same"),
             return ge::GRAPH_FAILED);
 
@@ -779,7 +781,8 @@ ge::graphStatus ForeachRegbaseTilingUnaryScalarList2::CheckScalarList(int64_t sc
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context_->GetNodeName(), "x and scalars",
             (ge::TypeUtils::DataTypeToSerialString(dataType_) + " and " +
-             ge::TypeUtils::DataTypeToSerialString(scalarDtype_)).c_str(),
+             ge::TypeUtils::DataTypeToSerialString(scalarDtype_))
+                .c_str(),
             "The dtypes of x and scalars must be within the range {F32/F32, INT32/INT64, BF16/F32, F16/F32}"),
         return ge::GRAPH_FAILED);
     auto scalarShape = context_->GetRequiredInputShape(scalarIdx);
@@ -787,8 +790,7 @@ ge::graphStatus ForeachRegbaseTilingUnaryScalarList2::CheckScalarList(int64_t sc
     OP_CHECK_IF(
         scalarShape->GetStorageShape().GetShapeSize() != totalTensorCount_,
         OP_LOGE_FOR_INVALID_SHAPESIZE(
-            context_->GetNodeName(), "scalars",
-            std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
+            context_->GetNodeName(), "scalars", std::to_string(scalarShape->GetStorageShape().GetShapeSize()).c_str(),
             (std::to_string(totalTensorCount_)).c_str()),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

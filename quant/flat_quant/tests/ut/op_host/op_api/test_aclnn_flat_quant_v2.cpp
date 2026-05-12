@@ -21,14 +21,8 @@ using namespace std;
 
 class l2_flat_quant_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_flat_quant_v2_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "l2_flat_quant_v2_test TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_flat_quant_v2_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "l2_flat_quant_v2_test TearDown" << endl; }
 
 public:
     void CommonTest(

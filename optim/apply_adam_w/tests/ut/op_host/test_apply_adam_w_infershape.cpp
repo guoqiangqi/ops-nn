@@ -21,15 +21,9 @@ using namespace op;
 
 class ApplyAdamWProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ApplyAdamWProtoTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ApplyAdamWProtoTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ApplyAdamWProtoTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ApplyAdamWProtoTest TearDown" << std::endl; }
 };
 
 TEST_F(ApplyAdamWProtoTest, apply_adam_w_infershape_verify_test_01)

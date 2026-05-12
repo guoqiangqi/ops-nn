@@ -21,8 +21,7 @@ namespace GeGluV2 {
 using namespace AscendC;
 
 template <typename T>
-class GeGluV2Fp16Align : public GeGluV2Base<T>
-{
+class GeGluV2Fp16Align : public GeGluV2Base<T> {
 public:
     __aicore__ inline GeGluV2Fp16Align(){};
     __aicore__ inline void Init(

@@ -42,11 +42,7 @@ struct BasicRunInfoTiling {
     uint32_t iterBatch = 0;
 };
 
-enum class BiasMode : uint32_t {
-    EXCLUEDE_FROM_TEMPLATE = 0,
-    CUBE_BIAS_BF16_TEMPLATE = 1,
-    CUBE_BIAS_FP16_TEMPLATE = 2
-};
+enum class BiasMode : uint32_t { EXCLUEDE_FROM_TEMPLATE = 0, CUBE_BIAS_BF16_TEMPLATE = 1, CUBE_BIAS_FP16_TEMPLATE = 2 };
 
 enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_MMAPI = 0,
@@ -62,13 +58,15 @@ enum class QMMKernelType : uint32_t {
 
 class QuantBatchMatMulV3TilingUtil {
 public:
-    static void SetBasicTilingData(const QuantBatchMatmulInfo &inputParams, const BasicRunInfoTiling &basicTiling,
-                                   DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData);
-    static void SetBasicLibApiTiling(const QuantBatchMatmulInfo &inputParams, const BasicRunInfoTiling &basicTiling,
-                                     DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData);
-    static uint64_t GetKernelType(const QuantBatchMatmulInfo &inputParams, const BasicRunInfoTiling &basicTiling,
-                                  bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
-    static uint64_t GetBiasMode(const QuantBatchMatmulInfo &inputParams);
+    static void SetBasicTilingData(
+        const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+        DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
+    static void SetBasicLibApiTiling(
+        const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+        DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
+    static uint64_t GetKernelType(
+        const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling, bool isBf16Mix,
+        bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
+    static uint64_t GetBiasMode(const QuantBatchMatmulInfo& inputParams);
 };
 } // namespace optiling
-

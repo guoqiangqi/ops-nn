@@ -24,8 +24,7 @@
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 
-class EmbeddingDenseGradV2ForRegBase : public TilingBaseClass
-{
+class EmbeddingDenseGradV2ForRegBase : public TilingBaseClass {
 public:
     explicit EmbeddingDenseGradV2ForRegBase(gert::TilingContext* context)
         : TilingBaseClass(context), opName_(context->GetNodeName())

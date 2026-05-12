@@ -73,8 +73,7 @@ ge::graphStatus AdamApplyOneTiling::GetShapeAttrsInfo()
         auto curDtype = outputDesc->GetDataType();
         if (curDtype != input0DType) {
             std::string paramNames = std::string(kOutputNames[outputIdx]) + " and input0";
-            std::string incorrectDtypes = 
-                Ops::Base::ToString(curDtype) + " and " + Ops::Base::ToString(input0DType);
+            std::string incorrectDtypes = Ops::Base::ToString(curDtype) + " and " + Ops::Base::ToString(input0DType);
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 context_->GetNodeName(), paramNames.c_str(), incorrectDtypes.c_str(),
                 "Their dtypes should be the same");
@@ -84,10 +83,7 @@ ge::graphStatus AdamApplyOneTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdamApplyOneTiling::IsCapable()
-{
-    return true;
-}
+bool AdamApplyOneTiling::IsCapable() { return true; }
 
 ge::graphStatus AdamApplyOneTiling::DoOpTiling()
 {
@@ -120,37 +116,21 @@ ge::graphStatus AdamApplyOneTiling::DoOpTiling()
         tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode());
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(
-            context_->GetNodeName(), "input0", Ops::Base::ToString(input0DType).c_str(),
-            "fp16, bf16 or fp32");
+            context_->GetNodeName(), "input0", Ops::Base::ToString(input0DType).c_str(), "fp16, bf16 or fp32");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdamApplyOneTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t AdamApplyOneTiling::GetTilingKey() const
-{
-    return tilingKey;
-}
+uint64_t AdamApplyOneTiling::GetTilingKey() const { return tilingKey; }
 
-ge::graphStatus AdamApplyOneTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdamApplyOneTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdamApplyOneTiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdamApplyOneTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 static ge::graphStatus TilingForAdamApplyOne(gert::TilingContext* context)
 {

@@ -27,15 +27,9 @@ using namespace ge;
 
 class MishGradTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MishGradTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MishGradTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MishGradTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MishGradTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(MishGradTilingTest, test_mish_grad_tiling_fp16_001)

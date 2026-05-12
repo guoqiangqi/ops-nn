@@ -83,8 +83,7 @@ __aicore__ inline void DataCopyPad2D(
 /** @brief GroupMatmul operator Class
  */
 template <typename ComputeType>
-class QbmmRSProcess
-{
+class QbmmRSProcess {
 protected:
     using B = typename ComputeType::B;
     ComputeType& computeOp; // inernal computation operator
@@ -98,8 +97,7 @@ protected:
 
 public:
     /** @brief constructor */
-    __aicore__ inline QbmmRSProcess(ComputeType& computeOp_) : computeOp(computeOp_)
-    {}
+    __aicore__ inline QbmmRSProcess(ComputeType& computeOp_) : computeOp(computeOp_) {}
 
     __aicore__ inline void Init(
         const QuantMatmulReduceSumParams* __restrict qbmmParamsIn, const TCubeTiling* __restrict mmTilingDataIn);
@@ -223,8 +221,7 @@ __aicore__ inline void QbmmRSProcess<ComputeType>::Process()
 /** @brief intenal computation class
  */
 template <class mmType, bool sync = false>
-class QbmmRSCompute
-{
+class QbmmRSCompute {
 public:
     using AT = typename mmType::AT::T;
     using BT = typename mmType::BT::T;
@@ -235,8 +232,7 @@ public:
     constexpr static bool transposeX2 = mmType::BT::isTrans;
 
     /** @brief constructor */
-    __aicore__ inline QbmmRSCompute(typename mmType::MT& mm_) : mm(mm_)
-    {}
+    __aicore__ inline QbmmRSCompute(typename mmType::MT& mm_) : mm(mm_) {}
 
     __aicore__ inline void Init(
         const QbmmRSComputeInitParams* __restrict initParams, const QuantMatmulReduceSumParams* __restrict qbmmParams,
@@ -283,7 +279,7 @@ __aicore__ inline uint64_t QbmmRSCompute<mmType, sync>::Setx2Offset(uint32_t tai
     if constexpr (mmType::BT::format == CubeFormat::NZ && transposeX2) {
         x2Offset = tailN * (UB_BLOCK_UNIT_SIZE / sizeof(BT)); // 32: quant is 32, float16 is 16
     } else if constexpr (mmType::BT::format == CubeFormat::NZ) {
-        x2Offset = tailN * AlignUp<16>(k); // 16: nz format last two dim size
+        x2Offset = tailN * AlignUp<16>(k);                    // 16: nz format last two dim size
     } else if constexpr (transposeX2) {
         x2Offset = tailN * k;
     } else {

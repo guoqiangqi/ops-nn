@@ -78,7 +78,7 @@ static aclnnStatus IsMxQuantDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceAdd
     CHECK_COND(
         x1ScaleDimNum == MX_X1_SCALE_DIM, ACLNN_ERR_PARAM_INVALID,
         "In Mx Quant, the dimension of x1 should be equal to 3, but actual is %zu.", x1ScaleDimNum);
-    
+
     return ACLNN_SUCCESS;
 }
 
@@ -166,8 +166,7 @@ group_sizes is [%lu, %lu, %lu]).",
         }
     } else if (groupSize != 0L) {
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Unsupported groupSize. When quantification mode is not mx quantification, \
+            ACLNN_ERR_PARAM_INVALID, "Unsupported groupSize. When quantification mode is not mx quantification, \
 groupSize should be 0(torch api group_sizes should be [0, 0, 0] or None). \
 Actual groupSize: %ld(torch api group_sizes is [%lu, %lu, %lu]).",
             groupSize, groupSizeM, groupSizeN, groupSizeK);
@@ -196,8 +195,7 @@ static MatmulShapeInfo GetMatmulShapeInfo(const QBMMInplaceAdd::QuantBatchMatmul
                              params.x1->GetViewShape().GetDim(x1DimNum - 1),
         params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
                              params.x2->GetViewShape().GetDim(x2DimNum - 1),
-        params.yRef->GetViewShape().GetDim(0),
-        params.yRef->GetViewShape().GetDim(1)};
+        params.yRef->GetViewShape().GetDim(0), params.yRef->GetViewShape().GetDim(1)};
 }
 
 static aclnnStatus CheckShapeInfoMatch(
@@ -245,21 +243,23 @@ static void GetExpectedScaleShape(
         return;
     }
 
-    x1ScaleExpectShape = params.transposeX1 ?
-        op::Shape{Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), shapeInfo.mDim, MXFP_MULTI_BASE_SIZE} :
-        op::Shape{shapeInfo.mDim, Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE};
-    x2ScaleExpectShape = params.transposeX2 ?
-        op::Shape{shapeInfo.nDim, Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE} :
-        op::Shape{Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), shapeInfo.nDim, MXFP_MULTI_BASE_SIZE};
+    x1ScaleExpectShape =
+        params.transposeX1 ?
+            op::Shape{Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), shapeInfo.mDim, MXFP_MULTI_BASE_SIZE} :
+            op::Shape{shapeInfo.mDim, Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE};
+    x2ScaleExpectShape =
+        params.transposeX2 ?
+            op::Shape{shapeInfo.nDim, Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), MXFP_MULTI_BASE_SIZE} :
+            op::Shape{Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE), shapeInfo.nDim, MXFP_MULTI_BASE_SIZE};
 }
 
 static aclnnStatus CheckExpectedShapes(
     const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, const MatmulShapeInfo& shapeInfo)
 {
-    op::Shape x1ExpectShape = params.transposeX1 ? op::Shape{shapeInfo.kDim, shapeInfo.mDim} :
-                                                  op::Shape{shapeInfo.mDim, shapeInfo.kDim};
-    op::Shape x2ExpectShape = params.transposeX2 ? op::Shape{shapeInfo.nDim, shapeInfo.kDim} :
-                                                  op::Shape{shapeInfo.kDim, shapeInfo.nDim};
+    op::Shape x1ExpectShape =
+        params.transposeX1 ? op::Shape{shapeInfo.kDim, shapeInfo.mDim} : op::Shape{shapeInfo.mDim, shapeInfo.kDim};
+    op::Shape x2ExpectShape =
+        params.transposeX2 ? op::Shape{shapeInfo.nDim, shapeInfo.kDim} : op::Shape{shapeInfo.kDim, shapeInfo.nDim};
     op::Shape x1ScaleExpectShape;
     op::Shape x2ScaleExpectShape;
     GetExpectedScaleShape(params, shapeInfo, x1ScaleExpectShape, x2ScaleExpectShape);
@@ -278,11 +278,13 @@ static aclnnStatus CheckExpectedShapes(
 static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
     CHECK_COND(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check CheckInputOutDims failed.");
-    CHECK_COND(params.transposeX1 == true && params.transposeX2 == false, ACLNN_ERR_PARAM_INVALID,
+    CHECK_COND(
+        params.transposeX1 == true && params.transposeX2 == false, ACLNN_ERR_PARAM_INVALID,
         "Only support transposeX1=true and transposeX2=false, but actually is %s and %s.",
         params.transposeX1 ? "true" : "false", params.transposeX2 ? "true" : "false");
     MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
-    CHECK_COND(CheckShapeInfoMatch(params, shapeInfo) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
+    CHECK_COND(
+        CheckShapeInfoMatch(params, shapeInfo) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
         "CheckShapeInfoMatch failed.");
 
     if (!CheckMKN(shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim)) {
@@ -294,7 +296,7 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
 }
 
 static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, aclOpExecutor* executor)
-{   
+{
     if (mxScaleTensor == nullptr || mxScaleTensor->GetViewShape().GetDimNum() < MX_SCALE_MAX_DIM) {
         OP_LOGD("MX scale no need to do contiguous process.");
         return true;
@@ -303,8 +305,8 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - PENULTIMATE_DIM);
-    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
-    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3： 倒数第3维
+    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3); // 3: 倒数第3维
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&            // 3： 倒数第3维
         mxScaleTensor->GetViewStrides()[dimNum - PENULTIMATE_DIM] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
@@ -323,7 +325,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
         swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
-        swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3： 倒数第3维
+        swapedShape.SetDim(dimNum - 3, lastSecondDim); // 3： 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
@@ -377,12 +379,13 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     } else if (IsHiFloat8Input(params.x1, params.x2)) {
         return CheckHif8DtypeValid(params);
     } else {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the dtypes of x1 and x2 are %s and %s, \
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "When the dtypes of x1 and x2 are %s and %s, \
 and the dtypes of x1Scale and x2Scale are %s and %s is not supported.",
-                    op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
-                    op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString());
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+            op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
+            op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -458,7 +461,8 @@ static inline bool InferGroupSize(QBMMInplaceAdd::QuantBatchMatmulInplaceAddPara
         transX1 ? x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) : x1->GetViewShape().GetDim(x1DimNum - 1);
     auto scaleSizeK = 0;
     if (IsMicroScaling(x1Scale, x2Scale)) {
-        scaleSizeK = x1Scale->GetViewShape().GetDim(transX1 ? 0 : 1) * 2; //when scale type is e8m0, scalex1 shape is [m, k/2, 2] or [k/2, m, 2]
+        scaleSizeK = x1Scale->GetViewShape().GetDim(transX1 ? 0 : 1) *
+                     2; // when scale type is e8m0, scalex1 shape is [m, k/2, 2] or [k/2, m, 2]
     } else {
         scaleSizeK = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM) :
                                x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1);
@@ -546,8 +550,8 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     }
     // Invoke l0 operator QuantBatchMatmulInplaceAdd for calculation.
     auto result = l0op::QuantBatchMatmulInplaceAdd(
-        params.x1, params.x2, params.x2Scale, params.yRef, params.x1ScaleOptional, transposeX1, transposeX2, params.groupSize,
-        executor);
+        params.x1, params.x2, params.x2Scale, params.yRef, params.x1ScaleOptional, transposeX1, transposeX2,
+        params.groupSize, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(result, params.yRef, executor);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -560,15 +564,16 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
 extern "C" {
 #endif
 aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale, aclTensor* yRef,
-    bool transposeX1, bool transposeX2, int64_t groupSize, uint64_t* workspaceSize, aclOpExecutor** executor)
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale,
+    aclTensor* yRef, bool transposeX1, bool transposeX2, int64_t groupSize, uint64_t* workspaceSize,
+    aclOpExecutor** executor)
 {
     QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams params{x1,   x2,          x1ScaleOptional, x2Scale,
                                                             yRef, transposeX1, transposeX2,     groupSize};
 
     L2_DFX_PHASE_1(
-        aclnnQuantBatchMatmulInplaceAdd, DFX_IN(x1, x2, x1ScaleOptional, x2Scale, yRef, transposeX1, transposeX2, groupSize),
-        DFX_OUT(yRef));
+        aclnnQuantBatchMatmulInplaceAdd,
+        DFX_IN(x1, x2, x1ScaleOptional, x2Scale, yRef, transposeX1, transposeX2, groupSize), DFX_OUT(yRef));
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();

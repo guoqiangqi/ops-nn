@@ -22,9 +22,9 @@
 
 using namespace AscendC;
 
-extern "C" __global__ __aicore__ void sync_batch_norm_backward_reduce(GM_ADDR sumDy, GM_ADDR sumDyDxPad, GM_ADDR mean, 
-                                                                      GM_ADDR invertStd, GM_ADDR sumDyXmu, GM_ADDR y,
-                                                                      GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void sync_batch_norm_backward_reduce(
+    GM_ADDR sumDy, GM_ADDR sumDyDxPad, GM_ADDR mean, GM_ADDR invertStd, GM_ADDR sumDyXmu, GM_ADDR y, GM_ADDR workspace,
+    GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SyncBatchNormBackwardReduceTilingData);
     GET_TILING_DATA(tilingData, tiling);

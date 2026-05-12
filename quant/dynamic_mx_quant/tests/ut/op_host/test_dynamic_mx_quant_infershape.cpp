@@ -23,15 +23,9 @@
 namespace {
 class DynamicMxQuant : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DynamicMxQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicMxQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DynamicMxQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicMxQuantTiling TearDown" << std::endl; }
 };
 
 TEST_F(DynamicMxQuant, DynamicMxQuant_infershape_case_0)

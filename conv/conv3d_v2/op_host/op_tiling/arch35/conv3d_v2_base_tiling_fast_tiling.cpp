@@ -7,13 +7,13 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file conv3d_v2_base_tiling_fast_tiling.cpp
  * \brief
  */
 #include "conv3d_v2_base_tiling.h"
- 
+
 namespace optiling {
 namespace conv_ops_tiling {
 ge::graphStatus Conv3dBaseTilingV2::Conv3DInfoInitAndCheck()
@@ -121,30 +121,23 @@ void Conv3dBaseTilingV2::NumBlocksDecision()
     convBase_.UpdateFlagInfo(flagInfo_);
     if (flagInfo_.mSplitModeFlag) { // M split mode
         numBlocksRes = convBase_.NumBlocksDecisionMsplitMode();
-        OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: get tiling from Mmode formulaic algorithm, belongs to fast_tiling.",
+        OP_LOGD(
+            context_->GetNodeName(), "%s AscendC: get tiling from Mmode formulaic algorithm, belongs to fast_tiling.",
             paramInfo_.nodeType.c_str());
-        OP_LOGD(context_->GetNodeName(),
+        OP_LOGD(
+            context_->GetNodeName(),
             "%s AscendC: batchDim / mDim / nDim / doDim / groupDim / minCost: %u, %u, %u, %u, %u, %lu.",
-            paramInfo_.nodeType.c_str(),
-            numBlocksRes.batchDim,
-            numBlocksRes.mDim,
-            numBlocksRes.nDim,
-            numBlocksRes.doDim,
-            numBlocksRes.groupDim,
-            numBlocksRes.minCost);
+            paramInfo_.nodeType.c_str(), numBlocksRes.batchDim, numBlocksRes.mDim, numBlocksRes.nDim,
+            numBlocksRes.doDim, numBlocksRes.groupDim, numBlocksRes.minCost);
     } else { // HW split mode
         numBlocksRes = convBase_.NumBlocksDecisionHWsplitMode();
-        OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: get tiling from HWmode formulaic algorithm, belongs to fast_tiling.",
+        OP_LOGD(
+            context_->GetNodeName(), "%s AscendC: get tiling from HWmode formulaic algorithm, belongs to fast_tiling.",
             paramInfo_.nodeType.c_str());
-        OP_LOGD(context_->GetNodeName(),
+        OP_LOGD(
+            context_->GetNodeName(),
             "Conv3D AscendC: batchDim / hoDim / nDim / doDim / groupDim / minCost: %u, %u, %u, %u, %u, %lu.",
-            numBlocksRes.batchDim,
-            numBlocksRes.hoDim,
-            numBlocksRes.nDim,
-            numBlocksRes.doDim,
-            numBlocksRes.groupDim,
+            numBlocksRes.batchDim, numBlocksRes.hoDim, numBlocksRes.nDim, numBlocksRes.doDim, numBlocksRes.groupDim,
             numBlocksRes.minCost);
     }
 }
@@ -155,32 +148,30 @@ ge::graphStatus Conv3dBaseTilingV2::GetConv3dApiTiling()
     int8_t outputOrder = flagInfo_.mSplitModeFlag ? 1 : 0;
     conv3dApiTiling_.SetOutputOrder(outputOrder);
     conv3dApiTiling_.SetQuantConvFlag(flagInfo_.quantFlag);
-    conv3dApiTiling_.SetPadding(static_cast<int64_t>(attrInfo_.padHead), static_cast<int64_t>(attrInfo_.padTail),
-                                static_cast<int64_t>(attrInfo_.padTop), static_cast<int64_t>(attrInfo_.padBottom),
-                                static_cast<int64_t>(attrInfo_.padLeft), static_cast<int64_t>(attrInfo_.padRight));
-    conv3dApiTiling_.SetDilation(static_cast<int64_t>(attrInfo_.dilationH), static_cast<int64_t>(attrInfo_.dilationW),
-                                 static_cast<int64_t>(attrInfo_.dilationD));
-    conv3dApiTiling_.SetStride(static_cast<int64_t>(attrInfo_.strideH), static_cast<int64_t>(attrInfo_.strideW),
-                               static_cast<int64_t>(attrInfo_.strideD));
+    conv3dApiTiling_.SetPadding(
+        static_cast<int64_t>(attrInfo_.padHead), static_cast<int64_t>(attrInfo_.padTail),
+        static_cast<int64_t>(attrInfo_.padTop), static_cast<int64_t>(attrInfo_.padBottom),
+        static_cast<int64_t>(attrInfo_.padLeft), static_cast<int64_t>(attrInfo_.padRight));
+    conv3dApiTiling_.SetDilation(
+        static_cast<int64_t>(attrInfo_.dilationH), static_cast<int64_t>(attrInfo_.dilationW),
+        static_cast<int64_t>(attrInfo_.dilationD));
+    conv3dApiTiling_.SetStride(
+        static_cast<int64_t>(attrInfo_.strideH), static_cast<int64_t>(attrInfo_.strideW),
+        static_cast<int64_t>(attrInfo_.strideD));
     conv3dApiTiling_.SetGroups(static_cast<int32_t>(attrInfo_.groups));
 
-    conv3dApiTiling_.SetWeightType(TPosition::GM, formatMap[descInfo_.weightFormat],
-                                   dtypeMap[descInfo_.weightDtype]);
-    conv3dApiTiling_.SetFmapType(TPosition::GM, formatMap[descInfo_.fMapFormat],
-                                 dtypeMap[descInfo_.fMapDtype]);
-    conv3dApiTiling_.SetOutputType(TPosition::CO1, formatMap[descInfo_.outFormat],
-                                   dtypeMap[descInfo_.outDtype]);
+    conv3dApiTiling_.SetWeightType(TPosition::GM, formatMap[descInfo_.weightFormat], dtypeMap[descInfo_.weightDtype]);
+    conv3dApiTiling_.SetFmapType(TPosition::GM, formatMap[descInfo_.fMapFormat], dtypeMap[descInfo_.fMapDtype]);
+    conv3dApiTiling_.SetOutputType(TPosition::CO1, formatMap[descInfo_.outFormat], dtypeMap[descInfo_.outDtype]);
     if (flagInfo_.quantFlag || flagInfo_.isConv3dDequant) {
-        conv3dApiTiling_.SetScaleType(TPosition::GM, formatMap[descInfo_.scaleFormat],
-                                     dtypeMap[descInfo_.scaleDtype]);
+        conv3dApiTiling_.SetScaleType(TPosition::GM, formatMap[descInfo_.scaleFormat], dtypeMap[descInfo_.scaleDtype]);
     }
     conv3dApiTiling_.SetFixpipeParams(fixpipeInfo_);
     conv3dApiTiling_.SetOffsetx(static_cast<int8_t>(attrInfo_.offsetx));
     conv3dApiTiling_.SetRoundMode(static_cast<int8_t>(attrInfo_.roundMode));
     conv3dApiTiling_.SetNodeType(paramInfo_.nodeType);
     if (flagInfo_.hasBias) {
-        conv3dApiTiling_.SetBiasType(TPosition::GM, formatMap[descInfo_.biasFormat],
-                                     dtypeMap[descInfo_.biasDtype]);
+        conv3dApiTiling_.SetBiasType(TPosition::GM, formatMap[descInfo_.biasFormat], dtypeMap[descInfo_.biasDtype]);
     }
 
     if (conv3dApiTiling_.GetTiling(tilingData_.convApiTiling) == -1) {
@@ -193,21 +184,27 @@ ge::graphStatus Conv3dBaseTilingV2::GetConv3dApiTiling()
 
 void Conv3dBaseTilingV2::Conv3dOpTilingSetShape()
 {
-    conv3dApiTiling_.SetOrgWeightShape(static_cast<int64_t>(shapeInfo_.co), static_cast<int64_t>(shapeInfo_.kd),
-                                       static_cast<int64_t>(shapeInfo_.kh), static_cast<int64_t>(shapeInfo_.kw));
-    conv3dApiTiling_.SetOrgFmapShape(static_cast<int64_t>(shapeInfo_.ci), static_cast<int64_t>(shapeInfo_.di),
-                                     static_cast<int64_t>(shapeInfo_.hi), static_cast<int64_t>(shapeInfo_.wi));
+    conv3dApiTiling_.SetOrgWeightShape(
+        static_cast<int64_t>(shapeInfo_.co), static_cast<int64_t>(shapeInfo_.kd), static_cast<int64_t>(shapeInfo_.kh),
+        static_cast<int64_t>(shapeInfo_.kw));
+    conv3dApiTiling_.SetOrgFmapShape(
+        static_cast<int64_t>(shapeInfo_.ci), static_cast<int64_t>(shapeInfo_.di), static_cast<int64_t>(shapeInfo_.hi),
+        static_cast<int64_t>(shapeInfo_.wi));
 
     uint64_t singleCoreCi = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
-        (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ?
-         oriGroupInfo_.ciPerGroup : optGroupInfo_.cinOpt) : shapeInfo_.ci;                          
-    conv3dApiTiling_.SetSingleWeightShape(static_cast<int64_t>(singleCoreCi), static_cast<int64_t>(shapeInfo_.kd),
-                                          static_cast<int64_t>(shapeInfo_.kh), static_cast<int64_t>(shapeInfo_.kw));
+                                (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.ciPerGroup :
+                                                                                            optGroupInfo_.cinOpt) :
+                                shapeInfo_.ci;
+    conv3dApiTiling_.SetSingleWeightShape(
+        static_cast<int64_t>(singleCoreCi), static_cast<int64_t>(shapeInfo_.kd), static_cast<int64_t>(shapeInfo_.kh),
+        static_cast<int64_t>(shapeInfo_.kw));
 
-    uint64_t curCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ? (flagInfo_.convGroupType ==
-        ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.coPerGroup : optGroupInfo_.coutOpt) : shapeInfo_.co;
-    int64_t singleCoreCo = ConvAlignB(ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams_.n0), numBlocksRes.nDim),
-                           convOpsConstParams_.n0);
+    uint64_t curCo = flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV ?
+                         (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ? oriGroupInfo_.coPerGroup :
+                                                                                     optGroupInfo_.coutOpt) :
+                         shapeInfo_.co;
+    int64_t singleCoreCo =
+        ConvAlignB(ConvCeilDiv(ConvAlignB(curCo, convOpsConstParams_.n0), numBlocksRes.nDim), convOpsConstParams_.n0);
     int64_t singleCoreDo = ConvCeilDiv(shapeInfo_.dout, numBlocksRes.doDim);
     int64_t singleCoreBatch = ConvCeilDiv(shapeInfo_.batch, numBlocksRes.batchDim);
     int64_t singleCoreHo = 0;
@@ -218,8 +215,8 @@ void Conv3dBaseTilingV2::Conv3dOpTilingSetShape()
         conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreMo, singleCoreBatch);
     } else {
         singleCoreHo = ConvCeilDiv(shapeInfo_.ho, numBlocksRes.hoDim);
-        conv3dApiTiling_.SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreHo,
-            static_cast<int64_t>(shapeInfo_.wo), singleCoreBatch);
+        conv3dApiTiling_.SetSingleOutputShape(
+            singleCoreCo, singleCoreDo, singleCoreHo, static_cast<int64_t>(shapeInfo_.wo), singleCoreBatch);
     }
 
     uint64_t singleGroups = 0;
@@ -229,8 +226,8 @@ void Conv3dBaseTilingV2::Conv3dOpTilingSetShape()
         singleGroups = optGroupInfo_.enlarge;
         singleGroupOpt = ConvCeilDiv(optGroupInfo_.groupOpt, numBlocksRes.groupDim);
         enlarge = optGroupInfo_.enlarge;
-        conv3dApiTiling_.SetOptGroupParams(static_cast<int32_t>(enlarge), static_cast<int64_t>(singleGroups),
-                                           static_cast<int64_t>(singleGroupOpt));
+        conv3dApiTiling_.SetOptGroupParams(
+            static_cast<int32_t>(enlarge), static_cast<int64_t>(singleGroups), static_cast<int64_t>(singleGroupOpt));
     }
     // hf32Mode
     bool hf32TransMode = false;
@@ -248,5 +245,5 @@ void Conv3dBaseTilingV2::Conv3dOpTilingSetShape()
        << ", hf32TransMode: " << static_cast<uint32_t>(hf32TransMode);
     OP_LOGD(context_->GetNodeName(), "%s", ss.str().c_str());
 }
-}
-}
+} // namespace conv_ops_tiling
+} // namespace optiling

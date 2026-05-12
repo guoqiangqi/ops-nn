@@ -24,7 +24,6 @@
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
 using namespace QuantBatchMatmulV3Arch35TilingKey;
 
-
 namespace {
 constexpr uint64_t CUBE_BLOCK = 16;
 constexpr uint64_t L1_ALIGN_SIZE = 32;
@@ -36,11 +35,11 @@ constexpr uint32_t BASIC_BLOCK_SIZE_1024 = 1024;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
-}  // namespace
+} // namespace
 
 namespace optiling {
 
-QuantBatchMatmulV3IterbatchTiling::QuantBatchMatmulV3IterbatchTiling(gert::TilingContext *context)
+QuantBatchMatmulV3IterbatchTiling::QuantBatchMatmulV3IterbatchTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
 {
     Reset();
@@ -51,11 +50,13 @@ void QuantBatchMatmulV3IterbatchTiling::Reset()
     isBf16Opt_ = false;
     isUbQuant_ = false;
 
-    if(!isTilingOut_) {
+    if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3TilingDataParams();
-        OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                                 0, context_->GetRawTilingData()->GetCapacity()) != EOK,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
+        OP_TILING_CHECK(
+            memset_s(
+                context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 0,
+                context_->GetRawTilingData()->GetCapacity()) != EOK,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
     }
 }
 
@@ -97,8 +98,8 @@ bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
         return false;
     }
     if (inputParams_.batchA == 1 && inputParams_.batchB == 1) {
-        OP_LOGI(inputParams_.opName,
-                "When both batchA and batchB are equal to 1, there is no need to enable iter batch");
+        OP_LOGI(
+            inputParams_.opName, "When both batchA and batchB are equal to 1, there is no need to enable iter batch");
         return false;
     }
 
@@ -127,10 +128,11 @@ bool QuantBatchMatmulV3IterbatchTiling::IsCapable()
         return false;
     }
     if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8) {
-        OP_LOGI(inputParams_.opName,
-                "The iter batch template only support input dtype is int8, actual a dtype are %s and b dtype %s",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str());
+        OP_LOGI(
+            inputParams_.opName,
+            "The iter batch template only support input dtype is int8, actual a dtype are %s and b dtype %s",
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
+            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str());
         return false;
     }
     uint32_t iterBatch = CalcIterBatch();
@@ -160,17 +162,16 @@ uint32_t QuantBatchMatmulV3IterbatchTiling::CalcIterBatch()
         inputParams_.transA ? GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
     uint64_t baseNAlignNum =
         inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
-    uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB)
-                                ? CUBE_BLOCK
-                                : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype);
+    uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
+                                 CUBE_BLOCK :
+                                 GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype);
     uint64_t alignMValue = ops::CeilAlign(static_cast<uint64_t>(inputParams_.mSize), baseMAlignNum);
     uint64_t alignNValue = ops::CeilAlign(static_cast<uint64_t>(inputParams_.nSize), baseNAlignNum);
     uint64_t alignKValue = ops::CeilAlign(static_cast<uint64_t>(inputParams_.kSize), baseKAlignNum);
-    uint64_t biasSize = inputParams_.hasBias
-                            ? alignNValue * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.biasDtype)) : 0;
-    uint64_t scaleSize = inputParams_.isPerChannel
-                            ? alignNValue * ge::GetSizeByDataType(inputParams_.scaleDtype)
-                            : ge::GetSizeByDataType(inputParams_.scaleDtype);
+    uint64_t biasSize =
+        inputParams_.hasBias ? alignNValue * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.biasDtype)) : 0;
+    uint64_t scaleSize = inputParams_.isPerChannel ? alignNValue * ge::GetSizeByDataType(inputParams_.scaleDtype) :
+                                                     ge::GetSizeByDataType(inputParams_.scaleDtype);
     uint64_t l1SizeLeft = aicoreParams_.l1Size - biasSize - scaleSize;
     uint32_t iterBatch = ops::FloorDiv(
         l1SizeLeft, GetSizeWithDataType(alignMValue * alignKValue, inputParams_.aDtype) +
@@ -180,26 +181,27 @@ uint32_t QuantBatchMatmulV3IterbatchTiling::CalcIterBatch()
 
 bool QuantBatchMatmulV3IterbatchTiling::CheckDtype() const
 {
-    QuantBatchMatmulV3CheckerBase *qmmV3Checker = nullptr;
+    QuantBatchMatmulV3CheckerBase* qmmV3Checker = nullptr;
     qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
 
-    OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"), return false);
+    OP_TILING_CHECK(
+        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"),
+        return false);
     bool res = qmmV3Checker->CheckDtype();
     delete qmmV3Checker;
     OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype fail"), return false);
     return true;
 }
 
-bool QuantBatchMatmulV3IterbatchTiling::CheckShape(const std::vector<gert::Shape *> &mandatoryShape,
-                                             const gert::StorageShape *biasShape,
-                                             const gert::StorageShape *pertokenShape,
-                                             const std::vector<int64_t> &dimValueOfMKN) const
+bool QuantBatchMatmulV3IterbatchTiling::CheckShape(
+    const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
+    const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const
 {
-    QuantBatchMatmulV3CheckerBase *qmmV3Checker = nullptr;
+    QuantBatchMatmulV3CheckerBase* qmmV3Checker = nullptr;
     qmmV3Checker = new (std::nothrow) QuantBatchMatmulV3Checker4MmadS8S4(context_, inputParams_);
-    OP_TILING_CHECK(qmmV3Checker == nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"), return false);
+    OP_TILING_CHECK(
+        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams_.opName, "failed to instantiate qmmV3Checker"),
+        return false);
     bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
     OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
@@ -210,8 +212,9 @@ ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetPlatformInfo()
 {
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo fail");
     if (aicoreParams_.aicNum == 0 || aicoreParams_.l1Size == 0 || aicoreParams_.l0cSize == 0) {
-        OP_LOGE(inputParams_.opName, "coreNum/L1Size/L0cSize should not be 0. coreNum: %lu, L1Size: %lu, L0cSize: %lu",
-                aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
+        OP_LOGE(
+            inputParams_.opName, "coreNum/L1Size/L0cSize should not be 0. coreNum: %lu, L1Size: %lu, L0cSize: %lu",
+            aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -224,7 +227,8 @@ ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetShapeAttrsInfo()
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
-ge::graphStatus QuantBatchMatmulV3IterbatchTiling::DoOpTiling() {
+ge::graphStatus QuantBatchMatmulV3IterbatchTiling::DoOpTiling()
+{
     uint64_t calcBatch = 0;
     if (inputParams_.batchA4 != inputParams_.batchB4) {
         calcBatch = inputParams_.batchC4;
@@ -240,20 +244,19 @@ ge::graphStatus QuantBatchMatmulV3IterbatchTiling::DoOpTiling() {
     basicTiling_.singleCoreN = inputParams_.nSize;
     basicTiling_.singleCoreK = inputParams_.kSize;
     basicTiling_.baseM = std::min(inputParams_.mSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    basicTiling_.baseM =
-        !inputParams_.transA
-            ? ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), CUBE_BLOCK)
-            : ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM),
-                             GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
+    basicTiling_.baseM = !inputParams_.transA ? ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), CUBE_BLOCK) :
+                                                ops::CeilAlign(
+                                                    static_cast<uint64_t>(basicTiling_.baseM),
+                                                    GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
     basicTiling_.baseN = std::min(inputParams_.nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    basicTiling_.baseN =
-        inputParams_.transB
-            ? ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), CUBE_BLOCK)
-            : ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
-                             GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype));
-    basicTiling_.baseK =
-        ops::CeilAlign(std::min(static_cast<uint64_t>(GetShapeWithDataType(BASIC_BLOCK_SIZE_128, inputParams_.aDtype)),
-            inputParams_.kSize), GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype));
+    basicTiling_.baseN = inputParams_.transB ? ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), CUBE_BLOCK) :
+                                               ops::CeilAlign(
+                                                   static_cast<uint64_t>(basicTiling_.baseN),
+                                                   GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype));
+    basicTiling_.baseK = ops::CeilAlign(
+        std::min(
+            static_cast<uint64_t>(GetShapeWithDataType(BASIC_BLOCK_SIZE_128, inputParams_.aDtype)), inputParams_.kSize),
+        GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype));
     basicTiling_.stepKa = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK));
     basicTiling_.stepKb = basicTiling_.stepKa;
     basicTiling_.stepM = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(basicTiling_.baseM));
@@ -261,9 +264,7 @@ ge::graphStatus QuantBatchMatmulV3IterbatchTiling::DoOpTiling() {
     basicTiling_.depthA1 = basicTiling_.stepKa * basicTiling_.stepM;
     basicTiling_.depthB1 = basicTiling_.stepKb * basicTiling_.stepN;
     basicTiling_.dbL0c =
-        ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <= aicoreParams_.l0cSize))
-            ? DB_SIZE
-            : 1;
+        ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <= aicoreParams_.l0cSize)) ? DB_SIZE : 1;
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -322,19 +323,20 @@ ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetWorkspaceSize()
 
 ge::graphStatus QuantBatchMatmulV3IterbatchTiling::PostTiling()
 {
-    OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.",
-                                          tilingDataSize_),
-                    return ge::GRAPH_FAILED);
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void *>(&tilingData_), tilingDataSize_);
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(basicTiling_.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
-    size_t *workspaces = context_->GetWorkspaceSizes(1);  // set workspace
+    size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;

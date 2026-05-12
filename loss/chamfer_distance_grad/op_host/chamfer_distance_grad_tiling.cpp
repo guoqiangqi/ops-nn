@@ -35,7 +35,7 @@ uint32_t FLOAT16_DTYPE_BYTES = 2;
 constexpr uint32_t BATCH_MODE = 1;
 class ChamferDistanceGradTiling {
 public:
-    explicit ChamferDistanceGradTiling(gert::TilingContext* context) : TilingContext(context) {};
+    explicit ChamferDistanceGradTiling(gert::TilingContext* context) : TilingContext(context){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint();

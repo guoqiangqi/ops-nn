@@ -21,8 +21,7 @@
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddRmsNormDynamicQuantV2Base {
 public:
-    __aicore__ inline KernelAddRmsNormDynamicQuantV2Base()
-    {}
+    __aicore__ inline KernelAddRmsNormDynamicQuantV2Base() {}
 
     __aicore__ inline void InitBaseParams(const AddRmsNormDynamicQuantV2TilingData* tiling)
     {
@@ -79,8 +78,7 @@ public:
         outScale2Gm.SetGlobalBuffer((__gm__ float*)outScale2 + blockIdx_ * this->firstDimPerCore);
     }
 
-    __aicore__ inline void InitWorkSpaceGlobalTensors(GM_ADDR workspace)
-    {}
+    __aicore__ inline void InitWorkSpaceGlobalTensors(GM_ADDR workspace) {}
 
 protected:
     GlobalTensor<T> x1Gm;

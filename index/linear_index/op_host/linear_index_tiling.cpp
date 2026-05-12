@@ -42,10 +42,9 @@ const int DATA_ALIGN = 32;
 } // namespace
 
 namespace optiling {
-class LinearIndexTiling
-{
+class LinearIndexTiling {
 public:
-    explicit LinearIndexTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit LinearIndexTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;

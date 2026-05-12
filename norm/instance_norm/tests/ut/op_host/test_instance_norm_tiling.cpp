@@ -27,15 +27,9 @@ using namespace ge;
 
 class InstanceNormTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "InstanceNormTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "InstanceNormTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "InstanceNormTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "InstanceNormTilingTest TearDown" << std::endl; }
 };
 
 template <typename T>

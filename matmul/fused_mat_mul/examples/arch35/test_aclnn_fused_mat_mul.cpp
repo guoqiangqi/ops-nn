@@ -130,7 +130,7 @@ int AclnnFusedMatmulTest(int32_t deviceId, aclrtStream& stream)
     aclTensor* x2 = nullptr;
     aclTensor* x3 = nullptr;
     aclTensor* y = nullptr;
-    std::vector<uint16_t> xHostData(512, 0b0011110000000000); // 设置为fp16的1.0
+    std::vector<uint16_t> xHostData(512, 0b0011110000000000);  // 设置为fp16的1.0
     std::vector<uint16_t> x2HostData(512, 0b0011110000000000);
     std::vector<uint16_t> x3HostData(256, 0b0100000000000000); // 设置为fp16的2.0
     std::vector<uint16_t> yHostData(256, 0);

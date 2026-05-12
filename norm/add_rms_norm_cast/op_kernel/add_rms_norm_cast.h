@@ -24,10 +24,7 @@ constexpr uint32_t NUMTHREE = 3;
 template <typename T>
 class KernelAddRmsNormCast {
 public:
-    __aicore__ inline KernelAddRmsNormCast(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddRmsNormCast(TPipe* pipe) { Ppipe = pipe; }
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y1, GM_ADDR y2, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace,
         const AddRMSNormCastTilingData* tiling)

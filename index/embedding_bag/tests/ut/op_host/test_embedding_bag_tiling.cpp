@@ -31,15 +31,9 @@ using namespace ge;
 
 class EmbeddingBagTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "EmbeddingBagTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "EmbeddingBagTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "EmbeddingBagTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "EmbeddingBagTiling TearDown" << std::endl; }
 };
 
 TEST_F(EmbeddingBagTiling, embedding_bag_tiling_0)

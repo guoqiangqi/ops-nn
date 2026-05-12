@@ -121,8 +121,8 @@ int main()
     // 调用aclnnGeGluV3Backward第一段接口
     ret = aclnnGeGluV3BackwardGetWorkspaceSize(
         gradOutput, self, gelu, dim, approximate, activateLeft, gradInput, &workspaceSize, &executor);
-    CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnGeGluV3BackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGeGluV3BackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {

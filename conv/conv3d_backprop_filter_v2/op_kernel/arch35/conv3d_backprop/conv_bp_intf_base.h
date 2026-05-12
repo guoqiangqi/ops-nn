@@ -37,12 +37,9 @@ public:
     constexpr static Conv3ddwConfig conv3ddwConfig = Config::conv3ddwConfig_;
 
 public:
-    __aicore__ inline ConvBpIntf()
-    {
-    }
+    __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(
-        const AscendC::conv_bp_v2_kernel::TConv3DDwTiling* __restrict tiling)
+    __aicore__ inline void Init(const AscendC::conv_bp_v2_kernel::TConv3DDwTiling* __restrict tiling)
     {
         using Local = typename Ext::Init;
         // CheckFun检查impl是否实现了Init的call函数
@@ -68,13 +65,13 @@ public:
     }
 
     __aicore__ inline void SetSingleShape(
-        uint64_t singleCoreM, uint64_t singleCoreN, uint64_t singleCoreK,
-        uint32_t singleShapeCin, uint32_t singleShapeBatch)
+        uint64_t singleCoreM, uint64_t singleCoreN, uint64_t singleCoreK, uint32_t singleShapeCin,
+        uint32_t singleShapeBatch)
     {
         using Local = typename Ext::SetSingleShape;
         if constexpr (CHECK_FUN(
-            Local, ConvolutionBackpropFunc, this, singleCoreM, singleCoreN, singleCoreK,
-            singleShapeCin, singleShapeBatch)) {
+                          Local, ConvolutionBackpropFunc, this, singleCoreM, singleCoreN, singleCoreK, singleShapeCin,
+                          singleShapeBatch)) {
             Local::call(this, singleCoreM, singleCoreN, singleCoreK, singleShapeCin, singleShapeBatch);
         }
     }
@@ -142,8 +139,7 @@ public:
     }
 
     template <bool sync = true>
-    __aicore__ inline void VecPostProcess(
-        const GlobalTensor<DstT>& output, uint8_t enAtomic = 0)
+    __aicore__ inline void VecPostProcess(const GlobalTensor<DstT>& output, uint8_t enAtomic = 0)
     {
         using Local = typename Ext::template VecPostProcess<sync>;
         if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, output, enAtomic)) {
@@ -152,9 +148,7 @@ public:
     }
 
     template <bool sync = true>
-    __aicore__ inline void DeterministicReduceKInUb(
-        const GlobalTensor<DstT>& output,
-        const GlobalTensor<DstT>& vecGm)
+    __aicore__ inline void DeterministicReduceKInUb(const GlobalTensor<DstT>& output, const GlobalTensor<DstT>& vecGm)
     {
         using Local = typename Ext::template DeterministicReduceKInUb<sync>;
         if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, output, vecGm)) {
@@ -163,13 +157,12 @@ public:
     }
 
     __aicore__ inline void SetDeterministicCoreInfo(
-        uint32_t addCoreNum, uint32_t addCoreIndex,
-        uint32_t relatedCoreIndexTotal, bool isNoDeter)
+        uint32_t addCoreNum, uint32_t addCoreIndex, uint32_t relatedCoreIndexTotal, bool isNoDeter)
     {
         using Local = typename Ext::SetDeterministicCoreInfo;
         if constexpr (CHECK_FUN(
-            Local, ConvolutionBackpropFunc, this, addCoreNum, addCoreIndex,
-            relatedCoreIndexTotal, isNoDeter)) {
+                          Local, ConvolutionBackpropFunc, this, addCoreNum, addCoreIndex, relatedCoreIndexTotal,
+                          isNoDeter)) {
             Local::call(this, addCoreNum, addCoreIndex, relatedCoreIndexTotal, isNoDeter);
         }
     }

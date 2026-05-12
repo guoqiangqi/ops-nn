@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 #include <vector>
 #include <array>
 #include "gtest/gtest.h"
@@ -22,15 +22,9 @@ using namespace std;
 
 class l2_ctc_loss_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ctc_loss_backward_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ctc_loss_backward_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ctc_loss_backward_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ctc_loss_backward_test TearDown" << std::endl; }
 };
 
 int64_t TT = 12;

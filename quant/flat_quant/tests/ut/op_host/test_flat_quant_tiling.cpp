@@ -26,25 +26,20 @@ using namespace std;
 using namespace ge;
 
 namespace {
-string get_map_string(const std::map<string, string>& map, const string& key) {
-  auto it = map.find(key);
-  if (it != map.end()) {
-    return it->second;
-  } else {
-    return "0";
-  }
+string get_map_string(const std::map<string, string>& map, const string& key)
+{
+    auto it = map.find(key);
+    if (it != map.end()) {
+        return it->second;
+    } else {
+        return "0";
+    }
 }
 class FlatQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "FlatQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "FlatQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "FlatQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "FlatQuantTiling TearDown" << std::endl; }
 };
 
 TEST_F(FlatQuantTiling, flat_quant_tiling_001)
@@ -1930,4 +1925,4 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_008)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
-}
+} // namespace

@@ -42,7 +42,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
             idx += indiceVal * strideListAddr[dim];
         }
         if (!outOfBound) {
-            if (idx >= 0 && idx < varInAxis) {//索引越界
+            if (idx >= 0 && idx < varInAxis) { // 索引越界
                 uint64_t dstIndex = static_cast<uint64_t>(idx * sliceSize + scatterAxisIdx);
                 if constexpr (IsSameType<PARAMS_T, bool>::value) {
                     PARAMS_T value = xLocalAddr[index];
@@ -85,8 +85,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-class ScatterNdAddSimt
-{
+class ScatterNdAddSimt {
 public:
     __aicore__ inline ScatterNdAddSimt(const ScatterNdAddRegBaseTilingData& tilingData, TPipe& pipe)
         : pipe_(pipe), tiling_(tilingData){};
@@ -242,7 +241,7 @@ __aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::ComputeDim
     uint32_t rankSize = tiling_.rankSize;
     TYPE_T indiceOffSetCur = this->indiceOffSet;
     int64_t varInAxis = tiling_.varInAxis;
-    
+
     TYPE_T magic = 0;
     TYPE_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, sliceSize);

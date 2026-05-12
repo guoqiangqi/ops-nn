@@ -158,7 +158,8 @@ private:
         } else {
             DataCopyPad(
                 buffer1.ReinterpretCast<T>()[tilingData->bufferElemNums],
-                dyInTensorGM[tilingData->ubFormer * tilingData->col * outerIdx], singleReadIntriParams, singleReadPadParams);
+                dyInTensorGM[tilingData->ubFormer * tilingData->col * outerIdx], singleReadIntriParams,
+                singleReadPadParams);
         }
         queue1.EnQue(buffer1);
     }
@@ -201,7 +202,8 @@ private:
         } else {
             DataCopyPad(
                 buffer0.ReinterpretCast<T>()[tilingData->bufferElemNums],
-                xInTensorGM[tilingData->ubFormer * tilingData->col * outerIdx], singleReadIntriParams2, singleReadPadParams2);
+                xInTensorGM[tilingData->ubFormer * tilingData->col * outerIdx], singleReadIntriParams2,
+                singleReadPadParams2);
         }
         queue0.EnQue(buffer0);
     }
@@ -545,8 +547,8 @@ private:
     }
 
     __aicore__ inline void ReduceMeanModeOne(
-        const LocalTensor<float>& dst, const LocalTensor<float>& src,  const LocalTensor<float>& tmp, const int64_t curRowsNum,
-        const LayerNormGradV3TilingDataSingleRead* tilingData)
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const LocalTensor<float>& tmp,
+        const int64_t curRowsNum, const LayerNormGradV3TilingDataSingleRead* tilingData)
     {
         for (int64_t i = 0; i < curRowsNum; i++) {
             ReduceSum(dst[i], src[i * tilingData->colAlignV], tmp[i * tilingData->colAlignV], tilingData->colAlignV);

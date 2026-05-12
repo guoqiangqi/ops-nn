@@ -20,11 +20,11 @@
 
 using namespace AscendC;
 
-#define GENERAL_OP_IMPL(templateClass, ...)              \
-    do {                                                 \
-        templateClass<__VA_ARGS__> op(&pipe);            \
+#define GENERAL_OP_IMPL(templateClass, ...)                         \
+    do {                                                            \
+        templateClass<__VA_ARGS__> op(&pipe);                       \
         op.Init(x1, x2, gamma, y, rstd, x, workspace, &tilingData); \
-        op.Process();                                    \
+        op.Process();                                               \
     } while (0)
 
 extern "C" __global__ __aicore__ void add_rms_norm(

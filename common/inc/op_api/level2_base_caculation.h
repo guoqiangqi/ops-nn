@@ -20,7 +20,6 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/level2_base.h"
 
-
 #ifdef __cplusplus
 extern "C" {
 #endif

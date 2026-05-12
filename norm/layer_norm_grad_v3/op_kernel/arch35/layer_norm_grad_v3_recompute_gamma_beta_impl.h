@@ -72,9 +72,9 @@ __aicore__ inline void LayerNormGradV3RecomputeGammaBeta<T, PD_GAMMA_TYPE>::Proc
     cacheTensor0 = cacheBuffer0.Get<float>();
     cacheTensor1 = cacheBuffer1.Get<float>();
 
-    int64_t mfactorMain = td_->gammaBetaBasicBlockLoop
-                              ? td_->gammaBetaMfactor
-                              : (td_->row == td_->gammaBetaMfactor ? td_->gammaBetaMfactor : td_->gammaBetaMtail);
+    int64_t mfactorMain = td_->gammaBetaBasicBlockLoop ?
+                              td_->gammaBetaMfactor :
+                              (td_->row == td_->gammaBetaMfactor ? td_->gammaBetaMfactor : td_->gammaBetaMtail);
     int64_t loopCount = td_->gammaBetaBasicBlockLoop ? td_->gammaBetaBasicBlockLoop : 1;
     for (int64_t ni = 0; ni < NTotalloop; ++ni) {
         Prologue();
@@ -113,12 +113,13 @@ __aicore__ inline void LayerNormGradV3RecomputeGammaBeta<T, PD_GAMMA_TYPE>::Prol
 }
 
 template <typename T, typename PD_GAMMA_TYPE>
-__aicore__ inline void LayerNormGradV3RecomputeGammaBeta<T, PD_GAMMA_TYPE>::Epilogue(const int64_t offset, const int64_t extent)
+__aicore__ inline void LayerNormGradV3RecomputeGammaBeta<T, PD_GAMMA_TYPE>::Epilogue(
+    const int64_t offset, const int64_t extent)
 {
     // Epilogue
     if (td_->pdbetaIsRequire) {
-        CopyUB2UBWithCast<PD_GAMMA_TYPE>(beta_, cacheTensor0[td_->gammaBetaResultCacheID * td_->gammaBetaNfactor],
-                                         extent);
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(
+            beta_, cacheTensor0[td_->gammaBetaResultCacheID * td_->gammaBetaNfactor], extent);
         outQueueSum.EnQue(beta_);
         beta_ = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
         CopyOut<PD_GAMMA_TYPE>(pdBetaOutTensorGM[offset], beta_, extent);
@@ -126,8 +127,8 @@ __aicore__ inline void LayerNormGradV3RecomputeGammaBeta<T, PD_GAMMA_TYPE>::Epil
     }
 
     if (td_->pdgammaIsRequire) {
-        CopyUB2UBWithCast<PD_GAMMA_TYPE>(gamma_, cacheTensor1[td_->gammaBetaResultCacheID * td_->gammaBetaNfactor],
-                                         extent);
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(
+            gamma_, cacheTensor1[td_->gammaBetaResultCacheID * td_->gammaBetaNfactor], extent);
         outQueueSum.EnQue(gamma_);
         gamma_ = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
         CopyOut<PD_GAMMA_TYPE>(pdGammaOutTensorGM[offset], gamma_, extent);

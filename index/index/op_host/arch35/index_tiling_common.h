@@ -24,8 +24,7 @@ namespace optiling {
 
 class IndexTilingCommon : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit IndexTilingCommon(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
+    explicit IndexTilingCommon(gert::TilingContext* context) : TilingBaseClass(context) {}
 
 protected:
     ge::graphStatus GetPlatformInfo() override

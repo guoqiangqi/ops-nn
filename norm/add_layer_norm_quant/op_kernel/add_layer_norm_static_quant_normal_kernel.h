@@ -21,10 +21,7 @@
 template <typename T, typename S, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddLayerNormStaticQuantNormal : public KernelAddLayerNormQuantBase<T, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelAddLayerNormStaticQuantNormal(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormStaticQuantNormal(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
@@ -54,9 +51,9 @@ public:
         */
 
         Ppipe->InitBuffer(
-            inRowsQue, BUFFER_NUM, ROUND_UP32(2 * this->rowStep * this->numLastDimAligned * sizeof(T))); // 2 * D * 2
+            inRowsQue, BUFFER_NUM, ROUND_UP32(2 * this->rowStep * this->numLastDimAligned * sizeof(T)));  // 2 * D * 2
         Ppipe->InitBuffer(
-            outRowQue, BUFFER_NUM, ROUND_UP32(this->rowStep * this->numLastDimAligned * sizeof(T))); // D * 2
+            outRowQue, BUFFER_NUM, ROUND_UP32(this->rowStep * this->numLastDimAligned * sizeof(T)));      // D * 2
 
         Ppipe->InitBuffer(xBufFp32, ROUND_UP32(this->rowStep * this->numLastDimAligned * sizeof(float))); // D * 4
         Ppipe->InitBuffer(yBufFp32, ROUND_UP32(this->rowStep * this->numLastDimAligned * sizeof(float))); // D * 4
@@ -224,7 +221,7 @@ private:
         }
         PipeBarrier<PIPE_V>();
 
-        Mul(yLocalFp32, xLocalFp32, xLocalFp32, elementCount); // yLocalFp32 <-- (x - E(x))**2
+        Mul(yLocalFp32, xLocalFp32, xLocalFp32, elementCount);    // yLocalFp32 <-- (x - E(x))**2
         PipeBarrier<PIPE_V>();
         Muls(yLocalFp32, yLocalFp32, this->aveNum, elementCount); // yLocalFp32 <-- (x - E(x))**2 / N
         PipeBarrier<PIPE_V>();

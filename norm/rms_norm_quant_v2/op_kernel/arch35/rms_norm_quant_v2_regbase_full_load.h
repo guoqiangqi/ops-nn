@@ -71,7 +71,7 @@ private:
     uint32_t xDtypeSize{1};
     uint32_t scalesDtypeSize{1};
     uint32_t zeroPointsDtypeSize{1};
-    uint32_t yDtypeSize{1}; 
+    uint32_t yDtypeSize{1};
 
     // align value
     int64_t xGammaBetaAlign{32};
@@ -103,14 +103,11 @@ private:
     static constexpr float RMS_ZERO = 0.0f;
 
 public:
-    __aicore__ inline RmsNormQuantV2RegbaseFullLoad(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline RmsNormQuantV2RegbaseFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, const RmsNormQuantV2RegbaseFullLoadTilingData* tilingData)
+        GM_ADDR x, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1, GM_ADDR zeroPoints2,
+        GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, const RmsNormQuantV2RegbaseFullLoadTilingData* tilingData)
     {
         // Tiling data
         numA = tilingData->a;
@@ -130,14 +127,15 @@ public:
         scalesDtypeSize = blockSize / sizeof(T_SCALES);
         zeroPointsDtypeSize = blockSize / sizeof(T_ZEROPOINTS);
         yDtypeSize = blockSize / sizeof(yDtype);
-        if constexpr(IsSameType<T_Y, int4b_t>::value) {
+        if constexpr (IsSameType<T_Y, int4b_t>::value) {
             yDtypeSize = yDtypeSize * 2;
         }
 
         // dtype align
         xGammaBetaAlign = CeilDiv(numR, static_cast<int64_t>(xDtypeSize)) * static_cast<int64_t>(xDtypeSize);
         scalesAlign = CeilDiv(numR, static_cast<int64_t>(scalesDtypeSize)) * static_cast<int64_t>(scalesDtypeSize);
-        zeroPointsAlign = CeilDiv(numR, static_cast<int64_t>(zeroPointsDtypeSize)) * static_cast<int64_t>(zeroPointsDtypeSize);
+        zeroPointsAlign =
+            CeilDiv(numR, static_cast<int64_t>(zeroPointsDtypeSize)) * static_cast<int64_t>(zeroPointsDtypeSize);
         yAlign = CeilDiv(numR, static_cast<int64_t>(yDtypeSize)) * static_cast<int64_t>(yDtypeSize);
         rstdAlign = CeilDiv(ubFactor, static_cast<int64_t>(blockSizeB32)) * static_cast<int64_t>(blockSizeB32);
 
@@ -146,16 +144,16 @@ public:
         oriOverflowMode = GetOverflowMode<T_Y>();
 
         // init option
-        if ((optionMask&ZEROS_POINTS1_MASK) == ZEROS_POINTS1_MASK) {
+        if ((optionMask & ZEROS_POINTS1_MASK) == ZEROS_POINTS1_MASK) {
             hasZeroPoints1 = true;
         }
-        if ((optionMask&SCALES2_MASK) == SCALES2_MASK) {
+        if ((optionMask & SCALES2_MASK) == SCALES2_MASK) {
             hasScales2 = true;
         }
-        if ((optionMask&ZEROS_POINTS2_MASK) == ZEROS_POINTS2_MASK) {
+        if ((optionMask & ZEROS_POINTS2_MASK) == ZEROS_POINTS2_MASK) {
             hasZeroPoints2 = true;
         }
-        if ((optionMask&BETA_MASK) == BETA_MASK) {
+        if ((optionMask & BETA_MASK) == BETA_MASK) {
             hasBeta = true;
         }
         hasY2 = hasScales2;
@@ -169,15 +167,15 @@ public:
     }
 
     __aicore__ inline void InitBuffer(
-        GM_ADDR x, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2)
+        GM_ADDR x, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1, GM_ADDR zeroPoints2,
+        GM_ADDR beta, GM_ADDR y1, GM_ADDR y2)
     {
         // GM BUFFER
         int64_t xOffset = blockIdx * blockFactor * numR;
         int64_t xLen = curBlockFactor * numR;
         int64_t yOffset = blockIdx * blockFactor * numR;
         int64_t yLen = curBlockFactor * numR;
-        if constexpr(IsSameType<T_Y, int4b_t>::value) {
+        if constexpr (IsSameType<T_Y, int4b_t>::value) {
             yOffset = yOffset / 2;
             yLen = yLen / 2;
         }
@@ -189,7 +187,7 @@ public:
 
         // gamma + scales1
         int64_t preloadDataSize = xGammaBetaAlign * sizeof(T_X) + scalesAlign * sizeof(T_SCALES);
-        
+
         if (hasScales2) {
             scales2Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numR);
             preloadDataSize = preloadDataSize + scalesAlign * sizeof(T_SCALES);
@@ -214,17 +212,20 @@ public:
         // preload data
         pipe_->InitBuffer(inQueueOhter, 1, preloadDataSize);
         int64_t yQueueSize = ubFactor * yAlign * sizeof(yDtype);
-        if constexpr(IsSameType<T_Y, int4b_t>::value) {
+        if constexpr (IsSameType<T_Y, int4b_t>::value) {
             yQueueSize = yQueueSize / 2;
         }
         pipe_->InitBuffer(outQueueY1, DOUBLE_BUFFER_NUM, yQueueSize);
         if (hasScales2) {
             pipe_->InitBuffer(outQueueY2, DOUBLE_BUFFER_NUM, yQueueSize);
         }
-        
+
         pipe_->InitBuffer(rstdBuf, rstdAlign * sizeof(float));
         // reduceTmpBuffer
-        int64_t reduceTmpBufferSize = ubFactor * CeilDiv(CeilDiv(binaryAdd, static_cast<int64_t>(vectorLenB32)), static_cast<int64_t>(blockSizeB32)) * blockSizeB32;
+        int64_t reduceTmpBufferSize =
+            ubFactor *
+            CeilDiv(CeilDiv(binaryAdd, static_cast<int64_t>(vectorLenB32)), static_cast<int64_t>(blockSizeB32)) *
+            blockSizeB32;
         pipe_->InitBuffer(reduceTmpBuf, reduceTmpBufferSize);
     }
 
@@ -237,7 +238,7 @@ public:
         inQueueOhter.DeQue<uint8_t>();
 
         for (int64_t i = 0; i < curUbLoops; i++) {
-            int64_t curUbFactor = (i == (curUbLoops - 1)) ? ubFactorTail : ubFactor; //ubFactorTail 尾部
+            int64_t curUbFactor = (i == (curUbLoops - 1)) ? ubFactorTail : ubFactor; // ubFactorTail 尾部
             int64_t offsetBase = i * numR * ubFactor;
             // x
             DataCopyPadExtParams<T_X> dataCopyPadExtParamsX;
@@ -263,13 +264,16 @@ public:
 
             LocalTensor<yDtype> y1Local = outQueueY1.AllocTensor<yDtype>();
             LocalTensor<yDtype> y2Local;
-            if(hasY2){
+            if (hasY2) {
                 y2Local = outQueueY2.AllocTensor<yDtype>();
             }
 
             // compute quant
             SetOverflowMode<T_Y>(0);
-            QuantRoute(optionMask,xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
+            QuantRoute(
+                optionMask, xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                zeroPointsAlign, yAlign);
             SetOverflowMode<T_Y>(oriOverflowMode);
             inQueueX.FreeTensor(xLocal);
 
@@ -278,35 +282,34 @@ public:
 
             int64_t yOffsetBase = offsetBase;
             int64_t yBlockLen = numR * sizeof(yDtype);
-            if constexpr(IsSameType<T_Y, int4b_t>::value) {
+            if constexpr (IsSameType<T_Y, int4b_t>::value) {
                 yOffsetBase = yOffsetBase / 2;
                 yBlockLen = yBlockLen / 2;
             }
             DataCopyExtParams copyOutParamsY1;
             copyOutParamsY1.blockCount = curUbFactor;
-            copyOutParamsY1.blockLen =  yBlockLen;
+            copyOutParamsY1.blockLen = yBlockLen;
             copyOutParamsY1.srcStride = 0;
             copyOutParamsY1.dstStride = 0;
             DataCopyPad(y1Gm[yOffsetBase], y1Local, copyOutParamsY1);
             outQueueY1.FreeTensor(y1Local);
 
-            if(hasY2){
+            if (hasY2) {
                 outQueueY2.EnQue(y2Local);
                 outQueueY2.DeQue<yDtype>();
                 DataCopyExtParams copyOutParamsY2;
                 copyOutParamsY2.blockCount = curUbFactor;
-                copyOutParamsY2.blockLen =  yBlockLen;
+                copyOutParamsY2.blockLen = yBlockLen;
                 copyOutParamsY2.srcStride = 0;
                 copyOutParamsY2.dstStride = 0;
                 DataCopyPad(y2Gm[yOffsetBase], y2Local, copyOutParamsY2);
                 outQueueY2.FreeTensor(y2Local);
-            }   
+            }
         }
         inQueueOhter.FreeTensor(otherLocal);
     }
 
 private:
-
     __aicore__ inline void CopyInOhters(LocalTensor<uint8_t> otherLocal)
     {
         uint32_t localOffset = 0;
@@ -351,7 +354,7 @@ private:
         copyInParamszeroPoints.blockLen = zeroPointsAlign * sizeof(T_ZEROPOINTS);
         copyInParamszeroPoints.srcStride = 0;
         copyInParamszeroPoints.dstStride = 0;
-                
+
         if (hasScales2) {
             // LocalTensor<T_SCALES> scales2Local;
             scales2Local = otherLocal[localOffset].ReinterpretCast<T_SCALES>();
@@ -380,8 +383,9 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeSquareReduceSum(LocalTensor<T_X> xLocal, LocalTensor<float> xTmpLocal, 
-        LocalTensor<float> xReduceTmpLocal, int64_t curUbFactor, int64_t numCol, int64_t numColAlign, int64_t colFlodFactor)
+    __aicore__ inline void ComputeSquareReduceSum(
+        LocalTensor<T_X> xLocal, LocalTensor<float> xTmpLocal, LocalTensor<float> xReduceTmpLocal, int64_t curUbFactor,
+        int64_t numCol, int64_t numColAlign, int64_t colFlodFactor)
     {
         __local_mem__ T_X* xLocalAddr = (__local_mem__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ float* xTmpLocalUbAddr = (__local_mem__ float*)xTmpLocal.GetPhyAddr();
@@ -391,15 +395,18 @@ private:
             CalculateSquareReduceSumRLessThanVL(xLocalAddr, xReduceTmpLocalUbAddr, curUbFactor, numCol, numColAlign);
         } else if (numColAlign <= (vectorLenB32 + vectorLenB32)) {
             CalculateSquareReduceSumRLessThanTwoVL(xLocalAddr, xReduceTmpLocalUbAddr, curUbFactor, numCol, numColAlign);
-        } else if (numColAlign <= vectorLenB32 * vectorLenB32 * NUM_TWO){
-            CalculateSquareReduceSumRCommon<NUM_ONE>(xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, numCol, numColAlign, colFlodFactor);
+        } else if (numColAlign <= vectorLenB32 * vectorLenB32 * NUM_TWO) {
+            CalculateSquareReduceSumRCommon<NUM_ONE>(
+                xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, numCol, numColAlign, colFlodFactor);
         } else {
-            CalculateSquareReduceSumRCommon<NUM_TWO>(xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, numCol, numColAlign, colFlodFactor);
+            CalculateSquareReduceSumRCommon<NUM_TWO>(
+                xLocalAddr, xTmpLocalUbAddr, xReduceTmpLocalUbAddr, curUbFactor, numCol, numColAlign, colFlodFactor);
         }
     }
 
-    __aicore__ inline void CalculateSquareReduceSumRLessThanVL(__local_mem__ T_X* xLocalAddr,__local_mem__ float* xReduceTmpLocalUbAddr,
-            int64_t curUbFactor, int64_t numCol, int64_t numColAlign)
+    __aicore__ inline void CalculateSquareReduceSumRLessThanVL(
+        __local_mem__ T_X* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, int64_t curUbFactor, int64_t numCol,
+        int64_t numColAlign)
     {
         uint32_t colNum = static_cast<uint32_t>(numCol);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
@@ -423,14 +430,14 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateSquareReduceSumRLessThanTwoVL(__local_mem__ T_X* xLocalAddr, 
-        __local_mem__ float* xReduceTmpLocalUbAddr,
-        int64_t curUbFactor, int64_t numCol, int64_t numColAlign)
+    __aicore__ inline void CalculateSquareReduceSumRLessThanTwoVL(
+        __local_mem__ T_X* xLocalAddr, __local_mem__ float* xReduceTmpLocalUbAddr, int64_t curUbFactor, int64_t numCol,
+        int64_t numColAlign)
     {
         uint32_t colNum = static_cast<uint32_t>(numCol);
         uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-        
+
         __VEC_SCOPE__
         {
             RegTensor<float> xReg;
@@ -458,9 +465,9 @@ private:
     }
 
     template <int32_t LAST_LOOP_NUMS>
-    __aicore__ inline void CalculateSquareReduceSumRCommon(__local_mem__ T_X* xLocalAddr,
-        __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr, int64_t curUbFactor, 
-        int64_t numCol, int64_t numColAlign, int64_t colFlodFactor)
+    __aicore__ inline void CalculateSquareReduceSumRCommon(
+        __local_mem__ T_X* xLocalAddr, __local_mem__ float* xTmpLocalUbAddr, __local_mem__ float* xReduceTmpLocalUbAddr,
+        int64_t curUbFactor, int64_t numCol, int64_t numColAlign, int64_t colFlodFactor)
     {
         uint32_t colNum = static_cast<uint32_t>(numCol);
         uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
@@ -469,16 +476,18 @@ private:
 
         // first flod
         uint32_t firstFlodTial = static_cast<uint32_t>(colNum - colFlodFactor);
-        uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + vectorLenB32-1) / vectorLenB32);
-        uint16_t firstFlodWithOutAddLoops = static_cast<uint16_t>((colFlodFactor + vectorLenB32-1) / vectorLenB32) - firstFlodAddLoops;
+        uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + vectorLenB32 - 1) / vectorLenB32);
+        uint16_t firstFlodWithOutAddLoops =
+            static_cast<uint16_t>((colFlodFactor + vectorLenB32 - 1) / vectorLenB32) - firstFlodAddLoops;
 
         // first vcadd
-        uint32_t firstVcaddNum = static_cast<uint32_t>((colFlodFactor + vectorLenB32-1 )/ vectorLenB32);
-        uint32_t firstVcaddNumCeilAlign = static_cast<uint32_t>((firstVcaddNum + blockSizeB32-1) / blockSizeB32 * blockSizeB32);
+        uint32_t firstVcaddNum = static_cast<uint32_t>((colFlodFactor + vectorLenB32 - 1) / vectorLenB32);
+        uint32_t firstVcaddNumCeilAlign =
+            static_cast<uint32_t>((firstVcaddNum + blockSizeB32 - 1) / blockSizeB32 * blockSizeB32);
 
         // second flod
         // rstd cal
-        uint16_t elewiseLoop = static_cast<uint16_t>((curUbFactor + vectorLenB32-1) / vectorLenB32);
+        uint16_t elewiseLoop = static_cast<uint16_t>((curUbFactor + vectorLenB32 - 1) / vectorLenB32);
 
         __VEC_SCOPE__
         {
@@ -507,7 +516,8 @@ private:
                     pregLoop = UpdateMask<float>(sregfirstFlodTial);
                     LoadTensorForDtypeTIn(xLocalAddr, xReg1, pregFull, (i * colNumAlign + j * vectorLenB32));
                     Mul(squareReg1, xReg1, xReg1, pregFull);
-                    LoadTensorForDtypeTIn(xLocalAddr + colFlodNum, xReg2, pregFull, (i * colNumAlign + j * vectorLenB32));
+                    LoadTensorForDtypeTIn(
+                        xLocalAddr + colFlodNum, xReg2, pregFull, (i * colNumAlign + j * vectorLenB32));
                     Mul(squareReg2, xReg2, xReg2, pregLoop);
                     Add(addReg, squareReg1, squareReg2, pregFull);
                     ReduceSum(sumReg, addReg, pregFull);
@@ -515,12 +525,14 @@ private:
                         xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j), sumReg, pregOne);
                 }
                 for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
-                    LoadTensorForDtypeTIn(xLocalAddr + firstFlodAddLoops * vectorLenB32,  xReg3, pregFull, 
+                    LoadTensorForDtypeTIn(
+                        xLocalAddr + firstFlodAddLoops * vectorLenB32, xReg3, pregFull,
                         (i * colNumAlign + j * vectorLenB32));
                     Mul(squareReg3, xReg3, xReg3, pregFull);
                     ReduceSum(sumReg3, squareReg3, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),sumReg3, pregOne);
+                        xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + firstFlodAddLoops + j),
+                        sumReg3, pregOne);
                 }
             }
 
@@ -541,7 +553,9 @@ private:
                 for (uint16_t i = 0; i < curAloops; i++) {
                     DataCopy(xReg1, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                     DataCopy(xReg2, xTmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + vectorLenB32));
-                    ShiftLefts((RegTensor<uint32_t> &)shiftLeft, (RegTensor<uint32_t> &)xReg2, static_cast<int16_t>(0), pregLast);
+                    ShiftLefts(
+                        (RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
+                        pregLast);
                     Add(addReg, xReg1, shiftLeft, pregFull);
                     ReduceSum(sumReg, addReg, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceTmpLocalUbAddr + i, sumReg, pregOne);
@@ -550,7 +564,9 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeRstd(LocalTensor<float> xReduceTmpLocal, LocalTensor<float> rstdLocal, int64_t curUbFactor, float epsilon, float avgFactor)
+    __aicore__ inline void ComputeRstd(
+        LocalTensor<float> xReduceTmpLocal, LocalTensor<float> rstdLocal, int64_t curUbFactor, float epsilon,
+        float avgFactor)
     {
         __local_mem__ float* rstdLocalUbAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ float* xReduceTmpLocalUbAddr = (__local_mem__ float*)xReduceTmpLocal.GetPhyAddr();
@@ -613,126 +629,188 @@ private:
         }
     }
 
-     __aicore__ inline void QuantRoute(uint32_t optionMask,LocalTensor<T_X> xLocal, LocalTensor<float> rstdLocal, 
-        LocalTensor<T_X> gammaLocal, LocalTensor<T_X> betaLocal, 
-        LocalTensor<T_SCALES> scales1Local, LocalTensor<T_SCALES> scales2Local, 
-        LocalTensor<T_ZEROPOINTS> zeroPoints1Local, LocalTensor<T_ZEROPOINTS> zeroPoints2Local, 
-        LocalTensor<yDtype> y1Local, LocalTensor<yDtype> y2Local, 
-        int64_t curUbFactor, int64_t numR, int64_t numQ, int64_t xGammaBetaAlign, int64_t scalesAlign, 
-        int64_t zeroPointsAlign, int64_t yAlign) 
-    {    
-            // compute quant
-            if (!isScaleDiv) {
-                if (optionMask == 0b1111) {
-                    ComputeQuant<true, true, true, true, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0111) {
-                    ComputeQuant<false, true, true, true, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1011) {
-                    ComputeQuant<true, false, true, true, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0011) {
-                    ComputeQuant<false, false, true, true, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1101) {
-                    ComputeQuant<true, true, false, true, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0101) {
-                    ComputeQuant<false, true, false, true, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1001) {
-                    ComputeQuant<true, false, false, true, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0001) {
-                    ComputeQuant<false, false, false, true, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1110) {
-                    ComputeQuant<true, true, true, false, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0110) {
-                    ComputeQuant<false, true, true, false, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1010) {
-                    ComputeQuant<true, false, true, false, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0010) {
-                    ComputeQuant<false, false, true, false, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1100) {
-                    ComputeQuant<true, true, false, false, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0100) {
-                    ComputeQuant<false, true, false, false, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1000) {
-                    ComputeQuant<true, false, false, false, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0000) {
-                    ComputeQuant<false, false, false, false, false>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                }
-            } else {
-                if (optionMask == 0b1111) {
-                    ComputeQuant<true, true, true, true, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0111) {
-                    ComputeQuant<false, true, true, true, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1011) {
-                    ComputeQuant<true, false, true, true, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0011) {
-                    ComputeQuant<false, false, true, true, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1101) {
-                    ComputeQuant<true, true, false, true, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0101) {
-                    ComputeQuant<false, true, false, true, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1001) {
-                    ComputeQuant<true, false, false, true, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0001) {
-                    ComputeQuant<false, false, false, true, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1110) {
-                    ComputeQuant<true, true, true, false, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0110) {
-                    ComputeQuant<false, true, true, false, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1010) {
-                    ComputeQuant<true, false, true, false, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0010) {
-                    ComputeQuant<false, false, true, false, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1100) {
-                    ComputeQuant<true, true, false, false, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0100) {
-                    ComputeQuant<false, true, false, false, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b1000) {
-                    ComputeQuant<true, false, false, false, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                } else if (optionMask == 0b0000) {
-                    ComputeQuant<false, false, false, false, true>(xLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,
-                    y1Local,y2Local,curUbFactor,numR,numQ,xGammaBetaAlign,scalesAlign,zeroPointsAlign,yAlign);
-                }
+    __aicore__ inline void QuantRoute(
+        uint32_t optionMask, LocalTensor<T_X> xLocal, LocalTensor<float> rstdLocal, LocalTensor<T_X> gammaLocal,
+        LocalTensor<T_X> betaLocal, LocalTensor<T_SCALES> scales1Local, LocalTensor<T_SCALES> scales2Local,
+        LocalTensor<T_ZEROPOINTS> zeroPoints1Local, LocalTensor<T_ZEROPOINTS> zeroPoints2Local,
+        LocalTensor<yDtype> y1Local, LocalTensor<yDtype> y2Local, int64_t curUbFactor, int64_t numR, int64_t numQ,
+        int64_t xGammaBetaAlign, int64_t scalesAlign, int64_t zeroPointsAlign, int64_t yAlign)
+    {
+        // compute quant
+        if (!isScaleDiv) {
+            if (optionMask == 0b1111) {
+                ComputeQuant<true, true, true, true, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0111) {
+                ComputeQuant<false, true, true, true, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1011) {
+                ComputeQuant<true, false, true, true, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0011) {
+                ComputeQuant<false, false, true, true, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1101) {
+                ComputeQuant<true, true, false, true, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0101) {
+                ComputeQuant<false, true, false, true, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1001) {
+                ComputeQuant<true, false, false, true, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0001) {
+                ComputeQuant<false, false, false, true, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1110) {
+                ComputeQuant<true, true, true, false, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0110) {
+                ComputeQuant<false, true, true, false, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1010) {
+                ComputeQuant<true, false, true, false, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0010) {
+                ComputeQuant<false, false, true, false, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1100) {
+                ComputeQuant<true, true, false, false, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0100) {
+                ComputeQuant<false, true, false, false, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1000) {
+                ComputeQuant<true, false, false, false, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0000) {
+                ComputeQuant<false, false, false, false, false>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
             }
+        } else {
+            if (optionMask == 0b1111) {
+                ComputeQuant<true, true, true, true, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0111) {
+                ComputeQuant<false, true, true, true, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1011) {
+                ComputeQuant<true, false, true, true, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0011) {
+                ComputeQuant<false, false, true, true, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1101) {
+                ComputeQuant<true, true, false, true, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0101) {
+                ComputeQuant<false, true, false, true, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1001) {
+                ComputeQuant<true, false, false, true, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0001) {
+                ComputeQuant<false, false, false, true, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1110) {
+                ComputeQuant<true, true, true, false, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0110) {
+                ComputeQuant<false, true, true, false, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1010) {
+                ComputeQuant<true, false, true, false, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0010) {
+                ComputeQuant<false, false, true, false, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1100) {
+                ComputeQuant<true, true, false, false, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0100) {
+                ComputeQuant<false, true, false, false, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b1000) {
+                ComputeQuant<true, false, false, false, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            } else if (optionMask == 0b0000) {
+                ComputeQuant<false, false, false, false, true>(
+                    xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
+                    zeroPoints2Local, y1Local, y2Local, curUbFactor, numR, numQ, xGammaBetaAlign, scalesAlign,
+                    zeroPointsAlign, yAlign);
+            }
+        }
     }
 
     template <bool HAS_BETA, bool HAS_ZEROPINTS2, bool HAS_ZEROPINTS1, bool HAS_SCALES2, bool IS_SCALES_DIV>
-    __aicore__ inline void ComputeQuant(LocalTensor<T_X> xLocal, LocalTensor<float> rstdLocal, 
-        LocalTensor<T_X> gammaLocal, LocalTensor<T_X> betaLocal, 
-        LocalTensor<T_SCALES> scales1Local, LocalTensor<T_SCALES> scales2Local, 
-        LocalTensor<T_ZEROPOINTS> zeroPoints1Local, LocalTensor<T_ZEROPOINTS> zeroPoints2Local, 
-        LocalTensor<yDtype> y1Local, LocalTensor<yDtype> y2Local, 
-        int64_t curUbFactor, int64_t numR, int64_t numQ, int64_t xGammaBetaAlign, int64_t scalesAlign, 
-        int64_t zeroPointsAlign, int64_t yAlign)
+    __aicore__ inline void ComputeQuant(
+        LocalTensor<T_X> xLocal, LocalTensor<float> rstdLocal, LocalTensor<T_X> gammaLocal, LocalTensor<T_X> betaLocal,
+        LocalTensor<T_SCALES> scales1Local, LocalTensor<T_SCALES> scales2Local,
+        LocalTensor<T_ZEROPOINTS> zeroPoints1Local, LocalTensor<T_ZEROPOINTS> zeroPoints2Local,
+        LocalTensor<yDtype> y1Local, LocalTensor<yDtype> y2Local, int64_t curUbFactor, int64_t numR, int64_t numQ,
+        int64_t xGammaBetaAlign, int64_t scalesAlign, int64_t zeroPointsAlign, int64_t yAlign)
     {
         uint16_t loopsA = static_cast<uint16_t>(curUbFactor);
         uint16_t loopsR = static_cast<uint16_t>(CeilDiv(static_cast<uint32_t>(numR), vectorLenB32));
@@ -750,21 +828,21 @@ private:
         __local_mem__ yDtype* y1Addr;
         __local_mem__ yDtype* y2Addr;
 
-        if constexpr(HAS_ZEROPINTS1) {
+        if constexpr (HAS_ZEROPINTS1) {
             zeroPoints1Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints1Local.GetPhyAddr();
         }
-        if constexpr(HAS_SCALES2) {
+        if constexpr (HAS_SCALES2) {
             scales2Addr = (__ubuf__ T_SCALES*)scales2Local.GetPhyAddr();
         }
-        if constexpr(HAS_ZEROPINTS2) {
+        if constexpr (HAS_ZEROPINTS2) {
             zeroPoints2Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints2Local.GetPhyAddr();
         }
-        if constexpr(HAS_BETA) {
+        if constexpr (HAS_BETA) {
             betaAddr = (__ubuf__ T_X*)betaLocal.GetPhyAddr();
         }
-        
+
         y1Addr = (__ubuf__ yDtype*)y1Local.GetPhyAddr();
-        if constexpr((HAS_ZEROPINTS2 || HAS_SCALES2)) {
+        if constexpr ((HAS_ZEROPINTS2 || HAS_SCALES2)) {
             y2Addr = (__ubuf__ yDtype*)y2Local.GetPhyAddr();
         }
         // y = cast((x * rstd * gamma + beta) * scales + zeropints)
@@ -783,13 +861,13 @@ private:
 
                 // ld scales and zeropoints
                 LoadScalarForDtypeTIn(scales1Addr, scales1Reg, pregFull, 0);
-                if constexpr(HAS_ZEROPINTS1) {
+                if constexpr (HAS_ZEROPINTS1) {
                     LoadScalarForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregFull, 0);
                 }
-                if constexpr(HAS_SCALES2) {
+                if constexpr (HAS_SCALES2) {
                     LoadScalarForDtypeTIn(scales2Addr, scales2Reg, pregFull, 0);
                 }
-                if constexpr(HAS_ZEROPINTS2) {
+                if constexpr (HAS_ZEROPINTS2) {
                     LoadScalarForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregFull, 0);
                 }
                 for (uint16_t i = 0; i < loopsA; i++) {
@@ -802,34 +880,36 @@ private:
                         Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
                         LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, (j * vectorLenB32));
                         Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
-                        if constexpr(HAS_BETA) {
+                        if constexpr (HAS_BETA) {
                             LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, (j * vectorLenB32));
                             Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
                         }
-                        if constexpr(IS_SCALES_DIV) {
-                            Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop); 
+                        if constexpr (IS_SCALES_DIV) {
+                            Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
                         } else {
-                            Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop); 
+                            Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
                         }
 
-                        if constexpr(HAS_ZEROPINTS1) {
-                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop); 
+                        if constexpr (HAS_ZEROPINTS1) {
+                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
                         }
 
-                        StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
+                        StoreTensorForDtypeTOut(
+                            y1Addr, scales1ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
 
-                        if constexpr((HAS_ZEROPINTS2 || HAS_SCALES2)) {
-                            if constexpr(HAS_SCALES2) {
-                                if constexpr(IS_SCALES_DIV) {
-                                    Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop); 
+                        if constexpr ((HAS_ZEROPINTS2 || HAS_SCALES2)) {
+                            if constexpr (HAS_SCALES2) {
+                                if constexpr (IS_SCALES_DIV) {
+                                    Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
                                 } else {
-                                    Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop); 
+                                    Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
                                 }
                             }
-                            if constexpr(HAS_ZEROPINTS2) {
-                                Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop); 
+                            if constexpr (HAS_ZEROPINTS2) {
+                                Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
                             }
-                            StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
+                            StoreTensorForDtypeTOut(
+                                y2Addr, scales2ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
                         }
                     }
                 }
@@ -855,38 +935,40 @@ private:
                         Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
                         LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
                         Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
-                        if constexpr(HAS_BETA) {
+                        if constexpr (HAS_BETA) {
                             LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
                             Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
                         }
                         LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
-                        if constexpr(IS_SCALES_DIV) {
-                            Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop); 
+                        if constexpr (IS_SCALES_DIV) {
+                            Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
                         } else {
-                            Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop); 
+                            Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
                         }
 
-                        if constexpr(HAS_ZEROPINTS1) {
+                        if constexpr (HAS_ZEROPINTS1) {
                             LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
-                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop); 
+                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
                         }
 
-                        StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
+                        StoreTensorForDtypeTOut(
+                            y1Addr, scales1ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
 
-                        if constexpr((HAS_ZEROPINTS2 || HAS_SCALES2)) {
-                            if constexpr(HAS_SCALES2) {
+                        if constexpr ((HAS_ZEROPINTS2 || HAS_SCALES2)) {
+                            if constexpr (HAS_SCALES2) {
                                 LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
-                                if constexpr(IS_SCALES_DIV) {
-                                    Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop); 
+                                if constexpr (IS_SCALES_DIV) {
+                                    Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
                                 } else {
-                                    Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop); 
+                                    Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
                                 }
                             }
-                            if constexpr(HAS_ZEROPINTS2) {
+                            if constexpr (HAS_ZEROPINTS2) {
                                 LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
-                                Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop); 
+                                Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
                             }
-                            StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
+                            StoreTensorForDtypeTOut(
+                                y2Addr, scales2ResultReg, pregCurLoop, mask4Int4, (i * sregyAlign + j * vectorLenB32));
                         }
                     }
                 }

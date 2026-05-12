@@ -20,10 +20,7 @@
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddLayerNormDualStaticQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelAddLayerNormDualStaticQuantSingleRow(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormDualStaticQuantSingleRow(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
@@ -139,15 +136,15 @@ private:
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
-        Adds(xTensor, xTensor, -1 * aveLocalTemp, this->numLastDim); // x - E(X)
+        Adds(xTensor, xTensor, -1 * aveLocalTemp, this->numLastDim);     // x - E(X)
         PipeBarrier<PIPE_V>();
-        Mul(tmpTensor, xTensor, xTensor, this->numLastDim); // (x - E(X)) ** 2
+        Mul(tmpTensor, xTensor, xTensor, this->numLastDim);              // (x - E(X)) ** 2
         PipeBarrier<PIPE_V>();
-        Muls(tmpTensor, tmpTensor, this->aveNum, this->numLastDim); //  ((x - E(X)) ** 2) / N
+        Muls(tmpTensor, tmpTensor, this->aveNum, this->numLastDim);      //  ((x - E(X)) ** 2) / N
         PipeBarrier<PIPE_V>();
         float varLocalTemp = ReduceSumFP32(tmpTensor, this->numLastDim); // Var(x)
         PipeBarrier<PIPE_V>();
-        float rstdLocalTemp = 1 / sqrt(varLocalTemp + this->eps); // rstd = 1 / Sqrt(Var(x) + this->eps)
+        float rstdLocalTemp = 1 / sqrt(varLocalTemp + this->eps);        // rstd = 1 / Sqrt(Var(x) + this->eps)
         event_t eventSV1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV1);
         WaitFlag<HardEvent::S_V>(eventSV1);
@@ -156,7 +153,7 @@ private:
         rowInQue.EnQue(scales01In);
         auto scales01Tensor = rowInQue.template DeQue<T>();
 
-        Cast(tmpTensor, gammaLocal, RoundMode::CAST_NONE, this->numLastDim); // tmpTensor <-- gammaFp32
+        Cast(tmpTensor, gammaLocal, RoundMode::CAST_NONE, this->numLastDim);   // tmpTensor <-- gammaFp32
         PipeBarrier<PIPE_V>();
         Mul(xTensor, xTensor, tmpTensor, this->numLastDim);                    // xTensor <-- (x - E(X)) * rstd * gamma
         Cast(constsTensor, betaLocal, RoundMode::CAST_NONE, this->numLastDim); // constsTensor <-- betaFp32
@@ -276,10 +273,7 @@ private:
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelAddLayerNormSoleStaticQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelAddLayerNormSoleStaticQuantSingleRow(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormSoleStaticQuantSingleRow(TPipe* pipe) { Ppipe = pipe; }
 
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,

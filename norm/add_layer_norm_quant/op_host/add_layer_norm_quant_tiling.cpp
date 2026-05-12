@@ -63,12 +63,7 @@ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
     return 0;
 }
 
-enum class TILING_TYPE : uint32_t {
-    NORMAL,
-    SINGLE_ROW,
-    SLICE_EXT,
-    SMALL_D
-};
+enum class TILING_TYPE : uint32_t { NORMAL, SINGLE_ROW, SLICE_EXT, SMALL_D };
 
 template <typename T>
 auto GetOptionalAttr(const gert::RuntimeAttrs* attrs, const size_t idx, const T& defaultValue) -> T
@@ -87,8 +82,7 @@ static ge::graphStatus CanUseRegbase(gert::TilingContext* context, bool& useRegb
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
         auto npuArchType = ascendcPlatform.GetCurNpuArch();
-        useRegbase = (IsRegbaseSocVersion(context) ||
-                      npuArchType == NpuArch::DAV_5102);
+        useRegbase = (IsRegbaseSocVersion(context) || npuArchType == NpuArch::DAV_5102);
     } else {
         auto compileInfo = reinterpret_cast<const AddLayerNormQuantCompileInfo*>(context->GetCompileInfo());
         OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
@@ -290,7 +284,8 @@ static inline void GetSocVersion(gert::TilingContext* context, uint64_t& maxUbSi
 }
 
 static inline void ComputeFusedAxis(
-    gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, int32_t& numRow, int32_t& numCol, int64_t& dtSize)
+    gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, int32_t& numRow, int32_t& numCol,
+    int64_t& dtSize)
 {
     numRow = 1;
     for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
@@ -307,11 +302,11 @@ static inline void ComputeFusedAxis(
 
     uint32_t mulLoopFp32 = numColAligned / ELEM_PER_REP_FP32;
     uint32_t mulTailFp32 = numColAligned - mulLoopFp32 * ELEM_PER_REP_FP32;
-    uint8_t dstRepStrideFp32 = numColAligned / 8; 
+    uint8_t dstRepStrideFp32 = numColAligned / 8;
 
     uint32_t mulLoopFp16 = numColAligned / 128;
     uint32_t mulTailFp16 = numColAligned - mulLoopFp16 * 128;
-    uint8_t dstRepStrideFp16 = numColAligned / 16; 
+    uint8_t dstRepStrideFp16 = numColAligned / 16;
 
     tiling->set_numFirstDim(numRow);
     tiling->set_numLastDim(numCol);
@@ -334,7 +329,7 @@ static inline void DoBlockTiling(
     firstdimPerCore = CEIL_DIV(numRow, numCore);
     uint32_t firstDimPerCoreTail = numRow - firstdimPerCore * (numCore - 1);
     uint32_t gmOffset = firstdimPerCore * tiling->get_numLastDim();
-    
+
     tiling->set_firstDimPerCore(firstdimPerCore);
     tiling->set_firstDimPerCoreTail(firstDimPerCoreTail);
     tiling->set_gmOffset(gmOffset);
@@ -358,7 +353,7 @@ static inline void PostUbTiling(
     uint32_t& rowPerTime)
 {
     uint32_t firstDimPerCoreTail = tiling->get_firstDimPerCoreTail();
-    
+
     rowPerTime =
         (rowPerTime > static_cast<uint32_t>(firstdimPerCore)) ? static_cast<uint32_t>(firstdimPerCore) : rowPerTime;
     uint32_t firstDimPerTimeTail = rowPerTime < firstDimPerCoreTail ? rowPerTime : firstDimPerCoreTail;
@@ -367,7 +362,9 @@ static inline void PostUbTiling(
         tt = firstdimPerCore % rowPerTime;
     }
     uint32_t rowTailPerBlock = tt == 0 ? rowPerTime : tt;
-    uint32_t rowTailLastBlock = (firstDimPerCoreTail % firstDimPerTimeTail == 0) ? firstDimPerTimeTail : (firstDimPerCoreTail % firstDimPerTimeTail);
+    uint32_t rowTailLastBlock = (firstDimPerCoreTail % firstDimPerTimeTail == 0) ?
+                                    firstDimPerTimeTail :
+                                    (firstDimPerCoreTail % firstDimPerTimeTail);
     int32_t colMoveCnt = CEIL_DIV(numCol, colPerTime);
     int32_t colTail = (numCol % colPerTime == 0) ? colPerTime : (numCol % colPerTime);
 
@@ -391,8 +388,8 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
     bool isDynamicQuant = false;
     bool enableAdditionalOutput = false;
     OP_CHECK_IF(
-        !GetAttrs(context, &tiling, isDynamicQuant, enableAdditionalOutput),
-        OP_LOGE(context, "GetAttrs failed"), return ge::GRAPH_FAILED);
+        !GetAttrs(context, &tiling, isDynamicQuant, enableAdditionalOutput), OP_LOGE(context, "GetAttrs failed"),
+        return ge::GRAPH_FAILED);
 
     auto scale1Shape = context->GetOptionalInputShape(SCALE1_IDX);
     uint32_t optionalScaleOffsetMode = ComputeOptCode(context);
@@ -436,7 +433,8 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
 
     // UB Tiling
     auto tilingType = AddLayerNormQuantTilingImpl(
-        maxUbSize, dtSize, bufferNum, numCol, firstdimPerCore, enableAdditionalOutput, biasType, rowPerTime, colPerTime);
+        maxUbSize, dtSize, bufferNum, numCol, firstdimPerCore, enableAdditionalOutput, biasType, rowPerTime,
+        colPerTime);
     PostUbTiling(&tiling, firstdimPerCore, numCol, colPerTime, rowPerTime);
 
     SetWorkSapce4AddLayerNormQuant(context, &tiling, tilingType, numRow, numCol);
@@ -447,8 +445,8 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
     context->SetTilingKey(tilingKey);
 
     OP_CHECK_IF(
-        tilingType == TILING_TYPE::SLICE_EXT,
-        OP_LOGE(context, "D-axis is too big to do AddLayerNormQuant compute"), return ge::GRAPH_FAILED);
+        tilingType == TILING_TYPE::SLICE_EXT, OP_LOGE(context, "D-axis is too big to do AddLayerNormQuant compute"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -464,23 +462,21 @@ static ge::graphStatus TilingPrepare4AddLayerNormQuant(gert::TilingParseContext*
     compileInfo->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
     compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo->isRegbase =
-        (IsRegbaseSocVersion(context) ||
-         npuArch == NpuArch::DAV_5102) ? true : false;
+    compileInfo->isRegbase = (IsRegbaseSocVersion(context) || npuArch == NpuArch::DAV_5102) ? true : false;
     uint64_t ubSizePlatform;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     compileInfo->ubSize_ = ubSizePlatform;
     compileInfo->vecRegSize_ = Ops::Base::GetVRegSize(context);
     compileInfo->blockSize_ = Ops::Base::GetUbBlockSize(context);
     OP_LOGW(
-        context,
-        "aivCoreNum %u, ubSize %lu, blockSize %u, vecRegSize %u, sysWorkspaceSize %u, isRegbase %d",
+        context, "aivCoreNum %u, ubSize %lu, blockSize %u, vecRegSize %u, sysWorkspaceSize %u, isRegbase %d",
         compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
         compileInfo->sysWorkspaceSize_, compileInfo->isRegbase);
     return ge::GRAPH_SUCCESS;
 }
 
-static void UpdateShapeInfo(gert::TilingContext* context, uint32_t& tmp_cols, uint32_t& tmp_rows){
+static void UpdateShapeInfo(gert::TilingContext* context, uint32_t& tmp_cols, uint32_t& tmp_rows)
+{
     auto x1Shape = context->GetInputShape(X1_IDX)->GetStorageShape();
     auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
     auto x1_dim_num = x1Shape.GetDimNum();
@@ -500,13 +496,13 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     bool useRegbase = false;
     OP_CHECK_IF(
-        CanUseRegbase(context, useRegbase) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Check SocInfo Failed"), return ge::GRAPH_FAILED);
+        CanUseRegbase(context, useRegbase) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Check SocInfo Failed"),
+        return ge::GRAPH_FAILED);
     if (useRegbase) {
         uint32_t tmp_cols = 1;
         uint32_t tmp_rows = 1;
         UpdateShapeInfo(context, tmp_cols, tmp_rows);
-        if(tmp_cols == 0 && tmp_rows != 0){
+        if (tmp_cols == 0 && tmp_rows != 0) {
             OP_LOGW(context, "AddLayerNormQuant Empty Input tiling start");
             AddLayerNormQuantEmptyTiling addLayerNormEmptyTiling(context);
             return addLayerNormEmptyTiling.DoTiling();
@@ -514,8 +510,7 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
         OP_LOGW(context, "AddLayerNormQuant Regbase tiling start");
         AddLayerNormQuantRegbaseTiling addLayerNormQuantRegTiling(context);
         OP_CHECK_IF(
-            !(addLayerNormQuantRegTiling.DoTiling()), OP_LOGE(context, "Tiling failed."),
-            return ge::GRAPH_FAILED);
+            !(addLayerNormQuantRegTiling.DoTiling()), OP_LOGE(context, "Tiling failed."), return ge::GRAPH_FAILED);
         OP_LOGW(context, "AddLayerNormQuant Regbase tiling success, set tiling data");
         AddLayerNormQuantRegbaseTilingData tiling;
         addLayerNormQuantRegTiling.SetTilingDataAndTilingKeyAndWorkSpace(&tiling);
@@ -532,8 +527,7 @@ inline ge::graphStatus GenSimplifiedKey4AddLayerNormQuant(gert::TilingContext* c
     constexpr size_t MAX_LEN_SIMPLIFIED_KEY = 256;
 
     OP_CHECK_IF(nullptr == context, OP_LOGE("AddLayerNormQuant", "Context is null"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
 
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X1_IDX));
     int32_t x1Dtype = static_cast<int32_t>(context->GetInputDesc(X1_IDX)->GetDataType());
@@ -544,54 +538,48 @@ inline ge::graphStatus GenSimplifiedKey4AddLayerNormQuant(gert::TilingContext* c
     int32_t offset1Dtype = -1;
     int32_t offset2Dtype = -1;
     OP_CHECK_IF(
- 	    context->GetOptionalInputDesc(BIAS_IDX) != nullptr,
- 	    OP_LOGW(context, "Optional input bias exist"),
- 	    biasDtype = static_cast<int32_t>(context->GetOptionalInputDesc(BIAS_IDX)->GetDataType()));
+        context->GetOptionalInputDesc(BIAS_IDX) != nullptr, OP_LOGW(context, "Optional input bias exist"),
+        biasDtype = static_cast<int32_t>(context->GetOptionalInputDesc(BIAS_IDX)->GetDataType()));
     OP_CHECK_IF(
-        context->GetOptionalInputDesc(SCALE1_IDX) != nullptr,
-        OP_LOGW(context, "Optional input scale1 exist"),
+        context->GetOptionalInputDesc(SCALE1_IDX) != nullptr, OP_LOGW(context, "Optional input scale1 exist"),
         scale1Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALE1_IDX)->GetDataType()));
     OP_CHECK_IF(
-        context->GetOptionalInputDesc(SCALE2_IDX) != nullptr,
-        OP_LOGW(context, "Optional input scale2 exist"),
+        context->GetOptionalInputDesc(SCALE2_IDX) != nullptr, OP_LOGW(context, "Optional input scale2 exist"),
         scale2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALE2_IDX)->GetDataType()));
     OP_CHECK_IF(
-        context->GetOptionalInputDesc(ZERO_POINT1_IDX) != nullptr,
-        OP_LOGW(context, "Optional input offset1 exist"),
+        context->GetOptionalInputDesc(ZERO_POINT1_IDX) != nullptr, OP_LOGW(context, "Optional input offset1 exist"),
         offset1Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINT1_IDX)->GetDataType()));
     OP_CHECK_IF(
-        context->GetOptionalInputDesc(ZERO_POINT2_IDX) != nullptr,
-        OP_LOGW(context, "Optional input offset2 exist"),
+        context->GetOptionalInputDesc(ZERO_POINT2_IDX) != nullptr, OP_LOGW(context, "Optional input offset2 exist"),
         offset2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINT2_IDX)->GetDataType()));
 
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, DEST_MAX, "diy,");
     simpleKeyTemp
-        .append(std::to_string(x1Dtype)) // x1
+        .append(std::to_string(x1Dtype))       // x1
         .append("/")
-        .append(std::to_string(x1Dtype)) // x2
+        .append(std::to_string(x1Dtype))       // x2
         .append("/")
-        .append(std::to_string(x1Dtype)) // gamma
+        .append(std::to_string(x1Dtype))       // gamma
         .append("/")
-        .append(std::to_string(x1Dtype)) // beta
+        .append(std::to_string(x1Dtype))       // beta
         .append("/")
-        .append(std::to_string(biasDtype)) // bias
+        .append(std::to_string(biasDtype))     // bias
         .append("/")
-        .append(std::to_string(scale1Dtype)) // scale1
+        .append(std::to_string(scale1Dtype))   // scale1
         .append("/")
-        .append(std::to_string(scale2Dtype)) // scale2
+        .append(std::to_string(scale2Dtype))   // scale2
         .append("/")
-        .append(std::to_string(offset1Dtype)) // zero_point1
+        .append(std::to_string(offset1Dtype))  // zero_point1
         .append("/")
         .append(std::to_string(offset2Dtype)); // zero_point2
     OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
     errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
     OP_CHECK_IF(
-        (err != 0), OP_LOGE(context, "Error: strcat_s failed with error code %d.", err),
-        return ge::GRAPH_FAILED);
+        (err != 0), OP_LOGE(context, "Error: strcat_s failed with error code %d.", err), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
-        OP_LOGE(context, "len of simplifiedKey exceeds max length."), return ge::GRAPH_FAILED);
+        strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY, OP_LOGE(context, "len of simplifiedKey exceeds max length."),
+        return ge::GRAPH_FAILED);
     OP_LOGW("AddLayerNormQuant", "Finish AddLayerNormQuant genSimplifiedKey.");
     return ge::GRAPH_SUCCESS;
 }

@@ -21,13 +21,11 @@ using namespace AscendC;
 template <typename TYPE_X, typename TYPE_Y, uint64_t BUFFER_NUM, uint32_t IS_REDUCE>
 class KernelLpLoss {
 public:
-    __aicore__ inline KernelLpLoss()
-    {}
+    __aicore__ inline KernelLpLoss() {}
 
     __aicore__ inline void InitNone(
         GM_ADDR predict, GM_ADDR label, GM_ADDR y, const LpLossTilingData* tilingData, AscendC::TPipe* pipeIn)
     {
-
         InitCommon(predict, label, tilingData, pipeIn);
         yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y + this->globalBufferIndex, this->coreDataNum);
 
@@ -44,8 +42,6 @@ public:
         GM_ADDR predict, GM_ADDR label, GM_ADDR y, GM_ADDR usrWorkspace, const LpLossTilingData* tilingData,
         AscendC::TPipe* pipeIn)
     {
-
-
         InitCommon(predict, label, tilingData, pipeIn);
         yGm.SetGlobalBuffer((__gm__ TYPE_Y*)y, 1);
 

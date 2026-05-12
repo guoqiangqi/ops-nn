@@ -20,15 +20,9 @@ using namespace std;
 
 class l2_kl_div_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "kl_div_backward SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "kl_div_backward SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "kl_div_backward TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "kl_div_backward TearDown" << endl; }
 };
 
 TEST_F(l2_kl_div_backward_test, case_fp_reduction_none)

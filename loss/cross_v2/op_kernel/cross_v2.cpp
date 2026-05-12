@@ -28,9 +28,9 @@ const uint32_t IDX_1 = 1;
 const uint32_t IDX_2 = 2;
 const half HALF_ZERO = 0;
 const half HALF_256 = 256;
-const uint16_t GATHER_MASK_UINT16_0 = 0b1001'0010'0100'1001;                     // 每个repeat内每三个元素取第一个元素
-const uint16_t GATHER_MASK_UINT16_1 = 0b0010'0100'1001'0010;                     // 每个repeat内每三个元素取第二个元素
-const uint16_t GATHER_MASK_UINT16_2 = 0b0100'1001'0010'0100;                     // 每个repeat内每三个元素取第三个元素
+const uint16_t GATHER_MASK_UINT16_0 = 0b1001'0010'0100'1001; // 每个repeat内每三个元素取第一个元素
+const uint16_t GATHER_MASK_UINT16_1 = 0b0010'0100'1001'0010; // 每个repeat内每三个元素取第二个元素
+const uint16_t GATHER_MASK_UINT16_2 = 0b0100'1001'0010'0100; // 每个repeat内每三个元素取第三个元素
 const uint32_t GATHER_MASK_UINT32_0 = 0b0100'1001'0010'0100'1001'0010'0100'1001; // 每个repeat内每三个元素取第一个元素
 const uint32_t GATHER_MASK_UINT32_1 = 0b1001'0010'0100'1001'0010'0100'1001'0010; // 每个repeat内每三个元素取第二个元素
 const uint32_t GATHER_MASK_UINT32_2 = 0b0010'0100'1001'0010'0100'1001'0010'0100; // 每个repeat内每三个元素取第三个元素
@@ -44,11 +44,9 @@ __aicore__ inline uint32_t RoundUp(uint32_t x, uint32_t y)
 }
 
 template <typename T>
-class KernelCross
-{
+class KernelCross {
 public:
-    __aicore__ inline KernelCross()
-    {}
+    __aicore__ inline KernelCross() {}
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR y, int64_t stepSize, int64_t tileNum, int64_t tileNumPerBatch,
@@ -339,11 +337,9 @@ private:
 };
 
 template <typename T>
-class KernelCrossOneStep
-{
+class KernelCrossOneStep {
 public:
-    __aicore__ inline KernelCrossOneStep()
-    {}
+    __aicore__ inline KernelCrossOneStep() {}
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR y, int64_t tileNum, int64_t tileDataNum, int64_t tailDataNum)

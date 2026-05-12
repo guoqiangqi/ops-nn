@@ -19,18 +19,11 @@
 using namespace ge;
 using namespace op;
 
-class MaxPool3DWithArgmaxV2InferShapeTest : public testing::Test
-{
+class MaxPool3DWithArgmaxV2InferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPool3DWithArgmaxV2 InferShape Test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPool3DWithArgmaxV2 InferShape Test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPool3DWithArgmaxV2 InferShape Test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPool3DWithArgmaxV2 InferShape Test TearDown" << std::endl; }
 };
 
 TEST_F(MaxPool3DWithArgmaxV2InferShapeTest, max_pool3d_with_argmax_v2_infershape_test1)
@@ -46,13 +39,14 @@ TEST_F(MaxPool3DWithArgmaxV2InferShapeTest, max_pool3d_with_argmax_v2_infershape
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1})},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2, 2})},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0})},
-                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1})},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
-                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}})
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1})},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2, 2})},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0})},
+                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1})},
+                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")},
+                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -77,13 +71,14 @@ TEST_F(MaxPool3DWithArgmaxV2InferShapeTest, max_pool3d_with_argmax_v2_infershape
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3, 3})},
-                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3, 3})},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1})},
-                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({9, 5, 5})},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")},
-                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}})
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3, 3})},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3, 3})},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1})},
+                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({9, 5, 5})},
+                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")},
+                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();

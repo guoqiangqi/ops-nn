@@ -37,7 +37,7 @@ constexpr uint32_t ALIGN_UINT_IN_CACHE_32B = 32;  // align unit in cache 32B
 constexpr uint32_t ALIGN_UINT_IN_CACHE_64B = 64;  // align unit in cache 64B
 constexpr uint32_t ALIGN_TYPE_INT32 = 8;          // int32 对齐32字节
 constexpr uint32_t DEFAULT_BUFFER_NUM = 2;
-constexpr uint32_t MAX_BLOCK_COUNT = 4095; // datacopy指令包含的连续传输数据块的最大个数
+constexpr uint32_t MAX_BLOCK_COUNT = 4095;        // datacopy指令包含的连续传输数据块的最大个数
 constexpr uint32_t MAX_BLOCK_LEN = 2097120; // 65535 * 32 datacopy指令每个连续传输数据块的最长长度为65535，单位为32bytes
 constexpr uint32_t MAX_UINT32 = 4294967295;
 constexpr uint32_t MAX_CORE_NUMBER = 64;
@@ -71,7 +71,7 @@ struct GluSingleTilingOptParam {
     uint32_t optBaseColLen = 0;   // 最优的BaseColLen
     uint64_t optTotalTileNum = 0; // 最优的分割后的数据块数量
     uint64_t optBaseSize = 0; // 最优的分割后的base shape数据块的大小， optBaseRowLen*optBaseColLen, Unit:element
-    uint64_t optBaseTileNum = 0; // 最优的分割后的base shape数据块数量，不包含尾块
+    uint64_t optBaseTileNum = 0;   // 最优的分割后的base shape数据块数量，不包含尾块
 
     uint32_t totalUsedCoreNum = 0; // 最终实际使用的核数
     uint64_t tileNumPerCore = 0;   // 每个核需要处理的TileNum，如果不均匀，按照多的计算
@@ -79,10 +79,7 @@ struct GluSingleTilingOptParam {
 
 class DequantSwigluQuantTiling : public TilingBaseClass {
 public:
-    explicit DequantSwigluQuantTiling(gert::TilingContext* cont) : TilingBaseClass(cont)
-    {
-        Reset();
-    }
+    explicit DequantSwigluQuantTiling(gert::TilingContext* cont) : TilingBaseClass(cont) { Reset(); }
     ~DequantSwigluQuantTiling() override = default;
 
     void Reset(gert::TilingContext* cont) override
@@ -145,13 +142,11 @@ private:
 
     void SaveOptBaseShape(uint32_t baseRowLen_, uint32_t baseColLen_, GluSingleTilingOptParam& optTiling);
 
-    int64_t getTilingKeyDynamic(
-        const int32_t inputDtype, const ge::DataType biasType, const int64_t scaleSize) const;
+    int64_t getTilingKeyDynamic(const int32_t inputDtype, const ge::DataType biasType, const int64_t scaleSize) const;
 
     bool isPerformanceBranch();
 
-    int64_t getTilingKeyStatic(
-        const int32_t inputDtype, const ge::DataType biasType, const int64_t scaleSize) const;
+    int64_t getTilingKeyStatic(const int32_t inputDtype, const ge::DataType biasType, const int64_t scaleSize) const;
 
     ge::graphStatus GetShapeAttrsInfoInner();
 
@@ -237,15 +232,18 @@ ge::graphStatus DequantSwigluQuantTiling::checkWeightBiasActivate(gert::TilingCo
 
         bool checkBiasRes = biasDataType != ge::DT_INT32 && biasDataType != ge::DT_FLOAT &&
                             biasDataType != ge::DT_FLOAT16 && biasDataType != ge::DT_BF16;
-        OP_CHECK_IF(checkBiasRes,
-            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "bias",
-                ge::TypeUtils::DataTypeToSerialString(biasDataType).c_str(), "int32, float, fp16 or bf16"),
+        OP_CHECK_IF(
+            checkBiasRes,
+            OP_LOGE_FOR_INVALID_DTYPE(
+                context->GetNodeName(), "bias", ge::TypeUtils::DataTypeToSerialString(biasDataType).c_str(),
+                "int32, float, fp16 or bf16"),
             return ge::GRAPH_FAILED);
 
         uint64_t biasShapeSize = biasShapeShapePtr->GetStorageShape().GetShapeSize();
-        OP_CHECK_IF(biasShapeSize != tilingData.get_colLen() * 2,
-            OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "bias",
-                std::to_string(biasShapeSize).c_str(),
+        OP_CHECK_IF(
+            biasShapeSize != tilingData.get_colLen() * 2,
+            OP_LOGE_FOR_INVALID_SHAPESIZE(
+                context->GetNodeName(), "bias", std::to_string(biasShapeSize).c_str(),
                 (std::to_string(tilingData.get_colLen() * 2)).c_str()),
             return ge::GRAPH_FAILED);
     }
@@ -257,17 +255,21 @@ ge::graphStatus DequantSwigluQuantTiling::checkWeightBiasActivate(gert::TilingCo
     auto weightScaleInputDesc = context->GetOptionalInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, weightScaleInputDesc);
     ge::DataType weightScaleDataType = weightScaleInputDesc->GetDataType();
-    OP_CHECK_IF(weightScaleDataType != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "weight_scale",
-            ge::TypeUtils::DataTypeToSerialString(weightScaleDataType).c_str(), "float32"),
+    OP_CHECK_IF(
+        weightScaleDataType != ge::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "weight_scale", ge::TypeUtils::DataTypeToSerialString(weightScaleDataType).c_str(),
+            "float32"),
         return ge::GRAPH_FAILED);
 
     uint64_t weightScaleShapeSize = weightScaleShapePtr->GetStorageShape().GetShapeSize();
-    OP_CHECK_IF(weightScaleShapeSize != tilingData.get_colLen() * 2,
-        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context->GetNodeName(), "weight_scale",
-            std::to_string(weightScaleShapeSize).c_str(),
-            ("The shape size of weight_scale must be equal to the last dimension of x"
-            + std::to_string(tilingData.get_colLen() * 2)).c_str()),
+    OP_CHECK_IF(
+        weightScaleShapeSize != tilingData.get_colLen() * 2,
+        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+            context->GetNodeName(), "weight_scale", std::to_string(weightScaleShapeSize).c_str(),
+            ("The shape size of weight_scale must be equal to the last dimension of x" +
+             std::to_string(tilingData.get_colLen() * 2))
+                .c_str()),
         return ge::GRAPH_FAILED);
 
     // int32时 activate_scale为可选项
@@ -276,15 +278,18 @@ ge::graphStatus DequantSwigluQuantTiling::checkWeightBiasActivate(gert::TilingCo
         auto activateScaleInputDesc = context->GetOptionalInputDesc(2);
         OP_CHECK_NULL_WITH_CONTEXT(context, activateScaleInputDesc);
         ge::DataType activateScaleDataType = activateScaleInputDesc->GetDataType();
-        OP_CHECK_IF(activateScaleDataType != ge::DT_FLOAT,
-            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "activation_scale",
+        OP_CHECK_IF(
+            activateScaleDataType != ge::DT_FLOAT,
+            OP_LOGE_FOR_INVALID_DTYPE(
+                context->GetNodeName(), "activation_scale",
                 ge::TypeUtils::DataTypeToSerialString(activateScaleDataType).c_str(), "float32"),
             return ge::GRAPH_FAILED);
 
         uint64_t activateScaleShapeSize = activateScaleShapePtr->GetStorageShape().GetShapeSize();
-        OP_CHECK_IF(activateScaleShapeSize != tilingData.get_rowLen(),
-            OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "activation_scale",
-                std::to_string(activateScaleShapeSize).c_str(),
+        OP_CHECK_IF(
+            activateScaleShapeSize != tilingData.get_rowLen(),
+            OP_LOGE_FOR_INVALID_SHAPESIZE(
+                context->GetNodeName(), "activation_scale", std::to_string(activateScaleShapeSize).c_str(),
                 ("equal to " + std::to_string(tilingData.get_rowLen())).c_str()),
             return ge::GRAPH_FAILED);
     }
@@ -308,15 +313,18 @@ ge::graphStatus DequantSwigluQuantTiling::checkInputShape(gert::TilingContext* c
     auto quantScaleInputDesc = context->GetOptionalInputDesc(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, quantScaleInputDesc);
     ge::DataType quantScaleDataType = quantScaleInputDesc->GetDataType();
-    OP_CHECK_IF(quantScaleDataType != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "quant_scale",
-            ge::TypeUtils::DataTypeToSerialString(quantScaleDataType).c_str(), "float32"),
+    OP_CHECK_IF(
+        quantScaleDataType != ge::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "quant_scale", ge::TypeUtils::DataTypeToSerialString(quantScaleDataType).c_str(),
+            "float32"),
         return ge::GRAPH_FAILED);
     quantScaleShapeSize = quantScaleShapePtr->GetStorageShape().GetShapeSize();
     bool checkQuantScaleSize = (quantScaleShapeSize != tilingData.get_colLen()) && (quantScaleShapeSize != 1);
-    OP_CHECK_IF(checkQuantScaleSize,
-        OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "quant_scale",
-            std::to_string(quantScaleShapeSize).c_str(),
+    OP_CHECK_IF(
+        checkQuantScaleSize,
+        OP_LOGE_FOR_INVALID_SHAPESIZE(
+            context->GetNodeName(), "quant_scale", std::to_string(quantScaleShapeSize).c_str(),
             (std::to_string(tilingData.get_colLen()) + " or 1").c_str()),
         return ge::GRAPH_FAILED);
     if (quantMode == 0) {
@@ -324,15 +332,18 @@ ge::graphStatus DequantSwigluQuantTiling::checkInputShape(gert::TilingContext* c
         auto quantOffsetInputDesc = context->GetOptionalInputDesc(5);
         OP_CHECK_NULL_WITH_CONTEXT(context, quantOffsetInputDesc);
         ge::DataType quantOffsetDataType = quantOffsetInputDesc->GetDataType();
-        OP_CHECK_IF(quantOffsetDataType != ge::DT_FLOAT,
-            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "quant_offset",
+        OP_CHECK_IF(
+            quantOffsetDataType != ge::DT_FLOAT,
+            OP_LOGE_FOR_INVALID_DTYPE(
+                context->GetNodeName(), "quant_offset",
                 ge::TypeUtils::DataTypeToSerialString(quantOffsetDataType).c_str(), "float32"),
             return ge::GRAPH_FAILED);
         uint64_t quantOffsetShapeSize = quantOffsetShapePtr->GetStorageShape().GetShapeSize();
         bool checkQuantOffsetSize = (quantOffsetShapeSize != tilingData.get_colLen()) && (quantOffsetShapeSize != 1);
-        OP_CHECK_IF(checkQuantOffsetSize,
-            OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "quant_offset",
-                std::to_string(quantOffsetShapeSize).c_str(),
+        OP_CHECK_IF(
+            checkQuantOffsetSize,
+            OP_LOGE_FOR_INVALID_SHAPESIZE(
+                context->GetNodeName(), "quant_offset", std::to_string(quantOffsetShapeSize).c_str(),
                 (std::to_string(tilingData.get_colLen()) + " or 1").c_str()),
             return ge::GRAPH_FAILED);
     }
@@ -348,8 +359,7 @@ bool DequantSwigluQuantTiling::SetAttr(const gert::RuntimeAttrs* attrs)
 
     if ((quantModeAttr != "static") && (quantModeAttr != "dynamic")) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_->GetNodeName(), "quant_mode",
-            quantModeAttr.c_str(),
+            context_->GetNodeName(), "quant_mode", quantModeAttr.c_str(),
             "quant_mode should be static or dynamic with case insensitive");
         return false;
     }
@@ -439,8 +449,7 @@ void DequantSwigluQuantTiling::SaveOptBaseShape(
     uint64_t baseTileNum = (baseRowLen_ == 0 ? 0 : (tilingData.get_rowLen() / baseRowLen_)) *
                            (baseColLen_ == 0 ? 0 : (tilingData.get_colLen() / baseColLen_));
     totalUsedCoreNum_ = std::min(totalTileNum, static_cast<uint64_t>(totalAvailableCore));
-    if(tilingData.get_colLen() < PERFORMANCE_COL_LEN
-    && tilingData.get_rowLen() < PERFORMANCE_ROW_LEN) {
+    if (tilingData.get_colLen() < PERFORMANCE_COL_LEN && tilingData.get_rowLen() < PERFORMANCE_ROW_LEN) {
         totalUsedCoreNum_ = std::min(totalUsedCoreNum_, static_cast<uint32_t>(MIN_CORE));
     }
     optTiling.optBaseRowLen = baseRowLen_;
@@ -500,8 +509,8 @@ bool DequantSwigluQuantTiling::CalcTiling(
     const uint32_t blockSizeOf64B = ALIGN_UINT_IN_CACHE_64B / inputDTypeLen;
     if (((socVersion_ == platform_ascendc::SocVersion::ASCEND310P)) &&
         (tilingData.get_colLen() % blockSizeOf64B != 0)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
-            std::to_string(tilingData.get_colLen()).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "x", std::to_string(tilingData.get_colLen()).c_str(),
             "The last dimension of x must be 64B aligned on ASCEND310P");
         return false;
     }
@@ -521,10 +530,7 @@ bool DequantSwigluQuantTiling::CalcTiling(
     return true;
 }
 
-ge::graphStatus DequantSwigluQuantTiling::GetShapeAttrsInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus DequantSwigluQuantTiling::GetShapeAttrsInfo() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus DequantSwigluQuantTiling::GetShapeAttrsInfoInner()
 {
@@ -557,18 +563,16 @@ ge::graphStatus DequantSwigluQuantTiling::GetShapeAttrsInfoInner()
     const gert::Shape yShape = yShapePtr->GetStorageShape();
 
     int32_t dimNum = xShape.GetDimNum();
-    if(xShape.GetDimNum() != yShape.GetDimNum()){
+    if (xShape.GetDimNum() != yShape.GetDimNum()) {
         std::string incorrectDims = std::to_string(xShape.GetDimNum()) + " and " + std::to_string(yShape.GetDimNum());
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x and y",
-        incorrectDims.c_str(),
-        "The shape of y must be equal to the shape of x");
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            opName, "x and y", incorrectDims.c_str(), "The shape of y must be equal to the shape of x");
     }
 
-    if(xShape.GetDim(dimNum - 1) != yShape.GetDim(dimNum - 1) * 2){
-         std::string incorrectDims = std::to_string(xShape.GetDimNum()) + " and " + std::to_string(yShape.GetDimNum());
-         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "x and y",
-        incorrectDims.c_str(),
-        "The last dimension of x must be twice the last dimension of y.");
+    if (xShape.GetDim(dimNum - 1) != yShape.GetDim(dimNum - 1) * 2) {
+        std::string incorrectDims = std::to_string(xShape.GetDimNum()) + " and " + std::to_string(yShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            opName, "x and y", incorrectDims.c_str(), "The last dimension of x must be twice the last dimension of y.");
     }
 
     auto scaleShapePtr = context_->GetOutputShape(1);
@@ -596,10 +600,7 @@ ge::graphStatus DequantSwigluQuantTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus DequantSwigluQuantTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus DequantSwigluQuantTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 int64_t DequantSwigluQuantTiling::getTilingKeyStatic(
     const int32_t inputDtype, const ge::DataType biasType, const int64_t scaleSize) const
@@ -674,7 +675,7 @@ int64_t DequantSwigluQuantTiling::getTilingKeyDynamic(
         if (biasType == ge::DT_INT32) {
             return DYNAMIC_INT_X_INT_BIAS_QUANT_D;
         } else if (biasType == ge::DT_FLOAT) {
-            if(isPerfBranch) {
+            if (isPerfBranch) {
                 return DYNAMIC_INT_X_FLOAT32_BIAS_QUANT_D_PERFORMANCE;
             }
             return DYNAMIC_INT_X_FLOAT32_BIAS_QUANT_D;
@@ -686,13 +687,11 @@ int64_t DequantSwigluQuantTiling::getTilingKeyDynamic(
     }
 }
 
-bool DequantSwigluQuantTiling::isPerformanceBranch() {
-    if(tilingData.get_is32BAligned() == 1
-    && tilingData.get_colLen() <= PERFORMANCE_COL_LEN
-    && tilingData.get_baseRowLen() == 1
-    && tilingData.get_baseColLen() == tilingData.get_colLen()
-    && tilingData.get_biasIsEmpty() == 1
-    && tilingData.get_activateScaleIsEmpty() == 0) {
+bool DequantSwigluQuantTiling::isPerformanceBranch()
+{
+    if (tilingData.get_is32BAligned() == 1 && tilingData.get_colLen() <= PERFORMANCE_COL_LEN &&
+        tilingData.get_baseRowLen() == 1 && tilingData.get_baseColLen() == tilingData.get_colLen() &&
+        tilingData.get_biasIsEmpty() == 1 && tilingData.get_activateScaleIsEmpty() == 0) {
         return true;
     }
     return false;
@@ -702,7 +701,7 @@ uint64_t DequantSwigluQuantTiling::GetTilingKey() const
 {
     if (quantMode == 0) { // static
         return getTilingKeyStatic(xInputDataType, biasDataType, quantScaleShapeSize);
-    } else { // dynamic
+    } else {              // dynamic
         return getTilingKeyDynamic(xInputDataType, biasDataType, quantScaleShapeSize);
     }
 }

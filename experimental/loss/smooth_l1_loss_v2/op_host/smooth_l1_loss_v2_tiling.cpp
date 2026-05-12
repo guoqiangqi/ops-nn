@@ -41,8 +41,7 @@ constexpr uint32_t TILE_SPLIT_NUM_REDUCE = 2048;
 constexpr uint32_t SINGLE_CORE_THRESHOLD = 8192;
 constexpr uint32_t SYNC_WORKSPACE_REGION_NUM = 2;
 constexpr uint32_t WS_SYS_SIZE = 0;
-struct SmoothL1LossV2CompileInfo {
-};
+struct SmoothL1LossV2CompileInfo {};
 
 static ge::graphStatus TilingParseForSmoothL1LossV2([[maybe_unused]] gert::TilingParseContext* context)
 {
@@ -89,10 +88,7 @@ static int GetReductionType(gert::TilingContext* context)
     return static_cast<int>(smooth_l1_loss_v2_host::GetReductionTypeFromContext(context, true));
 }
 
-static float GetSigmaAttr(gert::TilingContext* context)
-{
-    return smooth_l1_loss_v2_host::GetSigmaFromContext(context);
-}
+static float GetSigmaAttr(gert::TilingContext* context) { return smooth_l1_loss_v2_host::GetSigmaFromContext(context); }
 
 static ge::graphStatus GetShapeAttrsInfo(
     gert::TilingContext* context, uint64_t ubSize, uint64_t& inputNum, uint64_t& inputBytes, uint64_t& tileBlockNum,

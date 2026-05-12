@@ -158,9 +158,10 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
     uint16_t dataLenTailLoop = rowsTailLoop * static_cast<uint16_t>(dataLen); // 尾循环处理的长度
     uint32_t tailLoopNum0 = dataLenTailLoop <= vfNum ? dataLenTailLoop : vfNum;
     uint32_t tailLoopNum1 = dataLenTailLoop <= vfNum ? 0 : (dataLenTailLoop - vfNum);
-    uint16_t loopSize =
-        static_cast<uint16_t>(DIGIT_SIXTY_THREE - AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(rowsSingleLoop))); // 求最大指数行的二分次数
-    uint16_t rows = 1 << loopSize; // 最接近rowsSingleLoop的2次方数
+    uint16_t loopSize = static_cast<uint16_t>(
+        DIGIT_SIXTY_THREE -
+        AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(rowsSingleLoop))); // 求最大指数行的二分次数
+    uint16_t rows = 1 << loopSize;                                               // 最接近rowsSingleLoop的2次方数
     uint16_t expOffset = rows * static_cast<uint16_t>(dataLen);
     uint16_t FP8_BF16_MAX_EXP = 0;
     if constexpr (IsSame<U, fp8_e4m3fn_t>::value) {
@@ -207,7 +208,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         AscendC::MicroAPI::MaskReg infMask;
         AscendC::MicroAPI::MaskReg invalidDataMask;
         AscendC::MicroAPI::MaskReg specialDataMask;
-        AscendC::MicroAPI::MaskReg maskAll = AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg maskAll =
+            AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
         static constexpr AscendC::MicroAPI::CastTrait castTraitZero = {
             AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
             AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
@@ -219,7 +221,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
             AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = {
             AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC}; 
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
         AscendC::MicroAPI::Duplicate(fp8MaxExpRegTensor, FP8_BF16_MAX_EXP);
         AscendC::MicroAPI::Duplicate(maxEleRegTensor, MAX_EXP_FOR_BF16);
         AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
@@ -235,41 +237,41 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         AscendC::MicroAPI::MaskReg tailPnumMask = AscendC::MicroAPI::UpdateMask<uint16_t>(tailPnum);
         AscendC::MicroAPI::Duplicate(expMaxRegTensor, 0);
         for (uint16_t i = 0; i < static_cast<uint16_t>(regLoop - 1); i++) {
-            this->template LoadData<RoundMode::CAST_TRUNC, roundMode>(xAddr, i * dataLenSingleLoop, xRegTensor,
-                pnumMask);
+            this->template LoadData<RoundMode::CAST_TRUNC, roundMode>(
+                xAddr, i * dataLenSingleLoop, xRegTensor, pnumMask);
             if constexpr (IsSame<T, half>::value) {
                 AscendC::MicroAPI::And(
                     xSelectRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, invalidMaskFp16, pnumMask);
                 AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(
                     invalidDataMask, xSelectRegTensor, invalidMaskFp16, pnumMask);
                 AscendC::MicroAPI::Cast<bfloat16_t, T, castTraitHalf2Bf16>(xBF16RegTensor, xRegTensor, pnumMask);
-                AscendC::MicroAPI::And(expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor,
-                maxEleRegTensor, pnumMask);
+                AscendC::MicroAPI::And(
+                    expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor, maxEleRegTensor, pnumMask);
                 AscendC::MicroAPI::Select<uint16_t>(expRegTensor, expRegTensor, maxEleRegTensor, invalidDataMask);
             } else {
-                AscendC::MicroAPI::And(expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor,
-                maxEleRegTensor, pnumMask);
+                AscendC::MicroAPI::And(
+                    expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, maxEleRegTensor, pnumMask);
             }
             AscendC::MicroAPI::Max(expMaxRegTensor, expMaxRegTensor, expRegTensor, pnumMask);
         }
-        this->template LoadData<RoundMode::CAST_TRUNC, roundMode>(xAddr, (regLoop - 1) * dataLenSingleLoop, xRegTensor,
-            tailPnumMask);
+        this->template LoadData<RoundMode::CAST_TRUNC, roundMode>(
+            xAddr, (regLoop - 1) * dataLenSingleLoop, xRegTensor, tailPnumMask);
         if constexpr (IsSame<T, half>::value) {
             AscendC::MicroAPI::And(
-                    xSelectRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, invalidMaskFp16, tailPnumMask);
+                xSelectRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, invalidMaskFp16, tailPnumMask);
             AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(
-                    invalidDataMask, xSelectRegTensor, invalidMaskFp16, tailPnumMask);
+                invalidDataMask, xSelectRegTensor, invalidMaskFp16, tailPnumMask);
             AscendC::MicroAPI::Cast<bfloat16_t, T, castTraitHalf2Bf16>(xBF16RegTensor, xRegTensor, tailPnumMask);
-            AscendC::MicroAPI::And(expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor,
-            maxEleRegTensor, tailPnumMask);
+            AscendC::MicroAPI::And(
+                expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor, maxEleRegTensor, tailPnumMask);
             AscendC::MicroAPI::Select<uint16_t>(expRegTensor, expRegTensor, maxEleRegTensor, invalidDataMask);
         } else {
-            AscendC::MicroAPI::And(expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor,
-            maxEleRegTensor, tailPnumMask);
+            AscendC::MicroAPI::And(
+                expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, maxEleRegTensor, tailPnumMask);
         }
         AscendC::MicroAPI::Max(expRegTensor, expMaxRegTensor, expRegTensor, tailPnumMask);
-        AscendC::MicroAPI::Copy<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(expMaxRegTensor, expRegTensor,
-            tailPnumMask);
+        AscendC::MicroAPI::Copy<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(
+            expMaxRegTensor, expRegTensor, tailPnumMask);
         // 二分法求rowsSingleLoop行中的最大行
         AscendC::MicroAPI::DataCopy(maxExpAddr, expMaxRegTensor, pnumMask);
         AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
@@ -280,11 +282,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         AscendC::MicroAPI::DataCopyUnAlignPre(u0, maxExpAddr + expOffset);
         AscendC::MicroAPI::DataCopyUnAlign(expRegTensor, u0, maxExpAddr + expOffset);
         AscendC::MicroAPI::Max(expRegTensor, expMaxRegTensor, expRegTensor, mask);
-        AscendC::MicroAPI::Copy<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(expMaxRegTensor, expRegTensor,
-            mask);
+        AscendC::MicroAPI::Copy<uint16_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(
+            expMaxRegTensor, expRegTensor, mask);
         for (uint16_t i = 0; i < loopSize; i++) {
             AscendC::MicroAPI::DataCopy(maxExpAddr, expMaxRegTensor, pnumMask);
-            AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            AscendC::MicroAPI::LocalMemBar<
+                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
             expOffset /= DIGIT_TWO;
             maskNum = expOffset;
             mask = AscendC::MicroAPI::UpdateMask<uint16_t>(maskNum);
@@ -298,8 +301,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         mask = AscendC::MicroAPI::UpdateMask<uint16_t>(maskNum);
         AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, expMaxRegTensor, maxEleRegTensor, mask);
         AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMaxRegTensor, zeroRegTensor, mask);
-        AscendC::MicroAPI::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, expMaxRegTensor, fp8MaxExpRegTensor,
-            mask);
+        AscendC::MicroAPI::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, expMaxRegTensor, fp8MaxExpRegTensor, mask);
         AscendC::MicroAPI::Select<uint16_t>(expMaxRegTensor, fp8MaxExpRegTensor, expMaxRegTensor, invalidDataMask);
         AscendC::MicroAPI::Sub(expMaxRegTensor, expMaxRegTensor, fp8MaxExpRegTensor, mask);
         AscendC::MicroAPI::ShiftRights(mxScaleRegTensor, expMaxRegTensor, SHR_NUM_FOR_BF16, mask);
@@ -312,12 +314,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         // 求1/scale
         AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, expMaxRegTensor, biasRegTensor, mask);
         AscendC::MicroAPI::Sub(reversedShareExpRegTensor, biasRegTensor, expMaxRegTensor, mask);
-        AscendC::MicroAPI::Select<uint16_t>(reversedShareExpRegTensor, reversedShareExpRegTensor, nanRegTensor,
-            infMask);
-        AscendC::MicroAPI::Select<uint16_t>(reversedShareExpRegTensor, reversedShareExpRegTensor, zeroRegTensor,
-            zeroMask);
-        AscendC::MicroAPI::Select<uint16_t>(reversedShareExpRegTensor, specialExpRegTensor, reversedShareExpRegTensor,
-            specialDataMask);
+        AscendC::MicroAPI::Select<uint16_t>(
+            reversedShareExpRegTensor, reversedShareExpRegTensor, nanRegTensor, infMask);
+        AscendC::MicroAPI::Select<uint16_t>(
+            reversedShareExpRegTensor, reversedShareExpRegTensor, zeroRegTensor, zeroMask);
+        AscendC::MicroAPI::Select<uint16_t>(
+            reversedShareExpRegTensor, specialExpRegTensor, reversedShareExpRegTensor, specialDataMask);
 
         auto scaleAddr = maxExpAddr;
         for (uint16_t i = 0; i < rowsSingleLoop; i++) {
@@ -328,18 +330,23 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         AscendC::MicroAPI::DataCopy(reversedShareExpRegTensor, maxExpAddr);
         // 求data value
         for (uint16_t i = 0; i < static_cast<uint16_t>(regLoop - 1); i++) {
-            this->template LoadData<toBf16RoundMode, roundMode, true>(xAddr, i * dataLenSingleLoop, xRegTensor,
-                pnumMask);
+            this->template LoadData<toBf16RoundMode, roundMode, true>(
+                xAddr, i * dataLenSingleLoop, xRegTensor, pnumMask);
             if constexpr (IsSame<T, half>::value) {
                 AscendC::MicroAPI::Cast<float, T, castTraitZero>(yZero, xRegTensor, pnumMask);
                 AscendC::MicroAPI::Cast<float, T, castTraitOne>(yOne, xRegTensor, pnumMask);
-                AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(reversedShareExpRegTensorFP32Zero, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor, pnumMask);
-                AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitOne>(reversedShareExpRegTensorFP32One, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor, pnumMask);
+                AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(
+                    reversedShareExpRegTensorFP32Zero,
+                    (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor, pnumMask);
+                AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitOne>(
+                    reversedShareExpRegTensorFP32One,
+                    (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor, pnumMask);
                 AscendC::MicroAPI::Mul(yZero, yZero, reversedShareExpRegTensorFP32Zero, maskAll);
                 AscendC::MicroAPI::Mul(yOne, yOne, reversedShareExpRegTensorFP32One, maskAll);
             } else {
-                AscendC::MicroAPI::Mul(valueRegTensor, xRegTensor,
-                    (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor, pnumMask);
+                AscendC::MicroAPI::Mul(
+                    valueRegTensor, xRegTensor, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor,
+                    pnumMask);
                 AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(yZero, valueRegTensor, maskAll);
                 AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitOne>(yOne, valueRegTensor, maskAll);
             }
@@ -357,18 +364,23 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
             AscendC::MicroAPI::DataCopyUnAlign(addr1, outOne, u1, loopNum1);
             AscendC::MicroAPI::DataCopyUnAlignPost(addr1, u1, 0);
         }
-        this->template LoadData<toBf16RoundMode, roundMode, true>(xAddr, (regLoop - 1) * dataLenSingleLoop, xRegTensor,
-            tailPnumMask);
+        this->template LoadData<toBf16RoundMode, roundMode, true>(
+            xAddr, (regLoop - 1) * dataLenSingleLoop, xRegTensor, tailPnumMask);
         if constexpr (IsSame<T, half>::value) {
             AscendC::MicroAPI::Cast<float, T, castTraitZero>(yZero, xRegTensor, tailPnumMask);
             AscendC::MicroAPI::Cast<float, T, castTraitOne>(yOne, xRegTensor, tailPnumMask);
-            AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(reversedShareExpRegTensorFP32Zero, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor, tailPnumMask);
-            AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitOne>(reversedShareExpRegTensorFP32One, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor, tailPnumMask);
+            AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(
+                reversedShareExpRegTensorFP32Zero, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor,
+                tailPnumMask);
+            AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitOne>(
+                reversedShareExpRegTensorFP32One, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor,
+                tailPnumMask);
             AscendC::MicroAPI::Mul(yZero, yZero, reversedShareExpRegTensorFP32Zero, maskAll);
             AscendC::MicroAPI::Mul(yOne, yOne, reversedShareExpRegTensorFP32One, maskAll);
         } else {
-            AscendC::MicroAPI::Mul(valueRegTensor, xRegTensor,
-                (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor, tailPnumMask);
+            AscendC::MicroAPI::Mul(
+                valueRegTensor, xRegTensor, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor,
+                tailPnumMask);
             AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitZero>(yZero, valueRegTensor, maskAll);
             AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitOne>(yOne, valueRegTensor, maskAll);
         }
@@ -403,9 +415,10 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         rowsTailLoop = rowsSingleLoop;
     }
     uint16_t dataLenTailLoop = rowsTailLoop * static_cast<uint16_t>(dataLen); // 尾循环处理的长度
-    uint16_t loopSize =
-        static_cast<uint16_t>(DIGIT_SIXTY_THREE - AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(rowsSingleLoop))); // 求最大指数行的二分次数
-    uint16_t rows = 1 << loopSize; // 最接近rowsSingleLoop的2次方数
+    uint16_t loopSize = static_cast<uint16_t>(
+        DIGIT_SIXTY_THREE -
+        AscendC::ScalarCountLeadingZero(static_cast<uint64_t>(rowsSingleLoop))); // 求最大指数行的二分次数
+    uint16_t rows = 1 << loopSize;                                               // 最接近rowsSingleLoop的2次方数
     uint16_t expOffset = rows * static_cast<uint16_t>(dataLen);
     uint32_t INV_DTYPE_MAX = 0;
     if constexpr (IsSame<U, fp8_e4m3fn_t>::value) {

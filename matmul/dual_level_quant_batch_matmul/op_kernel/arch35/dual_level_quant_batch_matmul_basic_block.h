@@ -47,8 +47,7 @@ using AscendC::TPosition;
 
 namespace DualLevelQuantBatchMatmul::Arch35 {
 
-enum SyncMode
-{
+enum SyncMode {
     SYNC_MODE0 = 0, // C/V全核同步
     SYNC_MODE1 = 1, // AIV之间的同步
     SYNC_MODE2 = 2, // CV之间的同步
@@ -233,4 +232,3 @@ __aicore__ inline void DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

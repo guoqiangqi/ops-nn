@@ -26,32 +26,21 @@ constexpr uint64_t OUTPUTSIZE_DIM_MAX = 2;
 constexpr uint64_t DIM_NUM_FOUR = 4;
 static const gert::Shape g_vec_1_shape = {1};
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
-bool AdaMaxPool2dBaseTiling::IsCapable()
-{
-    return true;
-}
+bool AdaMaxPool2dBaseTiling::IsCapable() { return true; }
 
-ge::graphStatus AdaMaxPool2dBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaMaxPool2dBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdaMaxPool2dBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaMaxPool2dBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t AdaMaxPool2dBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t AdaMaxPool2dBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus AdaMaxPool2dBaseTiling::GetPlatformInfo()
 {
@@ -91,7 +80,8 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
     OP_CHECK_IF(
         input_.N < 1 || input_.C < 1 || input_.Hi < 1 || input_.Wi < 1,
         OP_LOGE(nodeName, "Invalid shape. Maybe empty tensor."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(input_.Hi * input_.Wi > static_cast<int64_t>(std::numeric_limits<int32_t>::max()),
+    OP_CHECK_IF(
+        input_.Hi * input_.Wi > static_cast<int64_t>(std::numeric_limits<int32_t>::max()),
         OP_LOGE(nodeName, "no support for H*W of input greater than int32 max value"), return ge::GRAPH_FAILED);
 
     auto attrPtr = context_->GetAttrs();
@@ -103,8 +93,8 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED);
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
     OP_CHECK_IF(
-        outputSize[0] <= 0 || outputSize[1] <= 0,
-        OP_LOGE(nodeName, "the value of outputsize should > 0"), return ge::GRAPH_FAILED);
+        outputSize[0] <= 0 || outputSize[1] <= 0, OP_LOGE(nodeName, "the value of outputsize should > 0"),
+        return ge::GRAPH_FAILED);
     input_.Ho = outputSize[0];
     input_.Wo = outputSize[1];
     return ge::GRAPH_SUCCESS;
@@ -117,10 +107,7 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaMaxPool2dBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaMaxPool2dBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 static ge::graphStatus Tiling4AdaptiveMaxPool2d(gert::TilingContext* context)
 {

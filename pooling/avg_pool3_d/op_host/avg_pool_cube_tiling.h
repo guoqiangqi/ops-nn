@@ -41,8 +41,7 @@ constexpr uint32_t kVarDedyW = 0x0200;
 const std::map<std::string, uint32_t> kVar2Flag = {
     {"batch_n", kVarBatchN}, {"fmap_h", kVarFmapH}, {"fmap_w", kVarFmapW}, {"fmap_d", kVarFmapD}};
 
-enum class CubeTilingType : uint64_t
-{
+enum class CubeTilingType : uint64_t {
     CUBE_DYNAMIC_SHAPE_TILING,
     CUBE_DEFAULT_TILING,
     CUBE_BINARY_TILING,

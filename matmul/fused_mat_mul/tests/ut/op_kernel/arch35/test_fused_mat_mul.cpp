@@ -31,13 +31,9 @@
 using namespace std;
 
 class fused_mat_mul_test : public testing::Test {
-    protected:
-    static void SetUpTestCase() {
-        cout << "fused_mat_mul_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase() {
-        cout << "fused_mat_mul_test TearDown\n" << endl;
-    }
+protected:
+    static void SetUpTestCase() { cout << "fused_mat_mul_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "fused_mat_mul_test TearDown\n" << endl; }
 };
 
 struct HcclCombinOpParam {
@@ -47,7 +43,8 @@ struct HcclCombinOpParam {
     uint32_t rankDim;
 };
 
-TEST_F(fused_mat_mul_test, fused_mat_mul_test_1) {
+TEST_F(fused_mat_mul_test, fused_mat_mul_test_1)
+{
     // {{16, 16}, {16, 16}}
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
 
@@ -62,11 +59,11 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1) {
     size_t tilingSize = sizeof(MatMulV3BasicTilingData);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
 
-    uint8_t *aGM = (uint8_t *)AscendC::GmAlloc(shape_a);
-    uint8_t *bGM = (uint8_t *)AscendC::GmAlloc(shape_b);
-    uint8_t *biasGM = nullptr;
-    uint8_t *x3GM = nullptr;
-    uint8_t *output = (uint8_t *)AscendC::GmAlloc(shape_output);
+    uint8_t* aGM = (uint8_t*)AscendC::GmAlloc(shape_a);
+    uint8_t* bGM = (uint8_t*)AscendC::GmAlloc(shape_b);
+    uint8_t* biasGM = nullptr;
+    uint8_t* x3GM = nullptr;
+    uint8_t* output = (uint8_t*)AscendC::GmAlloc(shape_output);
 
     memset(aGM, 0, shape_a);
     memset(bGM, 0, shape_b);
@@ -77,13 +74,13 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1) {
     system("cd ./fused_mat_mul_data/ && rm -rf ./*bin");
     system("cd ./fused_mat_mul_data/ && python3 gen_data.py 16 16 16");
 
-    char * path_ = get_current_dir_name();
+    char* path_ = get_current_dir_name();
     string path(path_);
     ReadFile(path + "/fused_mat_mul_data/shape_a.bin", shape_a, aGM, shape_a);
     ReadFile(path + "/fused_mat_mul_data/shape_b.bin", shape_b, bGM, shape_b);
     ReadFile(path + "/fused_mat_mul_data/shape_output.bin", shape_output, output, shape_output);
 
-    MatMulV3BasicTilingData *tiling_data = reinterpret_cast<MatMulV3BasicTilingData*>(tiling);
+    MatMulV3BasicTilingData* tiling_data = reinterpret_cast<MatMulV3BasicTilingData*>(tiling);
     tiling_data->m = 16;
     tiling_data->n = 16;
     tiling_data->k = 16;
@@ -103,10 +100,10 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1) {
     tiling_data->isHf32 = 0;
     tiling_data->l1BufferNum = 2;
     tiling_data->l0cDB = 2; // 默认不开db为1
-    tiling_data->ubDB = 1; // ub默认不开db为1
+    tiling_data->ubDB = 1;  // ub默认不开db为1
 
     auto fused_mat_mul_wrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace,
-                                  GM_ADDR tiling) {
+                                    GM_ADDR tiling) {
         ::fused_mat_mul<0, 0, 0, 0, 0, 0, 0>(x1, x2, bias, x3, y, workspace, tiling);
     };
 

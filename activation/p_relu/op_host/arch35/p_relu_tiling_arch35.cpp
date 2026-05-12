@@ -41,15 +41,9 @@ static const int64_t DIM_NUM_NDC1HWC0 = 6;
 static const int64_t NDC1HWC0_DIM_INDEX_C0 = 5;
 static const int64_t NDC1HWC0_DIM_INDEX_C1 = 2;
 
-ge::graphStatus PreluTiling::GetShapeAttrsInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus PreluTiling::GetShapeAttrsInfo() { return ge::GRAPH_SUCCESS; }
 
-bool PreluTiling::IsCapable()
-{
-    return true;
-}
+bool PreluTiling::IsCapable() { return true; }
 
 ge::graphStatus PreluTiling::DoOpTiling()
 {
@@ -122,30 +116,15 @@ ge::graphStatus PreluTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus PreluTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus PreluTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t PreluTiling::GetTilingKey() const
-{
-    return tilingKey;
-}
+uint64_t PreluTiling::GetTilingKey() const { return tilingKey; }
 
-ge::graphStatus PreluTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus PreluTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus PreluTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus PreluTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus PreluTiling::GetPlatformInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus PreluTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus Tiling4PRelu(gert::TilingContext* context)
 {

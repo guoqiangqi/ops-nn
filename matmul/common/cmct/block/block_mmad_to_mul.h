@@ -84,10 +84,7 @@ public:
         shapeMN_ = n_ * m_;
     }
 
-    __aicore__ inline void SetTailMN(int64_t tailMN)
-    {
-        tailMN_ = tailMN;
-    }
+    __aicore__ inline void SetTailMN(int64_t tailMN) { tailMN_ = tailMN; }
 
     // 用于搬运维度为1矩阵
     __aicore__ inline void CopyInA(
@@ -272,4 +269,3 @@ private:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

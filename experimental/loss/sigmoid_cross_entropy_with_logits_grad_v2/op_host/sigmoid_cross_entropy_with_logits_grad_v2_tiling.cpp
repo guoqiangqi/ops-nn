@@ -26,8 +26,7 @@ using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t QUEUE_DEPTH = 1U;
 
-struct SigmoidCrossEntropyWithLogitsGradV2CompileInfo {
-};
+struct SigmoidCrossEntropyWithLogitsGradV2CompileInfo {};
 
 enum class ReductionType : int32_t {
     kNone = 0,

@@ -42,15 +42,10 @@ struct UnsortedSegmentCompileInfo {
     uint64_t maxThread = 0;
 };
 
-class UnsortedSegmentBaseTiling : public Ops::NN::Optiling::TilingBaseClass
-{
+class UnsortedSegmentBaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit UnsortedSegmentBaseTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {
-    }
-    ~UnsortedSegmentBaseTiling() override
-    {
-    }
+    explicit UnsortedSegmentBaseTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
+    ~UnsortedSegmentBaseTiling() override {}
 
 protected:
     bool IsCapable() override;
@@ -61,8 +56,7 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
-    void DumpTilingInfo() override
-    {}
+    void DumpTilingInfo() override {}
     ge::graphStatus CheckInputDtype();
     bool ShapeStartsWith(const gert::Shape shape, const gert::Shape prefix);
     std::tuple<int64_t, int64_t> FlatInput(const gert::Shape shape, const gert::Shape prefix);
@@ -87,12 +81,13 @@ public:
     uint64_t idTypeBytes_ = 0;
     uint64_t dataShapeSize_ = 0;
     uint64_t ratio_ = 0;
-    uint64_t idCastMode_ = 0;  // 0: 不Cast; 1：int32 Cast int16; 2：int64 Cast int32; 3：int64 Cast int16; 4:int32 Cast uint8; 5:int64 Cast uint8.
+    uint64_t idCastMode_ = 0; // 0: 不Cast; 1：int32 Cast int16; 2：int64 Cast int32; 3：int64 Cast int16; 4:int32 Cast
+                              // uint8; 5:int64 Cast uint8.
     int64_t idCastDtypeSize_ = 0;
 
     ge::DataType dataType_ = ge::DT_UNDEFINED;
     ge::DataType idType_ = ge::DT_UNDEFINED;
-    ge::DataType idCastDtype_ = ge::DT_UNDEFINED;  
+    ge::DataType idCastDtype_ = ge::DT_UNDEFINED;
 };
 } // namespace optiling
 #endif // UNSORTED_SEGMENT_COMMON_TILING_H

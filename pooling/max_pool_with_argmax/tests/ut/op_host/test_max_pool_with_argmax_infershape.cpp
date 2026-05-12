@@ -35,15 +35,9 @@ std::string Shape2String(const T& shape)
 
 class MaxPoolWithArgmaxInfer : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolWithArgmaxInferTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolWithArgmaxInferTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolWithArgmaxInferTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolWithArgmaxInferTest TearDown" << std::endl; }
 };
 
 TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_infershape_test_1)
@@ -199,7 +193,7 @@ TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_inferdtype_success_01)
                       .InputDataTypes({&x_dtype})
                       .OutputDataTypes({&y_dtype, &argmax_dtype})
                       .NodeAttrs(
-                         {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 4, 4, 1})},
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 4, 4, 1})},
                            {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 4, 4, 1})},
                            {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
                            {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},

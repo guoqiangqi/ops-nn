@@ -129,23 +129,20 @@ constexpr int32_t MAX_SUPPORT_DIMS_NUMS = 8;
 
 constexpr uint32_t BUFFER_ATTENUATION = 2;
 
-enum class ForeachInputType : uint8_t
-{
+enum class ForeachInputType : uint8_t {
     TYPE_TENSORS = 0,        // only tensor type
     TYPE_SCALARS_TENSOR = 1, // include scalarlist type
     TYPE_SCALAR = 2          // include scalar type
 };
 
-enum class ForeachReturnType : uint8_t
-{
+enum class ForeachReturnType : uint8_t {
     TYPE_BASE = 0,    // inplace or return
     TYPE_INPLACE = 1, // only inplace
 };
 
-class ForeachCommonTiling
-{
+class ForeachCommonTiling {
 public:
-    explicit ForeachCommonTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit ForeachCommonTiling(gert::TilingContext* context) : tilingContext(context){};
     /**
      ** function: Init
      */
@@ -274,7 +271,6 @@ public:
     }
 
 private:
-
     ge::graphStatus CheckForeachCopyDtype(ge::DataType dstDtype)
     {
         if (dstDtype != dstDataType) {
@@ -328,14 +324,15 @@ private:
             if (opCode == FOREACH_COPY_OP_CODE) {
                 OP_CHECK_IF(
                     CheckForeachCopyDtype(dstDtype) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(tilingContext->GetNodeName(), "The tensor %u of output datatype should meet the conditions with input.", i),
+                    OP_LOGE(
+                        tilingContext->GetNodeName(),
+                        "The tensor %u of output datatype should meet the conditions with input.", i),
                     return ge::GRAPH_FAILED);
             } else {
                 OP_CHECK_IF(
                     dstDtype != dataType,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        tilingContext->GetNodeName(), "y",
-                        ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
+                        tilingContext->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
                         "The dtype of y must be same as x"),
                     return ge::GRAPH_FAILED);
             }
@@ -348,14 +345,16 @@ private:
                 dstShape == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u shape is null.", i),
                 return ge::GRAPH_FAILED);
             if (srcShape->GetStorageShape() != dstShape->GetStorageShape() &&
-                    srcShape->GetStorageShape().GetShapeSize() > dstShape->GetStorageShape().GetShapeSize()) {
-                std::string reasonMsg = "The shape size of " + std::to_string(i) +
-                                    "th tensor in tensor list y should be greater than or equal to that of the tensor "
-                                    "in the same position of the another tensor list x";
+                srcShape->GetStorageShape().GetShapeSize() > dstShape->GetStorageShape().GetShapeSize()) {
+                std::string reasonMsg =
+                    "The shape size of " + std::to_string(i) +
+                    "th tensor in tensor list y should be greater than or equal to that of the tensor "
+                    "in the same position of the another tensor list x";
                 OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
                     tilingContext->GetNodeName(), "x and y",
                     (std::to_string(srcShape->GetStorageShape().GetShapeSize()) + " and " +
-                     std::to_string(dstShape->GetStorageShape().GetShapeSize())).c_str(),
+                     std::to_string(dstShape->GetStorageShape().GetShapeSize()))
+                        .c_str(),
                     reasonMsg.c_str());
                 return ge::GRAPH_FAILED;
             }
@@ -387,8 +386,7 @@ private:
             scalarShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS,
             OP_LOGE_FOR_INVALID_SHAPEDIM(
                 tilingContext->GetNodeName(), "scalar",
-                std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
-                "less than or equal to 8"),
+                std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(), "less than or equal to 8"),
             return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
@@ -407,8 +405,7 @@ private:
             scalarsShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS,
             OP_LOGE_FOR_INVALID_SHAPEDIM(
                 tilingContext->GetNodeName(), "scalars",
-                std::to_string(scalarsShape->GetStorageShape().GetDimNum()).c_str(),
-                "less than or equal to 8"),
+                std::to_string(scalarsShape->GetStorageShape().GetDimNum()).c_str(), "less than or equal to 8"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             scalarsShape->GetStorageShape().GetShapeSize() != totalTensorCount,
@@ -443,8 +440,7 @@ private:
                 x1Shape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(
                     tilingContext->GetNodeName(), "x/x1",
-                    std::to_string(x1Shape->GetStorageShape().GetDimNum()).c_str(),
-                    "less than or equal to 8"),
+                    std::to_string(x1Shape->GetStorageShape().GetDimNum()).c_str(), "less than or equal to 8"),
                 return ge::GRAPH_FAILED);
 
             // check tensorlist input shape consistent
@@ -460,7 +456,7 @@ private:
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         tilingContext->GetNodeName(), ("input " + std::to_string(listId)).c_str(), errMsg.c_str(),
                         reasonMsg.c_str());
-                        return ge::GRAPH_FAILED;
+                    return ge::GRAPH_FAILED;
                 }
             }
         }
@@ -494,15 +490,14 @@ private:
                 tempAnchorInstanceInfo == nullptr,
                 OP_LOGE(tilingContext->GetNodeName(), "GetInputInstanceInfo failed."), return ge::GRAPH_FAILED);
             size_t otherSize = tempAnchorInstanceInfo->GetInstanceNum();
-            if (otherSize != xSize){
+            if (otherSize != xSize) {
                 std::string otherName = "x" + std::to_string(i + 1);
-                std::string paramName = "x1 and "+ otherName;
+                std::string paramName = "x1 and " + otherName;
                 std::string errMsg = std::to_string(xSize) + " and " + std::to_string(otherSize);
-                std::string reasonMsg = "The tensorNums of dynamic input tensor lists x1 and " + otherName + " must be the same";
+                std::string reasonMsg =
+                    "The tensorNums of dynamic input tensor lists x1 and " + otherName + " must be the same";
                 OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
-                    tilingContext->GetNodeName(), paramName,
-                    errMsg.c_str(),
-                    reasonMsg.c_str());
+                    tilingContext->GetNodeName(), paramName, errMsg.c_str(), reasonMsg.c_str());
                 return ge::GRAPH_FAILED;
             }
         }
@@ -589,8 +584,10 @@ private:
                         tilingContext->GetNodeName(), paramName.c_str(),
                         ge::TypeUtils::DataTypeToSerialString(checkDtype).c_str(),
                         ("The dtypes of all tensors in the tensor list must be the same. "
-                         "Currently, the dtype of the " + std::to_string(j) + "th tensor is inconsistent with that (" +
-                         ge::TypeUtils::DataTypeToSerialString(dataType) + ") of other tensors").c_str());
+                         "Currently, the dtype of the " +
+                         std::to_string(j) + "th tensor is inconsistent with that (" +
+                         ge::TypeUtils::DataTypeToSerialString(dataType) + ") of other tensors")
+                            .c_str());
                     return ge::GRAPH_FAILED;
                 }
             }
@@ -927,7 +924,8 @@ private:
                 calcPro = TAN_FLOAT_CALC_PROC;
             }
             uint32_t extraBuffer = calcPro * static_cast<uint32_t>(dataTypeSize) * TAN_BASIC_BLOCK_SIZE * 8U;
-            while (static_cast<uint32_t>(ubSizePlatForm) <= static_cast<uint32_t>(tilingData.GetDataSize() + extraBuffer)) {
+            while (static_cast<uint32_t>(ubSizePlatForm) <=
+                   static_cast<uint32_t>(tilingData.GetDataSize() + extraBuffer)) {
                 extraBuffer = extraBuffer / BUFFER_ATTENUATION;
             }
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize() - extraBuffer);
@@ -980,7 +978,8 @@ private:
                 calcPro = ATAN_FLOAT_CALC_PROC;
             }
             uint32_t extraBuffer = calcPro * static_cast<uint32_t>(dataTypeSize) * ATAN_BASIC_BLOCK_SIZE * 8U;
-            while (static_cast<uint32_t>(ubSizePlatForm) <= static_cast<uint32_t>(tilingData.GetDataSize() + extraBuffer)) {
+            while (static_cast<uint32_t>(ubSizePlatForm) <=
+                   static_cast<uint32_t>(tilingData.GetDataSize() + extraBuffer)) {
                 extraBuffer = extraBuffer / BUFFER_ATTENUATION;
             }
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize() - extraBuffer);
@@ -1753,10 +1752,7 @@ ge::graphStatus ForeachBaseClass::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ForeachBaseClass::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ForeachBaseClass::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus ForeachBaseClass::GetWorkspaceSize()
 {

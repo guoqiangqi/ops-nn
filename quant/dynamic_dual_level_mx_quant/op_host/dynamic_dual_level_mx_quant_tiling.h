@@ -48,9 +48,9 @@ TILING_DATA_FIELD_DEF(int64_t, normalTileColLoopNum);  // 正常核内列方向�
 TILING_DATA_FIELD_DEF(int64_t, tailTileRowLoopNum);    // 尾块核内行方向循环次数
 TILING_DATA_FIELD_DEF(int64_t, tailTileColLoopNum);    // 尾块核内列方向尾循环次数
 TILING_DATA_FIELD_DEF(int64_t, ubFactor);              // ub内最多处理多少个基本块
-TILING_DATA_FIELD_DEF(int64_t, tailAlignNum);          // 尾核尾块补齐个数 0-整除，1-128，2-256，3-384，4-512
-TILING_DATA_FIELD_DEF(int64_t, copyMethod);            // 核内搬入模式 0-多行搬入，1-单行搬入
-TILING_DATA_FIELD_DEF(int64_t, needSmoothScale);       // 是否需要进行smooth scale
+TILING_DATA_FIELD_DEF(int64_t, tailAlignNum);    // 尾核尾块补齐个数 0-整除，1-128，2-256，3-384，4-512
+TILING_DATA_FIELD_DEF(int64_t, copyMethod);      // 核内搬入模式 0-多行搬入，1-单行搬入
+TILING_DATA_FIELD_DEF(int64_t, needSmoothScale); // 是否需要进行smooth scale
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(DynamicDualLevelMxQuant, DynamicDualLevelMxQuantTilingData)
@@ -93,8 +93,7 @@ struct DynamicDualLevelMxQuantTilingParam {
     int64_t workspaceSize = 0;
 };
 
-enum class RoundModeList
-{
+enum class RoundModeList {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,
@@ -106,10 +105,8 @@ enum class RoundModeList
 
 class DynamicDualLevelMxQuantTiling {
 public:
-    explicit DynamicDualLevelMxQuantTiling(gert::TilingContext* context) : context_(context)
-    {}
-    ~DynamicDualLevelMxQuantTiling()
-    {}
+    explicit DynamicDualLevelMxQuantTiling(gert::TilingContext* context) : context_(context) {}
+    ~DynamicDualLevelMxQuantTiling() {}
     ge::graphStatus DoTiling();
 
 private:

@@ -29,7 +29,8 @@ struct TransposeParams {
 
 __aicore__ inline constexpr bool IsDataCopyPadSupport()
 {
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     return true;
 #else
     return false;
@@ -37,8 +38,7 @@ __aicore__ inline constexpr bool IsDataCopyPadSupport()
 }
 
 template <typename T>
-class ScatterListBase
-{
+class ScatterListBase {
 public:
     __aicore__ inline ScatterListBase(){};
 

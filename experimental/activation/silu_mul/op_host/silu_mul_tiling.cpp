@@ -45,7 +45,7 @@ static constexpr int32_t LENGTH_LIMIT = 200000;
 
 class SiluMulTiling {
 public:
-    explicit SiluMulTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit SiluMulTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus RunBigKernelTiling();
     ge::graphStatus FillTilingKey();
 
@@ -130,8 +130,7 @@ ge::graphStatus SiluMulTiling::RunBigKernelTiling()
     inputShapeSize = inputShape.GetShapeSize();
 
     if (lastDimSize == 0) {
-        OP_LOGE(tilingContext->GetNodeName(),
-            "Last dim elements can not be zero.");
+        OP_LOGE(tilingContext->GetNodeName(), "Last dim elements can not be zero.");
         return ge::GRAPH_FAILED;
     }
 

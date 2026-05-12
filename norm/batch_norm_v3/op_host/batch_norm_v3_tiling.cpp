@@ -34,8 +34,7 @@ static ge::graphStatus TilingPrepare4BatchNormV3(gert::TilingParseContext* conte
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(
         (compileInfo->coreNum <= 0),
-        OP_LOGE(
-            context, "Get core num failed, core num: %u", static_cast<uint32_t>(compileInfo->coreNum)),
+        OP_LOGE(context, "Get core num failed, core num: %u", static_cast<uint32_t>(compileInfo->coreNum)),
         return ge::GRAPH_FAILED);
 
     uint64_t ubSizePlatForm;
@@ -48,16 +47,13 @@ static ge::graphStatus TilingPrepare4BatchNormV3(gert::TilingParseContext* conte
     compileInfo->blockSize = Ops::Base::GetUbBlockSize(context);
     OP_CHECK_IF(
         (compileInfo->blockSize <= 0),
-        OP_LOGE(
-            context, "Get block Size failed, block size: %u",
-            static_cast<uint32_t>(compileInfo->blockSize)),
+        OP_LOGE(context, "Get block Size failed, block size: %u", static_cast<uint32_t>(compileInfo->blockSize)),
         return ge::GRAPH_FAILED);
     compileInfo->vectorLength = Ops::Base::GetVRegSize(context);
     OP_CHECK_IF(
         (compileInfo->vectorLength <= 0),
         OP_LOGE(
-            context, "Get vector Length failed, vector Length: %u",
-            static_cast<uint32_t>(compileInfo->vectorLength)),
+            context, "Get vector Length failed, vector Length: %u", static_cast<uint32_t>(compileInfo->vectorLength)),
         return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "TilingPrepare4BatchNormV3 exit.");

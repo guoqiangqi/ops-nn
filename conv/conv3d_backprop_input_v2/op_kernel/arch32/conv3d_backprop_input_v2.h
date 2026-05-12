@@ -132,7 +132,8 @@ protected:
         Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND, int32_t>;
     using dedyDxType = Convolution3DBackprop::ConvType<TPosition::GM, dedyCubeFormat, dedyType>;
     using yDxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
-    static constexpr Convolution3DBackprop::B2Condition kb2Condition = static_cast<Convolution3DBackprop::B2Condition>(b2Condition);
+    static constexpr Convolution3DBackprop::B2Condition kb2Condition =
+        static_cast<Convolution3DBackprop::B2Condition>(b2Condition);
     static constexpr Conv3dConfig conv3dConfig = {kb2Condition, enableKernelSplit};
     Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, conv3dConfig> dedx_;
 

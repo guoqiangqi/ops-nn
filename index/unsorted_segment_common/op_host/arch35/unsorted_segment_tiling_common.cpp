@@ -24,15 +24,14 @@ static constexpr uint32_t INPUT_SEGMENT_IDS_INDEX = 1;
 static constexpr uint32_t INPUT_NUM_SEGMENTS_INDEX = 2;
 static constexpr uint32_t OUTPUT_DATA_INDEX = 0;
 constexpr uint64_t ASCENDC_WORKSPACE = static_cast<uint64_t>(16) * 1024 * 1024;
-static constexpr uint64_t CAST_INT32_TO_INT16 = 1;   // int32 Cast int16
-static constexpr uint64_t CAST_INT64_TO_INT32 = 2;   // int64 Cast int32
-static constexpr uint64_t CAST_INT64_TO_INT16 = 3;   // int64 Cast int16
-static constexpr uint64_t CAST_INT32_TO_UINT8 = 4;   // int32 Cast uint8
-static constexpr uint64_t CAST_INT64_TO_UINT8 = 5;   // int64 Cast uint8
+static constexpr uint64_t CAST_INT32_TO_INT16 = 1; // int32 Cast int16
+static constexpr uint64_t CAST_INT64_TO_INT32 = 2; // int64 Cast int32
+static constexpr uint64_t CAST_INT64_TO_INT16 = 3; // int64 Cast int16
+static constexpr uint64_t CAST_INT32_TO_UINT8 = 4; // int32 Cast uint8
+static constexpr uint64_t CAST_INT64_TO_UINT8 = 5; // int64 Cast uint8
 
-static const std::set<ge::DataType> DATA_TYPE_SUPPORT = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,
-                                                        ge::DT_INT32, ge::DT_INT64, ge::DT_UINT32,
-                                                        ge::DT_UINT64};
+static const std::set<ge::DataType> DATA_TYPE_SUPPORT = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_INT32,
+                                                         ge::DT_INT64, ge::DT_UINT32,  ge::DT_UINT64};
 
 static const std::set<ge::DataType> SEG_TYPE_SUPPORT = {ge::DT_INT32, ge::DT_INT64};
 
@@ -52,21 +51,21 @@ void UnsortedSegmentBaseTiling::GetCastTypeForSort()
 
     if (idType_ == ge::DT_INT32) {
         if (outputOuterDim_ < UINT8_MAX) {
-            idCastMode_ = CAST_INT32_TO_UINT8;          // int32 Cast uint8
+            idCastMode_ = CAST_INT32_TO_UINT8; // int32 Cast uint8
             idCastDtype_ = ge::DT_UINT8;
         } else if (outputOuterDim_ < INT16_MAX) {
-            idCastMode_ = CAST_INT32_TO_INT16;          // int32 Cast int16
+            idCastMode_ = CAST_INT32_TO_INT16; // int32 Cast int16
             idCastDtype_ = ge::DT_INT16;
         }
     } else {
         if (outputOuterDim_ < UINT8_MAX) {
-            idCastMode_ = CAST_INT64_TO_UINT8;          // int64 Cast uint8
+            idCastMode_ = CAST_INT64_TO_UINT8; // int64 Cast uint8
             idCastDtype_ = ge::DT_UINT8;
         } else if (outputOuterDim_ < INT16_MAX) {
-            idCastMode_ = CAST_INT64_TO_INT16;          // int64 Cast int16
+            idCastMode_ = CAST_INT64_TO_INT16; // int64 Cast int16
             idCastDtype_ = ge::DT_INT16;
         } else if (outputOuterDim_ < INT32_MAX) {
-            idCastMode_ = CAST_INT64_TO_INT32;          // int64 Cast int32
+            idCastMode_ = CAST_INT64_TO_INT32; // int64 Cast int32
             idCastDtype_ = ge::DT_INT32;
         }
     }
@@ -75,7 +74,6 @@ void UnsortedSegmentBaseTiling::GetCastTypeForSort()
         idCastDtypeSize_ = ge::GetSizeByDataType(idCastDtype_);
     }
 }
-
 
 ge::graphStatus UnsortedSegmentBaseTiling::GetPlatformInfo()
 {
@@ -142,11 +140,13 @@ ge::graphStatus UnsortedSegmentBaseTiling::CheckInputDtype()
     auto indexTypeIter = SEG_TYPE_SUPPORT.find(segmentIdsDtypePtr->GetDataType());
     OP_TILING_CHECK(
         dataTypeIter == DATA_TYPE_SUPPORT.end(),
-        OP_LOGE(context_->GetNodeName(), "x data type only supoort %s, please check!", ToString(DATA_TYPE_SUPPORT).c_str()),
+        OP_LOGE(
+            context_->GetNodeName(), "x data type only supoort %s, please check!", ToString(DATA_TYPE_SUPPORT).c_str()),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         indexTypeIter == SEG_TYPE_SUPPORT.end(),
-        OP_LOGE(context_->GetNodeName(), "segment_ids only support %s, please cehck!", ToString(SEG_TYPE_SUPPORT).c_str()),
+        OP_LOGE(
+            context_->GetNodeName(), "segment_ids only support %s, please cehck!", ToString(SEG_TYPE_SUPPORT).c_str()),
         return ge::GRAPH_FAILED);
 
     dataType_ = dataDtypePtr->GetDataType();
@@ -155,11 +155,9 @@ ge::graphStatus UnsortedSegmentBaseTiling::CheckInputDtype()
     dataTypeBytes_ = ge::GetSizeByDataType(dataType_);
     idTypeBytes_ = ge::GetSizeByDataType(idType_);
     OP_TILING_CHECK(
-        dataTypeBytes_ <= 0UL, OP_LOGE(context_->GetNodeName(), "get dataType size fail."),
-        return ge::GRAPH_FAILED);
+        dataTypeBytes_ <= 0UL, OP_LOGE(context_->GetNodeName(), "get dataType size fail."), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
-        idTypeBytes_ <= 0UL, OP_LOGE(context_->GetNodeName(), "get idType size fail."),
-        return ge::GRAPH_FAILED);
+        idTypeBytes_ <= 0UL, OP_LOGE(context_->GetNodeName(), "get idType size fail."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -191,27 +189,25 @@ ge::graphStatus UnsortedSegmentBaseTiling::GetShapeAttrsInfo()
     int64_t num_segments = 0;
     Ops::Base::GetConstInt(context_, INPUT_NUM_SEGMENTS_INDEX, num_segments);
     OP_TILING_CHECK(
-    num_segments != outputShape[0],
-    OP_LOGE(context_->GetNodeName(), "Num_segments which is %ld must match the Outputshape[0]=%ld!", num_segments, outputShape[0]),
-    return ge::GRAPH_FAILED);
+        num_segments != outputShape[0],
+        OP_LOGE(
+            context_->GetNodeName(), "Num_segments which is %ld must match the Outputshape[0]=%ld!", num_segments,
+            outputShape[0]),
+        return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
-        numSegmentsShape.GetDimNum() != 1,
-        OP_LOGE(context_->GetNodeName(), "Num_segments should be one dim shape!"),
+        numSegmentsShape.GetDimNum() != 1, OP_LOGE(context_->GetNodeName(), "Num_segments should be one dim shape!"),
         return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         !ShapeStartsWith(dataShape, segmentIdsShape),
-        OP_LOGE(
-            context_->GetNodeName(), "Data.shape does not start with segment_ids.shape"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "Data.shape does not start with segment_ids.shape"), return ge::GRAPH_FAILED);
 
     std::tie(inputOuterDim_, innerDim_) = FlatInput(dataShape, segmentIdsShape);
     // check key value not greater than 2^48.
     uint64_t bound = static_cast<int64_t>(1ULL << 48);
     OP_TILING_CHECK(
-        inputOuterDim_ > bound,
-        OP_LOGE(context_->GetNodeName(), "InputOuterDim out of 2^48!"),
+        inputOuterDim_ > bound, OP_LOGE(context_->GetNodeName(), "InputOuterDim out of 2^48!"),
         return ge::GRAPH_FAILED);
 
     dataShapeSize_ = dataShape.GetShapeSize();
@@ -301,25 +297,13 @@ std::set<uint64_t> UnsortedSegmentBaseTiling::FindUniqueCut(uint64_t usedCoreNum
     return result;
 }
 
-bool UnsortedSegmentBaseTiling::IsCapable()
-{
-    return true;
-}
+bool UnsortedSegmentBaseTiling::IsCapable() { return true; }
 
-ge::graphStatus UnsortedSegmentBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus UnsortedSegmentBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus UnsortedSegmentBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus UnsortedSegmentBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t UnsortedSegmentBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t UnsortedSegmentBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus UnsortedSegmentBaseTiling::GetWorkspaceSize()
 {
@@ -330,9 +314,6 @@ ge::graphStatus UnsortedSegmentBaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus UnsortedSegmentBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus UnsortedSegmentBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 
 } // namespace optiling

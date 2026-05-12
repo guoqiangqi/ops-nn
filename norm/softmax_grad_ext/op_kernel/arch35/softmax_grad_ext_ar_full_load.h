@@ -37,10 +37,7 @@ static constexpr uint32_t AR_FULL_LOAD_BINARY_TMP_BYTES = 512;
 template <typename T>
 class SoftmaxGradExtAR : public SoftmaxGradExtBase {
 public:
-    __aicore__ inline SoftmaxGradExtAR(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline SoftmaxGradExtAR(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(
         GM_ADDR x0, GM_ADDR x1, GM_ADDR x2, GM_ADDR y, const SoftmaxGradExtARTilingData* tilingData);
@@ -264,7 +261,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
         static_cast<int64_t>(platform::GetVRegSize())); // 向下取整的寄存器数，用于主循环处理数据
     int64_t foldPoint = FindNearestPower2(ceilVLCount); // 最接近2的幂次方，用于优化循环
 
-    uint16_t outerLoopTimes = aSize;                                                     // 外部循环次数
+    uint16_t outerLoopTimes = aSize;                    // 外部循环次数
     uint16_t tailFoldLoopTimes = ceilVLCount - floorVLCount;                             // 尾部折叠次数
     uint32_t tailFoldElemCount = static_cast<uint32_t>(tl_->r - floorVLCount * VL_FP32); // 尾部折叠部分的数据量
     uint16_t mainFoldLoopTimes = floorVLCount - foldPoint;          // 主折叠循环的循环次数
@@ -316,11 +313,11 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
 
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                     reg2, reg2, reg2_1, pFull); // 将结果相加存储在reg2，使用zeroing模式，未参与计算的元素置为0
-                ReduceSum(reg2, reg2, pFull); // 对reg2中的数据进行求和
+                ReduceSum(reg2, reg2, pFull);                   // 对reg2中的数据进行求和
                 AscendC::MicroAPI::DataCopyUnAlign(
                     (__local_mem__ float*&)dst, reg2, UReg, 1); // 将结果拷贝到dst，使用未对齐拷贝
             }
-            for (uint16_t j = 0; j < tailFoldLoopTimes; j++) { // 尾部折叠循环
+            for (uint16_t j = 0; j < tailFoldLoopTimes; j++) {  // 尾部折叠循环
                 uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
                 AscendC::MicroAPI::RegTensor<float> reg0, reg1, reg2, reg0_1, reg1_1, reg2_1;
                 AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);

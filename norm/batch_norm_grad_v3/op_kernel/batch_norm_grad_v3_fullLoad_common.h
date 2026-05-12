@@ -24,8 +24,7 @@ using namespace AscendC;
 template <typename T1, typename T2, typename T3>
 class BatchNormGradV3FullLoadBase : public BatchNormGradV3Base<T1, T2, T3> {
 public:
-    __aicore__ inline BatchNormGradV3FullLoadBase()
-    {}
+    __aicore__ inline BatchNormGradV3FullLoadBase() {}
 
 protected:
     TQue<QuePosition::VECIN, BUFFER_DEPTH> dyQueue_;

@@ -69,13 +69,13 @@ int32_t main(int32_t argc, char** argv)
 
     void* xDeviceMem = nullptr;
     CHECK_ACL(aclrtMalloc(&xDeviceMem, bufferSize, ACL_MEM_MALLOC_HUGE_FIRST));
-    aclTensor* xTensor = aclCreateTensor(shape.data(), shape.size(), ACL_FLOAT, nullptr, 0,
-                                         ACL_FORMAT_ND, shape.data(), shape.size(), xDeviceMem);
+    aclTensor* xTensor = aclCreateTensor(
+        shape.data(), shape.size(), ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(), shape.size(), xDeviceMem);
 
     void* yDeviceMem = nullptr;
     CHECK_ACL(aclrtMalloc(&yDeviceMem, bufferSize, ACL_MEM_MALLOC_HUGE_FIRST));
-    aclTensor* yTensor = aclCreateTensor(shape.data(), shape.size(), ACL_FLOAT, nullptr, 0,
-                                         ACL_FORMAT_ND, shape.data(), shape.size(), yDeviceMem);
+    aclTensor* yTensor = aclCreateTensor(
+        shape.data(), shape.size(), ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, shape.data(), shape.size(), yDeviceMem);
 
     std::vector<float> xHostData(elementCount);
     for (int64_t i = 0; i < elementCount; i++) {
@@ -87,8 +87,7 @@ int32_t main(int32_t argc, char** argv)
         goldenData[i] = bnllReference(xHostData[i]);
     }
 
-    CHECK_ACL(aclrtMemcpy(xDeviceMem, bufferSize, xHostData.data(), bufferSize,
-                          ACL_MEMCPY_HOST_TO_DEVICE));
+    CHECK_ACL(aclrtMemcpy(xDeviceMem, bufferSize, xHostData.data(), bufferSize, ACL_MEMCPY_HOST_TO_DEVICE));
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
@@ -103,14 +102,13 @@ int32_t main(int32_t argc, char** argv)
     CHECK_ACL(aclrtSynchronizeStream(stream));
 
     std::vector<float> yHostData(elementCount);
-    CHECK_ACL(aclrtMemcpy(yHostData.data(), bufferSize, yDeviceMem, bufferSize,
-                          ACL_MEMCPY_DEVICE_TO_HOST));
+    CHECK_ACL(aclrtMemcpy(yHostData.data(), bufferSize, yDeviceMem, bufferSize, ACL_MEMCPY_DEVICE_TO_HOST));
 
     printf("Input/Output preview (first 10 elements):\n");
     const int64_t previewCount = std::min<int64_t>(elementCount, 10);
     for (int64_t i = 0; i < previewCount; i++) {
-        printf("  x[%ld]=%.4f  y[%ld]=%.4f  golden=%.4f\n",
-               (long)i, xHostData[i], (long)i, yHostData[i], goldenData[i]);
+        printf(
+            "  x[%ld]=%.4f  y[%ld]=%.4f  golden=%.4f\n", (long)i, xHostData[i], (long)i, yHostData[i], goldenData[i]);
     }
 
     const float rtol = 1e-3f;
@@ -120,8 +118,8 @@ int32_t main(int32_t argc, char** argv)
         float diff = std::fabs(yHostData[i] - goldenData[i]);
         float threshold = atol + rtol * std::fabs(goldenData[i]);
         if (diff > threshold) {
-            printf("[MISMATCH] index=%ld, y=%.6f, golden=%.6f, diff=%.6e\n",
-                   (long)i, yHostData[i], goldenData[i], diff);
+            printf(
+                "[MISMATCH] index=%ld, y=%.6f, golden=%.6f, diff=%.6e\n", (long)i, yHostData[i], goldenData[i], diff);
             pass = false;
         }
     }

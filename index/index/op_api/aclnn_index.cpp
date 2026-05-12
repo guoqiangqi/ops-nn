@@ -270,9 +270,7 @@ bool check_index_aicore(
     }
 
     bool dataSizeInvalid =
-        ((curArch != NpuArch::DAV_2201 &&
-          (!isRegbase)) &&
-         self->GetViewShape().GetDimNum() == indices.size() &&
+        ((curArch != NpuArch::DAV_2201 && (!isRegbase)) && self->GetViewShape().GetDimNum() == indices.size() &&
          indices[0]->GetViewShape().GetShapeSize() > DATA_LIMIT_MULTI_INDEX);
     if (dataSizeInvalid) {
         return false;
@@ -334,7 +332,8 @@ static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indic
     return check_index_aicore(self, allDefinedIndices, masks);
 }
 
-IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* executor, bool isNonContiguous){
+IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* executor, bool isNonContiguous)
+{
     IndicesInfo indicesInfo;
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     // 封装输入输出Tensor
@@ -359,12 +358,14 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
         indicesInfo.masksNum += 1;
     }
 
-    indicesInfo.indicesDim = indicesInfo.indicesNum > 0 ? indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum() : 0UL;
+    indicesInfo.indicesDim =
+        indicesInfo.indicesNum > 0 ? indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum() : 0UL;
     OP_LOGI("masksNum is %zu, indicesNum is %zu", indicesInfo.masksNum, indicesInfo.indicesNum);
     return indicesInfo;
 }
 
-ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesInfo& indicesInfo){
+ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesInfo& indicesInfo)
+{
     ChooseInfo chooseInfo;
     size_t xDim = self->GetViewShape().GetDimNum();
     auto indicesDim = indicesInfo.indicesDim;
@@ -393,19 +394,23 @@ ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesIn
     chooseInfo.isAicore = check_index_aicore(self, indicesInfo.allDefinedIndices, indicesInfo.masks);
     // small tail size will use transpose
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
-    chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum && chooseInfo.tailSize < TAIL_SIZE_LIMIT && !isRegbase;
+    chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum &&
+                                 chooseInfo.tailSize < TAIL_SIZE_LIMIT && !isRegbase;
     if (chooseInfo.isNeedTranspose) {
         indicesInfo.masks.clear();
         for (int64_t i = 0; i < indicesInfo.indicesNum; i++) {
-           indicesInfo.masks.emplace_back(1);
+            indicesInfo.masks.emplace_back(1);
         }
     }
     return chooseInfo;
 }
 
-const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const IndicesInfo& indicesInfo, const ChooseInfo& chooseInfo, aclOpExecutor* executor) {
+const aclTensor* CallKernel(
+    const aclTensor* self, const aclTensor* out, const IndicesInfo& indicesInfo, const ChooseInfo& chooseInfo,
+    aclOpExecutor* executor)
+{
     const aclTensor* selfContiguous = nullptr;
-    if (!chooseInfo.isNonContiguous){
+    if (!chooseInfo.isNonContiguous) {
         selfContiguous = l0op::Contiguous(self, executor);
         CHECK_RET(selfContiguous != nullptr, nullptr);
     }
@@ -484,12 +489,15 @@ aclnnStatus aclnnIndexGetWorkspaceSize(
     ChooseInfo chooseInfo = CalculateOutputShapeAndTransposeFlag(self, indicesInfo);
     chooseInfo.isNonContiguous = isNonContiguous;
     if (chooseInfo.outputDim > MAX_DIM_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Outputshape Dim should be less than or equal 8, but got [%zu]", chooseInfo.outputDim);
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Outputshape Dim should be less than or equal 8, but got [%zu]",
+            chooseInfo.outputDim);
         return ACLNN_ERR_PARAM_INVALID;
     }
 
     // construct output shape after transpose
-    op::ShapeVector transposedOutputShape = GetTransposedOutputShape(indicesInfo.allDefinedIndices, self, indicesInfo.masksNum, indicesInfo.indicesNum);
+    op::ShapeVector transposedOutputShape =
+        GetTransposedOutputShape(indicesInfo.allDefinedIndices, self, indicesInfo.masksNum, indicesInfo.indicesNum);
     if (chooseInfo.isNeedTranspose == 1) {
         ToShape(transposedOutputShape, chooseInfo.outputShape);
         chooseInfo.permMasksNum = indicesInfo.indicesNum;

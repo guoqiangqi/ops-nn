@@ -68,21 +68,20 @@ void UnsortedSegmentSumDetermTiling::SetTilingData()
     tilingData_.set_usedCoreNum(usedCoreNum_);
 }
 
-
 int64_t UnsortedSegmentSumDetermTiling::FindMaxRowsInUb()
 {
     uint32_t alignNum = ubBlockSize_ / sizeof(float);
     row32BAlign_ = (innerDim_ + alignNum - 1) / alignNum * alignNum;
-    ubSize_ -= NUMBER_THREE * ubBlockSize_;   
-    uint64_t oneRowOccupyBytes = valueTypeBytes_ * row32BAlign_         //x输入
-                                + idTypeBytes_ * DOUBLE             //segmentId输入、sortedId
-                                + sizeof(uint32_t);                  //sortedIdx
+    ubSize_ -= NUMBER_THREE * ubBlockSize_;
+    uint64_t oneRowOccupyBytes = valueTypeBytes_ * row32BAlign_ // x输入
+                                 + idTypeBytes_ * DOUBLE        // segmentId输入、sortedId
+                                 + sizeof(uint32_t);            // sortedIdx
     int64_t left = 0;
     int64_t right = ubSize_ / oneRowOccupyBytes;
     int64_t maxRows = -1;
 
     while (left <= right) {
-        int64_t mid = left + (right-left) / 2;        
+        int64_t mid = left + (right - left) / 2;
         int64_t occupyBytes = mid * oneRowOccupyBytes + GetSortTmpSize(mid);
         if (occupyBytes <= static_cast<int64_t>(ubSize_)) {
             maxRows = mid;
@@ -113,10 +112,9 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
 {
     OP_LOGI(context_->GetNodeName(), "Deterministic Mode tiling is begin");
     ubSize_ -= DCACHE_SIZE;
-    int64_t rowsNumInUB = FindMaxRowsInUb(); 
+    int64_t rowsNumInUB = FindMaxRowsInUb();
     if (rowsNumInUB <= 0) {
-        OP_LOGW(
-            context_->GetNodeName(), "InnerDim is too large, current module does not support !!!");
+        OP_LOGW(context_->GetNodeName(), "InnerDim is too large, current module does not support !!!");
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -125,11 +123,12 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
         normalCoreProcessNum_ = inputOuterDim_;
         tailCoreProcessNum_ = inputOuterDim_;
     } else {
-        normalCoreProcessNum_  = Ops::Base::CeilDiv(inputOuterDim_, totalCoreNum_);
+        normalCoreProcessNum_ = Ops::Base::CeilDiv(inputOuterDim_, totalCoreNum_);
         usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessNum_);
         tailCoreProcessNum_ = inputOuterDim_ - (usedCoreNum_ - 1) * normalCoreProcessNum_;
     }
-    usrWorkspaceSize_ = outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) + DOUBLE * NUMBER_KB;
+    usrWorkspaceSize_ =
+        outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) + DOUBLE * NUMBER_KB;
     sortSharedBufSize_ = GetSortTmpSize(rowsNumInUB);
     rowsNumInUB_ = rowsNumInUB;
     SetTilingData();
@@ -143,8 +142,7 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::PostTiling()
     auto res = context_->SetLocalMemorySize(ubSize_);
     OP_CHECK_IF(
         (res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %ld failed.", ubSize_), return ge::GRAPH_FAILED);
     if (tilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
         return ge::GRAPH_FAILED;
     }

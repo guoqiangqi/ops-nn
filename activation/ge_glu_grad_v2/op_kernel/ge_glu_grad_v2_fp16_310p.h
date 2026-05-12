@@ -20,8 +20,7 @@
 namespace GeGluGradV2For310P {
 using namespace AscendC;
 
-class GeGluGradV2FP16By310p : public GeGluGradV2Base310p<half>
-{
+class GeGluGradV2FP16By310p : public GeGluGradV2Base310p<half> {
 public:
     __aicore__ inline GeGluGradV2FP16By310p(
         GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, GM_ADDR workspace, const GeGluGradV2TilingData* tilingDataPtr)

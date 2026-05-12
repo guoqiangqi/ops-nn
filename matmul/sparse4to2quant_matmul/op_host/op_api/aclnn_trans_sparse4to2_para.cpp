@@ -51,8 +51,7 @@ static const unordered_map<uint8_t, CompressedParam> SPARSE_MAP{
     {0b1000, {0UL, 1UL, (0b00 << 2) | 0b00}},
     {0b1001, {0UL, 3UL, (0b10 << 2) | 0b00}},
     {0b1010, {0UL, 2UL, (0b01 << 2) | 0b00}},
-    {0b1100, {0UL, 1UL, (0b00 << 2) | 0b00}}
-};
+    {0b1100, {0UL, 1UL, (0b00 << 2) | 0b00}}};
 
 static aclnnStatus CalcSparse4to2ParaSize(
     const aclIntArray* shape, uint64_t& sparseWeightSize, uint64_t& indexSize, vector<int64_t>& sparseWeightShape,
@@ -100,7 +99,8 @@ void ReleaseMalloc(int8_t** sparseWeight, uint8_t** index, int64_t** sparseWeigh
     }
 }
 
-void ProcessWeightPattern(uint8_t& weightPattern, int8_t weightValue) {
+void ProcessWeightPattern(uint8_t& weightPattern, int8_t weightValue)
+{
     weightPattern <<= 1; // 用二进制的0和1分别来表示weight值为零/非零
     if (weightValue != 0) {
         weightPattern |= 1;
@@ -137,15 +137,14 @@ bool ProcessWeightBlock(
     return true;
 }
 
-bool SetOneBlockDense(
-    const int8_t* weight, int8_t* sparseWeight, uint8_t* index, int32_t validWeightCount)
+bool SetOneBlockDense(const int8_t* weight, int8_t* sparseWeight, uint8_t* index, int32_t validWeightCount)
 {
     if (validWeightCount < 0) {
         return true;
     }
     uint8_t weightIndexBlock = 0;
     std::vector<int8_t> sparseWeightBlock;
-    sparseWeightBlock.reserve(SPARSE_ATOMIC_SIZE); // 8个数为4选2的一组
+    sparseWeightBlock.reserve(SPARSE_ATOMIC_SIZE);     // 8个数为4选2的一组
     std::vector<int8_t> compressedWeightBlock;
     compressedWeightBlock.reserve(SPARSE_INDEX_MULTI); // 对应的压缩后的4个数
     for (uint64_t i = 0; i < static_cast<uint64_t>(validWeightCount); i++) {

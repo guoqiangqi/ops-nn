@@ -23,17 +23,10 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void heaviside(
     GM_ADDR input, GM_ADDR values, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling);
-class heaviside_test : public testing::Test
-{
+class heaviside_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "heaviside SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "heaviside TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "heaviside SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "heaviside TearDown\n" << endl; }
 };
 
 TEST_F(heaviside_test, test_heaviside_float_0)
@@ -41,9 +34,8 @@ TEST_F(heaviside_test, test_heaviside_float_0)
 #undef DTYPE_INPUT
 #define DTYPE_INPUT DT_FP32
 
-    system(
-        "cp -rf "
-        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./ ");
+    system("cp -rf "
+           "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./ ");
     system("chmod -R 755 ./heaviside_data/");
     system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
     size_t M = 2;
@@ -93,9 +85,8 @@ TEST_F(heaviside_test, test_heaviside_float16_1)
 #undef DTYPE_INPUT
 #define DTYPE_INPUT DT_FP16
 
-    system(
-        "cp -rf "
-        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./");
+    system("cp -rf "
+           "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./");
     system("chmod -R 755 ./heaviside_data/");
     system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
     size_t M = 2;
@@ -145,9 +136,8 @@ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
 #undef DTYPE_INPUT
 #define DTYPE_INPUT DT_BF16
 
-    system(
-        "cp -rf "
-        "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./");
+    system("cp -rf "
+           "../../../../activation/heaviside/tests/ut/op_kernel/heaviside_data ./");
     system("chmod -R 755 ./heaviside_data/");
     system("cd ./heaviside_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
     size_t M = 2;

@@ -26,8 +26,7 @@ class KernelRmsNormSplitD {
 #define IS_GAMMA_FP32 (is_same<T_GAMMA, float>::value)
 #define IS_MIX_DTYPE ((!IS_X_FP32) && IS_GAMMA_FP32)
 public:
-    __aicore__ inline KernelRmsNormSplitD()
-    {}
+    __aicore__ inline KernelRmsNormSplitD() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
@@ -384,7 +383,8 @@ private:
     __aicore__ inline void CopyOutRstd(uint32_t i_o_idx, uint32_t num)
     {
         LocalTensor<float> rstdLocal = outQueueRstd.DeQue<float>();
-#if (__CCE_AICORE__ == 220) || (__CCE_AICORE__ == 100) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (__CCE_AICORE__ == 220) || (__CCE_AICORE__ == 100) || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         DataCopyCustom<float>(rstdGm[i_o_idx * row_factor], rstdLocal, num);
 #else
         uint32_t copyRstd_num = ROUND_UP(num, NUM_PER_BLK_FP32);
@@ -417,11 +417,11 @@ private:
     uint64_t num_row;
     uint64_t num_col;
     uint64_t num_col_align;
-    uint32_t reduce_mask; // number of calculations rows on each core
+    uint32_t reduce_mask;      // number of calculations rows on each core
     uint32_t left_num;
     uint32_t last_reduce_mask; // number of calculations rows on each core
     uint32_t last_left_num;
-    uint32_t block_factor; // number of calculations rows on each core
+    uint32_t block_factor;     // number of calculations rows on each core
     uint32_t row_factor;
     uint32_t ub_factor;
     float epsilon;

@@ -25,17 +25,10 @@ extern "C" void add_rms_norm_dynamic_quant_v2(
     uint8_t* x1, uint8_t* x2, uint8_t* gamma, uint8_t* scales1, uint8_t* scales2, uint8_t* y1, uint8_t* y2, uint8_t* y3,
     uint8_t* y4, uint8_t* x, uint8_t* outScale1, uint8_t* outScale2, uint8_t* workspace, uint8_t* tiling);
 
-class add_rms_norm_dynamic_quant_v2_test : public testing::Test
-{
+class add_rms_norm_dynamic_quant_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "add_rms_norm_dynamic_quant_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "add_rms_norm_dynamic_quant_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "add_rms_norm_dynamic_quant_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "add_rms_norm_dynamic_quant_v2_test TearDown\n" << endl; }
 };
 
 TEST_F(add_rms_norm_dynamic_quant_v2_test, test_case_dynamic_dual_smooth)

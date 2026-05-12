@@ -278,15 +278,9 @@ private:
             (length - rep * BLOCKS_IN_REP) * blockLength, rowLen % MAX_REPEAT_TIMES, pars);
     }
 
-    __aicore__ inline uint32_t OutputCalcD(const uint32_t& size)
-    {
-        return (size - dD * (kD - 1) + sD - 1) / sD;
-    }
+    __aicore__ inline uint32_t OutputCalcD(const uint32_t& size) { return (size - dD * (kD - 1) + sD - 1) / sD; }
 
-    __aicore__ inline uint32_t OutputCalcH(const uint32_t& size)
-    {
-        return (size - dH * (kH - 1) + sH - 1) / sH;
-    }
+    __aicore__ inline uint32_t OutputCalcH(const uint32_t& size) { return (size - dH * (kH - 1) + sH - 1) / sH; }
 
     __aicore__ inline void CopyOutVals(const uint32_t& dstOffset, const uint32_t& partNC, const uint32_t& partOut);
 
@@ -308,10 +302,7 @@ protected:
         return blockLen;
     }
 
-    __aicore__ inline uint32_t OutputCalcW(const uint32_t& size)
-    {
-        return (size - dW * (kW - 1) + sW - 1) / sW;
-    }
+    __aicore__ inline uint32_t OutputCalcW(const uint32_t& size) { return (size - dW * (kW - 1) + sW - 1) / sW; }
 
     __aicore__ inline void CreateKernelIndexes()
     {
@@ -417,21 +408,13 @@ protected:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void CastBF16(LocalTensor<float> src, LocalTensor<float> dst, uint32_t partNC)
-    {}
+    __aicore__ inline void CastBF16(LocalTensor<float> src, LocalTensor<float> dst, uint32_t partNC) {}
 
-    __aicore__ inline void CastBF16(LocalTensor<half> src, LocalTensor<half> dst, uint32_t partNC)
-    {}
+    __aicore__ inline void CastBF16(LocalTensor<half> src, LocalTensor<half> dst, uint32_t partNC) {}
 
-    __aicore__ inline void CastBF16Back(LocalTensor<half> src, uint32_t partNC)
-    {
-        queOutVals.EnQue<half>(src);
-    }
+    __aicore__ inline void CastBF16Back(LocalTensor<half> src, uint32_t partNC) { queOutVals.EnQue<half>(src); }
 
-    __aicore__ inline void CastBF16BackFloat(LocalTensor<float> src, uint32_t partNC)
-    {
-        queOutVals.EnQue<float>(src);
-    }
+    __aicore__ inline void CastBF16BackFloat(LocalTensor<float> src, uint32_t partNC) { queOutVals.EnQue<float>(src); }
 
     __aicore__ inline void CastBF16BackBFloat(LocalTensor<float> src, uint32_t partNC)
     {
@@ -742,8 +725,8 @@ protected:
         for (uint32_t curWidthOut = 0, srcOff = 0; curWidthOut < wholeRow;
              curWidthOut += blockKernelDHW, srcOff += alInt8Offset) {
             Select<T>(
-                srcDst[curWidthOut], masks[srcOff], kernelIndexes, static_cast<T>(1.f * kernelDHW), SELMODE::VSEL_TENSOR_SCALAR_MODE,
-                blockKernelDHW);
+                srcDst[curWidthOut], masks[srcOff], kernelIndexes, static_cast<T>(1.f * kernelDHW),
+                SELMODE::VSEL_TENSOR_SCALAR_MODE, blockKernelDHW);
         }
         PipeBarrier<PIPE_V>();
 
@@ -802,9 +785,9 @@ protected:
                 {1, 1, 1, static_cast<uint8_t>(kernelDHW), 0, 0});
         }
         Select<T>(
-            srcDst[MAX_REPEAT_TIMES * maxRep * blockKernelDHW], masks[maskOff * maxRep], kernelIndexes, static_cast<T>(1.f * kernelDHW),
-            SELMODE::VSEL_TENSOR_SCALAR_MODE, blockKernelDHW, rowLen % MAX_REPEAT_TIMES,
-            {1, 1, 1, static_cast<uint8_t>(kernelDHW), 0, 0});
+            srcDst[MAX_REPEAT_TIMES * maxRep * blockKernelDHW], masks[maskOff * maxRep], kernelIndexes,
+            static_cast<T>(1.f * kernelDHW), SELMODE::VSEL_TENSOR_SCALAR_MODE, blockKernelDHW,
+            rowLen % MAX_REPEAT_TIMES, {1, 1, 1, static_cast<uint8_t>(kernelDHW), 0, 0});
         PipeBarrier<PIPE_V>();
 
         Muls(kernelIndexes, kernelIndexes, (T)-1.f, blockKernelDHW);

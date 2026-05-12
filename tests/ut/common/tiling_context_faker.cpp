@@ -17,8 +17,7 @@ TilingContextFaker& TilingContextFaker::operator=(TilingContextFaker&& faker)
     return *this;
 }
 
-TilingContextFaker::TilingContextFaker(TilingContextFaker&& faker) : KernelRunContextHolder(std::move(faker))
-{}
+TilingContextFaker::TilingContextFaker(TilingContextFaker&& faker) : KernelRunContextHolder(std::move(faker)) {}
 
 TilingContextFaker& TilingContextFaker::SetOpType(const std::string opType)
 {
@@ -263,7 +262,7 @@ TilingContextFaker& TilingContextFaker::DeterministicInfo(int32_t deterministicI
 TilingContextFaker& TilingContextFaker::ConstInput(
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>>& constTensors)
 {
-    for (auto& constPair: constTensors) {
+    for (auto& constPair : constTensors) {
         while (inputTensors_.size() <= constPair.first) {
             inputTensors_.emplace_back(Tensor());
         }

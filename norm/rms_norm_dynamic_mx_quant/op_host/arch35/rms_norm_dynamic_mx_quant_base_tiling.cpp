@@ -101,7 +101,8 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
     auto inputBetaPtr = context_->GetOptionalInputDesc(2);
     if (inputBetaPtr != nullptr) {
         auto betaDtype = inputBetaPtr->GetDataType();
-        std::string betaReasonStr = "same as gamma (" + Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype_)) + ")";
+        std::string betaReasonStr =
+            "same as gamma (" + Ops::Base::ToString(static_cast<ge::DataType>(gammaDtype_)) + ")";
         OP_CHECK_IF(
             betaDtype != gammaDtype_,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -221,8 +222,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
 
     OP_CHECK_IF(
         xShapeDimNum < 1 || xShapeDimNum > MAX_DIM_NUM,
-        OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context_->GetNodeName(), "x", std::to_string(xShapeDimNum).c_str(), "1D to 7D"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(xShapeDimNum).c_str(), "1D to 7D"),
         return ge::GRAPH_FAILED);
 
     int64_t xLastDim = xShape.GetDim(xShapeDimNum - 1);
@@ -299,21 +299,20 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
 
         auto expectedRstdShape = xShape;
         expectedRstdShape.SetDim(xShapeDimNum - 1, 1);
-        std::string rstdReasonStr = "rstd shape should be " + Ops::Base::ToString(expectedRstdShape) + ", same dims as x except last dim is 1";
+        std::string rstdReasonStr =
+            "rstd shape should be " + Ops::Base::ToString(expectedRstdShape) + ", same dims as x except last dim is 1";
         for (int64_t i = 0; i < xShapeDimNum - 1; i++) {
             OP_CHECK_IF(
                 rstdShape.GetDim(i) != xShape.GetDim(i),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context_->GetNodeName(), "rstd", Ops::Base::ToString(rstdShape).c_str(),
-                    rstdReasonStr.c_str()),
+                    context_->GetNodeName(), "rstd", Ops::Base::ToString(rstdShape).c_str(), rstdReasonStr.c_str()),
                 return ge::GRAPH_FAILED);
         }
 
         OP_CHECK_IF(
             rstdShape.GetDim(xShapeDimNum - 1) != 1,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "rstd", Ops::Base::ToString(rstdShape).c_str(),
-                rstdReasonStr.c_str()),
+                context_->GetNodeName(), "rstd", Ops::Base::ToString(rstdShape).c_str(), rstdReasonStr.c_str()),
             return ge::GRAPH_FAILED);
     }
 

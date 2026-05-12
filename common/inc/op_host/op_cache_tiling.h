@@ -66,12 +66,12 @@ bool GenWqbmmTiling(
 
 namespace Ops {
 namespace NN {
-using optiling::WQBMM_MSD;
-using optiling::WQBMM_CUSTOM;
-using optiling::TilingPrepareForOpCache;
-using optiling::GenTiling;
 using optiling::CheckSupportConditionQbmm;
+using optiling::GenTiling;
 using optiling::GenWqbmmTiling;
+using optiling::TilingPrepareForOpCache;
+using optiling::WQBMM_CUSTOM;
+using optiling::WQBMM_MSD;
 } // namespace NN
 } // namespace Ops
 #endif

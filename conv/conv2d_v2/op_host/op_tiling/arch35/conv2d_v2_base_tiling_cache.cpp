@@ -32,8 +32,9 @@ bool Conv2dBaseTiling::GetTilingFromCache()
     }
 
     Conv2dTilingCache& tilingCache = Conv2dTilingCache::GetInstance();
-    OP_LOGD(context_->GetNodeName(), "%s AscendC: current cache size is %zu.",
-            paramInfo_.nodeType.c_str(), tilingCache.GetCacheSize());
+    OP_LOGD(
+        context_->GetNodeName(), "%s AscendC: current cache size is %zu.", paramInfo_.nodeType.c_str(),
+        tilingCache.GetCacheSize());
     GetCacheTilingInputArgs();
     if (tilingCache.GetCachedTiling(cacheInputArgs_, cachedTilingData_)) {
         TranslateCachedTilingData();
@@ -51,8 +52,9 @@ bool Conv2dBaseTiling::AddTilingToCache()
 
     Conv2dTilingCache& tilingCache = Conv2dTilingCache::GetInstance();
     if (tilingCache.GetCacheSize() == MAX_CACHE_SIZE) {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: current cache size is 4096, do not add tiling to cache.",
-                paramInfo_.nodeType.c_str());
+        OP_LOGD(
+            context_->GetNodeName(), "%s AscendC: current cache size is 4096, do not add tiling to cache.",
+            paramInfo_.nodeType.c_str());
         return false;
     }
 
@@ -309,5 +311,5 @@ void Conv2dBaseTiling::TranslateCachedTilingData()
     flagInfo_.mSplitModeFlag = cachedTilingData_.mSplitModeFlag;
 }
 
-}
-}
+} // namespace conv_ops_tiling
+} // namespace optiling

@@ -36,11 +36,9 @@ constexpr uint32_t DYNAMIC_QUANT_FP16_BUF_SCALE = 2;
 
 using AscendC::HardEvent;
 
-class DynamicQuantAlign310p
-{
+class DynamicQuantAlign310p {
 public:
-    __aicore__ inline DynamicQuantAlign310p()
-    {}
+    __aicore__ inline DynamicQuantAlign310p() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR y, GM_ADDR scale, GM_ADDR offset, const DynamicQuantTilingData* __restrict tilingData)
     {

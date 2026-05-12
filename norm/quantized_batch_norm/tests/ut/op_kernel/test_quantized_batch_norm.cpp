@@ -33,14 +33,8 @@ extern "C" __global__ __aicore__ void quantized_batch_norm(
 
 class quantized_batch_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << " quantized_batch_norm_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << " quantized_batch_norm_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << " quantized_batch_norm_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << " quantized_batch_norm_test TearDown\n" << endl; }
 };
 
 TEST_F(quantized_batch_norm_test, test_case_1001)

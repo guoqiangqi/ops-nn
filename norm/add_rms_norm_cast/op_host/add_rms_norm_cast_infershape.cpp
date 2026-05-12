@@ -60,7 +60,7 @@ static ge::graphStatus InferShape4AddRmsNormCast(gert::InferShapeContext* contex
         OP_LOGD(context, "End to do InferShape4AddRmsNormCast with unknown rank.");
         return GRAPH_SUCCESS;
     }
- 
+
     OP_CHECK_IF(
         xDimNum < gammaDimNum, OP_LOGE(context, "x dim num should not be smaller than gamma dim num."),
         return GRAPH_FAILED);

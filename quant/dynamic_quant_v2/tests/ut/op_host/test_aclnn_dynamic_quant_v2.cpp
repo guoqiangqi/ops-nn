@@ -21,18 +21,11 @@
 using namespace op;
 using namespace std;
 
-class l2_dynamic_quant_v2_test : public testing::Test
-{
+class l2_dynamic_quant_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_dynamic_quant_v2_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_dynamic_quant_v2_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_dynamic_quant_v2_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_dynamic_quant_v2_test TearDown" << endl; }
 };
 
 TEST_F(l2_dynamic_quant_v2_test, ascend910B2_dynamic_quant_v2_bf16)

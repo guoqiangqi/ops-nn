@@ -48,22 +48,22 @@ struct LinearIndexTilingDataDef {
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
-#define GET_TILING_DATA(tilingData, tilingPointer)                             \
+#define GET_TILING_DATA(tilingData, tilingPointer)                                \
     LinearIndexTilingDataDef tilingData;                                          \
     INIT_TILING_DATA(LinearIndexTilingDataDef, tilingDataPointer, tilingPointer); \
-    (tilingData).usedCoreNum = tilingDataPointer->usedCoreNum;                 \
-    (tilingData).eachCount = tilingDataPointer->eachCount;                     \
-    (tilingData).lastCount = tilingDataPointer->lastCount;                     \
-    (tilingData).indicesCount = tilingDataPointer->indicesCount;               \
-    (tilingData).indicesAlign = tilingDataPointer->indicesAlign;               \
-    (tilingData).maxSize = tilingDataPointer->maxSize;                         \
-    (tilingData).eachNum = tilingDataPointer->eachNum;                         \
-    (tilingData).eachLoop = tilingDataPointer->eachLoop;                       \
-    (tilingData).eachTail = tilingDataPointer->eachTail;                       \
-    (tilingData).lastNum = tilingDataPointer->lastNum;                         \
-    (tilingData).lastLoop = tilingDataPointer->lastLoop;                       \
-    (tilingData).lastTail = tilingDataPointer->lastTail;                       \
-    (tilingData).target = tilingDataPointer->target;                           \
-    (tilingData).selfStride = tilingDataPointer->selfStride;                   \
+    (tilingData).usedCoreNum = tilingDataPointer->usedCoreNum;                    \
+    (tilingData).eachCount = tilingDataPointer->eachCount;                        \
+    (tilingData).lastCount = tilingDataPointer->lastCount;                        \
+    (tilingData).indicesCount = tilingDataPointer->indicesCount;                  \
+    (tilingData).indicesAlign = tilingDataPointer->indicesAlign;                  \
+    (tilingData).maxSize = tilingDataPointer->maxSize;                            \
+    (tilingData).eachNum = tilingDataPointer->eachNum;                            \
+    (tilingData).eachLoop = tilingDataPointer->eachLoop;                          \
+    (tilingData).eachTail = tilingDataPointer->eachTail;                          \
+    (tilingData).lastNum = tilingDataPointer->lastNum;                            \
+    (tilingData).lastLoop = tilingDataPointer->lastLoop;                          \
+    (tilingData).lastTail = tilingDataPointer->lastTail;                          \
+    (tilingData).target = tilingDataPointer->target;                              \
+    (tilingData).selfStride = tilingDataPointer->selfStride;                      \
     (tilingData).indicesStride = tilingDataPointer->indicesStride;
 #endif // _FAST_OP_TEST_LINEAR_INDEX_TILING_H_

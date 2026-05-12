@@ -48,8 +48,8 @@ ge::graphStatus LogSigmoidTiling::CheckDtype()
     this->outputDtype = outputDesc->GetDataType();
 
     OP_CHECK_IF(
-        inputDtype != this->outputDtype, OP_LOGE(tilingContext->GetNodeName(), "dtype of input and output are not same"),
-        return ge::GRAPH_FAILED);
+        inputDtype != this->outputDtype,
+        OP_LOGE(tilingContext->GetNodeName(), "dtype of input and output are not same"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -72,8 +72,7 @@ ge::graphStatus LogSigmoidTiling::CheckShape()
 ge::graphStatus LogSigmoidTiling::RunTiling()
 {
     OP_CHECK_IF(
-        tilingContext == nullptr, OP_LOGE("CheckContextValid", "tilingContext is nullptr!"),
-        return ge::GRAPH_FAILED);
+        tilingContext == nullptr, OP_LOGE("CheckContextValid", "tilingContext is nullptr!"), return ge::GRAPH_FAILED);
     OP_LOGD(tilingContext->GetNodeName(), "LogSigmoidTiling RunTiling enter.");
 
     // check type and shape
@@ -122,7 +121,7 @@ static ge::graphStatus Tiling4LogSigmoid(gert::TilingContext* tilingContext)
 {
     auto compileInfo = tilingContext->GetCompileInfo<ElewiseCompileInfo>();
     OPS_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
-    
+
     OP_LOGD(tilingContext->GetNodeName(), "START LogSigmoid AscendC Tiling \n");
     LogSigmoidTiling LogSigmoidTiling(tilingContext);
     return LogSigmoidTiling.RunTiling();
@@ -133,6 +132,5 @@ ge::graphStatus TilingPrepareForLogSigmoid([[maybe_unused]] gert::TilingParseCon
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(LogSigmoid).Tiling(Tiling4LogSigmoid)
-                            .TilingParse<ElewiseCompileInfo>(TilingPrepareForLogSigmoid);
+IMPL_OP_OPTILING(LogSigmoid).Tiling(Tiling4LogSigmoid).TilingParse<ElewiseCompileInfo>(TilingPrepareForLogSigmoid);
 } // namespace optiling

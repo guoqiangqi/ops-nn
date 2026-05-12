@@ -51,10 +51,9 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 __attribute__((visibility("default"))) aclnnStatus aclnnDynamicQuantV3GetWorkspaceSize(
-    const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* groupIndexOptional,
-    int64_t dstType, bool isSymmetrical, const char* quantMode,
-    const aclTensor* yOut, const aclTensor* scaleOut, const aclTensor* offsetOut, uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+    const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* groupIndexOptional, int64_t dstType,
+    bool isSymmetrical, const char* quantMode, const aclTensor* yOut, const aclTensor* scaleOut,
+    const aclTensor* offsetOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnDynamicQuantV3的第二段接口，用于执行计算。
@@ -65,11 +64,11 @@ __attribute__((visibility("default"))) aclnnStatus aclnnDynamicQuantV3GetWorkspa
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnDynamicQuantV3(void* workspace, uint64_t workspaceSize,
-                                                                       aclOpExecutor* executor, aclrtStream stream);
+__attribute__((visibility("default"))) aclnnStatus aclnnDynamicQuantV3(
+    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // ACLNN_DYNAMIC_QUANT_V3_H_
+#endif // ACLNN_DYNAMIC_QUANT_V3_H_

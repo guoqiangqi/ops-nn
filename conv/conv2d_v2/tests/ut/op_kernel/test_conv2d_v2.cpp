@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 #include <iostream>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
@@ -21,18 +20,14 @@ constexpr uint32_t DIM3 = 3;
 constexpr uint32_t SIZE_1K = 1024;
 constexpr uint32_t NUM_16 = 16;
 
-extern "C" __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
-                                               GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void conv2dv2(
+    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
 class Conv2DV2KernelTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "Conv2DV2KernelTest SetUp." << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Conv2DV2KernelTest SetUp." << std::endl; }
 
-    static void TearDownTestCase() {
-        std::cout << "Conv2DV2KernelTest TearDown." << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "Conv2DV2KernelTest TearDown." << std::endl; }
 };
 namespace {
 struct ConvShape {
@@ -55,8 +50,10 @@ struct TilingInput {
 
 uint64_t CalcOutputShape(const ConvShape& convShape)
 {
-    return ((convShape.shape + convShape.pad1 + convShape.pad2 - convShape.dilation * (convShape.kernelSize - 1) - 1) /
-        convShape.stride + 1);
+    return (
+        (convShape.shape + convShape.pad1 + convShape.pad2 - convShape.dilation * (convShape.kernelSize - 1) - 1) /
+            convShape.stride +
+        1);
 }
 
 size_t VectorReduceMul(const std::vector<uint64_t>& vec)
@@ -154,10 +151,10 @@ void SetConv2dApiPartTwo(Conv2DTilingData* tiling, const TilingInput& tilingInpu
     tiling->convApiTiling.nStep = 1;
     tiling->convApiTiling.fmapKStride = 1;
     tiling->convApiTiling.weightKStride = 1;
-    tiling->convApiTiling.cinOffsetBlockInGM = tiling->convApiTiling.kAL1 /
-        tiling->convApiTiling.kernelHxkernelW * tiling->convApiTiling.orgHixWi;
-    tiling->convApiTiling.coutOffsetBlock = (tiling->convApiTiling.orgCi /
-        tiling->convApiTiling.groups) * tiling->convApiTiling.kernelHxkernelW;
+    tiling->convApiTiling.cinOffsetBlockInGM =
+        tiling->convApiTiling.kAL1 / tiling->convApiTiling.kernelHxkernelW * tiling->convApiTiling.orgHixWi;
+    tiling->convApiTiling.coutOffsetBlock =
+        (tiling->convApiTiling.orgCi / tiling->convApiTiling.groups) * tiling->convApiTiling.kernelHxkernelW;
     tiling->convApiTiling.nL1DivBlockSize = tiling->convApiTiling.nBL1 / N0;
     tiling->convApiTiling.kernelH = weightShape[DIM2];
     tiling->convApiTiling.kernelW = weightShape[DIM3];
@@ -202,10 +199,8 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
     std::vector<uint64_t> pads = {0, 0, 0, 0};
     std::vector<uint64_t> strides = {1, 1};
     std::vector<uint64_t> dilations = {1, 1};
-    ConvShape convShapeH =
-        {inputShape[DIM2], pads[0], pads[1], dilations[0], strides[0], weightShape[DIM2]};
-    ConvShape convShapeW =
-        {inputShape[DIM3], pads[DIM2], pads[DIM3], dilations[1], strides[1], weightShape[DIM3]};
+    ConvShape convShapeH = {inputShape[DIM2], pads[0], pads[1], dilations[0], strides[0], weightShape[DIM2]};
+    ConvShape convShapeW = {inputShape[DIM3], pads[DIM2], pads[DIM3], dilations[1], strides[1], weightShape[DIM3]};
     uint64_t ho = CalcOutputShape(convShapeH);
     uint64_t wo = CalcOutputShape(convShapeW);
     std::vector<uint64_t> outputShape = {inputShape[0], weightShape[0], ho, wo};
@@ -246,5 +241,5 @@ TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_base)
     std::vector<uint64_t> inputShape = {1, 1, 1, 1};
     std::vector<uint64_t> weightShape = {1, 1, 1, 1};
 
-    //TestSimpleKernel(inputShape, weightShape);
+    // TestSimpleKernel(inputShape, weightShape);
 }

@@ -24,15 +24,9 @@ using namespace std;
 
 class l2_max_pool2d_with_mask_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2_max_pool2d_with_mask_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2_max_pool2d_with_mask_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2_max_pool2d_with_mask_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2_max_pool2d_with_mask_test TearDown" << std::endl; }
 };
 
 // 正常场景：数据类型为float
@@ -193,7 +187,6 @@ TEST_F(l2_max_pool2d_with_mask_test, normal_float16_stride_null)
 //         // ut.TestPrecision();
 //     }
 // }
-
 
 // 正常场景：kernel的size是2
 TEST_F(l2_max_pool2d_with_mask_test, ascend910B2_normal_kernel_size2)

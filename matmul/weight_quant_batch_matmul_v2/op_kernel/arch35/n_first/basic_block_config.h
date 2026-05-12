@@ -97,7 +97,7 @@ __aicore__ constexpr UbBufferInfo GetNzBufferInfo()
         .highBitDataUbTotalSize = 128 * GetKBUnit<half>(),         // 128KB
         .antiQuantScaleUbTotalSize = 4 * GetKBUnit<half>(),        // 4KB
         .antiQuantScaleAfterCastUbTotalSize = 0,
-        .antiQuantOffsetUbTotalSize = 4 * GetKBUnit<half>(), // 4KB
+        .antiQuantOffsetUbTotalSize = 4 * GetKBUnit<half>(),       // 4KB
         .weightInputLowBitUbSingleBufferSize = 112 * GetKBUnit<int8_t>() / vecConfig.ubMte2BufferNum,
         .antiQuantScaleUbSingleBufferSize = 4 * GetKBUnit<half>() / vecConfig.ubMte2BufferNum,
         .antiQuantScaleAfterCastUbSingleBufferSize = 0,
@@ -133,7 +133,7 @@ __aicore__ constexpr UbBufferInfo GetNdBufferInfo()
         .highBitDataUbTotalSize = 66 * GetKBUnit<half>(),          // 66KB
         .antiQuantScaleUbTotalSize = 4 * GetKBUnit<half>(),        // 4KB
         .antiQuantScaleAfterCastUbTotalSize = 0,
-        .antiQuantOffsetUbTotalSize = 4 * GetKBUnit<half>(), // 4KB
+        .antiQuantOffsetUbTotalSize = 4 * GetKBUnit<half>(),       // 4KB
         .weightInputLowBitUbSingleBufferSize = 174 * GetKBUnit<int8_t>() / vecConfig.ubMte2BufferNum,
         .antiQuantScaleUbSingleBufferSize = 4 * GetKBUnit<half>() / vecConfig.ubMte2BufferNum,
         .antiQuantScaleAfterCastUbSingleBufferSize = 0,
@@ -226,4 +226,3 @@ __aicore__ constexpr VfConfig GetVfConfig()
     }
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

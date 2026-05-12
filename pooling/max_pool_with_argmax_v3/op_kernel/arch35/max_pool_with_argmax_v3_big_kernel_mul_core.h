@@ -128,10 +128,7 @@ private:
         return (inputValue + upperValue - 1) / upperValue * upperValue;
     }
 
-    __aicore__ inline int64_t Min(int64_t a, int64_t b)
-    {
-        return (a > b) ? b : a;
-    }
+    __aicore__ inline int64_t Min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     __aicore__ inline bool IsNan(T2 value)
     {
@@ -231,9 +228,9 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernelMulCore<T1, T2, TINDEX>::Init
 
     pipe->InitBuffer(
         inputQue, BUFFER_NUM,
-        tilingData->maxCountLength * sizeof(float));              // 原地cast 并复用为 nan index 的列表
-    pipe->InitBuffer(maxUB, tilingData->valueBufferLength);       // next do 256  参数化
-    pipe->InitBuffer(maxUBOutput, tilingData->valueBufferLength); // next do 256  参数化
+        tilingData->maxCountLength * sizeof(float));                      // 原地cast 并复用为 nan index 的列表
+    pipe->InitBuffer(maxUB, tilingData->valueBufferLength);               // next do 256  参数化
+    pipe->InitBuffer(maxUBOutput, tilingData->valueBufferLength);         // next do 256  参数化
     pipe->InitBuffer(indicesInitUB, tilingData->maxCountLength * sizeof(float));
     pipe->InitBuffer(maskNanUB, tilingData->maxCountLength / MASK_RATIO); // 复用为reducemax时候的临时空间 worklocal
     pipe->InitBuffer(nanMaxIndexUB, tilingData->valueBufferLength);

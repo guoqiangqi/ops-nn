@@ -120,8 +120,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList(const aclTenso
     int64_t hValue = gradOutputShape.GetDim(gradOutputDimNum - H_DIM_INDEX_FROM_LAST);
     int64_t wValue = gradOutputShape.GetDim(gradOutputDimNum - W_DIM_INDEX_FROM_LAST);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || 
-        Ops::NN::AclnnUtil::IsRegbase()) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
         if (dValue == 1 && hValue == 1 && wValue == 1) {
             return ASCEND910B_ALLONE_DTYPE_DTYPE_SUPPORT_LIST;
         } else {
@@ -314,7 +313,6 @@ static aclnnStatus DoCommonAdaptiveAvgPool3dBackward(
     return ACLNN_SUCCESS;
 }
 
-
 static aclnnStatus Do950CommonAdaptiveAvgPool3dBackward(
     const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
 {
@@ -337,7 +335,7 @@ static aclnnStatus SelectAdaptiveAvgPool3dBackward(
     }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return Do950CommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
-    } 
+    }
     return DoCommonAdaptiveAvgPool3dBackward(gradOutput, self, out, executor);
 }
 

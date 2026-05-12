@@ -20,32 +20,36 @@
 #include "quant_batch_matmul_v3_tiling_data.h"
 namespace QuantBatchMatmulV3 {
 
-template <typename x1Type, typename x2Type, typename biasType, typename yType, CubeFormat formatX1, CubeFormat formatX2,
-          CubeFormat formatY, bool aTrans, bool bTrans>
+template <
+    typename x1Type, typename x2Type, typename biasType, typename yType, CubeFormat formatX1, CubeFormat formatX2,
+    CubeFormat formatY, bool aTrans, bool bTrans>
 class MatMulPerBlockASW {
 public:
     __aicore__ inline MatMulPerBlockASW() {}
-    __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale,
-                                GM_ADDR cGM, GM_ADDR workSpace, const void *tilingData, TPipe *que);
+    __aicore__ inline void Init(
+        GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workSpace,
+        const void* tilingData, TPipe* que);
     __aicore__ inline void Process();
     __aicore__ inline void ProcessWithoutBatch();
 
 protected:
-    const DequantBmm::QuantBatchMatmulV3TilingDataParams *quantBmmTilingData_;
+    const DequantBmm::QuantBatchMatmulV3TilingDataParams* quantBmmTilingData_;
     QuantBmmAswBlock block_;
-    MatMulPerBlock<x1Type, x2Type, float, biasType, float, yType, formatX1, formatX2, formatY, aTrans, bTrans, float,
-                   QuantBatchMatmulV3::QuantBmmAswBlock>
+    MatMulPerBlock<
+        x1Type, x2Type, float, biasType, float, yType, formatX1, formatX2, formatY, aTrans, bTrans, float,
+        QuantBatchMatmulV3::QuantBmmAswBlock>
         mm_;
 };
 
-template <typename x1Type, typename x2Type, typename biasType, typename yType, CubeFormat formatX1, CubeFormat formatX2,
-          CubeFormat formatY, bool aTrans, bool bTrans>
-__aicore__ inline void MatMulPerBlockASW<x1Type, x2Type, biasType, yType, formatX1, formatX2, formatY, aTrans,
-                                         bTrans>::Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale,
-                                                       GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workSpace,
-                                                       const void *tilingData, TPipe *que)
+template <
+    typename x1Type, typename x2Type, typename biasType, typename yType, CubeFormat formatX1, CubeFormat formatX2,
+    CubeFormat formatY, bool aTrans, bool bTrans>
+__aicore__ inline void
+MatMulPerBlockASW<x1Type, x2Type, biasType, yType, formatX1, formatX2, formatY, aTrans, bTrans>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bias, GM_ADDR scale, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workSpace,
+    const void* tilingData, TPipe* que)
 {
-    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams *>(tilingData);
+    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(tilingData);
     uint32_t blockIdx = GetBlockIdx();
     if ASCEND_IS_AIV {
         blockIdx = blockIdx / AscendC::GetTaskRation();
@@ -54,8 +58,9 @@ __aicore__ inline void MatMulPerBlockASW<x1Type, x2Type, biasType, yType, format
     mm_.Init(quantBmmTilingData_->matmulTiling, aGM, bGM, bias, scale, perTokenScale, cGM, block_, workSpace, que);
 }
 
-template <typename x1Type, typename x2Type, typename biasType, typename yType, CubeFormat formatX1, CubeFormat formatX2,
-          CubeFormat formatY, bool aTrans, bool bTrans>
+template <
+    typename x1Type, typename x2Type, typename biasType, typename yType, CubeFormat formatX1, CubeFormat formatX2,
+    CubeFormat formatY, bool aTrans, bool bTrans>
 __aicore__ inline void
 MatMulPerBlockASW<x1Type, x2Type, biasType, yType, formatX1, formatX2, formatY, aTrans, bTrans>::Process()
 {
@@ -71,8 +76,9 @@ MatMulPerBlockASW<x1Type, x2Type, biasType, yType, formatX1, formatX2, formatY, 
     mm_.AicEnd();
 }
 
-template <typename x1Type, typename x2Type, typename biasType, typename yType, CubeFormat formatX1, CubeFormat formatX2,
-          CubeFormat formatY, bool aTrans, bool bTrans>
+template <
+    typename x1Type, typename x2Type, typename biasType, typename yType, CubeFormat formatX1, CubeFormat formatX2,
+    CubeFormat formatY, bool aTrans, bool bTrans>
 __aicore__ inline void
 MatMulPerBlockASW<x1Type, x2Type, biasType, yType, formatX1, formatX2, formatY, aTrans, bTrans>::ProcessWithoutBatch()
 {
@@ -90,5 +96,4 @@ MatMulPerBlockASW<x1Type, x2Type, biasType, yType, formatX1, formatX2, formatY, 
         mm_.Iterate();
     }
 }
-}  // namespace QuantBatchMatmulV3
-
+} // namespace QuantBatchMatmulV3

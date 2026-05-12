@@ -24,13 +24,13 @@ using namespace AscendC;
 using namespace AscendC::MicroAPI;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
-using RmsNorm::GetOverflowMode;
-using RmsNorm::SetOverflowMode;
 using RmsNorm::castTraitFp322Fp8;
 using RmsNorm::castTraitFp322Hifp8;
 using RmsNorm::CopyInX;
 using RmsNorm::CopyOutX;
 using RmsNorm::CopyOutY;
+using RmsNorm::GetOverflowMode;
+using RmsNorm::SetOverflowMode;
 using RmsNorm::YCopyOutImpl;
 
 constexpr uint64_t ALIGN_512_FACTOR = 512;
@@ -78,14 +78,13 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 __aicore__ inline void SetQuantGlobalBuffers(
     GlobalTensor<T_X>& x1Gm, GlobalTensor<T_X>& x2Gm, GlobalTensor<T_X>& gammaGm, GlobalTensor<T_X>& betaGm,
-    GlobalTensor<T_SCALES>& scales1Gm, GlobalTensor<T_SCALES>& scales2Gm,
-    GlobalTensor<T_ZEROPOINTS>& zeroPoints1Gm, GlobalTensor<T_ZEROPOINTS>& zeroPoints2Gm,
-    GlobalTensor<T_Y>& y1Gm, GlobalTensor<T_Y>& y2Gm, GlobalTensor<T_X>& xGm,
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2,
-    GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
-    uint64_t blockIdx, uint64_t mPerCore, uint64_t mCore, uint64_t numN)
+    GlobalTensor<T_SCALES>& scales1Gm, GlobalTensor<T_SCALES>& scales2Gm, GlobalTensor<T_ZEROPOINTS>& zeroPoints1Gm,
+    GlobalTensor<T_ZEROPOINTS>& zeroPoints2Gm, GlobalTensor<T_Y>& y1Gm, GlobalTensor<T_Y>& y2Gm, GlobalTensor<T_X>& xGm,
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1, GM_ADDR zeroPoints2,
+    GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, uint64_t blockIdx, uint64_t mPerCore, uint64_t mCore,
+    uint64_t numN)
 {
-    constexpr bool HAS_BETA = (((TILING_KEY % 1000)/100) == 1);
+    constexpr bool HAS_BETA = (((TILING_KEY % 1000) / 100) == 1);
     constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
     constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
     constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
@@ -121,11 +120,10 @@ __aicore__ inline void InitQuantPipeBuffers(
     TQue<QuePosition::VECIN, 1>& inQueueBeta, TQue<QuePosition::VECIN, 1>& inQueueScales1,
     TQue<QuePosition::VECIN, 1>& inQueueScales2, TQue<QuePosition::VECIN, 1>& inQueueZeroPoints1,
     TQue<QuePosition::VECIN, 1>& inQueueZeroPoints2, TQue<QuePosition::VECOUT, 1>& outQueueY1,
-    TQue<QuePosition::VECOUT, 1>& outQueueY2, TBuf<TPosition::VECCALC>& rstdBuf,
-    TBuf<TPosition::VECCALC>& reduceBuf, uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign,
-    uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
+    TQue<QuePosition::VECOUT, 1>& outQueueY2, TBuf<TPosition::VECCALC>& rstdBuf, TBuf<TPosition::VECCALC>& reduceBuf,
+    uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign, uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
 {
-    constexpr bool HAS_BETA = (((TILING_KEY % 1000)/100) == 1);
+    constexpr bool HAS_BETA = (((TILING_KEY % 1000) / 100) == 1);
     constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
     constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
     constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
@@ -169,7 +167,8 @@ template <
     bool HAS_ZEROPOINTS = false, bool HAS_BETA = false, bool DIV_MODE = true>
 __aicore__ inline void ComputeY(
     LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal,
-    LocalTensor<T_X>& betaLocal, LocalTensor<T_SCALES>& scalesLocal, LocalTensor<T_ZEROPOINTS>& zeroPointsLocal, uint32_t rstdOffset, uint32_t count)
+    LocalTensor<T_X>& betaLocal, LocalTensor<T_SCALES>& scalesLocal, LocalTensor<T_ZEROPOINTS>& zeroPointsLocal,
+    uint32_t rstdOffset, uint32_t count)
 {
     uint32_t sreg = (uint32_t)count;
     uint16_t repeatTimes = CeilDivision(count, V_LENGTH);
@@ -227,11 +226,9 @@ __aicore__ inline void ComputeY(
                     Cast<float, int32_t, castTraitInt322Fp32>(xReg, yRegInt32, maskReg);
                     Cast<half, float, castTraitFp322Fp16>(yRegFp16, xReg, maskReg);
                     Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegFp16, maskReg);
-                } else if constexpr (
-                    IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+                } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
                     Cast<T_Y, float, castTraitFp322Fp8>(yReg, xReg, maskReg);
-                } else if constexpr (
-                    IsSameType<T_Y, hifloat8_t>::value) {
+                } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
                     Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xReg, maskReg);
                 }
 
@@ -310,11 +307,9 @@ __aicore__ inline void ComputeY(
                     Cast<float, int32_t, castTraitInt322Fp32>(xRegFp32, yRegInt32, maskReg);
                     Cast<half, float, castTraitFp322Fp16>(yRegFp16, xRegFp32, maskReg);
                     Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegFp16, maskReg);
-                } else if constexpr (
-                    IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+                } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
                     Cast<T_Y, float, castTraitFp322Fp8>(yReg, xRegFp32, maskReg);
-                } else if constexpr (
-                    IsSameType<T_Y, hifloat8_t>::value) {
+                } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
                     Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xRegFp32, maskReg);
                 }
                 DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);

@@ -41,10 +41,7 @@ constexpr float GLU_BIAS_DEFAULT = 1.0;
 
 static const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 // 获取INPUT/OUTPUT/ATTR信息
-ge::graphStatus ClippedSwigluTiling::GetShapeAttrsInfo()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ClippedSwigluTiling::GetShapeAttrsInfo() { return ge::GRAPH_SUCCESS; }
 // 获取平台信息比如CoreNum、UB/L1/L0C资源大小
 ge::graphStatus ClippedSwigluTiling::GetPlatformInfo()
 {
@@ -100,10 +97,7 @@ ge::graphStatus ClippedSwigluTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 // 计算高阶API的TilingData
-ge::graphStatus ClippedSwigluTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ClippedSwigluTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 // 计算Workspace 大小
 ge::graphStatus ClippedSwigluTiling::GetWorkspaceSize()
 {
@@ -122,10 +116,7 @@ ge::graphStatus ClippedSwigluTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t ClippedSwigluTiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
+uint64_t ClippedSwigluTiling::GetTilingKey() const { return tilingKey_; }
 
 // Dump Tiling数据
 void ClippedSwigluTiling::DumpTilingInfo()
@@ -266,8 +257,8 @@ ge::graphStatus ClippedSwigluTiling::CheckY()
             inputShapeY.GetDim(cutDim_)),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        (yDtype != xDtype_),
-        OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please cheack."), return ge::GRAPH_FAILED);
+        (yDtype != xDtype_), OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please cheack."),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

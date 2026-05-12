@@ -44,10 +44,7 @@ template <typename Tp>
 struct is_same<Tp, Tp> : public true_type {};
 
 // 公共函数
-__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y)
-{
-    return y == 0 ? x : (x + y - 1) / y;
-}
+__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y; }
 
 // 公共结构体
 struct BlockParamsCommon {
@@ -212,36 +209,31 @@ __aicore__ inline void ProcessCommon(DerivedClass* self, uint64_t ncIndex)
         }
         self->block_.ncCntIndex = ncIndex;
         self->block_.ncShape =
-            self->block_.ncCntIndex >= (self->params_.ncCnt - 1UL) ? 
-            self->params_.ncTail : self->params_.baseNc;
-            
+            self->block_.ncCntIndex >= (self->params_.ncCnt - 1UL) ? self->params_.ncTail : self->params_.baseNc;
+
         for (uint64_t j = 0; j < self->params_.doCnt; j++) {
             self->block_.doCntIndex = j;
-            self->block_.doShape = 
-                self->block_.doCntIndex >= (self->params_.doCnt - 1) ? 
-                self->params_.doTail : self->params_.baseDo;
-                
+            self->block_.doShape =
+                self->block_.doCntIndex >= (self->params_.doCnt - 1) ? self->params_.doTail : self->params_.baseDo;
+
             for (uint64_t k = 0; k < self->params_.hoCnt; k++) {
                 self->block_.hoCntIndex = k;
-                self->block_.hoShape = 
-                    self->block_.hoCntIndex >= (self->params_.hoCnt - 1) ?
-                    self->params_.hoTail : self->params_.baseHo;
-                    
+                self->block_.hoShape =
+                    self->block_.hoCntIndex >= (self->params_.hoCnt - 1) ? self->params_.hoTail : self->params_.baseHo;
+
                 for (uint64_t l = 0; l < self->params_.woCnt; l++) {
                     self->block_.woCntIndex = l;
-                    self->block_.woShape = 
-                        self->block_.woCntIndex >= (self->params_.woCnt - 1) ?
-                        self->params_.woTail : self->params_.baseWo;
-                        
+                    self->block_.woShape = self->block_.woCntIndex >= (self->params_.woCnt - 1) ? self->params_.woTail :
+                                                                                                  self->params_.baseWo;
+
                     self->block_.offsetGrad =
-                        self->block_.ncCntIndex * self->params_.baseNc * self->params_.doDim *
-                            self->params_.hoDim * self->params_.woDim +
-                        self->block_.doCntIndex * self->params_.baseDo * self->params_.hoDim *
+                        self->block_.ncCntIndex * self->params_.baseNc * self->params_.doDim * self->params_.hoDim *
                             self->params_.woDim +
+                        self->block_.doCntIndex * self->params_.baseDo * self->params_.hoDim * self->params_.woDim +
                         self->block_.hoCntIndex * self->params_.baseHo * self->params_.woDim +
                         self->block_.woCntIndex * self->params_.baseWo;
                     self->block_.offsetArgmax = self->block_.offsetGrad;
-                    
+
                     // 调用派生类的CalcBlock函数
                     self->CalcBlock();
                 }

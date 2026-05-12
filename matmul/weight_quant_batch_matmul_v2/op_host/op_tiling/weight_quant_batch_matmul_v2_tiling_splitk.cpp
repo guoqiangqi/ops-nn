@@ -150,14 +150,13 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingSplitK::DoOpTiling()
     }
     tilingData_->cubeBlockDimM = 1;
     tilingData_->vecBlockDimK = tilingData_->cubeBlockDimK;
-    tilingData_->vecSingleK = 
-        static_cast<uint32_t>(ops::CeilAlign(
-            ops::CeilDiv(matmulInfoPtr_->kSize, static_cast<uint64_t>(tilingData_->cubeBlockDimK)),
-            static_cast<uint64_t>(matmulInfoPtr_->groupSize)));
+    tilingData_->vecSingleK = static_cast<uint32_t>(ops::CeilAlign(
+        ops::CeilDiv(matmulInfoPtr_->kSize, static_cast<uint64_t>(tilingData_->cubeBlockDimK)),
+        static_cast<uint64_t>(matmulInfoPtr_->groupSize)));
     tilingData_->vecSingleN = static_cast<uint32_t>(vecSingleN);
     // vec固定保持2倍cube的方式切分
     tilingData_->vecBlockDimN = tilingData_->cubeBlockDimN * 2;
-    tilingData_->vecSingleKGroupNum = 
+    tilingData_->vecSingleKGroupNum =
         ops::CeilDiv(static_cast<uint64_t>(tilingData_->vecSingleK), matmulInfoPtr_->groupSize);
     OP_TILING_CHECK(
         !GetMatMulTiling(),
@@ -189,13 +188,12 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingSplitK::InstantiateTilingData()
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingSplitK::DoLibApiTiling()
 {
-    tilingData_->cubeSingleNTailLoop = 
-        ops::CeilDiv(
-            matmulInfoPtr_->nSize % tilingData_->matmulTiling.singleCoreN,
-            static_cast<uint64_t>(tilingData_->matmulTiling.singleCoreN));
-    tilingData_->cubeTailM = 
+    tilingData_->cubeSingleNTailLoop = ops::CeilDiv(
+        matmulInfoPtr_->nSize % tilingData_->matmulTiling.singleCoreN,
+        static_cast<uint64_t>(tilingData_->matmulTiling.singleCoreN));
+    tilingData_->cubeTailM =
         CalcTailSize(matmulInfoPtr_->mSize, static_cast<uint64_t>(tilingData_->matmulTiling.singleCoreM));
-    tilingData_->cubeTailN = 
+    tilingData_->cubeTailN =
         CalcTailSize(matmulInfoPtr_->nSize, static_cast<uint64_t>(tilingData_->matmulTiling.baseN));
     return ge::GRAPH_SUCCESS;
 }
@@ -229,13 +227,15 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingSplitK::PostTiling()
         std::max(usedAicNum, CalcTschBlockDim(usedAivNum, compileInfoPtr_->aicNum, compileInfoPtr_->aivNum)));
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    if ( npuArch == NpuArch::DAV_2201 ) {
-        context_->SetScheduleMode(1); // WeightQuantBatchMatmulV2MixSplitKKernel kernel use SyncAll()
+    if (npuArch == NpuArch::DAV_2201) {
+        context_->SetScheduleMode(1);                    // WeightQuantBatchMatmulV2MixSplitKKernel kernel use SyncAll()
     }
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     workspaces[0] = workspaceSize_;
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(), tilingDataSize);
-    if (ret != EOK){
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), tilingData_.get(),
+        tilingDataSize);
+    if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
@@ -243,7 +243,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingSplitK::PostTiling()
 }
 
 uint64_t WeightQuantBatchMatmulV2TilingSplitK::GetTilingKey() const
-{   
+{
     uint64_t socVersionType = 1UL; // 1 means SUPPORT_L0C_TO_OUT
     uint64_t subSocVersionType = 0UL;
     uint64_t antiquantScenario = 0UL;
@@ -262,12 +262,12 @@ uint64_t WeightQuantBatchMatmulV2TilingSplitK::GetTilingKey() const
     bool isBiasFp32 = false;
     bool isWeightNz = false;
     uint64_t templateExtra = 3UL; // 3 means TEMPLATE_EXTRA_NOT_USED
-    uint64_t fullLoadMode = 5UL; // 5 means FULL_LOAD_MODE_NOT_USED
+    uint64_t fullLoadMode = 5UL;  // 5 means FULL_LOAD_MODE_NOT_USED
     uint64_t batch = 0UL;
     return GET_TPL_TILING_KEY(
-        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom,
-        innerPrecise, templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset,
-        hasBias, isBiasFp32, isWeightNz, templateExtra, fullLoadMode, batch);
+        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, subAlgorithmCustom, innerPrecise,
+        templateCustom, apiConstexpr, transA, transB, antiquantType, quantType, hasAntiquantOffset, hasBias, isBiasFp32,
+        isWeightNz, templateExtra, fullLoadMode, batch);
 }
 
 } // namespace optiling

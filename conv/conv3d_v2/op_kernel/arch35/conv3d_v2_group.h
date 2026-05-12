@@ -12,7 +12,7 @@
  * \file conv3d_v2_group.h
  * \brief
  */
- 
+
 #ifndef CONV3D_V2_GROUP_H
 #define CONV3D_V2_GROUP_H
 
@@ -25,21 +25,21 @@ class GroupConv3dV2 : public Conv3dV2Base<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, B
 public:
     __aicore__ inline GroupConv3dV2() {}
 
-    __aicore__ inline void RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                                             const Ops::NN::Conv3dV2::Conv3DV2TilingData& convTilingData,
-                                             const ExtendParams* extendParams = nullptr);
+    __aicore__ inline void RunConv3dV2Kernel(
+        GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const Ops::NN::Conv3dV2::Conv3DV2TilingData& convTilingData,
+        const ExtendParams* extendParams = nullptr);
 
 private:
-    __aicore__ inline bool Conv3dV2KernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                                              const ExtendParams* extendParams,
-                                              const Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingData);
+    __aicore__ inline bool Conv3dV2KernelInit(
+        GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams,
+        const Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingData);
 
     __aicore__ inline bool InitSingleCoreData();
     __aicore__ inline bool InitSingleCoreDataOriGroup();
     __aicore__ inline bool InitSingleCoreDataOptGroup();
     __aicore__ inline void InitBlockNums();
-    __aicore__ inline void InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                                      const ExtendParams* extendParams);
+    __aicore__ inline void InitBuffer(
+        GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams);
 
     __aicore__ inline void Conv3dV2KernelImpl();
 
@@ -63,7 +63,7 @@ public:
     uint64_t singleCoOpt = 0;
     uint64_t singleCi = 0;
     bool isGroupDimTail = false;
-    bool hasScale =false;
+    bool hasScale = false;
     ConvGroupCommon<GroupConv3dV2, Ops::NN::Conv3dV2::Conv3DV2TilingData> convCommon;
 
     constexpr static bool isOptGroup = CONV_CFG::groupType == static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV);
@@ -75,9 +75,10 @@ public:
 };
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-__aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    RunConv3dV2Kernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
-                      const Ops::NN::Conv3dV2::Conv3DV2TilingData& convTilingData, const ExtendParams* extendParams)
+__aicore__ inline void
+GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::RunConv3dV2Kernel(
+    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const Ops::NN::Conv3dV2::Conv3DV2TilingData& convTilingData,
+    const ExtendParams* extendParams)
 {
     if (Conv3dV2KernelInit(x, filter, bias, y, extendParams, convTilingData)) {
         Conv3dV2KernelImpl();
@@ -85,9 +86,10 @@ __aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-__aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    Conv3dV2KernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams,
-                       const Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingData)
+__aicore__ inline bool
+GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::Conv3dV2KernelInit(
+    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams,
+    const Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingData)
 {
     hasScale = (extendParams != nullptr);
     convTilingData = &tilingData;
@@ -109,19 +111,22 @@ __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-__aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    InitBlockNums()
+__aicore__ inline void
+GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::InitBlockNums()
 {
     // NCDHW: batchDim -> groupDim -> nDim -> doDim -> hoDim
     // NDHWC: batchDim -> doDim -> hoDim -> groupDim -> nDim
-    this->batchBlockNums = convTilingData->convRunInfo.doDim * convTilingData->convRunInfo.groupDim * convTilingData->convRunInfo.nDim * convTilingData->convRunInfo.hoDim;
+    this->batchBlockNums = convTilingData->convRunInfo.doDim * convTilingData->convRunInfo.groupDim *
+                           convTilingData->convRunInfo.nDim * convTilingData->convRunInfo.hoDim;
     if constexpr (A_FORMAT == ConvFormat::NCDHW) {
         this->doBlockNums = convTilingData->convRunInfo.hoDim;
         this->hoBlockNums = 1;
-        this->groupBlockNums = convTilingData->convRunInfo.nDim * convTilingData->convRunInfo.hoDim * convTilingData->convRunInfo.doDim;
+        this->groupBlockNums =
+            convTilingData->convRunInfo.nDim * convTilingData->convRunInfo.hoDim * convTilingData->convRunInfo.doDim;
         this->nBlockNums = convTilingData->convRunInfo.doDim * convTilingData->convRunInfo.hoDim;
     } else {
-        this->doBlockNums = convTilingData->convRunInfo.nDim * convTilingData->convRunInfo.hoDim * convTilingData->convRunInfo.groupDim;
+        this->doBlockNums =
+            convTilingData->convRunInfo.nDim * convTilingData->convRunInfo.hoDim * convTilingData->convRunInfo.groupDim;
         this->hoBlockNums = convTilingData->convRunInfo.nDim * convTilingData->convRunInfo.groupDim;
         this->groupBlockNums = convTilingData->convRunInfo.nDim;
         this->nBlockNums = 1;
@@ -129,20 +134,22 @@ __aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-__aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    InitSingleCoreData()
+__aicore__ inline bool
+GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::InitSingleCoreData()
 {
     InitBlockNums();
     DimDataToFill batchToFill(this->singleCoreBatch, this->batchIdxStart, this->isBatchDimTail);
-    bool isRealDim = convCommon.CalcDimData(this->batchBlockNums, convTilingData->convRunInfo.batchDim, convTilingData->convRunInfo.batch,
-                                            convTilingData->convRunInfo.batch, batchToFill);
+    bool isRealDim = convCommon.CalcDimData(
+        this->batchBlockNums, convTilingData->convRunInfo.batchDim, convTilingData->convRunInfo.batch,
+        convTilingData->convRunInfo.batch, batchToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }
 
     DimDataToFill doToFill(this->singleCoreDout, this->doIdxStart, this->isDoDimTail);
-    isRealDim = convCommon.CalcDimData(this->doBlockNums, convTilingData->convRunInfo.doDim, convTilingData->convRunInfo.dout, convTilingData->convRunInfo.dout,
-                                       doToFill);
+    isRealDim = convCommon.CalcDimData(
+        this->doBlockNums, convTilingData->convRunInfo.doDim, convTilingData->convRunInfo.dout,
+        convTilingData->convRunInfo.dout, doToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }
@@ -150,12 +157,13 @@ __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
     if constexpr (isMMode) {
         DimDataToFill mToFill(this->singleCoreM, this->mIdxStart, this->isMDimTail);
         uint64_t totalM = convTilingData->convRunInfo.hout * convTilingData->convRunInfo.wout;
-        isRealDim = convCommon.CalcDimData(this->hoBlockNums, convTilingData->convRunInfo.hoDim, convCommon.AlignB(totalM, M0),
-                                           totalM, mToFill);
+        isRealDim = convCommon.CalcDimData(
+            this->hoBlockNums, convTilingData->convRunInfo.hoDim, convCommon.AlignB(totalM, M0), totalM, mToFill);
     } else {
         DimDataToFill hoToFill(this->singleCoreHo, this->hoIdxStart, this->isHoDimTail);
-        isRealDim = convCommon.CalcDimData(this->hoBlockNums, convTilingData->convRunInfo.hoDim, convTilingData->convRunInfo.hout,
-                                           convTilingData->convRunInfo.hout, hoToFill);
+        isRealDim = convCommon.CalcDimData(
+            this->hoBlockNums, convTilingData->convRunInfo.hoDim, convTilingData->convRunInfo.hout,
+            convTilingData->convRunInfo.hout, hoToFill);
     }
     if (unlikely(!isRealDim)) {
         return false;
@@ -169,12 +177,13 @@ __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-__aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    InitSingleCoreDataOriGroup()
+__aicore__ inline bool
+GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::InitSingleCoreDataOriGroup()
 {
     DimDataToFill groupToFill(singleGroups, groupIdxStart, isGroupDimTail);
-    bool isRealDim = convCommon.CalcDimData(this->groupBlockNums, convTilingData->convRunInfo.groupDim, convTilingData->convRunInfo.groups,
-                                            convTilingData->convRunInfo.groups, groupToFill);
+    bool isRealDim = convCommon.CalcDimData(
+        this->groupBlockNums, convTilingData->convRunInfo.groupDim, convTilingData->convRunInfo.groups,
+        convTilingData->convRunInfo.groups, groupToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }
@@ -189,18 +198,20 @@ __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-__aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    InitSingleCoreDataOptGroup()
+__aicore__ inline bool
+GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::InitSingleCoreDataOptGroup()
 {
     DimDataToFill groupToFill(singleGroupOpt, groupIdxStart, isGroupDimTail);
-    bool isRealDim = convCommon.CalcDimData(this->groupBlockNums, convTilingData->convRunInfo.groupDim, convTilingData->convRunInfo.groupOpt,
-                                            convTilingData->convRunInfo.groupOpt, groupToFill);
+    bool isRealDim = convCommon.CalcDimData(
+        this->groupBlockNums, convTilingData->convRunInfo.groupDim, convTilingData->convRunInfo.groupOpt,
+        convTilingData->convRunInfo.groupOpt, groupToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }
 
     DimDataToFill nToFill(singleCoOpt, this->nIdxStart, this->isNDimTail);
-    isRealDim = convCommon.CalcNDimDataAlign(this->nBlockNums, convTilingData->convRunInfo.nDim, convTilingData->convRunInfo.coutOpt, nToFill);
+    isRealDim = convCommon.CalcNDimDataAlign(
+        this->nBlockNums, convTilingData->convRunInfo.nDim, convTilingData->convRunInfo.coutOpt, nToFill);
     if (unlikely(!isRealDim)) {
         return false;
     }
@@ -211,37 +222,40 @@ __aicore__ inline bool GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_T
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-__aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    InitBuffer(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams)
+__aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::InitBuffer(
+    GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams)
 {
     int64_t diIdxStart = this->doIdxStart * convTilingData->convRunInfo.strideD - convTilingData->convRunInfo.padHead;
     diIdxStart = convCommon.Max(diIdxStart, 0);
     if constexpr (isOptGroup) {
-        convCommon.CalcStartAddrOptGroup(convTilingData->convRunInfo.din, convTilingData->convRunInfo.dout, convTilingData->convRunInfo.kd, this->doIdxStart,
-                                         diIdxStart);
+        convCommon.CalcStartAddrOptGroup(
+            convTilingData->convRunInfo.din, convTilingData->convRunInfo.dout, convTilingData->convRunInfo.kd,
+            this->doIdxStart, diIdxStart);
     } else {
-        convCommon.CalcStartAddrOriGroup(convTilingData->convRunInfo.din, convTilingData->convRunInfo.dout, convTilingData->convRunInfo.kd, this->doIdxStart,
-                                         diIdxStart);
+        convCommon.CalcStartAddrOriGroup(
+            convTilingData->convRunInfo.din, convTilingData->convRunInfo.dout, convTilingData->convRunInfo.kd,
+            this->doIdxStart, diIdxStart);
     }
 
     convCommon.InitBufferCommon(x, filter, bias, y, extendParams);
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-__aicore__ inline void GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::
-    Conv3dV2KernelImpl()
+__aicore__ inline void
+GroupConv3dV2<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::Conv3dV2KernelImpl()
 {
     int64_t diIdxStart = this->doIdxStart * convTilingData->convRunInfo.strideD;
     if constexpr (isMMode) {
         if (unlikely(this->isDoDimTail || this->isNDimTail || this->isMDimTail || this->isBatchDimTail)) {
-            conv.SetSingleOutputShape(this->singleCoreN, this->singleCoreDout, this->singleCoreM,
-                this->singleCoreBatch);
+            conv.SetSingleOutputShape(
+                this->singleCoreN, this->singleCoreDout, this->singleCoreM, this->singleCoreBatch);
         }
         conv.SetFmapStartPosition(diIdxStart, this->mIdxStart, 0);
     } else {
         if (unlikely(this->isDoDimTail || this->isNDimTail || this->isHoDimTail || this->isBatchDimTail)) {
-            conv.SetSingleOutputShape(this->singleCoreN, this->singleCoreDout, this->singleCoreHo,
-                convTilingData->convRunInfo.wout, this->singleCoreBatch);
+            conv.SetSingleOutputShape(
+                this->singleCoreN, this->singleCoreDout, this->singleCoreHo, convTilingData->convRunInfo.wout,
+                this->singleCoreBatch);
         }
         conv.SetFmapStartPosition(diIdxStart, this->singleCoreHiStartPos, 0, 0);
     }

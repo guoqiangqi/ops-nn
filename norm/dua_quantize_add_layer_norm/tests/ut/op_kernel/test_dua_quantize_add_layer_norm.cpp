@@ -26,17 +26,10 @@ extern "C" void dua_quantize_add_layer_norm(
     uint8_t* zeroPoints1, uint8_t* zeroPoints2, uint8_t* y1, uint8_t* y2, uint8_t* x, uint8_t* workspace,
     uint8_t* tiling);
 
-class dua_quantize_add_layer_norm_test : public testing::Test
-{
+class dua_quantize_add_layer_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "dua_quantize_add_layer_norm_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "dua_quantize_add_layer_norm_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "dua_quantize_add_layer_norm_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "dua_quantize_add_layer_norm_test TearDown\n" << endl; }
 };
 
 TEST_F(dua_quantize_add_layer_norm_test, test_case_bf16)

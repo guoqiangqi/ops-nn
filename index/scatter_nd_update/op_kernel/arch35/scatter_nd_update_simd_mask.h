@@ -54,16 +54,19 @@ template <typename T, typename U, typename OFFSET_T>
 __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::Init(
     GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace)
 {
-    varGm_.SetGlobalBuffer((__gm__ T *)(var));
-    indicesGm_.SetGlobalBuffer((__gm__ U *)(indices));
-    updatesGm_.SetGlobalBuffer((__gm__ T *)(updates));
-    yGm_.SetGlobalBuffer((__gm__ T *)(y));
+    varGm_.SetGlobalBuffer((__gm__ T*)(var));
+    indicesGm_.SetGlobalBuffer((__gm__ U*)(indices));
+    updatesGm_.SetGlobalBuffer((__gm__ T*)(updates));
+    yGm_.SetGlobalBuffer((__gm__ T*)(y));
 
-    curCoreIndexCount_ = (GetBlockIdx() != (tilingData_.usedCoreNumBefore - 1) ? tilingData_.eachCoreIndexCount
-                                                                               : tilingData_.tailCoreIndexCount);
+    curCoreIndexCount_ =
+        (GetBlockIdx() != (tilingData_.usedCoreNumBefore - 1) ? tilingData_.eachCoreIndexCount :
+                                                                tilingData_.tailCoreIndexCount);
 
-    pipe_.InitBuffer(maskBuf_,
-        Ops::Base::CeilAlign(tilingData_.varStorageInAxis * sizeof(int8_t), static_cast<uint64_t>(Ops::Base::GetUbBlockSize())));
+    pipe_.InitBuffer(
+        maskBuf_,
+        Ops::Base::CeilAlign(
+            tilingData_.varStorageInAxis * sizeof(int8_t), static_cast<uint64_t>(Ops::Base::GetUbBlockSize())));
     pipe_.InitBuffer(this->outOfstBuf_, tilingData_.indicesFactor * sizeof(OFFSET_T));
     pipe_.InitBuffer(this->indicesBuf_, tilingData_.indicesFactor * tilingData_.indexRankSize * sizeof(U));
     pipe_.InitBuffer(this->strideBuf_, MAX_SHAPE_RANK * sizeof(U));
@@ -101,11 +104,8 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::CopyUpdatesIn(
     LocalTensor<T> updatesLocal = this->dataQueue_.template AllocTensor<T>();
     int64_t indicesOfset = GetBlockIdx() * tilingData_.eachCoreIndexCount + rowIdx * tilingData_.indicesFactor;
     DataCopyExtParams copyParams = {
-        static_cast<uint16_t>(rowLen),
-        static_cast<uint32_t>(colLen * sizeof(T)),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)};
+        static_cast<uint16_t>(rowLen), static_cast<uint32_t>(colLen * sizeof(T)), static_cast<uint32_t>(0),
+        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     DataCopyPadExtParams<T> updatePadParams = {false, 0, 0, 0};
     int64_t rowOfset = indicesOfset * tilingData_.afterAxis;
     int64_t updatesOfset = rowOfset + colIdx * tilingData_.afterAxisFactor;
@@ -141,9 +141,9 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::ProcessMaskOneLi
         WaitFlag<HardEvent::V_S>(eventIdVToS);
         int64_t idx = outOfstLocal(0);
         int64_t outOfstVal = idx * tilingData_.strideList[tilingData_.indexRankSize - 1];
- 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
- 	        continue;
- 	    }
+        if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
+            continue;
+        }
         if (maskLocal(idx) != 0) {
             continue;
         }
@@ -175,9 +175,9 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::CopyOutMultiLine
         int64_t srcOffset = i * colLenAlignSize;
         int64_t idx = outOfstLocal(i);
         int64_t outOfstVal = idx * tilingData_.strideList[tilingData_.indexRankSize - 1];
- 	    if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
- 	        continue;
- 	    }
+        if (outOfstVal < 0 || outOfstVal >= tilingData_.outputStorageShapeSize) {
+            continue;
+        }
         if (maskLocal(idx) == 0) {
             this->template CopyOut<T>(yGm_[outOfstVal], dataLocal[srcOffset], tilingData_.afterAxis);
             maskLocal(idx) = 1;
@@ -213,5 +213,5 @@ __aicore__ inline void ScatterNdUpdateSimdMask<T, U, OFFSET_T>::Process()
         ProcessMaskMultiLine();
     }
 }
-}  // namespace ScatterNdUpdate
-#endif  // SCATTER_ND_UPDATE_SIMD_MASK_H
+} // namespace ScatterNdUpdate
+#endif // SCATTER_ND_UPDATE_SIMD_MASK_H

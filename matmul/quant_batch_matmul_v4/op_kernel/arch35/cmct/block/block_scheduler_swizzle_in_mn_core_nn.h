@@ -44,9 +44,8 @@ public:
     using Params = typename KernelCmct::Params;
     using BlockSchedulerSwizzleInMnCoreCmct = BlockSchedulerSwizzleInMnCore<ProblemShape_, TileShape_, BlockShape_>;
     __aicore__ inline BlockSchedulerSwizzleInMnCoreNN() = delete;
-    __aicore__ inline BlockSchedulerSwizzleInMnCoreNN(const Params &params) : BlockSchedulerSwizzleInMnCoreCmct(params)
-    {
-    }
+    __aicore__ inline BlockSchedulerSwizzleInMnCoreNN(const Params& params) : BlockSchedulerSwizzleInMnCoreCmct(params)
+    {}
 
     __aicore__ inline static Params ToUnderlyingArguments(
         ProblemShape const& problemShape, [[maybe_unused]] Arguments const& args,
@@ -54,12 +53,12 @@ public:
     {
         auto baseM = static_cast<uint32_t>(tiling->matmulTiling.baseM);
         auto baseN = static_cast<uint32_t>(tiling->matmulTiling.baseN);
-        return {.iterateOrder = tiling->matmulTiling.iterateOrder,
-                .problemShape = problemShape,
-                .tileShape = AscendC::MakeShape(baseM, baseN),
-                .blockShape = AscendC::MakeShape(tiling->cubeNumBlocksM, tiling->cubeNumBlocksN)};
+        return {
+            .iterateOrder = tiling->matmulTiling.iterateOrder,
+            .problemShape = problemShape,
+            .tileShape = AscendC::MakeShape(baseM, baseN),
+            .blockShape = AscendC::MakeShape(tiling->cubeNumBlocksM, tiling->cubeNumBlocksN)};
     }
 };
-}  // namespace Block
-}  // namespace QuantBatchMatmulV4
-
+} // namespace Block
+} // namespace QuantBatchMatmulV4

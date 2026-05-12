@@ -88,7 +88,7 @@ int CreateAclTensorWeightNz(
     const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
     aclTensor** tensor)
 {
-    auto size =static_cast<uint64_t>(GetShapeSize(shape) * sizeof(T));
+    auto size = static_cast<uint64_t>(GetShapeSize(shape) * sizeof(T));
     const aclIntArray* mat2Size = aclCreateIntArray(shape.data(), shape.size());
     auto ret = aclnnCalculateMatmulWeightSizeV2(mat2Size, dataType, &size);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCalculateMamtulWeightSizeV2 failed. ERROR: %d\n", ret); return ret);
@@ -198,8 +198,7 @@ int AclnnWeightQuantBatchMatmulNzA16W8Test(int32_t deviceId, aclrtStream& stream
     }
     // 调用aclnnTransMatmulWeight第二段接口
     ret = aclnnTransMatmulWeight(workspaceTransMatmulAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret);
-              return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret); return ret);
 
     // 创建antiquantScale aclTensor
     ret = CreateAclTensor(

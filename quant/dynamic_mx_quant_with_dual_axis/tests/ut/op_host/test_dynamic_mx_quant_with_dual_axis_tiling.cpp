@@ -33,15 +33,9 @@ using namespace ut_util;
 
 class DynamicMxQuantWithDualAxisTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DynamicMxQuantWithDualAxisTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DynamicMxQuantWithDualAxisTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DynamicMxQuantWithDualAxisTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DynamicMxQuantWithDualAxisTiling TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -66,8 +60,8 @@ static string TilingDataToString(void* buf, size_t size)
         result += std::to_string(intData[i]);
         result += " ";
     }
-    const float* floatData = reinterpret_cast<const float*>(
-        reinterpret_cast<const uint8_t*>(buf) + intFieldCount * sizeof(int64_t));
+    const float* floatData =
+        reinterpret_cast<const float*>(reinterpret_cast<const uint8_t*>(buf) + intFieldCount * sizeof(int64_t));
     constexpr size_t floatFieldCount = 2;
     for (size_t i = 0; i < floatFieldCount; i++) {
         result += std::to_string(floatData[i]);
@@ -79,8 +73,7 @@ static string TilingDataToString(void* buf, size_t size)
 static void ExecuteTestCase(
     ge::DataType inDtype, ge::DataType yDtype, ge::DataType scaleDtype, gert::StorageShape shape,
     gert::StorageShape scale1Shape, gert::StorageShape scale2Shape, string roundMode, int64_t dstDtype,
-    int64_t scaleAlg, string expectTilingData, float dstTypeMax = 0.0f,
-    ge::graphStatus status = ge::GRAPH_SUCCESS)
+    int64_t scaleAlg, string expectTilingData, float dstTypeMax = 0.0f, ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",

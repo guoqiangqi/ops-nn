@@ -210,10 +210,7 @@ ge::graphStatus RmsNormGradBigMTiling::DgammaDoTilingStg1()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t RmsNormGradBigMTiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
+uint64_t RmsNormGradBigMTiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus RmsNormGradBigMTiling::GetWorkspaceSize()
 {

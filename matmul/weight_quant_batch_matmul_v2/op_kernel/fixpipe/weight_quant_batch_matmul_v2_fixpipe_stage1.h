@@ -27,11 +27,9 @@ using AscendC::LoadData2dTransposeParams;
 using AscendC::MmadParams;
 
 template <bool hasAntiqOffset>
-class WeightQuantBatchMatmulV2FixpipeStage1
-{
+class WeightQuantBatchMatmulV2FixpipeStage1 {
 public:
-    __aicore__ inline WeightQuantBatchMatmulV2FixpipeStage1()
-    {}
+    __aicore__ inline WeightQuantBatchMatmulV2FixpipeStage1() {}
 
     __aicore__ inline void Init(
         const LocalTensor<int8_t>& weightS8L0a, const LocalTensor<int8_t>& diagS8L0b,

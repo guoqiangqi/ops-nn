@@ -24,14 +24,8 @@ using namespace std;
 
 class l2_prelu_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "prelu_backward Test Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "prelu_backward Test TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "prelu_backward Test Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "prelu_backward Test TearDown" << std::endl; }
 };
 
 TEST_F(l2_prelu_backward_test, prelu_backward_testcase_001_normal_float32)

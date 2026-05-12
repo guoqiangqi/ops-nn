@@ -21,18 +21,11 @@
 using namespace op;
 using namespace std;
 
-class l2_gelu_quant_test : public testing::Test
-{
+class l2_gelu_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_gelu_quant_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_gelu_quant_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_gelu_quant_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_gelu_quant_test TearDown" << endl; }
 };
 
 TEST_F(l2_gelu_quant_test, ascend950_gelu_quant_bf16_E4M3_tanh_dynamic_rint_scale)

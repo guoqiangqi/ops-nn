@@ -49,20 +49,22 @@ static ge::graphStatus InferShapeForCrossEntropyLoss(gert::InferShapeContext* co
         Ops::Base::SetUnknownRank(*lossShape);
         Ops::Base::SetUnknownRank(*logprobShape);
     } else {
-        OP_CHECK_IF(inputShape->GetDimNum() != DIM_NUM_2,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(
-                        context->GetNodeName(), "input", std::to_string(inputShape->GetDimNum()).c_str(),
-                        std::to_string(2).c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputShape->GetDimNum() != DIM_NUM_2,
+            OP_LOGE_FOR_INVALID_SHAPEDIM(
+                context->GetNodeName(), "input", std::to_string(inputShape->GetDimNum()).c_str(),
+                std::to_string(2).c_str()),
+            return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(
             targetShape->GetDimNum() != DIM_NUM_1,
             OP_LOGE_FOR_INVALID_SHAPEDIM(
-                        context->GetNodeName(), "target", std::to_string(targetShape->GetDimNum()).c_str(),
-                        std::to_string(1).c_str()),
+                context->GetNodeName(), "target", std::to_string(targetShape->GetDimNum()).c_str(),
+                std::to_string(1).c_str()),
             return ge::GRAPH_FAILED);
 
-        if(inputShape->GetDim(DIM_0) != UNKNOWN_DIM && targetShape->GetDim(DIM_0) != UNKNOWN_DIM && inputShape->GetDim(DIM_0) != targetShape->GetDim(DIM_0)){
+        if (inputShape->GetDim(DIM_0) != UNKNOWN_DIM && targetShape->GetDim(DIM_0) != UNKNOWN_DIM &&
+            inputShape->GetDim(DIM_0) != targetShape->GetDim(DIM_0)) {
             std::string shapeMsg = Ops::Base::ToString(*inputShape) + " and " + Ops::Base::ToString(*targetShape);
             std::string errMsg = "The dim 0 of input and target must be the same";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
@@ -75,8 +77,8 @@ static ge::graphStatus InferShapeForCrossEntropyLoss(gert::InferShapeContext* co
             OP_CHECK_IF(
                 weightShape->GetDimNum() != DIM_NUM_1,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(
-                        context->GetNodeName(), "weight", std::to_string(weightShape->GetDimNum()).c_str(),
-                        std::to_string(DIM_NUM_1).c_str()),
+                    context->GetNodeName(), "weight", std::to_string(weightShape->GetDimNum()).c_str(),
+                    std::to_string(DIM_NUM_1).c_str()),
                 return ge::GRAPH_FAILED);
 
             if (inputShape->GetDim(DIM_1) != UNKNOWN_DIM && weightShape->GetDim(DIM_0) != UNKNOWN_DIM &&

@@ -33,7 +33,7 @@ static constexpr int32_t UNIT_FALG_CHECK_ONLY = 2;  // 只检查标记位
 static constexpr uint64_t FIXP_DST_STRIDE = 128L;   // fixp搬出N方向stride固定128元素
 static constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_UB = {AscendC::CO2Layout::ROW_MAJOR, true};
 
-static constexpr uint64_t K_ALIGNMENT64 = 64UL;     // 处理K轴非64对齐的场景
+static constexpr uint64_t K_ALIGNMENT64 = 64UL; // 处理K轴非64对齐的场景
 
 struct L0CopyAndCalcParams {
     uint64_t mL0Size; // M方向当前在L0上实际计算的大小
@@ -56,12 +56,7 @@ struct FixL0CToDstParams {
     uint64_t dstNdStride = 0; // fixp输出多个矩阵时，目的相邻DN矩阵起始地址间的偏移
 };
 
-enum QuantPreMode
-{
-    NO_QUANT = 0,
-    VEC_QUANT = 1,
-    SCALAR_QUANT = 2
-};
+enum QuantPreMode { NO_QUANT = 0, VEC_QUANT = 1, SCALAR_QUANT = 2 };
 
 template <typename T>
 __aicore__ inline constexpr uint64_t GetC0Size()
@@ -201,4 +196,3 @@ __aicore__ inline void FixL0CToDst(
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

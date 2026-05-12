@@ -13,7 +13,6 @@
  * \brief
  */
 
-
 #ifndef ADA_LAYER_NORM_GRAD_MERGE_BS_COMMON_PHASE_INL
 #define ADA_LAYER_NORM_GRAD_MERGE_BS_COMMON_PHASE_INL
 
@@ -147,8 +146,6 @@ __aicore__ inline void AdaLayerNormGradMergeBSCommon<T, U, isDeterministic>::Cop
 
     buffer10_ = queue10_.AllocTensor<float>();
     Duplicate(buffer10_, static_cast<float>(0.0), tilingData->colAlignV);
-
-
 }
 
 template <typename T, typename U, bool isDeterministic>

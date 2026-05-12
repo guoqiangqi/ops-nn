@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 /*!
  * \file dynamic_quant_tiling.cpp
  * \brief
@@ -92,8 +92,7 @@ auto AlignUp(T a) -> T
     return (a + base - 1) / base * base;
 }
 
-class DynamicQuantTiling
-{
+class DynamicQuantTiling {
 public:
     DynamicQuantTiling() = default;
     ~DynamicQuantTiling() = default;
@@ -211,8 +210,7 @@ ge::graphStatus DynamicQuantTiling::CheckOpInpuShape(gert::TilingContext* contex
     if (yDtype == ge::DT_INT4) {
         OP_CHECK_IF(
             (xDimLast % EVEN_FACTOR),
-            OP_LOGE(context, "if y datatype is int4, the last dim(%ld) of x should be an even number",
-                xDimLast),
+            OP_LOGE(context, "if y datatype is int4, the last dim(%ld) of x should be an even number", xDimLast),
             return ge::GRAPH_FAILED);
     }
 
@@ -222,8 +220,7 @@ ge::graphStatus DynamicQuantTiling::CheckOpInpuShape(gert::TilingContext* contex
         if (groupShape != nullptr) {
             groupNum = groupShape->GetStorageShape().GetDim(groupShape->GetStorageShape().GetDimNum() - 1);
             OP_CHECK_IF(
-                (groupNum > MAX_EXPERT_NUM),
-                OP_LOGE(context, "moe expert nums exceed maximum, the maximum is 1024."),
+                (groupNum > MAX_EXPERT_NUM), OP_LOGE(context, "moe expert nums exceed maximum, the maximum is 1024."),
                 return ge::GRAPH_FAILED);
         }
 
@@ -232,11 +229,11 @@ ge::graphStatus DynamicQuantTiling::CheckOpInpuShape(gert::TilingContext* contex
         if (groupNum >= 1U) {
             OP_CHECK_IF(
                 (smoothDimNum != MOE_SMOOTH_NUM),
-                OP_LOGE(context, "In moe scenario, smooth_scales dim num must be two."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "In moe scenario, smooth_scales dim num must be two."), return ge::GRAPH_FAILED);
             int64_t smoothDimFirst = smoothShape->GetStorageShape().GetDim(0);
             if (groupNum != static_cast<uint32_t>(smoothDimFirst)) {
-                OP_LOGE(context,
+                OP_LOGE(
+                    context,
                     "moe expert and smooth_scales first dim is not equal! expert nums is :%u, smooth_scales is:%ld",
                     groupNum, smoothDimFirst);
                 return ge::GRAPH_FAILED;
@@ -249,8 +246,9 @@ ge::graphStatus DynamicQuantTiling::CheckOpInpuShape(gert::TilingContext* contex
         }
         int64_t smoothDimLast = smoothShape->GetStorageShape().GetDim(smoothDimNum - 1);
         if (xDimLast != smoothDimLast) {
-            OP_LOGE(context, "x and smooth_scales last dim is not equal! x is :%ld, smooth_scales is:%ld",
-                xDimLast, smoothDimLast);
+            OP_LOGE(
+                context, "x and smooth_scales last dim is not equal! x is :%ld, smooth_scales is:%ld", xDimLast,
+                smoothDimLast);
             return ge::GRAPH_FAILED;
         }
         hasSmooth = true;
@@ -267,8 +265,7 @@ ge::graphStatus DynamicQuantTiling::CheckOpOutputShape(gert::TilingContext* cont
     size_t yDimNum = yShape->GetStorageShape().GetDimNum();
     OP_CHECK_IF(
         (CheckOpDim(xShape, yShape, xDimNum, yDimNum) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "x and y shape is inconsistency."),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "x and y shape is inconsistency."), return ge::GRAPH_FAILED);
 
     auto scaleShape = context->GetOutputShape(SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
@@ -283,12 +280,12 @@ ge::graphStatus DynamicQuantTiling::CheckOpOutputShape(gert::TilingContext* cont
 ge::graphStatus DynamicQuantTiling::CheckOpShape(gert::TilingContext* context)
 {
     OP_CHECK_IF(
-        (CheckOpInpuShape(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "input shape check failed!"), return ge::GRAPH_FAILED);
+        (CheckOpInpuShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "input shape check failed!"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        (CheckOpOutputShape(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "output shape check failed!"), return ge::GRAPH_FAILED);
+        (CheckOpOutputShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "output shape check failed!"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -375,21 +372,18 @@ ge::graphStatus DynamicQuantTiling::CheckAttrs(gert::TilingContext* context)
 ge::graphStatus DynamicQuantTiling::CheckOpParams(gert::TilingContext* context)
 {
     OP_CHECK_IF(
-        (CheckInputDtype(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "x or smooth_scales dtype is invalid"),
+        (CheckInputDtype(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "x or smooth_scales dtype is invalid"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        (CheckOutputDtype(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "op output dtype is invalid"), return ge::GRAPH_FAILED);
+        (CheckOutputDtype(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "op output dtype is invalid"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        (CheckAttrs(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "op attrs is invalid."), return ge::GRAPH_FAILED);
+        (CheckAttrs(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "op attrs is invalid."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        (CheckOpShape(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "input or output shape is invalid"),
+        (CheckOpShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "input or output shape is invalid"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -410,7 +404,8 @@ void DynamicQuantTiling::SetTilingData(gert::TilingContext* context, ge::DataTyp
     bool useDb = true;
     if (ubAvail == 0U) {
         // 这里需要除个单行最大需要的空间
-        innerLoopEle = static_cast<uint32_t>(maxUseUbSize / BF16_DB_SMOOTH_UB_SIZE / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT);
+        innerLoopEle =
+            static_cast<uint32_t>(maxUseUbSize / BF16_DB_SMOOTH_UB_SIZE / FLOAT_NUM_ONE_RPT * FLOAT_NUM_ONE_RPT);
         innerLoopTimes = rowLen / innerLoopEle;
         innerLoopTail = rowLen % innerLoopEle;
         ubAvail = ONE;
@@ -484,8 +479,7 @@ ge::graphStatus DynamicQuantTiling::GetCompileInfo(gert::TilingContext* context)
     ubSize = compileInfo->ubSize;
     OP_CHECK_IF(
         (vectorCoreNum <= 0 || ubSize <= 0),
-        OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo Failed, coreNum:%u, ubSize:%lu.",
-            vectorCoreNum, ubSize),
+        OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo Failed, coreNum:%u, ubSize:%lu.", vectorCoreNum, ubSize),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -523,18 +517,20 @@ bool DynamicQuantTiling::SetSpecialTilingForDs(gert::TilingContext* context)
     tmpR = Ops::Base::CeilDiv(rowLoops, coreNum);
     tilingData.set_coreNum(coreNum);
     tilingData.set_rowLen(rowLen);
-    tilingData.set_headCoreNum(coreNum - 1); // 非尾行的核数
+    tilingData.set_headCoreNum(coreNum - 1);                  // 非尾行的核数
     tilingData.set_rowPerHeadCore(tmpR * maxHandleRowsPerUb); // 每个headCore要处理的行数
 
     int64_t leftRows = static_cast<int64_t>(rowNum) - static_cast<int64_t>((coreNum - 1) * tmpR * maxHandleRowsPerUb);
     tilingData.set_rowPerTailCore(std::max(leftRows, static_cast<int64_t>(0))); // 尾核处理的行数
 
-    tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb); // 每次ub最多载入的行数
-    tilingData.set_multiRowNumTailCore(maxHandleRowsPerUb); // 暂时用不到
+    tilingData.set_multiRowNumHeadCore(maxHandleRowsPerUb);                     // 每次ub最多载入的行数
+    tilingData.set_multiRowNumTailCore(maxHandleRowsPerUb);                     // 暂时用不到
 
     tilingData.set_hasSmooth(hasSmooth ? 1 : 0);
 
-    OP_LOGI(context, "rowNum:%u vectorCoreNum:%u rowLen:%u, tiling coreNum:%u "
+    OP_LOGI(
+        context,
+        "rowNum:%u vectorCoreNum:%u rowLen:%u, tiling coreNum:%u "
         "headCoreNum:%u rowPerHeadCore:%u rowPerTailCore:%u multiRowNumHeadCore:%u multiRowNumTailCore:%u hasSmooth:%d",
         rowNum, vectorCoreNum, rowLen, tilingData.get_coreNum(), tilingData.get_headCoreNum(),
         tilingData.get_rowPerHeadCore(), tilingData.get_rowPerTailCore(), tilingData.get_multiRowNumHeadCore(),
@@ -560,7 +556,8 @@ bool DynamicQuantTiling::CheckMultiRowPreconditions(const gert::TilingContext* c
         return false;
     }
 
-    maxUbLen = ubSize - RESERVED_LENGTH - (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
+    maxUbLen = ubSize - RESERVED_LENGTH -
+               (NUM_TWO_FIVE_SIX + ONE_REPEAT_ELE + MEMORY_ALLOC_COEFFICIENT * ONE_REPEAT_ELE * sizeof(float));
 
     if (hasSmooth) {
         maxUbLen = maxUbLen / MULTI_ROW_HAS_SMOOTH_SPLIT / ONE_REPEAT_ELE * ONE_REPEAT_ELE;
@@ -578,7 +575,8 @@ bool DynamicQuantTiling::CheckMultiRowPreconditions(const gert::TilingContext* c
     return true;
 }
 
-void DynamicQuantTiling::CalculateMultiRowCoreDistribution(uint32_t maxUbLen, uint32_t& perCoreLoop, uint32_t& extraRows)
+void DynamicQuantTiling::CalculateMultiRowCoreDistribution(
+    uint32_t maxUbLen, uint32_t& perCoreLoop, uint32_t& extraRows)
 {
     // 先用满ub再分核
     uint32_t maxHandleRowsPerUb = maxUbLen / rowLen; // 单个核单次处理的行数
@@ -586,7 +584,7 @@ void DynamicQuantTiling::CalculateMultiRowCoreDistribution(uint32_t maxUbLen, ui
 
     uint32_t perCoreMinLoop = 1; // 每个核至少计算的循环次数，用于调优，当前固定为1
     uint32_t rowLoops = maxHandleRowsPerUb == 0 ? 0 : rowNum / maxHandleRowsPerUb; // 所有核完整循环计算的总次数
-    perCoreLoop = rowLoops / vectorCoreNum; // 每个核计算的循环次数
+    perCoreLoop = rowLoops / vectorCoreNum;                                        // 每个核计算的循环次数
 
     if (perCoreLoop < perCoreMinLoop) {
         coreNum = rowLoops / perCoreMinLoop;
@@ -620,7 +618,7 @@ bool DynamicQuantTiling::CalcTilingForMultiRow(gert::TilingContext* context)
     maxHandleRowsPerUb = std::min(maxHandleRowsPerUb, rowNum);
 
     uint32_t perCoreTailRows = extraRows / coreNum; // 未平均分配的行数均分至当前所有核上
-    headCoreNum = extraRows % coreNum; // 需额外多处理一行的核数
+    headCoreNum = extraRows % coreNum;              // 需额外多处理一行的核数
     tilingData.set_coreNum(coreNum);
     tilingData.set_rowLen(rowLen);
     tilingData.set_headCoreNum(headCoreNum); // headCore的核数,会比非headCore多处理一行
@@ -631,11 +629,13 @@ bool DynamicQuantTiling::CalcTilingForMultiRow(gert::TilingContext* context)
 
     tilingData.set_hasSmooth(hasSmooth ? 1 : 0);
     tilingData.set_ubSize(ubSize);
-    OP_LOGI(context, "rowNum:%u vectorCoreNum:%u rowLen:%u, tiling coreNum:%u "
+    OP_LOGI(
+        context,
+        "rowNum:%u vectorCoreNum:%u rowLen:%u, tiling coreNum:%u "
         "headCoreNum:%u rowPerHeadCore:%u multiRowNumHeadCore:%u multiRowNumTailCore:%u hasSmooth:%d",
         rowNum, vectorCoreNum, rowLen, tilingData.get_coreNum(), tilingData.get_headCoreNum(),
-        tilingData.get_rowPerHeadCore(), tilingData.get_multiRowNumHeadCore(),
-        tilingData.get_multiRowNumTailCore(), hasSmooth);
+        tilingData.get_rowPerHeadCore(), tilingData.get_multiRowNumHeadCore(), tilingData.get_multiRowNumTailCore(),
+        hasSmooth);
 
     size_t* workSpaces = context->GetWorkspaceSizes(1);
     workSpaces[0] = SYS_WORKSPACE_SIZE;
@@ -650,19 +650,15 @@ ge::graphStatus DynamicQuantTiling::RunFusionKernelTiling(gert::TilingContext* c
     ResetLargeTilingParams();
     OP_CHECK_IF(
         (GetCompileInfo(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo failed."),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        (CheckOpParams(context) != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "RunFusionKernelTiling CheckOpParams failed."),
+        (CheckOpParams(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "RunFusionKernelTiling CheckOpParams failed."),
         return ge::GRAPH_FAILED);
     const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
 
     rowLen = xShape->GetStorageShape().GetDim(xShape->GetStorageShape().GetDimNum() - 1);
     OP_CHECK_IF(
-        (rowLen == 0),
-        OP_LOGE(context, "RunFusionKernelTiling CheckOpParams failed."),
-        return ge::GRAPH_FAILED);
+        (rowLen == 0), OP_LOGE(context, "RunFusionKernelTiling CheckOpParams failed."), return ge::GRAPH_FAILED);
     size_t dimNum = xShape->GetStorageShape().GetDimNum() - 1;
     uint64_t tempHeadCoreNum = 1;
     for (size_t i = 0; i < dimNum; i++) {
@@ -754,8 +750,9 @@ static ge::graphStatus TilingPrepareForDynamicQuant(gert::TilingParseContext* co
 
     OP_CHECK_IF(
         (compileInfo->vectorCoreNum <= 0 || compileInfo->ubSize <= 0),
-        OP_LOGE(context, "DynamicQuant GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.",
-            compileInfo->vectorCoreNum, compileInfo->ubSize),
+        OP_LOGE(
+            context, "DynamicQuant GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.", compileInfo->vectorCoreNum,
+            compileInfo->ubSize),
         return ge::GRAPH_FAILED);
     OP_LOGD(context, "GetCoreNum:%d, ubSize:%lu", compileInfo->vectorCoreNum, compileInfo->ubSize);
 

@@ -19,18 +19,11 @@
 using namespace op;
 using namespace std;
 
-class l2_group_norm_test : public testing::Test
-{
+class l2_group_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "group_norm_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "group_norm_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "group_norm_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "group_norm_test TearDown" << endl; }
 };
 
 // TEST_F(l2_group_norm_test, case_float_normal)

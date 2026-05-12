@@ -49,32 +49,33 @@ using AscendC::Dn2NzParams;
 using AscendC::MicroAPI::GetRound;
 using AscendC::MicroAPI::MaskReg;
 using AscendC::MicroAPI::TypeGet;
-using matmul::MatmulTypeWithScale;
 using matmul::MatmulType;
+using matmul::MatmulTypeWithScale;
 
-namespace QuantBatchMatmulV4
-{
+namespace QuantBatchMatmulV4 {
 using AscendC::IsSameType;
 
 constexpr uint8_t MAX_AL1_BUF_NUM = 4;
 constexpr int32_t ALIGNED_32_SIZE = 32;
-template <TPosition POSITION, CubeFormat FORMAT, typename TYPE, bool ISTRANS = false,
-          LayoutMode LAYOUT = LayoutMode::NONE, bool IBSHARE = false>
+template <
+    TPosition POSITION, CubeFormat FORMAT, typename TYPE, bool ISTRANS = false, LayoutMode LAYOUT = LayoutMode::NONE,
+    bool IBSHARE = false>
 struct MatmulL1GmType : MatmulType<POSITION, FORMAT, TYPE, ISTRANS, LAYOUT, IBSHARE> {
     constexpr static TPosition srcPos = TPosition::GM;
 };
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz = false>
-class QuantBatchMatmulV4RegBaseCommonKernel
-{
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz = false>
+class QuantBatchMatmulV4RegBaseCommonKernel {
     using VregType = typename TypeGet<xType>::T;
 
 public:
     __aicore__ inline QuantBatchMatmulV4RegBaseCommonKernel(){};
 
-    __aicore__ inline void InitInputs(GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR x2_offset,
-                                      GM_ADDR y_scale, GM_ADDR y_offset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace);
+    __aicore__ inline void InitInputs(
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR x2_offset, GM_ADDR y_scale,
+        GM_ADDR y_offset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace);
     __aicore__ inline void UpdateIdxAndStep();
     __aicore__ inline void InitTilingData();
     __aicore__ inline void InitL1Params();
@@ -82,28 +83,29 @@ public:
     __aicore__ inline uint64_t GetVecScaleLen(uint64_t vecPingpong);
     __aicore__ inline void TwoVectorCoreSplit();
     __aicore__ inline void CopyInTensorWeight(int64_t bubKOffset, int64_t bubNOffset, int32_t bubKLen, int32_t bubNLen);
-    __aicore__ inline void CopyInScaleOffset(int64_t bubNOffset, int32_t bubNLen, int32_t bubNLoopIdx,
-                                             int32_t bubKLoopIdx, int64_t bubKOffset, int64_t bubKFactor);
+    __aicore__ inline void CopyInScaleOffset(
+        int64_t bubNOffset, int32_t bubNLen, int32_t bubNLoopIdx, int32_t bubKLoopIdx, int64_t bubKOffset,
+        int64_t bubKFactor);
     __aicore__ inline void AntiQuantCompute(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen);
     __aicore__ inline void AntiQuantComputeNormal(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen);
     __aicore__ inline void AntiQuantComputeKNGroupNz(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen);
     __aicore__ inline void AntiQuantComputeNKGroup(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen);
     __aicore__ inline void AntiQuantComputeNKMxNz(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen);
     __aicore__ inline int64_t GetVecGn(int32_t bubKOffset, int32_t bubKLen);
-    __aicore__ inline void CopyVecOut2L1(int64_t l1Offset, LocalTensor<xType> ubLocal, int32_t bubKLen,
-                                         int32_t bubNLen);
-     __aicore__ inline void CopyVecOut2L1WeightNz(int64_t l1Offset, LocalTensor<xType> ubLocal, int32_t bubKLen,
-                                                int32_t bubNLen);
-    __aicore__ inline void MovWeightAndCompute(int64_t bubKOffset, int64_t bubNOffset, int32_t bubKLen,
-                                               int32_t bubNLen);
-    __aicore__ inline void BL1Process(uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len,
-                                      int32_t nL0Len);
-    __aicore__ inline void BL1ProcessNK(uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len,
-                                        int32_t nL0Len);
-    __aicore__ inline void BL1ProcessNK4Buffer(uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset,
-                                               int32_t kL1Len, int32_t nL0Len);
-    __aicore__ inline void BL1ProcessKN(uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len,
-                                        int32_t nL0Len);
+    __aicore__ inline void CopyVecOut2L1(
+        int64_t l1Offset, LocalTensor<xType> ubLocal, int32_t bubKLen, int32_t bubNLen);
+    __aicore__ inline void CopyVecOut2L1WeightNz(
+        int64_t l1Offset, LocalTensor<xType> ubLocal, int32_t bubKLen, int32_t bubNLen);
+    __aicore__ inline void MovWeightAndCompute(
+        int64_t bubKOffset, int64_t bubNOffset, int32_t bubKLen, int32_t bubNLen);
+    __aicore__ inline void BL1Process(
+        uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len, int32_t nL0Len);
+    __aicore__ inline void BL1ProcessNK(
+        uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len, int32_t nL0Len);
+    __aicore__ inline void BL1ProcessNK4Buffer(
+        uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len, int32_t nL0Len);
+    __aicore__ inline void BL1ProcessKN(
+        uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len, int32_t nL0Len);
     __aicore__ inline void ComputeAntiquantParam(int32_t innerExtend, int32_t bubKOffset, int32_t outerExtend);
     __aicore__ inline int64_t CeilDiv(int64_t x, int64_t y);
     __aicore__ inline int64_t CeilAlign(int64_t x, int64_t y);
@@ -342,13 +344,13 @@ protected:
     static constexpr uint64_t FLAG_ID_MAX = 16;
     static constexpr uint64_t L1_BUFFER_SIZE = 512 * 1024;
     static constexpr uint64_t L1_BUFFER_HALF_SIZE = 256 * 1024;
-    static constexpr int32_t REPEAT_STRIDE_UINT = 5;  // 位移位数, 32
+    static constexpr int32_t REPEAT_STRIDE_UINT = 5; // 位移位数, 32
     static constexpr uint64_t DOUBLE_BUFFER = 2;
     static constexpr uint64_t SINGLE_BUFFER = 1;
     static constexpr uint64_t SYNC_AIV_AIC_FLAG = 2;
     static constexpr uint8_t SYNC_MODE4 = 4;
-    static constexpr uint64_t INT4_DTYPE_PARAM = 1;  // 位移位数, 2
-    static constexpr uint64_t VCVT_PARAM = 1;        // 位移位数, 2
+    static constexpr uint64_t INT4_DTYPE_PARAM = 1; // 位移位数, 2
+    static constexpr uint64_t VCVT_PARAM = 1;       // 位移位数, 2
     static constexpr int32_t VEC_MAX_ELEM_B16 = VECTOR_REG_WIDTH / sizeof(xType);
     static constexpr int32_t VEC_MAX_ELEM_B8 = VECTOR_REG_WIDTH / sizeof(xType);
     static constexpr int64_t ONE_BLK_ELEM_B16 = ONE_BLK_SIZE / sizeof(xType);
@@ -358,8 +360,8 @@ protected:
 
     TBuf<QuePosition::TSCM> l1Tbuf_;
 
-     AscendC::TEventID eventIdsScaleAMte1ToMte2_[DOUBLE_BUFFER];
-     AscendC::TEventID eventIdsScaleBMte1ToMte2_[DOUBLE_BUFFER];
+    AscendC::TEventID eventIdsScaleAMte1ToMte2_[DOUBLE_BUFFER];
+    AscendC::TEventID eventIdsScaleBMte1ToMte2_[DOUBLE_BUFFER];
 };
 
 enum class IterateOrder : uint32_t { ORDER_M = 0, ORDER_N, UNDEF };
@@ -367,11 +369,12 @@ enum class IterateOrder : uint32_t { ORDER_M = 0, ORDER_N, UNDEF };
 /*
  *  功能：在 per-channel、per-group 场景下，获取 vecScaleLen 的值
  */
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline uint64_t
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::GetVecScaleLen(uint64_t vecPingpong)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline uint64_t QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::GetVecScaleLen(uint64_t vecPingpong)
 {
     uint64_t vecScaleLen;
     if constexpr (antiQuantType == QuantType::PER_GROUP || antiQuantType == QuantType::MX) {
@@ -393,15 +396,14 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 /*
  *  功能：申请各输入的 global buffer，A 矩阵与 B 矩阵在 L1 上的空间，B 矩阵、scale、offset 在 UB 上的空间
  */
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::InitInputs(GM_ADDR x1, GM_ADDR x2,
-                                                                                     GM_ADDR x1_scale, GM_ADDR x2_scale,
-                                                                                     GM_ADDR x2_offset, GM_ADDR y_scale,
-                                                                                     GM_ADDR y_offset, GM_ADDR bias,
-                                                                                     GM_ADDR y, GM_ADDR workspace)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz>::
+    InitInputs(
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR x2_offset, GM_ADDR y_scale,
+        GM_ADDR y_offset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace)
 {
     // 申请 Global Buffer
     xGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ xType*>(x1));
@@ -414,12 +416,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     quantScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(y_scale));
 
     // 申请 L1 Buffer 以及 B 矩阵在 UB 上的输入与输出 buffer 空间
-    if constexpr(antiQuantType == QuantType::MX) {
+    if constexpr (antiQuantType == QuantType::MX) {
         pipe_->InitBuffer(l1Tbuf_, L1_BUFFER_SIZE);
     } else {
-        pipe_->InitBuffer(l1Tbuf_, L1_BUFFER_SIZE -
-                                   tiling_->matmulTiling.isBias * tiling_->matmulTiling.baseN * sizeof(biasType) -
-                                   tiling_->matmulTiling.baseN * sizeof(uint64_t));
+        pipe_->InitBuffer(
+            l1Tbuf_, L1_BUFFER_SIZE - tiling_->matmulTiling.isBias * tiling_->matmulTiling.baseN * sizeof(biasType) -
+                         tiling_->matmulTiling.baseN * sizeof(uint64_t));
     }
 
     if (likely(tiling_->BL1Pingpong == QUADRUPLE_BUFFER)) {
@@ -429,10 +431,11 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 vecWeightInLen_ = (tiling_->BL1Pingpong * tiling_->nBubSize * tiling_->kBubSize) >> INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = tiling_->BL1Pingpong * tiling_->nBubSize * tiling_->kBubSize * sizeof(xType);
             } else {
-                vecWeightInLen_ = tiling_->BL1Pingpong * (tiling_->nBubSize * CeilAlign(tiling_->kBubSize, OFFSET_64)) >>
-                                INT4_DTYPE_PARAM;
+                vecWeightInLen_ =
+                    tiling_->BL1Pingpong * (tiling_->nBubSize * CeilAlign(tiling_->kBubSize, OFFSET_64)) >>
+                    INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = tiling_->BL1Pingpong * (CeilAlign(tiling_->nBubSize, BLOCK_CUBE) + 1) *
-                                CeilAlign(tiling_->kBubSize, ONE_BLK_SIZE);
+                                   CeilAlign(tiling_->kBubSize, ONE_BLK_SIZE);
             }
         } else {
             if constexpr (weightNz) {
@@ -450,7 +453,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 vecWeightInLen_ =
                     vecPingpong_ * (tiling_->nBubSize * CeilAlign(tiling_->kBubSize, OFFSET_64)) >> INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = vecPingpong_ * (CeilAlign(tiling_->nBubSize, BLOCK_CUBE) + 1) *
-                                CeilAlign(tiling_->kBubSize, ONE_BLK_SIZE);
+                                   CeilAlign(tiling_->kBubSize, ONE_BLK_SIZE);
             }
         } else {
             vecPingpong_ = tiling_->BL1Pingpong;
@@ -472,11 +475,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::InitL1Params()
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::InitL1Params()
 {
     kAL1Size_ = tiling_->matmulTiling.stepKa * tiling_->matmulTiling.baseK;
     kBL1Size_ = tiling_->matmulTiling.stepKb * tiling_->matmulTiling.baseK;
@@ -506,67 +510,66 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 
     kSingleCoreIterNum_ = CeilDiv(tiling_->kSize, Min(kAL1Size_, kBL1Size_));
 
-    int64_t mTailCoreSize_ = tiling_->mSize - (tiling_->cubeNumBlocksM - 1) * singleM;  // 尾核 m 大小
-    int64_t nTailCoreSize_ = tiling_->nSize - (tiling_->cubeNumBlocksN - 1) * singleN;  // 尾核 n 大小
+    int64_t mTailCoreSize_ = tiling_->mSize - (tiling_->cubeNumBlocksM - 1) * singleM;     // 尾核 m 大小
+    int64_t nTailCoreSize_ = tiling_->nSize - (tiling_->cubeNumBlocksN - 1) * singleN;     // 尾核 n 大小
 
-    mSingleCoreSize_ = mDimIdx_ == tiling_->cubeNumBlocksM - 1 ? mTailCoreSize_ : singleM;  // 单核内 m 方向大小
-    nSingleCoreSize_ = nDimIdx_ == tiling_->cubeNumBlocksN - 1 ? nTailCoreSize_ : singleN;  // 单核内 n 方向大小
+    mSingleCoreSize_ = mDimIdx_ == tiling_->cubeNumBlocksM - 1 ? mTailCoreSize_ : singleM; // 单核内 m 方向大小
+    nSingleCoreSize_ = nDimIdx_ == tiling_->cubeNumBlocksN - 1 ? nTailCoreSize_ : singleN; // 单核内 n 方向大小
 
-    tailL1M_ = mSingleCoreSize_ % mAL1Size_;  // 单核内l1上m方向尾块
+    tailL1M_ = mSingleCoreSize_ % mAL1Size_; // 单核内l1上m方向尾块
     if (tailL1M_ == 0) {
         tailL1M_ = mAL1Size_;
     }
 
-    tailL1N_ = nSingleCoreSize_ % nBL1Size_;  // 单核内l1上n方向尾块
+    tailL1N_ = nSingleCoreSize_ % nBL1Size_; // 单核内l1上n方向尾块
     if (tailL1N_ == 0) {
         tailL1N_ = nBL1Size_;
     }
 
-    mBlockOffset_ = mDimIdx_ * singleM;  // m 方向核间偏移
-    nBlockOffset_ = nDimIdx_ * singleN;  // n 方向核间偏移
+    mBlockOffset_ = mDimIdx_ * singleM; // m 方向核间偏移
+    nBlockOffset_ = nDimIdx_ * singleN; // n 方向核间偏移
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::InitTilingData()
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::InitTilingData()
 {
     InitL1Params();
 
-    mIter_ = CeilDiv(mSingleCoreSize_, tiling_->matmulTiling.baseM);  // 单核内一共有basem块数量
-    nIter_ = CeilDiv(nSingleCoreSize_, tiling_->matmulTiling.baseN);  // 单核内一共有basen块数量
+    mIter_ = CeilDiv(mSingleCoreSize_, tiling_->matmulTiling.baseM); // 单核内一共有basem块数量
+    nIter_ = CeilDiv(nSingleCoreSize_, tiling_->matmulTiling.baseN); // 单核内一共有basen块数量
     biasPingPong_ = Min(nIter_, DOUBLE_BUFFER);
 
-    tailM_ = mSingleCoreSize_ % tiling_->matmulTiling.baseM;  // 单核内l0上m方向尾块
+    tailM_ = mSingleCoreSize_ % tiling_->matmulTiling.baseM; // 单核内l0上m方向尾块
     if (tailM_ == 0) {
         tailM_ = tiling_->matmulTiling.baseM;
     }
 
-    tailN_ = nSingleCoreSize_ % tiling_->matmulTiling.baseN;  // 单核内l0上n方向尾块
+    tailN_ = nSingleCoreSize_ % tiling_->matmulTiling.baseN; // 单核内l0上n方向尾块
     if (tailN_ == 0) {
         tailN_ = tiling_->matmulTiling.baseN;
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::CopyInTensorWeight(int64_t bubKOffset,
-                                                                                             int64_t bubNOffset,
-                                                                                             int32_t bubKLen,
-                                                                                             int32_t bubNLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::CopyInTensorWeight(int64_t bubKOffset, int64_t bubNOffset, int32_t bubKLen, int32_t bubNLen)
 {
     DataCopyExtParams intriParams;
     intriParams.dstStride = 0;
     DataCopyPadExtParams<wType> padParams;
-    int64_t gmOffset;  // GM 上 B 矩阵的地址偏移（以元素个数为单位）
+    int64_t gmOffset; // GM 上 B 矩阵的地址偏移（以元素个数为单位）
     if constexpr (bTrans) {
         if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
             if constexpr (weightNz && (antiQuantType == QuantType::MX)) { // MXA8W4, NZ,(k1,n1,n0,k0)
-                intriParams.blockCount = bubKLen / C0_SIZE_B8;     // k1
-                intriParams.blockLen = bubNLen * BLOCK_CUBE;  // n1 * n0 * k0
+                intriParams.blockCount = bubKLen / C0_SIZE_B8;            // k1
+                intriParams.blockLen = bubNLen * BLOCK_CUBE;              // n1 * n0 * k0
                 int64_t nAlignSize = CeilAlign(tiling_->nSize, BLOCK_CUBE);
                 intriParams.srcStride = (nAlignSize - bubNLen) * BLOCK_CUBE;
                 gmOffset = (bubKOffset * nAlignSize + bubNOffset * C0_SIZE_B8);
@@ -581,9 +584,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support yet"); });
 #endif
         }
-    } else {  // B 矩阵非转置
-        intriParams.blockCount = bubNLen / C0_SIZE_B8;     // n1
-        intriParams.blockLen = bubKLen * BLOCK_CUBE;  // k1 * k0 * n0
+    } else {                                           // B 矩阵非转置
+        intriParams.blockCount = bubNLen / C0_SIZE_B8; // n1
+        intriParams.blockLen = bubKLen * BLOCK_CUBE;   // k1 * k0 * n0
         int64_t kAlignSize = CeilAlign(tiling_->kSize, BLOCK_CUBE);
         intriParams.srcStride = (kAlignSize - bubKLen) * BLOCK_CUBE;
         gmOffset = (bubNOffset * kAlignSize + bubKOffset * C0_SIZE_B8);
@@ -599,13 +602,14 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     DataCopyPad(weightInUb_[weightInOffset], wGlobal_[gmOffset], intriParams, padParams);
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::CopyInScaleOffset(int64_t bubNOffset, int32_t bubNLen,
-                                                                              int32_t bubNLoopIdx, int32_t bubKLoopIdx,
-                                                                              int64_t bubKOffset, int64_t bubKFactor)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz>::
+    CopyInScaleOffset(
+        int64_t bubNOffset, int32_t bubNLen, int32_t bubNLoopIdx, int32_t bubKLoopIdx, int64_t bubKOffset,
+        int64_t bubKFactor)
 {
     if constexpr (antiQuantType == QuantType::PER_TENSOR || antiQuantType == QuantType::MX) {
         return;
@@ -615,8 +619,8 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     intriParams.dstStride = 0;
     DataCopyPadExtParams<scaleType> padParams;
     DataCopyPadExtParams<xType> padParamsOffset;
-    int64_t gmOffset;  // GM 上 scale 和 offset 的地址偏移（以元素个数为单位）
-    int64_t ubOffset;  // UB 上 scale 和 offset 的地址偏移（以元素个数为单位）
+    int64_t gmOffset; // GM 上 scale 和 offset 的地址偏移（以元素个数为单位）
+    int64_t ubOffset; // UB 上 scale 和 offset 的地址偏移（以元素个数为单位）
 
     if constexpr (bTrans) {
         if constexpr (antiQuantType == QuantType::PER_GROUP) {
@@ -627,7 +631,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             gmOffset = bubNOffset * totalGroupNum + (bubKOffset / tiling_->groupSize);
             ubOffset = ubBufIdx_ * (vecScaleOffsetLen_ / sizeof(scaleType) / tiling_->BL1Pingpong);
         }
-    } else {  // B 矩阵非转置
+    } else { // B 矩阵非转置
         intriParams.blockLen = bubNLen * sizeof(scaleType);
         intriParams.srcStride = (tiling_->nSize - bubNLen) * sizeof(scaleType);
         if constexpr (antiQuantType == QuantType::PER_GROUP) {
@@ -645,13 +649,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::ComputeAntiquantParam(int32_t innerExtend,
-                                                                                                int32_t bubKOffset,
-                                                                                                int32_t outerExtend)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::ComputeAntiquantParam(int32_t innerExtend, int32_t bubKOffset, int32_t outerExtend)
 {
     static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
 
@@ -681,12 +684,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::AntiQuantComputeKNGroupNz(
-                                    int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::AntiQuantComputeKNGroupNz(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen)
 {
     // 处理一块 (kBub, nBub), 数据格式为 (nBub1, kBub1, kBub0, nBub0)
     // 每次处理 256 个数，按照 256 个数 (256B) 输出, 对于每个 256B, 间隔 1024B 存放, 避免 bank 冲突
@@ -710,13 +713,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     AscendC::VF_CALL<AntiquantW4PergroupKN<xType, wType, scaleType, hasAntiQuantOffset>>(params);
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::AntiQuantComputeNKGroup(int32_t bubKOffset,
-                                                                                                  int32_t bubNLen,
-                                                                                                  int32_t bubKLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::AntiQuantComputeNKGroup(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen)
 {
     if (tiling_->groupSize == GROUP_SIZE_32) {
         ParamsGroupSize32<xType, wType, scaleType> params;
@@ -740,14 +742,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::CopyVecOut2L1WeightNz(int64_t l1Offset,
-                                                                                        LocalTensor<xType> ubLocal,
-                                                                                        int32_t bubKLen,
-                                                                                        int32_t bubNLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::CopyVecOut2L1WeightNz(int64_t l1Offset, LocalTensor<xType> ubLocal, int32_t bubKLen, int32_t bubNLen)
 {
     DataCopyParams params;
     params.blockLen = BLOCK_NUM_REG;
@@ -777,19 +777,17 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         params.blockCount = bubNLen * bubKLen * sizeof(xType) / VECTOR_REG_WIDTH;
         // 每256B跳1024B(4buffer) / 512B(2buffer)
         params.srcStride = (tiling_->BL1Pingpong - 1) * BLOCK_NUM_REG;
-        params.dstStride = 0;  // dst地址连续
+        params.dstStride = 0; // dst地址连续
 
         DataCopy(l1Local_[l1Offset], ubLocal, params);
     }
 }
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::CopyVecOut2L1(int64_t l1Offset,
-                                                                                        LocalTensor<xType> ubLocal,
-                                                                                        int32_t bubKLen,
-                                                                                        int32_t bubNLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::CopyVecOut2L1(int64_t l1Offset, LocalTensor<xType> ubLocal, int32_t bubKLen, int32_t bubNLen)
 {
     DataCopyParams params;
     if constexpr (bTrans) {
@@ -806,14 +804,14 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         } else {
             // "only support transpose_weight=True in s8"
         }
-    } else {  // B 矩阵非转置
+    } else { // B 矩阵非转置
         if constexpr (IsSameType<wType, int8_t>::value) {
             params.blockLen = bubKLen;
             params.blockCount = CeilDiv(bubNLen, BLOCK_CUBE);
             params.srcStride = 1;
             params.dstStride = kBL1Size_ - bubKLen;
             DataCopy(l1Local_[l1Offset], ubLocal, params);
-        } else {  // A16W4, NZ 格式输入, (n1, k1, k0, n0)
+        } else { // A16W4, NZ 格式输入, (n1, k1, k0, n0)
             params.blockLen = BLOCK_NUM_REG;
             if (twoVectorCoreSplitK_) {
                 // l1 (n1, 2*k1, k0, n0)
@@ -841,7 +839,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 params.blockCount = bubNLen * bubKLen * sizeof(xType) / VECTOR_REG_WIDTH;
                 // 每256B跳1024B(4buffer) / 512B(2buffer)
                 params.srcStride = (tiling_->BL1Pingpong - 1) * BLOCK_NUM_REG;
-                params.dstStride = 0;  // dst地址连续
+                params.dstStride = 0; // dst地址连续
 
                 DataCopy(l1Local_[l1Offset], ubLocal, params);
             }
@@ -849,14 +847,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::MovWeightAndCompute(int64_t bubKOffset,
-                                                                                              int64_t bubNOffset,
-                                                                                              int32_t bubKLen,
-                                                                                              int32_t bubNLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::MovWeightAndCompute(int64_t bubKOffset, int64_t bubNOffset, int32_t bubKLen, int32_t bubNLen)
 {
     CopyInTensorWeight(bubKOffset, bubNOffset, bubKLen, bubNLen);
     SetFlag<HardEvent::MTE2_V>(ubBufIdx_);
@@ -868,14 +864,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     SetFlag<HardEvent::V_MTE3>(ubBufIdx_);
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::BL1ProcessNK(uint64_t curBL1BufIdx,
-                                                                                       int64_t nBL1Offset,
-                                                                                       int64_t kBL1Offset,
-                                                                                       int32_t kL1Len, int32_t nL0Len)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz>::
+    BL1ProcessNK(uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len, int32_t nL0Len)
 {
     int64_t bubNFactor = CeilDiv(vecNBL1Len_, tiling_->nBubSize);
     int64_t bubKFactor = CeilDiv(vecKBL1Len_, tiling_->kBubSize);
@@ -922,15 +916,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::BL1ProcessNK4Buffer(uint64_t curBL1BufIdx,
-                                                                                              int64_t nBL1Offset,
-                                                                                              int64_t kBL1Offset,
-                                                                                              int32_t kL1Len,
-                                                                                              int32_t nL0Len)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz>::
+    BL1ProcessNK4Buffer(uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len, int32_t nL0Len)
 {
     int64_t l1Offset =
         (curBL1BufIdx & 0x1) * Max(L1_BUFFER_HALF_SIZE / sizeof(xType), DOUBLE_BUFFER * bL1DataSize_ + aL1DataSize_) +
@@ -966,14 +957,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     SetFlag<HardEvent::MTE3_V>(ubBufIdx_);
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::BL1ProcessKN(uint64_t curBL1BufIdx,
-                                                                                       int64_t nBL1Offset,
-                                                                                       int64_t kBL1Offset,
-                                                                                       int32_t kL1Len, int32_t nL0Len)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz>::
+    BL1ProcessKN(uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len, int32_t nL0Len)
 {
     // l1 space: bp0 bp1
     int64_t l1Offset;
@@ -996,7 +985,6 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     CopyInScaleOffset(nBL1Offset, bubNLen, 0, 0, kBL1Offset, 1);
     MovWeightAndCompute(kBL1Offset, nBL1Offset, bubKLen, bubNLen);
 
-
     SetFlag<HardEvent::V_MTE2>(ubBufIdx_);
     WaitFlag<HardEvent::V_MTE3>(ubBufIdx_);
 
@@ -1013,14 +1001,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     SetFlag<HardEvent::MTE3_V>(ubBufIdx_);
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::BL1Process(uint64_t curBL1BufIdx,
-                                                                                     int64_t nBL1Offset,
-                                                                                     int64_t kBL1Offset, int32_t kL1Len,
-                                                                                     int32_t nL0Len)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::BL1Process(uint64_t curBL1BufIdx, int64_t nBL1Offset, int64_t kBL1Offset, int32_t kL1Len, int32_t nL0Len)
 {
     if constexpr (bTrans) {
         if (tiling_->BL1Pingpong == QUADRUPLE_BUFFER) {
@@ -1033,11 +1019,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::UpdateIdxAndStep()
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::UpdateIdxAndStep()
 {
     curML0Idx_ = curML1Idx_;
     curNL0Idx_ = curNL1Idx_;
@@ -1050,11 +1037,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 /*
  * 功能：该函数作用为通过每次移动一个 baseM 或 baseN，并更新当前L0和L1的index以及对应当前的使用大小（包含尾块）
  */
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline bool
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::IterMatmulOut()
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline bool QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::IterMatmulOut()
 {
     if (unlikely(isFirstIter_)) {
         curML0Idx_ = 0;
@@ -1106,11 +1094,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     return true;
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline int64_t
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::CeilDiv(int64_t x, int64_t y)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline int64_t QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::CeilDiv(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
     ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
@@ -1121,11 +1110,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     return (x + y - 1) / y;
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline int64_t
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::CeilAlign(int64_t x, int64_t y)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline int64_t QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::CeilAlign(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
     ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
@@ -1136,11 +1126,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     return (x + y - 1) / y * y;
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline int64_t
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::FloorAlign(int64_t x, int64_t y)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline int64_t QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::FloorAlign(int64_t x, int64_t y)
 {
 #ifdef __CCE_KT_TEST__
     ASCENDC_ASSERT(y != 0, { KERNEL_LOG(KERNEL_ERROR, "divide 0: x(%ld) y(%ld)", x, y); });
@@ -1151,11 +1142,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     return x / y * y;
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline int64_t
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::GetVecGn(int32_t bubKOffset, int32_t bubKLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline int64_t QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::GetVecGn(int32_t bubKOffset, int32_t bubKLen)
 {
     if constexpr (antiQuantType == QuantType::PER_GROUP || antiQuantType == QuantType::MX) {
         return CeilDiv(bubKLen, tiling_->groupSize);
@@ -1164,28 +1156,31 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline int32_t
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::Min(int32_t a, int32_t b)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline int32_t QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::Min(int32_t a, int32_t b)
 {
     return a > b ? b : a;
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline int32_t
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::Max(int32_t a, int32_t b)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline int32_t QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::Max(int32_t a, int32_t b)
 {
     return a > b ? a : b;
 }
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::TwoVectorCoreSplit()
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::TwoVectorCoreSplit()
 {
     uint64_t nBubFactor = CeilDiv(nBL1Len_, tiling_->nBubSize);
     uint64_t kBubFactor = CeilDiv(kBL1Len_, tiling_->kBubSize);
@@ -1199,7 +1194,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             } else {
                 vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, vecKBL1Len_);
             }
-        } else if (nBubFactor > 1) {  // 优先在N方向切分
+        } else if (nBubFactor > 1) { // 优先在N方向切分
             twoVectorCoreSplitN_ = true;
             vecNBL1Len_ = CeilDiv(nBubFactor, AIV_NUM) * tiling_->nBubSize;
             if (AscendC::GetSubBlockIdx() == 1) {
@@ -1208,13 +1203,13 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             } else {
                 vecNBL1Len_ = Min(tiling_->nSize - nBL1Offset_, vecNBL1Len_);
             }
-        } else {  // 仅使用 AIV-0 核
+        } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
             ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
 #endif
         }
     } else {
-        if (nBubFactor > 1) {  // 优先在N方向切分
+        if (nBubFactor > 1) { // 优先在N方向切分
             twoVectorCoreSplitN_ = true;
             vecNBL1Len_ = CeilDiv(nBubFactor, AIV_NUM) * tiling_->nBubSize;
             if (AscendC::GetSubBlockIdx() == 1) {
@@ -1232,7 +1227,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             } else {
                 vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, vecKBL1Len_);
             }
-        } else {  // 仅使用 AIV-0 核
+        } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
             ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
 #endif
@@ -1242,11 +1237,11 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 /*
  * 功能：从 UB 上获取一块 BL1 buffer 的数据
  */
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::CopyUb2L1()
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType, weightNz>::CopyUb2L1()
 {
     vecKBL1Len_ = kBL1Len_;
     vecNBL1Len_ = nBL1Len_;
@@ -1262,9 +1257,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     } else if (tiling_->vecCoreParallel == 1) {
         if (AscendC::GetSubBlockIdx() == 1) {
             kBL1Offset_ += tiling_->kBubSize;
-            vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, kBL1Size_);  // AIV-1 需要对应去搬运的 kBL1 大小
+            vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, kBL1Size_); // AIV-1 需要对应去搬运的 kBL1 大小
         } else {
-            vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, tiling_->kBubSize);  // AIV-0 需要对应去搬运的 kBL1 大小
+            vecKBL1Len_ = Min(tiling_->kSize - kBL1Offset_, tiling_->kBubSize); // AIV-0 需要对应去搬运的 kBL1 大小
         }
         VectorProcess();
     } else if (AscendC::GetSubBlockIdx() == 0) {
@@ -1272,19 +1267,21 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::VectorProcess()
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::VectorProcess()
 {
     WaitForCube();
     BL1Process(curBL1BufIdx_, nBL1Offset_, kBL1Offset_, kBL1Len_, baseUseN_);
     NotifyCube();
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
     xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
     weightNz>::PostProcess(int32_t kFactorIdx, AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
@@ -1322,8 +1319,9 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
     xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
     weightNz>::InitSync(AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
@@ -1350,8 +1348,9 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
 __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
     xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
     weightNz>::EndSync(AscendC::TEventID eventIdsMte1ToMte2[MAX_AL1_BUF_NUM])
@@ -1416,13 +1415,12 @@ __aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
     }
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::AntiQuantComputeNormal(int32_t bubKOffset,
-                                                                                                 int32_t bubNLen,
-                                                                                                 int32_t bubKLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::AntiQuantComputeNormal(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen)
 {
     static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
 
@@ -1486,23 +1484,23 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                     MicroAPI::CreateAddrReg<uint8_t>(outIdx, bubKLen >> 1, repeatIdx, VEC_MAX_ELEM_B8);
                 MicroAPI::DataCopy(wLoad0, (__local_mem__ uint8_t*&)weightInUbBaseAddr, aregWeightB8);
                 // 提取E/M
-                MicroAPI::ShiftRight(wShr, wLoad0, wdup0, preg);  // vr1
-                MicroAPI::And(wShr, wShr, wdup1, preg);           // vr1
-                MicroAPI::ShiftLeft(wShl, wLoad0, wdup2, preg);   // vr2
-                MicroAPI::And(wShl, wShl, wdup1, preg);           // vr2
+                MicroAPI::ShiftRight(wShr, wLoad0, wdup0, preg); // vr1
+                MicroAPI::And(wShr, wShr, wdup1, preg);          // vr1
+                MicroAPI::ShiftLeft(wShl, wLoad0, wdup2, preg);  // vr2
+                MicroAPI::And(wShl, wShl, wdup1, preg);          // vr2
                 // 提取S
-                MicroAPI::ShiftLeft(s1, wLoad0, wdup3, preg);  // vr3
-                MicroAPI::And(sAnd0, s1, wdup4, preg);         // vr3
-                MicroAPI::And(sAnd1, wLoad0, wdup4, preg);     // vr4
+                MicroAPI::ShiftLeft(s1, wLoad0, wdup3, preg); // vr3
+                MicroAPI::And(sAnd0, s1, wdup4, preg);        // vr3
+                MicroAPI::And(sAnd1, wLoad0, wdup4, preg);    // vr4
                 // 合并S/E/M
-                MicroAPI::Or(wOr0, wShr, sAnd1, preg);  // odd
-                MicroAPI::Or(wOr1, wShl, sAnd0, preg);  // even
+                MicroAPI::Or(wOr0, wShr, sAnd1, preg); // odd
+                MicroAPI::Or(wOr1, wShl, sAnd0, preg); // even
                 MicroAPI::Interleave(wDIntlv0, wDIntlv1, wOr1, wOr0);
-                MicroAPI::DataCopy<uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY,
-                                   MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                MicroAPI::DataCopy<
+                    uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     (__local_mem__ uint8_t*&)weightOutUbAddr, wDIntlv0, dataBlockStride, repeatStride, MaskRegB8Tail0);
-                MicroAPI::DataCopy<uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY,
-                                   MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                MicroAPI::DataCopy<
+                    uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     (__local_mem__ uint8_t*&)weightOutUbAddr1, wDIntlv1, dataBlockStride, repeatStride, MaskRegB8Tail1);
             }
             weightOutUbAddr += outDimOffset;
@@ -1512,13 +1510,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 #endif
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::AntiQuantComputeNKMxNz(int32_t bubKOffset,
-                                                                                                 int32_t bubNLen,
-                                                                                                 int32_t bubKLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::AntiQuantComputeNKMxNz(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen)
 {
     static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
     uint32_t shiftLeftSize = 0;
@@ -1568,19 +1565,18 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
 #endif
 }
 
-template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
-          bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
-__aicore__ inline void
-QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType,
-                                      scaleType, weightNz>::AntiQuantCompute(int32_t bubKOffset,
-                                                                                           int32_t bubNLen,
-                                                                                           int32_t bubKLen)
+template <
+    typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,
+    bool hasAntiQuantOffset, QuantType antiQuantType, typename scaleType, bool weightNz>
+__aicore__ inline void QuantBatchMatmulV4RegBaseCommonKernel<
+    xType, wType, biasType, yType, aTrans, bTrans, hasAntiQuantOffset, antiQuantType, scaleType,
+    weightNz>::AntiQuantCompute(int32_t bubKOffset, int32_t bubNLen, int32_t bubKLen)
 {
     // 以下表征 offset 的变量单位均为元素个数
     uint64_t weightOutUbOffset;
-    uint64_t weightInUbOffset;  // B矩阵反量化前数据类型为 INT4 时, 在 UB 上的存储格式仍是 INT8
+    uint64_t weightInUbOffset; // B矩阵反量化前数据类型为 INT4 时, 在 UB 上的存储格式仍是 INT8
     uint64_t scaleUbOffset;
-    if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {  // A8W4
+    if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) { // A8W4
         if constexpr (weightNz) {
             weightOutUbOffset = ubBufIdx_ * VEC_MAX_ELEM_B8;
         } else {
@@ -1588,7 +1584,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         }
         weightInUbOffset = ubBufIdx_ * (vecWeightInLen_ << INT4_DTYPE_PARAM) / this->tiling_->BL1Pingpong;
         scaleUbOffset = ubBufIdx_ * (vecScaleOffsetLen_ / sizeof(scaleType) / this->tiling_->BL1Pingpong);
-    } else {  // A16W8
+    } else { // A16W8
         weightOutUbOffset = ubBufIdx_ * (vecWeightOutLen_ / sizeof(xType) / vecPingpong_);
         weightInUbOffset = ubBufIdx_ * (vecWeightInLen_ / sizeof(int8_t) / vecPingpong_);
         scaleUbOffset = ubScalePongFlag_ * (vecScaleOffsetLen_ / sizeof(scaleType) / vecPingpong_);
@@ -1610,13 +1606,13 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 vsstbConfig_ = (blockStride << 16u) | (repeatStride & 0xFFFFU);
                 repeatTimes_ = CeilDiv(bubKLen >> INT4_DTYPE_PARAM, VECTOR_REG_WIDTH);
                 outDimOffset_ = ONE_BLK_ELEM_B8 - repeatTimes_ * repeatStride * ONE_BLK_ELEM_B8;
-    #ifndef __CCE_KT_TEST__
+#ifndef __CCE_KT_TEST__
                 if constexpr (antiQuantType == QuantType::MX) {
                     AntiQuantComputeNormal(bubKOffset, bubNLen, bubKLen);
                 } else if constexpr (antiQuantType == QuantType::PER_GROUP && !weightNz) {
                     AntiQuantComputeNKGroup(bubKOffset, bubNLen, bubKLen);
                 }
-    #endif
+#endif
             } else {
                 if constexpr (antiQuantType == QuantType::MX) {
                     AntiQuantComputeNKMxNz(bubKOffset, bubNLen, bubKLen);
@@ -1627,11 +1623,10 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         }
     } else {
         if constexpr (antiQuantType == QuantType::PER_GROUP && weightNz) {
-                AntiQuantComputeKNGroupNz(bubKOffset, bubNLen, bubKLen);
+            AntiQuantComputeKNGroupNz(bubKOffset, bubNLen, bubKLen);
         } else {
             // not supported yet
         }
     }
 }
-}  // namespace QuantBatchMatmulV4
-
+} // namespace QuantBatchMatmulV4

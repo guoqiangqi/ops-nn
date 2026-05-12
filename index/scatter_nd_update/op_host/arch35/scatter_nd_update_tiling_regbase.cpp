@@ -184,9 +184,8 @@ ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(
     OP_CHECK_IF(
         (!nonIndexAxesContiguous),
         OP_LOGE(
-            opName,
-            "viewstride exists but non-index axes are not contiguous. "
-            "Non-contiguous scenario requires non-index axes to be contiguous."),
+            opName, "viewstride exists but non-index axes are not contiguous. "
+                    "Non-contiguous scenario requires non-index axes to be contiguous."),
         return ge::GRAPH_FAILED);
 
     IsContiguous_ = 0; // 非连续内存
@@ -440,11 +439,11 @@ ge::graphStatus ScatterNdUpdateTiling::SortTiling()
         int64_t totalIndexSize = Ops::Base::CeilAlign(mid * rankSize_ * indicesTypeSize_, ubBlockSize) + // indice
                                  Ops::Base::CeilAlign(mid * outOfSetTypeSize_, ubBlockSize) +            // outOfsetBuf
                                  Ops::Base::CeilAlign(mid * outOfSetTypeSize_, ubBlockSize) +
-                                 TWO * ubBlockSize +                                                    // sortIndiceBuf
-                                 Ops::Base::CeilAlign(mid * indicesTypeSize_, ubBlockSize) +            // updateOrigin
-                                 Ops::Base::CeilAlign((mid + 1) * indicesTypeSize_, ubBlockSize) +      // uniqeIdCount
+                                 TWO * ubBlockSize +                                               // sortIndiceBuf
+                                 Ops::Base::CeilAlign(mid * indicesTypeSize_, ubBlockSize) +       // updateOrigin
+                                 Ops::Base::CeilAlign((mid + 1) * indicesTypeSize_, ubBlockSize) + // uniqeIdCount
                                  Ops::Base::CeilAlign(STRIDE_MAX_VALUE * indicesTypeSize_, ubBlockSize) + // strideBuf
-                                 MIN_HANDLE_SIZE * FP32_BYTES;                                          // maxScore
+                                 MIN_HANDLE_SIZE * FP32_BYTES;                                            // maxScore
         sortTmpSize = GetSortTmpSize(outOfSetDtype_, mid, false);
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, ubBlockSize);
         int64_t tmpToTalSize = totalIndexSize + sortTmpSize + static_cast<int64_t>(MIN_TILING_SIZE);
@@ -826,7 +825,7 @@ void ScatterNdUpdateTiling::CalcDeterministicIndicesSplit(int64_t ubBlock)
             Ops::Base::CeilAlign(mid * outOfSetTypeSize_, ubBlockSize) + TWO * ubBlockSize +        // sortIndiceBuf
             Ops::Base::CeilAlign(mid * static_cast<int64_t>(sizeof(uint32_t)), ubBlockSize) +       // updateOrigin
             Ops::Base::CeilAlign((mid + 1) * static_cast<int64_t>(sizeof(uint32_t)), ubBlockSize) + // uniqeIdCount
-            Ops::Base::CeilAlign(STRIDE_MAX_VALUE * indicesTypeSize_, ubBlockSize) +                  // strideBuf
+            Ops::Base::CeilAlign(STRIDE_MAX_VALUE * indicesTypeSize_, ubBlockSize) +                // strideBuf
             MIN_HANDLE_SIZE * FP32_BYTES;                                                           // maxScore
         sortTmpSize = GetSortTmpSize(outOfSetDtype_, mid, false);
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, ubBlockSize);
@@ -903,10 +902,7 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ScatterNdUpdateTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t ScatterNdUpdateTiling::GetTilingKey() const
 {

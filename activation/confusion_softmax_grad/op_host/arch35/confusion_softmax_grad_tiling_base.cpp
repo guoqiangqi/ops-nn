@@ -15,12 +15,10 @@
 
 #include "confusion_softmax_grad_tiling.h"
 
-namespace optiling
-{
+namespace optiling {
 ge::graphStatus ConfusionSoftmaxGradTilingBase::GetShapeAttrsInfo()
 {
-    OP_CHECK_IF(context_ == nullptr, OP_LOGE("SoftmaxV2TilingBase", "context is nullptr."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context_ == nullptr, OP_LOGE("SoftmaxV2TilingBase", "context is nullptr."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetAndCheckDtypes() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetDimsAndCheckShapeValid() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
@@ -38,8 +36,9 @@ ge::graphStatus ConfusionSoftmaxGradTilingBase::GetShapeAttrsInfo()
         }
     }
 
-    OP_LOGD(context_->GetNodeName(), "input original shape is:(%s), axes is:%ld, fused shape is: (%ld, %ld, %ld)\n",
-            VectorToString(xShape_).c_str(), reduceAxes_, a1_, r_, a0_);
+    OP_LOGD(
+        context_->GetNodeName(), "input original shape is:(%s), axes is:%ld, fused shape is: (%ld, %ld, %ld)\n",
+        VectorToString(xShape_).c_str(), reduceAxes_, a1_, r_, a0_);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -58,4 +57,4 @@ IMPL_OP_OPTILING(ConfusionSoftmaxGrad)
     .Tiling(TilingForConfusionSoftmaxGrad)
     .TilingParse<SoftmaxGradCompileInfo>(TilingPrepareForSoftmaxGrad);
 
-}  // namespace optiling
+} // namespace optiling

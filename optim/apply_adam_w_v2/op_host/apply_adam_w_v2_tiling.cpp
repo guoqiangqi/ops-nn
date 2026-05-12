@@ -103,8 +103,8 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     auto dtype = dtypePtr->GetDataType();
     OP_CHECK_IF(
         IsInvalidType(dtype),
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "var",
-            ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp16, fp32 or bf16"),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "var", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp16, fp32 or bf16"),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
 
@@ -113,8 +113,8 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     dtype = dtypePtr->GetDataType();
     OP_CHECK_IF(
         IsInvalidType(dtype),
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "m",
-            ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp16, fp32 or bf16"),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "m", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp16, fp32 or bf16"),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
 
@@ -123,8 +123,8 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     dtype = dtypePtr->GetDataType();
     OP_CHECK_IF(
         IsInvalidType(dtype),
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "v",
-            ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp16, fp32 or bf16"),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "v", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp16, fp32 or bf16"),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
 
@@ -133,8 +133,8 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     dtype = dtypePtr->GetDataType();
     OP_CHECK_IF(
         IsInvalidType(dtype),
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "grad",
-            ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp16, fp32 or bf16"),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "grad", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp16, fp32 or bf16"),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
     // grad的数据类型，用于判断cast转换时用哪种mode
@@ -146,24 +146,23 @@ static ge::graphStatus CheckInputDtype(const gert::TilingContext* context, Apply
     bool isInvalidType = dtype != ge::DT_FLOAT && dtype != ge::DT_INT64;
     OP_CHECK_IF(
         isInvalidType,
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "step",
-            ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp32 or int64"),
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context->GetNodeName(), "step", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "fp32 or int64"),
         return ge::GRAPH_FAILED);
     tilingParam.dtypeLst.push_back(dtype);
 
     auto inputDesc = context->GetOptionalInputDesc(INDEX_IN_MAX_GRAD_NORM);
     OP_CHECK_IF(
         tilingParam.amsgrad == 1 && inputDesc == nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "amsgrad",
-            std::to_string(tilingParam.amsgrad).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "amsgrad", std::to_string(tilingParam.amsgrad).c_str(),
             "When the value of amsgrad is true, max_grad_norm must not be None"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         inputDesc != nullptr && IsInvalidType(inputDesc->GetDataType()),
         OP_LOGE_FOR_INVALID_DTYPE(
             context->GetNodeName(), "max_grad_norm",
-            ge::TypeUtils::DataTypeToSerialString(inputDesc->GetDataType()).c_str(),
-            "fp16, fp32 or bf16"),
+            ge::TypeUtils::DataTypeToSerialString(inputDesc->GetDataType()).c_str(), "fp16, fp32 or bf16"),
         return ge::GRAPH_FAILED);
     if (inputDesc != nullptr) {
         tilingParam.dtypeLst.push_back(inputDesc->GetDataType());
@@ -215,17 +214,18 @@ static ge::graphStatus CheckInputShape(const gert::TilingContext* context)
                        (maxGradNormShape != nullptr && !IsSameShape(varShape, maxGradNormShape->GetStorageShape()));
     OP_CHECK_IF(
         isDiffShape,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "var, m, v, grad and max_grad_norm",
-            (Ops::Base::ToString(varShape) + " , " + Ops::Base::ToString(mShape) + " , " +
-             Ops::Base::ToString(vShape) + " , " + Ops::Base::ToString(gradShape) +
-             (maxGradNormShape != nullptr ? " , " + Ops::Base::ToString(maxGradNormShape->GetStorageShape()) : "")).c_str(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "var, m, v, grad and max_grad_norm",
+            (Ops::Base::ToString(varShape) + " , " + Ops::Base::ToString(mShape) + " , " + Ops::Base::ToString(vShape) +
+             " , " + Ops::Base::ToString(gradShape) +
+             (maxGradNormShape != nullptr ? " , " + Ops::Base::ToString(maxGradNormShape->GetStorageShape()) : ""))
+                .c_str(),
             "The shapes of {var, m, v, grad and max_grad_norm(if provided)} must be the same"),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         stepShape.GetDimNum() != 1 || stepShape.GetDim(0) != 1,
-        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "step",
-            Ops::Base::ToString(stepShape).c_str(), "[1]"),
+        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "step", Ops::Base::ToString(stepShape).c_str(), "[1]"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -381,8 +381,8 @@ ge::graphStatus Tiling4ApplyAdamWV2(gert::TilingContext* context)
         OP_LOGE(context, "Tiling4ApplyAdamWV2 GetTilingAttr fail."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        CheckInputDtype(context, tilingParam) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "input dtype check failed."), return ge::GRAPH_FAILED);
+        CheckInputDtype(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "input dtype check failed."),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         CheckInputShape(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "input shape check failed."),
@@ -391,8 +391,8 @@ ge::graphStatus Tiling4ApplyAdamWV2(gert::TilingContext* context)
     GetTilingKey(tilingParam);
 
     OP_CHECK_IF(
-        DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Tiling4ApplyAdamWV2 DoTiling fail."), return ge::GRAPH_FAILED);
+        DoTiling(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Tiling4ApplyAdamWV2 DoTiling fail."),
+        return ge::GRAPH_FAILED);
 
     ApplyAdamWV2TilingData tilingData;
     GetTilingData(tilingData, tilingParam);
@@ -421,15 +421,15 @@ static ge::graphStatus TilingPrepareForApplyAdamWV2(gert::TilingParseContext* co
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo->isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
     OP_CHECK_IF(
-        (compileInfo->totalCoreNum <= 0),
-        OP_LOGE(context, "TilingPrepareForApplyAdamWV2 fail to get core num."), return ge::GRAPH_FAILED);
+        (compileInfo->totalCoreNum <= 0), OP_LOGE(context, "TilingPrepareForApplyAdamWV2 fail to get core num."),
+        return ge::GRAPH_FAILED);
 
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSize = static_cast<int64_t>(ubSizePlatForm);
     OP_CHECK_IF(
-        (compileInfo->ubSize <= 0),
-        OP_LOGE(context, "TilingPrepareForApplyAdamWV2 fail to get ub size."), return ge::GRAPH_FAILED);
+        (compileInfo->ubSize <= 0), OP_LOGE(context, "TilingPrepareForApplyAdamWV2 fail to get ub size."),
+        return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "TilingPrepareForApplyAdamWV2 exit.");
     return ge::GRAPH_SUCCESS;

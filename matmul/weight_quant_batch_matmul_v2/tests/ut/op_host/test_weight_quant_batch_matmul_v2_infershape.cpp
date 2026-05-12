@@ -16,9 +16,7 @@
 #include "register/op_impl_registry.h"
 
 namespace {
-class TestWeightQuantBatchMatmulV2InferShape : public testing::Test
-{
-};
+class TestWeightQuantBatchMatmulV2InferShape : public testing::Test {};
 
 TEST_F(TestWeightQuantBatchMatmulV2InferShape, InferShape)
 {

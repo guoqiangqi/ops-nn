@@ -93,16 +93,15 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
     bool smooth2Exist = CheckOptionalShapeExisting(smooth2Shape);
 
     OP_CHECK_IF(
-        smooth1Exist && (*gammaShape != *smooth1Shape),
-        OP_LOGE(context, "GammaShape is not same to smooth1Shape."), return GRAPH_FAILED);
+        smooth1Exist && (*gammaShape != *smooth1Shape), OP_LOGE(context, "GammaShape is not same to smooth1Shape."),
+        return GRAPH_FAILED);
     OP_CHECK_IF(
-        smooth2Exist && (*gammaShape != *smooth2Shape),
-        OP_LOGE(context, "GammaShape is not same to smooth2Shape."), return GRAPH_FAILED);
+        smooth2Exist && (*gammaShape != *smooth2Shape), OP_LOGE(context, "GammaShape is not same to smooth2Shape."),
+        return GRAPH_FAILED);
 
     bool isOnlyExistSmooth2 = (!smooth1Exist) && smooth2Exist;
     OP_CHECK_IF(
-        isOnlyExistSmooth2,
-        OP_LOGE(context, "Dynamic AddRmsNormDynamicQuantV2 Not support only have scale2."),
+        isOnlyExistSmooth2, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuantV2 Not support only have scale2."),
         return GRAPH_FAILED);
     InferReduceShape(x1Shape, gammaShape, outScale1Shape);
     if (smooth2Exist) {

@@ -27,12 +27,12 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-static ge::graphStatus Conv3DTransposeV2TilingFunc(gert::TilingContext *context)
+static ge::graphStatus Conv3DTransposeV2TilingFunc(gert::TilingContext* context)
 {
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus TilingParseForConv3DTransposeV2(gert::TilingParseContext *context)
+static ge::graphStatus TilingParseForConv3DTransposeV2(gert::TilingParseContext* context)
 {
     auto platformInfoPtr = context->GetPlatformInfo();
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
@@ -43,7 +43,7 @@ static ge::graphStatus TilingParseForConv3DTransposeV2(gert::TilingParseContext 
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
     compileInfoPtr->core_num = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->shortSocVersion = ascendcPlatform.GetSocVersion();
-	compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
+    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     OP_LOGD(context->GetNodeName(), "compileInfoPtr npuArch: %d", compileInfoPtr->npuArch);
     return ge::GRAPH_SUCCESS;
 }
@@ -52,6 +52,6 @@ IMPL_OP_OPTILING(Conv3DTransposeV2)
     .Tiling(Conv3DTransposeV2TilingFunc)
     .TilingParse<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>(TilingParseForConv3DTransposeV2);
 
-}  // namespace Conv
-}  // namespace NN
-}  // namespace Ops
+} // namespace Conv
+} // namespace NN
+} // namespace Ops

@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
  * \file matmul_v3_basic_aswt_tiling.h
  * \brief
@@ -22,8 +21,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3BasicAswtTiling : public MatMulV3AswTiling {
 public:
-    MatMulV3BasicAswtTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
-        : MatMulV3AswTiling(context, cfg) {};
+    MatMulV3BasicAswtTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3AswTiling(context, cfg){};
     ~MatMulV3BasicAswtTiling() override = default;
     bool CheckBL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t nAlignedValue) const;
     bool CheckAL1FullLoadDav3510(const uint64_t kAlignedValue, const uint64_t mAlignedValue) const;
@@ -37,8 +35,8 @@ protected:
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
     void DoBL1FullLoad(uint64_t aBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
     void DoAL1FullLoad(uint64_t bBatchDimAll = 1UL, uint64_t biasBatchDimAll = 1UL);
-    MatMulV3FullLoad fullLoad_ {MatMulV3FullLoad::NONE_FULL_LOAD};
-    MatMulV3L0C2Out l0C2Out_ {MatMulV3L0C2Out::ON_THE_FLY};
+    MatMulV3FullLoad fullLoad_{MatMulV3FullLoad::NONE_FULL_LOAD};
+    MatMulV3L0C2Out l0C2Out_{MatMulV3L0C2Out::ON_THE_FLY};
 
 private:
     void FullLoadPre();
@@ -48,11 +46,10 @@ private:
     bool CheckBL1FullLoad() const;
     bool CheckAL1FullLoad() const;
 
-    uint64_t biasSize_ {0};
-    bool isSingleRound_ {false};
-    bool isAFullLoad_ {false};
-    bool isBFullLoad_ {false};
+    uint64_t biasSize_{0};
+    bool isSingleRound_{false};
+    bool isAFullLoad_{false};
+    bool isBFullLoad_{false};
 };
-} // namespace matmul_v3
+} // namespace matmul_v3_advanced
 } // namespace optiling
-

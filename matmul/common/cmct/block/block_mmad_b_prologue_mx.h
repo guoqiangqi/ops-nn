@@ -134,11 +134,11 @@ public:
         scaleFactor_ = params.scaleFactor;
         kSize_ = static_cast<int64_t>(Get<1>(params.layoutA.GetShape()));
         nSize_ = Get<1>(params.layoutC.GetShape());
-        kL1Size_ = Get<2>(params.tileShapeL1); // 2 in order to obtain k
+        kL1Size_ = Get<2>(params.tileShapeL1);                                     // 2 in order to obtain k
         auto nBL1Size = Get<1>(params.tileShapeL1);
-        kL0Size_ = Get<2>(params.tileShapeL0);                   // 2 in order to obtain k
-        bL1Size_ = nBL1Size * CeilAlign(Get<3>(params.tileShapeL1), K_ALIGN_SIZE);        // 3 in order to obtain kb
-        aL1Size_ = Get<0>(params.tileShapeL1) * CeilAlign(kL1Size_, K_ALIGN_SIZE);        // 0 in order to obtain m
+        kL0Size_ = Get<2>(params.tileShapeL0);                                     // 2 in order to obtain k
+        bL1Size_ = nBL1Size * CeilAlign(Get<3>(params.tileShapeL1), K_ALIGN_SIZE); // 3 in order to obtain kb
+        aL1Size_ = Get<0>(params.tileShapeL1) * CeilAlign(kL1Size_, K_ALIGN_SIZE); // 0 in order to obtain m
         scaleAL1Size_ = aL1Size_ * scaleFactor_ / GROUP_SIZE_32; // aL1Size is an integer multiple of 32
         scaleBL1Size_ = bL1Size_ * scaleFactor_ / GROUP_SIZE_32;
         cL0Tensor_ = LocalTensor<float>(AscendC::TPosition::CO1, 0, L0C_BUFFER_SIZE);
@@ -296,13 +296,8 @@ private:
                 scaleA, MakeCoord(0, kL1Offset_ / GROUP_SIZE_32),
                 MakeShape(mL1Len_, static_cast<uint64_t>(CeilDiv(kL1Len_, GROUP_SIZE_32))));
             CopyScaleDn2Nz(
-                scaleABufIdx_ == 0 ? scaleAL1Buf0_ : scaleAL1Buf1_,
-                tensorBlockScaleA,
-                0,
-                CeilDiv(kL1Size_ * scaleFactor_, GROUP_SIZE_32),
-                mL1Len_,
-                scaleKAL1GroupNum,
-                scaleKGmGroupNum);
+                scaleABufIdx_ == 0 ? scaleAL1Buf0_ : scaleAL1Buf1_, tensorBlockScaleA, 0,
+                CeilDiv(kL1Size_ * scaleFactor_, GROUP_SIZE_32), mL1Len_, scaleKAL1GroupNum, scaleKGmGroupNum);
         }
         CopyND2NZ(l1BufIdx_, tensorA);
     }
@@ -328,7 +323,8 @@ private:
             } else {
                 bL1Tensor = bL1LocalBuf3_;
             }
-            FillL1WithZero(bL1Tensor[CeilAlign(nL1Len_, BLOCK_CUBE) * kL1Len_].template ReinterpretCast<uint32_t>(), nL1Len_);
+            FillL1WithZero(
+                bL1Tensor[CeilAlign(nL1Len_, BLOCK_CUBE) * kL1Len_].template ReinterpretCast<uint32_t>(), nL1Len_);
         }
         WaitForVector(l1BufIdx_);
     }
@@ -487,10 +483,12 @@ private:
         aL0Load2dMx.xStartPosition = 0;
         aL0Load2dMx.yStartPosition = CeilDiv(kL0Idx * kL0Size_, GROUP_SIZE_32 * C0_SIZE_MX_B8);
         aL0Load2dMx.xStep = CeilDiv(mL0Len_, static_cast<uint64_t>(BLOCK_CUBE));
-        aL0Load2dMx.yStep = CeilDiv(static_cast<uint64_t>(CeilAlign(baseK, K_ALIGN_SIZE)), GROUP_SIZE_32 * C0_SIZE_MX_B8);
+        aL0Load2dMx.yStep =
+            CeilDiv(static_cast<uint64_t>(CeilAlign(baseK, K_ALIGN_SIZE)), GROUP_SIZE_32 * C0_SIZE_MX_B8);
         aL0Load2dMx.srcStride = CeilDiv(
             static_cast<uint64_t>(kL1Size_ * scaleFactor_), static_cast<uint64_t>(GROUP_SIZE_32 * C0_SIZE_MX_B8));
-        aL0Load2dMx.dstStride = CeilDiv(static_cast<uint64_t>(CeilAlign(baseK, K_ALIGN_SIZE)), GROUP_SIZE_32 * C0_SIZE_MX_B8);
+        aL0Load2dMx.dstStride =
+            CeilDiv(static_cast<uint64_t>(CeilAlign(baseK, K_ALIGN_SIZE)), GROUP_SIZE_32 * C0_SIZE_MX_B8);
         AscendC::LoadData(aL0Tensor, aL1Tensor_, scaleAL1Tensor_, aL0Load2dParams, aL0Load2dMx);
     }
 
@@ -508,10 +506,12 @@ private:
         bL0Load2dMx.xStartPosition = 0;
         bL0Load2dMx.yStartPosition = CeilDiv(kL0Idx * kL0Size_, GROUP_SIZE_32 * C0_SIZE_MX_B8);
         bL0Load2dMx.xStep = CeilDiv(nL0Len_, static_cast<uint64_t>(BLOCK_CUBE));
-        bL0Load2dMx.yStep = CeilDiv(static_cast<uint64_t>(CeilAlign(baseK, K_ALIGN_SIZE)), GROUP_SIZE_32 * C0_SIZE_MX_B8);
+        bL0Load2dMx.yStep =
+            CeilDiv(static_cast<uint64_t>(CeilAlign(baseK, K_ALIGN_SIZE)), GROUP_SIZE_32 * C0_SIZE_MX_B8);
         bL0Load2dMx.srcStride = CeilDiv(
             static_cast<uint64_t>(kL1Size_ * scaleFactor_), static_cast<uint64_t>(GROUP_SIZE_32 * C0_SIZE_MX_B8));
-        bL0Load2dMx.dstStride = CeilDiv(static_cast<uint64_t>(CeilAlign(baseK, K_ALIGN_SIZE)), GROUP_SIZE_32 * C0_SIZE_MX_B8);
+        bL0Load2dMx.dstStride =
+            CeilDiv(static_cast<uint64_t>(CeilAlign(baseK, K_ALIGN_SIZE)), GROUP_SIZE_32 * C0_SIZE_MX_B8);
         AscendC::LoadData(bL0Tensor, bL1Tensor_, scaleBL1Tensor_, bL0Load2dParams, bL0Load2dMx);
     }
 
@@ -535,13 +535,9 @@ private:
         scaleKBL1Size = CeilAlign(scaleKBL1Size, K_ALIGN_SIZE);
         int64_t scaleKBL1GroupNum = CeilDiv(scaleKBL1Size, GROUP_SIZE_32);
         int64_t scaleKBGmGroupNum = CeilDiv(CeilAlign(kSize_, K_ALIGN_SIZE), GROUP_SIZE_32);
-        CopyScaleDn2Nz(scaleBBufIdx_ == IDX_0 ? scaleBL1Buf0_ : scaleBL1Buf1_,
-            scaleB,
-            0,
-            CeilDiv(kL1Size_ * scaleFactor_, GROUP_SIZE_32),
-            nL1Len_,
-            scaleKBL1GroupNum,
-            scaleKBGmGroupNum);
+        CopyScaleDn2Nz(
+            scaleBBufIdx_ == IDX_0 ? scaleBL1Buf0_ : scaleBL1Buf1_, scaleB, 0,
+            CeilDiv(kL1Size_ * scaleFactor_, GROUP_SIZE_32), nL1Len_, scaleKBL1GroupNum, scaleKBGmGroupNum);
     }
 
     template <class TensorScale>
@@ -580,18 +576,19 @@ private:
         srcTensor.SetGlobalBuffer(tensorA.address_);
         LocalTensor<ElementA> aL1LocalBuf;
         if (aL1Idx == IDX_0) {
-            aL1LocalBuf = aL1LocalBuf0_; 
+            aL1LocalBuf = aL1LocalBuf0_;
         } else if (aL1Idx == IDX_1) {
-            aL1LocalBuf = aL1LocalBuf1_; 
+            aL1LocalBuf = aL1LocalBuf1_;
         } else if (aL1Idx == IDX_2) {
-            aL1LocalBuf = aL1LocalBuf2_; 
+            aL1LocalBuf = aL1LocalBuf2_;
         } else if (aL1Idx == IDX_3) {
-            aL1LocalBuf = aL1LocalBuf3_; 
+            aL1LocalBuf = aL1LocalBuf3_;
         }
         DataCopy(aL1LocalBuf, srcTensor, nd2nzParams);
 
         if (kL1Len_ % K_ALIGN_SIZE != 0) {
-            FillL1WithZero(aL1LocalBuf[CeilAlign(mL1Len_, BLOCK_CUBE) * kL1Len_].template ReinterpretCast<uint32_t>(), mL1Len_);
+            FillL1WithZero(
+                aL1LocalBuf[CeilAlign(mL1Len_, BLOCK_CUBE) * kL1Len_].template ReinterpretCast<uint32_t>(), mL1Len_);
         }
     }
 
@@ -698,4 +695,3 @@ private:
     static constexpr TEventID eventIdsFixToM_[2] = {0, 1};
 };
 } // namespace Cmct::Gemm::Block
-

@@ -24,10 +24,7 @@
 /**
  * Get the block size of unified buffer in bytes
  */
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 namespace LayerNormGradV3 {
 using namespace AscendC;
@@ -94,7 +91,7 @@ public:
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
     template <typename T>
     __aicore__ inline static void CopyUB2UBWithCast(
-            const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
+        const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count);
     __aicore__ inline static void VectorAdd(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
         const int64_t count);
@@ -124,7 +121,8 @@ public:
         const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize);
     template <typename T>
     __aicore__ inline static void StoreTensorForDtypeT(
-        __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
+        __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg,
+        uint32_t offset);
 
 protected:
     TPipe* pipe_;
@@ -283,8 +281,8 @@ __aicore__ inline void LayerNormGradV3Base::CopyUB2UB(
 }
 
 template <typename T>
-__aicore__ inline void LayerNormGradV3Base::CopyUB2UBWithCast(const LocalTensor<T>& dstTensor,
-                                                              const LocalTensor<float>& srcTensor, const int64_t count)
+__aicore__ inline void LayerNormGradV3Base::CopyUB2UBWithCast(
+    const LocalTensor<T>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count)
 {
     if constexpr (IsSameType<T, float>::value) {
         CopyUB2UB(dstTensor, srcTensor, count);
@@ -870,8 +868,8 @@ __aicore__ inline void LayerNormGradV3Base::Normalize(
 }
 
 template <typename T>
-__aicore__ inline void LayerNormGradV3Base::StoreTensorForDtypeT(__local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src,
-                                               AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void LayerNormGradV3Base::StoreTensorForDtypeT(
+    __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);

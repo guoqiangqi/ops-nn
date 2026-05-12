@@ -23,8 +23,7 @@ using namespace AscendC;
 template <typename T, typename U, bool withPos>
 class ScatterAddWithSortedSimdDterm {
 public:
-    __aicore__ inline ScatterAddWithSortedSimdDterm(void)
-    {}
+    __aicore__ inline ScatterAddWithSortedSimdDterm(void) {}
 
     __aicore__ inline void CopyIn(
         LocalTensor<T> dstLocal, GlobalTensor<T> srcGm, uint64_t offset, uint32_t nBurst, uint32_t copyLen,

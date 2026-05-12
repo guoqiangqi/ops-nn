@@ -16,8 +16,7 @@
 
 using namespace ge;
 
-namespace
-{
+namespace {
 constexpr int64_t TILINGKEY_RA_FULL_REDUCE = 400000;
 
 constexpr int64_t SMALL_BUFFER_NUM = 8;
@@ -30,17 +29,13 @@ constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t RA_BINARY_ADD_THRESHOLD = 8;
 constexpr int64_t CHANGE_TO_WELFORD_THRESHOLD = 64;
 
-}  // namespace
+} // namespace
 
-namespace optiling
-{
+namespace optiling {
 
-class BatchNormRAFullReduceTilingBase : public BatchNormRegbaseTilingBase
-{
+class BatchNormRAFullReduceTilingBase : public BatchNormRegbaseTilingBase {
 public:
-    explicit BatchNormRAFullReduceTilingBase(gert::TilingContext* context) : BatchNormRegbaseTilingBase(context)
-    {
-    }
+    explicit BatchNormRAFullReduceTilingBase(gert::TilingContext* context) : BatchNormRegbaseTilingBase(context) {}
     ~BatchNormRAFullReduceTilingBase() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -96,8 +91,9 @@ bool BatchNormRAFullReduceTilingBase::IsNeedChangeToWelford(int64_t elemSize)
     int64_t ubFactor = batchNormTilingData.get_aFactor();
     int64_t blockFactorSize = blockFactor * elemSize;
     // 核内last轴大于64B时，如果ub内可以放下全部last轴或者计算带宽可以用满，那么无需切到welford模版
-    return ((blockFactorSize >= CHANGE_TO_WELFORD_THRESHOLD) &&
-            (ubFactor < std::min(static_cast<int64_t>(vlFp32_), blockFactor)));
+    return (
+        (blockFactorSize >= CHANGE_TO_WELFORD_THRESHOLD) &&
+        (ubFactor < std::min(static_cast<int64_t>(vlFp32_), blockFactor)));
 }
 
 ge::graphStatus BatchNormRAFullReduceTilingBase::BinaryAddTiling()
@@ -170,10 +166,7 @@ ge::graphStatus BatchNormRAFullReduceTilingBase::DoOpTiling()
     return BinaryAddTiling();
 }
 
-uint64_t BatchNormRAFullReduceTilingBase::GetTilingKey() const
-{
-    return TILINGKEY_RA_FULL_REDUCE;
-}
+uint64_t BatchNormRAFullReduceTilingBase::GetTilingKey() const { return TILINGKEY_RA_FULL_REDUCE; }
 
 ge::graphStatus BatchNormRAFullReduceTilingBase::PostTiling()
 {
@@ -181,11 +174,12 @@ ge::graphStatus BatchNormRAFullReduceTilingBase::PostTiling()
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(batchNormTilingData.GetDataSize() > rawTilingData->GetCapacity(),
-                OP_LOGE(context_->GetNodeName(),
-                    "actual tiling data size %zu > context tiling data size %zu",
-                    batchNormTilingData.GetDataSize(), rawTilingData->GetCapacity()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        batchNormTilingData.GetDataSize() > rawTilingData->GetCapacity(),
+        OP_LOGE(
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+            batchNormTilingData.GetDataSize(), rawTilingData->GetCapacity()),
+        return ge::GRAPH_FAILED);
     batchNormTilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(batchNormTilingData.GetDataSize());
 
@@ -193,4 +187,4 @@ ge::graphStatus BatchNormRAFullReduceTilingBase::PostTiling()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(BatchNorm, BatchNormRAFullReduceTilingBase, 10000);
-}  // namespace optiling
+} // namespace optiling

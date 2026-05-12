@@ -17,9 +17,9 @@
 using namespace DeformableConv2dNS;
 
 template <typename T>
-__aicore__ inline void DeformableConv2dND<T>::Init(GM_ADDR input, GM_ADDR weight, GM_ADDR offset, GM_ADDR bias,
-                                                   GM_ADDR out, GM_ADDR deform_out, GM_ADDR workspace,
-                                                   DeformableConv2dTilingData* tilingData)
+__aicore__ inline void DeformableConv2dND<T>::Init(
+    GM_ADDR input, GM_ADDR weight, GM_ADDR offset, GM_ADDR bias, GM_ADDR out, GM_ADDR deform_out, GM_ADDR workspace,
+    DeformableConv2dTilingData* tilingData)
 {
     if constexpr (std::is_same_v<T, float>) {
         blockNum = FLOAT_BLOCK_NUM;
@@ -77,8 +77,9 @@ template <typename T>
 __aicore__ inline void DeformableConv2dND<T>::AdjustStandard(SlideRange range)
 {
     Adds(xyTensor, xyTensor, static_cast<float>((range.owStart - range.lastStartW) * strideW), range.dataCount);
-    Adds(xyTensor[range.dataCount], xyTensor[range.dataCount],
-         static_cast<float>((range.ohIdx - range.lastStartH) * strideH), range.dataCount);
+    Adds(
+        xyTensor[range.dataCount], xyTensor[range.dataCount],
+        static_cast<float>((range.ohIdx - range.lastStartH) * strideH), range.dataCount);
     PipeBarrier<PIPE_V>();
 }
 
@@ -113,10 +114,12 @@ __aicore__ inline void DeformableConv2dND<T>::CopyInOffset(SlideRange range)
         GatherMaskParams maskParams{1, static_cast<uint16_t>(range.owActualLen), src0RepeatStride, 0};
         uint64_t rsvdCnt = 0;
         GatherMask(offsetTensor, offsetTensor, ALL_PATTERN, true, range.groupKernelSize, maskParams, rsvdCnt);
-        GatherMask(offsetTensor[range.dataCount], offsetTensor[inOffsetY], ALL_PATTERN, true, range.groupKernelSize,
-                   maskParams, rsvdCnt);
-        GatherMask(offsetTensor[range.xyDataCount], offsetTensor[inOffsetM], ALL_PATTERN, true, range.groupKernelSize,
-                   maskParams, rsvdCnt);
+        GatherMask(
+            offsetTensor[range.dataCount], offsetTensor[inOffsetY], ALL_PATTERN, true, range.groupKernelSize,
+            maskParams, rsvdCnt);
+        GatherMask(
+            offsetTensor[range.xyDataCount], offsetTensor[inOffsetM], ALL_PATTERN, true, range.groupKernelSize,
+            maskParams, rsvdCnt);
         PipeBarrier<PIPE_V>();
     }
 }
@@ -137,38 +140,38 @@ __aicore__ inline void DeformableConv2dND<T>::CalculateWeight(SlideRange range)
     PipeBarrier<PIPE_V>();
     Adds(xyIntCeilTensor, xyIntFloorTensor, static_cast<int32_t>(1), range.xyDataCount);
     PipeBarrier<PIPE_V>();
-    Muls(ltIndexTensor, xyIntFloorTensor[range.dataCount], intInW, range.dataCount);  // y0*inW
-    Muls(rtIndexTensor, xyIntFloorTensor[range.dataCount], intInW, range.dataCount);  // y0*inW
-    Muls(lbIndexTensor, xyIntCeilTensor[range.dataCount], intInW, range.dataCount);   // y1*inW
-    Muls(rbIndexTensor, xyIntCeilTensor[range.dataCount], intInW, range.dataCount);   // y1*inW
+    Muls(ltIndexTensor, xyIntFloorTensor[range.dataCount], intInW, range.dataCount); // y0*inW
+    Muls(rtIndexTensor, xyIntFloorTensor[range.dataCount], intInW, range.dataCount); // y0*inW
+    Muls(lbIndexTensor, xyIntCeilTensor[range.dataCount], intInW, range.dataCount);  // y1*inW
+    Muls(rbIndexTensor, xyIntCeilTensor[range.dataCount], intInW, range.dataCount);  // y1*inW
     PipeBarrier<PIPE_V>();
-    Add(ltIndexTensor, ltIndexTensor, xyIntFloorTensor, range.dataCount);  // y0*inW + x0
-    Add(rtIndexTensor, rtIndexTensor, xyIntCeilTensor, range.dataCount);   // y0*inW + x1
-    Add(lbIndexTensor, lbIndexTensor, xyIntFloorTensor, range.dataCount);  // y1*inW + x0
-    Add(rbIndexTensor, rbIndexTensor, xyIntCeilTensor, range.dataCount);   // y1*inW + x1
+    Add(ltIndexTensor, ltIndexTensor, xyIntFloorTensor, range.dataCount);            // y0*inW + x0
+    Add(rtIndexTensor, rtIndexTensor, xyIntCeilTensor, range.dataCount);             // y0*inW + x1
+    Add(lbIndexTensor, lbIndexTensor, xyIntFloorTensor, range.dataCount);            // y1*inW + x0
+    Add(rbIndexTensor, rbIndexTensor, xyIntCeilTensor, range.dataCount);             // y1*inW + x1
     PipeBarrier<PIPE_V>();
 
     Cast(xyFloorTensor, xyIntFloorTensor, RoundMode::CAST_NONE, range.xyDataCount);
     Cast(xyCeilTensor, xyIntCeilTensor, RoundMode::CAST_NONE, range.xyDataCount);
     PipeBarrier<PIPE_V>();
-    CompareScalar(ltMaskLocal0, xyFloorTensor, 0.0f, CMPMODE::GE, range.dataCount);                       // 0 <= x0
-    CompareScalar(ltMaskLocal1, xyFloorTensor, floatInW, CMPMODE::LT, range.dataCount);                   // x0 < inW
-    CompareScalar(lbMaskLocal0, xyFloorTensor[range.dataCount], 0.0f, CMPMODE::GE, range.dataCount);      // 0 <= y0
-    CompareScalar(lbMaskLocal1, xyFloorTensor[range.dataCount], floatInH, CMPMODE::LT, range.dataCount);  // y0 < inH
-    CompareScalar(rtMaskLocal0, xyCeilTensor, 0.0f, CMPMODE::GE, range.dataCount);                        // 0 <= x1
-    CompareScalar(rtMaskLocal1, xyCeilTensor, floatInW, CMPMODE::LT, range.dataCount);                    // x1 < inW
-    CompareScalar(rbMaskLocal0, xyCeilTensor[range.dataCount], 0.0f, CMPMODE::GE, range.dataCount);       // 0 <= y1
-    CompareScalar(rbMaskLocal1, xyCeilTensor[range.dataCount], floatInH, CMPMODE::LT, range.dataCount);   // y1 < inH
+    CompareScalar(ltMaskLocal0, xyFloorTensor, 0.0f, CMPMODE::GE, range.dataCount);                      // 0 <= x0
+    CompareScalar(ltMaskLocal1, xyFloorTensor, floatInW, CMPMODE::LT, range.dataCount);                  // x0 < inW
+    CompareScalar(lbMaskLocal0, xyFloorTensor[range.dataCount], 0.0f, CMPMODE::GE, range.dataCount);     // 0 <= y0
+    CompareScalar(lbMaskLocal1, xyFloorTensor[range.dataCount], floatInH, CMPMODE::LT, range.dataCount); // y0 < inH
+    CompareScalar(rtMaskLocal0, xyCeilTensor, 0.0f, CMPMODE::GE, range.dataCount);                       // 0 <= x1
+    CompareScalar(rtMaskLocal1, xyCeilTensor, floatInW, CMPMODE::LT, range.dataCount);                   // x1 < inW
+    CompareScalar(rbMaskLocal0, xyCeilTensor[range.dataCount], 0.0f, CMPMODE::GE, range.dataCount);      // 0 <= y1
+    CompareScalar(rbMaskLocal1, xyCeilTensor[range.dataCount], floatInH, CMPMODE::LT, range.dataCount);  // y1 < inH
     PipeBarrier<PIPE_V>();
-    And(ltMaskLocal0Tmp, ltMaskLocal0Tmp, ltMaskLocal1Tmp, AND_SIZE);  // 0 <= x0 < inW
-    And(lbMaskLocal0Tmp, lbMaskLocal0Tmp, lbMaskLocal1Tmp, AND_SIZE);  // 0 <= y0 < inH
-    And(rtMaskLocal0Tmp, rtMaskLocal0Tmp, rtMaskLocal1Tmp, AND_SIZE);  // 0 <= x1 < inW
-    And(rbMaskLocal0Tmp, rbMaskLocal0Tmp, rbMaskLocal1Tmp, AND_SIZE);  // 0 <= y1 < inH
+    And(ltMaskLocal0Tmp, ltMaskLocal0Tmp, ltMaskLocal1Tmp, AND_SIZE); // 0 <= x0 < inW
+    And(lbMaskLocal0Tmp, lbMaskLocal0Tmp, lbMaskLocal1Tmp, AND_SIZE); // 0 <= y0 < inH
+    And(rtMaskLocal0Tmp, rtMaskLocal0Tmp, rtMaskLocal1Tmp, AND_SIZE); // 0 <= x1 < inW
+    And(rbMaskLocal0Tmp, rbMaskLocal0Tmp, rbMaskLocal1Tmp, AND_SIZE); // 0 <= y1 < inH
     PipeBarrier<PIPE_V>();
-    And(ltMaskLocal1Tmp, ltMaskLocal0Tmp, lbMaskLocal0Tmp, AND_SIZE);  // 0 <= x0 < inW && 0 <= y0 < inH
-    And(lbMaskLocal1Tmp, ltMaskLocal0Tmp, rbMaskLocal0Tmp, AND_SIZE);  // 0 <= x0 < inW && 0 <= y1 < inH
-    And(rtMaskLocal1Tmp, rtMaskLocal0Tmp, lbMaskLocal0Tmp, AND_SIZE);  // 0 <= x1 < inW && 0 <= y0 < inH
-    And(rbMaskLocal1Tmp, rtMaskLocal0Tmp, rbMaskLocal0Tmp, AND_SIZE);  // 0 <= x1 < inW && 0 <= y1 < inH
+    And(ltMaskLocal1Tmp, ltMaskLocal0Tmp, lbMaskLocal0Tmp, AND_SIZE); // 0 <= x0 < inW && 0 <= y0 < inH
+    And(lbMaskLocal1Tmp, ltMaskLocal0Tmp, rbMaskLocal0Tmp, AND_SIZE); // 0 <= x0 < inW && 0 <= y1 < inH
+    And(rtMaskLocal1Tmp, rtMaskLocal0Tmp, lbMaskLocal0Tmp, AND_SIZE); // 0 <= x1 < inW && 0 <= y0 < inH
+    And(rbMaskLocal1Tmp, rtMaskLocal0Tmp, rbMaskLocal0Tmp, AND_SIZE); // 0 <= x1 < inW && 0 <= y1 < inH
     PipeBarrier<PIPE_V>();
 }
 
@@ -236,8 +239,9 @@ __aicore__ inline void DeformableConv2dND<T>::BilinearInterpSmallC(SlideRange ra
     int64_t ceilConvC = CeilA2B(range.owActualLen * kSize * inC_conv_group, blockNum) * blockNum;
     if (groups > 1) {
         for (int groupIdx = 0; groupIdx < groups; groupIdx++) {
-            Gather(gatherTensor[groupIdx * ceilConvC], deformOutTensor, srcOffsetLocal,
-                   groupIdx * inC_conv_group * sizeof(T), range.owActualLen * kSize * inC_conv_group);
+            Gather(
+                gatherTensor[groupIdx * ceilConvC], deformOutTensor, srcOffsetLocal,
+                groupIdx * inC_conv_group * sizeof(T), range.owActualLen * kSize * inC_conv_group);
         }
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
@@ -279,12 +283,12 @@ __aicore__ inline void DeformableConv2dND<T>::CopyInSmallC(int64_t inputOffset, 
     if (lbIndex >= 0 || rbIndex >= 0) {
         if (lbIndex >= 0) {
             DataCopyExtParams copyInParams{1, (rbIndex >= 0) ? doubleLenC : lenC, 0, 0, 0};
-            DataCopyPad(inputTensor[inputOffset + lbOffset], inputGm[gmOffset + lbIndex * inC], copyInParams,
-                        padParams);
+            DataCopyPad(
+                inputTensor[inputOffset + lbOffset], inputGm[gmOffset + lbIndex * inC], copyInParams, padParams);
         } else {
             DataCopyExtParams copyInParams{1, lenC, 0, 0, 0};
-            DataCopyPad(inputTensor[inputOffset + rbOffset], inputGm[gmOffset + rbIndex * inC], copyInParams,
-                        padParams);
+            DataCopyPad(
+                inputTensor[inputOffset + rbOffset], inputGm[gmOffset + rbIndex * inC], copyInParams, padParams);
         }
     }
 }
@@ -379,8 +383,8 @@ __aicore__ inline void DeformableConv2dND<T>::BilinearInterp(SlideRange range)
 }
 
 template <typename T>
-__aicore__ inline void DeformableConv2dND<T>::ComputeEntireC(int64_t gmOffset, int64_t idx, int64_t deformOutOffset,
-                                                             int64_t convInputOffset)
+__aicore__ inline void DeformableConv2dND<T>::ComputeEntireC(
+    int64_t gmOffset, int64_t idx, int64_t deformOutOffset, int64_t convInputOffset)
 {
     for (int64_t c = 0; c < cLoop; c++) {
         int64_t cStart = c * MAX_INPUT_SIZE;

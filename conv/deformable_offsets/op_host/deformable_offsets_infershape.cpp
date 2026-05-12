@@ -42,11 +42,11 @@ static ge::graphStatus DeformableOffsetsInferShape(gert::InferShapeContext* cont
     OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
     auto padsPtr = attrs->GetListInt(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
-    auto ksizePtr = attrs->GetListInt(2); // 2 is for ksize
+    auto ksizePtr = attrs->GetListInt(2);     // 2 is for ksize
     OP_CHECK_NULL_WITH_CONTEXT(context, ksizePtr);
     auto dilationsPtr = attrs->GetListInt(3); // 3 is for dilations
     OP_CHECK_NULL_WITH_CONTEXT(context, dilationsPtr);
-    auto dataFormat = attrs->GetStr(4); // 4 is for dataFormat
+    auto dataFormat = attrs->GetStr(4);       // 4 is for dataFormat
     OP_CHECK_NULL_WITH_CONTEXT(context, dataFormat);
     auto dilations = dilationsPtr->GetData();
     OP_CHECK_NULL_WITH_CONTEXT(context, dilations);
@@ -91,7 +91,7 @@ static ge::graphStatus DeformableOffsetsInferShape(gert::InferShapeContext* cont
     }
 
     OP_CHECK_IF(
-        (ksizePtr->GetSize() != kKSizeSize), 
+        (ksizePtr->GetSize() != kKSizeSize),
         OP_LOGE_FOR_INVALID_LISTSIZE(
             context->GetNodeName(), "kSize", std::to_string(ksizePtr->GetSize()).c_str(),
             std::to_string(kKSizeSize).c_str()),
@@ -114,9 +114,10 @@ static ge::graphStatus DeformableOffsetsInferShape(gert::InferShapeContext* cont
     const gert::Shape* offsetShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, offsetShape);
     OP_CHECK_IF(
-        (offsetShape->GetDimNum() != kDimNum), 
+        (offsetShape->GetDimNum() != kDimNum),
         OP_LOGE_FOR_INVALID_SHAPEDIM(
-            context->GetNodeName(), "offset", std::to_string(offsetShape->GetDimNum()).c_str(), std::to_string(kDimNum).c_str()),
+            context->GetNodeName(), "offset", std::to_string(offsetShape->GetDimNum()).c_str(),
+            std::to_string(kDimNum).c_str()),
         return ge::GRAPH_FAILED);
     auto posH = strchr(dataFormat, 'H') - dataFormat;
     auto posW = strchr(dataFormat, 'W') - dataFormat;
@@ -128,7 +129,7 @@ static ge::graphStatus DeformableOffsetsInferShape(gert::InferShapeContext* cont
     auto pads = padsPtr->GetData();
     OP_CHECK_NULL_WITH_CONTEXT(context, pads);
     OP_CHECK_IF(
-        (padsPtr->GetSize() != kPadsSize), 
+        (padsPtr->GetSize() != kPadsSize),
         OP_LOGE_FOR_INVALID_LISTSIZE(
             context->GetNodeName(), "pads", std::to_string(padsPtr->GetSize()).c_str(),
             std::to_string(kPadsSize).c_str()),

@@ -123,8 +123,8 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     uint64_t ubSize = -1;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(
-        !(CheckUbLimit(ubSize, numCol, axis, dataTypeSize)),
-        OP_LOGE("QuantizeAddLayerNorm", "CheckUbLimit Failed"), return ge::GRAPH_FAILED);
+        !(CheckUbLimit(ubSize, numCol, axis, dataTypeSize)), OP_LOGE("QuantizeAddLayerNorm", "CheckUbLimit Failed"),
+        return ge::GRAPH_FAILED);
 
     auto firstdimPerCore = CEIL_DIV(numRow, maxCoreNum);
     uint32_t numCore = CEIL_DIV(numRow, firstdimPerCore);
@@ -174,8 +174,7 @@ static ge::graphStatus TilingPrepare4QuantizeAddLayerNorm(gert::TilingParseConte
     return ge::GRAPH_SUCCESS;
 }
 
-struct QuantizeAddLayerNormCompileInfo {
-};
+struct QuantizeAddLayerNormCompileInfo {};
 
 IMPL_OP_OPTILING(QuantizeAddLayerNorm)
     .Tiling(Tiling4QuantizeAddLayerNorm)

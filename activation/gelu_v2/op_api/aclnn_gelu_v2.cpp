@@ -20,11 +20,7 @@ using namespace op;
 extern "C" {
 #endif
 
-enum Approximate
-{
-    NONE = 0,
-    TANH = 1
-};
+enum Approximate { NONE = 0, TANH = 1 };
 
 const std::string GetApproximateStr(int64_t approximate)
 {

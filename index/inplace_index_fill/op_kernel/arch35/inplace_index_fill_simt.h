@@ -28,7 +28,8 @@ constexpr uint32_t THREAD_NUM = 2048;
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 class InplaceIndexFillSimtImpl {
 public:
-    __aicore__ inline InplaceIndexFillSimtImpl(const InplaceIndexFill::InplaceIndexFillSimtTilingData* tilingData):tilingData_(tilingData) {};
+    __aicore__ inline InplaceIndexFillSimtImpl(const InplaceIndexFill::InplaceIndexFillSimtTilingData* tilingData)
+        : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR value);
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices);
 
@@ -50,10 +51,8 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Init(GM
 // 核心操作
 template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void InplaceIndexFillSimtCompute(
-    COM_T curOffset, COM_T perBlockData, COM_T dimSize,
-    COM_T magic0, COM_T shift0, COM_T magic1, COM_T shift1,
-    COM_T indicesNum, COM_T postDimProduct,
-    __gm__ INDEX_TYPE* indices, T_X fillValue, __gm__ T_X* x)
+    COM_T curOffset, COM_T perBlockData, COM_T dimSize, COM_T magic0, COM_T shift0, COM_T magic1, COM_T shift1,
+    COM_T indicesNum, COM_T postDimProduct, __gm__ INDEX_TYPE* indices, T_X fillValue, __gm__ T_X* x)
 {
     uint32_t thread_idx = threadIdx.x;
     uint32_t threadNum = blockDim.x;
@@ -103,10 +102,8 @@ __aicore__ inline void InplaceIndexFillSimtImpl<T_X, INDEX_TYPE, COM_T>::Process
     }
 
     asc_vf_call<InplaceIndexFillSimtCompute<T_X, INDEX_TYPE, COM_T>>(
-        dim3{curThreadNum}, curOffset, perBlockData,
-        dimSize, magic0, shift0, magic1, shift1,
-        indicesNum, postDimProduct,
-        (__gm__ INDEX_TYPE*)(indices), fillValue, (__gm__ T_X*)(x));
+        dim3{curThreadNum}, curOffset, perBlockData, dimSize, magic0, shift0, magic1, shift1, indicesNum,
+        postDimProduct, (__gm__ INDEX_TYPE*)(indices), fillValue, (__gm__ T_X*)(x));
 }
 
 } // namespace InplaceIndexFillSimt

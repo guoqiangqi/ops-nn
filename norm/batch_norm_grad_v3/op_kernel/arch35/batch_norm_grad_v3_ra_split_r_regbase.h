@@ -26,10 +26,7 @@ using namespace AscendC;
 template <typename DY_TYPE, typename WEIGHT_TYPE>
 class BatchNormGradV3RASplitR {
 public:
-    __aicore__ inline BatchNormGradV3RASplitR(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline BatchNormGradV3RASplitR(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR mean, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
@@ -248,10 +245,7 @@ private:
         UpdateCache(dgammaCacheTensor_, dgammaWsTensor_, cacheId, aLength);
     }
 
-    __aicore__ inline int64_t GetCacheID(const int64_t idx)
-    {
-        return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1;
-    }
+    __aicore__ inline int64_t GetCacheID(const int64_t idx) { return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1; }
 
     __aicore__ inline void UpdateCache(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheIdLoop,

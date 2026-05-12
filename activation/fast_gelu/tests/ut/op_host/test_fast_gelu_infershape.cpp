@@ -24,15 +24,9 @@ using namespace ge;
 
 class FastGeluTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "FastGeluTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "FastGeluTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "FastGeluTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "FastGeluTest TearDown" << std::endl; }
 };
 
 TEST_F(FastGeluTest, fast_gelu_infershape_test)

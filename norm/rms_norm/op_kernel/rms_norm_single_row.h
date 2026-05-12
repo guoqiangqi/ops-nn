@@ -23,8 +23,7 @@ using namespace RmsNorm;
 template <typename T, typename T_GAMMA>
 class KernelRmsNormSingleRow {
 public:
-    __aicore__ inline KernelRmsNormSingleRow()
-    {}
+    __aicore__ inline KernelRmsNormSingleRow() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");

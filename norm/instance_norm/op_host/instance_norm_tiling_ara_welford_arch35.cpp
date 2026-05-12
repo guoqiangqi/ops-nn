@@ -40,12 +40,13 @@ bool InstanceNormARAWelfordTiling::IsCapable()
     if (format != FORMAT_NHWC && format != FORMAT_NDHWC) {
         return false;
     }
-    
+
     return true;
 }
 
 // tileA0Len must be aligned
-ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(int64_t elemSize, int64_t gammaElemSize, int64_t tileA0Len)
+ge::graphStatus InstanceNormARAWelfordTiling::BinaryAddTiling(
+    int64_t elemSize, int64_t gammaElemSize, int64_t tileA0Len)
 {
     // rFactor
     int64_t saveMeanVarianceSize = tileA0Len * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM;
@@ -127,7 +128,7 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
     int64_t totalTiles = a1 * a0Outer;
     int64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(aicoreParams_.blockDim));
     blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
-    
+
     td_.a0Outer = a0Outer;
     td_.tileA0Tail = tileA0Tail;
     td_.totalTiles = totalTiles;
@@ -142,10 +143,7 @@ ge::graphStatus InstanceNormARAWelfordTiling::DoOpTiling()
     return BinaryAddTiling(elemSize, gammaElemSize, tileA0Len);
 }
 
-uint64_t InstanceNormARAWelfordTiling::GetTilingKey() const
-{
-    return TILINGKEY_ARA_WELFORD;
-}
+uint64_t InstanceNormARAWelfordTiling::GetTilingKey() const { return TILINGKEY_ARA_WELFORD; }
 
 ge::graphStatus InstanceNormARAWelfordTiling::PostTiling()
 {

@@ -25,8 +25,8 @@ using namespace AscendC;
 using namespace BinaryCrossEntropy;
 
 template <REDUCE_TPL_PARAM, uint32_t Reduction, uint32_t HasWeight, uint32_t DType>
-__global__ __aicore__ void binary_cross_entropy(GM_ADDR x, GM_ADDR y, GM_ADDR weight, GM_ADDR output, GM_ADDR workspace,
-                                                GM_ADDR tiling)
+__global__ __aicore__ void binary_cross_entropy(
+    GM_ADDR x, GM_ADDR y, GM_ADDR weight, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(optiling::BinaryCrossEntropyTilingData);
     GET_TILING_DATA_WITH_STRUCT(optiling::BinaryCrossEntropyTilingData, tilingData, tiling);
@@ -46,12 +46,10 @@ __global__ __aicore__ void binary_cross_entropy(GM_ADDR x, GM_ADDR y, GM_ADDR we
         using Op = std::conditional_t<
             Reduction == 1,
             std::conditional_t<
-                HasWeight,
-                ReduceSch<REDUCE_TPL_VALUE, BCEHasWeightSumDag<DTYPE_X, PromoteType>::OpDag>,
+                HasWeight, ReduceSch<REDUCE_TPL_VALUE, BCEHasWeightSumDag<DTYPE_X, PromoteType>::OpDag>,
                 ReduceSch<REDUCE_TPL_VALUE, BCESumDag<DTYPE_X, PromoteType>::OpDag>>,
             std::conditional_t<
-                HasWeight,
-                ReduceSch<REDUCE_TPL_VALUE, BCEHasWeightMeanDag<DTYPE_X, PromoteType>::OpDag>,
+                HasWeight, ReduceSch<REDUCE_TPL_VALUE, BCEHasWeightMeanDag<DTYPE_X, PromoteType>::OpDag>,
                 ReduceSch<REDUCE_TPL_VALUE, BCEMeanDag<DTYPE_X, PromoteType>::OpDag>>>;
 
         Op op((ReduceOpTilingData*)&tilingData.reduceTiling);

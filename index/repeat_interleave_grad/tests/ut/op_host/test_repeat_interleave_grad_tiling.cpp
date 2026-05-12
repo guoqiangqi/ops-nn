@@ -31,18 +31,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class RepeatInterleaveGradTiling : public testing::Test
-{
+class RepeatInterleaveGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "RepeatInterleaveGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "RepeatInterleaveGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "RepeatInterleaveGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "RepeatInterleaveGradTiling TearDown" << std::endl; }
 };
 
 struct RepeatInterleaveGradCompileInfo {
@@ -54,10 +47,10 @@ struct RepeatInterleaveGradCompileInfo {
     uint32_t vRegSize;
 };
 
-static void RunTilingTestInternal(gert::StorageShape input_shape, gert::StorageShape repeats_shape,
-                                  gert::StorageShape out_shape, ge::DataType grad_dtype, ge::DataType index_dtype,
-                                  int64_t axis, bool is_ascend_c,
-                                  map<string, string> soc_version_infos)
+static void RunTilingTestInternal(
+    gert::StorageShape input_shape, gert::StorageShape repeats_shape, gert::StorageShape out_shape,
+    ge::DataType grad_dtype, ge::DataType index_dtype, int64_t axis, bool is_ascend_c,
+    map<string, string> soc_version_infos)
 {
     std::string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -98,7 +91,8 @@ static void RunTilingTestInternal(gert::StorageShape input_shape, gert::StorageS
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
         "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     auto param = gert::TilingData::CreateCap(4096);
@@ -130,20 +124,21 @@ static void RunTilingTestInternal(gert::StorageShape input_shape, gert::StorageS
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
-static void RunTilingTest(gert::StorageShape input_shape, gert::StorageShape repeats_shape,
-                          gert::StorageShape out_shape, ge::DataType grad_dtype, ge::DataType index_dtype,
-                          int64_t axis, bool is_ascend_c)
+static void RunTilingTest(
+    gert::StorageShape input_shape, gert::StorageShape repeats_shape, gert::StorageShape out_shape,
+    ge::DataType grad_dtype, ge::DataType index_dtype, int64_t axis, bool is_ascend_c)
 {
     RunTilingTestInternal(input_shape, repeats_shape, out_shape, grad_dtype, index_dtype, axis, false, {});
 }
 
-static void RunTilingTest(gert::StorageShape input_shape, gert::StorageShape repeats_shape,
-                          gert::StorageShape out_shape, ge::DataType grad_dtype, ge::DataType index_dtype, int64_t axis)
+static void RunTilingTest(
+    gert::StorageShape input_shape, gert::StorageShape repeats_shape, gert::StorageShape out_shape,
+    ge::DataType grad_dtype, ge::DataType index_dtype, int64_t axis)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
-    RunTilingTestInternal(input_shape, repeats_shape, out_shape, grad_dtype, index_dtype, axis, true, soc_version_infos);
+    RunTilingTestInternal(
+        input_shape, repeats_shape, out_shape, grad_dtype, index_dtype, axis, true, soc_version_infos);
 }
-
 
 TEST_F(RepeatInterleaveGradTiling, repeat_interleave_grad_tiling_fp16_int32_axis1)
 {

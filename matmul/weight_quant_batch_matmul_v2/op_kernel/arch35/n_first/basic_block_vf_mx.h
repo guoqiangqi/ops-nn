@@ -319,4 +319,3 @@ __aicore__ inline void AntiQuantFp4NzKnVf(Fp4NzParams<xType, wType>& fp4NzParams
     }
 }
 } // namespace WeightQuantBatchMatmulV2::Arch35
-

@@ -32,35 +32,47 @@ constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t RETAINED_SIZE_256 = 256;
 constexpr uint32_t FLOAT_SIZE = 4;
 
-
 bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
 {
-    tilingParams.rXDtypeAlign = Ops::Base::CeilAlign(tilingParams.r, tilingParams.xDtypeAlignNum);  //r向上对齐到 一个Block能容纳x个数 的整数倍 
-    tilingParams.rAlign = Ops::Base::CeilAlign(tilingParams.r, static_cast<int64_t>(BLOCK_SIZE)); //r向上对齐到 BlockSize 的整数倍
-    int64_t tmpPower = std::floor(std::log(tilingParams.rXDtypeAlign -1) / std::log(LOG_2));
-    tilingParams.binaryAdd = std::pow(LOG_2, tmpPower);  //二分累加折叠点
+    tilingParams.rXDtypeAlign =
+        Ops::Base::CeilAlign(tilingParams.r, tilingParams.xDtypeAlignNum); // r向上对齐到 一个Block能容纳x个数 的整数倍
+    tilingParams.rAlign =
+        Ops::Base::CeilAlign(tilingParams.r, static_cast<int64_t>(BLOCK_SIZE)); // r向上对齐到 BlockSize 的整数倍
+    int64_t tmpPower = std::floor(std::log(tilingParams.rXDtypeAlign - 1) / std::log(LOG_2));
+    tilingParams.binaryAdd = std::pow(LOG_2, tmpPower);                         // 二分累加折叠点
 
-    int64_t tmpUBSize = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tilingParams.binaryAdd, tilingParams.vecLength),static_cast<int64_t>(BLOCK_SIZE)) * BLOCK_SIZE;
+    int64_t tmpUBSize =
+        Ops::Base::CeilDiv(
+            Ops::Base::CeilDiv(tilingParams.binaryAdd, tilingParams.vecLength), static_cast<int64_t>(BLOCK_SIZE)) *
+        BLOCK_SIZE;
 
-    int64_t betaNum        = tilingParams.hasBeta ? CONST_ONE : CONST_ZERO;
-    int64_t scalesNum      = tilingParams.hasScales2 ? CONST_TWO : CONST_ONE;
-    int64_t zeroPointsNum  = (tilingParams.hasZeroPoints1 ? CONST_ONE : CONST_ZERO)
-                            + (tilingParams.hasZeroPoints2 ? CONST_ONE : CONST_ZERO);
-    int64_t yNum           = tilingParams.hasY2 ? CONST_TWO : CONST_ONE;
+    int64_t betaNum = tilingParams.hasBeta ? CONST_ONE : CONST_ZERO;
+    int64_t scalesNum = tilingParams.hasScales2 ? CONST_TWO : CONST_ONE;
+    int64_t zeroPointsNum =
+        (tilingParams.hasZeroPoints1 ? CONST_ONE : CONST_ZERO) + (tilingParams.hasZeroPoints2 ? CONST_ONE : CONST_ZERO);
+    int64_t yNum = tilingParams.hasY2 ? CONST_TWO : CONST_ONE;
     int64_t r = tilingParams.rAlign;
-    int64_t yDtypeSize = context_->GetOutputDesc(Y1_INDEX)->GetDataType() == ge::DT_INT4 ? 1 : ge::GetSizeByDataType(context_->GetOutputDesc(Y1_INDEX)->GetDataType());
-    tilingParams.ubFactor = ((static_cast<int64_t>(tilingParams.maxUbSize) - RETAINED_SIZE_256 - r * tilingParams.xDtypeSize - r * betaNum * tilingParams.xDtypeSize 
-                             - r * scalesNum * tilingParams.scaleDtypeSize - r * zeroPointsNum * tilingParams.zeroPointDtypeSize)/
-                             (DOUBLE_BUFFER * r * tilingParams.xDtypeSize + DOUBLE_BUFFER * r * yNum * yDtypeSize
-                             + FLOAT_SIZE + tmpUBSize));
-    OP_CHECK_IF(tilingParams.r > R_MAX_VALUE,
-                    OP_LOGI(context_->GetNodeName(),
-                            "AR full load template is not capable. actual r is %ld, larger than %ld", tilingParams.r, R_MAX_VALUE),
-                    return false);
-    OP_CHECK_IF(tilingParams.ubFactor < CONST_ONE,
-                    OP_LOGI(context_->GetNodeName(),
-                            "AR full load template is not capable. actual ubFactor is %ld", tilingParams.ubFactor, R_MAX_VALUE),
-                    return false);
+    int64_t yDtypeSize = context_->GetOutputDesc(Y1_INDEX)->GetDataType() == ge::DT_INT4 ?
+                             1 :
+                             ge::GetSizeByDataType(context_->GetOutputDesc(Y1_INDEX)->GetDataType());
+    tilingParams.ubFactor =
+        ((static_cast<int64_t>(tilingParams.maxUbSize) - RETAINED_SIZE_256 - r * tilingParams.xDtypeSize -
+          r * betaNum * tilingParams.xDtypeSize - r * scalesNum * tilingParams.scaleDtypeSize -
+          r * zeroPointsNum * tilingParams.zeroPointDtypeSize) /
+         (DOUBLE_BUFFER * r * tilingParams.xDtypeSize + DOUBLE_BUFFER * r * yNum * yDtypeSize + FLOAT_SIZE +
+          tmpUBSize));
+    OP_CHECK_IF(
+        tilingParams.r > R_MAX_VALUE,
+        OP_LOGI(
+            context_->GetNodeName(), "AR full load template is not capable. actual r is %ld, larger than %ld",
+            tilingParams.r, R_MAX_VALUE),
+        return false);
+    OP_CHECK_IF(
+        tilingParams.ubFactor < CONST_ONE,
+        OP_LOGI(
+            context_->GetNodeName(), "AR full load template is not capable. actual ubFactor is %ld",
+            tilingParams.ubFactor, R_MAX_VALUE),
+        return false);
     return true;
 }
 
@@ -72,13 +84,14 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingFullLoad::DoOpTiling()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     }
-    
+
     // Set align params
-    tilingParams.rScaleAlign = Ops::Base::CeilAlign(tilingParams.r, tilingParams.scaleDtypeAlignNum); //  能容纳的scale个数  
+    tilingParams.rScaleAlign =
+        Ops::Base::CeilAlign(tilingParams.r, tilingParams.scaleDtypeAlignNum); //  能容纳的scale个数
     tilingParams.rZeroPointAlign = Ops::Base::CeilAlign(tilingParams.r, tilingParams.zeroPointDtypeAlignNum);
 
     tilingParams.blockFactor = Ops::Base::CeilDiv(tilingParams.a, tilingParams.totalCoreNum);
-    tilingParams.ubFactor = std::min(tilingParams.ubFactor,tilingParams.blockFactor);
+    tilingParams.ubFactor = std::min(tilingParams.ubFactor, tilingParams.blockFactor);
     tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.a, tilingParams.blockFactor);
     tilingParams.blockTail = tilingParams.a - (tilingParams.usedCoreNum - 1) * tilingParams.blockFactor;
     SetTilingData();
@@ -111,9 +124,8 @@ void RmsNormQuantV2RegbaseTilingFullLoad::PrintTilingData()
         "optionMask: %lu, divMode: %lu, dstDtype: %lu, "
         "epsilon: %f, avgFactor: %f.",
         tilingData.get_a(), tilingData.get_r(), tilingData.get_q(), tilingData.get_blockFactor(),
-        tilingData.get_blockTail(), tilingData.get_ubFactor(), tilingData.get_binaryAdd(),
-        tilingData.get_optionMask(), tilingData.get_divMode(), tilingData.get_dstDtype(), 
-        tilingData.get_epsilon(), tilingData.get_avgFactor());
+        tilingData.get_blockTail(), tilingData.get_ubFactor(), tilingData.get_binaryAdd(), tilingData.get_optionMask(),
+        tilingData.get_divMode(), tilingData.get_dstDtype(), tilingData.get_epsilon(), tilingData.get_avgFactor());
 }
 ge::graphStatus RmsNormQuantV2RegbaseTilingFullLoad::PostTiling()
 {

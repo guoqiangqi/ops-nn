@@ -14,8 +14,8 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor *GatherNd(const aclTensor *self, const aclTensor *indices, aclOpExecutor *executor,
-                          bool negativeIndexSupport = false);
+const aclTensor* GatherNd(
+    const aclTensor* self, const aclTensor* indices, aclOpExecutor* executor, bool negativeIndexSupport = false);
 }
 
 #endif // OP_API_INC_LEVEL0_OP_GATHER_ND_H_

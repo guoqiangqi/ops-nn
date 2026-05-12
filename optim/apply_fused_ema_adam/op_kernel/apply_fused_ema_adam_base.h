@@ -30,8 +30,7 @@ constexpr int32_t INDEX_S = 3;
 constexpr int32_t INDEX_GRAD = 4;
 
 template <typename T>
-class FusedEmaAdamBase
-{
+class FusedEmaAdamBase {
 public:
     __aicore__ inline FusedEmaAdamBase(){};
     __aicore__ inline void InitData(const ApplyFusedEmaAdamTilingData& tiling);

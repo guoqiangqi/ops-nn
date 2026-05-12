@@ -170,18 +170,21 @@ bool AddRmsNormDynamicQuantEmptyTiling::CheckInputDtype()
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             nodeName_.c_str(), "x1, x2 and gamma",
             (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x1Dtype) + " and " +
-             Ops::Base::ToString(smoothScale2Dtype)).c_str(),
+             Ops::Base::ToString(smoothScale2Dtype))
+                .c_str(),
             "The dtypes of x1, x2 and gamma should be the same");
         return false;
     }
     if (hasSmoothScale1_ && (x1Dtype != smoothScale1Dtype)) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_.c_str(), "x1 and smoothScale1",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName_.c_str(), "x1 and smoothScale1",
             (Ops::Base::ToString(x1Dtype) + " and " + Ops::Base::ToString(smoothScale1Dtype)).c_str(),
             "The dtypes of x1 and smoothScale1 should be the same when smoothScale1 is existed");
         return false;
     }
     if (hasSmoothScale2_ && (x1Dtype != smoothScale2Dtype)) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_.c_str(), "x1 and smoothScale2",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName_.c_str(), "x1 and smoothScale2",
             (Ops::Base::ToString(x1Dtype) + " and " + Ops::Base::ToString(smoothScale2Dtype)).c_str(),
             "The dtypes of x1 and smoothScale2 should be the same when smoothScale2 is existed");
         return false;
@@ -206,7 +209,7 @@ ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::SetInputParams()
     for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         numM *= x1InputShape.GetDim(i);
     }
-    
+
     numM_ = numM;
     numN_ = numN;
     return ge::GRAPH_SUCCESS;
@@ -245,15 +248,9 @@ ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AddRmsNormDynamicQuantEmptyTiling::IsCapable()
-{
-    return true;
-}
+bool AddRmsNormDynamicQuantEmptyTiling::IsCapable() { return true; }
 
-ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::GetWorkspaceSize()
 {
@@ -299,13 +296,13 @@ ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::CalcTilingData()
     } else {
         uint64_t maxRowsNum_ = ubSize_ / (BUFFER_NUM * FLOATBYTESIZE);
         mPerUB_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNum_));
-        coreUbBlockCount_ = (mPerCore_ + mPerUB_ -1) / mPerUB_ - 1;
+        coreUbBlockCount_ = (mPerCore_ + mPerUB_ - 1) / mPerUB_ - 1;
         mTailUb_ = mPerCore_ - mPerUB_ * coreUbBlockCount_;
         if (mPerUB_ > mLastCore_) {
             lastCoreBlockCount_ = 0;
             mlastCoreTailUb_ = mLastCore_;
         } else {
-            lastCoreBlockCount_ = (mLastCore_ + mPerUB_ -1) / mPerUB_ - 1;
+            lastCoreBlockCount_ = (mLastCore_ + mPerUB_ - 1) / mPerUB_ - 1;
             mlastCoreTailUb_ = mLastCore_ - mPerUB_ * lastCoreBlockCount_;
         }
     }
@@ -333,10 +330,7 @@ void AddRmsNormDynamicQuantEmptyTiling::CalcUsedCoreNum()
     }
 }
 
-void AddRmsNormDynamicQuantEmptyTiling::LogTilingResult()
-{
-    OP_LOGI(OP_NAME, "numN: %ld, numM: %ld", numN_, numM_);
-}
+void AddRmsNormDynamicQuantEmptyTiling::LogTilingResult() { OP_LOGI(OP_NAME, "numN: %ld, numM: %ld", numN_, numM_); }
 
 ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::DoOpTiling()
 {

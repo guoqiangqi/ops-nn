@@ -41,8 +41,9 @@ static ge::graphStatus InferShapeForQuantBatchMatmulV3(gert::InferShapeContext* 
 }
 
 // 由于编译期InferShapeRange在InferShape之后，因此该函数无需重复InferShape的dtype校验
-static ge::graphStatus InferShapeRangeForQuantBatchMatmulV3(gert::InferShapeRangeContext *context) {
-  // first transpose attr is transpose_x1, its index is 1 and bias input tensor index is 4
+static ge::graphStatus InferShapeRangeForQuantBatchMatmulV3(gert::InferShapeRangeContext* context)
+{
+    // first transpose attr is transpose_x1, its index is 1 and bias input tensor index is 4
     return Ops::NN::InferShapeRangeForBatchMatMul(context, 1, 4);
 }
 

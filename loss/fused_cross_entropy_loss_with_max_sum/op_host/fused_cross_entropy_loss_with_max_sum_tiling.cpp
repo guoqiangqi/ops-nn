@@ -38,8 +38,7 @@ constexpr uint32_t TILING_ELEMENTS = 1024 * 4;
 
 class FusedCrossEntropyLossWithMaxSumTiling {
 public:
-    explicit FusedCrossEntropyLossWithMaxSumTiling(gert::TilingContext* context) : tilingContext_(context)
-    {}
+    explicit FusedCrossEntropyLossWithMaxSumTiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
     ge::graphStatus TilingForMenory();
 

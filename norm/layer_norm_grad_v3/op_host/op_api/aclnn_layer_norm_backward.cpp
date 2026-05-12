@@ -305,9 +305,7 @@ aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // outputMask全为False时直接结束
-    if (!(*outputMask)[GRAD_INPUT_INDEX] &&
-        !(*outputMask)[GRAD_WEIGHT_INDEX] &&
-        !(*outputMask)[GRAD_BIAS_INDEX]) {
+    if (!(*outputMask)[GRAD_INPUT_INDEX] && !(*outputMask)[GRAD_WEIGHT_INDEX] && !(*outputMask)[GRAD_BIAS_INDEX]) {
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
@@ -361,13 +359,13 @@ aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(
         // npuArch 3510 支持更多的输出数据类型，只在不满足信息库条件时cast
         DataType gradWeightType = DataType::DT_FLOAT;
         if (Ops::NN::AclnnUtil::IsRegbase(curArch) &&
-            (!(*outputMask)[GRAD_BIAS_INDEX] || (gradBiasOut->GetDataType() == weightContiguous->GetDataType())) && 
+            (!(*outputMask)[GRAD_BIAS_INDEX] || (gradBiasOut->GetDataType() == weightContiguous->GetDataType())) &&
             (!(*outputMask)[GRAD_WEIGHT_INDEX] || (gradWeightOut->GetDataType() == weightContiguous->GetDataType()))) {
             gradWeightType = weightContiguous->GetDataType();
         }
         std::array<aclTensor*, GRAD_OUT_NUM> gradRes = l0op::LayerNormGradV3(
-            gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, weightContiguous, outputMask, gradWeightType,
-            uniqueExecutor.get());
+            gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, weightContiguous, outputMask,
+            gradWeightType, uniqueExecutor.get());
         // 根据mask处理输出
         GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, (*outputMask)[GRAD_INPUT_INDEX], uniqueExecutor.get());
         GenOutWithMask(

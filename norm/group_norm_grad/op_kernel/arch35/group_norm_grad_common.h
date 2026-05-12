@@ -48,10 +48,7 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
 #endif
 }
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize()
-{
-    return 32U;
-}
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
 
 constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
@@ -232,9 +229,10 @@ __aicore__ inline void VFCastT2Float(
     }
 }
 
-template<typename U>
-__aicore__ inline void UpdateCacheStage2Mode2(const LocalTensor<U>& dstTensor, const LocalTensor<U>& srcTensor,
-                                const int64_t cacheId, const int64_t stride, const int64_t count)
+template <typename U>
+__aicore__ inline void UpdateCacheStage2Mode2(
+    const LocalTensor<U>& dstTensor, const LocalTensor<U>& srcTensor, const int64_t cacheId, const int64_t stride,
+    const int64_t count)
 {
     uint16_t outerLoopTimes = CeilDiv(static_cast<int64_t>(count * sizeof(U)), static_cast<int64_t>(GetVRegSize()));
     uint16_t innerLoopTimes = cacheId;
@@ -260,9 +258,6 @@ __aicore__ inline void UpdateCacheStage2Mode2(const LocalTensor<U>& dstTensor, c
     }
 }
 
-__aicore__ inline int64_t GetCacheId(const int64_t idx)
-{
-    return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1;
-}
+__aicore__ inline int64_t GetCacheId(const int64_t idx) { return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1; }
 } // namespace GroupNormGrad
 #endif

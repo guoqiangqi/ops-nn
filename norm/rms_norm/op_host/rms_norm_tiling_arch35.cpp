@@ -18,7 +18,8 @@
 namespace optiling {
 ge::graphStatus TilingArch354RmsNorm(
     gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore, uint64_t ubSize,
-    ge::DataType xDataType, ge::DataType gammaDataType, float epsilon, RMSNormTilingData& rmsNormTilingData, RMSNormArch35TilingData& rmsNormArch35TilingData)
+    ge::DataType xDataType, ge::DataType gammaDataType, float epsilon, RMSNormTilingData& rmsNormTilingData,
+    RMSNormArch35TilingData& rmsNormArch35TilingData)
 {
     uint64_t blockFactor = 1ULL;
     uint64_t tileNum = CeilDiv(numRow, static_cast<uint64_t>(numCore));
@@ -52,10 +53,9 @@ ge::graphStatus TilingArch354RmsNorm(
 
     uint32_t tilingKey;
     // RETAINED_SIZE_1K : outQue_rstd and x_reduce_tmp align to blockSize
-    ubFactor =
-        (ubSize - RETAINED_SIZE_1K - numColAlignFullLoad * curElementByteGamma) /
-        (numColAlignFullLoad * curElementByteX * MULTI_FACTOR_2 * DOUBLE_BUFFER_NUM +
-         FLOAT_BYTE_SIZE * (DOUBLE_BUFFER_NUM + X_REDUCE_TMP_NUM) + firstVcaddLength);
+    ubFactor = (ubSize - RETAINED_SIZE_1K - numColAlignFullLoad * curElementByteGamma) /
+               (numColAlignFullLoad * curElementByteX * MULTI_FACTOR_2 * DOUBLE_BUFFER_NUM +
+                FLOAT_BYTE_SIZE * (DOUBLE_BUFFER_NUM + X_REDUCE_TMP_NUM) + firstVcaddLength);
     if (ubFactor >= 1 && numColAlignFullLoad <= FULL_LOAD_R_MAX) {
         float avgFactor = (numCol == 0ULL) ? 0.0f : 1.0f / static_cast<float>(numCol);
         uint64_t colFlodFactor = powerFactor; // 二分累加折叠点
@@ -75,10 +75,11 @@ ge::graphStatus TilingArch354RmsNorm(
             context,
             "TilingData[%u] numCore: %u, ubSize: %lu, numRow: %lu, numCol: %lu, numColAlignFullLoad: %lu "
             "blockFactor: %lu, colFlodFactor: %lu, ubFactor: %u, epsilon: %f, avgFactor: %f, lastBlockFactor: %ld. ",
-            tilingKey, useCoreNum, ubSize, numRow, numCol, numColAlignFullLoad, blockFactor, colFlodFactor, ubFactor, epsilon,
-            avgFactor, lastBlockFactor);
+            tilingKey, useCoreNum, ubSize, numRow, numCol, numColAlignFullLoad, blockFactor, colFlodFactor, ubFactor,
+            epsilon, avgFactor, lastBlockFactor);
         context->SetTilingKey(tilingKey);
-        rmsNormArch35TilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+        rmsNormArch35TilingData.SaveToBuffer(
+            context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
         context->GetRawTilingData()->SetDataSize(rmsNormArch35TilingData.GetDataSize());
     } else {
         uint64_t rowFactor = FLOAT_PER_REAPEAT;
@@ -127,14 +128,18 @@ ge::graphStatus TilingArch354RmsNorm(
 
         OP_LOGD(
             context,
-            "TilingData[%u] numCore: %u, ubSize: %lu, numRow: %lu, numCol: %lu, numColAlign: %lu, col_buffer_length: %u, "
+            "TilingData[%u] numCore: %u, ubSize: %lu, numRow: %lu, numCol: %lu, numColAlign: %lu, col_buffer_length: "
+            "%u, "
             "blockFactor: %lu, rowFactor: %u, ubFactor: %u, epsilon: %f, ubLoop: %u, multi_n_num: %u, isNddma: %u.",
-            tilingKey, numCore, ubSize, rmsNormTilingData.get_num_row(), rmsNormTilingData.get_num_col(), rmsNormTilingData.get_num_col_align(),
-            rmsNormTilingData.get_col_buffer_length(), rmsNormTilingData.get_block_factor(), rmsNormTilingData.get_row_factor(), rmsNormTilingData.get_ub_factor(),
-            rmsNormTilingData.get_epsilon(), rmsNormTilingData.get_ub_loop(), rmsNormTilingData.get_multi_n_num(), rmsNormTilingData.get_is_nddma());
+            tilingKey, numCore, ubSize, rmsNormTilingData.get_num_row(), rmsNormTilingData.get_num_col(),
+            rmsNormTilingData.get_num_col_align(), rmsNormTilingData.get_col_buffer_length(),
+            rmsNormTilingData.get_block_factor(), rmsNormTilingData.get_row_factor(), rmsNormTilingData.get_ub_factor(),
+            rmsNormTilingData.get_epsilon(), rmsNormTilingData.get_ub_loop(), rmsNormTilingData.get_multi_n_num(),
+            rmsNormTilingData.get_is_nddma());
 
         context->SetTilingKey(tilingKey);
-        rmsNormTilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+        rmsNormTilingData.SaveToBuffer(
+            context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
         context->GetRawTilingData()->SetDataSize(rmsNormTilingData.GetDataSize());
     }
     return ge::GRAPH_SUCCESS;

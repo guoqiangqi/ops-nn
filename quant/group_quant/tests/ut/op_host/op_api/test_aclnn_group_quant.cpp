@@ -19,14 +19,8 @@ using namespace std;
 
 class l2_group_quant_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_group_quant_test SetUp" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "l2_group_quant_test TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_group_quant_test SetUp" << endl; }
+    static void TearDownTestCase() { cout << "l2_group_quant_test TearDown" << endl; }
 
 public:
     void CommonTest(

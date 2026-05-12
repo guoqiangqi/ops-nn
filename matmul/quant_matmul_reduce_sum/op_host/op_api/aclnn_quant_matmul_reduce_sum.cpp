@@ -36,8 +36,7 @@ constexpr size_t X_DIM_NUM = 3;
 constexpr size_t X2_SCALE_DIM_NUM = 1;
 constexpr size_t X1_SCALE_DIM_NUM = 2;
 
-class AclnnQuantMatmulReduceSum
-{
+class AclnnQuantMatmulReduceSum {
 public:
     AclnnQuantMatmulReduceSum() = default;
     ~AclnnQuantMatmulReduceSum() = default;
@@ -218,14 +217,15 @@ private:
 
     aclnnStatus CheckInputShape() const
     {
-        const auto &x1Shape = x1_->GetViewShape();
-        const auto &x2Shape = x2_->GetViewShape();
-        const auto &x1ScaleShape = x1Scale_->GetViewShape();
-        const auto &x2ScaleShape = x2Scale_->GetViewShape();
+        const auto& x1Shape = x1_->GetViewShape();
+        const auto& x2Shape = x2_->GetViewShape();
+        const auto& x1ScaleShape = x1Scale_->GetViewShape();
+        const auto& x2ScaleShape = x2Scale_->GetViewShape();
 
         if (x1Shape.GetDimNum() != X_DIM_NUM || x2Shape.GetDimNum() != X_DIM_NUM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 dim number (%lu) and x2 dim number (%lu) should be 3.",
-                    x1Shape.GetDimNum(), x2Shape.GetDimNum());
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "x1 dim number (%lu) and x2 dim number (%lu) should be 3.",
+                x1Shape.GetDimNum(), x2Shape.GetDimNum());
             return ACLNN_ERR_PARAM_INVALID;
         }
 
@@ -246,24 +246,28 @@ private:
         }
 
         if (x2ScaleShape.GetDimNum() != X2_SCALE_DIM_NUM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2Scale dim number should be %lu but got %lu.",
-                    X2_SCALE_DIM_NUM, x2ScaleShape.GetDimNum());
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "x2Scale dim number should be %lu but got %lu.", X2_SCALE_DIM_NUM,
+                x2ScaleShape.GetDimNum());
             return ACLNN_ERR_PARAM_INVALID;
         }
         if (x2ScaleShape.GetDim(0) != nSize) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2Scale shape should be (%ld,) but got (%ld,).",
-                    nSize, x2ScaleShape.GetDim(0));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "x2Scale shape should be (%ld,) but got (%ld,).", nSize,
+                x2ScaleShape.GetDim(0));
             return ACLNN_ERR_PARAM_INVALID;
         }
 
         if (x1ScaleShape.GetDimNum() != X1_SCALE_DIM_NUM) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1Scale dim number should be %lu but got %lu.",
-                    X1_SCALE_DIM_NUM, x1ScaleShape.GetDimNum());
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "x1Scale dim number should be %lu but got %lu.", X1_SCALE_DIM_NUM,
+                x1ScaleShape.GetDimNum());
             return ACLNN_ERR_PARAM_INVALID;
         }
         if (x1ScaleShape.GetDim(0) != bSizeX || x1ScaleShape.GetDim(1) != mSize) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1Scale shape should be (%ld, %ld) but got (%ld, %ld).",
-                    bSizeX, mSize, x1ScaleShape.GetDim(0), x1ScaleShape.GetDim(1));
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "x1Scale shape should be (%ld, %ld) but got (%ld, %ld).", bSizeX, mSize,
+                x1ScaleShape.GetDim(0), x1ScaleShape.GetDim(1));
             return ACLNN_ERR_PARAM_INVALID;
         }
         return ACLNN_SUCCESS;
@@ -306,11 +310,11 @@ private:
 
     aclnnStatus CheckFormat() const
     {
-        const auto &x1Format = x1_->GetStorageFormat();
-        const auto &x2Format = x2_->GetStorageFormat();
-        const auto &x1ScaleFormat = x1Scale_->GetStorageFormat();
-        const auto &x2ScaleFormat = x2Scale_->GetStorageFormat();
-        const auto &outFormat = out_->GetStorageFormat();
+        const auto& x1Format = x1_->GetStorageFormat();
+        const auto& x2Format = x2_->GetStorageFormat();
+        const auto& x1ScaleFormat = x1Scale_->GetStorageFormat();
+        const auto& x2ScaleFormat = x2Scale_->GetStorageFormat();
+        const auto& outFormat = out_->GetStorageFormat();
         if (x1Format == Format::FORMAT_FRACTAL_NZ) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 format(%d) not support NZ(%d).", x1Format, Format::FORMAT_FRACTAL_NZ);
             return ACLNN_ERR_PARAM_INVALID;

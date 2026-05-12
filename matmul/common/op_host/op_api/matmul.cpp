@@ -190,15 +190,9 @@ const aclTensor* GemmV3Nd(
     return gemmOut;
 };
 
-const aclTensor* GemmV3NdWithAlphaBeta(const aclTensor* x1,
-                                       const aclTensor* x2,
-                                       const aclTensor* self,
-                                       float alpha,
-                                       float beta,
-                                       bool transposeX1,
-                                       bool transposeX2,
-                                       bool enableHf32,
-                                       aclOpExecutor* executor)
+const aclTensor* GemmV3NdWithAlphaBeta(
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* self, float alpha, float beta, bool transposeX1,
+    bool transposeX2, bool enableHf32, aclOpExecutor* executor)
 {
     L0_DFX(GemmV3NdWithAlphaBeta, x1, x2, self, alpha, beta, transposeX1, transposeX2, enableHf32);
     aclTensor* out = executor->AllocTensor(self->GetDataType(), Format::FORMAT_ND, Format::FORMAT_ND);
@@ -206,7 +200,7 @@ const aclTensor* GemmV3NdWithAlphaBeta(const aclTensor* x1,
         GemmV3, OP_INPUT(x1, x2, self), OP_OUTPUT(out), OP_ATTR(alpha, beta, transposeX1, transposeX2, enableHf32));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed");
-        return nullptr; 
+        return nullptr;
     }
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
         GemmV3, OP_INPUT(x1, x2, self), OP_OUTPUT(out), OP_ATTR(alpha, beta, transposeX1, transposeX2, enableHf32));

@@ -8,24 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <gtest/gtest.h> // NOLINT
+#include <gtest/gtest.h>          // NOLINT
 #include <iostream>
 #include "infershape_test_util.h" // NOLINT
 #include "ut_op_common.h"
 #include "../../../op_graph/advance_step_proto.h"
 
-class AdvanceStep : public testing::Test
-{
+class AdvanceStep : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AdvanceStep SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AdvanceStep SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AdvanceStep TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AdvanceStep TearDown" << std::endl; }
 };
 
 TEST_F(AdvanceStep, AdvanceStep_infershape_case_0)

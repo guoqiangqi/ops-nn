@@ -272,7 +272,8 @@ static ge::graphStatus TilingParseForSigmoidCrossEntropyWithLogitsV2([[maybe_unu
 }
 static ge::graphStatus SigmoidCrossEntropyWithLogitsV2TilingFunc(gert::TilingContext* context)
 {
-    SigmoidCrossEntropyWithLogitsV2TilingData* tiling = context->GetTilingData<SigmoidCrossEntropyWithLogitsV2TilingData>();
+    SigmoidCrossEntropyWithLogitsV2TilingData* tiling =
+        context->GetTilingData<SigmoidCrossEntropyWithLogitsV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
 
     const gert::StorageShape* predict_shape = context->GetInputShape(0);

@@ -1,12 +1,12 @@
- /**
-  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
-  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-  * CANN Open Software License Agreement Version 2.0 (the "License").
-  * Please refer to the License for details. You may not use this file except in compliance with the License.
-  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-  * See LICENSE in the root of the software repository for the full text of the License.
-  */
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 #include <iostream>
 #include <fstream>
@@ -27,15 +27,9 @@ using namespace ge;
 
 class AvgPoolV2GradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AvgPoolV2GradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AvgPoolV2GradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AvgPoolV2GradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AvgPoolV2GradTiling TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -59,11 +53,10 @@ void SetConstInput(
 }
 
 static void ExecuteTestCase(
-    gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape gradShape,
-    std::vector<int64_t> ksize, std::vector<int64_t> strides, std::string padding_mode, std::vector<int64_t> pads,
-    std::string data_format, bool global_pooling, bool ceil_mode, bool exclusive, int32_t divisor_override,
-    ge::DataType dtype,  ge::DataType dtypeIdx, uint64_t except_tilingkey,
-    int32_t* shape_data)
+    gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape gradShape, std::vector<int64_t> ksize,
+    std::vector<int64_t> strides, std::string padding_mode, std::vector<int64_t> pads, std::string data_format,
+    bool global_pooling, bool ceil_mode, bool exclusive, int32_t divisor_override, ge::DataType dtype,
+    ge::DataType dtypeIdx, uint64_t except_tilingkey, int32_t* shape_data)
 {
     dlog_setlevel(0, 0, 0);
 
@@ -104,7 +97,7 @@ static void ExecuteTestCase(
             .Outputs(std::vector<void*>{&compile_info})
             .Build();
 
-    ASSERT_TRUE((kernel_holder.GetContext<gert::TilingParseContext>()) ->GetPlatformInfo()->Init());
+    ASSERT_TRUE((kernel_holder.GetContext<gert::TilingParseContext>())->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -178,9 +171,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_nchw_tiling_1)
     int shape_data[4] = {100, 8, 8, 8};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_nchw_tiling_2)
@@ -203,9 +195,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_nchw_tiling_2)
     int shape_data[4] = {25, 8, 11, 12};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_nchw_tiling_3)
@@ -228,9 +219,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_nchw_tiling_3)
     int shape_data[4] = {2, 5, 29, 753};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_nchw_tiling_4)
@@ -253,9 +243,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_nchw_tiling_4)
     int shape_data[4] = {64, 94, 31, 55};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_1)
@@ -278,9 +267,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_1)
     int shape_data[4] = {1, 1, 2, 2};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_2)
@@ -303,9 +291,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_2)
     int shape_data[4] = {1, 1, 2, 2};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_3)
@@ -328,9 +315,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_3)
     int shape_data[4] = {1, 1, 2, 2};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_4)
@@ -353,9 +339,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_4)
     int shape_data[4] = {1, 1, 2, 2};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_5)
@@ -378,9 +363,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_5)
     int shape_data[4] = {1, 2, 2, 1};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_6)
@@ -403,9 +387,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_6)
     int shape_data[4] = {1, 2, 2, 1};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_7)
@@ -428,9 +411,8 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_7)
     int shape_data[4] = {1, 2, 2, 1};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }
 
 TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_8)
@@ -453,7 +435,6 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_8)
     int shape_data[4] = {1, 2, 2, 1};
 
     ExecuteTestCase(
-        xShape, yShape, gradShape, ksize, strides, padding_mode, pads,
-        data_format, global_pooling, ceil_mode, exclusive,
-        divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
+        xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling, ceil_mode,
+        exclusive, divisor_override, dtype, dtypeIdx, except_tilingkey, shape_data);
 }

@@ -133,4 +133,3 @@ struct TileCastImpl<
 };
 } // namespace detail
 } // namespace Cmct::Prologue::Tile
-

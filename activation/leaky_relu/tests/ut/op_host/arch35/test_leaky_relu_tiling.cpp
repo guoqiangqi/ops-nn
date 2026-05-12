@@ -27,15 +27,9 @@ using namespace ge;
 
 class LeakyReluTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LeakyReluTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LeakyReluTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LeakyReluTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LeakyReluTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(LeakyReluTilingTest, test_leaky_relu_tiling_fp16_001)

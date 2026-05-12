@@ -22,13 +22,10 @@
 
 namespace optiling {
 
-class ScatterAddWithSortedSimdTiling : public ScatterAddWithSortedBaseTiling 
-{
+class ScatterAddWithSortedSimdTiling : public ScatterAddWithSortedBaseTiling {
 public:
-    explicit ScatterAddWithSortedSimdTiling(gert::TilingContext* context) : ScatterAddWithSortedBaseTiling(context)
-    {}
-    ~ScatterAddWithSortedSimdTiling() override
-    {}
+    explicit ScatterAddWithSortedSimdTiling(gert::TilingContext* context) : ScatterAddWithSortedBaseTiling(context) {}
+    ~ScatterAddWithSortedSimdTiling() override {}
 
 private:
     bool IsCapable() override;

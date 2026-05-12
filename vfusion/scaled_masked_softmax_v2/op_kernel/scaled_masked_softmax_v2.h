@@ -22,8 +22,7 @@ namespace AscendC {
 constexpr float MASK_VAL = -10000.0f;
 
 template <typename T>
-class ScaledMaskedSoftmaxV2
-{
+class ScaledMaskedSoftmaxV2 {
 public:
     struct MaskOffset {
         uint64_t batchOffset = 0;
@@ -67,7 +66,7 @@ public:
         pipe.InitBuffer(bufX, bufSize * sizeof(float));
         uint64_t tmpBufSize = 32 * 1024; // 高阶api复用空间大小 32K
         if (bufSize > tmpBufSize) {
-            tmpBufSize = 64 * 1024; // 高阶api复用空间大小 64 * 1024
+            tmpBufSize = 64 * 1024;      // 高阶api复用空间大小 64 * 1024
         }
         pipe.InitBuffer(bufShare, tmpBufSize);
 

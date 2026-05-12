@@ -23,11 +23,10 @@ struct TilingInfo {
     size_t blockNum = 0;
 };
 
-void ExecuteTestCase(const gert::TilingContextPara& tilingContextPara, 
-                     ge::graphStatus                expectResult = ge::GRAPH_FAILED,
-                     uint64_t                       expectTilingKey = 0, 
-                     const string&                  expectTilingData = "",
-                     const std::vector<size_t>&     expectWorkspaces = {});
+void ExecuteTestCase(
+    const gert::TilingContextPara& tilingContextPara, ge::graphStatus expectResult = ge::GRAPH_FAILED,
+    uint64_t expectTilingKey = 0, const string& expectTilingData = "",
+    const std::vector<size_t>& expectWorkspaces = {});
 
 bool ExecuteTiling(const gert::TilingContextPara& tilingContextPara, TilingInfo& tilingInfo);
 

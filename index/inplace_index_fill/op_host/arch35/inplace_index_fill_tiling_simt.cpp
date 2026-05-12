@@ -21,13 +21,10 @@
 using namespace InplaceIndexFill;
 
 namespace optiling {
-constexpr uint64_t HALF_CORE_FACTOR = 2;       // 核心利用率阈值：至少使用一半核心
-constexpr uint64_t THREAD_HALVE_FACTOR = 2;    // 线程数减半因子
+constexpr uint64_t HALF_CORE_FACTOR = 2;    // 核心利用率阈值：至少使用一半核心
+constexpr uint64_t THREAD_HALVE_FACTOR = 2; // 线程数减半因子
 
-bool InplaceIndexFillTilingSimt::IsCapable()
-{
-    return true;
-}
+bool InplaceIndexFillTilingSimt::IsCapable() { return true; }
 
 void InplaceIndexFillTilingSimt::BlockTiling(uint64_t dataSize, uint64_t numCores, uint64_t threadNum)
 {
@@ -53,7 +50,7 @@ ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
         tilingData_->preDimProduct = inputData.preDimProduct;
         tilingData_->dimSize = inputData.dimSize;
         tilingData_->postDimProduct = inputData.postDimProduct;
-        tilingData_->usedCoreNum = 1;   // 空tensor场景核数1
+        tilingData_->usedCoreNum = 1; // 空tensor场景核数1
         return ge::GRAPH_SUCCESS;
     }
 

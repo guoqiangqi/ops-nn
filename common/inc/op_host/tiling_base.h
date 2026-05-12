@@ -57,11 +57,9 @@ struct CompileInfoCommon {
     uint32_t rsvd;
 };
 
-class TilingBaseClass
-{
+class TilingBaseClass {
 public:
-    explicit TilingBaseClass(gert::TilingContext* context) : context_(context)
-    {}
+    explicit TilingBaseClass(gert::TilingContext* context) : context_(context) {}
 
     virtual ~TilingBaseClass() = default;
 
@@ -104,10 +102,7 @@ public:
     }
 
     // 更新 context
-    virtual void Reset(gert::TilingContext* context)
-    {
-        context_ = context;
-    }
+    virtual void Reset(gert::TilingContext* context) { context_ = context; }
 
 protected:
     virtual bool IsCapable() = 0;

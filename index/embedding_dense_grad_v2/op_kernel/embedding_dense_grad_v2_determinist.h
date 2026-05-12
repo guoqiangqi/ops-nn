@@ -24,8 +24,7 @@ constexpr uint64_t FIRST_PROGRESS_FLAG = 0;
 
 namespace AscendC {
 template <typename T>
-class EmbeddingDenseGradV2DeterministKernel
-{
+class EmbeddingDenseGradV2DeterministKernel {
 public:
     __aicore__ inline EmbeddingDenseGradV2DeterministKernel() = delete;
     __aicore__ inline EmbeddingDenseGradV2DeterministKernel(
@@ -302,21 +301,17 @@ private:
         addResQue_[1].FreeTensor<T>(addResLocal2);
     }
 
-    __aicore__ inline void ResetAddQue(LocalTensor<T>& addRes)
-    {
-        Duplicate<T>(addRes, 0.0, formerEmbeddingDim_);
-    }
+    __aicore__ inline void ResetAddQue(LocalTensor<T>& addRes) { Duplicate<T>(addRes, 0.0, formerEmbeddingDim_); }
 
-    __aicore__ inline void ResetAddCount(const uint64_t id)
-    {
-        addCount_[id] = INIT_PARAM;
-    }
+    __aicore__ inline void ResetAddCount(const uint64_t id) { addCount_[id] = INIT_PARAM; }
 
-    __aicore__ inline void PIPE_MTE2_S() {
+    __aicore__ inline void PIPE_MTE2_S()
+    {
         int32_t eventIDMTE2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
         WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
     }
+
 private:
     GlobalTensor<T> gradGm_;
     GlobalTensor<T> outputGm_;

@@ -24,12 +24,12 @@ struct AdaptiveSlidingWindow {
     uint64_t baseM = 0; // 主窗口基本块 M/N 方向大小 (L1 粒度)
     uint64_t baseN = 0;
     uint64_t baseK = 0;
-    uint64_t mBlockCnt = 0; // M/N 方向被切分成多少个基本块
+    uint64_t mBlockCnt = 0;         // M/N 方向被切分成多少个基本块
     uint64_t nBlockCnt = 0;
-    uint64_t totalBlockCnt = 0; // 基本块总数(mBlockCnt * nBlockCnt)
-    uint64_t mTail = 0;         // M/N 方向剩余的非对齐尾部大小 (用于计算 mBaseTail)
+    uint64_t totalBlockCnt = 0;     // 基本块总数(mBlockCnt * nBlockCnt)
+    uint64_t mTail = 0;             // M/N 方向剩余的非对齐尾部大小 (用于计算 mBaseTail)
     uint64_t nTail = 0;
-    uint64_t singleWinM = 0; // 主窗口的M/N方向基本块数量
+    uint64_t singleWinM = 0;        // 主窗口的M/N方向基本块数量
     uint64_t singleWinN = 0;
     uint64_t totalWinCnt = 0;       // 窗口总数，即核执行最大轮数
     uint64_t tailWinBlockCnt = 0;   // 尾窗口包含的基本块数量，用于负载均衡重切分

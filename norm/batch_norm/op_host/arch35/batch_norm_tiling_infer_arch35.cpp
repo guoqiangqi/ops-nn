@@ -16,28 +16,20 @@
 
 using namespace ge;
 
-namespace
-{
+namespace {
 constexpr int64_t TILINGKEY_INFER = 910000;
-constexpr int64_t SMALL_SHAPE_NUM = 6;  // scale, offset, mean, var, outMean, outVar
-constexpr int64_t BIG_SHAPE_NUM = 2;    // x, y
-}  // namespace
+constexpr int64_t SMALL_SHAPE_NUM = 6; // scale, offset, mean, var, outMean, outVar
+constexpr int64_t BIG_SHAPE_NUM = 2;   // x, y
+} // namespace
 
-namespace optiling
-{
-class BatchNormInferTiling : public BatchNormTilingInferBase
-{
+namespace optiling {
+class BatchNormInferTiling : public BatchNormTilingInferBase {
 public:
-    explicit BatchNormInferTiling(gert::TilingContext* context) : BatchNormTilingInferBase(context)
-    {
-    }
+    explicit BatchNormInferTiling(gert::TilingContext* context) : BatchNormTilingInferBase(context) {}
     ~BatchNormInferTiling() override = default;
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    }
+    bool IsCapable() override { return true; }
 
     ge::graphStatus DoOpTiling() override;
 
@@ -113,10 +105,7 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormInferTiling::GetTilingKey() const
-{
-    return TILINGKEY_INFER;
-}
+uint64_t BatchNormInferTiling::GetTilingKey() const { return TILINGKEY_INFER; }
 
 ge::graphStatus BatchNormInferTiling::PostTiling()
 {
@@ -125,11 +114,12 @@ ge::graphStatus BatchNormInferTiling::PostTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(tilingData_.GetDataSize() > rawTilingData->GetCapacity(),
-                OP_LOGE(context_->GetNodeName(),
-                    "actual tiling data size %zu > context tiling data size %zu",
-                    tilingData_.GetDataSize(), rawTilingData->GetCapacity()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingData_.GetDataSize() > rawTilingData->GetCapacity(),
+        OP_LOGE(
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+            tilingData_.GetDataSize(), rawTilingData->GetCapacity()),
+        return ge::GRAPH_FAILED);
     tilingData_.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(tilingData_.GetDataSize());
 
@@ -137,4 +127,4 @@ ge::graphStatus BatchNormInferTiling::PostTiling()
 }
 
 REGISTER_OPS_TILING_TEMPLATE(BatchNorm, BatchNormInferTiling, 91000);
-}  // namespace optiling
+} // namespace optiling

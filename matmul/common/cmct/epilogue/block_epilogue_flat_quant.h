@@ -38,8 +38,7 @@ template <
     typename FusionOp_ = DefaultFusion<DataTypeOut_, DataTypeIn_>>
 class BlockEpilogueFlatQuant {
 public:
-    __aicore__ inline BlockEpilogueFlatQuant()
-    {}
+    __aicore__ inline BlockEpilogueFlatQuant() {}
 
     struct Arguments {
         GM_ADDR outGmAddr{nullptr};
@@ -226,18 +225,18 @@ public:
         AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
         AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
         AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
-        
+
         AscendC::MicroAPI::RegTensor<uint16_t> absMask16Bit;
         AscendC::MicroAPI::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
-        
+
         AscendC::MicroAPI::MaskReg maskReg;
         AscendC::MicroAPI::UnalignReg u1;
         AscendC::MicroAPI::AddrReg aReg;
-        
+
         for (uint16_t i = 0; i < repeatTimes; i++) {
             aReg = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
             maskReg = AscendC::MicroAPI::UpdateMask<bfloat16_t>(count);
-            
+
             AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 vSrcReg0, vSrcReg1, srcPtr, aReg);
             AscendC::MicroAPI::And(
@@ -246,7 +245,8 @@ public:
             AscendC::MicroAPI::And(
                 (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1,
                 absMask16Bit, maskReg);
-            AscendC::MicroAPI::Max(vdMaxExp, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0,
+            AscendC::MicroAPI::Max(
+                vdMaxExp, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0,
                 (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, maskReg);
 
             AscendC::MicroAPI::ReduceDataBlock<AscendC::MicroAPI::ReduceType::MAX>(vdMaxExp, vdMaxExp, maskReg);
@@ -342,7 +342,7 @@ public:
                 vdMaxExp, srcPtr, vfLen16);
             AscendC::MicroAPI::And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale); // Extract exponent bits
             AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(
-                cmpResult, vdMaxExpOnly, expMask, preMaskScale); // Check INF/NAN
+                cmpResult, vdMaxExpOnly, expMask, preMaskScale);                   // Check INF/NAN
             AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(
                 zeroMask, vdMaxExpOnly, zeroRegTensor, preMaskScale);
             AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::LT>(
@@ -532,10 +532,7 @@ public:
         }
     }
 
-    __aicore__ inline auto GetTensor()
-    {
-        return ubLocal_;
-    }
+    __aicore__ inline auto GetTensor() { return ubLocal_; }
     __aicore__ inline void operator()(uint64_t startBatchIdx, uint64_t iterBatch)
     {
         for (uint64_t iter = 0; iter < iterBatch; ++iter) {
@@ -559,10 +556,7 @@ public:
         return ((a + b - 1) / b) * b;
     }
 
-    __host_aicore__ static Status CanImplement(Arguments const& args)
-    {
-        return Status::success;
-    }
+    __host_aicore__ static Status CanImplement(Arguments const& args) { return Status::success; }
 
 private:
     FlatQuantShapeInfo shape_;

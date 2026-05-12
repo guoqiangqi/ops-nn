@@ -18,8 +18,7 @@
 using namespace AscendC;
 using namespace ge;
 
-namespace optiling
-{
+namespace optiling {
 
 const int INPUT_IDX_X = 0;
 const int NCHW_DIMS = 4;
@@ -41,27 +40,27 @@ static const int64_t DIGIT_ONE = 1;
 static const uint32_t DIGIT_TWO = 2;
 static const gert::Shape g_vec_1_shape = {1};
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
 static ge::graphStatus CheckOutPutShapeForValid(gert::TilingContext* context, const InputInfo& inputData)
 {
-    int64_t expectedH = (inputData.inputShape[H_DIM] - inputData.kernelSize[H_DIM] + inputData.stride[H_DIM]) /
-                        inputData.stride[H_DIM];
-    int64_t expectedW = (inputData.inputShape[W_DIM] - inputData.kernelSize[W_DIM] + inputData.stride[W_DIM]) /
-                        inputData.stride[W_DIM];
+    int64_t expectedH =
+        (inputData.inputShape[H_DIM] - inputData.kernelSize[H_DIM] + inputData.stride[H_DIM]) / inputData.stride[H_DIM];
+    int64_t expectedW =
+        (inputData.inputShape[W_DIM] - inputData.kernelSize[W_DIM] + inputData.stride[W_DIM]) / inputData.stride[W_DIM];
     if (static_cast<int64_t>(inputData.outShape[H_DIM]) != expectedH ||
         static_cast<int64_t>(inputData.outShape[W_DIM]) != expectedW) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                        "MaxPoolWithArgmax: when padding is VALID, the outputshape in \
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context->GetNodeName(), "MaxPoolWithArgmax: when padding is VALID, the outputshape in \
 h-dim and w-dim should be [%ld] [%ld], but got [%ld] [%ld]",
-                                        expectedH, expectedW,
-                                        static_cast<int64_t>(inputData.outShape[H_DIM]),
-                                        static_cast<int64_t>(inputData.outShape[W_DIM]));
+            expectedH, expectedW, static_cast<int64_t>(inputData.outShape[H_DIM]),
+            static_cast<int64_t>(inputData.outShape[W_DIM]));
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -73,19 +72,18 @@ static ge::graphStatus CheckOutPutShapeForSame(gert::TilingContext* context, con
     int64_t expectedW = (inputData.inputShape[W_DIM] + inputData.stride[W_DIM] - 1) / inputData.stride[W_DIM];
     if (static_cast<int64_t>(inputData.outShape[H_DIM]) != expectedH ||
         static_cast<int64_t>(inputData.outShape[W_DIM]) != expectedW) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                        "MaxPoolWithArgmax: when padding is SAME, the outputshape in \
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context->GetNodeName(), "MaxPoolWithArgmax: when padding is SAME, the outputshape in \
 h-dim and w-dim should be [%ld] [%ld], but got [%ld] [%ld]",
-                                        expectedH, expectedW,
-                                        static_cast<int64_t>(inputData.outShape[H_DIM]),
-                                        static_cast<int64_t>(inputData.outShape[W_DIM]));
+            expectedH, expectedW, static_cast<int64_t>(inputData.outShape[H_DIM]),
+            static_cast<int64_t>(inputData.outShape[W_DIM]));
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CheckOutPutShape(gert::TilingContext* context, const InputInfo& inputData,
-                                        const string& padModeStr)
+static ge::graphStatus CheckOutPutShape(
+    gert::TilingContext* context, const InputInfo& inputData, const string& padModeStr)
 {
     if (padModeStr == "VALID") {
         return CheckOutPutShapeForValid(context, inputData);
@@ -98,8 +96,9 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetPlatformInfo()
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
         auto compileInfoPtr = static_cast<const MaxPoolWithArgmaxCompileInfo*>(context_->GetCompileInfo());
-        OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
-                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
+            return ge::GRAPH_FAILED);
         coreNum = compileInfoPtr->coreNum;
 
         ubSize = compileInfoPtr->ubSize;
@@ -122,16 +121,18 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, inputX);
     auto inputShape = EnsureNotScalar(inputX->GetStorageShape());
 
-    OP_TILING_CHECK(inputShape.GetDimNum() != NCHW_DIMS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                                    "MaxPoolWithArgmax: input shape dim = %zu, should be equal 4",
-                                                    inputShape.GetDimNum()),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputShape.GetShapeSize() <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                                    "MaxPoolWithArgmax: input shape size %ld less than zero failed",
-                                                    inputShape.GetShapeSize()),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        inputShape.GetDimNum() != NCHW_DIMS,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "MaxPoolWithArgmax: input shape dim = %zu, should be equal 4",
+            inputShape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        inputShape.GetShapeSize() <= 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "MaxPoolWithArgmax: input shape size %ld less than zero failed",
+            inputShape.GetShapeSize()),
+        return ge::GRAPH_FAILED);
     auto inputDesc = context_->GetInputDesc(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
     dtype = inputDesc->GetDataType();
@@ -147,8 +148,8 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape != outShape) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "MaxPoolWithArgmax: indices shape and values shape is different");
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "MaxPoolWithArgmax: indices shape and values shape is different");
         return ge::GRAPH_FAILED;
     }
     auto runtimeAttrs = context_->GetAttrs();
@@ -174,16 +175,17 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
         inputData.nInput = inputShape.GetDim(MP_MAX_2D_DIM_ZERO);
         inputData.cInput = inputShape.GetDim(MP_MAX_2D_DIM_THREE);
     } else {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "MaxPoolWithArgmax: not support format %s",
-                                        inputFormatStr.c_str());
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "MaxPoolWithArgmax: not support format %s", inputFormatStr.c_str());
         return ge::GRAPH_FAILED;
     }
 
-    OP_TILING_CHECK(outShape.GetDim(h_dim) < 1 || outShape.GetDim(w_dim) < 1,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                                    "MaxPoolWithArgmax: output shape [%ld, %ld] not support",
-                                                    outShape.GetDim(h_dim), outShape.GetDim(w_dim)),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        outShape.GetDim(h_dim) < 1 || outShape.GetDim(w_dim) < 1,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "MaxPoolWithArgmax: output shape [%ld, %ld] not support", outShape.GetDim(h_dim),
+            outShape.GetDim(w_dim)),
+        return ge::GRAPH_FAILED);
 
     inputData.inputShape =
         array<uint64_t, HW_DIMS>{uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
@@ -209,8 +211,8 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
     inputData.kernelSize = array<uint64_t, HW_DIMS>{uint64_t(hValue), uint64_t(wValue)};
     OP_TILING_CHECK(
         hValue <= 0 || wValue <= 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "MaxPoolWithArgmax: not support kernel shape [%d, %d]", hValue, wValue),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "MaxPoolWithArgmax: not support kernel shape [%d, %d]", hValue, wValue),
         return ge::GRAPH_FAILED);
 
     const gert::TypedContinuousVector<int64_t>* stride = runtimeAttrs->GetListInt(STRIDE_POS);
@@ -229,8 +231,8 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
     inputData.stride = array<uint64_t, HW_DIMS>{uint64_t(hValue), uint64_t(wValue)};
     OP_TILING_CHECK(
         hValue <= 0 || wValue <= 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "MaxPoolWithArgmax: not support stride shape [%d, %d]", hValue, wValue),
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "MaxPoolWithArgmax: not support stride shape [%d, %d]", hValue, wValue),
         return ge::GRAPH_FAILED);
 
     auto padModePtr = runtimeAttrs->GetStr(PADDING_POS);
@@ -243,17 +245,15 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED);
     inputData.isPad = 0;
     if (padMode == "VALID") {
-        inputData.pad = {0, 0};  // top, left
+        inputData.pad = {0, 0}; // top, left
     } else {
         uint64_t hActualNeed = (inputData.outShape[H_DIM] - 1) * inputData.stride[H_DIM] + inputData.kernelSize[H_DIM];
         uint64_t wActualNeed = (inputData.outShape[W_DIM] - 1) * inputData.stride[W_DIM] + inputData.kernelSize[W_DIM];
 
-        uint64_t hPadNeed = (hActualNeed > inputData.inputShape[H_DIM])
-                                ? (hActualNeed - inputData.inputShape[H_DIM])
-                                : 0;
-        uint64_t wPadNeed = (wActualNeed > inputData.inputShape[W_DIM])
-                                ? (wActualNeed - inputData.inputShape[W_DIM])
-                                : 0;
+        uint64_t hPadNeed =
+            (hActualNeed > inputData.inputShape[H_DIM]) ? (hActualNeed - inputData.inputShape[H_DIM]) : 0;
+        uint64_t wPadNeed =
+            (wActualNeed > inputData.inputShape[W_DIM]) ? (wActualNeed - inputData.inputShape[W_DIM]) : 0;
         if (hPadNeed != 0 || wPadNeed != 0) {
             inputData.isPad = 1;
         }
@@ -261,9 +261,10 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
         inputData.pad = {hPadNeed / DIGIT_TWO, wPadNeed / DIGIT_TWO}; // top, left
     }
 
-    OP_TILING_CHECK(CheckOutPutShape(context_, inputData, padMode) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "MaxPoolWithArgmax: CheckOutPutShape fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        CheckOutPutShape(context_, inputData, padMode) != ge::GRAPH_SUCCESS,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "MaxPoolWithArgmax: CheckOutPutShape fail."),
+        return ge::GRAPH_FAILED);
 
     int indexDtype = MP_MAX_2D_TYPE_INT64;
     const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
@@ -282,40 +283,30 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
             break;
     }
 
-    const bool* includeBatchInIndex  = runtimeAttrs->GetAttrPointer<bool>(INCLUDE_BATCH_IN_INDEX_POS);
+    const bool* includeBatchInIndex = runtimeAttrs->GetAttrPointer<bool>(INCLUDE_BATCH_IN_INDEX_POS);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, includeBatchInIndex);
     inputData.includeBatchInIndex = static_cast<int64_t>(*includeBatchInIndex);
     // only support false now
-    OP_TILING_CHECK(inputData.includeBatchInIndex != 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "MaxPoolWithArgmax: includeBatchInIndex attr only support false now."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        inputData.includeBatchInIndex != 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context_->GetNodeName(), "MaxPoolWithArgmax: includeBatchInIndex attr only support false now."),
+        return ge::GRAPH_FAILED);
 
-    const bool* nanProp  = runtimeAttrs->GetAttrPointer<bool>(NAN_PROP_POS);
+    const bool* nanProp = runtimeAttrs->GetAttrPointer<bool>(NAN_PROP_POS);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, nanProp);
     inputData.nanProp = static_cast<int64_t>(*nanProp);
 
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPoolWithArgmaxBaseTiling::IsCapable()
-{
-    return true;
-}
+bool MaxPoolWithArgmaxBaseTiling::IsCapable() { return true; }
 
-ge::graphStatus MaxPoolWithArgmaxBaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus MaxPoolWithArgmaxBaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t MaxPoolWithArgmaxBaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t MaxPoolWithArgmaxBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetWorkspaceSize()
 {
@@ -327,8 +318,5 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolWithArgmaxBaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
-}  // namespace optiling
+ge::graphStatus MaxPoolWithArgmaxBaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
+} // namespace optiling

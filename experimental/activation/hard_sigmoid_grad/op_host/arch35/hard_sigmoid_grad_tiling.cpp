@@ -28,8 +28,8 @@
 namespace optiling {
 
 using Ops::Base::CeilDiv;
-using Ops::Base::FloorDiv;
 using Ops::Base::FloorAlign;
+using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
@@ -42,7 +42,8 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape) {
+static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
+{
     if (in_shape.GetDimNum() == 0) {
         return g_vec_1_shape;
     }
@@ -61,8 +62,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalLength,
-                                          ge::DataType& dataType, float& alpha, float& beta)
+static ge::graphStatus GetShapeAttrsInfo(
+    gert::TilingContext* context, int64_t& totalLength, ge::DataType& dataType, float& alpha, float& beta)
 {
     auto inputGrad = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
@@ -74,8 +75,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
     OP_CHECK_IF(
         gradShape.GetShapeSize() != selfShape.GetShapeSize(),
-        OP_LOGE(context, "HardSigmoidGrad: input shape mismatch: grad=%ld, self=%ld",
-                gradShape.GetShapeSize(), selfShape.GetShapeSize()),
+        OP_LOGE(
+            context, "HardSigmoidGrad: input shape mismatch: grad=%ld, self=%ld", gradShape.GetShapeSize(),
+            selfShape.GetShapeSize()),
         return ge::GRAPH_FAILED);
 
     totalLength = gradShape.GetShapeSize();
@@ -107,8 +109,7 @@ static ge::graphStatus HardSigmoidGradTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
         return ge::GRAPH_FAILED);
 
     // 2. Get shape and attr info
@@ -117,13 +118,11 @@ static ge::graphStatus HardSigmoidGradTilingFunc(gert::TilingContext* context)
     float alpha, beta;
     OP_CHECK_IF(
         GetShapeAttrsInfo(context, totalLength, dataType, alpha, beta) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"),
-        return ge::GRAPH_FAILED);
+        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     // 3. Get workspace
     OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
 
     // 4. Handle empty tensor (0 elements)
@@ -176,9 +175,7 @@ static ge::graphStatus HardSigmoidGradTilingFunc(gert::TilingContext* context)
         typeSize = 4;
     }
 
-    tiling->ubFactor = FloorAlign(
-        FloorDiv(static_cast<int64_t>(ubSize) / typeSize, bufferNum),
-        ubBlockSize);
+    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / typeSize, bufferNum), ubBlockSize);
 
     tiling->totalLength = totalLength;
     tiling->alpha = alpha;

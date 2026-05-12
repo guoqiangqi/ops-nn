@@ -105,8 +105,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
                 }
                 currIdx = (currIdx + 1) % tableSize;
                 pCurrBucket = pTable + currIdx * bucketSize;
-            } // while循环
-        }     // if控制线程
+            }                                  // while循环
+        }                                      // if控制线程
 
         succ = __shfl(succ, 0, EMBEDDING_DIM); // 从控制线程取succ值
         if (succ) {
@@ -122,7 +122,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
                 reinterpret_cast<__gm__ float*>(pCurrBucket + VALUES_OFFSET) + threadXIdx; // 读取pCurrBucket的j列
             pValues[i * EMBEDDING_DIM + threadXIdx] = *pCurrValue;                         // 写回i行j列
         }
-    } // threadY的for循环
+    }                                                                                      // threadY的for循环
 
     // 把当前Y线程的insertCounts记录到UB里对应的位置去
     if (threadXIdx == 0) {
@@ -145,8 +145,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
 
 class KernelLookupOrInsertOptDim : public KernelLookupOrInsertBase {
 public:
-    __aicore__ KernelLookupOrInsertOptDim(TPipe* pipe) : KernelLookupOrInsertBase(pipe)
-    {}
+    __aicore__ KernelLookupOrInsertOptDim(TPipe* pipe) : KernelLookupOrInsertBase(pipe) {}
 
     __aicore__ void Process()
     {

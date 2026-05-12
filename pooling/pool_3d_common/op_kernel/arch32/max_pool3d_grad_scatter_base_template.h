@@ -25,24 +25,22 @@ using namespace AscendC;
 using namespace MaxPool3DGradCommon;
 
 // 通用的 Base 模板类
-template <typename TX, typename TGrad, typename TArgmax, typename TY,
-          typename TilingData, typename ParamsType, typename BlockType>
+template <
+    typename TX, typename TGrad, typename TArgmax, typename TY, typename TilingData, typename ParamsType,
+    typename BlockType>
 class MaxPool3DGradScatterBaseTemplate {
 public:
-    __aicore__ inline MaxPool3DGradScatterBaseTemplate(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline MaxPool3DGradScatterBaseTemplate(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void InitParams(const TilingData* __restrict__ tiling)
     {
-        params_.ncDim = tiling->ncDim; // 池化正向输出结果NC维度
-        params_.doDim = tiling->doDim; // 池化正向输出结果d维度
-        params_.hoDim = tiling->hoDim; // 池化正向输出结果h维度
-        params_.woDim = tiling->woDim; // 池化正向输出结果w维度
-        params_.diDim = tiling->diDim; // 池化正向输入d维度
-        params_.hiDim = tiling->hiDim; // 池化正向输入h维度
-        params_.wiDim = tiling->wiDim; // 池化正向输入w维度
+        params_.ncDim = tiling->ncDim;   // 池化正向输出结果NC维度
+        params_.doDim = tiling->doDim;   // 池化正向输出结果d维度
+        params_.hoDim = tiling->hoDim;   // 池化正向输出结果h维度
+        params_.woDim = tiling->woDim;   // 池化正向输出结果w维度
+        params_.diDim = tiling->diDim;   // 池化正向输入d维度
+        params_.hiDim = tiling->hiDim;   // 池化正向输入h维度
+        params_.wiDim = tiling->wiDim;   // 池化正向输入w维度
 
         params_.baseNc = tiling->baseNc; // 每次CalcOutOffset矩阵的NC维度
         params_.baseDo = tiling->baseDo; // 每次CalcOutOffset矩阵的d维度
@@ -78,8 +76,7 @@ public:
                             params_.woCnt; // 处理的base矩阵个数，包括base矩阵和tail矩阵
     }
 
-    __aicore__ inline void InitInputsOutputs(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, 
-                                             GM_ADDR y, GM_ADDR usrWorkspace)
+    __aicore__ inline void InitInputsOutputs(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR usrWorkspace)
     {
         gradGm.SetGlobalBuffer((__gm__ TGrad*)grad);
         argmaxGm.SetGlobalBuffer((__gm__ TArgmax*)argmax);
@@ -114,10 +111,10 @@ public:
     {
         LocalTensor<T> dataUb = targetQue.AllocTensor<T>();
         const uint32_t elementSize = sizeof(T);
-        
+
         // 计算基础块长度
         const uint32_t baseblockLen = block_.doShape * block_.hoShape * block_.woShape * elementSize;
-        
+
         if (params_.baseWo == params_.woDim) {
             // 情况1: 宽度维度相同，可以使用连续拷贝
             if (baseblockLen > UNIT_BLOCK_LEN && baseblockLen % UNIT_BLOCK_LEN == 0) {
@@ -128,14 +125,14 @@ public:
                 copyParams.srcStride = 0;
                 copyParams.dstStride = 0;
                 DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-                
+
                 DataCopyPad(dataUb, sourceGm[dataOffset], copyParams, padParams);
             } else {
                 // 块长度不是 UNIT_BLOCK_LEN 的整数倍，需要分块拷贝
                 DataCopyExtParams copyParams;
                 const uint32_t totalBlockLen = block_.ncShape * baseblockLen;
                 const uint16_t baseBlockCount = totalBlockLen / UNIT_BLOCK_LEN;
-                
+
                 // 拷贝基础块
                 copyParams.blockCount = baseBlockCount;
                 copyParams.blockLen = UNIT_BLOCK_LEN;
@@ -143,7 +140,7 @@ public:
                 copyParams.dstStride = 0;
                 DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
                 DataCopyPad(dataUb, sourceGm[dataOffset], copyParams, padParams);
-                
+
                 // 拷贝尾部剩余数据
                 const uint32_t tailBlockLen = totalBlockLen % UNIT_BLOCK_LEN;
                 if (tailBlockLen != 0) {
@@ -152,8 +149,7 @@ public:
                     padParams.isPad = true;
                     DataCopyPad(
                         dataUb[baseBlockCount * (UNIT_BLOCK_LEN / elementSize)],
-                        sourceGm[dataOffset + baseBlockCount * (UNIT_BLOCK_LEN / elementSize)],
-                        copyParams, padParams);
+                        sourceGm[dataOffset + baseBlockCount * (UNIT_BLOCK_LEN / elementSize)], copyParams, padParams);
                 }
             }
         } else {
@@ -165,26 +161,19 @@ public:
                 copyParams.srcStride = (params_.woDim - block_.woShape) * elementSize;
                 copyParams.dstStride = 0;
                 DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-                
+
                 DataCopyPad(
                     dataUb[loopidx * block_.hoShape * block_.woShape],
-                    sourceGm[dataOffset + loopidx * params_.hoDim * params_.woDim], 
-                    copyParams, padParams);
+                    sourceGm[dataOffset + loopidx * params_.hoDim * params_.woDim], copyParams, padParams);
             }
         }
-        
+
         targetQue.EnQue(dataUb);
     }
 
-    __aicore__ inline void CopyInGrad()
-    {
-        CopyInDataGeneric<TGrad>(gradGm, gradQue, block_.offsetGrad);
-    }
+    __aicore__ inline void CopyInGrad() { CopyInDataGeneric<TGrad>(gradGm, gradQue, block_.offsetGrad); }
 
-    __aicore__ inline void CopyInArgmax()
-    {
-        CopyInDataGeneric<TArgmax>(argmaxGm, argmaxQue, block_.offsetArgmax);
-    }
+    __aicore__ inline void CopyInArgmax() { CopyInDataGeneric<TArgmax>(argmaxGm, argmaxQue, block_.offsetArgmax); }
 
 public:
     ParamsType params_;

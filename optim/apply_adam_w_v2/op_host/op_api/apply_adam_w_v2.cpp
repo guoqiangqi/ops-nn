@@ -31,9 +31,9 @@ void ApplyAdamWV2(
         ApplyAdamWV2, varRef, mRef, vRef, maxGradNormOptionalRef, grad, step, lr, beta1, beta2, weightDecay, eps,
         amsgrad, maximize);
     auto retAicore = ACL_SUCCESS;
-    retAicore =
-        ADD_TO_LAUNCHER_LIST_AICORE(ApplyAdamWV2, OP_INPUT(varRef, mRef, vRef, grad, step, maxGradNormOptionalRef),
-                                    OP_ATTR(lr, beta1, beta2, weightDecay, eps, amsgrad, maximize));
+    retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
+        ApplyAdamWV2, OP_INPUT(varRef, mRef, vRef, grad, step, maxGradNormOptionalRef),
+        OP_ATTR(lr, beta1, beta2, weightDecay, eps, amsgrad, maximize));
     if (retAicore != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ApplyAdamWV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
     }

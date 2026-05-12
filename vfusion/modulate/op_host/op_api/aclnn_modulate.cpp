@@ -91,8 +91,9 @@ static bool CheckShape(
     op::Shape selfShape = self->GetViewShape();
     size_t selfDimNum = selfShape.GetDimNum();
     // 对非ND数据格式增加warning
-    if (self->GetStorageFormat() != op::Format::FORMAT_ND || scaleOptional->GetStorageFormat() != op::Format::FORMAT_ND 
-                                                    || shiftOptional->GetStorageFormat() != op::Format::FORMAT_ND) {
+    if (self->GetStorageFormat() != op::Format::FORMAT_ND ||
+        scaleOptional->GetStorageFormat() != op::Format::FORMAT_ND ||
+        shiftOptional->GetStorageFormat() != op::Format::FORMAT_ND) {
         OP_LOGW("aclnnModulate only support ND format");
     }
     // self的维度必须为3
@@ -113,24 +114,31 @@ static bool CheckShape(
         size_t optionalDimNum = optionalShape.GetDimNum();
         // 可选tensor的维度是否为2或3
         if (optionalDimNum != 2 && optionalDimNum != 3) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of %s and shiftOptional must be 2 or 3, but got %zu.",
-                    tensorName, optionalDimNum);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The dimension of %s and shiftOptional must be 2 or 3, but got %zu.",
+                tensorName, optionalDimNum);
             return false;
         }
         // 第一和最后一个维度是否匹配
         if (optionalDimNum == 2) {
             if ((selfShape.GetDim(0) != optionalShape.GetDim(0)) || (selfShape.GetDim(2) != optionalShape.GetDim(1))) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The first and last dimension of self and %s must be the same.", tensorName);
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "The first and last dimension of self and %s must be the same.",
+                    tensorName);
                 return false;
             }
         } else {
             if ((selfShape.GetDim(0) != optionalShape.GetDim(0)) || (selfShape.GetDim(2) != optionalShape.GetDim(2))) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The first and last dimension of self and %s must be the same.", tensorName);
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "The first and last dimension of self and %s must be the same.",
+                    tensorName);
                 return false;
             }
             // 可选参数维度为3时，第二维必须为1
             if (optionalShape.GetDim(1) != 1) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when the dimension of %s is 3, the second dimension must be 1.", tensorName);
+                OP_LOGE(
+                    ACLNN_ERR_PARAM_INVALID, "when the dimension of %s is 3, the second dimension must be 1.",
+                    tensorName);
                 return false;
             }
         }

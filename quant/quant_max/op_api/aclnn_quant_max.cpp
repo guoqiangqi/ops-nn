@@ -73,7 +73,8 @@ static bool IsShapeEquals(const aclTensor* tensor1, const aclTensor* tensor2)
 }
 
 // 1. 空指针检查
-static aclnnStatus CheckNullParams(const aclTensor* x, const aclTensor* scale, const aclTensor* y, const aclTensor* amax)
+static aclnnStatus CheckNullParams(
+    const aclTensor* x, const aclTensor* scale, const aclTensor* y, const aclTensor* amax)
 {
     OP_CHECK_NULL(x, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(scale, return ACLNN_ERR_PARAM_NULLPTR);
@@ -87,8 +88,9 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale)
 {
     // x 数据类型检查
     if (!CheckType(x->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dtype must be FLOAT/FLOAT16/BFLOAT16, got %d",
-                static_cast<int>(x->GetDataType()));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "x dtype must be FLOAT/FLOAT16/BFLOAT16, got %d",
+            static_cast<int>(x->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -101,8 +103,7 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale)
 
     // scale 数据类型检查：必须为 FLOAT
     if (scale->GetDataType() != DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dtype must be FLOAT, got %d",
-                static_cast<int>(scale->GetDataType()));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dtype must be FLOAT, got %d", static_cast<int>(scale->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -123,8 +124,9 @@ static aclnnStatus CheckInputParams(const aclTensor* x, const aclTensor* scale)
 static aclnnStatus CheckDstType(int64_t dstType)
 {
     if (dstType != DST_TYPE_HIFLOAT8 && dstType != DST_TYPE_FLOAT8_E5M2 && dstType != DST_TYPE_FLOAT8_E4M3FN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType must be 34(HIFLOAT8)/35(FLOAT8_E5M2)/36(FLOAT8_E4M3FN), got %ld",
-                dstType);
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "dstType must be 34(HIFLOAT8)/35(FLOAT8_E5M2)/36(FLOAT8_E4M3FN), got %ld",
+            dstType);
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -151,17 +153,17 @@ static aclnnStatus CheckRoundMode(int64_t dstType, const char* roundMode)
     if (dstType == DST_TYPE_FLOAT8_E5M2 || dstType == DST_TYPE_FLOAT8_E4M3FN) {
         // FLOAT8_E5M2 和 FLOAT8_E4M3FN 只支持 "rint"
         if (strcmp(roundMode, "rint") != 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "roundMode must be 'rint' for dstType FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36), got %s",
-                    roundMode);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "roundMode must be 'rint' for dstType FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36), got %s", roundMode);
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else if (dstType == DST_TYPE_HIFLOAT8) {
         // HIFLOAT8 只支持 "round" 或 "hybrid"
         if (strcmp(roundMode, "round") != 0 && strcmp(roundMode, "hybrid") != 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "roundMode must be 'round' or 'hybrid' for dstType HIFLOAT8(34), got %s",
-                    roundMode);
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "roundMode must be 'round' or 'hybrid' for dstType HIFLOAT8(34), got %s",
+                roundMode);
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -175,8 +177,9 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* y, con
     // y 数据类型检查：必须与 dstType 对应
     auto expectedYDtype = GetOutputDtype(dstType);
     if (y->GetDataType() != expectedYDtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y dtype must be %d according to dstType, got %d",
-                static_cast<int>(expectedYDtype), static_cast<int>(y->GetDataType()));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "y dtype must be %d according to dstType, got %d",
+            static_cast<int>(expectedYDtype), static_cast<int>(y->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -188,8 +191,9 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* y, con
 
     // amax 数据类型检查：必须与 x 一致
     if (amax->GetDataType() != x->GetDataType()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "amax dtype must be same as x dtype, got amax=%d, x=%d",
-                static_cast<int>(amax->GetDataType()), static_cast<int>(x->GetDataType()));
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "amax dtype must be same as x dtype, got amax=%d, x=%d",
+            static_cast<int>(amax->GetDataType()), static_cast<int>(x->GetDataType()));
         return ACLNN_ERR_PARAM_INVALID;
     }
 

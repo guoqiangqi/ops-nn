@@ -21,8 +21,7 @@
 
 using namespace op;
 
-namespace l0op
-{
+namespace l0op {
 OP_TYPE_REGISTER(DeformableConv2d);
 OP_TYPE_REGISTER(DeformableOffsets);
 
@@ -31,15 +30,14 @@ static const int64_t INDEX_ONE = 1;
 static const int64_t INDEX_TWO = 2;
 static const int64_t INDEX_THREE = 3;
 
-const std::tuple<aclTensor*, aclTensor*> DeformableConv2d(const aclTensor* x, const aclTensor* weight,
-                                                          const aclTensor* offset, const aclTensor* biasOptional,
-                                                          const aclIntArray* kernelSize, const aclIntArray* stride,
-                                                          const aclIntArray* padding, const aclIntArray* dilation,
-                                                          int64_t groups, int64_t deformableGroups, bool modulated,
-                                                          aclOpExecutor* executor)
+const std::tuple<aclTensor*, aclTensor*> DeformableConv2d(
+    const aclTensor* x, const aclTensor* weight, const aclTensor* offset, const aclTensor* biasOptional,
+    const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
+    int64_t groups, int64_t deformableGroups, bool modulated, aclOpExecutor* executor)
 {
-    L0_DFX(DeformableConv2d, x, weight, offset, biasOptional, kernelSize, stride, padding, dilation, groups,
-           deformableGroups, modulated);
+    L0_DFX(
+        DeformableConv2d, x, weight, offset, biasOptional, kernelSize, stride, padding, dilation, groups,
+        deformableGroups, modulated);
     op::Shape normalOutput = offset->GetViewShape();
     normalOutput.SetDim(INDEX_ONE, offset->GetViewShape().GetDim(INDEX_ONE));
     normalOutput.SetDim(INDEX_TWO, weight->GetViewShape().GetDim(INDEX_ZERO));
@@ -62,21 +60,23 @@ const std::tuple<aclTensor*, aclTensor*> DeformableConv2d(const aclTensor* x, co
     return std::tuple<aclTensor*, aclTensor*>(out, deformOut);
 }
 
-const aclTensor *DeformableOffsetsNHWC(const aclTensor *x, const aclTensor *offset, const aclIntArray *kernelSize,
-                                       op::DataType outputDtype, const aclIntArray *stride,const aclIntArray *padding,
-                                       const aclIntArray *dilation, int64_t deformableGroups, bool modulated,
-                                       aclOpExecutor* executor)
+const aclTensor* DeformableOffsetsNHWC(
+    const aclTensor* x, const aclTensor* offset, const aclIntArray* kernelSize, op::DataType outputDtype,
+    const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, int64_t deformableGroups,
+    bool modulated, aclOpExecutor* executor)
 {
-    L0_DFX(DeformableOffsetsNHWC, x, offset, kernelSize, outputDtype, stride, padding, dilation, deformableGroups,
+    L0_DFX(
+        DeformableOffsetsNHWC, x, offset, kernelSize, outputDtype, stride, padding, dilation, deformableGroups,
         modulated);
     if (x->GetStorageFormat() != Format::FORMAT_NHWC || offset->GetStorageFormat() != Format::FORMAT_NHWC) {
         OP_LOGE(ACLNN_ERR_INNER, "L0 func only supports inputs with NHWC format.");
         return nullptr;
     }
     ge::AscendString originalFormat = op::ToString(x->GetOriginalFormat());
-    const char *dataFormat = originalFormat.GetString();
+    const char* dataFormat = originalFormat.GetString();
     auto output = executor->AllocTensor(outputDtype, x->GetStorageFormat(), x->GetOriginalFormat());
-    auto ret = INFER_SHAPE(DeformableOffsets, OP_INPUT(x, offset), OP_OUTPUT(output),
+    auto ret = INFER_SHAPE(
+        DeformableOffsets, OP_INPUT(x, offset), OP_OUTPUT(output),
         OP_ATTR(stride, padding, kernelSize, dilation, dataFormat, deformableGroups, modulated));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
@@ -84,8 +84,9 @@ const aclTensor *DeformableOffsetsNHWC(const aclTensor *x, const aclTensor *offs
         return nullptr;
     }
 
-    ADD_TO_LAUNCHER_LIST_AICORE(DeformableOffsets, OP_INPUT(x, offset), OP_OUTPUT(output),
+    ADD_TO_LAUNCHER_LIST_AICORE(
+        DeformableOffsets, OP_INPUT(x, offset), OP_OUTPUT(output),
         OP_ATTR(stride, padding, kernelSize, dilation, dataFormat, deformableGroups, modulated));
     return output;
 }
-}  // namespace l0op
+} // namespace l0op

@@ -20,15 +20,9 @@ using namespace std;
 
 class l2_leaky_relu_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "leaky_relu_backward_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "leaky_relu_backward_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "leaky_relu_backward_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "leaky_relu_backward_test TearDown" << endl; }
 };
 
 TEST_F(l2_leaky_relu_backward_test, case_null_tensor)

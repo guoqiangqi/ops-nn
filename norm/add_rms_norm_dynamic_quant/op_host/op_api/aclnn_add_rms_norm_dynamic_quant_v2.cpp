@@ -164,8 +164,7 @@ static bool CheckFlag(
         // 不支持只有smooth2
         if (smoothScale1Optional == nullptr && smoothScale2Optional != nullptr) {
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "it is not supported only smoothScale2Optional without smoothScale1Optional.");
+                ACLNN_ERR_PARAM_INVALID, "it is not supported only smoothScale2Optional without smoothScale1Optional.");
             return false;
         }
     }
@@ -342,8 +341,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     }
 
     ret = ComputeAddRmsNormDynamicQuantV2(
-        x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, betaCont, epsilon, outputMaskIn, y1Out, y2Out, xOut, scale1Out, scale2Out,
-        uniqueExecutor.get());
+        x1Cont, x2Cont, gammaCont, s1Cont, s2Cont, betaCont, epsilon, outputMaskIn, y1Out, y2Out, xOut, scale1Out,
+        scale2Out, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 获取计算过程中需要使用的workspace大小

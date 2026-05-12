@@ -21,8 +21,7 @@ using namespace RmsNormGrad;
 template <typename T_DY, typename T_GAMMA>
 class RmsNormGradSplitNHighPrecision {
 public:
-    __aicore__ inline RmsNormGradSplitNHighPrecision()
-    {}
+    __aicore__ inline RmsNormGradSplitNHighPrecision() {}
 
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma,
@@ -124,7 +123,8 @@ public:
 
     __aicore__ inline void InitInputQue()
     {
-        ubFactorAlign_ = (ubFactor_ * colValAlign_) > (blockDim_ * COL_TEMPLATE) ? (ubFactor_ * colValAlign_) : (blockDim_ * COL_TEMPLATE);
+        ubFactorAlign_ = (ubFactor_ * colValAlign_) > (blockDim_ * COL_TEMPLATE) ? (ubFactor_ * colValAlign_) :
+                                                                                   (blockDim_ * COL_TEMPLATE);
         rstdLen_ = (ubFactor_ + alignLen_ - 1) / alignLen_ * alignLen_;
         bufferLenSize_ = ubFactorAlign_ * sizeof(float);
         bufferNum_ = BUFFER_NUM_DB;
@@ -197,7 +197,8 @@ public:
         }
     }
 
-    __aicore__ inline void doDeter() {
+    __aicore__ inline void doDeter()
+    {
         LocalTensor<float> buffer1_ = inQueX_.AllocTensor<float>();
         LocalTensor<float> buffer2_ = inQueDY_.AllocTensor<float>();
         deterministic_struct deterministicStruct = {buffer1_, buffer2_, workspaceGmOri_, dgammaGm_};

@@ -30,27 +30,20 @@ extern "C" __global__ __aicore__ void masked_softmax_with_rel_pos_bias(
 
 class masked_softmax_with_rel_pos_bias_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "masked_softmax_with_rel_pos_bias_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "masked_softmax_with_rel_pos_bias_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "masked_softmax_with_rel_pos_bias_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "masked_softmax_with_rel_pos_bias_test TearDown\n" << endl; }
 };
 
 void run_masked_softmax_with_rel_pos_bias_case(
     uint32_t BS, uint32_t W, uint32_t N, uint32_t S1, uint32_t S2, std::string& dtype, uint32_t dtypeSize,
     uint32_t tiling_key, uint32_t shape_index)
 {
-    system(
-        "cp -r "
-        "../../../../norm/masked_softmax_with_rel_pos_bias/tests/ut/op_kernel/"
-        "masked_softmax_with_rel_pos_bias_data ./ && chmod -R 755 ./masked_softmax_with_rel_pos_bias_data/");
+    system("cp -r "
+           "../../../../norm/masked_softmax_with_rel_pos_bias/tests/ut/op_kernel/"
+           "masked_softmax_with_rel_pos_bias_data ./ && chmod -R 755 ./masked_softmax_with_rel_pos_bias_data/");
     system("ls -lh ./masked_softmax_with_rel_pos_bias_data/");
     system("cd ./masked_softmax_with_rel_pos_bias_data/ && rm -rf ./*.bin");
-    
+
     std::string gen_data_cmd = "cd ./masked_softmax_with_rel_pos_bias_data/ && python3 gen_data.py " +
                                std::to_string(BS) + std::string(" ") + std::to_string(W) + std::string(" ") +
                                std::to_string(N) + std::string(" ") + std::to_string(S1) + std::string(" ") +

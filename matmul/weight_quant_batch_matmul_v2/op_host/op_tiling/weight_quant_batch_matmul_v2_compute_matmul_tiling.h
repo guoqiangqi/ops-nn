@@ -46,8 +46,7 @@ struct MatmulParams {
     bool kbAlign;
 };
 
-class ComputeMatmulTiling
-{
+class ComputeMatmulTiling {
 public:
     static bool GetTiling(
         AscendC::tiling::TCubeTiling& matmulTiling, MatmulMultiCoreResult& multiCoreResult, const MatmulParams& params,
@@ -81,7 +80,8 @@ private:
     static bool tryComputeSimpleTiling(
         AscendC::tiling::TCubeTiling& matmulTiling, const MatmulParams& params, const AiCoreParams& aicoreParams);
 
-    static bool tryAFullLoad(AscendC::tiling::TCubeTiling& matmulTiling, const MatmulParams& params, const AiCoreParams& aicoreParams);
+    static bool tryAFullLoad(
+        AscendC::tiling::TCubeTiling& matmulTiling, const MatmulParams& params, const AiCoreParams& aicoreParams);
 
     static bool trySimpleTilingNormalLoad(
         AscendC::tiling::TCubeTiling& matmulTiling, const MatmulParams& params, const AiCoreParams& aicoreParams);

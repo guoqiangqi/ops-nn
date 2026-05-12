@@ -119,8 +119,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtMeanModeCompute4
 template <typename T, typename U>
 class KernelNLLLossSimd {
 public:
-    __aicore__ inline KernelNLLLossSimd()
-    {}
+    __aicore__ inline KernelNLLLossSimd() {}
 
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR totalWeight, GM_ADDR workSpace,

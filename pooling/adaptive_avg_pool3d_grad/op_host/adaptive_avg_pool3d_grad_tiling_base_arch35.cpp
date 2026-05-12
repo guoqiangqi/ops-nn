@@ -26,7 +26,7 @@ constexpr uint64_t X_INDEX = 1;
 constexpr size_t DATA_FORMAT_ATTR_INDEX = 0U;
 constexpr uint64_t NCDHW_DIM_NUM = 5;
 constexpr size_t NC_DIM_NUM = 2;
-constexpr size_t C_DIM_OFFSET = 4;  // pos = dim - offset
+constexpr size_t C_DIM_OFFSET = 4; // pos = dim - offset
 constexpr size_t D_DIM_OFFSET = 3;
 constexpr size_t H_DIM_OFFSET = 2;
 constexpr size_t W_DIM_OFFSET = 1;
@@ -47,31 +47,33 @@ bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
     std::string data_formatStr = data_format;
 
     // data_format should be NCDHW or NDHWC or CDHW or DHWC
-    OP_CHECK_IF(!(data_formatStr == "NCDHW" || data_formatStr == "NDHWC" ||
-                  data_formatStr == "CDHW" || data_formatStr == "DHWC"),
-                OP_LOGE(context_->GetNodeName(),
-                        "ATTR data_format is %s ,expect [NDHWC] or [NCDHW] or [DHWC] or [CDHW].",
-                        data_format),
-                return false);
+    OP_CHECK_IF(
+        !(data_formatStr == "NCDHW" || data_formatStr == "NDHWC" || data_formatStr == "CDHW" ||
+          data_formatStr == "DHWC"),
+        OP_LOGE(
+            context_->GetNodeName(), "ATTR data_format is %s ,expect [NDHWC] or [NCDHW] or [DHWC] or [CDHW].",
+            data_format),
+        return false);
 
     // xDimNum should be 5 or 4, and gradDimNum should be the same rank as xDimNum.
-    OP_CHECK_IF(((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM)) &&
-                ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM)),
-                OP_LOGE(context_->GetNodeName(),
-                        "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu",
-                        NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum),
-                return false);
+    OP_CHECK_IF(
+        ((xDimNum != NCDHW_DIM_NUM) || (gradDimNum != NCDHW_DIM_NUM)) &&
+            ((xDimNum != CDHW_DIM_NUM) || (gradDimNum != CDHW_DIM_NUM)),
+        OP_LOGE(
+            context_->GetNodeName(), "Input dim num should equal = %lu or %lu, actual is xDim: %lu, gradDim: %lu",
+            NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum),
+        return false);
 
     for (uint32_t i = 0; i < xDimNum; i++) {
-        OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0,
-                    OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."),
-                    return false);
+        OP_CHECK_IF(
+            xShape->GetStorageShape().GetDim(i) == 0, OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."),
+            return false);
     }
 
     for (uint32_t i = 0; i < gradDimNum; i++) {
-        OP_CHECK_IF(gradShape->GetStorageShape().GetDim(i) == 0,
-                    OP_LOGE(context_->GetNodeName(), "Input grad shape can not be 0."),
-                    return false);
+        OP_CHECK_IF(
+            gradShape->GetStorageShape().GetDim(i) == 0,
+            OP_LOGE(context_->GetNodeName(), "Input grad shape can not be 0."), return false);
     }
 
     uint32_t cPosIdx = 0;
@@ -86,11 +88,12 @@ bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
     uint64_t xCDim = xShape->GetStorageShape().GetDim(cPosIdx);
     uint64_t gradCDim = gradShape->GetStorageShape().GetDim(cPosIdx);
 
-    OP_CHECK_IF((xNDim != gradNDim) || (xCDim != gradCDim),
-                OP_LOGE(context_->GetNodeName(),
-                        "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.",
-                        gradNDim, gradCDim, xNDim, xCDim),
-                return false);
+    OP_CHECK_IF(
+        (xNDim != gradNDim) || (xCDim != gradCDim),
+        OP_LOGE(
+            context_->GetNodeName(), "Input N,C dim check invalid, grad(%lu,%lu), x(%lu,%lu), not equal.", gradNDim,
+            gradCDim, xNDim, xCDim),
+        return false);
 
     return true;
 }
@@ -196,46 +199,36 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetShapeAttrsInfo()
 
     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3dGradTilingBaseV35 GetShapeAttrsInfo.");
 
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(),
-                OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(!CheckInputShape(),
-                OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(),
-                OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
+        return ge::GRAPH_FAILED);
 
     SetOtherInputParams();
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptiveAvgPool3dGradTilingBaseV35::IsCapable()
-{
-    return false;
-}
+bool AdaptiveAvgPool3dGradTilingBaseV35::IsCapable() { return false; }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetPlatformInfo()
 {
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr == nullptr) {
-        auto compileInfoPtr =
-            static_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(compileInfoPtr == nullptr,
-                    OP_LOGE(context_->GetNodeName(), "compile info is null"),
-                    return ge::GRAPH_FAILED);
+        auto compileInfoPtr = static_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
+        OP_CHECK_IF(
+            compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+            return ge::GRAPH_FAILED);
         coreNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSizePlatForm;
     } else {
@@ -247,9 +240,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetPlatformInfo()
         ubSize_ = static_cast<int64_t>(ubSizePlatform);
     }
 
-    OP_CHECK_IF(coreNum_ == 0,
-                OP_LOGE(context_->GetNodeName(), "coreNum is 0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -263,14 +254,8 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::PostTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t AdaptiveAvgPool3dGradTilingBaseV35::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t AdaptiveAvgPool3dGradTilingBaseV35::GetTilingKey() const { return 0; }
 
 } // namespace optiling

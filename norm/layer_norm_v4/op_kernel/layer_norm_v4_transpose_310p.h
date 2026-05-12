@@ -25,8 +25,7 @@ using namespace AscendC;
 template <typename Tfm, typename Tweight>
 class LayerNormV4Transpose {
 public:
-    __aicore__ inline LayerNormV4Transpose()
-    {}
+    __aicore__ inline LayerNormV4Transpose() {}
     __aicore__ inline void Init(
         GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd, GM_ADDR workspace,
         const LayerNormV4TilingDataTranspose* __restrict tilingData)

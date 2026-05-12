@@ -22,8 +22,7 @@ namespace FusedEmaAdam {
 using namespace AscendC;
 
 template <typename T>
-class FusedEmaAdamF16 : public FusedEmaAdamBase<T>
-{
+class FusedEmaAdamF16 : public FusedEmaAdamBase<T> {
 public:
     __aicore__ inline FusedEmaAdamF16(){};
     __aicore__ inline void Init(

@@ -21,18 +21,21 @@ namespace FlatQuantNS {
 template <typename T, uint8_t MM_MODE>
 class FlatQuantCube {
 public:
-    aifunc FlatQuantCube(){}
-    aifunc void Init(GM_ADDR xmtx_, GM_ADDR p1mtx_, GM_ADDR p2mtx_, GM_ADDR workspace_, const FlatQuantTilingData* tilingData){
+    aifunc FlatQuantCube() {}
+    aifunc void Init(
+        GM_ADDR xmtx_, GM_ADDR p1mtx_, GM_ADDR p2mtx_, GM_ADDR workspace_, const FlatQuantTilingData* tilingData)
+    {
         shape.M = tilingData->M;
         shape.N = tilingData->N;
         shape.K = tilingData->K;
         tiling();
 
-        xGM.SetGlobalBuffer((__gm__ T *)xmtx_);
-        p1GM.SetGlobalBuffer((__gm__ T *)p1mtx_);
-        p2GM.SetGlobalBuffer((__gm__ T *)p2mtx_);
-        outnzGM.SetGlobalBuffer((__gm__ half *)workspace_);
-        doubleP1GM.SetGlobalBuffer((__gm__ T *)(workspace_ + (shape.K + shape.K % 2) * shape.Mceil * shape.N * sizeof(T)));
+        xGM.SetGlobalBuffer((__gm__ T*)xmtx_);
+        p1GM.SetGlobalBuffer((__gm__ T*)p1mtx_);
+        p2GM.SetGlobalBuffer((__gm__ T*)p2mtx_);
+        outnzGM.SetGlobalBuffer((__gm__ half*)workspace_);
+        doubleP1GM.SetGlobalBuffer(
+            (__gm__ T*)(workspace_ + (shape.K + shape.K % 2) * shape.Mceil * shape.N * sizeof(T)));
 
         SetFixpipeNz2ndFlag(1, 1, shape.Nceil);
         pipe.InitBuffer(l1Buf, L1_SIZE);
@@ -56,13 +59,14 @@ public:
         c2Tensor = cTensor[DATA_COUNT];
     }
 
-    aifunc void tiling(){
+    aifunc void tiling()
+    {
         int allTimes = GetBlockNum() * 16; // 每个核处理16个批次, 控制同步计数器不会超过16
-        shape.perK = (shape.K + allTimes - 1) / allTimes; // 每个批次处理多少个K
+        shape.perK = (shape.K + allTimes - 1) / allTimes;                      // 每个批次处理多少个K
         shape.perK = (shape.perK + K_PER_VEC - 1) / (K_PER_VEC) * (K_PER_VEC); // 和4对齐
 
         int k_per_core = ((shape.K + GetBlockNum() - 1) / GetBlockNum() + shape.perK - 1) / shape.perK * shape.perK;
-        shape.K1 = k_per_core * (GetBlockIdx());  // cube blk idx is 0~20
+        shape.K1 = k_per_core * (GetBlockIdx()); // cube blk idx is 0~20
         shape.K2 = ((k_per_core + shape.K1) > shape.K) ? shape.K : (k_per_core + shape.K1);
         shape.fractalM = (shape.M + CEIL_SIZE - 1) / CEIL_SIZE;
         shape.fractalN = (shape.N + CEIL_SIZE - 1) / CEIL_SIZE;
@@ -93,12 +97,14 @@ public:
         }
     }
 
-    aifunc void Process(){
+    aifunc void Process()
+    {
         l1empty.setall();
         l0empty.setall();
         outempty.setall();
         // set zero for L1
-        int dataCount = shape.Mceil * shape.Mceil + shape.Nceil * shape.Nceil + DOUBLE * DOUBLE * shape.calM * shape.Nceil;
+        int dataCount =
+            shape.Mceil * shape.Mceil + shape.Nceil * shape.Nceil + DOUBLE * DOUBLE * shape.calM * shape.Nceil;
         InitConstValue(xTensor, {1, static_cast<uint16_t>(dataCount / CEIL_SIZE), 0, (T)0});
         AscendC::PipeBarrier<PIPE_MTE2>();
         // Preload P1,P2
@@ -133,7 +139,8 @@ public:
         outempty.release();
     }
 
-    aifunc void ProcessSplitK(int64_t k){
+    aifunc void ProcessSplitK(int64_t k)
+    {
         if (k == shape.K1) {
             l1empty.wait();
             CopyXToL1(GetXTensor(k), xGM[k * shape.M * shape.N], k > invalidK, shape);
@@ -149,7 +156,8 @@ public:
         ProcessSplitP1X(k);
     }
 
-    aifunc void ProcessSplitXP2(int64_t k){
+    aifunc void ProcessSplitXP2(int64_t k)
+    {
         int64_t c = (k - shape.K1) * (matmulInfo.splitCount + matmulInfo.splitCount);
         int64_t p = (k - shape.K1) * (matmulInfo.splitCount2 + matmulInfo.splitCount1);
         l1ready.wait();
@@ -164,21 +172,23 @@ public:
                     LoadDataSplitXP2(numM, mIdx, numN, nIdx, numK, kIdx, p, k);
                     l0ready.set();
                     l0ready.wait();
-                    CalMatrix(GetCTensor(c), GetATensor(p), GetBTensor(p), numM, numK, numN, kIdx + numK == shape.Nceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
+                    CalMatrix(
+                        GetCTensor(c), GetATensor(p), GetBTensor(p), numM, numK, numN,
+                        kIdx + numK == shape.Nceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
                     PipeBarrier<PIPE_M>();
                     l0empty.set();
-                    p ++;
+                    p++;
                 }
 
                 QuantMode_t quantMode = F322F16;
-                if constexpr(std::is_same<T, bfloat16_t>::value) {
+                if constexpr (std::is_same<T, bfloat16_t>::value) {
                     quantMode = F322BF16;
                 }
                 DataCopyCO12DstParams dataCopyParams(numN, numM, shape.Mceil, numM, quantMode, 0, false, false);
                 dataCopyParams.unitFlag = UFMode3;
                 DataCopy(GetYTensor(k)[nIdx * shape.Mceil + mIdx * CEIL_SIZE], GetCTensor(c), dataCopyParams);
                 outempty.set();
-                c ++;
+                c++;
             }
         }
         l1empty.set();
@@ -226,7 +236,8 @@ public:
 #endif
     }
 
-    aifunc void ProcessSplitP1X(int64_t k){
+    aifunc void ProcessSplitP1X(int64_t k)
+    {
         int64_t c = (k - shape.K1) * (matmulInfo.splitCount + matmulInfo.splitCount) + matmulInfo.splitCount;
         int64_t p = (k - shape.K1) * (matmulInfo.splitCount2 + matmulInfo.splitCount1) + matmulInfo.splitCount2;
         x2ready.wait();
@@ -245,16 +256,19 @@ public:
                     LoadDataSplitP1X(numM, mIdx, numN, nIdx, numK, kIdx, p, k);
                     l0ready.set();
                     l0ready.wait();
-                    CalMatrix(GetCTensor(c), GetATensor(p), GetBTensor(p), realM, realK, realN, kIdx + numK == shape.Mceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
+                    CalMatrix(
+                        GetCTensor(c), GetATensor(p), GetBTensor(p), realM, realK, realN,
+                        kIdx + numK == shape.Mceil ? UFMode3 : UFMode2, false, false, kIdx == 0);
                     PipeBarrier<PIPE_M>();
                     l0empty.set();
-                    p ++;
+                    p++;
                 }
-                DataCopyCO12DstParams dataCopyParams(realN, numM, shape.N, numM, F322F16, 0, false, true); // enable NZ2ND
+                DataCopyCO12DstParams dataCopyParams(
+                    realN, numM, shape.N, numM, F322F16, 0, false, true); // enable NZ2ND
                 dataCopyParams.unitFlag = UFMode3;
                 DataCopy(outnzGM[k * shape.Mceil * shape.N + mIdx * shape.N + nIdx], GetCTensor(c), dataCopyParams);
                 outempty.set();
-                c ++;
+                c++;
             }
         }
     }
@@ -299,7 +313,8 @@ public:
 #endif
     }
 
-    aifunc void ProcessK(int64_t k){
+    aifunc void ProcessK(int64_t k)
+    {
         if (k == shape.K1) {
             l1empty.wait();
             CopyXToL1(GetXTensor(k), xGM[k * shape.M * shape.N], k > invalidK, shape);
@@ -316,24 +331,28 @@ public:
         ProcessP1X(k, k * shape.Mceil * shape.N);
     }
 
-    aifunc void ProcessDoubleK(int64_t k, int64_t p){
+    aifunc void ProcessDoubleK(int64_t k, int64_t p)
+    {
         int64_t nextK = k + 1;
         if (k == shape.K1) {
             l1empty.wait();
             CopyXToL1(GetXTensor(p), xGM[k * shape.M * shape.N], k > invalidK, shape);
             if (nextK < shape.K2) {
-                CopyXToL1(GetXTensor(p)[shape.Mceil * shape.Nceil], xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
+                CopyXToL1(
+                    GetXTensor(p)[shape.Mceil * shape.Nceil], xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
             }
             l1ready.set();
             ProcessXP2(p);
         }
-        nextK ++;
+        nextK++;
         if (nextK < shape.K2) {
             l1empty.wait();
             CopyXToL1(GetXTensor(p + 1), xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
-            nextK ++;
+            nextK++;
             if (nextK < shape.K2) {
-                CopyXToL1(GetXTensor(p + 1)[shape.Mceil * shape.Nceil], xGM[nextK * shape.M * shape.N], nextK > invalidK, shape);
+                CopyXToL1(
+                    GetXTensor(p + 1)[shape.Mceil * shape.Nceil], xGM[nextK * shape.M * shape.N], nextK > invalidK,
+                    shape);
             }
             l1ready.set();
             ProcessXP2(p + 1);
@@ -341,7 +360,8 @@ public:
         ProcessP1X(p, k * shape.Mceil * shape.N);
     }
 
-    aifunc void ProcessXP2(int64_t p){
+    aifunc void ProcessXP2(int64_t p)
+    {
         l1ready.wait();
         l0empty.wait();
 #if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)
@@ -359,7 +379,8 @@ public:
         }
 #else
         // Zz => Zz
-        LoadData(GetATensor(p), GetXTensor(p), LoadData2DParams(0, shape.calFractalM * shape.fractalN, 1, 0, 0, false, 0));
+        LoadData(
+            GetATensor(p), GetXTensor(p), LoadData2DParams(0, shape.calFractalM * shape.fractalN, 1, 0, 0, false, 0));
         // Zz => Zn
         LoadData(GetBTensor(p), p2Tensor, LoadData2DParams(0, shape.fractalN * shape.fractalN, 1, 0, 0, true, 0));
 #endif
@@ -368,19 +389,23 @@ public:
 
         outempty.wait();
         l0ready.wait();
-        CalMatrix(GetCTensor(p), GetATensor(p), GetBTensor(p), shape.calM, shape.Nceil, shape.Nceil, UFMode3, false, false, true);
+        CalMatrix(
+            GetCTensor(p), GetATensor(p), GetBTensor(p), shape.calM, shape.Nceil, shape.Nceil, UFMode3, false, false,
+            true);
 
         QuantMode_t quantMode = F322F16;
-        if constexpr(std::is_same<T, bfloat16_t>::value) {
+        if constexpr (std::is_same<T, bfloat16_t>::value) {
             quantMode = F322BF16;
         }
-        DataCopyCO12DstParams dataCopyParams(shape.calM, shape.Nceil, shape.Nceil, shape.Nceil, quantMode, 0, false, false);
+        DataCopyCO12DstParams dataCopyParams(
+            shape.calM, shape.Nceil, shape.Nceil, shape.Nceil, quantMode, 0, false, false);
         dataCopyParams.unitFlag = UFMode3;
         DataCopy(GetYTensor(p), GetCTensor(p), dataCopyParams);
         x2ready.set();
     }
 
-    aifunc void ProcessP1X(int64_t p, int64_t outOffset){
+    aifunc void ProcessP1X(int64_t p, int64_t outOffset)
+    {
         x2ready.wait();
 #if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)
         // Zz => Nz
@@ -400,12 +425,15 @@ public:
         LoadData(GetATensor(p), p1Tensor, LoadData2DParams(0, shape.fractalM * shape.fractalM, 1, 0, 0, false, 0));
         // Nz => Zn
         for (int mblk = 0; mblk < shape.fractalM; ++mblk) {
-            LoadData(GetBTensor(p)[mblk * CEIL_SIZE * shape.calN], GetYTensor(p)[mblk * CEIL_SIZE * CEIL_SIZE], LoadData2DParams(0, shape.calFractalN, shape.fractalM, 0, 0, true, 0));
+            LoadData(
+                GetBTensor(p)[mblk * CEIL_SIZE * shape.calN], GetYTensor(p)[mblk * CEIL_SIZE * CEIL_SIZE],
+                LoadData2DParams(0, shape.calFractalN, shape.fractalM, 0, 0, true, 0));
         }
 #endif
         l0ready.set();
         l0ready.wait();
-        CalMatrix(GetCTensor(p), GetATensor(p), GetBTensor(p), shape.M, shape.M, shape.calN, UFMode3, false, false, true);
+        CalMatrix(
+            GetCTensor(p), GetATensor(p), GetBTensor(p), shape.M, shape.M, shape.calN, UFMode3, false, false, true);
         l0empty.set();
 
         DataCopyCO12DstParams dataCopyParams(shape.N, shape.calM, shape.N, shape.calM, F322F16, 0, false, true);
@@ -414,25 +442,15 @@ public:
         outempty.set();
     }
 
-    __aicore__ inline LocalTensor<T> GetXTensor(int64_t k){
-        return ((k & 1) == 0) ? xTensor : x2Tensor;
-    };
+    __aicore__ inline LocalTensor<T> GetXTensor(int64_t k) { return ((k & 1) == 0) ? xTensor : x2Tensor; };
 
-    __aicore__ inline LocalTensor<T> GetYTensor(int64_t k){
-        return ((k & 1) == 0) ? yTensor : y2Tensor;
-    };
+    __aicore__ inline LocalTensor<T> GetYTensor(int64_t k) { return ((k & 1) == 0) ? yTensor : y2Tensor; };
 
-    __aicore__ inline LocalTensor<T> GetATensor(int64_t k){
-        return ((k & 1) == 0) ? aTensor : a2Tensor;
-    };
+    __aicore__ inline LocalTensor<T> GetATensor(int64_t k) { return ((k & 1) == 0) ? aTensor : a2Tensor; };
 
-    __aicore__ inline LocalTensor<T> GetBTensor(int64_t k){
-        return ((k & 1) == 0) ? bTensor : b2Tensor;
-    };
+    __aicore__ inline LocalTensor<T> GetBTensor(int64_t k) { return ((k & 1) == 0) ? bTensor : b2Tensor; };
 
-    __aicore__ inline LocalTensor<float> GetCTensor(int64_t k){
-        return ((k & 1) == 0) ? cTensor : c2Tensor;
-    };
+    __aicore__ inline LocalTensor<float> GetCTensor(int64_t k) { return ((k & 1) == 0) ? cTensor : c2Tensor; };
 
 private:
     TPipe pipe;
@@ -471,6 +489,6 @@ private:
 
     int64_t invalidK = 0; // 从invalidK开始，需要区分尾块/非尾块搬入x
 };
-}  // namespace FlatQuantNS
+} // namespace FlatQuantNS
 
-#endif  // FLAT_QUANT_CUBE_H
+#endif // FLAT_QUANT_CUBE_H

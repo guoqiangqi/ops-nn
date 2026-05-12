@@ -277,8 +277,7 @@ void CalcTilingDataForLargeBatchLittleQuant(
 }
 
 int64_t CalcQuantUbSize(
-    const DynamicQuantUpdateScatterComputeParams& computeParams,
-    const TilingParams& param, const int64_t batchNum)
+    const DynamicQuantUpdateScatterComputeParams& computeParams, const TilingParams& param, const int64_t batchNum)
 {
     int64_t floatSize = ge::GetSizeByDataType(ge::DT_FLOAT);
 

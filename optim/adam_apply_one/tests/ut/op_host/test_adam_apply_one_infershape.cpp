@@ -25,15 +25,9 @@ using namespace ge;
 
 class AdamApplyOneProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AdamApplyOneProtoTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AdamApplyOneProtoTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AdamApplyOneProtoTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AdamApplyOneProtoTest TearDown" << std::endl; }
 };
 
 TEST_F(AdamApplyOneProtoTest, adam_apply_one_case_0)

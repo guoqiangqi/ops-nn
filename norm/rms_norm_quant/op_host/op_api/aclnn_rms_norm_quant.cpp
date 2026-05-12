@@ -153,15 +153,15 @@ static bool CheckDtypeValid(RmsNormQuantInputTensor& inputTensor, const aclTenso
                 OP_CHECK(
                     inputTensor.x->GetDataType() == inputTensor.scale->GetDataType(),
                     OP_LOGE(
-                        ACLNN_ERR_PARAM_INVALID,
-                        "if xType is float16 or bfloat16 and scaleType is not float, scaleType should be equal to xType"),
+                        ACLNN_ERR_PARAM_INVALID, "if xType is float16 or bfloat16 and scaleType is not float, "
+                                                 "scaleType should be equal to xType"),
                     return false);
                 OP_CHECK(
-                    inputTensor.scale->GetDataType() == inputTensor.offset->GetDataType() || inputTensor.offset->GetDataType() == op::DataType::DT_INT8,
+                    inputTensor.scale->GetDataType() == inputTensor.offset->GetDataType() ||
+                        inputTensor.offset->GetDataType() == op::DataType::DT_INT8,
                     OP_LOGE(
-                        ACLNN_ERR_PARAM_INVALID,
-                        "if xType is float16 or bfloat16 and scaleType is the same with xType, scaleType should be equal to xType or int8"
-                        ),
+                        ACLNN_ERR_PARAM_INVALID, "if xType is float16 or bfloat16 and scaleType is the same with "
+                                                 "xType, scaleType should be equal to xType or int8"),
                     return false);
             }
         }
@@ -184,7 +184,8 @@ aclnnStatus PreDealData(RmsNormQuantInputTensor& inputTensor, aclOpExecutor* exe
     return ACLNN_SUCCESS;
 }
 
-bool CheckShapeDimWithFrontN(const op::Shape& shape1, const op::Shape& shape2, size_t front_n) {
+bool CheckShapeDimWithFrontN(const op::Shape& shape1, const op::Shape& shape2, size_t front_n)
+{
     size_t x1n = shape1.GetDimNum();
     size_t x2n = shape2.GetDimNum();
     if (x1n != x2n) {
@@ -256,7 +257,7 @@ static bool CheckShapeDim(RmsNormQuantInputTensor& inputTensor, const aclTensor*
                 xLastDim),
             return false);
     } else {
-        if (Ops::NN::AclnnUtil::IsRegbase()){
+        if (Ops::NN::AclnnUtil::IsRegbase()) {
             OP_CHECK(
                 CheckShapeDimWithFrontN(inputTensor.x->GetViewShape(), y->GetViewShape(), xDimNum),
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x shape is not equal with y shape"), return false);
@@ -293,7 +294,7 @@ static aclnnStatus CheckParams(RmsNormQuantInputTensor& inputTensor, aclTensor* 
 } // namespace
 
 aclnnStatus Int42Int32PackedTensor(
-    const aclTensor *y, const aclTensor *&outTensor, int32_t outDtype, aclOpExecutor *executor)
+    const aclTensor* y, const aclTensor*& outTensor, int32_t outDtype, aclOpExecutor* executor)
 {
     // if outType is int32, pack output
     auto viewShape = y->GetViewShape();

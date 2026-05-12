@@ -21,14 +21,8 @@ using namespace std;
 
 class l2_gelu_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "Gelu Backward Test Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "Gelu Backward Test TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Gelu Backward Test Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "Gelu Backward Test TearDown" << std::endl; }
 };
 
 TEST_F(l2_gelu_backward_test, gelu_backward_testcase_001_normal_float32)

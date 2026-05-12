@@ -19,15 +19,9 @@ using namespace std;
 
 class l2_linalg_vector_norm_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_linalg_vector_norm_test SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_linalg_vector_norm_test SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_linalg_vector_norm_test TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_linalg_vector_norm_test TearDown" << endl; }
 };
 
 TEST_F(l2_linalg_vector_norm_test, case_float_float_normal)

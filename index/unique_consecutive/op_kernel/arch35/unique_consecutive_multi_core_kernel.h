@@ -22,16 +22,13 @@ constexpr int64_t MAGIC_GM_PAGE_SIZE = 128;
 constexpr int32_t BUFFER_NUM_MULTI = 1;
 
 template <typename T, typename T1, typename DTYPE_COUNT, bool COUNT_OUT, bool ISINT64>
-class UniqueConsecutiveMutilCoreKerenl
-{
+class UniqueConsecutiveMutilCoreKerenl {
 public:
-    __aicore__ inline UniqueConsecutiveMutilCoreKerenl(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline UniqueConsecutiveMutilCoreKerenl(TPipe* pipe) { pipe_ = pipe; }
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR idx, GM_ADDR count, GM_ADDR shape_out, GM_ADDR workspace,
-                                const UniqueConsecutiveTilingData* tilingData)
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR y, GM_ADDR idx, GM_ADDR count, GM_ADDR shape_out, GM_ADDR workspace,
+        const UniqueConsecutiveTilingData* tilingData)
     {
         coreIdx_ = GetBlockIdx();
         isFinalCore_ = (coreIdx_ == GetBlockNum() - 1);
@@ -65,16 +62,16 @@ public:
 
         // init workspace
         collectNumGm_.SetGlobalBuffer((__gm__ int64_t*)(workspace));
-        valueWorkspaceGm_.SetGlobalBuffer((__gm__ T*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum()) +
-                                          coreIdx_ * tilingData->tileLengthPerCore);
+        valueWorkspaceGm_.SetGlobalBuffer(
+            (__gm__ T*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum()) + coreIdx_ * tilingData->tileLengthPerCore);
         if constexpr (ISINT64) {
             idxWorkspaceGm_.SetGlobalBuffer(
-            (__gm__ int32_t*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum() + tilingData->totalSize * sizeof(T)) +
-            coreIdx_ * tilingData->tileLengthPerCore * DOUBLE_OFFSET);
+                (__gm__ int32_t*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum() + tilingData->totalSize * sizeof(T)) +
+                coreIdx_ * tilingData->tileLengthPerCore * DOUBLE_OFFSET);
         } else {
             idxWorkspaceGm_.SetGlobalBuffer(
-            (__gm__ int32_t*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum() + tilingData->totalSize * sizeof(T)) +
-            coreIdx_ * tilingData->tileLengthPerCore);
+                (__gm__ int32_t*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum() + tilingData->totalSize * sizeof(T)) +
+                coreIdx_ * tilingData->tileLengthPerCore);
         }
         idxWorkspaceStartGm_.SetGlobalBuffer(
             (__gm__ int32_t*)(workspace + MAGIC_GM_PAGE_SIZE * GetBlockNum() + tilingData->totalSize * sizeof(T)));
@@ -101,7 +98,7 @@ public:
 
         int64_t yOffset = 0;
         int64_t prevTailCount = 0;
-        FindOffset(yOffset, prevTailCount, coreCollectNums);  // Get merging offset and prevTailCount
+        FindOffset(yOffset, prevTailCount, coreCollectNums); // Get merging offset and prevTailCount
 
         ProcessMerging(yOffset, coreCollectNums, prevTailCount);
 
@@ -120,16 +117,18 @@ public:
         int64_t copyOutOffset = yOffset;
 
         for (int64_t i = 0; i < mergingLoops; ++i) {
-            CopyInAndComputeCount(copyInOffset, copyOutOffset, ubTileLength_,
-                                  prevTailCount);  // find unique, store into workspace.
+            CopyInAndComputeCount(
+                copyInOffset, copyOutOffset, ubTileLength_,
+                prevTailCount); // find unique, store into workspace.
             copyInOffset += ubTileLength_;
             copyOutOffset += ubTileLength_;
         }
 
         // tail process
         if (mergingTails > 0) {
-            CopyInAndComputeCount(copyInOffset, copyOutOffset, mergingTails,
-                                  prevTailCount);  // find unique, store into workspace.
+            CopyInAndComputeCount(
+                copyInOffset, copyOutOffset, mergingTails,
+                prevTailCount); // find unique, store into workspace.
         }
     }
 
@@ -146,7 +145,7 @@ public:
 
         for (int64_t i = 0; i < ubLoops; ++i) {
             CopyInX(offsetXGm, ubMainLength);
-            CollectUniques<false>(innerBaseCount, ubMainLength, gatherCnt, i);  // find unique, store into workspace.
+            CollectUniques<false>(innerBaseCount, ubMainLength, gatherCnt, i); // find unique, store into workspace.
             CopyOutCollecteds2Worksapce(coreCollectNums, gatherCnt);
             offsetXGm += ubTileLength_;
             coreCollectNums += gatherCnt;
@@ -179,7 +178,7 @@ public:
             if constexpr (ISINT64) {
                 int64_t offset = coreIdx_ * tileLengthPerCore_ + i * ubTileLength_;
                 LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
-                uint64_t reduceCntIdx = -1;   // use for debug only
+                uint64_t reduceCntIdx = -1; // use for debug only
                 uint64_t alignPosition = countQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
                 CollectPostUniqueIdx<T, T1, TAIL_LOOP>(countLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition);
                 LocalTensor<int64_t> outCount = countLocal.template ReinterpretCast<int64_t>();
@@ -187,8 +186,9 @@ public:
                 countQueue_.EnQue(outCount);
             } else {
                 LocalTensor<int32_t> outCount = countQueue_.template AllocTensor<int32_t>();
-                uint64_t reduceCntIdx = -1;  // use for debug only
-                CollectPostUniqueIdx<T, T1, TAIL_LOOP>(outCount, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
+                uint64_t reduceCntIdx = -1; // use for debug only
+                CollectPostUniqueIdx<T, T1, TAIL_LOOP>(
+                    outCount, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx, START_POSITION);
                 countQueue_.EnQue(outCount);
             }
         }
@@ -214,7 +214,8 @@ public:
         if constexpr (COUNT_OUT) {
             if constexpr (ISINT64) {
                 LocalTensor<int32_t> countLocal = countQueue_.template DeQue<int32_t>();
-                Copy2GmEx<int32_t>(idxWorkspaceGm_[offset * DOUBLE_OFFSET], countLocal, 1, copyLen * DOUBLE_OFFSET, 0, 0);
+                Copy2GmEx<int32_t>(
+                    idxWorkspaceGm_[offset * DOUBLE_OFFSET], countLocal, 1, copyLen * DOUBLE_OFFSET, 0, 0);
                 countQueue_.FreeTensor(countLocal);
             } else {
                 LocalTensor<int32_t> countLocal = countQueue_.template DeQue<int32_t>();
@@ -301,8 +302,8 @@ public:
         DataCopyPad(prevIdxLocal, idxWorkspaceStartGm_[offset * copyLen], dataCopyParams, padParams);
     }
 
-    __aicore__ inline void CopyInAndComputeCount(int64_t wsOffset, int64_t yOffset, int64_t nums,
-                                                 int64_t& prevTailCount)
+    __aicore__ inline void CopyInAndComputeCount(
+        int64_t wsOffset, int64_t yOffset, int64_t nums, int64_t& prevTailCount)
     {
         LocalTensor<T> xLocal = xQueue_.template AllocTensor<T>();
         CopyInUniqueValues(xLocal, wsOffset, nums);
@@ -318,7 +319,7 @@ public:
                 countQueue_.EnQue(outCount);
                 CopyOutCount(yOffset, nums);
             } else {
-                if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t) ) {
+                if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t)) {
                     CopyInUniqueIdx(wsOffset, nums);
                     LocalTensor<int32_t> idxLocal = idxCopyInQueue_.template DeQue<int32_t>();
                     LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
@@ -341,7 +342,7 @@ public:
                     idxCopyInQueue_.FreeTensor(idxLocal);
                     countQueue_.EnQue(outCount);
                     CopyOutCount(yOffset, nums);
-                } 
+                }
             }
         }
         SimpleNativePipeSync<HardEvent::MTE2_MTE3>();
@@ -360,7 +361,7 @@ public:
             LocalTensor<int32_t> outCount = countQueue_.template DeQue<int32_t>();
             Copy2GmEx<int32_t>(countGm_[offset], outCount, 1, copyLen, 0, 0);
             countQueue_.FreeTensor(outCount);
-        }   
+        }
     }
 
     __aicore__ inline void CopyInUniqueValues(LocalTensor<T>& xLocal, int64_t offset, int64_t nums)
@@ -451,4 +452,4 @@ private:
 
     TPipe* pipe_ = nullptr;
 };
-#endif  // UNIQUE_CONSECUTIVE_MULTI_CORE_KERNEL_H
+#endif // UNIQUE_CONSECUTIVE_MULTI_CORE_KERNEL_H

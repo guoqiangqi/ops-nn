@@ -46,9 +46,9 @@ using std::vector;
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                    \
     auto placeholder##inputIndex = op::Data("placeholder" + inputIndex).set_attr_index(0);                           \
     TensorDesc placeholder##inputIndex##_desc =                                                                      \
-        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), ge::FORMAT_NHWC, inputDtype);                           \
+        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), ge::FORMAT_NHWC, inputDtype);                         \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                 \
-    placeholder##inputIndex##_desc.SetFormat(ge::FORMAT_NHWC);                                                         \
+    placeholder##inputIndex##_desc.SetFormat(ge::FORMAT_NHWC);                                                       \
     Tensor tensor_placeholder##inputIndex;                                                                           \
     ret = GenOnesData(                                                                                               \
         placeholder##inputIndex##_shape, tensor_placeholder##inputIndex, placeholder##inputIndex##_desc, inputDtype, \
@@ -67,9 +67,9 @@ using std::vector;
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                    \
     auto placeholder##inputIndex = op::Const("placeholder" + inputIndex);                                            \
     TensorDesc placeholder##inputIndex##_desc =                                                                      \
-        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_NHWC, inputDtype);                               \
+        TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_NHWC, inputDtype);                             \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                 \
-    placeholder##inputIndex##_desc.SetFormat(FORMAT_NHWC);                                                             \
+    placeholder##inputIndex##_desc.SetFormat(FORMAT_NHWC);                                                           \
     Tensor tensor_placeholder##inputIndex;                                                                           \
     ret = GenOnesData(                                                                                               \
         placeholder##inputIndex##_shape, tensor_placeholder##inputIndex, placeholder##inputIndex##_desc, inputDtype, \
@@ -85,7 +85,7 @@ using std::vector;
     add1.update_input_desc_##inputName(placeholder##inputIndex##_desc);                                              \
     inputs.push_back(placeholder##inputIndex)
 
-#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                           \
+#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                             \
     TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), ge::FORMAT_NHWC, outputDtype); \
     add1.update_output_desc_##outputName(outputName##outputIndex##_desc)
 
@@ -187,15 +187,8 @@ int CreateOppInGraph(
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto add1 = op::DeformableOffsets("deformable_offsets");
-    vector<vector<int64_t>> shapes = {
-        {1, 7, 11, 256},
-        {1, 7, 11, 27},
-        {1, 21, 33, 256},
-        {1, 1, 1, 1},
-        {1, 1, 1, 1},
-        {3, 3},
-        {1, 1, 1, 1}
-        };
+    vector<vector<int64_t>> shapes = {{1, 7, 11, 256}, {1, 7, 11, 27}, {1, 21, 33, 256}, {1, 1, 1, 1},
+                                      {1, 1, 1, 1},    {3, 3},         {1, 1, 1, 1}};
 
     ADD_INPUT(1, x, inDtype, shapes[0]);
     ADD_INPUT(2, offsets, inDtype, shapes[1]);

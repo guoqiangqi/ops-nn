@@ -59,9 +59,9 @@ private:
     bool CheckPergroupDimAndOutput(
         const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& x1ScaleShape,
         const gert::Shape& x2ScaleShape, const gert::Shape& x2OffsetShape);
-    bool CheckPergroupScaleShape(const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape, const gert::Shape& x2OffsetShape) const;
+    bool CheckPergroupScaleShape(
+        const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape, const gert::Shape& x2OffsetShape) const;
     bool CheckPergroupInputFormat() const;
     QuantBatchMatmulPergroupArch35Info inputParamsPergroup_;
 };
 } // namespace optiling
-

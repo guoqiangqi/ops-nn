@@ -22,9 +22,9 @@ using namespace AscendC;
 template <typename DX, typename DG>
 class KernelRmsNormRegBase {
 public:
-    __aicore__ inline KernelRmsNormRegBase()
-    {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormArch35TilingData* tiling)
+    __aicore__ inline KernelRmsNormRegBase() {}
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormArch35TilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
         numRow = tiling->num_row;
@@ -99,7 +99,7 @@ private:
              {1, 1, 1, (uint32_t)curRows, (uint32_t)numCol}, // LoopSize
              {0, 0, 0, 0, 0},                                // FrontPad
              {0, 0, 0, 0, (uint8_t)(numColAlign - numCol)}},
-            0}; // pad value
+            0};                                              // pad value
         DataCopy(xLocal, xGm[offset], dmaParam_);
         inQueueX.EnQue(xLocal);
     }

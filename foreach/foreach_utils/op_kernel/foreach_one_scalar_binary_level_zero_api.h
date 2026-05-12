@@ -32,8 +32,7 @@ using OneScalarBinaryLevelZeroApiOp = void(
     const BinaryRepeatParams&);
 
 template <typename T, typename P, OneScalarBinaryLevelZeroApiOp<P>* op, uint8_t paramsCount>
-class InnerComputer
-{
+class InnerComputer {
 public:
     __aicore__ inline void Compute(
         LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal, LocalTensor<float>& float32Tensor,
@@ -46,7 +45,7 @@ public:
             totalRepeatCntRemainder = -1;
         } else {
             totalRepeatCnt = dataCount / elementsPerRepeat;
-            totalRepeatCntRemainder = dataCount % elementsPerRepeat; // should calc
+            totalRepeatCntRemainder = dataCount % elementsPerRepeat;     // should calc
         }
         uint32_t repeatBatchCnt = totalRepeatCnt / MAX_REPEATS;          // limit by L0 API, should calc
         uint32_t repeatBatchCntRemainder = totalRepeatCnt % MAX_REPEATS; // should calc
@@ -69,8 +68,7 @@ public:
 };
 
 template <OneScalarBinaryLevelZeroApiOp<float>* op, uint8_t paramsCount>
-class InnerComputer<half, float, op, paramsCount>
-{
+class InnerComputer<half, float, op, paramsCount> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<half>& dataLocal, LocalTensor<half>& outLocal, LocalTensor<float>& float32Tensor,
@@ -155,8 +153,7 @@ private:
 
 #if __CCE_AICORE__ >= 220
 template <OneScalarBinaryLevelZeroApiOp<float>* op, uint8_t paramsCount>
-class InnerComputer<bfloat16_t, float, op, paramsCount>
-{
+class InnerComputer<bfloat16_t, float, op, paramsCount> {
 public:
     __aicore__ inline void Compute(
         LocalTensor<bfloat16_t>& dataLocal, LocalTensor<bfloat16_t>& outLocal, LocalTensor<float>& float32Tensor,
@@ -230,8 +227,7 @@ template <
 class ForeachOneScalarBinaryLevelZeroApi
     : public KernelForeachUnary<
           T, ForeachOneScalarBinaryLevelZeroApi<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum, paramsCount,
-          needCopyOut>
-{
+          needCopyOut> {
 public:
     using Base = KernelForeachUnary<
         T, ForeachOneScalarBinaryLevelZeroApi<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum, paramsCount,
@@ -263,14 +259,11 @@ private:
         Base::outQueue.template EnQue<T>(outLocal);
     }
 
-    __aicore__ inline void BeforeProcess()
-    {}
+    __aicore__ inline void BeforeProcess() {}
 
-    __aicore__ inline void AfterProcess()
-    {}
+    __aicore__ inline void AfterProcess() {}
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
 
     __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
     {
@@ -293,8 +286,7 @@ private:
         Base::outQueue.FreeTensor(retLocal);
         return true;
     }
-    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
-    {}
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
     friend Base;
 };
 

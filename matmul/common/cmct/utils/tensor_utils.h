@@ -309,4 +309,3 @@ __aicore__ inline constexpr bool PosIsL0C()
 
 } // namespace Gemm
 } // namespace Cmct
-

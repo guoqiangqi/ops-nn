@@ -30,8 +30,8 @@ struct AdaLayerNormV2OutputTensor {
     bool useV2;
 };
 
-const std::tuple<aclTensor*, aclTensor*, aclTensor*> AdaLayerNormV2(AdaLayerNormV2InputTensor inputTensor, 
-                                                                    float epsilon, aclOpExecutor* executor);
+const std::tuple<aclTensor*, aclTensor*, aclTensor*> AdaLayerNormV2(
+    AdaLayerNormV2InputTensor inputTensor, float epsilon, aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_ADA_LAYER_NORM_V2_H

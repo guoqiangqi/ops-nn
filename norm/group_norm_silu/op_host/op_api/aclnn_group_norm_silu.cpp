@@ -200,8 +200,9 @@ static void CheckFormat(const aclTensor* tensor, const std::string& tensorName)
         return;
     }
     if (tensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of input tensor [%s] gets FRACTAL_NZ, this format may lead to precision failure", 
-                tensorName.c_str());
+        OP_LOGW(
+            "Format of input tensor [%s] gets FRACTAL_NZ, this format may lead to precision failure",
+            tensorName.c_str());
     }
     return;
 }

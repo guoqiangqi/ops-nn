@@ -24,14 +24,8 @@ using namespace std;
 
 class l2_logsigmoid_backward_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "logsigmoid_backward Test Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "logsigmoid_backward Test TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "logsigmoid_backward Test Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "logsigmoid_backward Test TearDown" << std::endl; }
 };
 
 TEST_F(l2_logsigmoid_backward_test, logsigmoid_backward_testcase_001_normal_float32)

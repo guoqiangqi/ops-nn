@@ -30,15 +30,9 @@ using namespace ut_util;
 
 class ChamferDistanceGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ChamferDistanceGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ChamferDistanceGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ChamferDistanceGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ChamferDistanceGradTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)

@@ -13,7 +13,7 @@
  * \brief
  */
 #include "embedding_no_contiguous_tiling.h"
-#include "embedding_tiling_simt.h" 
+#include "embedding_tiling_simt.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 namespace optiling {
@@ -43,9 +43,7 @@ ge::graphStatus EmbeddingNoContiguousTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = reinterpret_cast<const EmbeddingCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(
-            compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
         totalCoreNum_ = static_cast<int64_t>(compileInfoPtr->coreNum);
         ubSize_ = static_cast<int64_t>(compileInfoPtr->ubSize);
         OP_LOGD(opName_, "Get aivNum form compileInfo is: %ld", totalCoreNum_);
@@ -160,16 +158,12 @@ ge::graphStatus EmbeddingNoContiguousTiling::CheckInAndOutDtype()
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     auto yDtype = yDesc->GetDataType();
     OP_CHECK_IF(
-        yDtype != xDtype_,
-        OP_LOGE(opName_, "The input x and output y should have same dtype, please check."),
+        yDtype != xDtype_, OP_LOGE(opName_, "The input x and output y should have same dtype, please check."),
         return ge::GRAPH_FAILED);
     xDtypeSize_ = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(
-        xDtypeSize_ <= 0, OP_LOGE(opName_, "get xDtypeSize fail"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDtypeSize_ <= 0, OP_LOGE(opName_, "get xDtypeSize fail"), return ge::GRAPH_FAILED);
     indicesDtypeSize_ = ge::GetSizeByDataType(indicesDtype_);
-    OP_CHECK_IF(
-        indicesDtypeSize_ <= 0, OP_LOGE(opName_, "get indexDtypeSize fail"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesDtypeSize_ <= 0, OP_LOGE(opName_, "get indexDtypeSize fail"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -249,7 +243,7 @@ void EmbeddingNoContiguousTiling::CalcuCore()
         threadNum_ = threadNum_ / 2;
     }
     while ((threadNum_ >= NUM_TWO * SMALL_CASE_THREAD_NUM) &&
-        (Ops::Base::CeilDiv(ySize_, threadNum_) < (totalCoreNum_ / NUM_TWO))) {
+           (Ops::Base::CeilDiv(ySize_, threadNum_) < (totalCoreNum_ / NUM_TWO))) {
         threadNum_ = threadNum_ / NUM_TWO;
     }
     perCoreElements_ = Ops::Base::CeilDiv(ySize_, totalCoreNum_);
@@ -322,10 +316,7 @@ ge::graphStatus EmbeddingNoContiguousTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus EmbeddingNoContiguousTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus EmbeddingNoContiguousTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t EmbeddingNoContiguousTiling::GetTilingKey() const
 {
