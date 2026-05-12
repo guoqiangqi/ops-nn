@@ -26,6 +26,7 @@
     uint32_t tileDataNum;       
     uint32_t tailBlockNum;  
     bool updateSlots;   
+    uint32_t overlapDataNum;
  };
  #endif
  

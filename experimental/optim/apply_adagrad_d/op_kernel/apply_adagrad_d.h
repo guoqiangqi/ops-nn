@@ -36,8 +36,8 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int32_t progress);
-    __aicore__ inline void CopyOut(int32_t progress);
+    __aicore__ inline void CopyIn(int32_t progress, int32_t lastloopcount);
+    __aicore__ inline void CopyOut(int32_t progress, int32_t lastloopcount);
     __aicore__ inline void Compute(int32_t progress);
 
 private:
@@ -89,6 +89,10 @@ __aicore__ inline void ApplyAdagradD<T>::Init(GM_ADDR var, GM_ADDR accum, GM_ADD
         globalBufferIndex -= (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) * (GetBlockIdx() - tilingData->tailBlockNum);
     }
 
+    if (blockIdx == (uint32_t)(GetBlockNum() - 1)) {
+            this->tailDataNum = this->tailDataNum  - tilingData->overlapDataNum;
+    }
+
     inputGMVAR.SetGlobalBuffer((__gm__ T*)var + globalBufferIndex, this->coreDataNum);
     inputGMACCUM.SetGlobalBuffer((__gm__ T*)accum + globalBufferIndex, this->coreDataNum);
     inputGMLR.SetGlobalBuffer((__gm__ T*)lr, 1);
@@ -115,16 +119,30 @@ __aicore__ inline void ApplyAdagradD<T>::Init(GM_ADDR var, GM_ADDR accum, GM_ADD
 }
 
 template <typename T>
-__aicore__ inline void ApplyAdagradD<T>::CopyIn(int32_t progress)
+__aicore__ inline void ApplyAdagradD<T>::CopyIn(int32_t progress, int32_t lastloopcount)
 {
     LocalTensor<T> var = inputQueueVAR.AllocTensor<T>();
     LocalTensor<T> accum = inputQueueACCUM.AllocTensor<T>();
     LocalTensor<T> lr = inputQueueLR.AllocTensor<T>();
     LocalTensor<T> grad = inputQueueGRAD.AllocTensor<T>();
-    DataCopy(var, inputGMVAR[progress * this->tileDataNum], this->processDataNum);
-    DataCopy(accum, inputGMACCUM[progress * this->tileDataNum], this->processDataNum);
-    DataCopy(lr, inputGMLR[0], 32/sizeof(T));
-    DataCopy(grad, inputGMGRAD[progress * this->tileDataNum], this->processDataNum);
+
+    DataCopyExtParams copyParams_lr{1, sizeof(T), 0, 0, 0};
+    DataCopyPadExtParams<T> padParams_lr{true, 0, 0, 0};
+    DataCopyPad(lr, inputGMLR[0], copyParams_lr, padParams_lr);
+
+    if (progress == lastloopcount) {
+        uint32_t dataBytes = this->processDataNum * sizeof(T);
+        DataCopyExtParams copyParams{1, dataBytes, 0, 0, 0};
+        DataCopyPadExtParams<T> padParams{true, 0, 0, 0};
+        DataCopyPad(var,   inputGMVAR[progress * this->tileDataNum], copyParams, padParams);
+        DataCopyPad(accum, inputGMACCUM[progress * this->tileDataNum], copyParams, padParams);
+        DataCopyPad(grad,  inputGMGRAD[progress * this->tileDataNum], copyParams, padParams);
+    } else {
+        DataCopy(var, inputGMVAR[progress * this->tileDataNum], this->processDataNum);
+        DataCopy(accum, inputGMACCUM[progress * this->tileDataNum], this->processDataNum);
+        DataCopy(grad, inputGMGRAD[progress * this->tileDataNum], this->processDataNum);
+    }
+
     inputQueueVAR.EnQue(var);
     inputQueueACCUM.EnQue(accum);
     inputQueueLR.EnQue(lr);
@@ -132,12 +150,20 @@ __aicore__ inline void ApplyAdagradD<T>::CopyIn(int32_t progress)
 }
 
 template <typename T>
-__aicore__ inline void ApplyAdagradD<T>::CopyOut(int32_t progress)
+__aicore__ inline void ApplyAdagradD<T>::CopyOut(int32_t progress, int32_t lastloopcount)
 {
     LocalTensor<T> varOut = outputQueueVAROUT.DeQue<T>();
     LocalTensor<T> accumOut = outputQueueACCUMOUT.DeQue<T>();
-    DataCopy(outputGMVAROUT[progress * this->tileDataNum], varOut, this->processDataNum);
-    DataCopy(outputGMACCUMOUT[progress * this->tileDataNum], accumOut, this->processDataNum);
+    if (progress == lastloopcount) {
+        uint32_t dataBytes = this->processDataNum * sizeof(T);
+        DataCopyExtParams copyParams{1, dataBytes, 0, 0, 0};
+        DataCopyPad(outputGMVAROUT[progress * this->tileDataNum], varOut, copyParams);
+        DataCopyPad(outputGMACCUMOUT[progress * this->tileDataNum], accumOut, copyParams);
+    } 
+    else{
+        DataCopy(outputGMVAROUT[progress * this->tileDataNum], varOut, this->processDataNum);
+        DataCopy(outputGMACCUMOUT[progress * this->tileDataNum], accumOut, this->processDataNum);
+    }
     outputQueueVAROUT.FreeTensor(varOut);
     outputQueueACCUMOUT.FreeTensor(accumOut);
 }
@@ -239,9 +265,9 @@ __aicore__ inline void ApplyAdagradD<T>::Process()
         if( i == loopCount - 1){
             this->processDataNum = this->tailDataNum;
         }
-        CopyIn(i);
+        CopyIn(i,loopCount - 1);
         Compute(i);
-        CopyOut(i);
+        CopyOut(i,loopCount - 1);
     }
 }
 

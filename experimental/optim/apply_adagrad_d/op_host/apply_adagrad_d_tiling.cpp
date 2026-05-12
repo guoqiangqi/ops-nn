@@ -59,6 +59,15 @@
      OP_CHECK_IF(ubSize <= 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
      return ge::GRAPH_SUCCESS;
  }
+
+ inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    static const gert::Shape g_vec_1_shape = {1};
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
+}
  
  // 获取属性、shape信息
  static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, ge::DataType& dataType,
@@ -187,6 +196,7 @@
      tiling->tileDataNum = tileDataNum;
      tiling->tailBlockNum = tailBlockNum;
      tiling->updateSlots = updateSlots;
+     tiling->overlapDataNum = inputLengthAlign / inputBytes - inputLength / inputBytes; 
  
      context->SetBlockDim(static_cast<uint32_t>(coreNum));
      uint64_t tilingKey = GET_TPL_TILING_KEY(0);
