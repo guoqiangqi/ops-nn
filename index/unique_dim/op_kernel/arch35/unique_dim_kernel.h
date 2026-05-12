@@ -770,15 +770,15 @@ private:
     // ============================================================
     __aicore__ inline void Phase2_SingleCoreMerge()
     {
-        AscendC::PRINTF("P2 coreId=%d coreNum=%d numInp=%d epc=%d\n",
-            (int)coreId_, (int)coreNum_, (int)numInp_, (int)elementsPerCore_);
+        AscendC::PRINTF("P2 coreId=%d numInp=%d epc=%d\n",
+            (int)coreId_, (int)numInp_, (int)elementsPerCore_);
         if (coreId_ == 0) {
-            __gm__ uint32_t *idxPtr = (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
-            __gm__ uint32_t *bufPtr = (__gm__ uint32_t *)sortBufGm_.GetPhyAddr();
-            AscendC::PRINTF("P2 enter: numInp=%d epc=%d coreNum=%d\n",
-                (int)numInp_, (int)elementsPerCore_, (int)coreNum_);
-            AscendC::PRINTF("P2 pre-merge: idx[0]=%u idx[499]=%u idx[500]=%u idx[999]=%u\n",
-                idxPtr[0], idxPtr[499], idxPtr[500], idxPtr[999]);
+            __gm__ uint32_t *idx = (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
+            __gm__ uint32_t *buf = (__gm__ uint32_t *)sortBufGm_.GetPhyAddr();
+            __gm__ T *input = (__gm__ T *)inputFlatGm_.GetPhyAddr();
+
+            AscendC::PRINTF("P2 pre: idx[0]=%u idx[499]=%u idx[500]=%u idx[999]=%u idx[4999]=%u\n",
+                idx[0], idx[499], idx[500], idx[999], idx[4999]);
 
             int64_t width = elementsPerCore_;
             int32_t round = 0;
@@ -788,58 +788,58 @@ private:
                 for (int64_t start = 0; start < numInp_; start += 2 * width) {
                     int64_t mid = Min64(start + width, numInp_);
                     int64_t end = Min64(start + 2 * width, numInp_);
-                    AscendC::PRINTF("  merge [%d,%d)+[%d,%d)\n", (int)start, (int)mid, (int)mid, (int)end);
                     if (mid >= end) {
-                        AscendC::PRINTF("  skip mid>=end\n");
+                        AscendC::PRINTF("  skip [%d,%d)+[%d,%d)\n", (int)start, (int)mid, (int)mid, (int)end);
                         continue;
                     }
 
-                    if (round % 2 == 0) {
-                        AscendC::PRINTF("  src=idx dst=buf\n");
-                        Simt::VF_CALL<SimtGMMerge<T>>(
-                            Simt::Dim3(blockDimX_),
-                            start, mid, end,
-                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                            rowLen_);
-                    } else {
-                        AscendC::PRINTF("  src=buf dst=idx\n");
-                        Simt::VF_CALL<SimtGMMerge<T>>(
-                            Simt::Dim3(blockDimX_),
-                            start, mid, end,
-                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                            rowLen_);
+                    AscendC::PRINTF("  merge [%d,%d)+[%d,%d)\n", (int)start, (int)mid, (int)mid, (int)end);
+                    __gm__ uint32_t *src = (round % 2 == 0) ? idx : buf;
+                    __gm__ uint32_t *dst = (round % 2 == 0) ? buf : idx;
+
+                    int64_t i = start;
+                    int64_t j = mid;
+                    for (int64_t k = start; k < end; k++) {
+                        bool takeLeft;
+                        if (i >= mid) {
+                            takeLeft = false;
+                        } else if (j >= end) {
+                            takeLeft = true;
+                        } else {
+                            int64_t li = static_cast<int64_t>(src[i]);
+                            int64_t ri = static_cast<int64_t>(src[j]);
+                            int cmp = 0;
+                            for (int64_t c = 0; c < rowLen_ && cmp == 0; c++) {
+                                cmp = ScalarCompare<T>(input[li * rowLen_ + c],
+                                                       input[ri * rowLen_ + c]);
+                            }
+                            takeLeft = (cmp <= 0);
+                        }
+                        if (takeLeft) {
+                            dst[k] = src[i++];
+                        } else {
+                            dst[k] = src[j++];
+                        }
                     }
                 }
-                SyncEvent<HardEvent::MTE3_S>();
                 // Print output after this round
-                if (round % 2 == 0) {
-                    AscendC::PRINTF("P2 after round %d buf: [0]=%u [499]=%u [500]=%u [999]=%u [1000]=%u [1499]=%u\n",
-                        round, bufPtr[0], bufPtr[499], bufPtr[500], bufPtr[999], bufPtr[1000], bufPtr[1499]);
-                } else {
-                    AscendC::PRINTF("P2 after round %d idx: [0]=%u [499]=%u [500]=%u [999]=%u [1000]=%u [1499]=%u\n",
-                        round, idxPtr[0], idxPtr[499], idxPtr[500], idxPtr[999], idxPtr[1000], idxPtr[1499]);
-                }
+                __gm__ uint32_t *outPtr = (round % 2 == 0) ? buf : idx;
+                AscendC::PRINTF("P2 after round %d: [0]=%u [499]=%u [500]=%u [999]=%u [1000]=%u [1499]=%u\n",
+                    round, outPtr[0], outPtr[499], outPtr[500], outPtr[999], outPtr[1000], outPtr[1499]);
                 width *= 2;
                 round++;
             }
 
-            AscendC::PRINTF("P2 done merge: rounds=%d\n", round);
-            // If odd rounds, copy sortBuf → indices
+            AscendC::PRINTF("P2 rounds=%d odd=%d\n", round, round % 2);
+            // If odd rounds, copy buf → idx
             if (round % 2 == 1) {
-                AscendC::PRINTF("P2 odd rounds, copying buf->idx\n");
-                Simt::VF_CALL<SimtCopyRange>(
-                    Simt::Dim3(blockDimX_),
-                    0, numInp_,
-                    (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                    (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
-                SyncEvent<HardEvent::MTE3_S>();
+                for (int64_t i = 0; i < numInp_; i++) {
+                    idx[i] = buf[i];
+                }
             }
-            AscendC::PRINTF("P2 final idx: [0]=%u [1]=%u [2]=%u [4999]=%u\n",
-                idxPtr[0], idxPtr[1], idxPtr[2], idxPtr[4999]);
+            AscendC::PRINTF("P2 final: idx[0]=%u idx[999]=%u idx[1000]=%u idx[1999]=%u idx[2999]=%u idx[4999]=%u\n",
+                idx[0], idx[999], idx[1000], idx[1999], idx[2999], idx[4999]);
+            DataCacheCleanAndInvalid<uint32_t>(indicesGm_, 0, numInp_);
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
