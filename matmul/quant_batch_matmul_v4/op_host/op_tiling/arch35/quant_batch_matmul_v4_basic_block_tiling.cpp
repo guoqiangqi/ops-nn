@@ -183,7 +183,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::ValidateInputParam() const
 
     OP_TILING_CHECK(basicBlockParam_.groupSize < 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(
-                        opName_, "Invalid param, groupSize must be greater than or equalt to 0, groupSize: %ld",
+                        opName_, "Invalid param, groupSize must be greater than or equal to 0, groupSize: %ld",
                         basicBlockParam_.groupSize),
                     return false);
 
