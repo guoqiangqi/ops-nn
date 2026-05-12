@@ -700,7 +700,7 @@ bool CheckPointWiseParamsDtypeWithBias(const char *logTag, const Conv3DEngineDes
     }
 
     OP_LOGE(logTag,
-            "[PointWise] unSupported params data type [fmap, weight, bias, output]: [%s, %s, %s, %s].",
+            "[PointWise] Unsupported params data type [fmap, weight, bias, output]: [%s, %s, %s, %s].",
             g_convDtypeToStr[descInfo.fMapDtype].c_str(),
             g_convDtypeToStr[descInfo.weightDtype].c_str(),
             g_convDtypeToStr[descInfo.biasDtype].c_str(),
@@ -722,7 +722,7 @@ bool CheckPointWiseParamsDtypeWithoutBias(const char *logTag, const Conv3DEngine
         return true;
     }
 
-    OP_LOGE(logTag, "[PointWise] unSupported params data type [fmap, weight, output]: [%s, %s, %s].",
+    OP_LOGE(logTag, "[PointWise] Unsupported params data type [fmap, weight, output]: [%s, %s, %s].",
             g_convDtypeToStr[descInfo.fMapDtype].c_str(),
             g_convDtypeToStr[descInfo.weightDtype].c_str(),
             g_convDtypeToStr[descInfo.outDtype].c_str());
@@ -748,7 +748,7 @@ bool CheckParamsDtypeWithScale(const char *logTag, const Conv3DEngineDescInfo &d
     }
 
     OP_LOGE(logTag,
-            "unSupported params data type [fmap, weight, bias, scale, output]: [%s, %s, %s, %s, %s].",
+            "Unsupported params data type [fmap, weight, bias, scale, output]: [%s, %s, %s, %s, %s].",
             g_convDtypeToStr[descInfo.fMapDtype].c_str(),
             g_convDtypeToStr[descInfo.weightDtype].c_str(),
             g_convDtypeToStr[descInfo.biasDtype].c_str(),
@@ -773,7 +773,7 @@ bool CheckParamsDtypeWithBias(const char *logTag, const Conv3DEngineDescInfo &de
         return true;
     }
 
-    OP_LOGE(logTag, "unSupported params data type [fmap, weight, bias, output]: [%s, %s, %s, %s].",
+    OP_LOGE(logTag, "Unsupported params data type [fmap, weight, bias, output]: [%s, %s, %s, %s].",
             g_convDtypeToStr[descInfo.fMapDtype].c_str(),
             g_convDtypeToStr[descInfo.weightDtype].c_str(),
             g_convDtypeToStr[descInfo.biasDtype].c_str(),
@@ -795,7 +795,7 @@ bool CheckParamsDtypeWithoutBias(const char *logTag, const Conv3DEngineDescInfo 
         return true;
     }
 
-    OP_LOGE(logTag, "unSupported params data type [fmap, weight, output]: [%s, %s, %s].",
+    OP_LOGE(logTag, "Unsupported params data type [fmap, weight, output]: [%s, %s, %s].",
             g_convDtypeToStr[descInfo.fMapDtype].c_str(),
             g_convDtypeToStr[descInfo.weightDtype].c_str(),
             g_convDtypeToStr[descInfo.outDtype].c_str());
@@ -852,7 +852,7 @@ bool Conv3dTilingEngine::CheckInputFormat()
             isPointWise ? "Pointwise" : (flagInfo_.hasScale ? "Quant" : "Regular"));
 
     // Validate based on pointwise mode
-    if (isPointWise) { 
+    if (isPointWise) {
         // Pointwise mode: all tensors must be NCDHW
         if(!CheckValidFormatCombo(
             Conv3dApiTiling::ConvFormat::NCDHW,
@@ -1432,11 +1432,11 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     numBlocksRes_ = numBlocksResTmp;
 
     /**
-     * An optimized core partitioning logic is implemented here to ensure that the dout axis partitioning (doDim) is 
+     * An optimized core partitioning logic is implemented here to ensure that the dout axis partitioning (doDim) is
      * used as fully as possible on the kernel side.
      * In order to ensure that part of the logic entering this optimized core partitioning does not degrade performance,
      * the following two constraints are implemented:
-     * ** 1. This logic only updates the inter-core allocation for different axes (such as doDim) and the amount of 
+     * ** 1. This logic only updates the inter-core allocation for different axes (such as doDim) and the amount of
      *       data that each core needs to process (such as singleCoreDo)
      * ** 2. Optimized core partitioning is only performed for cases that meet DO_DIM_FILTER_THRESHOLD
     */
@@ -1446,11 +1446,11 @@ void Conv3dTilingEngine::CoreNumBlocksDecision()
     allRanges[NUMBLOCKS_DO_IDX] = numBlocksRanges_.doRange;
     NumBlocksDecisionBackTrack(numBlocksResTmp, allRanges, NUMBLOCKS_BATCH_IDX, dimsRecord);
     if (numBlocksRes_.doDim > DO_DIM_FILTER_THRESHOLD) {
-        OP_LOGD(logTag_.c_str(), "Using original block dimensions: doDim (%u) > threshold (%u), keeping original block dimensions", 
+        OP_LOGD(logTag_.c_str(), "Using original block dimensions: doDim (%u) > threshold (%u), keeping original block dimensions",
                 numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD);
         numBlocksResOpt_ = numBlocksRes_;
     } else {
-        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: original doDim (%u) <= threshold (%u), using filtered optimized doDim (%u)", 
+        OP_LOGD(logTag_.c_str(), "Entering block dimension optimization logic: original doDim (%u) <= threshold (%u), using filtered optimized doDim (%u)",
                 numBlocksRes_.doDim, DO_DIM_FILTER_THRESHOLD, numBlocksResTmp.doDim);
         numBlocksResOpt_ = numBlocksResTmp;
     }

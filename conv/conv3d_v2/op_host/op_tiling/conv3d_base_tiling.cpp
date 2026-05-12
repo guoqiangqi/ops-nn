@@ -595,7 +595,7 @@ bool Conv3dBaseTiling::GetTilingInputArgs(std::shared_ptr<void> &inputArgs, size
 
 bool Conv3dBaseTiling::TranslateAoeTiling(tuningtiling::TuningTilingDefPtr &tuningTiling)
 {
-    auto aoeTiling = std::static_pointer_cast<tuningtiling::Conv3DTunnerTiling>(tuningTiling);
+    auto aoeTiling = std::static_pointer_cast<tuningtiling::Conv3DTunerTiling>(tuningTiling);
     if (aoeTiling == nullptr) {
         return false;
     }
@@ -606,7 +606,7 @@ bool Conv3dBaseTiling::TranslateAoeTiling(tuningtiling::TuningTilingDefPtr &tuni
     return true;
 }
 
-void Conv3dBaseTiling::TranslateApiTiling(std::shared_ptr<tuningtiling::Conv3DTunnerTiling> aoeTiling)
+void Conv3dBaseTiling::TranslateApiTiling(std::shared_ptr<tuningtiling::Conv3DTunerTiling> aoeTiling)
 {
     tilingData_.convApiTiling.groups = aoeTiling->groups;
     tilingData_.convApiTiling.orgCi = aoeTiling->orgCi;
@@ -652,7 +652,7 @@ void Conv3dBaseTiling::TranslateApiTiling(std::shared_ptr<tuningtiling::Conv3DTu
     tilingData_.convApiTiling.offsetx = aoeTiling->offsetx;
 }
 
-void Conv3dBaseTiling::TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DTunnerTiling> aoeTiling)
+void Conv3dBaseTiling::TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DTunerTiling> aoeTiling)
 {
     tilingData_.convRunInfo.batch = shapeInfo_.batch;
     tilingData_.convRunInfo.cin = aoeTiling->orgCi;
