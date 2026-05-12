@@ -229,30 +229,113 @@ private:
 
         __VEC_SCOPE__
         {
-            RegTensor<float> x1Reg, x2Reg, sumReg, sqReg, sqSumReg;
+            RegTensor<float> x1Reg, x2Reg, sumReg, sqReg, sqFrontReg, sqSumReg;
             RegTensor<half> sumFp16;
             RegTensor<bfloat16_t> sumBf16;
             MaskReg preg, pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             Duplicate(sqSumReg, 0.0f, pregFull);
-            for (uint16_t i = 0; i < loopCnt; i++) {
-                preg = UpdateMask<float>(count);
-                LoadCastRegVF(x1Reg, x1Addr, i, preg);
-                LoadCastRegVF(x2Reg, x2Addr, i, preg);
-                Add(sumReg, x1Reg, x2Reg, preg);
-                DataCopy<float, StoreDist::DIST_NORM_B32>(xoutTmpDst + i * V_LENGTH, sumReg, preg);
-                // Inline square accumulation for fused SquareReduceSum
-                Mul(sqReg, sumReg, sumReg, preg);
-                Add(sqSumReg, sqSumReg, sqReg, preg);
-                // Cast back to T_X for GM output
-                if constexpr (IsSameType<T_X, half>::value) {
-                    Cast<half, float, castTraitFp322Fp16>(sumFp16, sumReg, preg);
-                    DataCopy<half, StoreDist::DIST_NORM_B16>(xOutAddr + i * V_LENGTH, sumFp16, preg);
-                } else {
-                    Cast<bfloat16_t, float, castTraitB322B16>(sumBf16, sumReg, preg);
-                    DataCopy<bfloat16_t, StoreDist::DIST_NORM_B16>(xOutAddr + i * V_LENGTH, sumBf16, preg);
+
+            uint64_t binaryAddPoint = powerSplit_;
+            uint64_t backLen = (count > binaryAddPoint) ? (count - binaryAddPoint) : 0;
+            uint16_t foldAddLoops = static_cast<uint16_t>(backLen / V_LENGTH);
+
+            if (foldAddLoops > 0) {
+                // === Paired binary-add loop: front[i] + back[i] ===
+                for (uint16_t i = 0; i < foldAddLoops; i++) {
+                    // Front half
+                    LoadCastRegVF(x1Reg, x1Addr, i, pregFull);
+                    LoadCastRegVF(x2Reg, x2Addr, i, pregFull);
+                    Add(sumReg, x1Reg, x2Reg, pregFull);
+                    DataCopy<float, StoreDist::DIST_NORM_B32>(xoutTmpDst + i * V_LENGTH, sumReg, pregFull);
+                    Mul(sqFrontReg, sumReg, sumReg, pregFull);
+                    if constexpr (IsSameType<T_X, half>::value) {
+                        Cast<half, float, castTraitFp322Fp16>(sumFp16, sumReg, pregFull);
+                        DataCopy<half, StoreDist::DIST_NORM_B16>(xOutAddr + i * V_LENGTH, sumFp16, pregFull);
+                    } else {
+                        Cast<bfloat16_t, float, castTraitB322B16>(sumBf16, sumReg, pregFull);
+                        DataCopy<bfloat16_t, StoreDist::DIST_NORM_B16>(xOutAddr + i * V_LENGTH, sumBf16, pregFull);
+                    }
+                    // Back half
+                    LoadCastRegVF(x1Reg, x1Addr + binaryAddPoint, i, pregFull);
+                    LoadCastRegVF(x2Reg, x2Addr + binaryAddPoint, i, pregFull);
+                    Add(sumReg, x1Reg, x2Reg, pregFull);
+                    DataCopy<float, StoreDist::DIST_NORM_B32>(
+                        xoutTmpDst + binaryAddPoint + i * V_LENGTH, sumReg, pregFull);
+                    Mul(sqReg, sumReg, sumReg, pregFull);
+                    if constexpr (IsSameType<T_X, half>::value) {
+                        Cast<half, float, castTraitFp322Fp16>(sumFp16, sumReg, pregFull);
+                        DataCopy<half, StoreDist::DIST_NORM_B16>(
+                            xOutAddr + binaryAddPoint + i * V_LENGTH, sumFp16, pregFull);
+                    } else {
+                        Cast<bfloat16_t, float, castTraitB322B16>(sumBf16, sumReg, pregFull);
+                        DataCopy<bfloat16_t, StoreDist::DIST_NORM_B16>(
+                            xOutAddr + binaryAddPoint + i * V_LENGTH, sumBf16, pregFull);
+                    }
+                    // Binary add: front² + back²
+                    Add(sqReg, sqFrontReg, sqReg, pregFull);
+                    Add(sqSumReg, sqSumReg, sqReg, pregFull);
+                }
+                // Front-only tail: [foldAddLoops*VL, binaryAddPoint)
+                uint16_t frontTailChunks = static_cast<uint16_t>(
+                    (binaryAddPoint - (uint64_t)foldAddLoops * V_LENGTH) / V_LENGTH);
+                for (uint16_t i = 0; i < frontTailChunks; i++) {
+                    uint16_t ci = foldAddLoops + i;
+                    LoadCastRegVF(x1Reg, x1Addr, ci, pregFull);
+                    LoadCastRegVF(x2Reg, x2Addr, ci, pregFull);
+                    Add(sumReg, x1Reg, x2Reg, pregFull);
+                    DataCopy<float, StoreDist::DIST_NORM_B32>(xoutTmpDst + ci * V_LENGTH, sumReg, pregFull);
+                    Mul(sqReg, sumReg, sumReg, pregFull);
+                    Add(sqSumReg, sqSumReg, sqReg, pregFull);
+                    if constexpr (IsSameType<T_X, half>::value) {
+                        Cast<half, float, castTraitFp322Fp16>(sumFp16, sumReg, pregFull);
+                        DataCopy<half, StoreDist::DIST_NORM_B16>(xOutAddr + ci * V_LENGTH, sumFp16, pregFull);
+                    } else {
+                        Cast<bfloat16_t, float, castTraitB322B16>(sumBf16, sumReg, pregFull);
+                        DataCopy<bfloat16_t, StoreDist::DIST_NORM_B16>(xOutAddr + ci * V_LENGTH, sumBf16, pregFull);
+                    }
+                }
+                // Back tail: partial chunk at [binaryAddPoint + foldAddLoops*VL, count)
+                uint16_t backTailLen = static_cast<uint16_t>(backLen - (uint64_t)foldAddLoops * V_LENGTH);
+                if (backTailLen > 0) {
+                    preg = UpdateMask<float>(backTailLen);
+                    LoadCastRegVF(x1Reg, x1Addr + binaryAddPoint, foldAddLoops, preg);
+                    LoadCastRegVF(x2Reg, x2Addr + binaryAddPoint, foldAddLoops, preg);
+                    Add(sumReg, x1Reg, x2Reg, preg);
+                    DataCopy<float, StoreDist::DIST_NORM_B32>(
+                        xoutTmpDst + binaryAddPoint + (uint64_t)foldAddLoops * V_LENGTH, sumReg, preg);
+                    Mul(sqReg, sumReg, sumReg, preg);
+                    Add(sqSumReg, sqSumReg, sqReg, preg);
+                    if constexpr (IsSameType<T_X, half>::value) {
+                        Cast<half, float, castTraitFp322Fp16>(sumFp16, sumReg, preg);
+                        DataCopy<half, StoreDist::DIST_NORM_B16>(
+                            xOutAddr + binaryAddPoint + (uint64_t)foldAddLoops * V_LENGTH, sumFp16, preg);
+                    } else {
+                        Cast<bfloat16_t, float, castTraitB322B16>(sumBf16, sumReg, preg);
+                        DataCopy<bfloat16_t, StoreDist::DIST_NORM_B16>(
+                            xOutAddr + binaryAddPoint + (uint64_t)foldAddLoops * V_LENGTH, sumBf16, preg);
+                    }
+                }
+            } else {
+                // Linear path for small N where binary add has no benefit
+                for (uint16_t i = 0; i < loopCnt; i++) {
+                    preg = UpdateMask<float>(count);
+                    LoadCastRegVF(x1Reg, x1Addr, i, preg);
+                    LoadCastRegVF(x2Reg, x2Addr, i, preg);
+                    Add(sumReg, x1Reg, x2Reg, preg);
+                    DataCopy<float, StoreDist::DIST_NORM_B32>(xoutTmpDst + i * V_LENGTH, sumReg, preg);
+                    Mul(sqReg, sumReg, sumReg, preg);
+                    Add(sqSumReg, sqSumReg, sqReg, preg);
+                    if constexpr (IsSameType<T_X, half>::value) {
+                        Cast<half, float, castTraitFp322Fp16>(sumFp16, sumReg, preg);
+                        DataCopy<half, StoreDist::DIST_NORM_B16>(xOutAddr + i * V_LENGTH, sumFp16, preg);
+                    } else {
+                        Cast<bfloat16_t, float, castTraitB322B16>(sumBf16, sumReg, preg);
+                        DataCopy<bfloat16_t, StoreDist::DIST_NORM_B16>(xOutAddr + i * V_LENGTH, sumBf16, preg);
+                    }
                 }
             }
+
             ReduceSum(sqSumReg, sqSumReg, pregFull);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceRowAddr, sqSumReg, pregOne);
         }
