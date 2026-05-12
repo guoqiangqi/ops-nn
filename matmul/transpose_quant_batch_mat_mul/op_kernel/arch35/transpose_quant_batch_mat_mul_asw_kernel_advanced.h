@@ -70,11 +70,13 @@ public:
 public:
     using aT = typename AscendC::Conditional<
         TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
-        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, CubeFormat::ND, aType, aTrans>,
+        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, CubeFormat::ND, aType, aTrans, TPosition::GM,
+                                     CubeFormat::ND, aTrans, TPosition::GM>,
         AscendC::MatmulType<TPosition::GM, CubeFormat::ND, aType, aTrans>>::type;
     using bT = typename AscendC::Conditional<
         TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>(),
-        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, bFormat, bType, bTrans>,
+        AscendC::MatmulTypeWithScale<TPosition::GM, TPosition::GM, bFormat, bType, bTrans, TPosition::GM,
+                                     CubeFormat::ND, bTrans, TPosition::GM>,
         AscendC::MatmulType<TPosition::GM, bFormat, bType, bTrans>>::type;
     using biasT = AscendC::MatmulType<TPosition::GM, CubeFormat::ND, biasType>;
     using cT = typename AscendC::Conditional<
