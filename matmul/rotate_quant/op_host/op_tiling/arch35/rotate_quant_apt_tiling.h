@@ -44,16 +44,15 @@ public:
     int64_t nKRatio = 0;
     float alpha = 0.0;
     float dstTypeMax = 0.0;
-    float invDstTypeMax = 0.0;
     int32_t axis = 0;
     int32_t roundMode = 0;
     int32_t scaleAlg = 0;
     bool trans = false;
-    bool hasAlpha = false;
     bool initFlag = false;
     ge::DataType dataType = ge::DT_FLOAT16;
     ge::DataType yDtype = ge::DT_FLOAT4_E2M1;
     const char *opName = "RotateQuantApt";
+    bool hasAlpha = false;
 };
 
 class RotateQuantAptTiling : public TilingBaseClass {

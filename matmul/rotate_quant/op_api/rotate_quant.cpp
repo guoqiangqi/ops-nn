@@ -3,10 +3,16 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+/*!
+ * \file rotate_quant.cpp
+ * \brief RotateQuant Level 0 Operator implementation
+ */
+
 #include "rotate_quant.h"
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
@@ -20,25 +26,31 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(RotateQuant);
 
-std::tuple<aclTensor*, aclTensor*> RotateQuant(
-    const aclTensor* x, const aclTensor* rot, int32_t dst_dtype, aclOpExecutor* executor)
+static std::tuple<aclTensor*, aclTensor*> RotateQuantAICore(
+    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis,
+    const char* round_mode, int64_t scale_alg, float dst_type_max, bool trans,
+    int64_t dst_dtype, aclTensor* yOut, aclTensor* scaleOut, aclOpExecutor* executor)
 {
-    L0_DFX(RotateQuant, x, rot);
+    L0_DFX(RotateQuantAICore, x, rotation, alpha, axis, round_mode, scale_alg, dst_type_max, trans, dst_dtype, yOut, scaleOut);
+    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
+        RotateQuant, OP_INPUT(x, rotation, alpha), OP_OUTPUT(yOut, scaleOut),
+        OP_ATTR(axis, round_mode, scale_alg, dst_type_max, trans, dst_dtype));
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(
+        retAicore != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "RotateQuant add to aicore launch list failed.");
+    return std::tie(yOut, scaleOut);
+}
 
-    Format format = Format::FORMAT_ND;
-
-    auto yOut = executor->AllocTensor(op::DataType(dst_dtype), format, format);
-    auto scaleOut = executor->AllocTensor(op::DataType::DT_FLOAT, format, format);
-
-    auto ret = INFER_SHAPE(RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
-    OP_CHECK_INFERSHAPE(ret != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "RotateQuant InferShape failed.");
-
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rot), OP_OUTPUT(yOut, scaleOut), OP_ATTR(dst_dtype));
-    if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "RotateQuant launch kernel failed.");
-        return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+const std::tuple<aclTensor*, aclTensor*> RotateQuant(
+    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis,
+    const char* round_mode, int64_t scale_alg, float dst_type_max, bool trans,
+    int64_t dst_dtype, aclTensor* yOut, aclTensor* scaleOut, aclOpExecutor* executor)
+{
+    if (dst_dtype != DataType::DT_FLOAT4_E2M1) {
+        yOut = executor->AllocTensor(op::DataType(dst_dtype), op::Format::FORMAT_ND, op::Format::FORMAT_ND);
+        int64_t M = x->GetViewShape().GetDim(0);
+        scaleOut = executor->AllocTensor(op::Shape({M}), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
     }
-    return std::tuple<aclTensor*, aclTensor*>(yOut, scaleOut);
+    return RotateQuantAICore(x, rotation, alpha, axis, round_mode, scale_alg, dst_type_max, trans, dst_dtype, yOut, scaleOut, executor);
 }
 
 } // namespace l0op

@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -13,8 +13,10 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-std::tuple<aclTensor*, aclTensor*> RotateQuant(
-    const aclTensor* x, const aclTensor* rot, int32_t dst_dtype, aclOpExecutor* executor);
+const std::tuple<aclTensor*, aclTensor*> RotateQuant(
+    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis,
+    const char* round_mode, int64_t scale_alg, float dst_type_max, bool trans,
+    int64_t dst_dtype, aclTensor* yOut, aclTensor* scaleOut, aclOpExecutor* executor);
 }
 
 #endif
