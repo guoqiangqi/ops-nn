@@ -273,7 +273,10 @@ inline void SimtGMMerge(int64_t start, int64_t mid, int64_t end,
         }
     }
     Simt::ThreadBarrier();
-} (matches GPU block_merge_tiled_kernel)
+}
+
+// ============================================================
+// Simt Phase 2: Tiled Merge (matches GPU block_merge_tiled_kernel)
 //
 // For a single output tile:
 //   1. All threads cooperatively load left/right index segments into UB
