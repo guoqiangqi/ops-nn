@@ -223,7 +223,7 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RAN
     grad_.SetGlobalBuffer((__gm__ VALUE_T *)(grad));
     argmax_.SetGlobalBuffer((__gm__ OFFSET_T *)(argmax));
     if constexpr (!std::is_same<VALUE_T, float>::value) {
-        floatBuf_.SetGlobalBuffer((__gm__ float *)(workspace));
+        floatBuf_.SetGlobalBuffer((__gm__ float *)(GetUserWorkspace(workspace)));
     }
     pipe_->InitBuffer(simtTilingDataBuf_, TILING_DATA_NUM * sizeof(int64_t));
 }
