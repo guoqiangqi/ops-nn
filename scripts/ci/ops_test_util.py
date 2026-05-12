@@ -47,6 +47,8 @@ class SummaryRowData:
     summary_file: str
     precision_idx: int
     dyn_idx: int
+    cst_idx: int
+    bin_idx: int
 
 
 @dataclass
@@ -62,6 +64,8 @@ class SingleRowData:
     result_csv: str
     precision_idx: int
     dyn_idx: int
+    cst_idx: int
+    bin_idx: int
 
 
 @dataclass
@@ -74,7 +78,9 @@ class TableRowData:
     testcase: str
     test_type: str
     status: str
-    precision: str
+    dyn_prec: str
+    cst_prec: str
+    bin_prec: str
 
 
 class OpTestUtil:
@@ -92,7 +98,9 @@ class OpTestUtil:
         'testcase': 70,
         'type': 8,
         'status': 8,
-        'precision': 25
+        'dyn_prec': 9,
+        'cst_prec': 9,
+        'bin_prec': 9
     }
     
     def __init__(self):
@@ -270,7 +278,7 @@ class OpTestUtil:
             summary_file: 汇总文件路径
         """
         if not os.path.exists(summary_file):
-            summary_header = "op_name,testcase_name,test_type,result_csv,status,precision"
+            summary_header = "op_name,testcase_name,test_type,result_csv,status,dyn_prec,cst_prec,bin_prec"
             with open(summary_file, 'w') as f:
                 f.write(summary_header + '\n')
     
@@ -302,18 +310,24 @@ class OpTestUtil:
             headers: CSV表头列表
         
         Returns:
-            tuple: (precision_status索引, dyn_precision索引)
+            tuple: (precision_status索引, dyn_precision索引, cst_precision索引, bin_precision索引)
         """
         precision_idx = -1
         dyn_idx = -1
+        cst_idx = -1
+        bin_idx = -1
         
         for i, h in enumerate(headers):
             if h == 'precision_status':
                 precision_idx = i
             elif h == 'dyn_precision':
                 dyn_idx = i
+            elif h == 'cst_precision':
+                cst_idx = i
+            elif h == 'bin_precision':
+                bin_idx = i
         
-        return precision_idx, dyn_idx
+        return precision_idx, dyn_idx, cst_idx, bin_idx
     
     @staticmethod
     def _get_status(row, precision_idx):
@@ -333,19 +347,37 @@ class OpTestUtil:
         return "FAIL"
     
     @staticmethod
-    def _get_precision(row, dyn_idx):
+    def _get_precision(row, idx):
         """获取精度值
         
         Args:
             row: 数据行
-            dyn_idx: dyn_precision列索引
+            idx: 精度列索引
         
         Returns:
             str: 精度值
         """
-        if dyn_idx >= 0 and len(row) > dyn_idx:
-            return OpTestUtil._parse_precision(row[dyn_idx])
+        if idx >= 0 and len(row) > idx:
+            return OpTestUtil._parse_precision(row[idx])
         return "N/A"
+    
+    @staticmethod
+    def _get_all_precisions(row, dyn_idx, cst_idx, bin_idx):
+        """获取三个精度值
+        
+        Args:
+            row: 数据行
+            dyn_idx: dyn_precision列索引
+            cst_idx: cst_precision列索引
+            bin_idx: bin_precision列索引
+        
+        Returns:
+            tuple: (dyn_prec, cst_prec, bin_prec)
+        """
+        dyn_prec = OpTestUtil._get_precision(row, dyn_idx)
+        cst_prec = OpTestUtil._get_precision(row, cst_idx)
+        bin_prec = OpTestUtil._get_precision(row, bin_idx)
+        return dyn_prec, cst_prec, bin_prec
     
     @staticmethod
     def _parse_precision(value):
@@ -373,10 +405,11 @@ class OpTestUtil:
         """
         tc_name = single_data.row[0]
         status = OpTestUtil._get_status(single_data.row, single_data.precision_idx)
-        precision = OpTestUtil._get_precision(single_data.row, single_data.dyn_idx)
+        dyn_prec, cst_prec, bin_prec = OpTestUtil._get_all_precisions(
+            single_data.row, single_data.dyn_idx, single_data.cst_idx, single_data.bin_idx)
         
         single_data.out_f.write(f"{single_data.op_name},{tc_name},{single_data.test_type},"
-                                f"{single_data.result_csv},{status},{precision}\n")
+                                f"{single_data.result_csv},{status},{dyn_prec},{cst_prec},{bin_prec}\n")
     
     @staticmethod
     def _process_csv(result_csv, op_name, test_type, summary_file):
@@ -393,7 +426,7 @@ class OpTestUtil:
             if headers is None:
                 return
             
-            precision_idx, dyn_idx = OpTestUtil._find_column_indices(headers)
+            precision_idx, dyn_idx, cst_idx, bin_idx = OpTestUtil._find_column_indices(headers)
             
             row_data = SummaryRowData(
                 rows=rows,
@@ -402,7 +435,9 @@ class OpTestUtil:
                 result_csv=result_csv,
                 summary_file=summary_file,
                 precision_idx=precision_idx,
-                dyn_idx=dyn_idx
+                dyn_idx=dyn_idx,
+                cst_idx=cst_idx,
+                bin_idx=bin_idx
             )
             OpTestUtil._write_summary_rows(row_data)
         except Exception as e:
@@ -427,7 +462,9 @@ class OpTestUtil:
                     test_type=row_data.test_type,
                     result_csv=row_data.result_csv,
                     precision_idx=row_data.precision_idx,
-                    dyn_idx=row_data.dyn_idx
+                    dyn_idx=row_data.dyn_idx,
+                    cst_idx=row_data.cst_idx,
+                    bin_idx=row_data.bin_idx
                 )
                 OpTestUtil._write_single_row(single_data)
     
@@ -487,7 +524,8 @@ class OpTestUtil:
         """
         line = '+' + '-' * OpTestUtil.col_widths['op'] + '+' + '-' * OpTestUtil.col_widths['testcase'] + \
                '+' + '-' * OpTestUtil.col_widths['type'] + '+' + '-' * OpTestUtil.col_widths['status'] + \
-               '+' + '-' * OpTestUtil.col_widths['precision'] + '+'
+               '+' + '-' * OpTestUtil.col_widths['dyn_prec'] + '+' + '-' * OpTestUtil.col_widths['cst_prec'] + \
+               '+' + '-' * OpTestUtil.col_widths['bin_prec'] + '+'
         table_logger.info(line)
     
     @staticmethod
@@ -497,8 +535,8 @@ class OpTestUtil:
         使用table_logger输出到stdout
         """
         OpTestUtil._print_separator()
-        header = '| {:^18} | {:^68} | {:^6} | {:^6} | {:^23} |'.format(
-            'Op Name', 'Testcase Name', 'Type', 'Status', 'Precision')
+        header = '| {:^18} | {:^68} | {:^6} | {:^6} | {:^7} | {:^7} | {:^7} |'.format(
+            'Op Name', 'Testcase Name', 'Type', 'Status', 'DynPrec', 'CstPrec', 'BinPrec')
         table_logger.info(header)
         OpTestUtil._print_separator()
     
@@ -516,8 +554,9 @@ class OpTestUtil:
         tc_display = row_data.testcase if len(row_data.testcase) <= OpTestUtil.col_widths['testcase'] \
                      else row_data.testcase[:35] + '...' + row_data.testcase[-32:]
         
-        row = '| {:<18} | {:<68} | {:^6} | {:^6} | {:^23} |'.format(
-            row_data.op, tc_display, row_data.test_type, status_display, row_data.precision or 'N/A')
+        row = '| {:<18} | {:<68} | {:^6} | {:^6} | {:^7} | {:^7} | {:^7} |'.format(
+            row_data.op, tc_display, row_data.test_type, status_display,
+            row_data.dyn_prec or 'N/A', row_data.cst_prec or 'N/A', row_data.bin_prec or 'N/A')
         table_logger.info(row)
     
     @staticmethod
@@ -538,7 +577,9 @@ class OpTestUtil:
                 testcase=row.get('testcase_name', ''),
                 test_type=row.get('test_type', ''),
                 status=row.get('status', ''),
-                precision=row.get('precision', '')
+                dyn_prec=row.get('dyn_prec', ''),
+                cst_prec=row.get('cst_prec', ''),
+                bin_prec=row.get('bin_prec', '')
             )
             OpTestUtil._print_row(row_data)
     
@@ -556,7 +597,7 @@ class OpTestUtil:
         OpTestUtil._print_separator()
         pass_rate = (passed / total * 100) if total > 0 else 0.0
         summary_line = '| TOTAL: {:^5} | PASSED: {:^4} | FAILED: {:^4} | PASS RATE: {:.2f}%{} |'.format(
-            total, passed, failed, pass_rate, ' ' * 33)
+            total, passed, failed, pass_rate, ' ' * 57)
         table_logger.info(summary_line)
         OpTestUtil._print_separator()
 
