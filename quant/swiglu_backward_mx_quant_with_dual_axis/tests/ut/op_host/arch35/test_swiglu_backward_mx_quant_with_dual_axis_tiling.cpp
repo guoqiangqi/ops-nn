@@ -108,10 +108,10 @@ static void ExecuteTestCase(
                       .NodeOutputTd(2, y2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, mxScale2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(
-                          {{"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(activate_left)},
-                           {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(round_mode)},
-                           {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scale_alg)},
-                           {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)}})
+                          {{"activateLeft", Ops::NN::AnyValue::CreateFrom<bool>(activate_left)},
+                           {"roundModeOptional", Ops::NN::AnyValue::CreateFrom<string>(round_mode)},
+                           {"scaleAlg", Ops::NN::AnyValue::CreateFrom<int64_t>(scale_alg)},
+                           {"dstType", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -138,10 +138,10 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp8_e4m3
     ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
     gert::StorageShape xShape = {{8, 8192}, {8, 8192}};
     gert::StorageShape yGradShape = {{8, 4096}, {8, 4096}};
-    gert::StorageShape y1Shape = {{8, 4096}, {8, 4096}};
-    gert::StorageShape mxScale1Shape = {{8, 64, 2}, {8, 64, 2}};
-    gert::StorageShape y2Shape = {{8, 4096}, {8, 4096}};
-    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
+    gert::StorageShape y1Shape = {{8, 8192}, {8, 8192}};
+    gert::StorageShape mxScale1Shape = {{8, 128, 2}, {8, 128, 2}};
+    gert::StorageShape y2Shape = {{8, 8192}, {8, 8192}};
+    gert::StorageShape mxScale2Shape = {{1, 8192, 2}, {1, 8192, 2}};
     ExecuteTestCase(
         xDtype, yGradDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -159,10 +159,10 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_bf16_to_fp8_e5m2
     ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
     gert::StorageShape xShape = {{4, 2048}, {4, 2048}};
     gert::StorageShape yGradShape = {{4, 1024}, {4, 1024}};
-    gert::StorageShape y1Shape = {{4, 1024}, {4, 1024}};
-    gert::StorageShape mxScale1Shape = {{4, 16, 2}, {4, 16, 2}};
-    gert::StorageShape y2Shape = {{4, 1024}, {4, 1024}};
-    gert::StorageShape mxScale2Shape = {{1, 1024, 2}, {1, 1024, 2}};
+    gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
+    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
+    gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
     ExecuteTestCase(
         xDtype, yGradDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -180,10 +180,10 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_fp16_to_fp4_e2m1
     ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape yGradShape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
-    gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
+    gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(
         xDtype, yGradDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -201,10 +201,10 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_bf16_to_fp4_e1m2
     ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
     gert::StorageShape xShape = {{2, 2048}, {2, 2048}};
     gert::StorageShape yGradShape = {{2, 1024}, {2, 1024}};
-    gert::StorageShape y1Shape = {{2, 1024}, {2, 1024}};
-    gert::StorageShape mxScale1Shape = {{2, 16, 2}, {2, 16, 2}};
-    gert::StorageShape y2Shape = {{2, 1024}, {2, 1024}};
-    gert::StorageShape mxScale2Shape = {{1, 1024, 2}, {1, 1024, 2}};
+    gert::StorageShape y1Shape = {{2, 2048}, {2, 2048}};
+    gert::StorageShape mxScale1Shape = {{2, 32, 2}, {2, 32, 2}};
+    gert::StorageShape y2Shape = {{2, 2048}, {2, 2048}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
     ExecuteTestCase(
         xDtype, yGradDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -222,10 +222,10 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_invalid_round_mo
     ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape yGradShape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
-    gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
+    gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(
         xDtype, yGradDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -243,10 +243,10 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_invalid_dst_type
     ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape yGradShape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
-    gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
+    gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(
         xDtype, yGradDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,
@@ -264,10 +264,10 @@ TEST_F(SwigluBackwardMxQuantWithDualAxisTilingTest, test_tiling_scale_alg_1)
     ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
     gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
     gert::StorageShape yGradShape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
-    gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
-    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
+    gert::StorageShape y1Shape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxScale1Shape = {{4, 64, 2}, {4, 64, 2}};
+    gert::StorageShape y2Shape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape mxScale2Shape = {{1, 4096, 2}, {1, 4096, 2}};
     ExecuteTestCase(
         xDtype, yGradDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype,
         xShape, yGradShape, y1Shape, mxScale1Shape, y2Shape, mxScale2Shape,

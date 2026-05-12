@@ -36,7 +36,7 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Input("y_grad")
+        this->Input("yGrad")
             .ParamType(REQUIRED)
             .DataType(
                 {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16,
@@ -46,7 +46,7 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Input("group_index")
+        this->Input("groupIndexOptional")
             .ParamType(OPTIONAL)
             .DataType(
                 {ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
@@ -56,7 +56,7 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Output("x_grad1")
+        this->Output("y1Out")
             .ParamType(REQUIRED)
             .DataType(
                 {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT4_E1M2,
@@ -65,7 +65,7 @@ public:
                 {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Output("mxscale1")
+        this->Output("mxscale1Out")
             .ParamType(REQUIRED)
             .DataType(
                 {ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
@@ -74,7 +74,7 @@ public:
                 {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Output("x_grad2")
+        this->Output("y2Out")
             .ParamType(REQUIRED)
             .DataType(
                 {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT4_E1M2,
@@ -83,7 +83,7 @@ public:
                 {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Output("mxscale2")
+        this->Output("mxscale2Out")
             .ParamType(REQUIRED)
             .DataType(
                 {ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
@@ -92,19 +92,19 @@ public:
                 {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Attr("activate_left")
+        this->Attr("activateLeft")
             .AttrType(OPTIONAL)
             .Bool(true);
-        this->Attr("round_mode")
+        this->Attr("roundModeOptional")
             .AttrType(OPTIONAL)
             .String("rint");
-        this->Attr("scale_alg")
+        this->Attr("scaleAlg")
             .AttrType(OPTIONAL)
             .Int(DEFAULT_SCALE_ALG);
-        this->Attr("dst_type")
+        this->Attr("dstType")
             .AttrType(OPTIONAL)
             .Int(DEFAULT_DST_TYPE);
-        this->Attr("max_dtype_value")
+        this->Attr("maxDtypeValue")
             .AttrType(OPTIONAL)
             .Float(0.0f);
 

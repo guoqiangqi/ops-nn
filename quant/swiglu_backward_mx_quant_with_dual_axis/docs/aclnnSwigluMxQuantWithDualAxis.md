@@ -15,11 +15,11 @@
 
 ## 功能说明
 
-- 接口功能：融合算子，实现 SwiGLU 激活函数与双轴动态块量化的组合计算。先对输入计算 SwiGLU 激活函数，然后对结果同时在 -1 轴和 -2 轴进行基于块的动态量化，输出低精度的 FP4/FP8 张量和对应的缩放因子。
+- 接口功能：融合算子，实现 SwiGLU 激活函数反向梯度计算与双轴动态块量化的组合计算。先对输入 x 和梯度 yGrad 计算 SwiGLU 反向梯度，然后对梯度结果分别在 -1 轴和 -2 轴进行基于块的动态量化，输出低精度的 FP8 张量和对应的缩放因子。
 
 - 计算公式：
 
-  **阶段 1：SwiGLU 激活函数**
+  **阶段 1：SwiGLU 反向梯度计算**
 
   - 当 `activateLeft=true` 时：
     
@@ -33,15 +33,25 @@
     A_i = x_i \text{的后半部分}, B_i = x_i \text{的前半部分}
     $$
 
-  - SwiGLU 计算：
+  - SwiGLU 反向梯度计算（dy = yGrad）：
     
     $$
-    swigluOut_i = Swish(A_i) * B_i = \frac{A_i}{1 + e^{-A_i}} * B_i
+    \sigma(A_i) = \frac{1}{1 + e^{-A_i}}
+    $$
+
+    $$
+    gradB_i = dy_i \cdot A_i \cdot \sigma(A_i)
+    $$
+
+    $$
+    gradA_i = dy_i \cdot B_i \cdot \sigma(A_i) \cdot (1 + A_i - A_i \cdot \sigma(A_i))
     $$
 
   **阶段 2：双轴动态块量化**
 
-  - **-1 轴量化（列方向）**：将 SwiGLU 结果在 -1 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
+  - 分别对 gradA 和 gradB 各做一次双轴量化：
+
+  - **-1 轴量化（列方向）**：将梯度结果在 -1 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
 
     $$
     shared\_exp = floor(log_2(max_i(|V_i|))) - emax
@@ -55,7 +65,7 @@
     P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
     $$
 
-  - **-2 轴量化（行方向）**：将 SwiGLU 结果在 -2 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$
+  - **-2 轴量化（行方向）**：将梯度结果在 -2 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$
 
     $$
     shared\_exp = floor(log_2(max_j(|V_j|))) - emax
@@ -69,7 +79,7 @@
     P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
     $$
 
-  - -1 轴量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出 y1Out，mxscale1 按对应的 -1 轴维度上的分组组成输出 mxscale1Out。-2 轴量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出 y2Out，mxscale2 按对应的 -2 轴维度上的分组组成输出 mxscale2Out。
+  - -1 轴量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出 y1Out，mxscale1 按对应的 -1 轴维度上的分组组成输出 mxscale1Out。-2 轴量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出 y2Out，mxscale2 按对应的 -2 轴维度上的分组组成输出 mxscale2Out。其中 gradA 的量化结果对应 y1Out/mxscale1Out，gradB 的量化结果对应 y2Out/mxscale2Out。
 
   - emax: 对应数据类型的最大正则数的指数位。
 
@@ -87,6 +97,7 @@
 ```cpp
 aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize(
   const aclTensor *x,
+  const aclTensor *yGrad,
   const aclTensor *groupIndexOptional,
   bool             activateLeft,
   char            *roundModeOptional,
@@ -140,6 +151,16 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>输入</td>
       <td>输入张量，公式中的 x。</td>
       <td><ul><li>shape 为 [M, 2N]，最后一维必须为偶数。</li><li>不支持空 Tensor。</li></ul></td>
+      <td>FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>2</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>yGrad (aclTensor*)</td>
+      <td>输入</td>
+      <td>反向梯度输入，shape 为 [M, N]，即正向 SwiGLU 输出的梯度。</td>
+      <td><ul><li>shape 为 [M, N]，其中 N = x 最后一维 / 2。</li><li>数据类型必须与 x 一致。</li><li>不支持空 Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -289,7 +310,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、y1Out、mxscale1Out、y2Out 或 mxscale2Out 是空指针。</td>
+      <td>x、yGrad、y1Out、mxscale1Out、y2Out 或 mxscale2Out 是空指针。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
@@ -459,6 +480,8 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     // 输入 x shape: [M, 2N] = [256, 1024]
     std::vector<int64_t> xShape = {256, 1024};
+    // 输入 yGrad shape: [M, N] = [256, 512]
+    std::vector<int64_t> yGradShape = {256, 512};
     // group_index shape: [G] = [1]，采用 cumsum 模式，值为 256 表示一个 group 包含所有 256 行
     std::vector<int64_t> groupIndexShape = {1};
     // SwiGLU 输出 shape: [M, N] = [256, 512]
@@ -470,6 +493,7 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     std::vector<int64_t> mxscale2OutShape = {5, 512, 2};
 
     void* xDeviceAddr = nullptr;
+    void* yGradDeviceAddr = nullptr;
     void* groupIndexDeviceAddr = nullptr;
     void* y1OutDeviceAddr = nullptr;
     void* mxscale1OutDeviceAddr = nullptr;
@@ -477,6 +501,7 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     void* mxscale2OutDeviceAddr = nullptr;
 
     aclTensor* x = nullptr;
+    aclTensor* yGrad = nullptr;
     aclTensor* groupIndex = nullptr;
     aclTensor* y1Out = nullptr;
     aclTensor* mxscale1Out = nullptr;
@@ -487,6 +512,11 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     std::vector<uint16_t> xHostData(256 * 1024, 0);
     for (int64_t i = 0; i < 256 * 1024; i++) {
         xHostData[i] = static_cast<uint16_t>(i % 100);
+    }
+    // yGrad 数据初始化（BF16）
+    std::vector<uint16_t> yGradHostData(256 * 512, 0);
+    for (int64_t i = 0; i < 256 * 512; i++) {
+        yGradHostData[i] = static_cast<uint16_t>(i % 50);
     }
     // group_index 数据：cumsum 模式，值为 256 表示只有一个 group，包含所有行
     std::vector<int64_t> groupIndexHostData = {256};
@@ -506,6 +536,12 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    // 创建 yGrad aclTensor
+    ret = CreateAclTensor(yGradHostData, yGradShape, &yGradDeviceAddr, aclDataType::ACL_BF16, &yGrad);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yGradTensorPtr(yGrad, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> yGradDeviceAddrPtr(yGradDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 创建 groupIndex aclTensor
@@ -543,7 +579,7 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     aclOpExecutor* executor;
 
     // 调用aclnnSwigluBackwardMxQuantWithDualAxis第一段接口（带 groupIndex 输入）
-    ret = aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize(x, groupIndex, activateLeft, roundModeOptional,
+    ret = aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize(x, yGrad, groupIndex, activateLeft, roundModeOptional,
         scaleAlg, dstType, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);

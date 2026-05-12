@@ -381,3 +381,212 @@ OP_CHECK_IF(yGradShape.GetDim(1) != tilingParams_.dimN, ...); // N/2 一致
 | 两轮是否共享 sigmoid 计算 | 否，各自独立计算 | VEC 计算极快（相比 MTE2），多算一次 sigmoid 开销可忽略；代码结构更清晰 |
 | FreeTensor(xLocal) 时机 | Round 2 计算完之后 | grad_A 需要 A 和 B，都在 xLocal 中 |
 | yGrad 搬运次数 | 每块只搬一次 | yGradBuf_ 在两轮之间不被覆盖，Round 1 和 Round 2 共用 |
+
+---
+
+## 6. 方案演进记录
+
+### 6.1 初始方案（v1）：所有 Queue 开 DB=2 + yGradBuf_
+
+**UB 计算**：
+```
+splitBlockH = 64, blockW = 256, dtypeSize = 2, DB = 2
+
+inHalfSize = 256 × 64 = 16384
+
+xUb      = 16384 × 2 × 2(DB) × 2(左右半) = 128KB
+swigluUb = 16384 × 2 = 32KB
+yGradUb  = 32KB
+y1Ub     = 16384 × 2(DB) = 32KB
+y2Ub     = 32KB
+scale1Ub = 64 × 32 × 2(DB) = 4KB
+scale2Ub = 256 × 2 × 2(DB) = 1KB
+tmpScale1Ub = 2KB
+tmpScale2Ub = 1KB
+
+allNeedUb = 128 + 32 + 32 + 32 + 32 + 4 + 1 + 2 + 1 = 264KB
+```
+
+**问题**：264KB > 248KB（UB_SIZE = 253952B），**超出 16KB**！
+
+UT `test_tiling_scale_alg_1` 会在 `ComputeTilingParams` 的 UB 校验处失败。
+
+---
+
+### 6.2 方案 v2：inQueue DB=1，outQueue DB=1
+
+**思路**：所有 Queue 都改为 DB=1，彻底不开 double buffer。
+
+**UB 计算**：
+```
+xUb      = 32KB × 2 × 1 = 64KB
+swigluUb = 32KB
+yGradUb  = 32KB
+y1Ub     = 16KB
+y2Ub     = 16KB
+scale1Ub = 2KB
+scale2Ub = 0.5KB
+tmpScale1Ub = 2KB
+tmpScale2Ub = 1KB
+
+allNeedUb = 64 + 32 + 32 + 16 + 16 + 2 + 0.5 + 2 + 1 = 165.5KB < 248KB ✓
+```
+
+**分析**：
+- 正向的 Process 循环是完全串行的（CopyIn → Compute → CopyOut），没有跨迭代流水
+- 因此 inQueue 的 DB=2 在当前代码结构下**没有实际流水收益**
+- 改为 DB=1 性能损失为零
+
+**结论**：可行，但放弃了所有流水优化的可能性。
+
+---
+
+### 6.3 方案 v3（最终采用）：inQueue DB=1 + outQueue DB=2 + sigmoidBuf_
+
+**优化点 1：outQueue 开 DB=2**
+
+反向有两轮计算+量化+CopyOut。如果 outQueue 开 DB=2：
+- Round 1 的 CopyOut（MTE3 通道）可以和 Round 2 的 Compute（VEC 通道）流水重叠
+- 这是真正有收益的流水——两个不同硬件通道并行工作
+
+inQueue 保持 DB=1 的原因：
+- 每个迭代只 CopyIn 一次 x，没有跨迭代的 CopyIn/Compute 重叠机会
+- 省下 64KB 给其他 buffer
+
+**优化点 2：sigmoid 只算一次**
+
+初始方案中 GradB 和 GradA 各自独立计算 sigmoid(A)（exp + div），重复了一次昂贵的超越函数。
+
+优化后：
+- 新增 `sigmoidBuf_`（32KB），GradB 中计算 sigmoid(A) 后存入（fp16 格式）
+- GradA 直接从 sigmoidBuf_ load sigmoid(A)，cast to fp32 后使用
+- 省掉一次 Muls + Exp + Adds + Div（4 条 VEC 指令 × 每个元素）
+- GradA 的寄存器从 13 个减少到 11 个（去掉 negReg、expReg、addsReg）
+
+**最终 UB 布局**：
+```
+xUb       = 32KB × 2 × 1(DB) = 64KB     (inQueue_, DB=1)
+swigluUb  = 32KB                          (swigluBuf_, TBuf)
+yGradUb   = 32KB                          (yGradBuf_, TBuf)
+sigmoidUb = 32KB                          (sigmoidBuf_, TBuf, 新增)
+y1Ub      = 16KB × 2(DB) = 32KB          (outQueue1_, DB=2)
+y2Ub      = 32KB                          (outQueue2_, DB=2)
+scale1Ub  = 2KB × 2(DB) = 4KB            (mxScaleQueue1_, DB=2)
+scale2Ub  = 0.5KB × 2(DB) = 1KB          (mxScaleQueue2_, DB=2)
+tmpScale1Ub = 2KB                          (mxScale1ReciprocalBuf_, TBuf)
+tmpScale2Ub = 1KB                          (mxScale2ReciprocalBuf_, TBuf)
+
+allNeedUb = 64 + 32 + 32 + 32 + 32 + 32 + 4 + 1 + 2 + 1 = 232KB < 248KB ✓
+剩余空间 = 16KB（安全余量）
+```
+
+**性能对比**：
+
+| 方案 | UB 占用 | 流水能力 | sigmoid 计算次数 | 评价 |
+|------|---------|----------|-----------------|------|
+| v1（全 DB=2） | 264KB ❌ | 理论最优 | 2次 | UB 超限，不可行 |
+| v2（全 DB=1） | 165KB | 无流水 | 2次 | 可行但无优化 |
+| v3（混合 DB） | 232KB ✓ | Round1 CopyOut ∥ Round2 Compute | 1次 | **最优平衡** |
+
+---
+
+### 6.4 被否决的替代方案
+
+#### 方案 A：减小 splitBlockH 从 64 到 48
+
+```
+splitBlockH = 48, 全 DB=2:
+allNeedUb ≈ 200KB < 248KB ✓
+```
+
+**否决原因**：
+- 循环次数从 M/64 增加到 M/48（+33%），每次迭代的 CopyIn 次数增加
+- MTE2 搬运次数增加导致总耗时增加
+- 不如 v3 方案（保持 splitBlockH=64，只调整 DB 策略）
+
+#### 方案 B：去掉 yGradBuf_，复用 inQueue_ 的 double buffer slot
+
+**思路**：把 yGrad 也 EnQue 到 inQueue_（利用 DB=2 的两个 slot）
+
+**否决原因**：
+1. inQueue_ 每个 slot = 64KB（为 x 的左右半设计），yGrad 只需 32KB，浪费空间
+2. 两次 EnQue 占满两个 slot 后，下一迭代的 CopyIn 必须等 FreeTensor，流水完全断裂
+3. TQue 的 DeQue 是 FIFO，顺序约束导致 yGrad 必须先 Free，但 Round 2 还需要 dy
+4. 实际上正向本身也没有利用 inQueue_ 的 DB 做跨迭代流水
+
+#### 方案 C：复用 swigluBuf_ 存 yGrad
+
+**思路**：CopyInYGrad 写入 swigluBuf_，省掉 yGradBuf_
+
+**否决原因**：
+- GradB 的输出也要写入 swigluBuf_（量化代码从 swigluBuf_ 读取）
+- 如果 yGrad 在 swigluBuf_ 中，GradB 计算完后 dy 被覆盖
+- Round 2 的 GradA 还需要 dy，无法复用
+
+---
+
+## 7. 当前代码状态总结
+
+### 7.1 kernel 侧 buffer 配置
+
+```cpp
+constexpr int64_t DB_BUFFER = 1;      // inQueue 不开 DB
+constexpr int64_t DB_OUT_BUFFER = 2;  // outQueue 开 DB=2
+
+pipe_->InitBuffer(inQueue_, DB_BUFFER, inBufferSize * DIGIT_TWO);      // 64KB
+pipe_->InitBuffer(swigluBuf_, inBufferSize);                            // 32KB
+pipe_->InitBuffer(yGradBuf_, inBufferSize);                             // 32KB
+pipe_->InitBuffer(sigmoidBuf_, inBufferSize);                           // 32KB
+pipe_->InitBuffer(outQueue1_, DB_OUT_BUFFER, inHalfSize_);             // 32KB
+pipe_->InitBuffer(outQueue2_, DB_OUT_BUFFER, inHalfSize_);             // 32KB
+pipe_->InitBuffer(mxScaleQueue1_, DB_OUT_BUFFER, mxScale1BufferSize);  // 4KB
+pipe_->InitBuffer(mxScaleQueue2_, DB_OUT_BUFFER, mxScale2BufferSize);  // 1KB
+```
+
+### 7.2 tiling 侧 UB 校验
+
+```cpp
+constexpr int64_t DB = 1;      // inQueue DB
+constexpr int64_t DB_OUT = 2;  // outQueue DB
+
+int64_t xUb      = swigluUb * DIGIT_TWO * DB;       // 64KB
+int64_t yGradUb  = swigluUb;                         // 32KB
+int64_t sigmoidUb = swigluUb;                        // 32KB
+int64_t y1Ub     = inHalfSize * DB_OUT;              // 32KB
+int64_t y2Ub     = y1Ub;                             // 32KB
+int64_t scale1Ub = splitBlockH * BLOCK_SIZE * DB_OUT; // 4KB
+int64_t scale2Ub = blockW * DIGIT_TWO * DB_OUT;      // 1KB
+```
+
+### 7.3 计算函数签名
+
+```cpp
+// GradB: 计算 sigmoid 并存入 sigmoidBuf_
+void ComputeSwigluBackwardGradB(dataLen, blockCount, actAddr, dyAddr, outAddr, sigmoidOutAddr, alignDim1Out);
+
+// GradA: 从 sigmoidBuf_ 读取 sigmoid，不重新计算
+void ComputeSwigluBackwardGradA(dataLen, blockCount, actAddr, gateAddr, dyAddr, outAddr, sigmoidInAddr, alignDim1Out);
+```
+
+### 7.4 Process 循环数据流
+
+```
+每个基本块 [splitBlockH × blockW] = [64 × 256]:
+
+1. CopyInYGrad → yGradBuf_ (32KB)
+2. CopyInSwiglu → inQueue_ (64KB, 含 A[64×256] + B[64×256])
+3. DeQue xLocal
+
+Round 1 (grad_B → xGrad2):
+4. ComputeSwigluBackwardGradB(A, dy) → swigluBuf_ + sigmoidBuf_
+5. 量化 swigluBuf_ → outQueue1_(y1) + outQueue2_(y2) + mxScale
+6. CopyOut → xGrad2_Gm + mxscale2_Gm
+
+Round 2 (grad_A → xGrad1):
+7. ComputeSwigluBackwardGradA(A, B, dy, sigmoid_from_buf) → swigluBuf_
+8. FreeTensor(xLocal)
+9. 量化 swigluBuf_ → outQueue1_(y1) + outQueue2_(y2) + mxScale
+10. CopyOut → xGrad1_Gm + mxscale1_Gm
+
+流水重叠: Step 6 的 MTE3 CopyOut 与 Step 7 的 VEC Compute 并行执行（outQueue DB=2）
+```

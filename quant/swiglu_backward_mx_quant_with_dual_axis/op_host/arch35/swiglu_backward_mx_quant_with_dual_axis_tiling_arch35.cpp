@@ -97,28 +97,40 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::GetAttr()
     auto *attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrScaleAlg);
     tilingParams_.scaleAlg = static_cast<int64_t>(*attrScaleAlg);
-    OP_CHECK_IF(tilingParams_.scaleAlg != 0 && tilingParams_.scaleAlg != 1,
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "scale_alg", std::to_string(tilingParams_.scaleAlg).c_str(),
-        "[0, 1]"),
-        return ge::GRAPH_FAILED);
-    // FP4 output only supports scaleAlg=0 (OCP); scaleAlg=1 (CLUB) requires FP8 output
-    OP_CHECK_IF((Y_SUPPORT_DTYPE_FP4_SET.count(tilingParams_.yDtype) != 0 && tilingParams_.scaleAlg != 0),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg",
-        std::to_string(tilingParams_.scaleAlg).c_str(),
-        "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, scaleAlg must be 0"),
+    // 反向算子当前仅支持 scaleAlg=1 (cuBLAS)
+    OP_CHECK_IF(tilingParams_.scaleAlg != 1,
+        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "scaleAlg", std::to_string(tilingParams_.scaleAlg).c_str(),
+        "[1] (backward only supports cuBLAS mode)"),
         return ge::GRAPH_FAILED);
 
     // dst_type: Int attribute at position 3
     auto *attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_TYPE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrDstType);
     tilingParams_.dstType = static_cast<int64_t>(*attrDstType);
+    // 反向算子当前仅支持 dstType=36 (FLOAT8_E4M3FN)
+    constexpr int64_t SUPPORTED_DST_TYPE = 36;
+    OP_CHECK_IF(tilingParams_.dstType != SUPPORTED_DST_TYPE,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dstType",
+        std::to_string(tilingParams_.dstType).c_str(),
+        "backward only supports dstType=36 (FLOAT8_E4M3FN)"),
+        return ge::GRAPH_FAILED);
     std::string reasonMsg = "y1 dtype is " + std::to_string(static_cast<int32_t>(tilingParams_.yDtype)) +
-        ", dst_type is " + std::to_string(tilingParams_.dstType) +
-        ", hese two must be identical, dst_type represents the output dtype.";
+        ", dstType is " + std::to_string(tilingParams_.dstType) +
+        ", these two must be identical, dstType represents the output dtype.";
     OP_CHECK_IF((static_cast<int64_t>(tilingParams_.yDtype) != tilingParams_.dstType),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type",
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dstType",
         std::to_string(tilingParams_.dstType).c_str(), reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
+
+    // maxDtypeValue: Float attribute at position 4, backward only supports 0
+    auto *attrMaxDtypeValue = attrs->GetAttrPointer<float>(INDEX_ATTR_MAX_DTYPE_VALUE);
+    if (attrMaxDtypeValue != nullptr) {
+        OP_CHECK_IF(*attrMaxDtypeValue != 0.0f,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "maxDtypeValue",
+            std::to_string(*attrMaxDtypeValue).c_str(),
+            "backward only supports maxDtypeValue=0"),
+            return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -242,10 +254,10 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
         "When output y's data type is FLOAT4_E2M1 or FLOAT4_E1M2, lastDim must be divisible by 4"),
         return ge::GRAPH_FAILED);
     tilingParams_.dimM = xShape.GetDim(0);
-    tilingParams_.dimN = lastDim / DIGIT_TWO; // SwiGLU halves the last dim
+    tilingParams_.dimN = lastDim; // 反向: 量化输入是 concat(gradA, gradB) = [M, 2N]，dimN = lastDim
     printf("[DEBUG] CheckYShape: dimN=%ld, y1.GetDim(1)=%ld\n", tilingParams_.dimN, y1Shape.GetDim(1));
     std::string reasonMsg = "x shape is " + Ops::Base::ToString(xShape) +
-        ".The first dimension of y1's shape must be equal to half of the first dimension of x's shape.";
+        ".The last dimension of y1's shape must be equal to the last dimension of x's shape.";
     OP_CHECK_IF(
         y1Shape.GetDim(1) != tilingParams_.dimN,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y1", Ops::Base::ToString(y1Shape).c_str(),

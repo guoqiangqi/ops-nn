@@ -99,8 +99,8 @@ class SwigluBackwardMxQuantWithDualAxisBase {
 public:
     __aicore__ inline SwigluBackwardMxQuantWithDualAxisBase(const SwigluBackwardMxQuantWithDualAxisTilingData *tilingData, TPipe *pipe)
         : tilingData_(tilingData), pipe_(pipe){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR yGrad, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
-        GM_ADDR mxScale2);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR yGrad, GM_ADDR groupIndexOptional, GM_ADDR y1Out, GM_ADDR mxscale1Out, GM_ADDR y2Out,
+        GM_ADDR mxscale2Out);
     __aicore__ inline void Process();
 
 private:
@@ -219,7 +219,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
     uint64_t isGroupIdx>
 __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::Init(
-    GM_ADDR x, GM_ADDR yGrad, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
+    GM_ADDR x, GM_ADDR yGrad, GM_ADDR groupIndexOptional, GM_ADDR y1Out, GM_ADDR mxscale1Out, GM_ADDR y2Out, GM_ADDR mxscale2Out)
 {
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -231,15 +231,15 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
     xGm_.SetGlobalBuffer((__gm__ xDtype *)(x));
     yGradGm_.SetGlobalBuffer((__gm__ xDtype *)(yGrad));
     if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
-        groupIndexGm_.SetGlobalBuffer((__gm__ int64_t *)(groupIndex));
+        groupIndexGm_.SetGlobalBuffer((__gm__ int64_t *)(groupIndexOptional));
         groupIndexGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     }
     xGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     yGradGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-    yGm1_.SetGlobalBuffer((__gm__ uint8_t *)(y1));
-    mxScaleGm1_.SetGlobalBuffer((__gm__ uint8_t *)(mxScale1));
-    yGm2_.SetGlobalBuffer((__gm__ uint8_t *)(y2));
-    mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t *)(mxScale2));
+    yGm1_.SetGlobalBuffer((__gm__ uint8_t *)(y1Out));
+    mxScaleGm1_.SetGlobalBuffer((__gm__ uint8_t *)(mxscale1Out));
+    yGm2_.SetGlobalBuffer((__gm__ uint8_t *)(y2Out));
+    mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t *)(mxscale2Out));
 
     inHalfSize_ = ubRowLen_ * ubRowCount_;
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
@@ -373,9 +373,15 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             int64_t calcRow = (rowBlockIdx == dimMSplitG - 1) ? dimMTailG : ubRowCount_;
             int64_t absRowStart = groupStart + rowBlockIdx * ubRowCount_;
             int64_t colOffset = colBlockIdx * ubRowLen_;
-            // ---- CopyIn yGrad + x, then SwiGLU backward ----
-            CopyInYGrad(absRowStart, colOffset, calcRow, calcCol);
-            CopyInSwiglu(absRowStart, colOffset, calcRow, calcCol);
+
+            // 反向: dimN_ = 2N, 前半列块 [0, N) 对应 gradA, 后半列块 [N, 2N) 对应 gradB
+            int64_t halfDimN = dimN_ / DIGIT_TWO; // N = x尾轴/2 = yGrad的列数
+            bool isGradARegion = (colOffset < halfDimN);
+            int64_t srcColOffset = isGradARegion ? colOffset : (colOffset - halfDimN);
+
+            // CopyIn: x 的 A/B 部分和 yGrad 都按 srcColOffset 搬入
+            CopyInYGrad(absRowStart, srcColOffset, calcRow, calcCol);
+            CopyInSwiglu(absRowStart, srcColOffset, calcRow, calcCol);
 
             LocalTensor<xDtype> xLocal = inQueue_.template DeQue<xDtype>();
             LocalTensor<xDtype> swigluLocal = swigluBuf_.template Get<xDtype>();
@@ -394,152 +400,86 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             uint32_t alignDim1OutAlgin = ops::CeilDiv(calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
             uint32_t calcPadRowAlgin = ops::CeilDiv(calcRow, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
 
-            // ======== Round 1: grad_B = dy * SiLU(A) → xGrad2 ========
-            ComputeSwigluBackwardGradB(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
-                actAddr, dyAddr, swigluAddr, sigmoidAddr, alignDim1OutAlgin);
+            // 根据列块位置选择计算 gradA 或 gradB
+            if (isGradARegion) {
+                ComputeSwigluBackwardGradA(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
+                    actAddr, gateAddr, dyAddr, swigluAddr, sigmoidAddr, alignDim1OutAlgin);
+            } else {
+                ComputeSwigluBackwardGradB(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
+                    actAddr, dyAddr, swigluAddr, sigmoidAddr, alignDim1OutAlgin);
+            }
+            inQueue_.template FreeTensor(xLocal);
+
             if (calcRow % DOUBLE_BLOCK_SIZE != 0) {
                 uint32_t calcPadRow = calcPadRowAlgin - calcRow;
                 uint32_t allNumZero = calcPadRow * ubRowLen_;
                 auto swigluAddrPadZero = (__ubuf__ xDtype *)swigluLocal[calcRow * ubRowLen_].GetPhyAddr();
                 PadZeroM(swigluAddrPadZero, allNumZero);
-            }
-            {
-                LocalTensor<uint8_t> mxScale1 = mxScaleQueue1_.template AllocTensor<uint8_t>();
-                LocalTensor<uint8_t> mxScale2 = mxScaleQueue2_.template AllocTensor<uint8_t>();
-                LocalTensor<uint8_t> y1 = outQueue1_.template AllocTensor<uint8_t>();
-                LocalTensor<uint8_t> y2 = outQueue2_.template AllocTensor<uint8_t>();
-                LocalTensor<uint16_t> mxScale1Reciprocal = mxScale1ReciprocalBuf_.template Get<uint16_t>();
-                LocalTensor<uint16_t> mxScale2Reciprocal = mxScale2ReciprocalBuf_.template Get<uint16_t>();
-                auto y1Addr = (__ubuf__ uint8_t *)y1.GetPhyAddr();
-                auto y2Addr = (__ubuf__ uint8_t *)y2.GetPhyAddr();
-                auto ms1Addr = (__ubuf__ uint8_t *)mxScale1.GetPhyAddr();
-                auto ms2Addr = (__ubuf__ uint8_t *)mxScale2.GetPhyAddr();
-                auto ms1RecipAddr = (__ubuf__ uint16_t *)mxScale1Reciprocal.GetPhyAddr();
-                auto ms2RecipAddr = (__ubuf__ uint16_t *)mxScale2Reciprocal.GetPhyAddr();
-                int64_t calcBlockLoop = calcPadRowAlgin / BLOCK_SIZE;
-                for (int64_t blk = 0; blk < calcBlockLoop; blk++) {
-                    int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
-                    int64_t yOff = sOff;
-                    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                        yOff = sOff / DIGIT_TWO;
-                    }
-                    int64_t s1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB8_);
-                    int64_t s2Off = blk * ubRowLen_;
-                    int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB16_);
-                    int64_t r2Off = blk * ubRowLen_;
-                    if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
-                        ComputeScaleOcp(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off, ms2RecipAddr + r2Off);
-                    } else {
-                        ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off, ms2RecipAddr + r2Off);
-                    }
-                    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                        ComputeY1ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                        ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                        ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
-                            y2Addr + yOff + VF_LEN_B16 / DIGIT_TWO);
-                    } else {
-                        ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                        ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                        ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16, y2Addr + yOff + VF_LEN_B16);
-                    }
-                }
-                for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
-                    Interleave(mxScale2[(blk - 1) * ubRowLen_], mxScale2[blk * ubRowLen_], mxScale2[(blk - 1) * ubRowLen_],
-                        mxScale2[blk * ubRowLen_], ubRowLen_);
-                }
-                mxScaleQueue1_.template EnQue(mxScale1);
-                outQueue1_.template EnQue(y1);
-                mxScaleQueue2_.template EnQue(mxScale2);
-                outQueue2_.template EnQue(y2);
-                // CopyOut grad_B → xGrad2 (uses y2Gm_ and mxScale2Gm_ output addresses)
-                int64_t yGmOffset = absRowStart * dimN_ + colOffset;
-                int64_t scale1GmOffset = absRowStart * dimNeg1ScaleNum_ + colOffset / BLOCK_SIZE;
-                int64_t scale2RowIdx = scale2GmRowOffset + rowBlockIdx * ubRowCount_ / BLOCK_SIZE;
-                int64_t scale2GmOffset = scale2RowIdx * dimN_ + colOffset * DIGIT_TWO;
-                CopyOut(yGmOffset, scale1GmOffset, scale2GmOffset, calcRow, calcPadRowAlgin, calcCol, alignDim1OutAlgin);
             }
 
-            // ======== Round 2: grad_A = dy * B * swish_deriv → xGrad1 ========
-            ComputeSwigluBackwardGradA(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
-                actAddr, gateAddr, dyAddr, swigluAddr, sigmoidAddr, alignDim1OutAlgin);
-            inQueue_.template FreeTensor(xLocal);
-            if (calcRow % DOUBLE_BLOCK_SIZE != 0) {
-                uint32_t calcPadRow = calcPadRowAlgin - calcRow;
-                uint32_t allNumZero = calcPadRow * ubRowLen_;
-                auto swigluAddrPadZero = (__ubuf__ xDtype *)swigluLocal[calcRow * ubRowLen_].GetPhyAddr();
-                PadZeroM(swigluAddrPadZero, allNumZero);
-            }
-            {
-                LocalTensor<uint8_t> mxScale1 = mxScaleQueue1_.template AllocTensor<uint8_t>();
-                LocalTensor<uint8_t> mxScale2 = mxScaleQueue2_.template AllocTensor<uint8_t>();
-                LocalTensor<uint8_t> y1 = outQueue1_.template AllocTensor<uint8_t>();
-                LocalTensor<uint8_t> y2 = outQueue2_.template AllocTensor<uint8_t>();
-                LocalTensor<uint16_t> mxScale1Reciprocal = mxScale1ReciprocalBuf_.template Get<uint16_t>();
-                LocalTensor<uint16_t> mxScale2Reciprocal = mxScale2ReciprocalBuf_.template Get<uint16_t>();
-                auto y1Addr = (__ubuf__ uint8_t *)y1.GetPhyAddr();
-                auto y2Addr = (__ubuf__ uint8_t *)y2.GetPhyAddr();
-                auto ms1Addr = (__ubuf__ uint8_t *)mxScale1.GetPhyAddr();
-                auto ms2Addr = (__ubuf__ uint8_t *)mxScale2.GetPhyAddr();
-                auto ms1RecipAddr = (__ubuf__ uint16_t *)mxScale1Reciprocal.GetPhyAddr();
-                auto ms2RecipAddr = (__ubuf__ uint16_t *)mxScale2Reciprocal.GetPhyAddr();
-                int64_t calcBlockLoop = calcPadRowAlgin / BLOCK_SIZE;
-                for (int64_t blk = 0; blk < calcBlockLoop; blk++) {
-                    int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
-                    int64_t yOff = sOff;
-                    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                        yOff = sOff / DIGIT_TWO;
-                    }
-                    int64_t s1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB8_);
-                    int64_t s2Off = blk * ubRowLen_;
-                    int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB16_);
-                    int64_t r2Off = blk * ubRowLen_;
-                    if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
-                        ComputeScaleOcp(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off, ms2RecipAddr + r2Off);
-                    } else {
-                        ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off, ms2RecipAddr + r2Off);
-                    }
-                    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                        ComputeY1ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                        ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                        ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
-                            y2Addr + yOff + VF_LEN_B16 / DIGIT_TWO);
-                    } else {
-                        ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                        ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                        ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                            swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16, y2Addr + yOff + VF_LEN_B16);
-                    }
+            // 量化 + CopyOut（和正向完全一致，只做一次）
+            LocalTensor<uint8_t> mxScale1 = mxScaleQueue1_.template AllocTensor<uint8_t>();
+            LocalTensor<uint8_t> mxScale2 = mxScaleQueue2_.template AllocTensor<uint8_t>();
+            LocalTensor<uint8_t> y1 = outQueue1_.template AllocTensor<uint8_t>();
+            LocalTensor<uint8_t> y2 = outQueue2_.template AllocTensor<uint8_t>();
+            LocalTensor<uint16_t> mxScale1Reciprocal = mxScale1ReciprocalBuf_.template Get<uint16_t>();
+            LocalTensor<uint16_t> mxScale2Reciprocal = mxScale2ReciprocalBuf_.template Get<uint16_t>();
+            auto y1Addr = (__ubuf__ uint8_t *)y1.GetPhyAddr();
+            auto y2Addr = (__ubuf__ uint8_t *)y2.GetPhyAddr();
+            auto ms1Addr = (__ubuf__ uint8_t *)mxScale1.GetPhyAddr();
+            auto ms2Addr = (__ubuf__ uint8_t *)mxScale2.GetPhyAddr();
+            auto ms1RecipAddr = (__ubuf__ uint16_t *)mxScale1Reciprocal.GetPhyAddr();
+            auto ms2RecipAddr = (__ubuf__ uint16_t *)mxScale2Reciprocal.GetPhyAddr();
+            int64_t calcBlockLoop = calcPadRowAlgin / BLOCK_SIZE;
+            for (int64_t blk = 0; blk < calcBlockLoop; blk++) {
+                int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
+                int64_t yOff = sOff;
+                if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
+                    yOff = sOff / DIGIT_TWO;
                 }
-                for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
-                    Interleave(mxScale2[(blk - 1) * ubRowLen_], mxScale2[blk * ubRowLen_], mxScale2[(blk - 1) * ubRowLen_],
-                        mxScale2[blk * ubRowLen_], ubRowLen_);
+                int64_t s1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB8_);
+                int64_t s2Off = blk * ubRowLen_;
+                int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB16_);
+                int64_t r2Off = blk * ubRowLen_;
+                if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
+                    ComputeScaleOcp(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                        swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off, ms2RecipAddr + r2Off);
+                } else {
+                    ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                        swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off, ms2RecipAddr + r2Off);
                 }
-                mxScaleQueue1_.template EnQue(mxScale1);
-                outQueue1_.template EnQue(y1);
-                mxScaleQueue2_.template EnQue(mxScale2);
-                outQueue2_.template EnQue(y2);
-                // CopyOut grad_A → xGrad1 (uses y1Gm_ and mxScale1Gm_ output addresses)
-                int64_t yGmOffset = absRowStart * dimN_ + colOffset;
-                int64_t scale1GmOffset = absRowStart * dimNeg1ScaleNum_ + colOffset / BLOCK_SIZE;
-                int64_t scale2RowIdx = scale2GmRowOffset + rowBlockIdx * ubRowCount_ / BLOCK_SIZE;
-                int64_t scale2GmOffset = scale2RowIdx * dimN_ + colOffset * DIGIT_TWO;
-                CopyOut(yGmOffset, scale1GmOffset, scale2GmOffset, calcRow, calcPadRowAlgin, calcCol, alignDim1OutAlgin);
+                if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
+                    ComputeY1ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                        swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
+                    ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                        swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
+                    ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                        swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
+                        y2Addr + yOff + VF_LEN_B16 / DIGIT_TWO);
+                } else {
+                    ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                        swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
+                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                        swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
+                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                        swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16, y2Addr + yOff + VF_LEN_B16);
+                }
             }
+            for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
+                Interleave(mxScale2[(blk - 1) * ubRowLen_], mxScale2[blk * ubRowLen_], mxScale2[(blk - 1) * ubRowLen_],
+                    mxScale2[blk * ubRowLen_], ubRowLen_);
+            }
+            mxScaleQueue1_.template EnQue(mxScale1);
+            outQueue1_.template EnQue(y1);
+            mxScaleQueue2_.template EnQue(mxScale2);
+            outQueue2_.template EnQue(y2);
+
+            // CopyOut: colOffset 是在 gradX[M, 2N] 中的实际列偏移
+            int64_t yGmOffset = absRowStart * dimN_ + colOffset;
+            int64_t scale1GmOffset = absRowStart * dimNeg1ScaleNum_ + colOffset / BLOCK_SIZE;
+            int64_t scale2RowIdx = scale2GmRowOffset + rowBlockIdx * ubRowCount_ / BLOCK_SIZE;
+            int64_t scale2GmOffset = scale2RowIdx * dimN_ + colOffset * DIGIT_TWO;
+            CopyOut(yGmOffset, scale1GmOffset, scale2GmOffset, calcRow, calcPadRowAlgin, calcCol, alignDim1OutAlgin);
         }
     }
 }
@@ -556,7 +496,8 @@ __aicore__ inline void
 SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyInSwiglu(int64_t absRowStart,
     int64_t colOffset, int64_t calcRow, int64_t calcCol)
 {
-    int64_t xRowStride = DIGIT_TWO * dimN_; // total columns in x (2N)
+    int64_t xRowStride = dimN_; // x 的行步长 = 2N（dimN_ 在反向中已经是 lastDim = 2N）
+    int64_t halfDimN = dimN_ / DIGIT_TWO; // N = x尾轴/2
 
     LocalTensor<xDtype> xLocal = inQueue_.template AllocTensor<xDtype>();
 
@@ -570,8 +511,8 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
     int64_t leftGmOffset = absRowStart * xRowStride + colOffset;
     DataCopyPad(xLocal, xGm_[leftGmOffset], copyParams, padParams);
 
-    // Right half: x[absRowStart, dimN + colOffset .. dimN + colOffset + calcCol - 1] → xLocal[inHalfSize_..]
-    int64_t rightGmOffset = leftGmOffset + dimN_;
+    // Right half: x[absRowStart, N + colOffset .. N + colOffset + calcCol - 1] → xLocal[inHalfSize_..]
+    int64_t rightGmOffset = leftGmOffset + halfDimN;
     DataCopyPad(xLocal[inHalfSize_], xGm_[rightGmOffset], copyParams, padParams);
 
     inQueue_.template EnQue(xLocal);
@@ -587,7 +528,7 @@ __aicore__ inline void
 SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyInYGrad(
     int64_t absRowStart, int64_t colOffset, int64_t calcRow, int64_t calcCol)
 {
-    int64_t yGradRowStride = dimN_; // yGrad 的行步长 = N
+    int64_t yGradRowStride = dimN_ / DIGIT_TWO; // yGrad 的行步长 = N = dimN_/2
 
     LocalTensor<xDtype> yGradLocal = yGradBuf_.template Get<xDtype>();
 
