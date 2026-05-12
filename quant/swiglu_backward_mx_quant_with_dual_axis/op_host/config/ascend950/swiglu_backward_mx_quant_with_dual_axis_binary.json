@@ -16,7 +16,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "yGrad",
+          "name": "y_grad",
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
@@ -27,7 +27,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "groupIndexOptional",
+          "name": "group_index_optional",
           "index": 2,
           "dtype": "int64",
           "format": "ND",
@@ -40,7 +40,7 @@
       ],
       "outputs": [
         {
-          "name": "y1Out",
+          "name": "y1_out",
           "index": 0,
           "dtype": "float4_e2m1",
           "format": "ND",
@@ -51,7 +51,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale1Out",
+          "name": "mxscale1_out",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -62,7 +62,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "y2Out",
+          "name": "y2_out",
           "index": 2,
           "dtype": "float4_e2m1",
           "format": "ND",
@@ -73,7 +73,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale2Out",
+          "name": "mxscale2_out",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -127,7 +127,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "yGrad",
+          "name": "y_grad",
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
@@ -138,7 +138,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "groupIndexOptional",
+          "name": "group_index_optional",
           "index": 2,
           "dtype": "int64",
           "format": "ND",
@@ -151,7 +151,7 @@
       ],
       "outputs": [
         {
-          "name": "y1Out",
+          "name": "y1_out",
           "index": 0,
           "dtype": "float4_e1m2",
           "format": "ND",
@@ -162,7 +162,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale1Out",
+          "name": "mxscale1_out",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -173,7 +173,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "y2Out",
+          "name": "y2_out",
           "index": 2,
           "dtype": "float4_e1m2",
           "format": "ND",
@@ -184,7 +184,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale2Out",
+          "name": "mxscale2_out",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -238,7 +238,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "yGrad",
+          "name": "y_grad",
           "index": 1,
           "dtype": "float16",
           "format": "ND",
@@ -249,7 +249,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "groupIndexOptional",
+          "name": "group_index_optional",
           "index": 2,
           "dtype": "int64",
           "format": "ND",
@@ -262,7 +262,7 @@
       ],
       "outputs": [
         {
-          "name": "y1Out",
+          "name": "y1_out",
           "index": 0,
           "dtype": "float4_e2m1",
           "format": "ND",
@@ -273,7 +273,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale1Out",
+          "name": "mxscale1_out",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -284,7 +284,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "y2Out",
+          "name": "y2_out",
           "index": 2,
           "dtype": "float4_e2m1",
           "format": "ND",
@@ -295,7 +295,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale2Out",
+          "name": "mxscale2_out",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -349,7 +349,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "yGrad",
+          "name": "y_grad",
           "index": 1,
           "dtype": "float16",
           "format": "ND",
@@ -360,7 +360,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "groupIndexOptional",
+          "name": "group_index_optional",
           "index": 2,
           "dtype": "int64",
           "format": "ND",
@@ -373,7 +373,7 @@
       ],
       "outputs": [
         {
-          "name": "y1Out",
+          "name": "y1_out",
           "index": 0,
           "dtype": "float4_e1m2",
           "format": "ND",
@@ -384,7 +384,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale1Out",
+          "name": "mxscale1_out",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -395,7 +395,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "y2Out",
+          "name": "y2_out",
           "index": 2,
           "dtype": "float4_e1m2",
           "format": "ND",
@@ -406,7 +406,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale2Out",
+          "name": "mxscale2_out",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -460,7 +460,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "yGrad",
+          "name": "y_grad",
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
@@ -471,7 +471,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "groupIndexOptional",
+          "name": "group_index_optional",
           "index": 2,
           "dtype": "int64",
           "format": "ND",
@@ -484,7 +484,7 @@
       ],
       "outputs": [
         {
-          "name": "y1Out",
+          "name": "y1_out",
           "index": 0,
           "dtype": "float8_e4m3fn",
           "format": "ND",
@@ -495,7 +495,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale1Out",
+          "name": "mxscale1_out",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -506,7 +506,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "y2Out",
+          "name": "y2_out",
           "index": 2,
           "dtype": "float8_e4m3fn",
           "format": "ND",
@@ -517,7 +517,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale2Out",
+          "name": "mxscale2_out",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -571,7 +571,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "yGrad",
+          "name": "y_grad",
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
@@ -582,7 +582,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "groupIndexOptional",
+          "name": "group_index_optional",
           "index": 2,
           "dtype": "int64",
           "format": "ND",
@@ -595,7 +595,7 @@
       ],
       "outputs": [
         {
-          "name": "y1Out",
+          "name": "y1_out",
           "index": 0,
           "dtype": "float8_e5m2",
           "format": "ND",
@@ -606,7 +606,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale1Out",
+          "name": "mxscale1_out",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -617,7 +617,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "y2Out",
+          "name": "y2_out",
           "index": 2,
           "dtype": "float8_e5m2",
           "format": "ND",
@@ -628,7 +628,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale2Out",
+          "name": "mxscale2_out",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -682,7 +682,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "yGrad",
+          "name": "y_grad",
           "index": 1,
           "dtype": "float16",
           "format": "ND",
@@ -693,7 +693,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "groupIndexOptional",
+          "name": "group_index_optional",
           "index": 2,
           "dtype": "int64",
           "format": "ND",
@@ -706,7 +706,7 @@
       ],
       "outputs": [
         {
-          "name": "y1Out",
+          "name": "y1_out",
           "index": 0,
           "dtype": "float8_e4m3fn",
           "format": "ND",
@@ -717,7 +717,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale1Out",
+          "name": "mxscale1_out",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -728,7 +728,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "y2Out",
+          "name": "y2_out",
           "index": 2,
           "dtype": "float8_e4m3fn",
           "format": "ND",
@@ -739,7 +739,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale2Out",
+          "name": "mxscale2_out",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -793,7 +793,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "yGrad",
+          "name": "y_grad",
           "index": 1,
           "dtype": "float16",
           "format": "ND",
@@ -804,7 +804,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "groupIndexOptional",
+          "name": "group_index_optional",
           "index": 2,
           "dtype": "int64",
           "format": "ND",
@@ -817,7 +817,7 @@
       ],
       "outputs": [
         {
-          "name": "y1Out",
+          "name": "y1_out",
           "index": 0,
           "dtype": "float8_e5m2",
           "format": "ND",
@@ -828,7 +828,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale1Out",
+          "name": "mxscale1_out",
           "index": 1,
           "dtype": "float8_e8m0",
           "format": "ND",
@@ -839,7 +839,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "y2Out",
+          "name": "y2_out",
           "index": 2,
           "dtype": "float8_e5m2",
           "format": "ND",
@@ -850,7 +850,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "mxscale2Out",
+          "name": "mxscale2_out",
           "index": 3,
           "dtype": "float8_e8m0",
           "format": "ND",

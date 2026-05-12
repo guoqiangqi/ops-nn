@@ -26,9 +26,9 @@ template <uint64_t roundMode>
 struct RoundModeMapper {
     static constexpr AscendC::RoundMode value = []() {
         // fp8 only supports rint
-        if constexpr (IsSameType<DTYPE_X_GRAD1, fp8_e4m3fn_t>::value) {
+        if constexpr (IsSameType<DTYPE_Y1_OUT, fp8_e4m3fn_t>::value) {
             return AscendC::RoundMode::CAST_RINT;
-        } else if constexpr (IsSameType<DTYPE_X_GRAD1, fp8_e5m2_t>::value) {
+        } else if constexpr (IsSameType<DTYPE_Y1_OUT, fp8_e5m2_t>::value) {
             return AscendC::RoundMode::CAST_RINT;
         } else {
             if constexpr (roundMode == TPL_RINT) {
@@ -63,7 +63,7 @@ __global__ __aicore__ void swiglu_backward_mx_quant_with_dual_axis(
 
     TPipe pipe;
     constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
-    SwigluBackwardMxQuantWithDualAxisBase<DTYPE_X, DTYPE_X_GRAD1, mode, ascendcRoundMode, scaleAlg, isGroupIdx> op(
+    SwigluBackwardMxQuantWithDualAxisBase<DTYPE_X, DTYPE_Y1_OUT, mode, ascendcRoundMode, scaleAlg, isGroupIdx> op(
         &tilingData, &pipe);
     op.Init(x, y_grad, group_index, x_grad1, mx_scale1, x_grad2, mx_scale2);
     op.Process();
