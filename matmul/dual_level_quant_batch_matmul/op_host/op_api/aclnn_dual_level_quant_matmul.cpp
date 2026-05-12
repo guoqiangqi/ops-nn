@@ -274,7 +274,10 @@ static aclnnStatus CheckTensorX1(const aclTensor* x1, const bool transposeX1Attr
             "only support x1 is not transposed"),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
-        IsContiguous(x1), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1 is contiguous."),
+        IsContiguous(x1),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "DualLevelQuantBatchMatmul", "x1", "non-contiguous",
+            "only support x1 is contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1, DIM_RANGE_ONLY_TWO_DIM, "x1"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsFormatSupport(x1, Format::FORMAT_ND, "x1"), ACLNN_ERR_PARAM_INVALID);
@@ -302,7 +305,10 @@ static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr
             "only support x2 is transposed"),
         return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
-        IsContiguous(x2), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2 is contiguous."),
+        IsContiguous(x2),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "DualLevelQuantBatchMatmul", "x2", "non-contiguous",
+            "only support x2 is contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2, DIM_RANGE_ONLY_TWO_DIM, "x2"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsFormatSupport(x2, Format::FORMAT_FRACTAL_NZ, "x2"), ACLNN_ERR_PARAM_INVALID);
@@ -314,7 +320,10 @@ static aclnnStatus CheckTensorX2(const aclTensor* x2, const bool transposeX2Attr
 static aclnnStatus CheckTensorX1L0Scale(const aclTensor* x1Level0Scale)
 {
     OP_CHECK(
-        IsContiguous(x1Level0Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1Level0Scale is contiguous."),
+        IsContiguous(x1Level0Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "DualLevelQuantBatchMatmul", "x1Level0Scale", "non-contiguous",
+            "only support x1Level0Scale is contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x1Level0Scale"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Level0Scale, L0_SCALE_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
@@ -325,7 +334,10 @@ static aclnnStatus CheckTensorX1L0Scale(const aclTensor* x1Level0Scale)
 static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
 {
     OP_CHECK(
-        IsContiguous(x1Level1Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x1Level1Scale is contiguous."),
+        IsContiguous(x1Level1Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "DualLevelQuantBatchMatmul", "x1Level1Scale", "non-contiguous",
+            "only support x1Level1Scale is contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x1Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x1Level1Scale"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Level1Scale, L1_SCALE_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
@@ -343,7 +355,10 @@ static aclnnStatus CheckTensorX1L1Scale(const aclTensor* x1Level1Scale)
 static aclnnStatus CheckTensorX2L0Scale(const aclTensor* x2Level0Scale)
 {
     OP_CHECK(
-        IsContiguous(x2Level0Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2Level0Scale is contiguous."),
+        IsContiguous(x2Level0Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "DualLevelQuantBatchMatmul", "x2Level0Scale", "non-contiguous",
+            "only support x2Level0Scale is contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level0Scale, DIM_RANGE_ONLY_TWO_DIM, "x2Level0Scale"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2Level0Scale, L0_SCALE_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
@@ -354,7 +369,10 @@ static aclnnStatus CheckTensorX2L0Scale(const aclTensor* x2Level0Scale)
 static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
 {
     OP_CHECK(
-        IsContiguous(x2Level1Scale), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support x2Level1Scale is contiguous."),
+        IsContiguous(x2Level1Scale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "DualLevelQuantBatchMatmul", "x2Level1Scale", "non-contiguous",
+            "only support x2Level1Scale is contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(x2Level1Scale, DIM_RANGE_ONLY_THREE_DIM, "x2Level1Scale"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2Level1Scale, L1_SCALE_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
@@ -372,7 +390,10 @@ static aclnnStatus CheckTensorX2L1Scale(const aclTensor* x2Level1Scale)
 static aclnnStatus CheckTensorY(const aclTensor* y)
 {
     OP_CHECK(
-        IsContiguous(y), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support y is contiguous."),
+        IsContiguous(y),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "DualLevelQuantBatchMatmul", "y", "non-contiguous",
+            "only support y is contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(y, DIM_RANGE_ONLY_TWO_DIM, "y"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(y, Y_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
@@ -385,7 +406,10 @@ static aclnnStatus CheckTensorBias(const aclTensor* bias)
         return ACLNN_SUCCESS;
     }
     OP_CHECK(
-        IsContiguous(bias), OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support bias is contiguous."),
+        IsContiguous(bias),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "DualLevelQuantBatchMatmul", "bias", "non-contiguous",
+            "only support bias is contiguous"),
         return ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(IsDimSupport(bias, DIM_RANGE_OPTIONAL_INPUT, "bias"), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(

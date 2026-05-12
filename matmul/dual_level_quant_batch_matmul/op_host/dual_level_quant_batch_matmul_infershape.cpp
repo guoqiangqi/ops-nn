@@ -93,7 +93,11 @@ static ge::graphStatus InferShapeForDualLevelQuantBatchMatmul(gert::InferShapeCo
     OP_CHECK_IF(
         ShapeCheckAndInfer(x1Shape, x2Shape, yShape, *transposeX1, *transposeX2) !=
             ge::GRAPH_SUCCESS,
-        OP_LOGE(context->GetNodeName(), "The Shape Check failed "), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "x1, x2",
+            (Ops::Base::ToString(*x1Shape) + ", " + Ops::Base::ToString(*x2Shape)).c_str(),
+            "参数x1、x2的shape校验失败"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
