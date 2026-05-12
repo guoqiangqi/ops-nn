@@ -36,14 +36,7 @@ __global__ __aicore__ void hinge_loss_grad(GM_ADDR predict, GM_ADDR target, GM_A
 {
     REGISTER_TILING_DEFAULT(HingeLossGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(HingeLossGradTilingData, tilingData, tiling);
-
-    if constexpr (schMode == static_cast<uint32_t>(HingeLossGradTilingKey::TILING_KEY_FLOAT)) {
-        NsHingeLossGrad::HingeLossGrad<float> op;
-        op.Init(predict, target, gradOutput, gradInput, &tilingData);
-        op.Process();
-    } else if constexpr (schMode == static_cast<uint32_t>(HingeLossGradTilingKey::TILING_KEY_FLOAT16)) {
-        NsHingeLossGrad::HingeLossGrad<half> op;
-        op.Init(predict, target, gradOutput, gradInput, &tilingData);
-        op.Process();
-    }
+    NsHingeLossGrad::HingeLossGrad<DTYPE_X> op;// 算子kernel实例获取，根据def自动获取x数据类型
+    op.Init(predict, target, gradOutput, gradInput, &tilingData);
+    op.Process();
 }
