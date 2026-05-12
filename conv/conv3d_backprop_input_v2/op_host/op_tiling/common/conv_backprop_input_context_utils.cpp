@@ -1417,11 +1417,9 @@ bool GetAttrAndDtypeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo&
       OP_LOGE(op_name, "strides C[%ld] is invalid, must be 1.", strides_ncdhw.c), return false);
 
     SetConvAttrs(runInfoV2, pads_data, strides_ncdhw, dilations_ncdhw, groups, otherParams);
-    // ConvTranspose backward: output_padding will be added to filter_dilation
-    // Skip the range check as it happens before adding output_padding to dilation
-    // if (op_type == optiling::OpTypeV2::kConv3DTransposeV2) {
-    //   OP_CHECK_IF(!CheckTransposeOutputdingRange(context, runInfoV2, otherParams), OP_LOGE(context, "check transpose attr failed"), return false);
-    // }
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2) {
+      OP_CHECK_IF(!CheckTransposeOutputdingRange(context, runInfoV2, otherParams), OP_LOGE(context, "check transpose attr failed"), return false);
+    }
     return UpdateDtypeParams(context, runInfoV2, op_type, otherParams);
 }
 
