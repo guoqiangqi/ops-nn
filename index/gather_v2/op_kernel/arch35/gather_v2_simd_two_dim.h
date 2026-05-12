@@ -148,40 +148,40 @@
       event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
       SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
       WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
-      int64_t preIdx0 = -1;
-      int64_t preIdx1 = -1;
-      int64_t preIdx2 = -1;
-      int32_t backOffset0 = 0;
-      int32_t backOffset1 = 0;
-      int32_t backOffset2 = 0;
+      // int64_t preIdx0 = -1;
+      // int64_t preIdx1 = -1;
+      // int64_t preIdx2 = -1;
+      // int32_t backOffset0 = 0;
+      // int32_t backOffset1 = 0;
+      // int32_t backOffset2 = 0;
       for (int64_t j = 0; j < rows; j++) {
         int64_t yIdx = yStart + i * onceMaxRows + j;
   
         INDICES_T index = GetIndex(yIdx, indiceEndIdx);
-        if (tilingData_->negativeIndexSupport != 0) {
-          index = index < 0 ? index + tilingData_->gatherDimSize : index;
-        }
+        // if (tilingData_->negativeIndexSupport != 0) {
+        //   index = index < 0 ? index + tilingData_->gatherDimSize : index;
+        // }
         int64_t xIndex = index * tilingData_->innerSize;
         int64_t offset = xIndex * tilingData_->dtypeSize;
-        if (likely(index >= 0 && index < tilingData_->gatherDimSize)) {
-            if (unlikely(xIndex == preIdx0 || xIndex == preIdx1 ||xIndex == preIdx2)) {
-                event_t eventIdMTE2toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                SetFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
-                WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
-                int32_t backStep = (xIndex == preIdx0) ? backOffset0 : (xIndex == preIdx1) ? backOffset1 : backOffset2;
-                Copy(xLocal[j * colsAlign], xLocal[backStep], tilingData_->innerSize * tilingData_->dtypeSize);
-            } else {
+        // if (likely(index >= 0 && index < tilingData_->gatherDimSize)) {
+            // if (unlikely(xIndex == preIdx0 || xIndex == preIdx1 ||xIndex == preIdx2)) {
+            //     event_t eventIdMTE2toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            //     SetFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
+            //     WaitFlag<HardEvent::MTE2_V>(eventIdMTE2toV);
+            //     int32_t backStep = (xIndex == preIdx0) ? backOffset0 : (xIndex == preIdx1) ? backOffset1 : backOffset2;
+            //     Copy(xLocal[j * colsAlign], xLocal[backStep], tilingData_->innerSize * tilingData_->dtypeSize);
+            // } else {
                 CopyIn(xLocal[j * colsAlign], xGm_, offset, 1, tilingData_->innerSize * tilingData_->dtypeSize);
-                preIdx2 = preIdx1;
-                preIdx1 = preIdx0;
-                preIdx0 = xIndex;
-                backOffset2 = backOffset1;
-                backOffset1 = backOffset0;
-                backOffset0 = j * colsAlign;
-            }
-        } else {
-            Duplicate<int8_t>(xLocal[j * colsAlign], 0, tilingData_->innerSize * tilingData_->dtypeSize);
-        }
+                // preIdx2 = preIdx1;
+                // preIdx1 = preIdx0;
+                // preIdx0 = xIndex;
+                // backOffset2 = backOffset1;
+                // backOffset1 = backOffset0;
+                // backOffset0 = j * colsAlign;
+            // }
+        // } else {
+        //     Duplicate<int8_t>(xLocal[j * colsAlign], 0, tilingData_->innerSize * tilingData_->dtypeSize);
+        // }
       }
      inQueue_.EnQue<int8_t>(xLocal);
      int64_t yOffset = (yStart + i * onceMaxRows) * tilingData_->innerSize * tilingData_->dtypeSize;
