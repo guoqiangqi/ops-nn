@@ -41,6 +41,9 @@ constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 
+constexpr uint64_t MX_AFULLLOAD_DEGRADE_K = 8192UL;
+constexpr uint64_t MX_AFULLLOAD_DEGRADE_N = 19456UL;
+
 }
 
 namespace optiling {
@@ -297,7 +300,8 @@ double AdaptiveSlidingWindowBasicAPITiling::GetBalanceRate(uint64_t baseM, uint6
 void AdaptiveSlidingWindowBasicAPITiling::AdjustBaseBlockSize()
 {
     uint64_t singleCoreMaxRound = GetSingleCoreMaxRound(adaptiveWin_.baseM, adaptiveWin_.baseN);
-    if (!inputParams_.isMxPerGroup || singleCoreMaxRound != 2UL || inputParams_.transA || !inputParams_.transB) {
+    if (!inputParams_.isMxPerGroup || singleCoreMaxRound != 2UL || singleCoreMaxRound != 3UL || inputParams_.transA ||
+        !inputParams_.transB) {
         return;
     }
     double balanceRate = GetBalanceRate(adaptiveWin_.baseM, adaptiveWin_.baseN);
@@ -355,7 +359,10 @@ bool AdaptiveSlidingWindowBasicAPITiling::AnalyseSlidingWinInfo()
 
 void AdaptiveSlidingWindowBasicAPITiling::IsAFullLoad()
 {
-    if (inputParams_.isPerBlock) {
+    bool isMxAFullLoadDegradeShape = inputParams_.isMxPerGroup &&
+                                     inputParams_.kSize == MX_AFULLLOAD_DEGRADE_K &&
+                                     inputParams_.nSize == MX_AFULLLOAD_DEGRADE_N;
+    if (inputParams_.isPerBlock || isMxAFullLoadDegradeShape) {
         isAFullLoad_ = false;
         return;
     }
