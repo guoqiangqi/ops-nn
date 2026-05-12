@@ -104,8 +104,8 @@ public:
 
         uint64_t ubFactorQuant = CeilAlign(baseN_, BLOCK_SIZE / sizeof(T_SMOOTH_SCALE));
         uint64_t ubFactorRstd = B32_BLOCK_NUM;
-        pipe_->InitBuffer(inQueueX1_, 1, baseNReduceAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(inQueueX2_, 1, baseNReduceAlign_ * sizeof(T_X));
+        pipe_->InitBuffer(inQueueX1_, 2, baseNReduceAlign_ * sizeof(T_X));
+        pipe_->InitBuffer(inQueueX2_, 2, baseNReduceAlign_ * sizeof(T_X));
         pipe_->InitBuffer(outQueueX_, 1, baseNReduceAlign_ * sizeof(T_X));
         pipe_->InitBuffer(inQueueGamma_, 1, baseNDtypeAlign_ * sizeof(T_X));
         if constexpr (HAS_BETA) {
@@ -214,18 +214,41 @@ private:
     }
 
     /**
-     * @brief Copy in xGm_[srcGmOffset:srcGmOffset+count] and reduce to dst[dstOffset].
+     * @brief Copy in xGm_[srcGmOffset:srcGmOffset+count], reduce to dst[dstOffset].
+     *        If nextSrcGmOffset != UINT64_MAX, prefetch next chunk into DB slot (MTE2 overlaps with V).
      */
     __aicore__ inline void ComputeFormerHandle(
         LocalTensor<float>& dstLocal, uint64_t srcGmOffset, uint64_t dstOffset, uint64_t workSpaceOffset,
-        uint32_t count, uint32_t powerSplit)
+        uint32_t count, uint32_t powerSplit, uint64_t nextSrcGmOffset = UINT64_MAX, uint32_t nextCount = 0)
     {
         LocalTensor<float> xOutTmpLocal = xOutTmpBuf_.Get<float>();
         uint32_t calCount = Aligned((uint64_t)(count * sizeof(T_X)), ALIGN_32_FACTOR) / sizeof(T_X);
-        CopyInX(inQueueX1_, x1Gm_, srcGmOffset, count, 0, calCount - count);
-        CopyInX(inQueueX2_, x2Gm_, srcGmOffset, count, 0, calCount - count);
+        // Inline CopyIn for DB queue (buffer_num=2)
+        {
+            LocalTensor<T_X> x1In = inQueueX1_.AllocTensor<T_X>();
+            LocalTensor<T_X> x2In = inQueueX2_.AllocTensor<T_X>();
+            DataCopyPadExtParams<T_X> padParams{true, 0, static_cast<uint8_t>(calCount - count), (T_X)0.0};
+            DataCopyExtParams extParams{1, static_cast<uint32_t>(count * sizeof(T_X)), 0, 0, 0};
+            DataCopyPad(x1In, x1Gm_[srcGmOffset], extParams, padParams);
+            DataCopyPad(x2In, x2Gm_[srcGmOffset], extParams, padParams);
+            inQueueX1_.EnQue(x1In);
+            inQueueX2_.EnQue(x2In);
+        }
         LocalTensor<T_X> x1Local = inQueueX1_.DeQue<T_X>();
         LocalTensor<T_X> x2Local = inQueueX2_.DeQue<T_X>();
+
+        // Prefetch next chunk into DB slot (MTE2 async, overlaps with V compute below)
+        if (nextSrcGmOffset != UINT64_MAX) {
+            uint32_t nextCalCount = Aligned((uint64_t)(nextCount * sizeof(T_X)), ALIGN_32_FACTOR) / sizeof(T_X);
+            LocalTensor<T_X> x1Next = inQueueX1_.AllocTensor<T_X>();
+            LocalTensor<T_X> x2Next = inQueueX2_.AllocTensor<T_X>();
+            DataCopyPadExtParams<T_X> nextPadParams{true, 0, static_cast<uint8_t>(nextCalCount - nextCount), (T_X)0.0};
+            DataCopyExtParams nextExtParams{1, static_cast<uint32_t>(nextCount * sizeof(T_X)), 0, 0, 0};
+            DataCopyPad(x1Next, x1Gm_[nextSrcGmOffset], nextExtParams, nextPadParams);
+            DataCopyPad(x2Next, x2Gm_[nextSrcGmOffset], nextExtParams, nextPadParams);
+            inQueueX1_.EnQue(x1Next);
+            inQueueX2_.EnQue(x2Next);
+        }
 
         LocalTensor<float> workLocal = reduceSumBuf_.Get<float>();
         uint32_t calNum = Aligned((uint64_t)(count * sizeof(T_X)), ALIGN_512_FACTOR) / sizeof(T_X);
@@ -243,14 +266,11 @@ private:
         inQueueX2_.FreeTensor(x2Local);
 
         CopyOutX(xGm_, outQueueX_, srcGmOffset, count);
-        // Copy xOut to workspace
+        // Copy xOut to workspace (MTE3 async — caller ensures completion before next workspace read)
         event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
         RmsNorm::DataCopyImpl<float>(xOutTmpGm_[workSpaceOffset], xOutTmpLocal, 1, count);
-        SetFlag<HardEvent::MTE3_V>(eventMTE3V);
-        WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
     }
 
     template <bool IS_RSTD>
@@ -332,6 +352,12 @@ private:
         if constexpr (HAS_Y2_SCALE2) {
             y2TmpLocal = y2TmpBuf_.Get<float>();
         }
+
+        // Ensure all workspace writes from SubProcessRstd have completed before reading
+        event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventMTE3V);
+        WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
+
         for (uint32_t nIdx = 0; nIdx < nCnt_; nIdx++) {
             uint64_t realN = (nIdx == nCnt_ - 1) ? tailN_ : baseN_;
             uint64_t realNDtypeAlign = (nIdx == nCnt_ - 1) ? tailNDtypeAlign_ : baseNDtypeAlign_;
@@ -356,7 +382,6 @@ private:
 
             uint64_t gmOffsetX = mIdx * numN_ + nIdx * baseN_;
             uint64_t gmOffsetYTmp = nIdx * baseN_;
-            uint64_t gmOffsetScale = 0;
             DataCopyPadExtParams<float> padParams{
                 true,                    // isPad
                 static_cast<uint8_t>(0), // leftPadding
@@ -393,18 +418,20 @@ private:
                 inQueueBeta_.FreeTensor(betaLocal);
             }
 
-            // Copy (rmsOut * smooth) to workspace
+            // Copy (rmsOut * smooth) to workspace (MTE3 async — completion ensured at function end)
             event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-            event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
             SetFlag<HardEvent::V_MTE3>(eventVMTE3);
             WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
             RmsNorm::DataCopyImpl<float>(y1TmpGm_[gmOffsetYTmp], y1TmpLocal, 1, realN);
             if constexpr (HAS_Y2_SCALE2) {
                 RmsNorm::DataCopyImpl<float>(y2TmpGm_[gmOffsetYTmp], y2TmpLocal, 1, realN);
             }
-            SetFlag<HardEvent::MTE3_V>(eventMTE3V);
-            WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
         }
+
+        // Ensure all workspace MTE3 writes have completed before SubProcessY reads them
+        eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventMTE3V);
+        WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
     }
 
     template <typename T_YB>

@@ -135,17 +135,21 @@ public:
     {
         CopyInConstants();
 
+        PrefetchFirstRow(0);
+
         for (uint64_t mOuterIdx = 0; mOuterIdx < mOuterCnt_; mOuterIdx++) {
             uint64_t realM = mOuterIdx == (mOuterCnt_ - 1) ? tailMOuter_ : baseM_;
             uint64_t mOuterOffset = mOuterIdx * baseM_;
+            uint64_t gmBaseOffset = mOuterOffset * numN_;
 
-            // Phase 1: x1+x2 -> xoutTmp (row-by-row, double-buffered input)
-            PhaseAdd(realM, mOuterOffset * numN_);
-
-            // Phase 2: SquareReduceSum + Rstd on all rows
+            PhaseAddCompute(realM, gmBaseOffset);
             PhaseRstd(realM);
 
-            // Phase 3: Scale + Y (batch ReduceMax, row-by-row Y output)
+            // Prefetch next iteration's first row — MTE2 overlaps with PhaseScaleAndY's MTE3
+            if (mOuterIdx + 1 < mOuterCnt_) {
+                PrefetchFirstRow(mOuterIdx + 1);
+            }
+
             PhaseScaleAndY(realM, mOuterOffset);
         }
 
@@ -153,19 +157,10 @@ public:
     }
 
 private:
-    // ================================================================
-    //  Phase 1: Add -- double-buffered input pipeline (MTE2/V overlap)
-    //  Timeline per pair of rows:
-    //    Row N:   [DeQue_N] [Prefetch_N+1(MTE2)] [Compute_N(V)] [CopyOut_N(MTE3)] [Free_N]
-    //    Row N+1:                            [DeQue_N+1]          [Compute_N+1(V)] [CopyOut_N+1]
-    //  MTE2 for row N+1 overlaps with V compute for row N.
-    // ================================================================
-    __aicore__ inline void PhaseAdd(uint64_t realM, uint64_t gmBaseOffset)
+    // Prefetch first row of a given outer iteration into DB slot
+    __aicore__ inline void PrefetchFirstRow(uint64_t iter)
     {
-        LocalTensor<float> xoutTmpLocal = xoutTmpBuf_.Get<float>();
-        __local_mem__ float* xoutTmpAddr = (__local_mem__ float*)xoutTmpLocal.GetPhyAddr();
-
-        // Prefetch row 0 into double-buffer slot 0
+        uint64_t gmBaseOffset = iter * baseM_ * numN_;
         LocalTensor<T_X> x1Local = inQueueX1_.AllocTensor<T_X>();
         LocalTensor<T_X> x2Local = inQueueX2_.AllocTensor<T_X>();
         RmsNorm::DataCopyImpl<T_X>(x1Local, x1Gm_[gmBaseOffset], 1, numN_, 0,
@@ -174,15 +169,29 @@ private:
                                    baseNDtypeAlign_ - numN_);
         inQueueX1_.EnQue(x1Local);
         inQueueX2_.EnQue(x2Local);
+    }
+    // ================================================================
+    //  Phase 1: Add -- double-buffered input pipeline (MTE2/V overlap)
+    //  Timeline per pair of rows:
+    //    Row N:   [DeQue_N] [Prefetch_N+1(MTE2)] [Compute_N(V)] [CopyOut_N(MTE3)] [Free_N]
+    //    Row N+1:                            [DeQue_N+1]          [Compute_N+1(V)] [CopyOut_N+1]
+    //  MTE2 for row N+1 overlaps with V compute for row N.
+    // ================================================================
+    // Phase 1: Add with fused SquareReduceSum (row-by-row, double-buffered input)
+    // First row must be prefetched via PrefetchFirstRow before calling this.
+    __aicore__ inline void PhaseAddCompute(uint64_t realM, uint64_t gmBaseOffset)
+    {
+        LocalTensor<float> xoutTmpLocal = xoutTmpBuf_.Get<float>();
+        __local_mem__ float* xoutTmpAddr = (__local_mem__ float*)xoutTmpLocal.GetPhyAddr();
+        LocalTensor<float> xReduceLocal = xReduceTmpBuf_.Get<float>();
+        __local_mem__ float* xReduceAddr = (__local_mem__ float*)xReduceLocal.GetPhyAddr();
 
         for (uint64_t row = 0; row < realM; row++) {
             uint64_t rowGmOffset = gmBaseOffset + row * numN_;
 
-            // DeQue current row (waits for its MTE2 to complete)
             LocalTensor<T_X> x1Cur = inQueueX1_.DeQue<T_X>();
             LocalTensor<T_X> x2Cur = inQueueX2_.DeQue<T_X>();
 
-            // Prefetch next row into the other double-buffer slot (MTE2 async)
             if (row + 1 < realM) {
                 uint64_t nextGmOffset = gmBaseOffset + (row + 1) * numN_;
                 LocalTensor<T_X> x1Next = inQueueX1_.AllocTensor<T_X>();
@@ -195,9 +204,9 @@ private:
                 inQueueX2_.EnQue(x2Next);
             }
 
-            // Compute + CopyOut (V/MTE3 overlap with next row's MTE2)
             LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
-            CalculateAddRow(xoutTmpAddr + row * baseNDtypeAlign_, x1Cur, x2Cur, xOutLocal, numN_);
+            CalculateAddRow(xoutTmpAddr + row * baseNDtypeAlign_, xReduceAddr + row,
+                            x1Cur, x2Cur, xOutLocal, numN_);
 
             DataCopyExtParams extParams{1, (uint32_t)(numN_ * sizeof(T_X)), 0, 0, 0};
             DataCopyPad(xGm_[rowGmOffset], xOutLocal, extParams);
@@ -209,7 +218,8 @@ private:
     }
 
     __aicore__ inline void CalculateAddRow(
-        __local_mem__ float* xoutTmpDst, LocalTensor<T_X>& x1Local, LocalTensor<T_X>& x2Local,
+        __local_mem__ float* xoutTmpDst, __local_mem__ float* xReduceRowAddr,
+        LocalTensor<T_X>& x1Local, LocalTensor<T_X>& x2Local,
         LocalTensor<T_X>& xOutLocal, uint64_t count)
     {
         __local_mem__ T_X* x1Addr = (__local_mem__ T_X*)x1Local.GetPhyAddr();
@@ -219,17 +229,21 @@ private:
 
         __VEC_SCOPE__
         {
-            RegTensor<float> x1Reg, x2Reg, sumReg;
+            RegTensor<float> x1Reg, x2Reg, sumReg, sqReg, sqSumReg;
             RegTensor<half> sumFp16;
             RegTensor<bfloat16_t> sumBf16;
-            MaskReg preg;
+            MaskReg preg, pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            Duplicate(sqSumReg, 0.0f, pregFull);
             for (uint16_t i = 0; i < loopCnt; i++) {
                 preg = UpdateMask<float>(count);
                 LoadCastRegVF(x1Reg, x1Addr, i, preg);
                 LoadCastRegVF(x2Reg, x2Addr, i, preg);
                 Add(sumReg, x1Reg, x2Reg, preg);
-                // Store fp32 for later RMS norm computation
                 DataCopy<float, StoreDist::DIST_NORM_B32>(xoutTmpDst + i * V_LENGTH, sumReg, preg);
+                // Inline square accumulation for fused SquareReduceSum
+                Mul(sqReg, sumReg, sumReg, preg);
+                Add(sqSumReg, sqSumReg, sqReg, preg);
                 // Cast back to T_X for GM output
                 if constexpr (IsSameType<T_X, half>::value) {
                     Cast<half, float, castTraitFp322Fp16>(sumFp16, sumReg, preg);
@@ -239,6 +253,8 @@ private:
                     DataCopy<bfloat16_t, StoreDist::DIST_NORM_B16>(xOutAddr + i * V_LENGTH, sumBf16, preg);
                 }
             }
+            ReduceSum(sqSumReg, sqSumReg, pregFull);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceRowAddr, sqSumReg, pregOne);
         }
     }
 
@@ -247,11 +263,9 @@ private:
     // ================================================================
     __aicore__ inline void PhaseRstd(uint64_t realM)
     {
-        LocalTensor<float> xoutTmpLocal = xoutTmpBuf_.Get<float>();
         LocalTensor<float> xReduceLocal = xReduceTmpBuf_.Get<float>();
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
-
-        CalculateSquareReduceSum(xoutTmpLocal, xReduceLocal, realM);
+        // xReduceTmpBuf already contains per-row sum(x²) from fused PhaseAdd
         CalculateRstd(xReduceLocal, rstdLocal, realM);
     }
 
@@ -394,7 +408,7 @@ private:
         }
     }
 
-    // rstd = 1 / sqrt(avgFactor * sum_sq + epsilon) — same formula as original ComputeRstd
+    // rstd = 1/sqrt(var) via Rsqrt + Newton-Raphson + Halley correction
     __aicore__ inline void CalculateRstd(
         LocalTensor<float>& xReduceLocal, LocalTensor<float>& rstdLocal, uint32_t realM)
     {
@@ -404,21 +418,33 @@ private:
 
         __VEC_SCOPE__
         {
-            RegTensor<float> var, sqrtVar, rstd, one;
+            RegTensor<float> var, y0, t, t1, rstd, s;
             MaskReg pregLoop;
 
             uint32_t sreg = static_cast<uint32_t>(realM);
             for (uint16_t i = 0; i < loopRows; ++i) {
                 pregLoop = UpdateMask<float>(sreg);
-                Duplicate(one, 1.0f, pregLoop);
 
                 DataCopy(var, xReduceAddr + i * V_LENGTH);
                 Muls(var, var, avgFactor_, pregLoop);
                 Adds(var, var, epsilon_, pregLoop);
 
-                // rstd = 1 / sqrt(var) — matches original ComputeRstd exactly
-                Sqrt(sqrtVar, var, pregLoop);
-                Div(rstd, one, sqrtVar, pregLoop);
+                // Step 1: Rsqrt initial estimate
+                Rsqrt(y0, var, pregLoop);
+                // Step 2: Newton-Raphson — y1 = y0 * (1.5 - 0.5 * var * y0^2)
+                Muls(t, var, -0.5f, pregLoop);
+                Mul(t, t, y0, pregLoop);
+                Duplicate(t1, 1.5f, pregLoop);
+                Mula(t1, t, y0, pregLoop);
+                Mul(rstd, y0, t1, pregLoop);
+                // Step 3: Halley correction — rstd = rstd * (1 + e/2), e = 1 - var * rstd^2
+                Duplicate(s, 1.0f, pregLoop);
+                Mul(y0, rstd, rstd, pregLoop);
+                Muls(y0, y0, -1.0f, pregLoop);
+                Mula(s, y0, var, pregLoop);        // s = 1 - var * rstd^2 = e
+                Mul(s, s, rstd, pregLoop);         // s = e * rstd
+                Muls(s, s, 0.5f, pregLoop);        // s = e * rstd * 0.5
+                Add(rstd, rstd, s, pregLoop);      // rstd += e * rstd * 0.5
 
                 DataCopy(rstdAddr + i * V_LENGTH, rstd, pregLoop);
                 sreg = (sreg > static_cast<uint32_t>(V_LENGTH)) ? sreg - V_LENGTH : 0;
@@ -523,12 +549,10 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> rstdReg, absMaxReg, xReg, gammaReg, betaReg, smoothReg, tmpReg;
-            RegTensor<float> scalarQuantMax;
+            RegTensor<float> scalesReg, qMaxReg;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             MaskReg preg;
-
-            Duplicate(scalarQuantMax, quantMaxVal, pregOne);
 
             for (uint16_t curA = 0; curA < realM; curA++) {
                 Duplicate(absMaxReg, -INFINITY, pregFull);
@@ -553,10 +577,15 @@ private:
                     Max(absMaxReg, absMaxReg, tmpReg, pregFull);
                 }
                 ReduceMax(absMaxReg, absMaxReg, pregFull);
-                // scale = quantMax / maxAbs (scalar Div, then per-element Muls in ComputeRowY)
-                Div(absMaxReg, scalarQuantMax, absMaxReg, pregOne);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA, absMaxReg, pregOne);
             }
+            // Batch Div: quantMax / maxAbs for all rows in one VF operation
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            MaskReg pregScales = UpdateMask<float>(realM);
+            DataCopy<float>(scalesReg, scaleAddr);
+            Duplicate(qMaxReg, quantMaxVal, pregScales);
+            Div(scalesReg, qMaxReg, scalesReg, pregScales);
+            DataCopy<float>(scaleAddr, scalesReg, pregScales);
         }
     }
 

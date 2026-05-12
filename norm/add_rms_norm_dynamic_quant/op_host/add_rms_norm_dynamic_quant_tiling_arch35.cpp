@@ -328,7 +328,7 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
     uint64_t reduceSumBufLenAlign = Ops::Base::CeilAlign(reduceSumBufLen, static_cast<uint64_t>(B32_BLOCK_NUM));
 
     uint64_t totalSize =
-        3 * baseNReduceAlign * tilingParams.xDtypeSize +                       // x1/x2/xout
+        5 * baseNReduceAlign * tilingParams.xDtypeSize +                       // x1(DB×2) + x2(DB×2) + xout
         1 * baseNReduceAlign * sizeof(float) +                                 // xoutTmp(alloc bigger than use)
         1 * reduceSumBufLenAlign * sizeof(float) +                             // reduceBuf
         1 * baseNDtypeAlign * tilingParams.xDtypeSize +                        // gamma
