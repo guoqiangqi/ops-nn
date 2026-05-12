@@ -839,7 +839,7 @@ private:
             }
             AscendC::PRINTF("P2 final: idx[0]=%u idx[999]=%u idx[1000]=%u idx[1999]=%u idx[2999]=%u idx[4999]=%u\n",
                 idx[0], idx[999], idx[1000], idx[1999], idx[2999], idx[4999]);
-            DataCacheCleanAndInvalid<uint32_t>(indicesGm_, 0, numInp_);
+            AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(indicesGm_);
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
