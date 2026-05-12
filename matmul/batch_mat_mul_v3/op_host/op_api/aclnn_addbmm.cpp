@@ -229,6 +229,7 @@ static const aclTensor* addBmmProcessEmptyTensor(const aclTensor* self, const ac
     // 获取self的第2维度和mat2的最后1维度作为输出shape
     op::Shape outShape = {selfShape.GetDim(1), mat2Shape.GetDim(2)};
     auto out = executor->AllocTensor(outShape, self->GetDataType());
+    CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
     OP_LOGI("Returning an empty tensor without actually doing calculation");
     return out;
 }
@@ -239,7 +240,9 @@ const aclTensor* addBmmProcessBroadcastSelf(
     std::vector<int64_t> tensorShape{(batch1->GetViewShape())[SECOND_DIM], (batch2->GetViewShape())[THIRD_DIM]};
     int64_t tensorSize = tensorShape.size();
     auto outShape = executor->AllocIntArray(tensorShape.data(), tensorSize);
+    CHECK_RET(outShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto out = l0op::BroadcastTo(self, outShape, executor);
+    CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return out;
 }
 
@@ -250,9 +253,9 @@ static const aclTensor* SelfMulsBetaProcess(const aclTensor* self, const aclScal
     if (self != nullptr && self->GetDataType() == op::DataType::DT_BF16) {
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
     }
-    CHECK_RET(selfContiguous != nullptr, nullptr);
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* mulOut = l0op::Muls(selfContiguous, beta->ToFloat(), executor);
-    CHECK_RET(mulOut != nullptr, nullptr);
+    CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return mulOut;
 }
 
