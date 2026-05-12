@@ -49,6 +49,7 @@ public:
         this->updatesDim1 = tilingData->updatesDim1;
         this->coreNums = tilingData->coreNums;
         this->dim = tilingData->realDim;
+        this->includeSelf = tilingData->includeSelf;
         
         TPipe* pipe = tPipe;
         TBuf<TPosition::VECCALC> allUbBuf;
@@ -465,6 +466,7 @@ public:
         scatter.SetIndicesInfo(params.indicesDim0, params.indicesDim1);
         scatter.SetUpdatesInfo(params.updatesDim0, params.updatesDim1);
         scatter.SetCoreNums(this->coreNums);
+        scatter.SetIncludeSelf(this->includeSelf);
         scatter.Process();
     }
 
@@ -553,6 +555,7 @@ private:
     uint64_t updatesDim1 = 0; // updates.shape[1]
     uint32_t coreNums;
     uint32_t dim; // 1: 中间轴scatter 2: 最后轴scatter
+    uint64_t includeSelf = 1;
     LocalTensor<uint8_t> allUbLocal;
 };
 }

@@ -16,7 +16,9 @@
 #define SCATTER_ELEMENTS_V2_H
 #include "kernel_operator.h"
 
-#define IS_CAST_FLOAT (((is_same<T, half>::value) || (is_same<T, bfloat16_t>::value)) && MODE == 2)
+#define IS_CAST_FLOAT (((is_same<T, half>::value) || (is_same<T, bfloat16_t>::value)) && (MODE == 2 || MODE == 3 || MODE == 4 || MODE == 5 || MODE == 6))
+#define IS_MEAN_MODE (MODE == 6)
+#define NEED_HIT_COUNT (MODE == 2 || MODE == 3 || MODE == 4 || MODE == 5 || MODE == 6)
 #define IS_CAST_INT (is_same<U, int64_t>::value)
 using namespace AscendC;
 
@@ -75,6 +77,7 @@ public:
         lastIndicesEach = tiling_data->lastIndicesEach;
         lastIndicesLast = tiling_data->lastIndicesLast;
         oneTime = tiling_data->oneTime;
+        includeSelf = tiling_data->includeSelf;
 
         inputGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(input), inputCount);
         indicesGm.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(indices), indicesCount);
@@ -100,6 +103,10 @@ public:
                 inputTemp = calcSelfBuf.Get<float>();
                 updatesTemp = calcUpdatesBuf.Get<float>();
             }
+            if constexpr (NEED_HIT_COUNT) {
+                pipe->InitBuffer(calcCountBuf, inputAlign * sizeof(int));
+                countLocal = calcCountBuf.Get<int>();
+            }
         } else {
             pieceEach = inputEach;
             pieceLast = inputLast;
@@ -124,6 +131,10 @@ public:
                 pipe->InitBuffer(calcUpdatesBuf, updatesAlign * sizeof(float));
                 inputTemp = calcSelfBuf.Get<float>();
                 updatesTemp = calcUpdatesBuf.Get<float>();
+            }
+            if constexpr (NEED_HIT_COUNT) {
+                pipe->InitBuffer(calcCountBuf, inputAlign * sizeof(int));
+                countLocal = calcCountBuf.Get<int>();
             }
 
             pipe->InitBuffer(inQueueSelf, BUFFER_NUM, inputAlign * sizeof(T));
@@ -161,10 +172,109 @@ public:
     {
         if constexpr (MODE == 1) {
             inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
-        } else if constexpr (IS_CAST_FLOAT) {
-            inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
-        } else {
-            inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
+        } else if constexpr (MODE == 2) {
+            int hitCount = countLocal.GetValue(kIndex);
+            countLocal.SetValue(kIndex, hitCount + 1);
+            if constexpr (IS_CAST_FLOAT) {
+                if (includeSelf == 0 && hitCount == 0) {
+                    inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
+                } else {
+                    inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
+                }
+            } else {
+                if (includeSelf == 0 && hitCount == 0) {
+                    inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                } else {
+                    inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
+                }
+            }
+        } else if constexpr (MODE == 3) {
+            int hitCount = countLocal.GetValue(kIndex);
+            countLocal.SetValue(kIndex, hitCount + 1);
+            if constexpr (IS_CAST_FLOAT) {
+                if (includeSelf == 0 && hitCount == 0) {
+                    inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
+                } else {
+                    inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) * updatesTemp.GetValue(k));
+                }
+            } else {
+                if (includeSelf == 0 && hitCount == 0) {
+                    inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                } else {
+                    inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) * updatesLocal.GetValue(k));
+                }
+            }
+        } else if constexpr (MODE == 4) {
+            int hitCount = countLocal.GetValue(kIndex);
+            countLocal.SetValue(kIndex, hitCount + 1);
+            if constexpr (IS_CAST_FLOAT) {
+                auto inputValue = inputTemp.GetValue(kIndex);
+                auto updateValue = updatesTemp.GetValue(k);
+                inputTemp.SetValue(kIndex, includeSelf == 0 && hitCount == 0 ? updateValue : (inputValue < updateValue ? inputValue : updateValue));
+            } else {
+                auto inputValue = inputLocal.GetValue(kIndex);
+                auto updateValue = updatesLocal.GetValue(k);
+                inputLocal.SetValue(kIndex, includeSelf == 0 && hitCount == 0 ? updateValue : (inputValue < updateValue ? inputValue : updateValue));
+            }
+        } else if constexpr (MODE == 5) {
+            int hitCount = countLocal.GetValue(kIndex);
+            countLocal.SetValue(kIndex, hitCount + 1);
+            if constexpr (IS_CAST_FLOAT) {
+                auto inputValue = inputTemp.GetValue(kIndex);
+                auto updateValue = updatesTemp.GetValue(k);
+                inputTemp.SetValue(kIndex, includeSelf == 0 && hitCount == 0 ? updateValue : (inputValue > updateValue ? inputValue : updateValue));
+            } else {
+                auto inputValue = inputLocal.GetValue(kIndex);
+                auto updateValue = updatesLocal.GetValue(k);
+                inputLocal.SetValue(kIndex, includeSelf == 0 && hitCount == 0 ? updateValue : (inputValue > updateValue ? inputValue : updateValue));
+            }
+        } else if constexpr (MODE == 6) {
+            int hitCount = countLocal.GetValue(kIndex);
+            countLocal.SetValue(kIndex, hitCount + 1);
+            if constexpr (IS_CAST_FLOAT) {
+                if (includeSelf != 0) {
+                    inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
+                } else if (hitCount == 0) {
+                    inputTemp.SetValue(kIndex, updatesTemp.GetValue(k));
+                } else {
+                    inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
+                }
+            } else {
+                if (includeSelf != 0) {
+                    inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
+                } else if (hitCount == 0) {
+                    inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
+                } else {
+                    inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
+                }
+            }
+        }
+    }
+
+    __aicore__ inline void InitHitCount(uint64_t count)
+    {
+        if constexpr (NEED_HIT_COUNT) {
+            for (uint64_t i = 0; i < count; ++i) {
+                countLocal.SetValue(i, 0);
+            }
+        }
+    }
+
+    __aicore__ inline void CalcMeanValue(uint64_t count)
+    {
+        if constexpr (IS_MEAN_MODE) {
+            for (uint64_t i = 0; i < count; ++i) {
+                int hitCount = countLocal.GetValue(i);
+                if (hitCount == 0) {
+                    continue;
+                }
+                int divisor = includeSelf == 0 ? hitCount : hitCount + 1;
+                if constexpr (IS_CAST_FLOAT) {
+                    inputTemp.SetValue(i, inputTemp.GetValue(i) / static_cast<float>(divisor));
+                } else {
+                    inputLocal.SetValue(i, inputLocal.GetValue(i) / static_cast<T>(divisor));
+                }
+            }
         }
     }
 
@@ -197,6 +307,7 @@ public:
                 PIPE_MTE2_V();
                 Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
             }
+            InitHitCount(inputAlign);
             PipeBarrier<PIPE_ALL>();
             for (uint64_t j = 0; j < currentIndices; ++j) {
                 for (uint64_t k = 0; k < indicesOneTime; ++k) {
@@ -206,6 +317,7 @@ public:
                 }
             }
             PipeBarrier<PIPE_ALL>();
+            CalcMeanValue(inputAlign);
             if constexpr (IS_CAST_FLOAT) {
                 Cast(inputLocal, inputTemp, RoundMode::CAST_RINT, inputAlign);
                 PIPE_V_MTE3();
@@ -239,6 +351,7 @@ public:
                     PIPE_MTE2_V();
                     Cast(inputTemp, inputLocal, RoundMode::CAST_NONE, inputAlign);
                 }
+                InitHitCount(inputAlign);
 
                 for (uint64_t j = 0; j < indicesLoop; ++j) {
                     uint64_t currentIndices = indicesEach;
@@ -270,6 +383,7 @@ public:
                     }
                 }
                 PipeBarrier<PIPE_ALL>();
+                CalcMeanValue(inputAlign);
                 if constexpr (IS_CAST_FLOAT) {
                     Cast(inputLocal, inputTemp, RoundMode::CAST_RINT, inputAlign);
                     PIPE_V_MTE3();
@@ -311,11 +425,11 @@ public:
 private:
     TPipe* pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueSelf, inQueueIndics, inQueueUpdates;
-    TBuf<QuePosition::VECCALC> calcSelfBuf, calcUpdatesBuf, calcIndices32Buf;
+    TBuf<QuePosition::VECCALC> calcSelfBuf, calcUpdatesBuf, calcIndices32Buf, calcCountBuf;
     GlobalTensor<T> inputGm, updatesGm;
     GlobalTensor<U> indicesGm;
     LocalTensor<float> inputTemp, updatesTemp;
-    LocalTensor<int> indicesTemp, indices32Local;
+    LocalTensor<int> indicesTemp, indices32Local, countLocal;
     LocalTensor<U> indicesLocal;
     LocalTensor<T> inputLocal, updatesLocal;
     DataCopyPadExtParams<uint32_t> padParams;
@@ -351,6 +465,7 @@ private:
     uint64_t lastIndicesEach;
     uint64_t lastIndicesLast;
     uint64_t oneTime;
+    uint64_t includeSelf;
     uint32_t dataAlign = 32;
 };
 #endif // SCATTER_ELEMENTS_V2_H
