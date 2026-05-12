@@ -269,6 +269,7 @@ inline void SimtGMMerge(int64_t start, int64_t mid, int64_t end,
         } else {
             dst[start + outIdx] = src[mid + jIdx];
         }
+        Simt::ThreadBarrier();
     }
 }
 
