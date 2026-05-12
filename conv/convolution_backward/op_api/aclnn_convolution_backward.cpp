@@ -1311,7 +1311,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
                      "The calculation with empty tensor failed, Conv2dBackpropInput return nullptr."),
              return ACLNN_ERR_INNER_NULLPTR);
-    auto status = OutputPostProcess(outputTensor.gradInput, gradInputNC1HWC0, "gradInput", params.groups, params.outputPadding, executor);
+    auto status = OutputPostProcess(outputTensor.gradInput, gradInputNC1HWC0, "gradInput", params.groups, executor);
     CHECK_RET(status == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
   }
 
@@ -2174,7 +2174,7 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
           return ACLNN_ERR_INNER_NULLPTR);
       auto gradInputNCDHW = DoPostMatmulForConv3dBpInput(gradInputND, inputTensor, outputTensor, executor, conv2MmMode);
       CHECK_RET(gradInputNCDHW != nullptr, ACLNN_ERR_INNER_NULLPTR);
-      status = OutputPostProcess(outputTensor.gradInput, gradInputNCDHW, "gradInput", params.groups, params.outputPadding, executor);
+      status = OutputPostProcess(outputTensor.gradInput, gradInputNCDHW, "gradInput", params.groups, executor);
       CHECK_RET(status == ACLNN_SUCCESS, status);
       conv3DBp2MatmulMask[0] = true;
     }
