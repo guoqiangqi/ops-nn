@@ -46,7 +46,6 @@ constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t SMOOTH_SCALE1_BIN_OFFSET = 1;
-constexpr uint32_t FULL_LOAD_R_MAX = 16384;
 constexpr uint32_t ALIGN_SPACE = 1 * 1024;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 
@@ -375,78 +374,90 @@ int64_t AddRmsNormDynamicQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, in
     uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));
     uint64_t baseNB32Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(B32_BLOCK_NUM));
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
+    uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseN, tilingParams.xReduceAlignNum);
+
+    // powerSplit for ReduceSum
     tmpPower = std::floor(std::log(baseNDtypeAlign - 1) / std::log(LOG_2));
     tmpPower = std::pow(LOG_2, tmpPower);
     int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
     int64_t vectorLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
-    int64_t firstVcaddLength = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tmpPower, vectorLength), blockSize) * blockSize;
-    int64_t LastUbSize =
-        tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize - // gamma
-        tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize -   // smoothScale1/smoothScale2
-        ALIGN_SPACE;                                                             // Scale1/rstd/xReduceTmp align space
-    if(tilingParams.hasBeta){
-        LastUbSize -= baseNDtypeAlign * tilingParams.xDtypeSize; // beta
-    }
-    int64_t mutilBaseM = 3 * baseNDtypeAlign * tilingParams.xDtypeSize + // x1/x2/xout
-                         baseNDtypeAlign * sizeof(float) +               // xoutTmp
-                         DOUBLE_BUFFER * baseNB8Align * sizeof(int8_t) + // y1 * double
-                         baseNB32Align * sizeof(float) +                 // y1Tmp
-                         2 * sizeof(float) +                             // rstd/xReduceTmp
-                         DOUBLE_BUFFER * sizeof(float) +                 // Scale1 * double
-                         firstVcaddLength * sizeof(float);               // xTmp
+    int64_t firstVcaddUnit = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tmpPower, vectorLength), blockSize) * blockSize;
 
-    if (tilingParams.hasY2Scale2) {
-        mutilBaseM += DOUBLE_BUFFER * baseNB8Align * sizeof(int8_t) + // y2 * double
-                      baseNB32Align * sizeof(float) +                 // y2Tmp
-                      DOUBLE_BUFFER * sizeof(float);                  // Scale2 * double
+    // === Fixed part (does NOT scale with baseM) ===
+    int64_t fixedPart = 0;
+    // Double-buffered input queues: x1, x2 (DB_BUF_CNT=2 buffers x 2 queues x 1 row each)
+    fixedPart += DOUBLE_BUFFER * 2 * baseNReduceAlign * tilingParams.xDtypeSize;
+    // Transient x output: outQueueX (1 row)
+    fixedPart += baseNDtypeAlign * tilingParams.xDtypeSize;
+    // Weight constants (1 row each): gamma + smoothScale + beta
+    uint32_t weightCount = 1 + tilingParams.quantBufCnt + (tilingParams.hasBeta ? 1 : 0);
+    fixedPart += weightCount * baseNDtypeAlign * tilingParams.xDtypeSize;
+    // Y output buffers (1 row each): y1 + y2 (T_Y = 1 byte for all 950 output types)
+    uint32_t yBufCount = 1 + (tilingParams.hasY2Scale2 ? 1 : 0);
+    fixedPart += yBufCount * baseNB8Align;
+    // Alignment padding
+    fixedPart += ALIGN_SPACE;
+
+    int64_t remainingUb = tilingParams.maxUbSize - fixedPart;
+    if (remainingUb <= 0) {
+        return 0; // Even 1 row of input doesn't fit
     }
-    int64_t fullLoadBaseM = LastUbSize / mutilBaseM;
-    uint64_t usedUbSize =
-        CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddLength);
-    while (usedUbSize > tilingParams.maxUbSize && fullLoadBaseM > 0) {
+
+    // === baseM-dependent part ===
+    // xoutTmpBuf: baseM * baseNDtypeAlign * sizeof(float)
+    // xTmpBuf: baseM * firstVcaddUnit * sizeof(float)
+    // rstdBuf + xReduceTmpBuf + scale1Buf: 3 * CeilAlign(baseM, 8) * sizeof(float)
+    // scale2Buf: CeilAlign(baseM, 8) * sizeof(float) if has Y2
+    int64_t rstdCount = 3 + (tilingParams.hasY2Scale2 ? 1 : 0);
+    // Approximate CeilAlign(baseM, 8) ≈ baseM for initial estimate
+    int64_t perBaseMCost = baseNDtypeAlign * sizeof(float) + firstVcaddUnit * sizeof(float) + rstdCount * sizeof(float);
+
+    int64_t fullLoadBaseM = remainingUb / perBaseMCost;
+    // Verify with exact calculation (CeilAlign(baseM, 8) for rstd/scale buffers)
+    uint64_t usedUb = CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddUnit);
+    while (usedUb > tilingParams.maxUbSize && fullLoadBaseM > 0) {
         fullLoadBaseM--;
-        usedUbSize =
-            CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddLength);
+        usedUb = CalUsedSize(fullLoadBaseM, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddUnit);
     }
     return fullLoadBaseM;
 }
 
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(
-    uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign, 
-    int64_t firstVcaddLength)
+    uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, uint64_t baseNDtypeAlign,
+    int64_t firstVcaddUnit)
 {
+    uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseNDtypeAlign, tilingParams.xReduceAlignNum);
     uint64_t ubFactorRstd = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
+    int64_t rstdCount = 3 + (tilingParams.hasY2Scale2 ? 1 : 0);
+
     uint64_t totalSize = 0;
-    totalSize += baseNDtypeAlign * tilingParams.xDtypeSize +
-                 tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize + ALIGN_SPACE;
-    totalSize +=
-        baseM * (3 * baseNDtypeAlign * tilingParams.xDtypeSize + baseNDtypeAlign * sizeof(float)); // x1/x2/xout + xTmp
-    totalSize += baseM * (baseNB8Align * sizeof(int8_t) * DOUBLE_BUFFER +                          // y1 * double
-                          baseNB32Align * sizeof(float));                                          // y1Tmp
-    totalSize += 2 * ubFactorRstd * sizeof(float);                                                 // rstd/xReduceTmp
-    totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);                                     // Scale1 * double
-    totalSize += baseM * firstVcaddLength * sizeof(float);                                         // xTmp
-    if (tilingParams.hasY2Scale2) {
-        totalSize += baseM * (baseNB8Align * sizeof(int8_t) * DOUBLE_BUFFER + // y2 * double
-                              baseNB32Align * sizeof(float));                 // y2Tmp
-        totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);            // Scale2 * double
-    }
-    if(tilingParams.hasBeta){
-        totalSize += baseNDtypeAlign * tilingParams.xDtypeSize;// beta
-    }
+
+    // === Fixed part ===
+    totalSize += DOUBLE_BUFFER * 2 * baseNReduceAlign * tilingParams.xDtypeSize; // inQueueX1 + inQueueX2
+    totalSize += baseNDtypeAlign * tilingParams.xDtypeSize;                      // outQueueX
+    uint32_t weightCount = 1 + tilingParams.quantBufCnt + (tilingParams.hasBeta ? 1 : 0);
+    totalSize += weightCount * baseNDtypeAlign * tilingParams.xDtypeSize; // gamma + smooth + beta
+    uint32_t yBufCount = 1 + (tilingParams.hasY2Scale2 ? 1 : 0);
+    totalSize += yBufCount * baseNB8Align; // y1 + y2 (1 byte each)
+    totalSize += ALIGN_SPACE;
+
+    // === baseM-dependent ===
+    totalSize += baseM * baseNDtypeAlign * sizeof(float); // xoutTmpBuf
+    totalSize += baseM * firstVcaddUnit * sizeof(float);  // xTmpBuf
+    totalSize += rstdCount * ubFactorRstd * sizeof(float); // rstd + xReduceTmp + scale1 + [scale2]
+
     return totalSize;
 }
 
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormDynamicQuantRegbaseTiling SetTilingParams.");
-    uint64_t tmpUBSize;
     tilingParams.powerLoop = 1;
 
-    // 1. 全载模版切分修改 全载选择条件修改为新UB buffer分配方式 perf
+    // 1. Perf template: full N, baseM rows per outer iteration (buffer reuse model)
     int64_t tmpPower = 0;
     int64_t fullLoadBaseM = CalFullLoadBaseM(tilingParams.numN, tmpPower);
-    if (fullLoadBaseM >= 1 && tilingParams.numN <= FULL_LOAD_R_MAX) {
+    if (fullLoadBaseM >= 1) {
         tilingParams.baseN = tilingParams.numN;
         tilingParams.baseM = std::min(fullLoadBaseM, static_cast<int64_t>(tilingParams.mPerCore));
         tilingParams.powerSplit = tmpPower;
@@ -454,33 +465,8 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
         return ge::GRAPH_SUCCESS;
     }
 
-    // 2.全载性能模版未覆盖到的部分走原来的模版
-    tmpUBSize = CalUBTotalSize(1, tilingParams.numN);
-    if (tmpUBSize <= tilingParams.maxUbSize) {
-        tilingParams.baseN = tilingParams.numN;
-        uint64_t justNUBSize = CalUBTotalSize(0, tilingParams.baseN);
-        uint64_t rstdCount = tilingParams.hasY2Scale2 ? 3 : 2; // rstd/scale1/scale2
-        uint64_t rstdRemainUBSize = rstdCount * BLOCK_SIZE;
-        // Note: CalUBTotalSize(M, N) can be see as:
-        //       CalUBTotalSize(M, N) = rstdCount*AlignB32(M) + b*Align1(N) + c*M*Align2(N)
-        //       CalUBTotalSize(1, N) = rstdCount*BLOCK_SIZE + b*Align1(N) + c*Align2(N)
-        //       CalUBTotalSize(0, N) = b*Align1(N)
-        // Note:
-        //       rstdCount*M*sizeof(float) + b*Align1(N) + c*M*Align2(N) ~= UBSize - rstdCount*BLOCK_SIZE
-        //       baseM ~= (UBSize - rstdCount*BLOCK_SIZE - b*Align1(N)) / (c*Align2(N) + rstdCount*sizeof(float))
-        //       baseM ~= (UBSize - rstdCount*BLOCK_SIZE - CalUBTotalSize(1, N)) /
-        //                (CalUBTotalSize(1, N) - rstdCount*BLOCK_SIZE - CalUBTotalSize(0, N) + rstdCount*sizeof(float))
-        tilingParams.baseM = 1;
-        if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
-            tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
-                                 (tmpUBSize - rstdRemainUBSize - justNUBSize + rstdCount * sizeof(float));
-        }
-        tilingParams.tilingType = TILING_TYPE_NORMAL;
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // 3. Cut n
-    tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
+    // 2. SplitReduce: cut N when even 1 row of input doesn't fit in UB
+    uint64_t tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
         while (CalUBTotalSize(1, tmpPowerCutN * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
@@ -525,10 +511,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
     uint64_t reduceBufLen = tilingParams.baseNReduceAlign / (2 * tilingParams.vecLength);
     tilingParams.reduceBufLenAlign = Ops::Base::CeilAlign(reduceBufLen, static_cast<uint64_t>(B32_BLOCK_NUM));
 
-    if (TILING_TYPE_NORMAL == tilingParams.tilingType) {
-        uint64_t tmpPower = std::floor(std::log(tilingParams.baseNReduceAlign) / std::log(LOG_2));
-        tilingParams.powerSplit = std::pow(LOG_2, tmpPower);
-    }
+    // powerSplit is already set by SetTilingParams for Perf/SplitReduce types
 
     SetTilingData();
     PrintTilingData();
@@ -588,7 +571,11 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::PostTiling()
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
-    size_t sysWorkSpaceSize = DEFAULT_SYS_WORKSPACE;
+    size_t sysWorkSpaceSize = 0;
+    // SplitReduce needs sysWorkspace for framework-level multi-core coordination
+    if (TILING_TYPE_SPILT == tilingParams.tilingType) {
+        sysWorkSpaceSize = DEFAULT_SYS_WORKSPACE;
+    }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;

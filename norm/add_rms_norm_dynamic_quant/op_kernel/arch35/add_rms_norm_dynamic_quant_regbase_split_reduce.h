@@ -166,12 +166,14 @@ public:
                 rstdLocal, 0, xGmOffset, masterLoop, powerTailLoop, powerTailTail, avgFactor_, epsilon_);
             // Process reducemax & Store (rmsout*smooth) to workSpace
             SubProcessReduceMax(scale1Local, scale2Local, rstdLocal, mIdx);
-            // Process scale
-            PipeBarrier<PIPE_V>();
-            SubProcessScale(scale1Local, scale2Local);
-            // Copy out y
-            PipeBarrier<PIPE_V>();
+            // Convert maxAbs -> quantMax/maxAbs for Muls-based Y computation
+            SubProcessScaleFast<T_Y>(scale1Local);
+            if constexpr (HAS_Y2_SCALE2) { SubProcessScaleFast<T_Y>(scale2Local); }
+            // Copy out y (Muls-based quantization)
             SubProcessY(scale1Local, scale2Local, mIdx);
+            // Invert scale: quantMax/maxAbs -> maxAbs/quantMax for output
+            SubProcessInvertScale(scale1Local);
+            if constexpr (HAS_Y2_SCALE2) { SubProcessInvertScale(scale2Local); }
             // Copy out scale
             outQueueScale1_.EnQue<float>(scale1Local);
             if constexpr (HAS_Y2_SCALE2) {
@@ -407,11 +409,77 @@ private:
         }
     }
 
-    __aicore__ inline void SubProcessScale(LocalTensor<float>& scale1Local, LocalTensor<float>& scale2Local)
+    template <typename T_YB>
+    __aicore__ inline void SubProcessScaleFast(LocalTensor<float>& scaleLocal)
     {
-        ComputeScale<T_Y>(scale1Local, 0);
-        if constexpr (HAS_Y2_SCALE2) {
-            ComputeScale<T_Y>(scale2Local, 0);
+        float quantMaxVal;
+        if constexpr (IsSameType<T_YB, int8_t>::value) { quantMaxVal = 127.0f; }
+        else if constexpr (IsSameType<T_YB, fp8_e4m3fn_t>::value) { quantMaxVal = 448.0f; }
+        else if constexpr (IsSameType<T_YB, fp8_e5m2_t>::value) { quantMaxVal = 57344.0f; }
+        else if constexpr (IsSameType<T_YB, hifloat8_t>::value) { quantMaxVal = 32768.0f; }
+
+        __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> scaleReg, qMaxReg;
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr);
+            Duplicate(qMaxReg, quantMaxVal, pregOne);
+            Div(scaleReg, qMaxReg, scaleReg, pregOne); // scale = quantMax / maxAbs
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr, scaleReg, pregOne);
+        }
+    }
+
+    __aicore__ inline void SubProcessInvertScale(LocalTensor<float>& scaleLocal)
+    {
+        __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> scaleReg, oneReg;
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            Duplicate(oneReg, 1.0f, pregOne);
+            DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr);
+            Div(scaleReg, oneReg, scaleReg, pregOne); // 1 / (quantMax/maxAbs) = maxAbs/quantMax
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr, scaleReg, pregOne);
+        }
+    }
+
+    template <typename T_YB>
+    __aicore__ inline void ComputeYFast(
+        LocalTensor<T_YB>& yLocal, LocalTensor<float>& scaleLocal, LocalTensor<float>& yTmpLocal,
+        uint32_t rstdScaleOffset, uint32_t calCount)
+    {
+        __local_mem__ T_YB* yAddr = (__ubuf__ T_YB*)yLocal.GetPhyAddr();
+        __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __local_mem__ float* xAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
+        uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> yRegFp32, scaleReg;
+            RegTensor<half> yRegFp16;
+            RegTensor<int32_t> yRegInt32;
+            RegTensor<T_YB> yReg;
+            MaskReg maskReg;
+
+            DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+            for (uint16_t idx = 0; idx < repeatTimes; idx++) {
+                maskReg = UpdateMask<float>(calCount);
+                DataCopy<float>(yRegFp32, xAddr + idx * V_LENGTH);
+                // Muls instead of Div: y = yTmp * (quantMax/maxAbs)
+                Muls(yRegFp32, yRegFp32, scaleReg, maskReg);
+                if constexpr (IsSameType<T_YB, int8_t>::value) {
+                    RegTensor<float> yRegFp32Tmp;
+                    Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
+                    Cast<half, float, castTraitFp322Fp16>(yRegFp16, yRegFp32Tmp, maskReg);
+                    Cast<T_YB, half, castTraitFp162Int8>(yReg, yRegFp16, maskReg);
+                } else if constexpr (IsSameType<T_YB, fp8_e4m3fn_t>::value || IsSameType<T_YB, fp8_e5m2_t>::value) {
+                    Cast<T_YB, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
+                } else if constexpr (IsSameType<T_YB, hifloat8_t>::value) {
+                    Cast<T_YB, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
+                }
+                DataCopy<T_YB, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+            }
         }
     }
 
@@ -452,9 +520,9 @@ private:
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
-            ComputeY(y1Local, scale1Local, y1TmpLocal, 0, baseNDtypeAlign_);
+            ComputeYFast<T_Y>(y1Local, scale1Local, y1TmpLocal, 0, baseNDtypeAlign_);
             if constexpr (HAS_Y2_SCALE2) {
-                ComputeY(y2Local, scale2Local, y2TmpLocal, 0, baseNDtypeAlign_);
+                ComputeYFast<T_Y>(y2Local, scale2Local, y2TmpLocal, 0, baseNDtypeAlign_);
             }
 
             outQueueY1_.EnQue<T_Y>(y1Local);
