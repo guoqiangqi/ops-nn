@@ -510,22 +510,22 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
   }
   if (inputDim == CONV3DINPUTDIM) {
     if (tensorName == "weight") {
-      inputTensor = l0op::TransData(inputTensor, Format::FORMAT_FRACTAL_Z_3D, params.groups, params.outputPadding, executor);
+      inputTensor = l0op::TransData(inputTensor, Format::FORMAT_FRACTAL_Z_3D, params.groups, executor);
     } else {
       if (tensorName == "input" && !transDataFlag) {
           return ACLNN_SUCCESS;
       }
-      inputTensor = l0op::TransData(inputTensor, Format::FORMAT_NDC1HWC0, params.groups, params.outputPadding, executor);
+      inputTensor = l0op::TransData(inputTensor, Format::FORMAT_NDC1HWC0, params.groups, executor);
     }
   } else {
     if (tensorName == "weight") {
       if (c04Flag) {
-        inputTensor = l0op::TransData(inputTensor, Format::FORMAT_FRACTAL_Z_C04, params.groups, params.outputPadding, executor);
+        inputTensor = l0op::TransData(inputTensor, Format::FORMAT_FRACTAL_Z_C04, params.groups, executor);
       } else {
-        inputTensor = l0op::TransData(inputTensor, Format::FORMAT_FRACTAL_Z, params.groups, params.outputPadding, executor);
+        inputTensor = l0op::TransData(inputTensor, Format::FORMAT_FRACTAL_Z, params.groups, executor);
       }
     } else {
-      inputTensor = l0op::TransData(inputTensor, Format::FORMAT_NC1HWC0, params.groups, params.outputPadding, executor);
+      inputTensor = l0op::TransData(inputTensor, Format::FORMAT_NC1HWC0, params.groups, executor);
     }
   }
   OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, %s with TransData"
