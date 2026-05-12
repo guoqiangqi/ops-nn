@@ -521,7 +521,9 @@ bool WeightQuantBatchMatmulV2WeightNz::AnalyzeBiasShape(const gert::StorageShape
             bool biasBatchValid = biasWithBatch3 == inputParams_.batchY3 && biasWithBatch2 == inputParams_.batchY2 &&
                                   biasWithBatch1 == inputParams_.batchY1 && biasWithBatch0 == inputParams_.batchY0;
             if (!biasBatchValid) {
-                OP_LOGE("[WeightQuantBatchMatmulV2]", "Batch of Bias  must be equal to Out !");
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    "[WeightQuantBatchMatmulV2]", "bias, out", "bias_batch, out_batch",
+                    "batch dimensions of bias and out must be equal");
                 return false;
             }
         }
@@ -605,7 +607,9 @@ bool WeightQuantBatchMatmulV2WeightNz::AnalyzeInputShape(
     bool batch0Invalid = inputParams_.batchX0 != inputParams_.batchWeight0 && inputParams_.batchX0 != 1 &&
                          inputParams_.batchWeight0 != 1;
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid) {
-        OP_LOGE("[WeightQuantBatchMatmulV2]", "x and weight batch broadcast failed!");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "[WeightQuantBatchMatmulV2]", "x, weight", "x_batch, weight_batch",
+            "batch dimensions of x and weight are not broadcastable");
         return false;
     }
     return true;
@@ -961,13 +965,13 @@ bool WeightQuantBatchMatmulV2WeightNz::GetMmTilingInput(MmTilingInput& mmTilingI
     if (aFormat == ge::FORMAT_ND || aFormat == ge::FORMAT_FRACTAL_NZ) {
         mmTilingInput.aPosition = matmul_tiling::TPosition::GM;
     } else {
-        OP_LOGE(inputParams_.opName, "The format of input a is unsupported.");
+        OP_LOGE_FOR_INVALID_FORMAT(inputParams_.opName, "a", "unsupported", "ND, FRACTAL_NZ");
         return false;
     }
     if (bFormat == ge::FORMAT_ND || bFormat == ge::FORMAT_FRACTAL_NZ) {
         mmTilingInput.aPosition = matmul_tiling::TPosition::GM;
     } else {
-        OP_LOGE(inputParams_.opName, "The format of input b is unsupported.");
+        OP_LOGE_FOR_INVALID_FORMAT(inputParams_.opName, "b", "unsupported", "ND, FRACTAL_NZ");
         return false;
     }
     mmTilingInput.bPosition = matmul_tiling::TPosition::GM;
