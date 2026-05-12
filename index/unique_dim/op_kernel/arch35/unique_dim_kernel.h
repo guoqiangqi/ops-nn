@@ -843,6 +843,8 @@ private:
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
+        // All cores invalidate their DCache so they read core 0's Phase 2 output from GM
+        AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(indicesGm_);
     }
 
     // ============================================================
