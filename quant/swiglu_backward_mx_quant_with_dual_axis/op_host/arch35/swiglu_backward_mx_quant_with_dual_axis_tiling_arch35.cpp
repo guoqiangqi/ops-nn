@@ -385,6 +385,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::ComputeTilingParams()
     // 检查下64， 256基本块是否可以放的下，如果放不下就报错，此处是做ub越界的保护
     int64_t inHalfSize = tilingParams_.blockW * tilingParams_.splitBlockH;
     int64_t swigluUb = inHalfSize * tilingParams_.dtypeSize;
+    int64_t yGradUb = swigluUb; // 反向新增: yGrad buffer 与 swigluBuf 同大小
     int64_t xUb = swigluUb * DIGIT_TWO * DB;
     int64_t y1Ub = inHalfSize * DB;
     int64_t y2Ub = y1Ub;
@@ -392,7 +393,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::ComputeTilingParams()
     int64_t scale2Ub = tilingParams_.blockW * DIGIT_TWO * DB;
     int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE;
     int64_t tmpScale2Ub = tilingParams_.blockW * DIGIT_TWO * tilingParams_.dtypeSize;
-    int64_t allNeedUb = xUb + swigluUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
+    int64_t allNeedUb = xUb + swigluUb + yGradUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
     OP_CHECK_IF((allNeedUb > tilingParams_.ubSize),
         OP_LOGE(context_->GetNodeName(), "The basic split block (64, 256) cannot fit, allNeedUb is %ld, ubSize is %ld",
         allNeedUb, tilingParams_.ubSize),
