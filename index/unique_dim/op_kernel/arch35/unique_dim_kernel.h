@@ -888,6 +888,10 @@ private:
     __aicore__ inline void Phase2_SingleCoreMerge()
     {
         if (coreId_ == 0) {
+            __gm__ uint32_t *idx = (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
+            __gm__ uint32_t *buf = (__gm__ uint32_t *)sortBufGm_.GetPhyAddr();
+            __gm__ T *input = (__gm__ T *)inputFlatGm_.GetPhyAddr();
+
             int64_t width = elementsPerCore_;
             int32_t round = 0;
 
@@ -897,38 +901,45 @@ private:
                     int64_t end = Min64(start + 2 * width, numInp_);
                     if (mid >= end) continue;
 
-                    if (round % 2 == 0) {
-                        Simt::VF_CALL<SimtGMMerge<T>>(
-                            Simt::Dim3(blockDimX_),
-                            start, mid, end,
-                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                            rowLen_);
-                    } else {
-                        Simt::VF_CALL<SimtGMMerge<T>>(
-                            Simt::Dim3(blockDimX_),
-                            start, mid, end,
-                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
-                            rowLen_);
+                    __gm__ uint32_t *src = (round % 2 == 0) ? idx : buf;
+                    __gm__ uint32_t *dst = (round % 2 == 0) ? buf : idx;
+
+                    int64_t i = start;
+                    int64_t j = mid;
+                    for (int64_t k = start; k < end; k++) {
+                        bool takeLeft;
+                        if (i >= mid) {
+                            takeLeft = false;
+                        } else if (j >= end) {
+                            takeLeft = true;
+                        } else {
+                            int64_t li = static_cast<int64_t>(src[i]);
+                            int64_t ri = static_cast<int64_t>(src[j]);
+                            int cmp = 0;
+                            for (int64_t c = 0; c < rowLen_ && cmp == 0; c++) {
+                                cmp = ScalarCompare<T>(input[li * rowLen_ + c],
+                                                       input[ri * rowLen_ + c]);
+                            }
+                            takeLeft = (cmp <= 0);
+                        }
+                        if (takeLeft) {
+                            dst[k] = src[i++];
+                        } else {
+                            dst[k] = src[j++];
+                        }
                     }
                 }
-                SyncEvent<HardEvent::MTE3_S>();
                 width *= 2;
                 round++;
             }
 
-            // If odd rounds, copy sortBuf → indices
+            // If odd rounds, copy buf -> idx
             if (round % 2 == 1) {
-                Simt::VF_CALL<SimtCopyRange>(
-                    Simt::Dim3(blockDimX_),
-                    0, numInp_,
-                    (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                    (__gm__ uint32_t *)indicesGm_.GetPhyAddr());
-                SyncEvent<HardEvent::MTE3_S>();
+                for (int64_t i = 0; i < numInp_; i++) {
+                    idx[i] = buf[i];
+                }
             }
+            AscendC::DataCacheCleanAndInvalid<uint32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE>(indicesGm_);
         }
         PipeBarrier<PIPE_ALL>();
         SyncAll();
