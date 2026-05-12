@@ -141,9 +141,9 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum,
 __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n)
 {
-    COM_T threadIdx = static_cast<COM_T>(blockIdx * blockDim.x + threadIdx.x);
+    COM_T threadIdxLocal = static_cast<COM_T>(blockIdx * blockDim.x + threadIdx.x);
     COM_T threadNum = static_cast<COM_T>(blockNum * blockDim.x);
-    for (COM_T idx = threadIdx; idx < indicesNum; idx += threadNum) {
+    for (COM_T idx = threadIdxLocal; idx < indicesNum; idx += threadNum) {
         INDEX_TYPE nIdx = static_cast<INDEX_TYPE>(indices[idx]);
         nIdx = nIdx >= 0 ? nIdx : nIdx + n;
         if (nIdx < 0 || nIdx >= n) {
