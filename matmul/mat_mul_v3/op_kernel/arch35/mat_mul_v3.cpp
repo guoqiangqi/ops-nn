@@ -23,8 +23,8 @@
 #include "mat_mul_stream_k_kernel.h"
 #include "mat_mul_fixpipe_opti.h"
 #include "mat_mul_input_k_eq_zero_clear_output.h"
-#include "arch35/mat_mul_pingpong_basic_cmct.h"
-#include "arch35/mat_mul_pingpong_basic.h"
+#include "mat_mul_pingpong_basic_cmct.h"
+#include "mat_mul_pingpong_basic.h"
 #include "mat_mul_streamk_basic_cmct.h"
 #include "mat_mul_fixpipe_opti_basic_cmct.h"
 #endif
