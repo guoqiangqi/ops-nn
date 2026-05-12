@@ -58,21 +58,11 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
         !IsSupportedDtype(thresholdDtype), OP_LOGE(tilingContext->GetNodeName(), "input threshold dtype not support"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        this->inputDtype != thresholdDtype,
-        OP_LOGE(tilingContext->GetNodeName(), "input x dtype not match threshold dtype"),
-        return ge::GRAPH_FAILED);
-
     auto valueDesc = tilingContext->GetOptionalInputDesc(2);
     if (valueDesc != nullptr) {
         auto valueDtype = valueDesc->GetDataType();
         OP_CHECK_IF(
             !IsSupportedDtype(valueDtype), OP_LOGE(tilingContext->GetNodeName(), "input value dtype not support"),
-            return ge::GRAPH_FAILED);
-
-        OP_CHECK_IF(
-            this->inputDtype != valueDtype,
-            OP_LOGE(tilingContext->GetNodeName(), "input x dtype not match value dtype"),
             return ge::GRAPH_FAILED);
     }
 
