@@ -272,8 +272,6 @@ public:
             return false;
         }
 
-        int64_t tileIdx =
-            ((roundIdx_ == round_ - 1) ? blockIdx_ / totalTailTile_ : blockIdx_) + roundIdx_ * blockNum_;
         if constexpr (FullLoadMode_ == A_FULL_LOAD_MODE) {
             Get<MNK_M>(blockCoord) = blockIdx_ % mCnt_;
             Get<MNK_N>(blockCoord) = roundIdx_ * blockNum_ / mCnt_ % nCnt_ + blockIdx_ / mCnt_ /
@@ -281,6 +279,8 @@ public:
             roundIdx_++;
             return true;
         }
+        int64_t tileIdx =
+            ((roundIdx_ == round_ - 1) ? blockIdx_ / totalTailTile_ : blockIdx_) + roundIdx_ * blockNum_;
         if (blockIdx_ < startBlockIdx_) {
             tileIdx += blockNum_ - startBlockIdx_;
         } else if (endBlockIdx_ + 1 >= totalTailTile_ * totalCnt_) {

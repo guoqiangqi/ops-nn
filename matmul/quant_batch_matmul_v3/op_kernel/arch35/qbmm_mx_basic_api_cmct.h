@@ -54,11 +54,11 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     using MatmulKernel =
         Cmct::Gemm::Kernel::QuantMmBatchMX<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler, false>;
     using Params = typename MatmulKernel::Params;
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* const quantBmmTilingData_ =
+    const auto* quantBmmTilingData =
         static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-    const DequantBmm::QuantBatchMatmulV3BasicAPIDataParams* const dataParams = &quantBmmTilingData_->params;
-    const DequantBmm::BasicAPICubeTiling* const matmulTiling = &quantBmmTilingData_->matmulTiling;
-    const DequantBmm::SlidingWindowParams* const slidingWindowParams = &quantBmmTilingData_->adaptiveSlidingWin;
+    const auto* dataParams = &quantBmmTilingData->params;
+    const auto* matmulTiling = &quantBmmTilingData->matmulTiling;
+    const auto* slidingWindowParams = &quantBmmTilingData->adaptiveSlidingWin;
     MatmulKernel qbmm;
     qbmm(Params{
         {matmulTiling->m, matmulTiling->n, matmulTiling->k, dataParams->batchC},
