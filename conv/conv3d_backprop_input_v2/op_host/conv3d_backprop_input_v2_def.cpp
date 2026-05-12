@@ -103,6 +103,7 @@ public:
             .ExtendCfgInfo("opFile.value", "conv3d_backprop_input_v2")
             .ExtendCfgInfo("opInterface.value", "conv3d_backprop_input_v2")
             .ExtendCfgInfo("jitCompile.flag", "false");
+            
 
         aicore_config_950.Input("input_size")
             .ParamType(REQUIRED)
