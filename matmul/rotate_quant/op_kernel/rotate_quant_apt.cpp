@@ -28,9 +28,9 @@ extern "C" __global__ __aicore__ void rotate_quant(
         return;
     }
 
-    REGISTER_TILING_DEFAULT(RotateQuantBasicTilingData);
+    REGISTER_TILING_DEFAULT(RotateQuantAptTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    GET_TILING_DATA_WITH_STRUCT(RotateQuantBasicTilingData, tilingData, tiling);
+    GET_TILING_DATA_WITH_STRUCT(RotateQuantAptTilingData, tilingData, tiling);
 
     __gm__ uint8_t* userWorkspace = GetUserWorkspace(workSpace);
     if (userWorkspace == nullptr) {
