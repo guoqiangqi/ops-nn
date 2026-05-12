@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -23,15 +23,13 @@ namespace ge {
 
 * @par Inputs:
 * @li x1: A matrix Tensor. The shape supports (m, k), and the format supports ND.
-* The data type supports float8_e5m2, float8_e4m3fn, int8. The m and k value must be at least 1. The k value
-* must be at least 1 and must be a multiple of 64.
+* The data type supports float8_e5m2, float8_e4m3fn, int8. 
 * - In A4W4 pergroup scenario: The data type supports int4.
 * @li x2: A matrix Tensor of quantized weight. The shape supports (n, k), and the format supports ND/FRACTAL_NZ.\n
 * - In MxA8W4 scenario:
 * For ND format, the data type supports float4_e2m1. For FRACTAL_NZ format, the data type supports float4_e2m1.\n
 * - In A8W4 scenario:
 * The data type supports float4_e2m1.
-* The k, n value must be at least 1 and k, n value must be a multiple of 64.
 * The shape must be (k1, n1, n0, k0) (n0 = 16, k0 = 32) when the format is FRACTAL_NZ.
 * - In A8W8 scenario: The data type supports int8.
 * - In A4W4 pergroup scenario: The data type supports int4.

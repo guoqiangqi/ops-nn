@@ -628,8 +628,11 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             ubOffset = ubBufIdx_ * (vecScaleOffsetLen_ / sizeof(scaleType) / tiling_->BL1Pingpong);
         }
     } else {  // B 矩阵非转置
-        intriParams.blockLen = bubNLen * sizeof(scaleType);
-        intriParams.srcStride = (tiling_->nSize - bubNLen) * sizeof(scaleType);
+        int32_t bubNLenReal = (bubNOffset + bubNLen) > tiling_->nSize ? tiling_->nSize - bubNOffset : bubNLen;
+        intriParams.blockLen = bubNLenReal * sizeof(scaleType);
+        intriParams.srcStride = (tiling_->nSize - bubNLenReal) * sizeof(scaleType);
+        intriParams.dstStride = (bubNLen * sizeof(scaleType) - CeilAlign(intriParams.blockLen, ALIGNED_32_SIZE))
+                                 / ALIGNED_32_SIZE;
         if constexpr (antiQuantType == QuantType::PER_GROUP) {
             // k_offset + n_offset
             gmOffset = bubKOffset / tiling_->groupSize * tiling_->nSize + bubNOffset;
