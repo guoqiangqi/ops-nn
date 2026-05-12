@@ -55,7 +55,7 @@ static Status ParseParamsResize(const Message *op_src, Operator &op_dst) {
     } else if (attr.name() == "axes" && attr.type() == ge::onnx::AttributeProto::INTS) {
       OP_LOGW(GetOpName(op_dst).c_str(), "Current axes not support; expected type: ints.");
     } else if (attr.name() == "keep_aspect_ratio_policy" && attr.type() == ge::onnx::AttributeProto::STRING) {
-      OP_LOGW(GetOpName(op_dst).c_str(), "Current keep_aspect_ratio_policy not support; expected type: sring.");
+      OP_LOGW(GetOpName(op_dst).c_str(), "Current keep_aspect_ratio_policy not support; expected type: string.");
     }
   }
 
