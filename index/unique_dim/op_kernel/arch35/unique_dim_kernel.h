@@ -734,8 +734,8 @@ inline void SimtInitSortedBypass(int64_t numInp, __gm__ uint32_t *indices)
     __syncthreads();
     int32_t tid = Simt::GetThreadIdx();
     int32_t threadNum = Simt::GetThreadNum();
-    int64_t numA = numInp / 5;       // e.g. 50000/5 = 10000
-    int64_t numB = numInp / 5 * 2;   // e.g. 20000
+    constexpr int64_t NUM_A = 10000;
+    constexpr int64_t NUM_B = 20000;
 
     for (int64_t i = tid; i < numInp; i += threadNum) {
         int64_t idx;
