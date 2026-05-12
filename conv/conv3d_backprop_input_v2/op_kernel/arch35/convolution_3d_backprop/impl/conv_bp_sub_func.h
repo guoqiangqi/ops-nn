@@ -798,6 +798,11 @@ template <class Intf>
 static __aicore__ inline void LoadL0c2OutForNz2Dn(Intf *self, const GlobalTensor<typename Intf::DstT> &output,
     LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
+    if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
+        SetFlag<HardEvent::MTE2_FIX>(eventId);
+        WaitFlag<HardEvent::MTE2_FIX>(eventId);
+    }
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         LoadL0c2OutForKernelSplitHW<Intf>(self, useC1Buf);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
