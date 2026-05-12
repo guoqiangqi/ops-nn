@@ -12,10 +12,10 @@
  * \file batch_mat_mul_v3_asw_tensorapi.h
  * \brief
  */
-// #ifndef BATCH_MAT_MUL_PINGPONG_BASIC_TENSOR_H
-// #define MAT_MUL_PINGPONG_BASIC_TENSOR_H
+#ifndef BATCH_MAT_MUL_ASW_TENSORAPI_H
+#define BATCH_MAT_MUL_ASW_TENSORAPI_H
 
-#include "blaze/kernel/kernel_batch_mat_mul_basic.h"
+#include "blaze/kernel/kernel_matmul_basic.h"
 #include "blaze/block/block_mmad.h"
 #include "blaze/block/block_mmad_pingpong_basic.h"
 #include "blaze/block/block_scheduler_aswt.h"

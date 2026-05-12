@@ -12,8 +12,8 @@
  * \file batch_mat_mul_v3_asw_broadcast_tensorapi.h
  * \brief
  */
-// #ifndef MAT_MUL_PINGPONG_BASIC_TENSOR_H
-// #define MAT_MUL_PINGPONG_BASIC_TENSOR_H
+#ifndef BATCH_MAT_MUL_ASW_BROADCAST_TENSORAPI_H
+#define BATCH_MAT_MUL_ASW_BROADCAST_TENSORAPI_H
 
 #include "blaze/kernel/kernel_batch_mat_mul_basic.h"
 #include "blaze/block/block_mmad.h"
@@ -66,19 +66,19 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
         {tilingData.mL1,                                   // bs
          tilingData.nL1,
          tilingData.kL1,
-         tilingData.matMulTilingData.tCubeTiling.baseM,
-         tilingData.matMulTilingData.tCubeTiling.baseN,
-         tilingData.matMulTilingData.tCubeTiling.baseK,
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK),
          tilingData.matMulTilingData.mTailCnt,
          tilingData.matMulTilingData.nTailCnt,
          tilingData.matMulTilingData.mBaseTailSplitCnt,
          tilingData.matMulTilingData.nBaseTailSplitCnt,
          tilingData.matMulTilingData.mTailMain,
          tilingData.matMulTilingData.nTailMain,
-         tilingData.matMulTilingData.isHf32,
-         tilingData.l1BufferNum,
-         tilingData.matMulTilingData.tCubeTiling.dbl0C,
-         tilingData.ubDB,
+         static_cast<uint8_t>(tilingData.matMulTilingData.isHf32),
+         static_cast<uint8_t>(tilingData.l1BufferNum),
+         static_cast<uint8_t>(tilingData.matMulTilingData.tCubeTiling.dbL0C),
+         static_cast<uint8_t>(tilingData.ubDB),
          tilingData.matMulTilingData.l2CacheDisable,
          tilingData.sliceM,
          tilingData.srcNdStride,

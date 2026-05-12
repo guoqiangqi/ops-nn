@@ -16,8 +16,8 @@
 #pragma once
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
-#include "matmul_v3_asw_tiling.h"
-#include "matmul_v3_common_advanced.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_asw_tiling.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_common_advanced.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -28,7 +28,7 @@ public:
         : MatMulV3BaseTiling(context, cfg) {};
 
     ~BatchMatMulV3AswTiling() override {};
-    void CheckTensorApiSupport();
+    // void CheckTensorApiSupport();
 
 protected:
     bool IsCapable() override
@@ -43,9 +43,9 @@ protected:
     uint64_t GetNumBlocks() const override;
 
     ge::graphStatus GetTilingData(TilingResult &tiling) const override;
-    
-    bool IsTransposeNonContiguous(uint64_t idx) const;
-    bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
+
+    // bool IsTransposeNonContiguous(uint64_t idx) const;
+    // bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
     MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::BASIC_LEVEL};
 };
 }

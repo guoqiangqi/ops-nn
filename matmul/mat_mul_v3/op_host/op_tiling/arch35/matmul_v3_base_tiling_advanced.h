@@ -345,17 +345,19 @@ protected:
 
         // 非连续Slice校验
         // TensorV2 & 3d && storageShape 1d
-        if (context_->InputIsView(0) && selfViewShape.GetDimNum() == 3 && mat2Shape.GetDimNum() == 2 &&
-            selfStorageShape.GetDimNum() == 1) {
-            auto selfViewStride = context_->GetInputStride(0);
-            tilingData.sliceM = selfViewShape[1];                  // sliceM=self[1], ndNum = baseM/sliceM
-            tilingData.srcNdStride = selfViewStride->GetStride(0); // oriM * srcK
-        } else {
-            tilingData.sliceM = runInfo_.baseM;
-            tilingData.srcNdStride = 1;
-        }
+        // if (context_->InputIsView(0) && selfViewShape.GetDimNum() == 3 && mat2Shape.GetDimNum() == 2 &&
+        //     selfStorageShape.GetDimNum() == 1) {
+        //     auto selfViewStride = context_->GetInputStride(0);
+        //     tilingData.sliceM = selfViewShape[1];                  // sliceM=self[1], ndNum = baseM/sliceM
+        //     tilingData.srcNdStride = selfViewStride->GetStride(0); // oriM * srcK
+        // } else {
+        //     tilingData.sliceM = runInfo_.baseM;
+        //     tilingData.srcNdStride = 1;
+        // }
+        tilingData.sliceM = runInfo_.baseM;
+        tilingData.srcNdStride = 1;
         tilingData.innerBatch = runInfo_.innerBatch;
-        
+
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
