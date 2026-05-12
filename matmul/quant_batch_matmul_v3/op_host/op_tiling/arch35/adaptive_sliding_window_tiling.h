@@ -78,6 +78,7 @@ protected:
     void CalL1Tiling();
     bool CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const;
     virtual bool AnalyseSlidingWinInfo();
+    void UpdateAdaptiveWindowInfo();
     void AdjustBasicBlock();
     void AdjustPertileBasicBlock(uint64_t coreNumMN);
     void AdjustPerblockBasicBlock();
