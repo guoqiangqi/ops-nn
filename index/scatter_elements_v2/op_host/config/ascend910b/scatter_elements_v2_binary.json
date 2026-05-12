@@ -57,6 +57,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -116,6 +121,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -175,6 +185,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -234,6 +249,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -293,6 +313,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -352,6 +377,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -411,6 +441,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -470,6 +505,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -529,6 +569,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -588,6 +633,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -647,6 +697,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -706,6 +761,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -765,6 +825,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -824,6 +889,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -883,6 +953,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -942,6 +1017,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -1001,6 +1081,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -1060,6 +1145,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -1119,6 +1209,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -1178,6 +1273,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -1237,6 +1337,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -1296,6 +1401,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -1355,6 +1465,11 @@
           "name": "reduction",
           "dtype": "string",
           "value": "add"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     },
@@ -1414,6 +1529,779 @@
           "name": "reduction",
           "dtype": "string",
           "value": "none"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_04295d02ba41c7fedc4da9a9eb4a1acc",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_f7fa4cec32b539e43d36054a44687f1b",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int64",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_fd9e5cde549f0d403ec108ab95ce5475",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_6e2e7bb3aecdebfae2c32e36be90a49f",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int64",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_4d6356f21e464860172c7fb65a87b8bf",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_15d285f00e507941b5edd0b01eb29415",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int64",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_19c83959860d7f1436b9934d5d701fb3",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_f32990bfa2a5db5ba858d0710a12aaed",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int64",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_49f3c1624fec460d2db87e90fc1ec5c9",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "int8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "int8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "int8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_cba5e71447a86aff54d2c3f1539618f4",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "int8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int64",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "int8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "int8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_2aa9e41c94fb6b4bfc65a5cd962be4c3",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "uint8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "uint8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "uint8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "bin_filename": "ScatterElementsV2_3ad9d0328fbf5118b25d9e47970e4892",
+      "inputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "uint8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "indices",
+          "index": 1,
+          "dtype": "int64",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "updates",
+          "index": 2,
+          "dtype": "uint8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "var",
+          "index": 0,
+          "dtype": "uint8",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [
+            -2
+          ]
+        }
+      ],
+      "attrs": [
+        {
+          "name": "axis",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "reduction",
+          "dtype": "string",
+          "value": "mul"
+        },
+        {
+          "name": "include_self",
+          "dtype": "bool",
+          "value": true
         }
       ]
     }

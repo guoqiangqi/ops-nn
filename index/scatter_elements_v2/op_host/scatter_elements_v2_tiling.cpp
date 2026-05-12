@@ -48,6 +48,9 @@ const int DT_INT64_INDEX_TYPE = 2;
 const int NONE = 1;
 const int ADD = 2;
 const int MUL = 3;
+const int MIN = 4;
+const int MAX = 5;
+const int MEAN = 6;
 const int BUFFER_NUM = 1;
 const int HALF_UB = 2;
 
@@ -270,6 +273,7 @@ private:
     uint64_t updatesAlign = 8;
     uint64_t inputOnePiece = 0;
     uint64_t modeFlag = 0;
+    uint64_t includeSelf = 1;
     uint64_t lastIndicesLoop = 1;
     uint64_t lastIndicesEach = 1;
     uint64_t lastIndicesLast = 1;
@@ -350,6 +354,8 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
     const char* reduce = attrs->GetAttrPointer<char>(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, reduce);
+    const bool* includeSelfAttr = attrs->GetAttrPointer<bool>(2);
+    includeSelf = includeSelfAttr == nullptr ? 1 : static_cast<uint64_t>(*includeSelfAttr);
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
@@ -358,12 +364,16 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         tilingKey += OPERATOR_TYPE * NONE;
     } else if (strcmp(reduce, "add") == 0) {
         tilingKey += OPERATOR_TYPE * ADD;
+    } else if (strcmp(reduce, "min") == 0) {
+        tilingKey += OPERATOR_TYPE * MIN;
+    } else if (strcmp(reduce, "max") == 0) {
+        tilingKey += OPERATOR_TYPE * MAX;
+    } else if (strcmp(reduce, "mean") == 0) {
+        tilingKey += OPERATOR_TYPE * MEAN;
     } else if (strcmp(reduce, "mul") == 0) {
         tilingKey += OPERATOR_TYPE * MUL;
-        OP_LOGE(tilingContext, "scatter_elements_v2 not support mul.");
-        return ge::GRAPH_FAILED;
     } else {
-        OP_LOGE(tilingContext, "scatter_elements_v2 only support none, add.");
+        OP_LOGE(tilingContext, "scatter_elements_v2 only support none, add, prod, min, max, mean.");
         return ge::GRAPH_FAILED;
     }
 
@@ -412,9 +422,14 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     if (ge::DT_INT64 == indicesDtype) {
         indicesSize += SIZE_OF_INT32;
     }
-    if ((strcmp(reduce, "add") == 0) && (ge::DT_FLOAT16 == inputDtype || ge::DT_BF16 == inputDtype)) {
+    if ((strcmp(reduce, "add") == 0 || strcmp(reduce, "mul") == 0 || strcmp(reduce, "min") == 0 || strcmp(reduce, "max") == 0 || strcmp(reduce, "mean") == 0) &&
+        (ge::DT_FLOAT16 == inputDtype || ge::DT_BF16 == inputDtype)) {
         inputSize += sizeof(float) / BUFFER_NUM;
         indicesSize += sizeof(float) / BUFFER_NUM;
+    }
+    if (strcmp(reduce, "add") == 0 || strcmp(reduce, "mul") == 0 || strcmp(reduce, "min") == 0 || strcmp(reduce, "max") == 0 ||
+        strcmp(reduce, "mean") == 0) {
+        inputSize += sizeof(int) / BUFFER_NUM;
     }
 
     uint32_t times = indicesCount / indicesOneTime;
@@ -531,6 +546,7 @@ ge::graphStatus ScatterElementsV2Tiling::RunKernelTiling()
     tilingData.set_indicesLoop(indicesLoop);
     tilingData.set_inputOnePiece(inputOnePiece);
     tilingData.set_modeFlag(modeFlag);
+    tilingData.set_includeSelf(includeSelf);
     tilingData.set_lastIndicesLoop(lastIndicesLoop);
     tilingData.set_lastIndicesEach(lastIndicesEach);
     tilingData.set_lastIndicesLast(lastIndicesLast);
@@ -571,6 +587,7 @@ void ScatterElementsV2Tiling::TilingDataPrint() const
     OP_LOGD(tilingContext, "indicesLoop: %lu.", indicesLoop);
     OP_LOGD(tilingContext, "inputOnePiece: %lu.", inputOnePiece);
     OP_LOGD(tilingContext, "modeFlag: %lu.", modeFlag);
+    OP_LOGD(tilingContext, "includeSelf: %lu.", includeSelf);
     OP_LOGD(tilingContext, "lastIndicesLoop: %lu.", lastIndicesLoop);
     OP_LOGD(tilingContext, "lastIndicesEach: %lu.", lastIndicesEach);
     OP_LOGD(tilingContext, "lastIndicesLast: %lu.", lastIndicesLast);

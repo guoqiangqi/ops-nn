@@ -79,6 +79,12 @@ protected:
         aclnnStatus getWorkspaceResult5 = ut5.TestGetWorkspaceSize(&workspaceSize);
         EXPECT_EQ(getWorkspaceResult5, ACL_SUCCESS);
         // ut5.TestPrecision();
+
+        reduction = 5;
+        auto ut6 = OP_API_UT(aclnnScatter, INPUT(self, dim, index, src, reduction), OUTPUT(out));
+        aclnnStatus getWorkspaceResult6 = ut6.TestGetWorkspaceSize(&workspaceSize);
+        EXPECT_EQ(getWorkspaceResult6, ACL_SUCCESS);
+        // ut6.TestPrecision();
     }
 
     void test_run_invalid(

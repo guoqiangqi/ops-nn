@@ -20,7 +20,7 @@
 namespace l0op {
 const aclTensor* ScatterElements(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
-    const std::string& reduction, aclOpExecutor* executor);
+    const std::string& reduction, aclOpExecutor* executor, bool includeSelf = true);
 bool UseScatterElementsV2(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis, int64_t dataDimSize,
     const std::string& reduction);
