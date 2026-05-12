@@ -317,16 +317,9 @@ bool AddRmsNormDynamicQuantRegbaseTiling::IsCapable()
     return true;
 }
 
-/**
- * @brief: Cal base UB total size
- * @param M dim Num
- * @param N dim Num
- * @return Bytes of UBSize
- */
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
-    uint64_t baseM, uint64_t baseN, const uint32_t tilingType = TILING_TYPE_NORMAL)
+    uint64_t baseM, uint64_t baseN)
 {
-    uint64_t baseMB32Align = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
     uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));
     uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseN, tilingParams.xReduceAlignNum);
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
@@ -342,7 +335,7 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
         tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize + // smoothScale1/smoothScale2
         1 * baseNB8Align * sizeof(int8_t) +                                    // y1
         1 * baseNB32Align * sizeof(float);                                     // y1Tmp
-    
+
     if(tilingParams.hasBeta){
         totalSize += 1 * baseNDtypeAlign * tilingParams.xDtypeSize; // beta
     }
@@ -352,19 +345,13 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
         totalSize += 1 * baseNB32Align * sizeof(float); // y2Tmp
     }
 
-    if (TILING_TYPE_NORMAL == tilingType) {
-        totalSize += NUM_TWO * baseMB32Align * sizeof(float); // rstd/scale1
-        if (tilingParams.hasY2Scale2) {
-            totalSize += 1 * baseMB32Align * sizeof(float); // scale2
-        }
-    } else {
-        totalSize += NUM_TWO * B32_BLOCK_NUM * sizeof(float); // rstd/scale1
-        if (tilingParams.hasY2Scale2) {
-            totalSize += 1 * B32_BLOCK_NUM * sizeof(float); // scale2
-        }
-        totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
-        totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
+    // SplitReduce buffers (only type used now)
+    totalSize += NUM_TWO * B32_BLOCK_NUM * sizeof(float); // rstd/scale1
+    if (tilingParams.hasY2Scale2) {
+        totalSize += 1 * B32_BLOCK_NUM * sizeof(float); // scale2
     }
+    totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
+    totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
 
     return totalSize;
 }
@@ -466,10 +453,10 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
     }
 
     // 2. SplitReduce: cut N when even 1 row of input doesn't fit in UB
-    uint64_t tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
+    uint64_t tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
-        while (CalUBTotalSize(1, tmpPowerCutN * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
+        while (CalUBTotalSize(1, tmpPowerCutN * MULTI_FACTOR_2) <= tilingParams.maxUbSize) {
             tmpPowerCutN *= MULTI_FACTOR_2;
         }
         tilingParams.powerSplit = tmpPowerCutN;
@@ -480,7 +467,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
         tilingParams.powerLoop = tmpLoop;
         tilingParams.baseM = 1;
         tilingParams.baseN = tilingParams.powerSplit;
-        tilingParams.tilingType = TILING_TYPE_SPILT;
+        tilingParams.tilingType = TILING_TYPE_SPLIT;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -556,7 +543,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoLibApiTiling()
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::GetWorkspaceSize()
 {
     tilingParams.workspaceSize = 0;
-    if (TILING_TYPE_SPILT == tilingParams.tilingType) {
+    if (TILING_TYPE_SPLIT == tilingParams.tilingType) {
         tilingParams.workspaceSize = WORKSPACE_COUNT * tilingParams.usedCoreNum * tilingParams.numN * sizeof(float);
     }
 
@@ -573,7 +560,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::PostTiling()
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
     size_t sysWorkSpaceSize = 0;
     // SplitReduce needs sysWorkspace for framework-level multi-core coordination
-    if (TILING_TYPE_SPILT == tilingParams.tilingType) {
+    if (TILING_TYPE_SPLIT == tilingParams.tilingType) {
         sysWorkSpaceSize = DEFAULT_SYS_WORKSPACE;
     }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);

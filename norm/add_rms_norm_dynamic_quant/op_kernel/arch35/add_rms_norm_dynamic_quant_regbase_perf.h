@@ -35,7 +35,7 @@ public:
     __aicore__ inline KernelAddRmsNormDynamicQuantRegbasePerf(TPipe* pipe) : pipe_(pipe) {}
 
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2,
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smoothScale1, GM_ADDR smoothScale2,
         GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2,
         const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
@@ -46,7 +46,7 @@ public:
         oriOverflowMode_ = GetOverflowMode<T_Y>();
 
         CalBlockTail();
-        InitGM(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2);
+        InitGM(x1, x2, gamma, smoothScale1, smoothScale2, beta, y1, y2, x, scale1, scale2);
         InitUB();
     }
 
@@ -56,13 +56,12 @@ public:
         mOuterCnt_ = CeilDiv(mCore_, baseM_);
         tailMOuter_ = mCore_ - (mOuterCnt_ - 1) * baseM_;
         baseNB8Align_ = CeilAlign(baseN_, B8_BLOCK_NUM);
-        baseNB32Align_ = CeilAlign(baseN_, B32_BLOCK_NUM);
         firstVcaddResult_ = baseM_ * (((powerSplit_ + V_LENGTH - 1) / V_LENGTH + B32_BLOCK_NUM - 1)
                                        / B32_BLOCK_NUM * B32_BLOCK_NUM);
     }
 
     __aicore__ inline void InitGM(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2,
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smoothScale1, GM_ADDR smoothScale2,
         GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2)
     {
         uint64_t gmOffset = blockIdx_ * mPerCore_ * numN_;
@@ -74,10 +73,10 @@ public:
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset);
         scale1Gm_.SetGlobalBuffer((__gm__ float*)scale1 + scalesGmOffset);
         if constexpr (HAS_SMOOTH_SCALE1) {
-            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale1);
+            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smoothScale1);
         }
         if constexpr (HAS_SMOOTH_SCALE2) {
-            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale2);
+            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smoothScale2);
         }
         if constexpr (HAS_Y2_SCALE2) {
             y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset);
@@ -422,6 +421,7 @@ private:
                 Div(rstd, one, sqrtVar, pregLoop);
 
                 DataCopy(rstdAddr + i * V_LENGTH, rstd, pregLoop);
+                sreg = (sreg > static_cast<uint32_t>(V_LENGTH)) ? sreg - V_LENGTH : 0;
             }
         }
     }
@@ -574,7 +574,6 @@ private:
         {
             RegTensor<float> yReg, xReg, rstdReg, gammaReg, betaReg, smoothReg, scaleReg;
             RegTensor<half> yFp16;
-            RegTensor<int32_t> yInt32;
             RegTensor<T_YB> yOut;
             MaskReg preg;
 
@@ -682,7 +681,7 @@ private:
 
     // Tiling data
     uint64_t numN_{0}, numM_{0}, baseM_{0}, baseN_{0};
-    uint64_t baseNDtypeAlign_{0}, baseNReduceAlign_{0}, baseNB32Align_{0}, baseNB8Align_{0};
+    uint64_t baseNDtypeAlign_{0}, baseNReduceAlign_{0}, baseNB8Align_{0};
     uint64_t powerSplit_{0}, mPerCore_{0}, mLastCore_{0};
     float epsilon_{0}, avgFactor_{0};
     uint64_t firstVcaddResult_{0};
@@ -690,14 +689,9 @@ private:
     // Platform
     int64_t blockIdx_{0}, blockNum_{0};
     uint64_t mCore_, mOuterCnt_, tailMOuter_;
+#if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode_{0};
 #endif
-    uint64_t mCore_;
-    uint64_t mOuterCnt_;
-    uint64_t tailMOuter_;
-    uint64_t baseNB8Align_;
-    // Other
-    uint32_t vfLength_{0};
 };
 } // namespace AddRmsNormDynamicQuant
 #endif // ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_PERF_H_

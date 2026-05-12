@@ -30,11 +30,9 @@ public:
     __aicore__ inline void Init(GM_ADDR scale1, GM_ADDR scale2)
     {
         blockIdx_ = GetBlockIdx();
-        hasScale1Out_ = tiling_->hasSmoothScale1;
         hasScale2Out_ = tiling_->hasSmoothScale2;
         usedCoreNum_ = tiling_->usedCoreNum;
         mPerCore_ = tiling_->mPerCore;
-        mLastCore_ = tiling_->mLastCore;
 
         mPerUB_ = tiling_->mPerUB;
         mTailUb_ = tiling_->mTailUb;
@@ -63,7 +61,9 @@ public:
         CopyOutScale(scale1Gm_, outQueueScale1_, gmOffset_, realM);
 
         if (hasScale2Out_) {
-            outQueueScale2_.EnQue<float>(scale1Local);
+            LocalTensor<float> scale2Local = outQueueScale2_.AllocTensor<float>();
+            Duplicate(scale2Local, -std::numeric_limits<float>::infinity(), realM);
+            outQueueScale2_.EnQue<float>(scale2Local);
             CopyOutScale(scale2Gm_, outQueueScale2_, gmOffset_, realM);
         }
     }
@@ -92,15 +92,12 @@ private:
     TQue<QuePosition::VECOUT, 1> outQueueScale1_;
     TQue<QuePosition::VECOUT, 1> outQueueScale2_;
 
-    uint64_t numM_{0};
-    bool hasScale1Out_{0};
     bool hasScale2Out_{0};
     uint64_t blockIdx_{0};
     uint64_t scalesGmOffset{0};
     uint64_t usedCoreNum_{0};
     uint64_t mPerUB_{0};
     uint64_t mPerCore_{0};
-    uint64_t mLastCore_{0};
     uint64_t loopCount_{0};
     uint64_t ubLoopCount_{0};
     uint64_t lastUbLoopCount_{0};
@@ -111,4 +108,4 @@ private:
     const AddRmsNormDynamicQuantEmptyTilingData *tiling_;
 };
 } // namespace AddRmsNormDynamicQuant
-#endif // _ADD_RMS_NORM_DYNAMIC_QUANT_EMPTY_H_
+#endif // ADD_RMS_NORM_DYNAMIC_QUANT_EMPTY_H_

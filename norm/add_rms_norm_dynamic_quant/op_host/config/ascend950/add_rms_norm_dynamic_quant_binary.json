@@ -807,7 +807,7 @@
             ]
         },
         {
-            "bin_filename": "AddRmsNormDynamicQuant_fp16_hif8",
+            "bin_filename": "AddRmsNormDynamicQuant_fp16_hifloat8",
             "inputs": [
                 {
                     "name": "x1",

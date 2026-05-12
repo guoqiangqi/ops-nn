@@ -31,20 +31,20 @@ using namespace AscendC;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #define INIT_AND_PROCESS_WORKSPACE                                                                                    \
     do {                                                                                                              \
-        op.Init(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2, workspace, tilingData); \
+        op.Init(x1, x2, gamma, smoothScale1, smoothScale2, beta, y1, y2, x, scale1, scale2, workspace, tilingData); \
         op.Process();                                                                                                 \
     } while (0)
 #else
 #define INIT_AND_PROCESS_WORKSPACE                                                                                 \
     do {                                                                                                           \
-        op.Init(x1, x2, gamma, smooathScale1, smooathScale2, y1, y2, x, scale1, scale2, usrWorkspace, tilingData); \
+        op.Init(x1, x2, gamma, smoothScale1, smoothScale2, y1, y2, x, scale1, scale2, usrWorkspace, tilingData); \
         op.Process();                                                                                              \
     } while (0)
 #endif
 
 #define INIT_AND_PROCESS                                                                             \
     do {                                                                                             \
-        op.Init(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2, tilingData); \
+        op.Init(x1, x2, gamma, smoothScale1, smoothScale2, beta, y1, y2, x, scale1, scale2, tilingData); \
         op.Process();                                                                                \
     } while (0)
 
@@ -55,7 +55,7 @@ using namespace AscendC;
     } while (0)
 
 extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1,
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smoothScale1, GM_ADDR smoothScale2, GM_ADDR beta, GM_ADDR y1,
     GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
@@ -71,22 +71,22 @@ extern "C" __global__ __aicore__ void add_rms_norm_dynamic_quant(
         const AddRmsNormDynamicQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
         // SplitReduce (type 1): N too large for single-row UB
         if (TILING_KEY_IS(101)) {
-            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 101> op(&pipe);
+            KernelAddRmsNormDynamicQuantRegbaseSplitReduce<DTYPE_X1, DTYPE_Y1, 101> op(&pipe);
             INIT_AND_PROCESS_WORKSPACE;
         } else if (TILING_KEY_IS(121)) {
-            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 121> op(&pipe);
+            KernelAddRmsNormDynamicQuantRegbaseSplitReduce<DTYPE_X1, DTYPE_Y1, 121> op(&pipe);
             INIT_AND_PROCESS_WORKSPACE;
         } else if (TILING_KEY_IS(131)) {
-            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 131> op(&pipe);
+            KernelAddRmsNormDynamicQuantRegbaseSplitReduce<DTYPE_X1, DTYPE_Y1, 131> op(&pipe);
             INIT_AND_PROCESS_WORKSPACE;
         } else if (TILING_KEY_IS(141)) {
-            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 141> op(&pipe);
+            KernelAddRmsNormDynamicQuantRegbaseSplitReduce<DTYPE_X1, DTYPE_Y1, 141> op(&pipe);
             INIT_AND_PROCESS_WORKSPACE;
         } else if (TILING_KEY_IS(161)) {
-            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 161> op(&pipe);
+            KernelAddRmsNormDynamicQuantRegbaseSplitReduce<DTYPE_X1, DTYPE_Y1, 161> op(&pipe);
             INIT_AND_PROCESS_WORKSPACE;
         } else if (TILING_KEY_IS(171)) {
-            KernelAddRmsNormDynamicQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, 171> op(&pipe);
+            KernelAddRmsNormDynamicQuantRegbaseSplitReduce<DTYPE_X1, DTYPE_Y1, 171> op(&pipe);
             INIT_AND_PROCESS_WORKSPACE;
         // Perf (type 2): buffer reuse + double buffer + batch ReduceMax
         } else if (TILING_KEY_IS(102)) {

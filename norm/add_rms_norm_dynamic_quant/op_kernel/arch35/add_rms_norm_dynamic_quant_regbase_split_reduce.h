@@ -12,15 +12,15 @@
  * \file add_rms_norm_dynamic_quant_regbase_split_reduce.h
  * \brief
  */
-#ifndef ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SPILT_REDUCE_H_
-#define ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SPILT_REDUCE_H_
+#ifndef ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SPLIT_REDUCE_H_
+#define ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SPLIT_REDUCE_H_
 
 #include "add_rms_norm_dynamic_quant_regbase_common.h"
 
 namespace AddRmsNormDynamicQuant {
 
 template <typename T_X, typename T_Y, uint64_t TILING_KEY>
-class KernelAddRmsNormDynamicQuantRegbaseSpiltReduce {
+class KernelAddRmsNormDynamicQuantRegbaseSplitReduce {
 #define INPUT_KEY ((TILING_KEY % 100) / 10)
 #define HAS_SMOOTH_SCALE1 ((INPUT_KEY >> 1) % 2 == 1)
 #define HAS_SMOOTH_SCALE2 (INPUT_KEY % 2 == 1)
@@ -28,19 +28,17 @@ class KernelAddRmsNormDynamicQuantRegbaseSpiltReduce {
 #define HAS_Y2_SCALE2 HAS_SMOOTH_SCALE2
 #define T_SMOOTH_SCALE T_X
 public:
-    __aicore__ inline KernelAddRmsNormDynamicQuantRegbaseSpiltReduce(TPipe* pipe)
+    __aicore__ inline KernelAddRmsNormDynamicQuantRegbaseSplitReduce(TPipe* pipe)
     {
         pipe_ = pipe;
     }
 
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta,
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smoothScale1, GM_ADDR smoothScale2, GM_ADDR beta,
         GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, GM_ADDR workspace,
         const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
-        numM_ = tilingData->numM;
         numN_ = tilingData->numN;
-        baseM_ = tilingData->baseM;
         baseN_ = tilingData->baseN;
         baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
         baseNReduceAlign_ = tilingData->baseNReduceAlign;
@@ -56,7 +54,7 @@ public:
         oriOverflowMode_ = GetOverflowMode<T_Y>();
 
         CalBlockTail();
-        InitBuffer(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2, workspace);
+        InitBuffer(x1, x2, gamma, smoothScale1, smoothScale2, beta, y1, y2, x, scale1, scale2, workspace);
     }
 
     __aicore__ inline void CalBlockTail()
@@ -73,7 +71,7 @@ public:
     }
 
     __aicore__ inline void InitBuffer(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta,
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smoothScale1, GM_ADDR smoothScale2, GM_ADDR beta,
         GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, GM_ADDR workspace)
     {
         uint64_t gmOffset = blockIdx_ * mPerCore_ * numN_;
@@ -93,10 +91,10 @@ public:
         y1TmpGm_.SetGlobalBuffer((__gm__ float*)workspace + workSpaceOffset, numN_);
         xOutTmpGm_.SetGlobalBuffer((__gm__ float*)workspace + workSpaceStart + workSpaceOffset, numN_);
         if constexpr (HAS_SMOOTH_SCALE1) {
-            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale1, numN_);
+            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smoothScale1, numN_);
         }
         if constexpr (HAS_SMOOTH_SCALE2) {
-            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale2, numN_);
+            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smoothScale2, numN_);
         }
         if constexpr (HAS_Y2_SCALE2) {
             y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
@@ -458,7 +456,6 @@ private:
         {
             RegTensor<float> yRegFp32, scaleReg;
             RegTensor<half> yRegFp16;
-            RegTensor<int32_t> yRegInt32;
             RegTensor<T_YB> yReg;
             MaskReg maskReg;
 
@@ -577,8 +574,6 @@ private:
 
     // Tiling data
     uint64_t numN_{0};
-    uint64_t numM_{0};
-    uint64_t baseM_{0};
     uint64_t baseN_{0};
     uint64_t baseNDtypeAlign_{0};
     uint64_t tailNDtypeAlign_{0};
@@ -599,9 +594,9 @@ private:
     uint64_t tailN_;
     uint64_t baseNB8Align_;
     uint64_t baseNB32Align_;
-    // Other
-    uint32_t vfLength_{0};
+#if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode_{0};
+#endif
 };
 } // namespace AddRmsNormDynamicQuant
-#endif // _ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SPILT_REDUCE_H_
+#endif // ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_SPLIT_REDUCE_H_

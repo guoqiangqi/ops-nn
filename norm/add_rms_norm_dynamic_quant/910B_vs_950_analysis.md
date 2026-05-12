@@ -98,11 +98,12 @@ AddRmsNormDynamicQuantTilingHelper helper(context);
 **950** (Regbase，按功能组合编码):
 | Key 范围 | 含义 |
 |----------|------|
-| 100/120/130/140/160/170 | Normal 模式（不同 smooth_scale/beta 组合） |
 | 101/121/131/141/161/171 | SplitReduce 模式（N 维切分，需要 workspace） |
-| 102/122/132/142/162/172 | Perf 模式（全载优化） |
+| 102/122/132/142/162/172 | Perf 模式（全载优化 + buffer reuse + Muls） |
 | 199 | UNRUN（空数据不执行） |
 | 500 | Empty tensor（gamma 最后一维为 0） |
+
+> 注：原 Normal 模板（keys 100/120/130/140/160/170）已被优化的 Perf 模板完全覆盖并删除。
 
 Key 编码规则：`100 + has_beta * 40 + smooth_offset * 10 + tiling_type`，其中 smooth_offset 由 smooth_scale1/2 是否存在决定。
 
@@ -114,12 +115,10 @@ Key 编码规则：`100 + has_beta * 40 + smooth_offset * 10 + tiling_type`，�
 - `ROW_FACTOR = 128`，scale 以 128 行为批次输出
 - SliceD 固定 `SLICE_COL_LEN = 8864`（int4 为 8832）
 
-**950**:
-- 三级 tiling 模板选择：Perf（全载优先） → Normal → SplitReduce（切 N）
-- `FULL_LOAD_R_MAX = 16384`，N ≤ 16384 时尝试全载 perf 模板
-- 通过 `CalFullLoadBaseM()` 精确计算 baseM，迭代校验 UB 容量
-- `ALING_FACTOR_512 = 512`，Reduce 对齐粒度更大
-- Perf 模板：baseM 行整载，性能最优
+**950** (优化后):
+- 两级 tiling 模板选择：Perf（buffer reuse 优先） → SplitReduce（切 N）
+- 通过 `CalFullLoadBaseM()` 基于 buffer reuse 模型精确计算 baseM
+- Perf 模板：1-row 双缓冲输入 + baseM 行 xoutTmp，Muls 代替 Div，workspace = 0
 - SplitReduce：需要 workspace 存中间 reduce 结果，workspace = `3 * coreNum * N * sizeof(float)`
 
 ### 3.5 Beta 支持
@@ -160,12 +159,12 @@ Key 编码规则：`100 + has_beta * 40 + smooth_offset * 10 + tiling_type`，�
 
 ### 4.2 Kernel 类对比
 
-| 维度 | 910B | 950 |
+| 维度 | 910B | 950 (优化后) |
 |------|------|-----|
-| Normal | `KernelAddRmsNormDynamicQuantNormal` | `KernelAddRmsNormDynamicQuantRegbase` |
-| SingleRow | `KernelAddRmsNormDynamicQuantSingleRow` | （由 Regbase 统一处理 baseM=1 场景） |
-| SliceD | `KernelAddRmsNormDynamicQuantSliceD` | `KernelAddRmsNormDynamicQuantRegbaseSpiltReduce` |
-| Perf | 无 | `KernelAddRmsNormDynamicQuantRegbasePerf`（全载优化） |
+| Normal | `KernelAddRmsNormDynamicQuantNormal` | （已删除，由 Perf 完全覆盖） |
+| SingleRow | `KernelAddRmsNormDynamicQuantSingleRow` | （由 Perf 统一处理 baseM=1 场景） |
+| SliceD | `KernelAddRmsNormDynamicQuantSliceD` | `KernelAddRmsNormDynamicQuantRegbaseSplitReduce` |
+| Perf | 无 | `KernelAddRmsNormDynamicQuantRegbasePerf`（buffer reuse + Muls + pipeline） |
 | Empty | 无 | `KernelAddRmsNormDynamicQuantEmpty` |
 
 ### 4.3 Kernel 实现细节对比
@@ -187,20 +186,17 @@ Key 编码规则：`100 + has_beta * 40 + smooth_offset * 10 + tiling_type`，�
 - 多次遍历：先累加平方和 → 计算 rstd → 再遍历计算 Norm + SmoothMax → 最后量化输出
 - `localMax1/localMax2/localSum` 跨 slice 维护
 
-**950 Regbase Kernel**:
-- 使用 `NormCommon::ReduceSumRstd` 统一 reduce 接口
-- 量化使用 `ComputeYScale` 模板函数，编译期确定 smooth/beta 组合
-- 通过 `SetOverflowMode` 控制溢出模式（arch35 特有）
-- UB 分配更精细：独立 Queue 分别管理 x1/x2/gamma/beta/smoothScale1/smoothScale2
-- `pipe_->InitBuffer` 不使用 Double Buffer（buffer num = 1），依赖外层 M 循环调度
+**950 RegbasePerf Kernel** (优化后，主力路径):
+- Buffer reuse 模型：输入 1-row 双缓冲，仅 xoutTmp 按 baseM 缩放
+- Muls 替代 Div 量化：~26 cycles/vector 节省
+- Batch ReduceMax + 双缓冲 PhaseAdd pipeline
+- baseM 通过 `CalFullLoadBaseM` 精确计算，比原始 Normal 提升 2.5-3.5x
+- Perf 覆盖所有 N（只要 1 行放得进 UB），workspace = 0
 
-**950 RegbasePerf Kernel**:
-- 全载模式，baseM 行同时加载到 UB
-- baseM 通过 `CalFullLoadBaseM` 精确计算，最大化 UB 利用率
-
-**950 RegbaseSplitReduce Kernel**:
+**950 RegbaseSplitReduce Kernel** (优化后，大 N 路径):
 - N 维切分 reduce，需要 workspace 存中间结果
-- 适用于 N 很大的场景
+- 同样应用了 Muls 替代 Div 优化（`SubProcessScaleFast` + `ComputeYFast`）
+- 适用于 N 极大、单行输入无法放入 UB 的场景
 
 **950 Empty Kernel**:
 - 处理 gamma 最后一维为 0 的场景
@@ -276,7 +272,7 @@ const std::array<aclTensor*, 5> AddRmsNormDynamicQuant(..., double epsilon, ...)
 | AddRmsNormDynamicQuant_bf16_fp8_e4m3fn | bfloat16 | float8_e4m3fn |
 | AddRmsNormDynamicQuant_fp16_fp8_e5m2 | float16 | float8_e5m2 |
 | AddRmsNormDynamicQuant_bf16_fp8_e5m2 | bfloat16 | float8_e5m2 |
-| AddRmsNormDynamicQuant_fp16_hif8 | float16 | hifloat8 |
+| AddRmsNormDynamicQuant_fp16_hifloat8 | float16 | hifloat8 |
 | AddRmsNormDynamicQuant_bf16_hifloat8 | bfloat16 | hifloat8 |
 
 **关键区别**：910B 支持 INT4 输出，950 不支持；950 支持 FP8/HiFloat8 输出，910B 不支持。
@@ -288,12 +284,12 @@ const std::array<aclTensor*, 5> AddRmsNormDynamicQuant(..., double epsilon, ...)
 
 ## 7. 总结表
 
-| 维度 | 910B | 950 |
+| 维度 | 910B | 950 (优化后) |
 |------|------|-----|
 | **架构代号** | 非Regbase（__CCE_AICORE__ ≠ 310） | Regbase / arch35（__CCE_AICORE__ == 310） |
 | **Tiling 类** | `AddRmsNormDynamicQuantTilingHelper` | `AddRmsNormDynamicQuantRegbaseTiling` |
-| **Tiling 策略** | Normal/SingleRow/SliceD（3 种） | Regbase/RegbasePerf/RegbaseSplitReduce + Empty（4 种） |
-| **Tiling Key** | 0, 1, 2, 3 | 100~172, 199, 500 |
+| **Tiling 策略** | Normal/SingleRow/SliceD（3 种） | RegbasePerf/RegbaseSplitReduce + Empty（3 种，Normal 已删除） |
+| **Tiling Key** | 0, 1, 2, 3 | 101~172, 199, 500（keys 100~170 type 0 已删除） |
 | **Kernel 文件** | op_kernel/ 根目录 | op_kernel/arch35/ 目录 |
 | **Reduce 实现** | 自定义 ReduceSum/Max | 公共库 NormCommon |
 | **输出 dtype** | INT8, INT4 | INT8, FP8_E4M3FN, FP8_E5M2, HIFLOAT8 |
@@ -302,6 +298,7 @@ const std::array<aclTensor*, 5> AddRmsNormDynamicQuant(..., double epsilon, ...)
 | **Beta 输入** | 运行时 flag 控制 | 编译期常量（tiling key 编码） |
 | **outputMask(V2)** | 原样传递 | 强制设为 nullptr |
 | **INT4→INT32 packing** | 支持（V2 API） | 不支持 |
-| **UB Double Buffer** | 使用（BUFFER_NUM=2） | 不使用（buffer num=1） |
-| **workspace(SliceD)** | useCore * numLastDim * sizeof(float) | 3 * coreNum * N * sizeof(float) + 16MB |
-| **量化路径** | float→int32→half→T_Y（3级Cast） | `ComputeYScale` 模板 + `SetOverflowMode` |
+| **UB Double Buffer** | 使用（BUFFER_NUM=2） | 输入双缓冲（DB_BUF_CNT=2），输出 buffer_num=1 |
+| **workspace(Perf)** | N/A | 0（buffer reuse 消除 workspace） |
+| **workspace(SplitReduce)** | useCore * numLastDim * sizeof(float) | 3 * coreNum * N * sizeof(float) + 16MB |
+| **量化路径** | float→int32→half→T_Y（3级Cast + Div） | `ComputeBatchScale` + `ComputeRowY`（Muls 替代 Div） |

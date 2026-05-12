@@ -21,9 +21,9 @@ SetTilingParams():
   │    → KernelAddRmsNormDynamicQuantRegbase
   │
   └─ 优先级3: SplitReduce（切 N 维）
-       条件: CalUBTotalSize(1, xReduceAlignNum, SPILT) ≤ maxUbSize
+       条件: CalUBTotalSize(1, xReduceAlignNum, SPLIT) ≤ maxUbSize
        baseN = powerSplit, baseM = 1
-       → KernelAddRmsNormDynamicQuantRegbaseSpiltReduce
+       → KernelAddRmsNormDynamicQuantRegbaseSplitReduce
 ```
 
 ---
@@ -216,13 +216,13 @@ for (uint64_t mInnerIdx = 0; mInnerIdx < mInnerCnt; mInnerIdx++) {
 **位置**: `tiling_arch35.cpp:482-499`
 
 ```cpp
-// baseN = powerSplit (由 CalUBTotalSize(1, xReduceAlignNum, SPILT) 决定)
+// baseN = powerSplit (由 CalUBTotalSize(1, xReduceAlignNum, SPLIT) 决定)
 // baseM = 1 (固定)
 tilingParams.powerSplit = tmpPowerCutN;
 tilingParams.powerLoop = tmpLoop;  // = floor(N / powerSplit)
 ```
 
-UB 模型 (`CalUBTotalSize(1, baseN, SPILT)`) 比 Normal 模板多了：
+UB 模型 (`CalUBTotalSize(1, baseN, SPLIT)`) 比 Normal 模板多了：
 ```
 level1Buf + level2Buf + level3Buf = 3 × ONCE_VECTOR_SIZE × 4B = 3 × 256 × 4 = 3KB
 tempBuf = V_LENGTH × 4B = 256 × 4 = 1KB
