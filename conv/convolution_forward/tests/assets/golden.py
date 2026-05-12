@@ -252,8 +252,8 @@ def aclnn_convolution_golden(
     Data types: FLOAT, FLOAT16, BFLOAT16, HIFLOAT8, FLOAT8_E4M3FN
     Formats: NCL, NCHW, NCDHW
     """
-    input_shape = input.shape if isinstance(input, torch.Tensor) else input.shape
-    weight_shape = weight.shape if isinstance(weight, torch.Tensor) else weight.shape
+    input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
+    weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
     short_soc_version = kwargs.get("short_soc_version", None)
     
@@ -445,8 +445,8 @@ def aclnn_quant_conv_golden(
     """
     import torch.nn.functional as F
 
-    x_shape = x.shape if isinstance(x, torch.Tensor) else x.shape
-    w_shape = weight.shape if isinstance(weight, torch.Tensor) else weight.shape
+    x_shape = x.shape if isinstance(x, torch.Tensor) or hasattr(x, 'shape') else None
+    w_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(x_shape, w_shape)
 
     x_dtype = str(x.dtype).split('.')[-1] if isinstance(x, torch.Tensor) else x.dtype.name
@@ -673,6 +673,7 @@ def aten_convolution_golden(
     transposed: bool = False,
     output_padding: Union[int, List[int]] = 0,
     groups: int = 1,
+    cubeMathType: int = 1,
     benchmark: bool = False,
     deterministic: bool = False,
     cudnn_allow_tf32: bool = True,
@@ -683,13 +684,14 @@ def aten_convolution_golden(
     Supports 1D, 2D, 3D convolutions.
     """
     
-    input_shape = input.shape if isinstance(input, torch.Tensor) else input.shape
-    weight_shape = weight.shape if isinstance(weight, torch.Tensor) else weight.shape
+    input_shape = input.shape if isinstance(input, torch.Tensor) or hasattr(input, 'shape') else None
+    weight_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(input_shape, weight_shape)
     short_soc_version = kwargs.get("short_soc_version", None)
 
     out = _compute_conv_forward(input, weight, bias, stride, padding,
-                                dilation, groups, conv_dim, transposed, output_padding,
+                                dilation, groups, conv_dim, transposed, output_padding, 
+                                cubeMathType=cubeMathType,
                                 short_soc_version=short_soc_version)
     
     return out
