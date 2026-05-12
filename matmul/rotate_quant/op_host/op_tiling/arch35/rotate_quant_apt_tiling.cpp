@@ -30,6 +30,8 @@ constexpr uint32_t ROT_INDEX = 1;
 constexpr uint32_t ALPHA_INDEX = 2;
 constexpr uint32_t Y_INDEX = 0;
 constexpr uint32_t SCALE_INDEX = 1;
+constexpr uint32_t DOUBLE_BUFFER = 2;
+
 
 constexpr int64_t SYS_WORKSPACE_SIZE = 16777216;
 } // namespace
@@ -165,9 +167,9 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
     if (dstTypeMaxPtr != nullptr) {
         inputParams_.dstTypeMax = *dstTypeMaxPtr;
         if (inputParams_.dstTypeMax > 0.0) {
-            inputParams_.invDstTypeMax = 1.0f / inputParams_.dstTypeMax;
+            tilingData_.invDstTypeMax = 1.0f / inputParams_.dstTypeMax;
         } else {
-            inputParams_.invDstTypeMax = 0.0f;
+            tilingData_.invDstTypeMax = 0.0f;
         }
     }
     
@@ -304,26 +306,35 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     tilingData_.N = static_cast<uint32_t>(inputParams_.N);
     tilingData_.K = static_cast<uint32_t>(inputParams_.K);
     tilingData_.nKRatio = static_cast<uint32_t>(inputParams_.nKRatio);
-    
-    tilingData_.alpha = inputParams_.alpha;
+
+    tilingData_.kL1 = tilingData_.K; //x:mL1 * kL1 -> (mL1 * nKratio) * K
+    tilingData_.nL1 = tilingData_.K; // rot: kL1 * nL1 -> K * K 
+    uint32_t mL1PerCore = AscendC::CeilDiv(tilingData_.M * tilingData_.nKRatio, compileInfo_.aicNum);
+    uint32_t mL1InL1 = (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.kL1 * 2) / (tilingData_.nL1 * 2 * 2);//L1上最大的mL1
+    tilingData_.mL1 = min(mL1PerCore,mL1InL1);
+
+    tilingData_.baseK = tilingData_.kL1;
+    tilingData_.baseN = tilingData_.nL1;
+    uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / 2 / 2; // db,dtype
+    uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / 2 / 4;
+    tilingData_.baseM = max(min(baseML0A, baseML0C), 1);// 128
+    // tilingData_.alpha = inputParams_.alpha;
     tilingData_.dstTypeMax = inputParams_.dstTypeMax;
-    tilingData_.invDstTypeMax = inputParams_.invDstTypeMax;
-    
+    tilingData_.invDstTypeMax = 1.0f / tilingData_.dstTypeMax;
+
     tilingData_.dataType = static_cast<uint32_t>(inputParams_.dataType);
     tilingData_.yDtype = static_cast<uint32_t>(inputParams_.yDtype);
-    
+
     tilingData_.axis = inputParams_.axis;
     tilingData_.roundMode = inputParams_.roundMode;
     tilingData_.scaleAlg = inputParams_.scaleAlg;
     tilingData_.trans = inputParams_.trans ? 1 : 0;
-    
+
     return ge::GRAPH_SUCCESS;
 }
 
 bool RotateQuantAptTiling::SetMatmulTiling()
 {
-    // TODO: 根据arch35的需求设置matmul tiling
-    // 如果需要matmul tiling，可以在这里添加
     return true;
 }
 

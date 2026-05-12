@@ -6,7 +6,7 @@
 
 | 产品                                                     | 是否支持 |
 | :------------------------------------------------------- | :------: |
-| Ascend 950PR/Ascend 950DT                   |    ×     |
+| Ascend 950PR/Ascend 950DT                   |    √     |
 | Atlas A3 训练系列产品/Atlas A3 推理系列产品 |    √     |
 | Atlas A2 训练系列产品/Atlas A2 推理系列产品 |    √     |
 | Atlas 200I/500 A2 推理产品                  |    ×     |
@@ -48,7 +48,12 @@
 aclnnStatus aclnnRotateQuantGetWorkspaceSize(
   const aclTensor   *x,
   const aclTensor   *rotation,
-  float              alpha,
+  const aclTensor   *alpha,
+  int64_t           *axis,
+  string            *round_mode,
+  int64_t           *scale_alg,
+  float             *dst_type_max,
+  bool              *trans,
   aclTensor         *yOut,
   aclTensor         *scaleOut,
   uint64_t          *workspaceSize,
@@ -110,35 +115,85 @@ aclnnStatus aclnnRotateQuant(
       <td>2</td>
       <td>√</td>
     </tr>
-  <tr>
-      <td>alpha(float32_t)</td>
-      <td>输入</td>
-      <td>clamp需要限制的范围的缩放系数</td>
-      <td>如果为0.0，不做clamp处理。</td>
-      <td>float</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
+<tr>
+        <td>alpha(aclTensor*)</td>
+        <td>输入</td>
+        <td>clamp需要限制的范围的缩放系数</td>
+        <td>shape为一维Tensor且只有一个值，数据类型与x保持一致。如果为空或值为0.0，不做clamp处理，默认值为[0.0]。</td>
+        <td>FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>-</td>
     </tr>
     <tr>
-      <td>yOut(aclTensor*)</td>
-      <td>输出</td>
-      <td>量化后的输出张量</td>
-      <td>输出Tensor需预先分配。</td>
-      <td>INT8、INT32、FLOAT4_E2M1</td>
-      <td>ND</td>
-      <td>2</td>
-      <td>√</td>
+        <td>axis(int64_t*)</td>
+        <td>输入</td>
+        <td>表示量化发生的轴（reduce轴）</td>
+        <td>取值范围[-2, 1]，默认值为-1。</td>
+        <td>INT64</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
     </tr>
     <tr>
-      <td>scaleOut(aclTensor*)</td>
-      <td>输出</td>
-      <td>动态量化计算出的缩放系数</td>
-      <td>输出Tensor需预先分配。</td>
-      <td>FLOAT32、FLOAT8_E8M0</td>
-      <td>ND</td>
-      <td>1</td>
-      <td>√</td>
+        <td>round_mode(string*)</td>
+        <td>输入</td>
+        <td>表示数据转换的模式</td>
+        <td>支持"rint"、"round_down"、"round_up"、"floor"、"ceil"，默认值为"rint"。</td>
+        <td>STRING</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+    <tr>
+        <td>scale_alg(int64_t*)</td>
+        <td>输入</td>
+        <td>表示scale的计算算法</td>
+        <td>默认值为0，支持取值0、1、2。在mxfp4场景中只支持0和2。</td>
+        <td>INT64</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+    <tr>
+        <td>dst_type_max(float*)</td>
+        <td>输入</td>
+        <td>表示量化目标类型的最大值</td>
+        <td>取值范围0.0或6.0~12.0。取值为0.0表示Amax为量化结果数据类型的最大值；取值为6.0~12.0表示Amax为传入值。</td>
+        <td>FLOAT</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+    <tr>
+        <td>trans(bool*)</td>
+        <td>输入</td>
+        <td>表示输出y是否转置</td>
+        <td>默认值为false，为true时输出y进行转置。</td>
+        <td>BOOL</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+    </tr>
+    <tr>
+        <td>yOut(aclTensor*)</td>
+        <td>输出</td>
+        <td>量化后的输出张量</td>
+        <td>输出Tensor需预先分配。当trans为true时，shape为(N, M)；当trans为false时，shape为(M, N)。</td>
+        <td>FLOAT4_E2M1</td>
+        <td>ND</td>
+        <td>2</td>
+        <td>√</td>
+    </tr>
+<tr>
+        <td>scaleOut(aclTensor*)</td>
+        <td>输出</td>
+        <td>动态量化计算出的缩放系数</td>
+        <td>输出Tensor需预先分配。shape为(M,)。</td>
+        <td>FLOAT8_E8M0</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize(uint64_t)</td>
@@ -189,7 +244,17 @@ aclnnStatus aclnnRotateQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>x和rotation的数据类型和格式不在支持的范围内。</td>
+      <td>x、rotation、alpha、yOut、scaleOut的数据类型和格式不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>axis、round_mode、scale_alg、dst_type_max、trans不在支持的取值范围内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>x、rotation、yOut、scaleOut的shape不满足约束条件。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -248,6 +313,20 @@ aclnnStatus aclnnRotateQuant(
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
+
+- <term>Ascend 950PR/Ascend 950DT</term>：
+  - x的shape为(M, N)，rotation的shape为(K, K)。
+  - rotation的shape必须是方阵(K, K)。
+  - x第二维的长度(N)必须是K的整数倍。
+  - yOut的输出类型为FLOAT4_E2M1。
+  - 当trans为false时，yOut的shape为(M, N)；当trans为true时，yOut的shape为(N, M)。
+  - x和rotation的数据类型必须相同。
+  - scaleOut的shape必须是(M,CeilDiv(N,64),2)，数据类型为FLOAT8_E8M0。
+  - alpha为可选输入，shape为(1,)，数据类型与x相同。如果alpha为空或值为0.0，不做clamp处理。
+  - axis取值范围为[-2, 1]，默认值为-1。
+  - round_mode支持"rint"、"round_down"、"round_up"、"floor"、"ceil"，默认值为"rint"。
+  - scale_alg支持取值0、1、2，在mxfp4场景中只支持0和2，默认值为0。
+  - dst_type_max取值范围0.0或6.0~12.0，默认值为0.0。
 
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
   - x的shape为(M, N)，rotation的shape为(K, K)。
@@ -477,5 +556,6 @@ int main()
     Finalize(deviceId, stream);
     return 0;
 }
+
 
 ```
