@@ -280,6 +280,17 @@ inline void SimtPhase1AllInOne(int64_t coreStart, int64_t coreLen,
                     }
                 }
             }
+            // Copy unmerged tail from src to dst
+            {
+                __gm__ uint32_t *src = (round % 2 == 0) ? indices : sortBuf;
+                __gm__ uint32_t *dst = (round % 2 == 0) ? sortBuf : indices;
+                int64_t pairStep = 2 * width;
+                int64_t tailOff = (coreLen / pairStep) * pairStep;
+                int64_t tailLen = coreLen - tailOff;
+                for (int64_t i = tid; i < tailLen; i += threadNum) {
+                    dst[coreStart + tailOff + i] = src[coreStart + tailOff + i];
+                }
+            }
             Simt::ThreadBarrier();
             width *= 2;
             round++;
@@ -369,6 +380,17 @@ inline void SimtMultiRoundMerge(int64_t rangeStart, int64_t rangeLen,
                 } else {
                     dst[start + outIdx] = src[mid + jIdx];
                 }
+            }
+        }
+        // Copy unmerged tail from src to dst
+        {
+            __gm__ uint32_t *src = (round % 2 == 0) ? idx : buf;
+            __gm__ uint32_t *dst = (round % 2 == 0) ? buf : idx;
+            int64_t pairStep = 2 * width;
+            int64_t tailOff = (totalLen / pairStep) * pairStep;
+            int64_t tailLen = totalLen - tailOff;
+            for (int64_t i = tid; i < tailLen; i += threadNum) {
+                dst[rangeStart + tailOff + i] = src[rangeStart + tailOff + i];
             }
         }
         Simt::ThreadBarrier();
