@@ -308,102 +308,6 @@ inline void SimtPhase1AllInOne(int64_t coreStart, int64_t coreLen,
 }
 
 // ============================================================
-// Simt multi-round merge: does all merge rounds within a single
-// VF_CALL so ThreadBarrier keeps cache coherent.
-// Merges range [rangeStart, rangeStart+rangeLen) starting with
-// sorted sub-ranges of size initWidth.
-// Uses idx and buf as ping-pong buffers.
-// ============================================================
-template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
-inline void SimtMultiRoundMerge(int64_t rangeStart, int64_t rangeLen,
-                                int64_t initWidth, int64_t totalLen,
-                                __gm__ uint32_t *idx, __gm__ uint32_t *buf,
-                                __gm__ T *inputFlat, int64_t rowLen)
-{
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-    __syncthreads();
-    int32_t tid = Simt::GetThreadIdx();
-    int32_t threadNum = Simt::GetThreadNum();
-    int64_t width = initWidth;
-    int32_t round = 0;
-
-    while (width < totalLen) {
-        for (int64_t s = 0; s < totalLen; s += 2 * width) {
-            int64_t start = rangeStart + s;
-            int64_t mid = rangeStart + ((s + width < totalLen) ? s + width : totalLen);
-            int64_t end = rangeStart + ((s + 2 * width < totalLen) ? s + 2 * width : totalLen);
-
-            __gm__ uint32_t *src = (round % 2 == 0) ? idx : buf;
-            __gm__ uint32_t *dst = (round % 2 == 0) ? buf : idx;
-
-            if (mid >= end) {
-                // Unmerged tail: copy from src to dst as-is
-                for (int64_t i = tid; i < end - start; i += threadNum) {
-                    dst[start + i] = src[start + i];
-                }
-                continue;
-            }
-
-            int64_t leftLen = mid - start;
-            int64_t rightLen = end - mid;
-            int64_t mergeLen = end - start;
-
-            for (int64_t outIdx = tid; outIdx < mergeLen; outIdx += threadNum) {
-                int64_t lo = (outIdx > rightLen) ? (outIdx - rightLen) : 0;
-                lo = (lo < leftLen) ? lo : leftLen;
-                int64_t hi = (outIdx < leftLen) ? outIdx : leftLen;
-
-                while (lo < hi) {
-                    int64_t m = lo + (hi - lo) / 2;
-                    int64_t j = outIdx - m;
-                    int cmp = 0;
-                    if (j > 0) {
-                        cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                              static_cast<int64_t>(src[start + m]),
-                              static_cast<int64_t>(src[mid + j - 1]));
-                    }
-                    if (j > 0 && cmp <= 0) {
-                        lo = m + 1;
-                    } else {
-                        hi = m;
-                    }
-                }
-
-                int64_t iIdx = lo;
-                int64_t jIdx = outIdx - lo;
-
-                if (iIdx < leftLen && (jIdx >= rightLen ||
-                    SimtRowCompare<T>(inputFlat, rowLen,
-                        static_cast<int64_t>(src[mid + jIdx]),
-                        static_cast<int64_t>(src[start + iIdx])) >= 0)) {
-                    dst[start + outIdx] = src[start + iIdx];
-                } else {
-                    dst[start + outIdx] = src[mid + jIdx];
-                }
-            }
-        }
-        Simt::ThreadBarrier();
-        width *= 2;
-        round++;
-    }
-
-    // If odd rounds, copy buf → idx for this range
-    if (round % 2 == 1) {
-        for (int64_t i = tid; i < totalLen; i += threadNum) {
-            idx[rangeStart + i] = buf[rangeStart + i];
-        }
-        Simt::ThreadBarrier();
-    }
-    __syncthreads();
-    if (Simt::GetThreadIdx() == 0) {
-        __builtin_cce_dcci(nullptr, 1, 0);
-    }
-}
-
-// ============================================================
 // Simt single-pair GM merge: merge [start, mid) + [mid, end)
 // via binary search, reading/writing directly from/to GM.
 // ============================================================
@@ -897,6 +801,29 @@ private:
             }
             PipeBarrier<PIPE_ALL>();
             SyncAll();
+
+            // Copy unmerged tail from src to dst
+            {
+                int64_t numValidPairs = (numInp_ - width - 1) / (2 * width) + 1;
+                int64_t tailOff = numValidPairs * 2 * width;
+                int64_t tailLen = numInp_ - tailOff;
+                if (tailLen > 0) {
+                    if (coreId_ == 0) {
+                        __gm__ uint32_t *tailSrc = (round % 2 == 0) ?
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr() :
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr();
+                        __gm__ uint32_t *tailDst = (round % 2 == 0) ?
+                            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr() :
+                            (__gm__ uint32_t *)indicesGm_.GetPhyAddr();
+                        Simt::VF_CALL<SimtCopyRange>(
+                            Simt::Dim3(blockDimX_),
+                            tailOff, tailOff + tailLen, tailSrc, tailDst);
+                    }
+                    PipeBarrier<PIPE_ALL>();
+                    SyncAll();
+                }
+            }
+
             width *= 2;
             round++;
         }
