@@ -27,6 +27,7 @@ using namespace SwigluBackwardMxQuantWithDualAxisOp;
 namespace optiling {
 // Attribute index constants (must match _def.cpp Attr declaration order)
 constexpr int64_t INDEX_ATTR_DST_TYPE = 3;
+constexpr int64_t INDEX_ATTR_MAX_DTYPE_VALUE = 4;
 constexpr int64_t INDEX_ATTR_SCALE_ALG = 2;
 constexpr int64_t INDEX_ATTR_ROUND_MODE = 1;
 constexpr int64_t INDEX_ATTR_ACTIVATE_LEFT = 0;
