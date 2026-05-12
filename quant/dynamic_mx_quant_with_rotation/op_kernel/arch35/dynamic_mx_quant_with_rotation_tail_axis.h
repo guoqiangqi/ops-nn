@@ -265,7 +265,7 @@ __aicore__ inline void DynamicMxQuantWithRotationTailAxis<T, U, SCALE_ALG>::Matm
             matmulObj.SetTail(ubFactorRowNum, tailLen, tailLen);
         }
         matmulObj.SetTensorA(xGm_[aOffset], false);
-        matmulObj.SetTensorB(rotationMatrixGm_[bOffset], true);
+        matmulObj.SetTensorB(rotationMatrixGm_[bOffset], false);
         matmulObj.Iterate();
         matmulObj.GetTensorC(xLocal[cOffset]);
         aOffset += blockSize_;
