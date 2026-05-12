@@ -16,6 +16,7 @@
 #ifndef CANN_SPARSE_SLICE_SIMT_H
 #define CANN_SPARSE_SLICE_SIMT_H
 
+
 #include "sparse_slice_common.h"
 #include "kernel_operator.h"
 namespace SparseSlice {
