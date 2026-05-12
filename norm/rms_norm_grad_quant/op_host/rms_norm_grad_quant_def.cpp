@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,62 +16,86 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+static const std::vector<ge::DataType> dyDataType950 = {
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT,
+    ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT16
+};
+static const std::vector<ge::DataType> rstdDataType950 = {
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT
+};
+static const std::vector<ge::DataType> gammaDataType950 = {
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT,
+    ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT16
+};
+static const std::vector<ge::DataType> scalesXDataType950 = {
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_BF16,    ge::DT_FLOAT16
+};
+static const std::vector<ge::DataType> zeroPointsXDataType950 = {
+    ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32,
+    ge::DT_INT32,   ge::DT_INT32,   ge::DT_INT32
+};
+static const std::vector<ge::Format> format950 = {
+    ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND,
+    ge::FORMAT_ND,  ge::FORMAT_ND,  ge::FORMAT_ND
+};
+
 class RmsNormGradQuant : public OpDef {
 public:
     explicit RmsNormGradQuant(const char* name) : OpDef(name)
     {
         this->Input("dy")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType(dyDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType(dyDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         this->Input("rstd")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType(rstdDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         this->Input("gamma")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
-        this->Input("zero_points_x")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_INT32, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType(gammaDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         this->Input("scales_x")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType(scalesXDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        this->Input("zero_points_x")
+            .ParamType(OPTIONAL)
+            .DataType(zeroPointsXDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
             .AutoContiguous();
         this->Output("dx")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(dyDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950);
         this->Output("dgamma")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType(rstdDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950);
 
-        this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6f);
         this->Attr("div_mode").AttrType(OPTIONAL).Bool(true);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
 
-        this->AICore().AddConfig("ascend950", config950);
+        this->AICore().AddConfig("ascend950");
     }
 };
 
