@@ -22,73 +22,69 @@
   **阶段 1：SwiGLU 反向梯度计算**
 
   - 当 `activateLeft=true` 时：
-    
-    $$
-    A_i = x_i \text{的前半部分}, B_i = x_i \text{的后半部分}
-    $$
+
+  $$
+  A_i = x_i \text{的前半部分}, B_i = x_i \text{的后半部分}
+  $$
 
   - 当 `activateLeft=false` 时：
-    
-    $$
-    A_i = x_i \text{的后半部分}, B_i = x_i \text{的前半部分}
-    $$
 
-  - SwiGLU 反向梯度计算（dy = yGrad）：
-    
-    $$
-    \sigma(A_i) = \frac{1}{1 + e^{-A_i}}
-    $$
+  $$
+  A_i = x_i \text{的后半部分}, B_i = x_i \text{的前半部分}
+  $$
 
-    $$
-    gradB_i = dy_i \cdot A_i \cdot \sigma(A_i)
-    $$
+  - SwiGLU 正向计算：
 
-    $$
-    gradA_i = dy_i \cdot B_i \cdot \sigma(A_i) \cdot (1 + A_i - A_i \cdot \sigma(A_i))
-    $$
+  $$
+  swigluOut_i = Swish(A_i) * B_i = \frac{A_i}{1 + e^{-A_i}} * B_i
+  $$
+
+  - SwiGLU 反向计算：
+
+  $$
+  grad\_A = yGrad * B * sigmoid(A) * (1 + A - (A * sigmoid(A))) \\
+  grad\_B = yGrad * A * sigmoid(A) \\
+  grad\_x = concat(grad\_A, grad\_B)
+  $$
 
   **阶段 2：双轴动态块量化**
 
-  - 分别对 gradA 和 gradB 各做一次双轴量化：
+- **-1 轴量化（列方向）**：将 SwiGLU 结果在 -1 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
 
-  - **-1 轴量化（列方向）**：将梯度结果在 -1 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_i\}_{i=1}^{32}\}$ 量化为 $\{mxscale1, \{P_i\}_{i=1}^{32}\}$
+  $$
+  shared\_exp = floor(log_2(max_i(|V_i|))) - emax
+  $$
 
-    $$
-    shared\_exp = floor(log_2(max_i(|V_i|))) - emax
-    $$
+  $$
+  mxscale1 = 2^{shared\_exp}
+  $$
 
-    $$
-    mxscale1 = 2^{shared\_exp}
-    $$
+  $$
+  P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
+  $$
+- **-2 轴量化（行方向）**：将 SwiGLU 结果在 -2 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$
 
-    $$
-    P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32
-    $$
+  $$
+  shared\_exp = floor(log_2(max_j(|V_j|))) - emax
+  $$
 
-  - **-2 轴量化（行方向）**：将梯度结果在 -2 轴上按照 32 个数进行分组，一组 32 个数 $\{\{V_j\}_{j=1}^{32}\}$ 量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$
+  $$
+  mxscale2 = 2^{shared\_exp}
+  $$
 
-    $$
-    shared\_exp = floor(log_2(max_j(|V_j|))) - emax
-    $$
+  $$
+  P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
+  $$
+- -1 轴量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出 y1Out，mxscale1 按对应的 -1 轴维度上的分组组成输出 mxscale1Out。-2 轴量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出 y2Out，mxscale2 按对应的 -2 轴维度上的分组组成输出 mxscale2Out。
+- emax: 对应数据类型的最大正则数的指数位。
 
-    $$
-    mxscale2 = 2^{shared\_exp}
-    $$
 
-    $$
-    P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
-    $$
-
-  - -1 轴量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出 y1Out，mxscale1 按对应的 -1 轴维度上的分组组成输出 mxscale1Out。-2 轴量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出 y2Out，mxscale2 按对应的 -2 轴维度上的分组组成输出 mxscale2Out。其中 gradA 的量化结果对应 y1Out/mxscale1Out，gradB 的量化结果对应 y2Out/mxscale2Out。
-
-  - emax: 对应数据类型的最大正则数的指数位。
-
-    |   DataType    | emax |
-    | :-----------: | :--: |
-    |  FLOAT4_E2M1  |  2   |
-    |  FLOAT4_E1M2  |  0   |
-    | FLOAT8_E4M3FN |  8   |
-    |  FLOAT8_E5M2  |  15  |
+  |   DataType   | emax |
+  | :-----------: | :--: |
+  |  FLOAT4_E2M1  |  2  |
+  |  FLOAT4_E1M2  |  0  |
+  | FLOAT8_E4M3FN |  8  |
+  |  FLOAT8_E5M2  |  15  |
 
 ## 函数原型
 
@@ -230,7 +226,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>y1Out (aclTensor*)</td>
       <td>输出</td>
       <td>表示 SwiGLU 结果量化 -1 轴后的对应结果，对应公式中的 <i>P<sub>i</sub></i>。</td>
-      <td><ul><li>shape 为 [M, N]，即 SwiGLU 输出的一半。</li></ul></td>
+      <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
       <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
@@ -250,7 +246,7 @@ aclnnStatus aclnnSwigluBackwardMxQuantWithDualAxis(
       <td>y2Out (aclTensor*)</td>
       <td>输出</td>
       <td>表示 SwiGLU 结果量化 -2 轴后的对应结果，对应公式中的 <i>P<sub>j</sub></i>。</td>
-      <td><ul><li>shape 为 [M, N]。</li></ul></td>
+      <td><ul><li>shape 为 [M, 2N]。</li></ul></td>
       <td>FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2</td>
@@ -484,13 +480,13 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     std::vector<int64_t> yGradShape = {256, 512};
     // group_index shape: [G] = [1]，采用 cumsum 模式，值为 256 表示一个 group 包含所有 256 行
     std::vector<int64_t> groupIndexShape = {1};
-    // SwiGLU 输出 shape: [M, N] = [256, 512]
-    std::vector<int64_t> y1OutShape = {256, 512};
-    std::vector<int64_t> y2OutShape = {256, 512};
-    // mxscale1 shape: [M, ceil(N/32)/2 pad偶数, 2] = [256, 8, 2]
-    std::vector<int64_t> mxscale1OutShape = {256, 8, 2};
-    // mxscale2 shape: [floor(M/64) + G, N, 2] = [4 + 1, 512, 2] = [5, 512, 2]
-    std::vector<int64_t> mxscale2OutShape = {5, 512, 2};
+    // 反向输出 shape: [M, 2N] = [256, 1024] (concat(gradA, gradB) 的量化结果)
+    std::vector<int64_t> y1OutShape = {256, 1024};
+    std::vector<int64_t> y2OutShape = {256, 1024};
+    // mxscale1 shape: [M, ceil(2N/32), 2] = [256, 32, 2]
+    std::vector<int64_t> mxscale1OutShape = {256, 32, 2};
+    // mxscale2 shape: [ceil(M/32) + G, 2N, 2] = [8 + 1, 1024, 2] = [9, 1024, 2]
+    std::vector<int64_t> mxscale2OutShape = {9, 1024, 2};
 
     void* xDeviceAddr = nullptr;
     void* yGradDeviceAddr = nullptr;
@@ -520,10 +516,10 @@ int aclnnSwigluBackwardMxQuantWithDualAxisTest(int32_t deviceId, aclrtStream& st
     }
     // group_index 数据：cumsum 模式，值为 256 表示只有一个 group，包含所有行
     std::vector<int64_t> groupIndexHostData = {256};
-    std::vector<uint8_t> y1OutHostData(256 * 512, 0);
-    std::vector<uint8_t> y2OutHostData(256 * 512, 0);
-    std::vector<uint8_t> mxscale1OutHostData(256 * 8 * 2, 0);
-    std::vector<uint8_t> mxscale2OutHostData(5 * 512 * 2, 0);
+    std::vector<uint8_t> y1OutHostData(256 * 1024, 0);
+    std::vector<uint8_t> y2OutHostData(256 * 1024, 0);
+    std::vector<uint8_t> mxscale1OutHostData(256 * 32 * 2, 0);
+    std::vector<uint8_t> mxscale2OutHostData(9 * 1024 * 2, 0);
 
     // 参数设置
     bool activateLeft = true;
