@@ -588,6 +588,11 @@ void QuantBatchMatmulV3Tiling::SetQuantBatchMatmulRunParas(QuantBatchMatmulRunPa
     runParams.batchC = inputParams.batchC;
 }
 
+uint64_t QuantBatchMatmulV3Tiling::CalcNeedWorkspace(uint64_t baseM, uint64_t baseN) const {
+    return ops::CeilAlign(ops::CeilDiv(inputParams_.nSize, static_cast<uint64_t>(tbeTiling_.n_dim)), baseN) * baseM *
+           sizeof(int32_t) * aicoreParams_.aicNum;
+}
+
 // 适用整网decode m方向被切分但每核仍计算一个baseM的场景
 bool QuantBatchMatmulV3Tiling::IsKCNetDecode() const
 {
@@ -621,6 +626,11 @@ bool QuantBatchMatmulV3Tiling::IsKCNetDecode() const
         static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE) {
         return false;
     }
+    uint64_t baseM = static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE;
+ 	uint64_t baseN = static_cast<uint64_t>(tbeTiling_.n_l0) * BLOCK_CUBE;
+ 	if (CalcNeedWorkspace(baseM, baseN) > WORKSPACE_LIMIT) {
+ 	    return false;
+ 	}
     return true;
 }
 
@@ -632,9 +642,7 @@ void QuantBatchMatmulV3Tiling::ProcessMSmall()
                     isUbQuant_ && inputParams_.batchC == 1;
     uint64_t baseM = static_cast<uint64_t>(tbeTiling_.m_l0) * BLOCK_CUBE;
     uint64_t baseN = static_cast<uint64_t>(tbeTiling_.n_l0) * BLOCK_CUBE;
-    uint64_t needWorkspace =
-        ops::CeilAlign(ops::CeilDiv(inputParams_.nSize, static_cast<uint64_t>(tbeTiling_.n_dim)), baseN) * baseM *
-        sizeof(int32_t) * aicoreParams_.aicNum;
+    uint64_t needWorkspace = CalcNeedWorkspace(baseM, baseN);
     // 控制m方向无循环的进入增量优化模板且workspace不能超过50M限制。
     bool isPertoken = (needWorkspace < WORKSPACE_LIMIT) && inputParams_.isPertoken;
     bool isDecode = inputParams_.mSize <= baseM;
