@@ -286,7 +286,6 @@ ge::graphStatus TilingPrepareForMatmulV2CompressDequant(gert::TilingParseContext
 
     compileInfoPtr->isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
 
-
     OP_LOGD(context, "TilingPrepare end: aivNum=%lu ubSize=%lu l0CSize=%lu l2Size=%lu",
             compileInfoPtr->aivNum, compileInfoPtr->ubSize, compileInfoPtr->l0CSize, compileInfoPtr->l2Size);
     return ge::GRAPH_SUCCESS;
