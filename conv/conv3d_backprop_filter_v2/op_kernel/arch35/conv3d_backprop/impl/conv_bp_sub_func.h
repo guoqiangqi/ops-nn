@@ -858,6 +858,8 @@ static __aicore__ inline void LoadL0c2GmForTransFormatNDHWC(Intf *self, const Gl
         } else {
             LoadL0c2GmNormalNz2Nd(self, output, l0c);
         }
+    }else {
+        MovOutL0cForDeterministicRefactor(self, l0c, output);
     }
 }
 
@@ -873,6 +875,8 @@ static __aicore__ inline void LoadL0c2GmForTransFormatDHWCN(Intf *self, const Gl
         } else {
             LoadL0c2GmNormalNz2DHWCN(self, output, l0c);
         }
+    }else {
+        MovOutL0cForDeterministicRefactor(self, l0c, output);
     }
 }
 
