@@ -350,7 +350,7 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
 
     if (tilingParams.hasY2Scale2) {
         totalSize += 1 * baseNB8Align * sizeof(int8_t); // y2
-        totalSize += 1 * baseNB32Align * sizeof(float); // y2Tmp
+        // totalSize += 1 * baseNB32Align * sizeof(float); // y2Tmp
     }
 
     if (TILING_TYPE_NORMAL == tilingType) {

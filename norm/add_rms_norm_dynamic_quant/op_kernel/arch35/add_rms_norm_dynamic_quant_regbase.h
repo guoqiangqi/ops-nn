@@ -115,9 +115,9 @@ public:
         }
         pipe_->InitBuffer(xOutTmpBuf_, baseNReduceAlign_ * sizeof(float));
         pipe_->InitBuffer(y1TmpBuf_, baseNB32Align_ * sizeof(float));
-        if constexpr (HAS_Y2_SCALE2) {
-            pipe_->InitBuffer(y2TmpBuf_, baseNB32Align_ * sizeof(float));
-        }
+        // if constexpr (HAS_Y2_SCALE2) {
+        //     pipe_->InitBuffer(y2TmpBuf_, baseNB32Align_ * sizeof(float));
+        // }
         pipe_->InitBuffer(rstdBuf_, ubFactorRstd * sizeof(float));
         pipe_->InitBuffer(reduceSumBuf_, reduceSumBufAlign_ * sizeof(float));
     }
@@ -230,10 +230,10 @@ private:
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
         LocalTensor<float> xOutTmpLocal = xOutTmpBuf_.Get<float>();
         LocalTensor<float> y1TmpLocal = y1TmpBuf_.Get<float>();
-        LocalTensor<float> y2TmpLocal;
-        if constexpr (HAS_Y2_SCALE2) {
-            y2TmpLocal = y2TmpBuf_.Get<float>();
-        }
+        // LocalTensor<float> y2TmpLocal;
+        // if constexpr (HAS_Y2_SCALE2) {
+        //     y2TmpLocal = y2TmpBuf_.Get<float>();
+        // }
         uint64_t dupLen = baseNReduceAlign_ - baseNDtypeAlign_;
         if (dupLen > 0) {
             Duplicate(x1Local[baseNDtypeAlign_], (T_X)0.0, dupLen);
@@ -265,7 +265,7 @@ private:
             baseNDtypeAlign_);
         if constexpr (HAS_SMOOTH_SCALE2) {
             ComputeYScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE2, HAS_BETA, T_Y>(
-                y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y2TmpLocal, mInnerIdx,
+                y2Local, scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y1TmpLocal, mInnerIdx,
                 baseNDtypeAlign_);
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
