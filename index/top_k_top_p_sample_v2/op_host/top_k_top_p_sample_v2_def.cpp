@@ -87,6 +87,15 @@ public:
                 .NeedCheckSupportFlag(false)
                 .ExtendCfgInfo("softsync.flag", "true");
 
+        OpAICoreConfig regbaseCfg;
+        regbaseCfg.DynamicCompileStaticFlag(true)
+                .DynamicFormatFlag(false)
+                .DynamicRankSupportFlag(true)
+                .DynamicShapeSupportFlag(true)
+                .NeedCheckSupportFlag(false)
+                .ExtendCfgInfo("softsync.flag", "true")
+                .ExtendCfgInfo("opFile.value", "top_k_top_p_sample_v2_apt");
+
         this->Attr("eps").AttrType(OPTIONAL).Float(EPS_DEFAULT);
         this->Attr("is_need_logits").AttrType(OPTIONAL).Bool(IS_NEED_LOGITS_DEFAULT);
         this->Attr("top_k_guess").AttrType(OPTIONAL).Int(TOP_K_GUESS_DEFAULT);
@@ -95,7 +104,7 @@ public:
         this->Attr("is_need_sample_result").AttrType(OPTIONAL).Bool(IS_NEED_SAMPLE_RESULT_DEFAULT);
         this->AICore().AddConfig("ascend910b", aicConfig);
         this->AICore().AddConfig("ascend910_93", aicConfig);
-        this->AICore().AddConfig("ascend950", aicConfig);
+        this->AICore().AddConfig("ascend950", regbaseCfg);
     }
     };
 

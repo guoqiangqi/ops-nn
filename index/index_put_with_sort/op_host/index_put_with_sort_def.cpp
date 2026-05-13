@@ -59,6 +59,14 @@ namespace ops {
             .DynamicShapeSupportFlag(true);
             this->AICore().AddConfig("ascend910b");
             this->AICore().AddConfig("ascend910_93");
+
+            OpAICoreConfig regbaseCfg;
+            regbaseCfg.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "index_put_with_sort_apt");
+            this->AICore().AddConfig("ascend950", regbaseCfg);
         }
     };
 
