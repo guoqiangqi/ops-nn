@@ -256,7 +256,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetInputParams()
     tilingParams.numN = numN;
 
     // Set input dtype
-    auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
+    auto xDataType = context_->GetInputTensor(X1_INDEX)->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.xDtypeAlignNum = BLOCK_SIZE / tilingParams.xDtypeSize;
     tilingParams.xReduceAlignNum = ALING_FACTOR_512 / tilingParams.xDtypeSize;

@@ -205,10 +205,13 @@ private:
             CalculateAddRow(xoutTmpAddr + row * baseNDtypeAlign_, xReduceAddr + row,
                             x1Cur, x2Cur, xOutLocal, numN_);
 
+            PipeBarrier<PIPE_V>();
+            outQueueX_.EnQue(xOutLocal);
+            LocalTensor<T_X> xOutForCopy = outQueueX_.DeQue<T_X>();
             DataCopyExtParams extParams{1, (uint32_t)(numN_ * sizeof(T_X)), 0, 0, 0};
-            DataCopyPad(xGm_[rowGmOffset], xOutLocal, extParams);
+            DataCopyPad(xGm_[rowGmOffset], xOutForCopy, extParams);
 
-            outQueueX_.FreeTensor(xOutLocal);
+            outQueueX_.FreeTensor(xOutForCopy);
             inQueueX1_.FreeTensor(x1Cur);
             inQueueX2_.FreeTensor(x2Cur);
         }
@@ -592,13 +595,11 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> scaleReg, oneReg;
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            Duplicate(oneReg, 1.0f, pregOne);
-            for (uint32_t i = 0; i < count; i++) {
-                DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + i);
-                Div(scaleReg, oneReg, scaleReg, pregOne);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + i, scaleReg, pregOne);
-            }
+            MaskReg pregScales = UpdateMask<float>(count);
+            Duplicate(oneReg, 1.0f, pregScales);
+            DataCopy<float>(scaleReg, scaleAddr, pregScales);
+            Div(scaleReg, oneReg, scaleReg, pregScales);
+            DataCopy<float>(scaleAddr, scaleReg, pregScales);
         }
     }
 
