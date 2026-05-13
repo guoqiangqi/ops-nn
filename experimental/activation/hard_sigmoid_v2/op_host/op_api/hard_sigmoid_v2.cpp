@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "hard_sigmoid.h"
+#include "hard_sigmoid_v2.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
@@ -20,17 +20,17 @@ using namespace op;
 
 namespace l0op {
 
-OP_TYPE_REGISTER(HardSigmoid);
+OP_TYPE_REGISTER(HardSigmoidV2);
 
-const aclTensor *HardSigmoid(const aclTensor *self, aclOpExecutor *executor)
+const aclTensor *HardSigmoidV2(const aclTensor *self, aclOpExecutor *executor)
 {
-    L0_DFX(HardSigmoid, self);
+    L0_DFX(HardSigmoidV2, self);
     auto *hardSigmoidOut = executor->AllocTensor(self->GetViewShape(), self->GetDataType(), op::Format::FORMAT_ND);
     CHECK_RET(hardSigmoidOut != nullptr, nullptr);
 
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(HardSigmoid, OP_INPUT(self), OP_OUTPUT(hardSigmoidOut));
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(HardSigmoidV2, OP_INPUT(self), OP_OUTPUT(hardSigmoidOut));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "HardSigmoid ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "HardSigmoidV2 ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return hardSigmoidOut;
 }

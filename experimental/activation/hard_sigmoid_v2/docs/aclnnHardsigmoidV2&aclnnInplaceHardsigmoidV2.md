@@ -1,4 +1,4 @@
-# aclnnHardsigmoid 与 aclnnInplaceHardsigmoid
+# aclnnHardsigmoidV2 与 aclnnInplaceHardsigmoidV2
 
 ## 产品支持情况
 
@@ -13,9 +13,9 @@
 
 ## 功能说明
 
-- `aclnnHardsigmoid`：对输入 Tensor 执行 HardSigmoid 计算，并将结果写入独立输出 Tensor。
-- `aclnnInplaceHardsigmoid`：对输入 Tensor 原地执行 HardSigmoid 计算，结果直接覆盖输入内存。
-- `experimental/activation/hard_sigmoid` 目录对外导出的 ACLNN 接口名与当前实现保持一致。
+- `aclnnHardsigmoidV2`：对输入 Tensor 执行 HardSigmoidV2 计算，并将结果写入独立输出 Tensor。
+- `aclnnInplaceHardsigmoidV2`：对输入 Tensor 原地执行 HardSigmoidV2 计算，结果直接覆盖输入内存。
+- `experimental/activation/hard_sigmoid_v2` 目录对外导出的 ACLNN 接口名与当前实现保持一致。
 
 计算公式：
 
@@ -36,10 +36,10 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 `aclnnHardsigmoidGetWorkspaceSize` 或 `aclnnInplaceHardsigmoidGetWorkspaceSize` 获取执行器和 workspace 大小，再调用第二段接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 `aclnnHardsigmoidV2GetWorkspaceSize` 或 `aclnnInplaceHardsigmoidV2GetWorkspaceSize` 获取执行器和 workspace 大小，再调用第二段接口执行计算。
 
 ```cpp
-aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
+aclnnStatus aclnnHardsigmoidV2GetWorkspaceSize(
     const aclTensor *self,
     aclTensor *out,
     uint64_t *workspaceSize,
@@ -47,7 +47,7 @@ aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
 ```
 
 ```cpp
-aclnnStatus aclnnHardsigmoid(
+aclnnStatus aclnnHardsigmoidV2(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,
@@ -55,21 +55,21 @@ aclnnStatus aclnnHardsigmoid(
 ```
 
 ```cpp
-aclnnStatus aclnnInplaceHardsigmoidGetWorkspaceSize(
+aclnnStatus aclnnInplaceHardsigmoidV2GetWorkspaceSize(
     const aclTensor *self,
     uint64_t *workspaceSize,
     aclOpExecutor **executor);
 ```
 
 ```cpp
-aclnnStatus aclnnInplaceHardsigmoid(
+aclnnStatus aclnnInplaceHardsigmoidV2(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,
     const aclrtStream stream);
 ```
 
-## aclnnHardsigmoidGetWorkspaceSize
+## aclnnHardsigmoidV2GetWorkspaceSize
 
 - **参数说明：**
 
@@ -101,7 +101,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <td>输入</td>
       <td>待进行 HardSigmoid 计算的输入张量。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 out 完全一致。</li><li>数据类型必须与 out 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32、INT32</td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32、INT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <td>输出</td>
       <td>计算的出参。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 self 完全一致。</li><li>数据类型必须与 self 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32、INT32</td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32、INT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -179,7 +179,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
     </tr>
   </tbody></table>
 
-## aclnnHardsigmoid
+## aclnnHardsigmoidV2
 
 - **参数说明：**
 
@@ -204,7 +204,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnHardsigmoidGetWorkspaceSize 获取。</td>
+      <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnHardsigmoidV2GetWorkspaceSize 获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -223,7 +223,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-## aclnnInplaceHardsigmoidGetWorkspaceSize
+## aclnnInplaceHardsigmoidV2GetWorkspaceSize
 
 - **参数说明：**
 
@@ -255,7 +255,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
       <td>输入/输出</td>
       <td>原地计算的输入输出张量。</td>
       <td><ul><li>支持空Tensor。</li><li>原地计算后 shape 和 dtype 不变。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32、INT32</td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32、INT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -287,7 +287,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
-## aclnnInplaceHardsigmoid
+## aclnnInplaceHardsigmoidV2
 
 - **参数说明：**
 
@@ -312,7 +312,7 @@ aclnnStatus aclnnInplaceHardsigmoid(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnInplaceHardsigmoidGetWorkspaceSize 获取。</td>
+      <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnInplaceHardsigmoidV2GetWorkspaceSize 获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -338,8 +338,8 @@ aclnnStatus aclnnInplaceHardsigmoid(
 - kernel 计算完成后，对非连续输出通过 `ViewCopy` 回写。
 - `FLOAT16` 路径直接在半精度上计算。
 - `BFLOAT16` 路径在 kernel 中升精度到 `float32` 计算后回写。
-- `INT32` 路径走自定义 AscendC kernel 的整数语义，不复用原生 `HardSigmoid(alpha, beta)` 实现。
+- `INT32` 路径走自定义 AscendC kernel 的整数语义，不复用原生 `HardSigmoidV2(alpha, beta)` 实现。
 
 ## 调用示例
 
-完整示例见 [../examples/test_aclnn_hard_sigmoid.cpp](../examples/test_aclnn_hard_sigmoid.cpp)。
+完整示例见 [../examples/test_aclnn_hard_sigmoid_v2.cpp](../examples/test_aclnn_hard_sigmoid_v2.cpp)。

@@ -10,24 +10,24 @@
 
 #include <type_traits>
 
-#include "hard_sigmoid.h"
+#include "hard_sigmoid_v2.h"
 
 template <typename D_T_X>
-__global__ __aicore__ void hard_sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void hard_sigmoid_v2(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(HardSigmoidTilingData);
-    GET_TILING_DATA_WITH_STRUCT(HardSigmoidTilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(HardSigmoidV2TilingData);
+    GET_TILING_DATA_WITH_STRUCT(HardSigmoidV2TilingData, tilingData, tiling);
 
     if constexpr (std::is_same_v<D_T_X, float>) {
-        NsHardSigmoid::KernelHardSigmoid<D_T_X> op;
+        NsHardSigmoidV2::KernelHardSigmoidV2<D_T_X> op;
         op.Init(x, y, &tilingData);
         op.Process();
     } else if constexpr (std::is_same_v<D_T_X, half> || std::is_same_v<D_T_X, bfloat16_t>) {
-        NsHardSigmoid::KernelHardSigmoidUpcast<D_T_X> op;
+        NsHardSigmoidV2::KernelHardSigmoidV2Upcast<D_T_X> op;
         op.Init(x, y, &tilingData);
         op.Process();
     } else {
-        NsHardSigmoid::KernelHardSigmoidInt32 op;
+        NsHardSigmoidV2::KernelHardSigmoidV2Int32 op;
         op.Init(x, y, &tilingData);
         op.Process();
     }

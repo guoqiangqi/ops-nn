@@ -15,8 +15,8 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "../op_kernel/hard_sigmoid_tiling_data.h"
-#include "../op_kernel/hard_sigmoid_tiling_key.h"
+#include "../op_kernel/hard_sigmoid_v2_tiling_data.h"
+#include "../op_kernel/hard_sigmoid_v2_tiling_key.h"
 
 namespace optiling {
 
@@ -26,7 +26,7 @@ constexpr int64_t CACHE_LINE_BYTE_LENGTH = 512;
 constexpr int64_t MIN_BYTES_PER_CORE = 16 * 1024;
 constexpr int64_t INT32_MIN_BYTES_PER_CORE = 64 * 1024;
 
-struct HardSigmoidCompileInfo {};
+struct HardSigmoidV2CompileInfo {};
 
 static const gert::Shape SCALAR_SHAPE = {1};
 
@@ -81,7 +81,7 @@ static void SetTemplateParam(gert::TilingContext *context, ge::DataType dataType
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
 }
 
-static void FillDefaultTiling(HardSigmoidTilingData *tiling, ge::DataType dataType, gert::TilingContext *context)
+static void FillDefaultTiling(HardSigmoidV2TilingData *tiling, ge::DataType dataType, gert::TilingContext *context)
 {
     tiling->formerNum = 0;
     tiling->formerLength = 0;
@@ -92,7 +92,7 @@ static void FillDefaultTiling(HardSigmoidTilingData *tiling, ge::DataType dataTy
 }
 
 static ge::graphStatus FillNormalTiling(
-    gert::TilingContext *context, HardSigmoidTilingData *tiling, int64_t totalLength, ge::DataType dataType,
+    gert::TilingContext *context, HardSigmoidV2TilingData *tiling, int64_t totalLength, ge::DataType dataType,
     uint64_t ubSize, int64_t coreNum)
 {
     uint32_t typeLength = 0;
@@ -135,7 +135,7 @@ static ge::graphStatus FillNormalTiling(
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext *context)
+static ge::graphStatus HardSigmoidV2TilingFunc(gert::TilingContext *context)
 {
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
@@ -150,9 +150,9 @@ static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext *context)
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
-    auto *tiling = context->GetTilingData<HardSigmoidTilingData>();
+    auto *tiling = context->GetTilingData<HardSigmoidV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(HardSigmoidTilingData), 0, sizeof(HardSigmoidTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(HardSigmoidV2TilingData), 0, sizeof(HardSigmoidV2TilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     if (totalLength <= 0) {
@@ -163,12 +163,12 @@ static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext *context)
     return FillNormalTiling(context, tiling, totalLength, dataType, ubSize, coreNum);
 }
 
-static ge::graphStatus TilingParseForHardSigmoid([[maybe_unused]] gert::TilingParseContext *context)
+static ge::graphStatus TilingParseForHardSigmoidV2([[maybe_unused]] gert::TilingParseContext *context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(HardSigmoid)
-    .Tiling(HardSigmoidTilingFunc)
-    .TilingParse<HardSigmoidCompileInfo>(TilingParseForHardSigmoid);
+IMPL_OP_OPTILING(HardSigmoidV2)
+    .Tiling(HardSigmoidV2TilingFunc)
+    .TilingParse<HardSigmoidV2CompileInfo>(TilingParseForHardSigmoidV2);
 }  // namespace optiling

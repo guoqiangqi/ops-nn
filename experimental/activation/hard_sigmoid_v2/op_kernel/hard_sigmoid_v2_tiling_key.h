@@ -8,14 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_OP_API_COMMON_INC_LEVEL0_OP_HARD_SIGMOID_H_
-#define OP_API_OP_API_COMMON_INC_LEVEL0_OP_HARD_SIGMOID_H_
+#ifndef __HARD_SIGMOID_V2_TILING_KEY_H__
+#define __HARD_SIGMOID_V2_TILING_KEY_H__
 
-#include "opdev/make_op_executor.h"
-#include "opdev/op_executor.h"
+#include "ascendc/host_api/tiling/template_argument.h"
 
-namespace l0op {
-const aclTensor *HardSigmoid(const aclTensor *self, aclOpExecutor *executor);
-}
+ASCENDC_TPL_ARGS_DECL(
+    HardSigmoidV2,
+    ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, C_DT_INT32, ASCENDC_TPL_INPUT(0)));
+
+ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT)),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16)),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16)),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_INT32)),
+);
 
 #endif

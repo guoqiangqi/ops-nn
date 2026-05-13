@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_HARDSIGMOID_H_
-#define OP_API_INC_HARDSIGMOID_H_
+#ifndef OP_API_INC_ACLNN_HARDSIGMOID_V2_H_
+#define OP_API_INC_ACLNN_HARDSIGMOID_V2_H_
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_util.h"
@@ -18,16 +18,16 @@
 extern "C" {
 #endif
 
-ACLNN_API aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
+ACLNN_API aclnnStatus aclnnHardsigmoidV2GetWorkspaceSize(
     const aclTensor *self, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor);
 
-ACLNN_API aclnnStatus aclnnHardsigmoid(
+ACLNN_API aclnnStatus aclnnHardsigmoidV2(
     void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
 
-ACLNN_API aclnnStatus aclnnInplaceHardsigmoidGetWorkspaceSize(
+ACLNN_API aclnnStatus aclnnInplaceHardsigmoidV2GetWorkspaceSize(
     const aclTensor *self, uint64_t *workspaceSize, aclOpExecutor **executor);
 
-ACLNN_API aclnnStatus aclnnInplaceHardsigmoid(
+ACLNN_API aclnnStatus aclnnInplaceHardsigmoidV2(
     void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
 
 #ifdef __cplusplus

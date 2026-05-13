@@ -25,8 +25,8 @@ def hard_sigmoid_reference(x: torch.Tensor) -> torch.Tensor:
     return F.hardsigmoid(x.float()).to(x.dtype)
 
 
-@register("aclnn_hardsigmoid")
-class TorchHardSigmoid(BaseApi):
+@register("aclnn_hardsigmoid_v2")
+class TorchHardSigmoidV2(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         x = input_data.kwargs["x"]
         return hard_sigmoid_reference(x)

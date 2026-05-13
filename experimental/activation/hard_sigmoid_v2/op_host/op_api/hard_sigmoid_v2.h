@@ -8,16 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef HARD_SIGMOID_TILING_DATA_H_
-#define HARD_SIGMOID_TILING_DATA_H_
+#ifndef OP_API_OP_API_COMMON_INC_LEVEL0_OP_HARD_SIGMOID_V2_H_
+#define OP_API_OP_API_COMMON_INC_LEVEL0_OP_HARD_SIGMOID_V2_H_
 
-#include <cstdint>
+#include "opdev/make_op_executor.h"
+#include "opdev/op_executor.h"
 
-struct HardSigmoidTilingData {
-    int64_t formerNum;
-    int64_t formerLength;
-    int64_t tailLength;
-    int64_t tileLength;
-};
+namespace l0op {
+const aclTensor *HardSigmoidV2(const aclTensor *self, aclOpExecutor *executor);
+}
 
 #endif

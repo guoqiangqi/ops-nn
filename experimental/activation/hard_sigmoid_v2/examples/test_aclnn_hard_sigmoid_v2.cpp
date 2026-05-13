@@ -9,8 +9,8 @@
  */
 
 /**
- * @file test_aclnn_hard_sigmoid.cpp
- * @brief ACLNN invocation example for experimental HardSigmoid operator
+ * @file test_aclnn_hard_sigmoid_v2.cpp
+ * @brief ACLNN invocation example for experimental HardSigmoidV2 operator
  */
 
 #include <cmath>
@@ -23,7 +23,7 @@
 #include <vector>
 
 #include "acl/acl.h"
-#include "aclnnop/aclnn_hardsigmoid.h"
+#include "aclnnop/aclnn_hardsigmoid_v2.h"
 
 #define CHECK_RET(cond, expr) \
     do { \
@@ -141,10 +141,13 @@ aclError CreateAclTensor(
     return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
 }
 
-int RunHardSigmoid(
+int RunHardSigmoidV2(
     const std::vector<char> &input_host, const std::vector<int64_t> &shape, const HardSigmoidConfig &config,
     std::vector<char> *output_host, int32_t device_id)
 {
+    int final_ret = ACL_SUCCESS;
+    bool acl_initialized = false;
+    bool device_set = false;
     aclrtStream stream = nullptr;
     void *input_device = nullptr;
     void *output_device = nullptr;
@@ -155,69 +158,123 @@ int RunHardSigmoid(
     uint64_t workspace_size = 0;
     const size_t bytes = static_cast<size_t>(GetShapeSize(shape)) * config.element_size;
 
+    auto cleanup = [&]() -> int {
+        if (input_tensor != nullptr) {
+            aclDestroyTensor(input_tensor);
+        }
+        if (output_tensor != nullptr) {
+            aclDestroyTensor(output_tensor);
+        }
+        if (workspace != nullptr) {
+            aclrtFree(workspace);
+        }
+        if (input_device != nullptr) {
+            aclrtFree(input_device);
+        }
+        if (output_device != nullptr) {
+            aclrtFree(output_device);
+        }
+        if (stream != nullptr) {
+            aclrtDestroyStream(stream);
+        }
+        if (device_set) {
+            aclrtResetDevice(device_id);
+        }
+        if (acl_initialized) {
+            aclFinalize();
+        }
+        return final_ret;
+    };
+
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        final_ret = ret;
+        return cleanup();
+    }
+    acl_initialized = true;
     ret = aclrtSetDevice(device_id);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        final_ret = ret;
+        return cleanup();
+    }
+    device_set = true;
     ret = aclrtCreateStream(&stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        final_ret = ret;
+        return cleanup();
+    }
 
     if (bytes > 0) {
         ret = aclrtMalloc(&input_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        if (ret != ACL_SUCCESS) {
+            final_ret = ret;
+            return cleanup();
+        }
         ret = aclrtMalloc(&output_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        if (ret != ACL_SUCCESS) {
+            final_ret = ret;
+            return cleanup();
+        }
 
         ret = aclrtMemcpy(input_device, bytes, input_host.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        if (ret != ACL_SUCCESS) {
+            final_ret = ret;
+            return cleanup();
+        }
         std::vector<char> zero_buffer(bytes, 0);
         ret = aclrtMemcpy(output_device, bytes, zero_buffer.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        if (ret != ACL_SUCCESS) {
+            final_ret = ret;
+            return cleanup();
+        }
     }
 
     ret = CreateAclTensor(shape, config.acl_dtype, input_device, &input_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        final_ret = ret;
+        return cleanup();
+    }
     ret = CreateAclTensor(shape, config.acl_dtype, output_device, &output_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    ret = aclnnHardsigmoidGetWorkspaceSize(input_tensor, output_tensor, &workspace_size, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    if (workspace_size > 0) {
-        ret = aclrtMalloc(&workspace, workspace_size, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        final_ret = ret;
+        return cleanup();
     }
 
-    ret = aclnnHardsigmoid(workspace, workspace_size, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = aclnnHardsigmoidV2GetWorkspaceSize(input_tensor, output_tensor, &workspace_size, &executor);
+    if (ret != ACL_SUCCESS) {
+        final_ret = ret;
+        return cleanup();
+    }
+    if (workspace_size > 0) {
+        ret = aclrtMalloc(&workspace, workspace_size, ACL_MEM_MALLOC_HUGE_FIRST);
+        if (ret != ACL_SUCCESS) {
+            final_ret = ret;
+            return cleanup();
+        }
+    }
+
+    ret = aclnnHardsigmoidV2(workspace, workspace_size, executor, stream);
+    if (ret != ACL_SUCCESS) {
+        final_ret = ret;
+        return cleanup();
+    }
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        final_ret = ret;
+        return cleanup();
+    }
 
     output_host->resize(bytes);
     if (bytes > 0) {
         ret = aclrtMemcpy(output_host->data(), bytes, output_device, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+        if (ret != ACL_SUCCESS) {
+            final_ret = ret;
+            return cleanup();
+        }
     }
 
-    if (input_tensor != nullptr) {
-        aclDestroyTensor(input_tensor);
-    }
-    if (output_tensor != nullptr) {
-        aclDestroyTensor(output_tensor);
-    }
-    if (workspace != nullptr) {
-        aclrtFree(workspace);
-    }
-    if (input_device != nullptr) {
-        aclrtFree(input_device);
-    }
-    if (output_device != nullptr) {
-        aclrtFree(output_device);
-    }
-    if (stream != nullptr) {
-        aclrtDestroyStream(stream);
-    }
-    aclrtResetDevice(device_id);
-    aclFinalize();
-    return ret;
+    final_ret = ret;
+    return cleanup();
 }
 
 template <typename T>
@@ -236,7 +293,7 @@ int RunDefaultExample()
     std::vector<int64_t> shape = {4, 2};
     std::vector<float> input = {-4.0f, -3.0f, -2.0f, 0.0f, 1.0f, 2.0f, 4.0f, 5.0f};
     std::vector<char> output;
-    auto ret = RunHardSigmoid(ToBytes(input), shape, config, &output, 0);
+    auto ret = RunHardSigmoidV2(ToBytes(input), shape, config, &output, 0);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     const float *result = reinterpret_cast<const float *>(output.data());
@@ -273,7 +330,7 @@ int main(int argc, char **argv)
     CHECK_RET(ReadFile(argv[3], &input), return 2);
 
     std::vector<char> output;
-    auto ret = RunHardSigmoid(input, shape, config, &output, std::atoi(argv[5]));
+    auto ret = RunHardSigmoidV2(input, shape, config, &output, std::atoi(argv[5]));
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     CHECK_RET(WriteFile(argv[4], output), return 2);
     return 0;

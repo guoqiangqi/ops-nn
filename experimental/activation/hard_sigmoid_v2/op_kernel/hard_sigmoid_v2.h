@@ -8,15 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef EXPERIMENTAL_ACTIVATION_HARD_SIGMOID_H_
-#define EXPERIMENTAL_ACTIVATION_HARD_SIGMOID_H_
+#ifndef EXPERIMENTAL_ACTIVATION_HARD_SIGMOID_V2_H_
+#define EXPERIMENTAL_ACTIVATION_HARD_SIGMOID_V2_H_
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "hard_sigmoid_tiling_data.h"
-#include "hard_sigmoid_tiling_key.h"
+#include "hard_sigmoid_v2_tiling_data.h"
+#include "hard_sigmoid_v2_tiling_key.h"
 
-namespace NsHardSigmoid {
+namespace NsHardSigmoidV2 {
 
 using namespace AscendC;
 
@@ -49,9 +49,9 @@ __aicore__ inline void ProcessTiles(Kernel &kernel, int64_t blockLength, int64_t
 }
 
 template <typename Derived, typename T>
-class KernelHardSigmoidBase {
+class KernelHardSigmoidV2Base {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const HardSigmoidTilingData *tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const HardSigmoidV2TilingData *tilingData)
     {
         InitBlockGm(x, y, tilingData);
         pipe_.InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(T));
@@ -81,7 +81,7 @@ public:
     }
 
 protected:
-    __aicore__ inline void InitBlockGm(GM_ADDR x, GM_ADDR y, const HardSigmoidTilingData *tilingData)
+    __aicore__ inline void InitBlockGm(GM_ADDR x, GM_ADDR y, const HardSigmoidV2TilingData *tilingData)
     {
         int64_t blockIdx = GetBlockIdx();
         if (blockIdx < tilingData->formerNum) {
@@ -108,9 +108,9 @@ protected:
 };
 
 template <typename T>
-class KernelHardSigmoid : public KernelHardSigmoidBase<KernelHardSigmoid<T>, T> {
+class KernelHardSigmoidV2 : public KernelHardSigmoidV2Base<KernelHardSigmoidV2<T>, T> {
 public:
-    __aicore__ inline KernelHardSigmoid() {}
+    __aicore__ inline KernelHardSigmoidV2() {}
 
     __aicore__ inline void InitExtraBuffers() {}
 
@@ -131,9 +131,9 @@ public:
 };
 
 template <typename T>
-class KernelHardSigmoidUpcast : public KernelHardSigmoidBase<KernelHardSigmoidUpcast<T>, T> {
+class KernelHardSigmoidV2Upcast : public KernelHardSigmoidV2Base<KernelHardSigmoidV2Upcast<T>, T> {
 public:
-    __aicore__ inline KernelHardSigmoidUpcast() {}
+    __aicore__ inline KernelHardSigmoidV2Upcast() {}
 
     __aicore__ inline void InitExtraBuffers()
     {
@@ -159,9 +159,9 @@ private:
     TBuf<TPosition::VECCALC> tmpBufFp32_;
 };
 
-class KernelHardSigmoidInt32 : public KernelHardSigmoidBase<KernelHardSigmoidInt32, int32_t> {
+class KernelHardSigmoidV2Int32 : public KernelHardSigmoidV2Base<KernelHardSigmoidV2Int32, int32_t> {
 public:
-    __aicore__ inline KernelHardSigmoidInt32() {}
+    __aicore__ inline KernelHardSigmoidV2Int32() {}
 
     __aicore__ inline void InitExtraBuffers() {}
 
@@ -177,6 +177,6 @@ public:
     }
 };
 
-}  // namespace NsHardSigmoid
+}  // namespace NsHardSigmoidV2
 
 #endif

@@ -13,10 +13,10 @@
 
 namespace ops {
 
-static ge::graphStatus InferShape4HardSigmoid(gert::InferShapeContext *context)
+static ge::graphStatus InferShape4HardSigmoidV2(gert::InferShapeContext *context)
 {
     return Ops::Base::InferShape4Elewise(context);
 }
 
-IMPL_OP_INFERSHAPE(HardSigmoid).InferShape(InferShape4HardSigmoid);
+IMPL_OP_INFERSHAPE(HardSigmoidV2).InferShape(InferShape4HardSigmoidV2);
 }  // namespace ops

@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "aclnn_hardsigmoid.h"
+#include "aclnn_hardsigmoid_v2.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
-#include "hard_sigmoid.h"
+#include "hard_sigmoid_v2.h"
 #include "op_api/aclnn_util.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
@@ -83,7 +83,7 @@ static aclnnStatus CheckInplaceParams(const aclTensor *self)
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ExecHardSigmoidGetWorkspaceSize(
+static aclnnStatus ExecHardSigmoidV2GetWorkspaceSize(
     const aclTensor *self, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -101,7 +101,7 @@ static aclnnStatus ExecHardSigmoidGetWorkspaceSize(
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto hardSigmoidOpOut = l0op::HardSigmoid(selfContiguous, uniqueExecutor.get());
+    auto hardSigmoidOpOut = l0op::HardSigmoidV2(selfContiguous, uniqueExecutor.get());
     CHECK_RET(hardSigmoidOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(hardSigmoidOpOut, out, uniqueExecutor.get());
@@ -112,37 +112,38 @@ static aclnnStatus ExecHardSigmoidGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
+aclnnStatus aclnnHardsigmoidV2GetWorkspaceSize(
     const aclTensor *self, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    L2_DFX_PHASE_1(aclnnHardsigmoid, DFX_IN(self), DFX_OUT(out));
-    return ExecHardSigmoidGetWorkspaceSize(self, out, workspaceSize, executor);
+    L2_DFX_PHASE_1(aclnnHardsigmoidV2, DFX_IN(self), DFX_OUT(out));
+    return ExecHardSigmoidV2GetWorkspaceSize(self, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnInplaceHardsigmoidGetWorkspaceSize(
+aclnnStatus aclnnInplaceHardsigmoidV2GetWorkspaceSize(
     const aclTensor *self, uint64_t *workspaceSize, aclOpExecutor **executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    L2_DFX_PHASE_1(aclnnInplaceHardsigmoid, DFX_IN(self), DFX_OUT(self));
+    L2_DFX_PHASE_1(aclnnInplaceHardsigmoidV2, DFX_IN(self), DFX_OUT(self));
 
     auto ret = CheckInplaceParams(self);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto *out = const_cast<aclTensor *>(self);
-    return ExecHardSigmoidGetWorkspaceSize(self, out, workspaceSize, executor);
+    return ExecHardSigmoidV2GetWorkspaceSize(self, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnHardsigmoid(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)
+aclnnStatus aclnnHardsigmoidV2(
+    void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnHardsigmoid);
+    L2_DFX_PHASE_2(aclnnHardsigmoidV2);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnInplaceHardsigmoid(
+aclnnStatus aclnnInplaceHardsigmoidV2(
     void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnInplaceHardsigmoid);
+    L2_DFX_PHASE_2(aclnnInplaceHardsigmoidV2);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 

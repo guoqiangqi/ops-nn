@@ -11,9 +11,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class HardSigmoid : public OpDef {
+class HardSigmoidV2 : public OpDef {
 public:
-    explicit HardSigmoid(const char *name) : OpDef(name)
+    explicit HardSigmoidV2(const char *name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -36,10 +36,10 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "hard_sigmoid");
+            .ExtendCfgInfo("opFile.value", "hard_sigmoid_v2");
         this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
 
-OP_ADD(HardSigmoid);
+OP_ADD(HardSigmoidV2);
 }  // namespace ops

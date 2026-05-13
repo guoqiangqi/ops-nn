@@ -1,4 +1,4 @@
-# HardSigmoid
+# HardSigmoidV2
 
 ## 产品支持情况
 
@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入 Tensor 完成 HardSigmoid 激活计算。
+- 算子功能：对输入 Tensor 完成 HardSigmoidV2 激活计算。
 
 计算公式：
 
@@ -26,9 +26,9 @@ $$
 \end{cases}
 $$
 
-- 目录 `experimental/activation/hard_sigmoid` 对外导出 `aclnnHardsigmoid` 和 `aclnnInplaceHardsigmoid` 两段式 ACLNN 接口。
-- `op_host/op_api/aclnn_hardsigmoid.cpp` 是对外 ACLNN 接口入口。
-- `op_host/op_api/hard_sigmoid.h` 和 `op_host/op_api/hard_sigmoid.cpp` 提供内部 `l0op::HardSigmoid` 封装，当前由 ACLNN 接口直接调用。
+- 目录 `experimental/activation/hard_sigmoid_v2` 对外导出 `aclnnHardsigmoidV2` 和 `aclnnInplaceHardsigmoidV2` 两段式 ACLNN 接口。
+- `op_host/op_api/aclnn_hardsigmoid_v2.cpp` 是对外 ACLNN 接口入口。
+- `op_host/op_api/hard_sigmoid_v2.h` 和 `op_host/op_api/hard_sigmoid_v2.cpp` 提供内部 `l0op::HardSigmoidV2` 封装，当前由 ACLNN 接口直接调用。
 - `INT32` 路径严格对齐当前 AscendC kernel 的已验证整数语义，输出只会是 `0/1`。
 
 ## 调用方式
@@ -42,16 +42,16 @@ $$
 
 ### 函数原型
 
-当前 experimental HardSigmoid 提供两段式 ACLNN 接口：
+当前 experimental HardSigmoidV2 提供两段式 ACLNN 接口：
 
 ```cpp
-aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
+aclnnStatus aclnnHardsigmoidV2GetWorkspaceSize(
     const aclTensor *self,
     aclTensor *out,
     uint64_t *workspaceSize,
     aclOpExecutor **executor);
 
-aclnnStatus aclnnHardsigmoid(
+aclnnStatus aclnnHardsigmoidV2(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,
@@ -61,19 +61,19 @@ aclnnStatus aclnnHardsigmoid(
 原地版本接口如下：
 
 ```cpp
-aclnnStatus aclnnInplaceHardsigmoidGetWorkspaceSize(
+aclnnStatus aclnnInplaceHardsigmoidV2GetWorkspaceSize(
     const aclTensor *self,
     uint64_t *workspaceSize,
     aclOpExecutor **executor);
 
-aclnnStatus aclnnInplaceHardsigmoid(
+aclnnStatus aclnnInplaceHardsigmoidV2(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,
     const aclrtStream stream);
 ```
 
-详细参数和返回值说明见 [docs/aclnnHardsigmoid.md](docs/aclnnHardsigmoid.md)。
+详细参数和返回值说明见 [docs/aclnnHardsigmoidV2&aclnnInplaceHardsigmoidV2.md](docs/aclnnHardsigmoidV2&aclnnInplaceHardsigmoidV2.md)。
 
 ## 参数说明
 
@@ -99,21 +99,21 @@ aclnnStatus aclnnInplaceHardsigmoid(
     <td>self</td>
     <td>输入</td>
     <td>待进行 HardSigmoid 计算的输入张量。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、INT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>out</td>
     <td>输出</td>
     <td>非原地接口的计算结果张量。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、INT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>selfRef</td>
     <td>输入/输出</td>
     <td>原地接口的输入输出张量。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
+    <td>FLOAT、FLOAT16、BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、INT32</td>
     <td>ND</td>
   </tr>
 </tbody>
@@ -136,21 +136,22 @@ aclnnStatus aclnnInplaceHardsigmoid(
 
 | 路径 | 说明 |
 | :--- | :--- |
-| [examples/test_aclnn_hard_sigmoid.cpp](examples/test_aclnn_hard_sigmoid.cpp) | `aclnnHardsigmoid` 两段式调用示例。 |
+| [examples/test_aclnn_hard_sigmoid_v2.cpp](examples/test_aclnn_hard_sigmoid_v2.cpp) | `aclnnHardsigmoidV2` 两段式调用示例。 |
+| [examples/test_aclnn_inplace_hard_sigmoid_v2.cpp](examples/test_aclnn_inplace_hard_sigmoid_v2.cpp) | `aclnnInplaceHardsigmoidV2` 两段式原地调用示例。 |
 | [examples/run.sh](examples/run.sh) | 编译并运行 example 的脚本。 |
-| [docs/aclnnHardsigmoid.md](docs/aclnnHardsigmoid.md) | `aclnnHardsigmoid` / `aclnnInplaceHardsigmoid` 接口文档。 |
-| [tests/ut/op_api/test_aclnn_hardsigmoid.cpp](tests/ut/op_api/test_aclnn_hardsigmoid.cpp) | `op_api` 单元测试。 |
-| [tests/st/aclnnHardsigmoid/all_aclnnHardsigmoid.json](tests/st/aclnnHardsigmoid/all_aclnnHardsigmoid.json) | 适用于 ATK 的小规模标准化测试集。 |
-| [tests/st/aclnnHardsigmoid/executor_aclnnHardsigmoid.py](tests/st/aclnnHardsigmoid/executor_aclnnHardsigmoid.py) | ATK CPU benchmark 执行器。 |
+| [docs/aclnnHardsigmoidV2&aclnnInplaceHardsigmoidV2.md](docs/aclnnHardsigmoidV2&aclnnInplaceHardsigmoidV2.md) | `aclnnHardsigmoidV2` / `aclnnInplaceHardsigmoidV2` 接口文档。 |
+| [tests/ut/op_api/test_aclnn_hardsigmoid_v2.cpp](tests/ut/op_api/test_aclnn_hardsigmoid_v2.cpp) | `op_api` 单元测试。 |
+| [tests/st/aclnnHardsigmoidV2/all_aclnnHardsigmoidV2.json](tests/st/aclnnHardsigmoidV2/all_aclnnHardsigmoidV2.json) | 适用于 ATK 的小规模标准化测试集。 |
+| [tests/st/aclnnHardsigmoidV2/executor_aclnnHardsigmoidV2.py](tests/st/aclnnHardsigmoidV2/executor_aclnnHardsigmoidV2.py) | ATK CPU benchmark 执行器。 |
 
 ## Example 运行
 
 先确保 custom run 包已经安装，并加载 CANN 环境：
 
 ```bash
-source /usr/local/Ascend/cann-8.5.0-beta.1/set_env.sh
-export LD_LIBRARY_PATH=/usr/local/Ascend/cann-8.5.0-beta.1/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH}
-cd /root/src/cann/ops-nn/experimental/activation/hard_sigmoid/examples
+source /usr/local/Ascend/cann/set_env.sh
+export LD_LIBRARY_PATH=/usr/local/Ascend/cann/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH}
+cd <ops-nn-repo>/experimental/activation/hard_sigmoid_v2/examples
 bash run.sh
 ```
 
@@ -160,8 +161,8 @@ bash run.sh
 
 ```bash
 source /usr/local/Ascend/cann/set_env.sh
-cd /root/src/cann/ops-nn
-bash build.sh --experimental --ops=hard_sigmoid -u --opapi -j8 -O2
+cd <ops-nn-repo>
+bash build.sh --experimental --ops=hard_sigmoid_v2 -u --opapi -j8 -O2
 ```
 
 ### 2. ATK 小规模标准化测试
@@ -173,6 +174,6 @@ source /root/src/kernel/ascend-kernel/.venv/bin/activate
 cd /root/src/testcase
 atk node --backend npu --devices 2 \
   node --backend cpu task --task accuracy \
-  -c /root/src/cann/ops-nn/experimental/activation/hard_sigmoid/tests/st/aclnnHardsigmoid/all_aclnnHardsigmoid.json \
-  -p /root/src/cann/ops-nn/experimental/activation/hard_sigmoid/tests/st/aclnnHardsigmoid/executor_aclnnHardsigmoid.py
+  -c <ops-nn-repo>/experimental/activation/hard_sigmoid_v2/tests/st/aclnnHardsigmoidV2/all_aclnnHardsigmoidV2.json \
+  -p <ops-nn-repo>/experimental/activation/hard_sigmoid_v2/tests/st/aclnnHardsigmoidV2/executor_aclnnHardsigmoidV2.py
 ```

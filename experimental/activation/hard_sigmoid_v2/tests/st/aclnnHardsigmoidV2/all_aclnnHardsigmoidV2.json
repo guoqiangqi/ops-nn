@@ -2,11 +2,11 @@
   {
     "id": 1,
     "name": "torch.nn.functional.hardsigmoid",
-    "aclnn_name": "aclnnHardsigmoid",
+    "aclnn_name": "aclnnHardsigmoidV2",
     "version": "v1.0",
     "expected_error_msg": null,
     "api": "pytorch",
-    "api_type": "aclnn_hardsigmoid",
+    "api_type": "aclnn_hardsigmoid_v2",
     "aclnn_api_type": "aclnn_function",
     "backward": false,
     "standard": {
@@ -38,11 +38,11 @@
   {
     "id": 2,
     "name": "torch.nn.functional.hardsigmoid",
-    "aclnn_name": "aclnnHardsigmoid",
+    "aclnn_name": "aclnnHardsigmoidV2",
     "version": "v1.0",
     "expected_error_msg": null,
     "api": "pytorch",
-    "api_type": "aclnn_hardsigmoid",
+    "api_type": "aclnn_hardsigmoid_v2",
     "aclnn_api_type": "aclnn_function",
     "backward": false,
     "standard": {
@@ -75,11 +75,11 @@
   {
     "id": 3,
     "name": "torch.nn.functional.hardsigmoid",
-    "aclnn_name": "aclnnHardsigmoid",
+    "aclnn_name": "aclnnHardsigmoidV2",
     "version": "v1.0",
     "expected_error_msg": null,
     "api": "pytorch",
-    "api_type": "aclnn_hardsigmoid",
+    "api_type": "aclnn_hardsigmoid_v2",
     "aclnn_api_type": "aclnn_function",
     "backward": false,
     "standard": {
@@ -107,12 +107,12 @@
   },
   {
     "id": 4,
-    "name": "custom hard_sigmoid int32 semantics",
-    "aclnn_name": "aclnnHardsigmoid",
+    "name": "custom hard_sigmoid_v2 int32 semantics",
+    "aclnn_name": "aclnnHardsigmoidV2",
     "version": "v1.0",
     "expected_error_msg": null,
     "api": "pytorch",
-    "api_type": "aclnn_hardsigmoid",
+    "api_type": "aclnn_hardsigmoid_v2",
     "aclnn_api_type": "aclnn_function",
     "backward": false,
     "standard": {
