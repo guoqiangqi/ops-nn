@@ -11,132 +11,319 @@
 /**
  * @file elu_grad_v2_tiling.cpp
  */
-#include <algorithm>
-#include <cstdint>
-
-#include "register/op_impl_registry.h"
-#include "tiling/platform/platform_ascendc.h"
-#include "../op_kernel/elu_grad_v2_tiling_data.h"
-
-namespace optiling {
-namespace {
-constexpr uint32_t FLOAT32_SIZE = 4U;
-constexpr uint32_t FLOAT16_SIZE = 2U;
-constexpr uint32_t MAX_VECTOR_CORE_NUM = 64U;
-constexpr uint32_t UB_BUFFER_COUNT = 9U;
-constexpr uint32_t WORKSPACE_SLOTS = 1U;
-
-struct EluGradV2CompileInfo {
-};
-
-uint32_t GetTypeSize(ge::DataType dt)
-{
-    return dt == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
-}
-
-uint32_t AlignDown(uint32_t value, uint32_t factor)
-{
-    if (factor == 0U) {
-        return value;
-    }
-    return (value / factor) * factor;
-}
-
-uint32_t Max(uint32_t lhs, uint32_t rhs)
-{
-    return lhs > rhs ? lhs : rhs;
-}
-} // namespace
-
-static ge::graphStatus TilingParseForEluGradV2([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus TilingFuncEluGradV2(gert::TilingContext* context)
-{
-    auto* platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    uint64_t ubSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    uint32_t coreNum = ascendcPlatform.GetCoreNum();
-    coreNum = std::min(coreNum, MAX_VECTOR_CORE_NUM);
-
-    auto* inputShape = context->GetInputShape(0);
-    auto* inputDesc = context->GetInputDesc(0);
-    auto* attrs = context->GetAttrs();
-    if (inputShape == nullptr || inputDesc == nullptr || attrs == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
-    uint32_t totalLength = inputShape->GetStorageShape().GetShapeSize();
-    uint32_t typeSize = GetTypeSize(inputDesc->GetDataType());
-    uint32_t alignNum = 32U / typeSize;
-
-    // Large tensors are dominated by per-tile Copy/Compute/CopyOut + barrier overhead; allow a
-    // larger max tile (same kernel math) by using a smaller UB divisor only when totalLength
-    // is in the large regime. Medium/small keep the conservative budget.
-    uint32_t ubBudgetDivisor = UB_BUFFER_COUNT;
-    if (totalLength >= ELU_GRAD_V2_LARGE_SHAPE_THRESHOLD) {
-        ubBudgetDivisor = UB_BUFFER_COUNT_LARGE;
-    }
-    uint32_t tilingSize = static_cast<uint32_t>((ubSize / 32U / 2U) / ubBudgetDivisor);
-    tilingSize = (tilingSize <= ubBudgetDivisor) ? tilingSize : (tilingSize / ubBudgetDivisor * ubBudgetDivisor);
-
-    uint32_t rawBlockSize = tilingSize * alignNum;
-    rawBlockSize = AlignDown(rawBlockSize, ELU_GRAD_V2_COMPUTE_CHUNK);
-    rawBlockSize = Max(rawBlockSize, ELU_GRAD_V2_COMPUTE_CHUNK);
-
-    // Keep medium tensors on 1024-element tiles for parallelism, then grow the tile
-    // with per-core workload so large tensors spend less time on repeated copy/queue overhead.
-    uint32_t targetBlockSize = ELU_GRAD_V2_COMPUTE_CHUNK;
-    if (coreNum > 0U && totalLength >= coreNum * ELU_GRAD_V2_COMPUTE_CHUNK) {
-        targetBlockSize = AlignDown(totalLength / coreNum, ELU_GRAD_V2_COMPUTE_CHUNK);
-        targetBlockSize = Max(targetBlockSize, ELU_GRAD_V2_COMPUTE_CHUNK);
-    }
-
-    uint32_t blockSize = std::min(rawBlockSize, targetBlockSize);
-
-    uint32_t usedCoreNum = 1U;
-    uint32_t coreSize = 0U;
-    uint32_t coreRemain = totalLength;
-    if (totalLength >= blockSize) {
-        usedCoreNum = std::min(coreNum, totalLength / blockSize);
-        usedCoreNum = std::max(usedCoreNum, 1U);
-        coreSize = (totalLength / usedCoreNum / blockSize) * blockSize;
-        coreRemain = totalLength - usedCoreNum * coreSize;
-    }
-
-    auto* tiling = context->GetTilingData<EluGradV2TilingData>();
-    if (tiling == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-
-    tiling->totalLength = totalLength;
-    tiling->alignNum = alignNum;
-    tiling->tilingSize = blockSize / alignNum;
-    tiling->blockSize = blockSize;
-    tiling->coreNum = usedCoreNum;
-    tiling->coreSize = coreSize;
-    tiling->coreRemain = coreRemain;
-    tiling->alpha = static_cast<float>(*(attrs->GetFloat(0)));
-    tiling->scale = static_cast<float>(*(attrs->GetFloat(1)));
-    tiling->inputScale = static_cast<float>(*(attrs->GetFloat(2)));
-    tiling->isResult = *(attrs->GetBool(3));
-
-    size_t* workspace = context->GetWorkspaceSizes(WORKSPACE_SLOTS);
-    if (workspace == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    workspace[0] = 0U;
-
-    context->SetBlockDim(usedCoreNum);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_OPTILING(EluGradV2).Tiling(TilingFuncEluGradV2).TilingParse<EluGradV2CompileInfo>(TilingParseForEluGradV2);
-} // namespace optiling
+ #include <algorithm>
+ #include <cstdint>
+ 
+ #include "register/op_impl_registry.h"
+ #include "tiling/platform/platform_ascendc.h"
+ #include "../op_kernel/elu_grad_v2_tiling_data.h"
+ #include "../op_kernel/elu_grad_v2_tiling_key.h"
+ 
+ namespace optiling {
+ namespace {
+ constexpr uint32_t FLOAT32_SIZE = 4U;
+ constexpr uint32_t FLOAT16_SIZE = 2U;
+ constexpr uint32_t MAX_VECTOR_CORE_NUM = 64U;
+ constexpr uint32_t BLOCK_SIZE = ELU_GRAD_V2_BLOCK_BYTES;
+ constexpr uint32_t PIPE_QUEUE_COUNT = 3U;
+ constexpr uint32_t CHUNK_MASK_BUFFER_NUM = 1U;
+ constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT_EXP = 4U;
+ constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT_RESULT = 3U;
+ constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT16_EXP = 2U;
+ constexpr uint32_t TARGET_PIPE_TILE_NUM_FLOAT16_RESULT = 3U;
+ constexpr uint32_t TARGET_PIPE_TILE_NUM_BFLOAT16 = 2U;
+ constexpr uint32_t MIN_PIPE_TILE_NUM = 2U;
+ constexpr uint32_t SMALL_FAST_PATH_LIMIT = ELU_GRAD_V2_CORE_CHUNK;
+ constexpr uint32_t MIXED_SINGLE_TILE_LIMIT = 2U * ELU_GRAD_V2_CORE_CHUNK;
+ constexpr uint32_t WORKSPACE_SLOTS = 1U;
+ 
+ struct EluGradV2CompileInfo {
+ };
+ 
+ uint32_t GetTypeSize(ge::DataType dt)
+ {
+     return dt == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
+ }
+ 
+ uint32_t AlignDown(uint32_t value, uint32_t factor)
+ {
+     if (factor == 0U) {
+         return value;
+     }
+     return (value / factor) * factor;
+ }
+ 
+ uint32_t AlignUp(uint32_t value, uint32_t factor)
+ {
+     if (factor == 0U) {
+         return value;
+     }
+     return ((value + factor - 1U) / factor) * factor;
+ }
+ 
+ uint32_t CeilDiv(uint32_t value, uint32_t divisor)
+ {
+     if (divisor == 0U) {
+         return 0U;
+     }
+     return (value + divisor - 1U) / divisor;
+ }
+ 
+ uint32_t Max(uint32_t lhs, uint32_t rhs)
+ {
+     return lhs > rhs ? lhs : rhs;
+ }
+ 
+ uint32_t Min(uint32_t lhs, uint32_t rhs)
+ {
+     return lhs < rhs ? lhs : rhs;
+ }
+ 
+ uint32_t GetElemsPerBlock(uint32_t typeSize)
+ {
+     if (typeSize == 0U) {
+         return 0U;
+     }
+     return BLOCK_SIZE / typeSize;
+ }
+ 
+ uint32_t GetChunkFloatBufferNum(ge::DataType dt, bool isResult)
+ {
+     if (dt == ge::DT_FLOAT) {
+         return isResult ? 0U : 1U;
+     }
+     if (dt == ge::DT_FLOAT16) {
+         return 2U;
+     }
+     return 3U;
+ }
+ 
+ uint32_t SelectComputeChunk(ge::DataType dt, bool isResult)
+ {
+     if (dt == ge::DT_FLOAT) {
+         return isResult ? ELU_GRAD_V2_FLOAT_RESULT_COMPUTE_CHUNK : ELU_GRAD_V2_FLOAT_EXP_COMPUTE_CHUNK;
+     }
+     return isResult ? ELU_GRAD_V2_MIXED_RESULT_COMPUTE_CHUNK : ELU_GRAD_V2_MIXED_EXP_COMPUTE_CHUNK;
+ }
+ 
+ uint32_t GetTargetPipeTileNum(ge::DataType dt, bool isResult)
+ {
+     if (dt == ge::DT_FLOAT) {
+         return isResult ? TARGET_PIPE_TILE_NUM_FLOAT_RESULT : TARGET_PIPE_TILE_NUM_FLOAT_EXP;
+     }
+     if (dt == ge::DT_FLOAT16) {
+         return isResult ? TARGET_PIPE_TILE_NUM_FLOAT16_RESULT : TARGET_PIPE_TILE_NUM_FLOAT16_EXP;
+     }
+     return TARGET_PIPE_TILE_NUM_BFLOAT16;
+ }
+ 
+ uint32_t GetMaxTileDataNum(
+     uint64_t ubSize, uint32_t typeSize, uint32_t bufferNum, uint32_t chunkFloatBufferNum, uint32_t computeChunk)
+ {
+     const uint32_t blockElems = GetElemsPerBlock(typeSize);
+     if (blockElems == 0U || bufferNum == 0U) {
+         return 0U;
+     }
+ 
+     const uint64_t chunkScratchBytes =
+         static_cast<uint64_t>(chunkFloatBufferNum) * computeChunk * sizeof(float) +
+         static_cast<uint64_t>(CHUNK_MASK_BUFFER_NUM) * computeChunk * sizeof(uint8_t) +
+         ELU_GRAD_V2_RESERVED_UB_BYTES;
+     const uint64_t queueBytesPerElem = static_cast<uint64_t>(bufferNum) * PIPE_QUEUE_COUNT * typeSize;
+ 
+     if (ubSize <= chunkScratchBytes || queueBytesPerElem == 0U) {
+         return blockElems;
+     }
+ 
+     uint64_t queueCapacity = (ubSize - chunkScratchBytes) / queueBytesPerElem;
+     if (queueCapacity == 0U) {
+         return blockElems;
+     }
+ 
+     return Max(AlignDown(static_cast<uint32_t>(queueCapacity), blockElems), blockElems);
+ }
+ 
+ } // namespace
+ 
+ static ge::graphStatus TilingParseForEluGradV2([[maybe_unused]] gert::TilingParseContext* context)
+ {
+     return ge::GRAPH_SUCCESS;
+ }
+ 
+ static ge::graphStatus TilingFuncEluGradV2(gert::TilingContext* context)
+ {
+     auto* platformInfo = context->GetPlatformInfo();
+     auto* inputShape = context->GetInputShape(0);
+     auto* inputDesc = context->GetInputDesc(0);
+     auto* attrs = context->GetAttrs();
+     if (platformInfo == nullptr || inputShape == nullptr || inputDesc == nullptr || attrs == nullptr) {
+         return ge::GRAPH_FAILED;
+     }
+ 
+     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+     uint64_t ubSize = 0U;
+     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+ 
+     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
+     coreNum = std::min(coreNum, MAX_VECTOR_CORE_NUM);
+     if (coreNum == 0U) {
+         return ge::GRAPH_FAILED;
+     }
+ 
+     uint32_t totalLength = inputShape->GetStorageShape().GetShapeSize();
+     uint32_t typeSize = GetTypeSize(inputDesc->GetDataType());
+     if (typeSize == 0U) {
+         return ge::GRAPH_FAILED;
+     }
+ 
+     const bool isResult = static_cast<bool>(*(attrs->GetBool(3)));
+     const uint64_t tilingKey = GET_TPL_TILING_KEY(
+         isResult ? ELU_GRAD_V2_TPL_SCH_MODE_RESULT : ELU_GRAD_V2_TPL_SCH_MODE_EXP);
+     const uint32_t computeChunk = SelectComputeChunk(inputDesc->GetDataType(), isResult);
+ 
+     auto* tiling = context->GetTilingData<EluGradV2TilingData>();
+     size_t* workspace = context->GetWorkspaceSizes(WORKSPACE_SLOTS);
+     if (tiling == nullptr || workspace == nullptr) {
+         return ge::GRAPH_FAILED;
+     }
+     workspace[0] = 0U;
+ 
+     if (totalLength == 0U) {
+         tiling->totalLength = 0U;
+         tiling->tileDataNum = computeChunk;
+         tiling->coreNum = 1U;
+         tiling->bigCoreNum = 0U;
+         tiling->bigCoreDataNum = 0U;
+         tiling->smallCoreDataNum = 0U;
+         tiling->lastCoreDataNum = 0U;
+         tiling->bufferOpen = 0U;
+         tiling->computeChunk = computeChunk;
+         tiling->alpha = static_cast<float>(*(attrs->GetFloat(0)));
+         tiling->scale = static_cast<float>(*(attrs->GetFloat(1)));
+         tiling->inputScale = static_cast<float>(*(attrs->GetFloat(2)));
+         tiling->isResult = static_cast<uint8_t>(isResult);
+         context->SetTilingKey(tilingKey);
+         context->SetBlockDim(1U);
+         return ge::GRAPH_SUCCESS;
+     }
+ 
+     const uint32_t blockElems = GetElemsPerBlock(typeSize);
+     if (blockElems == 0U) {
+         return ge::GRAPH_FAILED;
+     }
+ 
+     const uint32_t coreDispatchChunk = Max(computeChunk, ELU_GRAD_V2_CORE_CHUNK);
+     const bool isBlockAligned = (totalLength % blockElems) == 0U;
+     uint32_t usedCoreNum = 0U;
+     if (inputDesc->GetDataType() == ge::DT_FLOAT && isResult && isBlockAligned) {
+         usedCoreNum = std::min(coreNum, CeilDiv(totalLength, ELU_GRAD_V2_CORE_CHUNK));
+     } else {
+         usedCoreNum = std::min(coreNum, CeilDiv(totalLength, coreDispatchChunk));
+     }
+     uint64_t totalBytes = static_cast<uint64_t>(totalLength) * typeSize;
+     uint32_t totalBlockNum = static_cast<uint32_t>((totalBytes + BLOCK_SIZE - 1U) / BLOCK_SIZE);
+     usedCoreNum = Min(usedCoreNum, Max(totalBlockNum, 1U));
+     usedCoreNum = Max(usedCoreNum, 1U);
+     const uint32_t avgCoreData = CeilDiv(totalLength, usedCoreNum);
+     const uint32_t chunkFloatBufferNum = GetChunkFloatBufferNum(inputDesc->GetDataType(), isResult);
+     const uint32_t maxTileDataNumDouble =
+         GetMaxTileDataNum(ubSize, typeSize, ELU_GRAD_V2_MAX_BUFFER_NUM, chunkFloatBufferNum, computeChunk);
+     const uint32_t maxTileDataNumSingle =
+         GetMaxTileDataNum(ubSize, typeSize, 1U, chunkFloatBufferNum, computeChunk);
+ 
+     if (totalLength <= SMALL_FAST_PATH_LIMIT) {
+         uint32_t tileDataNum = Max(AlignUp(totalLength, blockElems), blockElems);
+         tileDataNum = Min(tileDataNum, maxTileDataNumSingle);
+ 
+         tiling->totalLength = totalLength;
+         tiling->tileDataNum = tileDataNum;
+         tiling->coreNum = 1U;
+         tiling->bigCoreNum = 0U;
+         tiling->bigCoreDataNum = 0U;
+         tiling->smallCoreDataNum = 0U;
+         tiling->lastCoreDataNum = totalLength;
+         tiling->bufferOpen = 0U;
+         tiling->computeChunk = computeChunk;
+         tiling->alpha = static_cast<float>(*(attrs->GetFloat(0)));
+         tiling->scale = static_cast<float>(*(attrs->GetFloat(1)));
+         tiling->inputScale = static_cast<float>(*(attrs->GetFloat(2)));
+         tiling->isResult = static_cast<uint8_t>(isResult);
+         context->SetTilingKey(tilingKey);
+         context->SetBlockDim(1U);
+         return ge::GRAPH_SUCCESS;
+     }
+ 
+     const bool isMixedType = inputDesc->GetDataType() != ge::DT_FLOAT;
+     const uint32_t targetPipeTileNum = GetTargetPipeTileNum(inputDesc->GetDataType(), isResult);
+ 
+     uint32_t bufferOpen = 0U;
+     uint32_t targetTileNum = 1U;
+     const bool preferSingleTile =
+         (inputDesc->GetDataType() == ge::DT_BF16 && isResult && avgCoreData <= maxTileDataNumSingle) ||
+         (isMixedType && avgCoreData <= MIXED_SINGLE_TILE_LIMIT);
+     if (!preferSingleTile && avgCoreData >= targetPipeTileNum * ELU_GRAD_V2_CORE_CHUNK) {
+         bufferOpen = 1U;
+         targetTileNum = targetPipeTileNum;
+     } else if (!preferSingleTile && !isMixedType && avgCoreData >= MIN_PIPE_TILE_NUM * ELU_GRAD_V2_CORE_CHUNK) {
+         bufferOpen = 1U;
+         targetTileNum = MIN_PIPE_TILE_NUM;
+     }
+ 
+     uint32_t tileDataNum = AlignUp(CeilDiv(avgCoreData, targetTileNum), blockElems);
+     tileDataNum = Max(tileDataNum, blockElems);
+     if (bufferOpen != 0U) {
+         tileDataNum = Min(tileDataNum, maxTileDataNumDouble);
+     } else {
+         tileDataNum = Min(AlignUp(avgCoreData, blockElems), maxTileDataNumSingle);
+     }
+     tileDataNum = Max(tileDataNum, blockElems);
+ 
+     const uint32_t smallCoreBlockNum = totalBlockNum / usedCoreNum;
+     const uint32_t bigCoreNum = totalBlockNum % usedCoreNum;
+     const uint32_t bigCoreBlockNum = smallCoreBlockNum + (bigCoreNum > 0U ? 1U : 0U);
+     const uint32_t smallCoreDataNum = smallCoreBlockNum * blockElems;
+     const uint32_t bigCoreDataNum = bigCoreBlockNum * blockElems;
+ 
+     uint32_t lastCoreStart = 0U;
+     if (usedCoreNum > 1U) {
+         uint32_t lastCoreIdx = usedCoreNum - 1U;
+         if (lastCoreIdx < bigCoreNum) {
+             lastCoreStart = lastCoreIdx * bigCoreDataNum;
+         } else {
+             lastCoreStart = bigCoreNum * bigCoreDataNum + (lastCoreIdx - bigCoreNum) * smallCoreDataNum;
+         }
+     }
+     uint32_t lastCoreDataNum = totalLength > lastCoreStart ? totalLength - lastCoreStart : 0U;
+     if (usedCoreNum == 1U) {
+         lastCoreDataNum = totalLength;
+     }
+ 
+     const uint32_t biggestCoreDataNum = bigCoreNum > 0U ? bigCoreDataNum : smallCoreDataNum;
+     if (bufferOpen != 0U && CeilDiv(biggestCoreDataNum, tileDataNum) < MIN_PIPE_TILE_NUM) {
+         bufferOpen = 0U;
+         tileDataNum = Min(AlignUp(avgCoreData, blockElems), maxTileDataNumSingle);
+         tileDataNum = Max(tileDataNum, blockElems);
+     }
+ 
+     tiling->totalLength = totalLength;
+     tiling->tileDataNum = tileDataNum;
+     tiling->coreNum = usedCoreNum;
+     tiling->bigCoreNum = bigCoreNum;
+     tiling->bigCoreDataNum = bigCoreDataNum;
+     tiling->smallCoreDataNum = smallCoreDataNum;
+     tiling->lastCoreDataNum = lastCoreDataNum;
+     tiling->bufferOpen = bufferOpen;
+     tiling->computeChunk = computeChunk;
+     tiling->alpha = static_cast<float>(*(attrs->GetFloat(0)));
+     tiling->scale = static_cast<float>(*(attrs->GetFloat(1)));
+     tiling->inputScale = static_cast<float>(*(attrs->GetFloat(2)));
+     tiling->isResult = static_cast<uint8_t>(isResult);
+ 
+     context->SetTilingKey(tilingKey);
+     context->SetBlockDim(usedCoreNum);
+     return ge::GRAPH_SUCCESS;
+ }
+ 
+ IMPL_OP_OPTILING(EluGradV2).Tiling(TilingFuncEluGradV2).TilingParse<EluGradV2CompileInfo>(TilingParseForEluGradV2);
+ } // namespace optiling
+ 

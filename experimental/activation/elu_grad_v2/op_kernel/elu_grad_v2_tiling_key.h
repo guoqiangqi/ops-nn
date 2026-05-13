@@ -11,20 +11,26 @@
 /**
  * @file elu_grad_v2_tiling_key.h
  */
-#ifndef ELU_GRAD_V2_TILING_KEY_H
-#define ELU_GRAD_V2_TILING_KEY_H
-
-#include "ascendc/host_api/tiling/template_argument.h"
-
-#define ELU_GRAD_V2_TPL_SCH_MODE_DEFAULT 0
-
-ASCENDC_TPL_ARGS_DECL(
-    EluGradV2,
-    ASCENDC_TPL_UINT_DECL(
-        schMode, 1, ASCENDC_TPL_UI_LIST, ELU_GRAD_V2_TPL_SCH_MODE_DEFAULT));
-
-ASCENDC_TPL_SEL(
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, ELU_GRAD_V2_TPL_SCH_MODE_DEFAULT)));
-
-#endif // ELU_GRAD_V2_TILING_KEY_H
+ #ifndef ELU_GRAD_V2_TILING_KEY_H
+ #define ELU_GRAD_V2_TILING_KEY_H
+ 
+ #include "ascendc/host_api/tiling/template_argument.h"
+ 
+ #define ELU_GRAD_V2_TPL_SCH_MODE_EXP 0
+ #define ELU_GRAD_V2_TPL_SCH_MODE_RESULT 1
+ 
+ ASCENDC_TPL_ARGS_DECL(
+     EluGradV2,
+     ASCENDC_TPL_UINT_DECL(
+         schMode, 2, ASCENDC_TPL_UI_LIST, ELU_GRAD_V2_TPL_SCH_MODE_EXP, ELU_GRAD_V2_TPL_SCH_MODE_RESULT));
+ 
+ ASCENDC_TPL_SEL(
+     ASCENDC_TPL_ARGS_SEL(
+         ASCENDC_TPL_UINT_SEL(
+             schMode,
+             ASCENDC_TPL_UI_LIST,
+             ELU_GRAD_V2_TPL_SCH_MODE_EXP,
+             ELU_GRAD_V2_TPL_SCH_MODE_RESULT)));
+ 
+ #endif // ELU_GRAD_V2_TILING_KEY_H
+ 
