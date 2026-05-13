@@ -68,8 +68,35 @@ public:
     using BlockOffset = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using CoordClass = Coordinate<transA, transB, CubeFormat::ND, FormatB, CubeFormat::ND>;
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
+    constexpr static uint64_t ConstLog2(uint64_t value)
+    {
+        return value <= 1UL ? 0UL : 1UL + ConstLog2(value >> 1);
+    }
+
     static constexpr bool IS_FP4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
     static constexpr int64_t C0_SIZE_BY_TYPE = IS_FP4 ? C0_SIZE_B4 : C0_SIZE_B8;
+    static constexpr int64_t C0_SIZE_MASK = C0_SIZE_BY_TYPE - 1;
+    static constexpr uint64_t C0_SIZE_SHIFT = ConstLog2(static_cast<uint64_t>(C0_SIZE_BY_TYPE));
+    static constexpr int64_t BLOCK_CUBE = 16LL;
+    static constexpr int64_t BLOCK_CUBE_MASK = BLOCK_CUBE - 1;
+    static constexpr uint64_t BLOCK_CUBE_SHIFT = ConstLog2(static_cast<uint64_t>(BLOCK_CUBE));
+    static constexpr int64_t CACHE_ALIGN_SIZE = 256LL;
+    static constexpr int64_t CACHE_ALIGN_MASK = CACHE_ALIGN_SIZE - 1;
+
+    __aicore__ inline static int64_t CeilDivByPow2(int64_t value, int64_t mask, uint64_t shift)
+    {
+        return (value + mask) >> shift;
+    }
+
+    __aicore__ inline static int64_t CeilDivByC0(int64_t value)
+    {
+        return CeilDivByPow2(value, C0_SIZE_MASK, C0_SIZE_SHIFT);
+    }
+
+    __aicore__ inline static int64_t CeilDivByBlockCube(int64_t value)
+    {
+        return CeilDivByPow2(value, BLOCK_CUBE_MASK, BLOCK_CUBE_SHIFT);
+    }
 
     struct QBMMTiling {
         uint32_t batchA1;
@@ -175,7 +202,7 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::SetL2Cache
         }
     } else {
         if constexpr (transB) {
-            if (curBaseM >= problemShape.m && (problemShape.k & 0xff) == 0) {
+            if (curBaseM >= problemShape.m && (problemShape.k & CACHE_ALIGN_MASK) == 0) {
                 bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
                 x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
             } else {
@@ -183,7 +210,8 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::SetL2Cache
                 x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
             }
         } else {
-            if (curBaseM >= problemShape.m && (problemShape.n & 0xff) == 0 && (baseN & 0xff) == 0) {
+            if (curBaseM >= problemShape.m && (problemShape.n & CACHE_ALIGN_MASK) == 0 &&
+                (baseN & CACHE_ALIGN_MASK) == 0) {
                 bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
                 x2scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
             } else {
@@ -286,14 +314,12 @@ __aicore__ inline void QuantMmBatchMX<QBMM_MX_KERNEL_FUN_TEM_PARAMS>::UpdateOffs
     if constexpr (FormatB == CubeFormat::NZ) {
         if constexpr (transB) {
             Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_) =
-                batchB4Offset * Cmct::Gemm::CeilDiv(Get<MNK_K>(problemShape_), C0_SIZE_BY_TYPE) *
-                Cmct::Gemm::CeilDiv(Get<MNK_N>(problemShape_), AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE *
-                C0_SIZE_BY_TYPE;
+                batchB4Offset * CeilDivByC0(Get<MNK_K>(problemShape_)) *
+                (CeilDivByBlockCube(Get<MNK_N>(problemShape_)) << (BLOCK_CUBE_SHIFT + C0_SIZE_SHIFT));
         } else {
             Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_) =
-                batchB4Offset * Cmct::Gemm::CeilDiv(Get<MNK_N>(problemShape_), C0_SIZE_BY_TYPE) *
-                Cmct::Gemm::CeilDiv(Get<MNK_K>(problemShape_), AscendC::BLOCK_CUBE) * AscendC::BLOCK_CUBE *
-                C0_SIZE_BY_TYPE;
+                batchB4Offset * CeilDivByC0(Get<MNK_N>(problemShape_)) *
+                (CeilDivByBlockCube(Get<MNK_K>(problemShape_)) << (BLOCK_CUBE_SHIFT + C0_SIZE_SHIFT));
         }
     } else {
         Get<QuantBatchMatmul::IDX_B_OFFSET>(baseOffset_) =

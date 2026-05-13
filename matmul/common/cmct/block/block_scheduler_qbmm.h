@@ -62,7 +62,13 @@ public:
     constexpr static bool IS_FP4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
     constexpr static int64_t C0_SIZE = IS_FP4 ? C0_SIZE_B4 : C0_SIZE_B8;
     constexpr static int64_t C0_MASK = C0_SIZE - 1;
+    constexpr static int64_t BLOCK_CUBE_SHIFT = 4;
     constexpr static int64_t BLOCK_CUBE_MASK = AscendC::BLOCK_CUBE - 1;
+    constexpr static int64_t EVEN_ALIGN_MASK = 1;
+    constexpr static int64_t PARITY_MASK = 1;
+    constexpr static int64_t CEIL_POWER_SHIFT_1 = 1;
+    constexpr static int64_t CEIL_POWER_SHIFT_2 = 2;
+    constexpr static int64_t CEIL_POWER_SHIFT_4 = 4;
 
     struct Params {
         int64_t baseM;
@@ -76,6 +82,8 @@ public:
     };
 
     static constexpr int64_t WINDOW_LEN = 4;
+    static constexpr int64_t WINDOW_SHIFT = 2;
+    static constexpr int64_t WINDOW_MASK = WINDOW_LEN - 1;
 
 public:
     __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape &shape, const Params &params)
@@ -89,8 +97,9 @@ public:
         nCnt_ = Cmct::Gemm::CeilDiv(n_, baseN_);
         totalCnt_ = mCnt_ * nCnt_;
         mCoreNum_ = Cmct::Gemm::Min(WINDOW_LEN, mCnt_);
-        mainRow_ = mCnt_ / mCoreNum_ - 1;
-        mTailCoreNum_ = mCnt_ - mCoreNum_ * mainRow_;
+        mainRow_ = mCoreNum_ == WINDOW_LEN ? (mCnt_ >> WINDOW_SHIFT) - 1 : mCnt_ / mCoreNum_ - 1;
+        mTailCoreNum_ =
+            mCnt_ - (mCoreNum_ == WINDOW_LEN ? (mainRow_ << WINDOW_SHIFT) : mCoreNum_ * mainRow_);
         endBlockIdx_ = (totalCnt_ - 1) % blockNum_;
         round_ = Cmct::Gemm::CeilDiv(totalCnt_, blockNum_);
         if (blockIdx_ > endBlockIdx_) {
@@ -155,12 +164,9 @@ public:
     __aicore__ inline static void CeilPowerOfTwo(int64_t& inputValue)
     {
         inputValue--;
-        inputValue |= inputValue >> 1; // Propagate the highest set bit to the right by 1 position,ensuring the most
-                                       // significant bit and its adjacent lower bit are set.
-        inputValue |= inputValue >> 2; // Continue propagating the highest set bit by 2 positions, expanding the
-                                       // contiguous range of set bits below the MSB to 3 bits.
-        inputValue |= inputValue >> 4; // Further propagate the highest set bit by 4 positions, resulting in all bits
-                                       // below the MSB (up to 7 positions) being set.
+        inputValue |= inputValue >> CEIL_POWER_SHIFT_1;
+        inputValue |= inputValue >> CEIL_POWER_SHIFT_2;
+        inputValue |= inputValue >> CEIL_POWER_SHIFT_4;
         inputValue++;
     }
 
@@ -202,10 +208,10 @@ public:
         int64_t singleCoreMSplit = Cmct::Gemm::CeilDiv(singleCoreM, mTailTile_);
         int64_t singleCoreNSplit = Cmct::Gemm::CeilDiv(singleCoreN, nTailTile_);
         if constexpr (IS_FP4) {
-            singleCoreMSplit = (singleCoreMSplit + 1) & ~1;
+            singleCoreMSplit = (singleCoreMSplit + EVEN_ALIGN_MASK) & ~EVEN_ALIGN_MASK;
         }
         if constexpr (IS_FP4) {
-            singleCoreNSplit = (singleCoreNSplit + 1) & ~1;
+            singleCoreNSplit = (singleCoreNSplit + EVEN_ALIGN_MASK) & ~EVEN_ALIGN_MASK;
         }
         if constexpr (
             (aQuantMode == QuantBatchMatmul::QuantMode::PERGROUP_MODE ||
@@ -288,17 +294,24 @@ public:
         } else {
             tileIdx -= startBlockIdx_;
         }
-        int64_t rowIdx = tileIdx / nCnt_ / mCoreNum_;
+        int64_t rowIdx = tileIdx / nCnt_;
+        rowIdx = mCoreNum_ == WINDOW_LEN ? (rowIdx >> WINDOW_SHIFT) : (rowIdx / mCoreNum_);
         if (rowIdx < mainRow_) {
-            Get<MNK_M>(blockCoord) = rowIdx * mCoreNum_ + tileIdx % mCoreNum_;
-            Get<MNK_N>(blockCoord) = (tileIdx / mCoreNum_) % nCnt_;
+            if (mCoreNum_ == WINDOW_LEN) {
+                Get<MNK_M>(blockCoord) = (rowIdx << WINDOW_SHIFT) + (tileIdx & WINDOW_MASK);
+                Get<MNK_N>(blockCoord) = (tileIdx >> WINDOW_SHIFT) % nCnt_;
+            } else {
+                Get<MNK_M>(blockCoord) = rowIdx * mCoreNum_ + tileIdx % mCoreNum_;
+                Get<MNK_N>(blockCoord) = (tileIdx / mCoreNum_) % nCnt_;
+            }
         } else {
             rowIdx = mainRow_;
-            int64_t tailIdx = tileIdx - mainRow_ * mCoreNum_ * nCnt_;
-            Get<MNK_M>(blockCoord) = mainRow_ * mCoreNum_ + tailIdx % mTailCoreNum_;
+            int64_t mainTile = mCoreNum_ == WINDOW_LEN ? (mainRow_ << WINDOW_SHIFT) : (mainRow_ * mCoreNum_);
+            int64_t tailIdx = tileIdx - mainTile * nCnt_;
+            Get<MNK_M>(blockCoord) = mainTile + tailIdx % mTailCoreNum_;
             Get<MNK_N>(blockCoord) = (tailIdx / mTailCoreNum_) % nCnt_;
         }
-        if (rowIdx & 1) {
+        if (rowIdx & PARITY_MASK) {
             Get<MNK_N>(blockCoord) = nCnt_ - 1 - Get<MNK_N>(blockCoord);
         }
         roundIdx_++;
