@@ -272,7 +272,7 @@ uint64_t Conv2dBaseTiling::GetNoPad() const
         return CONV_NO_PAD;
     }
 
-    return CONV_HAS_PAD;
+    return CONV_NO_PAD_DISABLE;
 }
 
 ge::graphStatus Conv2dBaseTiling::SetTilingKey()
