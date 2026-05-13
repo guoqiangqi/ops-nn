@@ -472,14 +472,6 @@ static aclnnStatus AttrPreProcess(ConvolutionBackwardParams &params, aclOpExecut
   OP_CHECK(params.stride != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "stride preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
   OP_CHECK(params.padding != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "padding preprocess failed, get nullptr."),
-
-    // 兼容 ConvTranspose1d/2d output_padding（可能是1维/2维）
-    int64_t outputPad0 = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[0] : 0;
-    int64_t outputPad1 = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[1] : 0;
-    FVector<int64_t> newOutputPad = {0, 0, 0, outputPad0, outputPad1};
-    params.outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
-    OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
-
            return ACLNN_ERR_INNER_NULLPTR);
   OP_CHECK(params.dilation != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dilation preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
@@ -2916,6 +2908,13 @@ static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor &inputTensor
     params.dilation = executor->AllocIntArray(newDilation.data(), newDilation.size()); // conv3D Dilation dim = 5;
     OP_CHECK(params.dilation != nullptr, OP_LOGD("newDilation alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
     params.padding = executor->AllocIntArray(newPad.data(), newPad.size()); // conv3D Pad dim = 6;
+    // 兼容 ConvTranspose1d/2d output_padding（可能是1维/2维）
+    int64_t outputPad0 = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[0] : 0;
+    int64_t outputPad1 = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[1] : 0;
+    FVector<int64_t> newOutputPad = {0, 0, 0, outputPad0, outputPad1};
+    params.outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
+    OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+
     OP_CHECK(params.padding!= nullptr, OP_LOGD("newPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
 
     auto ret = CalculateConv3DBp(inputTensor, outputTensor, params, executor);
