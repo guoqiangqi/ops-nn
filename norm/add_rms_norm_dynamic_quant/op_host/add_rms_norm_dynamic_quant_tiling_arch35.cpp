@@ -350,7 +350,9 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
 
     if (tilingParams.hasY2Scale2) {
         totalSize += 1 * baseNB8Align * sizeof(int8_t); // y2
-        totalSize += 1 * baseNB32Align * sizeof(float); // y2Tmp
+        if (tilingParams.tilingType == TILING_TYPE_SPILT) {
+            totalSize += 1 * baseNB32Align * sizeof(float); // y2Tmp
+        }
     }
 
     if (TILING_TYPE_NORMAL == tilingType) {
@@ -471,15 +473,12 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
         //       baseM ~= (UBSize - rstdCount*BLOCK_SIZE - CalUBTotalSize(1, N)) /
         //                (CalUBTotalSize(1, N) - rstdCount*BLOCK_SIZE - CalUBTotalSize(0, N) + rstdCount*sizeof(float))
         tilingParams.baseM = 1;
-        if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
-            tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
-                                 (tmpUBSize - rstdRemainUBSize - justNUBSize + rstdCount * sizeof(float));
-        }
         tilingParams.tilingType = TILING_TYPE_NORMAL;
         return ge::GRAPH_SUCCESS;
     }
 
     // 3. Cut n
+    tilingParams.tilingType = TILING_TYPE_SPILT;
     tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
@@ -494,7 +493,6 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
         tilingParams.powerLoop = tmpLoop;
         tilingParams.baseM = 1;
         tilingParams.baseN = tilingParams.powerSplit;
-        tilingParams.tilingType = TILING_TYPE_SPILT;
         return ge::GRAPH_SUCCESS;
     }
 
