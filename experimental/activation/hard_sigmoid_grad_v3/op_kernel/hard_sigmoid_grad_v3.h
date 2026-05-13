@@ -35,7 +35,10 @@ constexpr float SCALE_VALUE = 1.0f / 6.0f;
 
 __aicore__ inline int64_t AlignUp(int64_t value, int64_t align)
 {
-    if (align <= 0) {
+    if (align == 0) {
+        return value;
+    }
+    if (align < 0) {
         return value;
     }
     return ((value + align - 1) / align) * align;
