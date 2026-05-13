@@ -3644,7 +3644,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_small_ab)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tiling_context->GetTilingKey(), 910000);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 910001);
     auto rawTilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(rawTilingData, nullptr);
     ASSERT_EQ(rawTilingData->GetDataSize(), sizeof(BatchNormV3InferTilingDataForTest));
@@ -3774,7 +3774,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_to_ab)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 900000);
+    ASSERT_EQ(tiling_key, 900001);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     //dlog_setlevel(0, 3, 0);
@@ -3883,7 +3883,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_nchw_to_ab)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 900000);
+    ASSERT_EQ(tiling_key, 900001);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     //dlog_setlevel(0, 3, 0);

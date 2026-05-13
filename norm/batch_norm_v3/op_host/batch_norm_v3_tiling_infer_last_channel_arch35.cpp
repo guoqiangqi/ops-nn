@@ -20,6 +20,7 @@ using namespace ge;
 
 namespace {
 constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL = 900000;
+constexpr int64_t TILINGKEY_INFER_LAST_CHANNEL_SMALL_A = 900001;
 constexpr int64_t MAX_SMALL_A = 8;
 
 constexpr int64_t NHWC_DIM_NUM = 4;
@@ -334,7 +335,7 @@ ge::graphStatus BatchNormV3InferLastChannelTiling::DoLibApiTiling()
 
 uint64_t BatchNormV3InferLastChannelTiling::GetTilingKey() const
 {
-    return TILINGKEY_INFER_LAST_CHANNEL;
+    return isSmallLastChannel ? TILINGKEY_INFER_LAST_CHANNEL_SMALL_A : TILINGKEY_INFER_LAST_CHANNEL;
 }
 
 ge::graphStatus BatchNormV3InferLastChannelTiling::GetWorkspaceSize()

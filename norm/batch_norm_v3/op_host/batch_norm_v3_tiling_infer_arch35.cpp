@@ -19,6 +19,7 @@ using namespace ge;
 
 namespace {
 constexpr int64_t TILINGKEY_INFER = 910000;
+constexpr int64_t TILINGKEY_INFER_SMALL_AB = 910001;
 
 constexpr int64_t DIM_NUM_4 = 4;
 constexpr int64_t DIM_NUM_5 = 5;
@@ -104,6 +105,7 @@ private:
     int64_t fusedALen_;
     int64_t fusedB1Len_;
     int64_t aTileBase_;
+    bool isSmallABMode_;
     float epsilon_;
 
     ge::DataType dataType_;
@@ -123,6 +125,7 @@ void BatchNormV3InferTiling::Reset()
     fusedALen_ = 0;
     fusedB1Len_ = 0;
     aTileBase_ = 0;
+    isSmallABMode_ = false;
     epsilon_ = 0;
 }
 
@@ -224,12 +227,14 @@ ge::graphStatus BatchNormV3InferTiling::DoOpTiling()
     int64_t b0Inner = 1;
     int64_t b0Outer = 1;
     int64_t aOuter = 1;
+    isSmallABMode_ = false;
     int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
                             (MEAN_VAR_NUM * FLOAT32_BYTES + WEIGHT_BIAS_NUM * bytesPerWeightElement_) * aInner * aTileBase_) /
                            bytesPerElement_ / INPUT_OUTPUT_NUM;
 
     if (fusedALen_ * fusedB1Len_ <= SMALL_AB_FACTOR_LIMIT) {
         smallABMode = 1;
+        isSmallABMode_ = true;
         aInner = fusedALen_;
         b1Inner = 1;
         b1Outer = 1;
@@ -306,7 +311,7 @@ ge::graphStatus BatchNormV3InferTiling::DoLibApiTiling()
 
 uint64_t BatchNormV3InferTiling::GetTilingKey() const
 {
-    return TILINGKEY_INFER;
+    return isSmallABMode_ ? TILINGKEY_INFER_SMALL_AB : TILINGKEY_INFER;
 }
 
 ge::graphStatus BatchNormV3InferTiling::GetWorkspaceSize()

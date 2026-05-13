@@ -34,7 +34,9 @@ namespace {
 #define TILINGKEY_RA_WELFORD 500000
 #define TILINGKEY_RA_BLOCK_SPLIT_R 600000
 #define TILINGKEY_INFER_LAST_CHANNEL 900000
+#define TILINGKEY_INFER_LAST_CHANNEL_SMALL_A 900001
 #define TILINGKEY_INFER 910000
+#define TILINGKEY_INFER_SMALL_AB 910001
 } // namespace
 
 extern "C" __global__ __aicore__ void batch_norm_v3(
@@ -70,14 +72,14 @@ extern "C" __global__ __aicore__ void batch_norm_v3(
         BatchNormV3RAWelford<DTYPE_X, DTYPE_WEIGHT, DTYPE_RUNNING_MEAN> op(tilingData);
         op.Init(x, weight, bias, mean, variance, y, mean_out, variance_out, batch_mean, batch_rstd);
         op.Process();
-    } else if (TILING_KEY_IS(TILINGKEY_INFER_LAST_CHANNEL)) {
+    } else if (TILING_KEY_IS(TILINGKEY_INFER_LAST_CHANNEL) || TILING_KEY_IS(TILINGKEY_INFER_LAST_CHANNEL_SMALL_A)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormV3InferLastChannelTilingData, tiling_data_in, tiling);
         const BatchNormV3InferLastChannelTilingData* __restrict tilingData = &tiling_data_in;
         TPipe pipe;
         BatchNormV3InferLastChannel<DTYPE_X, DTYPE_WEIGHT, DTYPE_RUNNING_MEAN> op(tilingData);
         op.Init(x, weight, bias, mean, variance, y, &pipe);
         op.Process();
-    } else if (TILING_KEY_IS(TILINGKEY_INFER)) {
+    } else if (TILING_KEY_IS(TILINGKEY_INFER) || TILING_KEY_IS(TILINGKEY_INFER_SMALL_AB)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormV3InferTilingData, tiling_data_in, tiling);
         const BatchNormV3InferTilingData* __restrict tilingData = &tiling_data_in;
         TPipe pipe;
