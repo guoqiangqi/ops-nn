@@ -63,8 +63,18 @@ bool CheckUnSupportDtype(const aclTensor *input, const aclTensor *weight) {
     return false;
 }
 
+// 路由cubeMathType4到cubeMathType0, 供不支持cubeMathType4的场景使用
+int8_t routeCubeMathType4ToCubeMathType0DAV_2201(int8_t cubeMathType) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && cubeMathType == USE_FP32_ADD) {
+        OP_LOGD("The cubeMathType is USE_FP32_ADD for which the API does not support temporarily, route to KEEP_DTYPE instead.");
+        return KEEP_DTYPE;
+    }
+    return cubeMathType;
+}
+
 // 校验cubeMathType的值是否符合预期
 bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType) {
+    OP_LOGD("The cubeMathType is %d.", cubeMathType);
     switch (cubeMathType) {
         case KEEP_DTYPE:
             OP_LOGD("The cubeMathType is KEEP_DTYPE.");
