@@ -1449,7 +1449,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/gather_elements/README.md">gather_elements</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1469,7 +1469,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/gather_nd/README.md">gather_nd</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1484,6 +1484,16 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core/AI CPU</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/gather_v3/README.md">gather_v3</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
@@ -1521,7 +1531,7 @@
     <td><a href="../../index/index_put/README.md">index_put</a></td>
     <td>✗</td>
     <td>✗</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
@@ -1658,6 +1668,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/median_dim/README.md">median_dim</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/non_zero/README.md">non_zero</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1709,7 +1729,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/reverse_v2/README.md">reverse_v2</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1749,7 +1769,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_elements/README.md">scatter_elements</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1779,7 +1799,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_nd/README.md">scatter_nd</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1799,7 +1819,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_nd_update/README.md">scatter_nd_update</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1820,7 +1840,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_update/README.md">scatter_update</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1926,6 +1946,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>去除每一个元素后的重复元素。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/unique_with_counts_and_sorting/README.md">unique_with_counts_and_sorting</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
     <td>index</td>
