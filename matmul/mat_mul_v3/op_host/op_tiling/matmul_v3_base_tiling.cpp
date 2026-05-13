@@ -632,6 +632,14 @@ void MatmulV3BaseTiling::CalL1Tiling()
     return;
 }
 
+void MatmulV3BaseTiling::DoNzNzNdVectorTiling() {
+    if((args_.aFormat == ge::FORMAT_FRACTAL_NZ) && 
+        (args_.bFormat == ge::FORMAT_FRACTAL_NZ) && 
+        (args_.nValue % BASIC_ALIGN_256 !=0)){
+        tilingEnable_.tilingEnableFixOpti = TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT;
+    }
+}
+
 void MatmulV3BaseTiling::DoBasicTiling()
 {
     runInfo_.needUpdate = true;
@@ -673,6 +681,7 @@ void MatmulV3BaseTiling::DoBasicTiling()
     DoSelectTiling();
     // add nd2nz tiling here
     DoNd2NzVectorTiling();
+    DoNzNzNdVectorTiling();
     if (args_.hasBias) {
       runInfo_.baseN = std::min(256UL, runInfo_.baseN);  // 有bias时 baseN 小于256
       if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::BASE &&
@@ -2785,9 +2794,16 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
            tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
     }
     if (tilingEnable_.tilingEnableFixOpti == TilingEnableFixOpti::VEC_NZ2ND_UNALIGNOUT) {
-        workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * tilingData_.matmulTiling.baseM *
-           tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+        if(args_.aFormat == ge::FORMAT_FRACTAL_NZ && args_.bFormat == ge::FORMAT_FRACTAL_NZ)
+        {
+            workspaceSize_ += tilingData_.matmulTiling.baseN * tilingData_.matmulTiling.baseM *
+                tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+        }else{
+            workspaceSize_ += ops::CeilAlign(args_.nValue, N_ALIGNED) * tilingData_.matmulTiling.baseM *
+                tilingData_.matmulTiling.usedCoreNum * NUMBER_TWO * cDtypeSize_;
+        }
     }
+        
     if (!compileInfo_.supportL0c2out) {
         return ge::GRAPH_SUCCESS;
     }
