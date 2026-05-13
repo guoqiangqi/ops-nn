@@ -1,7 +1,7 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Agreement Version 2.0 (the "License".
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -22,9 +22,6 @@ struct RmsNormGradRegbaseDxTilingData {
     uint64_t blockFactorDx;
     uint64_t bodyPart;
     uint64_t usedCoreNumDx;
-    uint64_t hasZeroPoints;
-    uint64_t hasScalesX;
-    uint64_t divMode;
 };
 
 struct RmsNormGradRegbaseDgammaTilingData {
@@ -79,4 +76,17 @@ struct RmsNormGradRegbaseDgammaBigMTilingData{
     uint64_t dgammaATailStg1;
 
     RmsNormGradRegbaseDxTilingData dxTilingData;
+};
+
+struct RmsNormGradQuantRegbaseEmptyTilingData {
+    uint64_t usedCoreNumDG;
+    uint64_t colsPerCoreDG;
+    uint64_t cols;
+    uint32_t ubSize;
+    uint64_t colsPerUBDG;
+    uint64_t coreUbBlockCount;
+    uint64_t tailUbCols;
+    uint64_t lastCoreBlockCount;
+    uint64_t lastCoreTailUbCols;
+    uint64_t colsLastCoreDG;
 };

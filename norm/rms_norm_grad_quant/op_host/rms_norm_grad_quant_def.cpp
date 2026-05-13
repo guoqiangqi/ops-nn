@@ -93,7 +93,7 @@ public:
             .UnknownShapeFormat(format950);
 
         this->Attr("div_mode").AttrType(OPTIONAL).Bool(true);
-        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_HIFLOAT8);
 
         this->AICore().AddConfig("ascend950");
     }

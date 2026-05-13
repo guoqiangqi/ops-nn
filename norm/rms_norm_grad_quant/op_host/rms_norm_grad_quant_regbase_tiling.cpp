@@ -40,9 +40,9 @@ constexpr int64_t DX_UB_FACTOR = 6144;
 constexpr uint32_t REG_BASE_KEY = 7000;
 constexpr uint32_t DX_SPLIT_KEY = 10;
 constexpr uint32_t DG_SPLIT_KEY = 1;
-const std::string OP_NAME = "RmsNormGrad";
+const std::string OP_NAME = "RmsNormGradQuant";
 
-ge::graphStatus RmsNormGradRegbaseTiling::GetPlatformInfo()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo(); // 判断条件修改
     if (platformInfo != nullptr) {
@@ -58,7 +58,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::CheckShapeAllPositive(gert::Shape& shape)
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeAllPositive(gert::Shape& shape)
 {
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         OP_CHECK_IF(
@@ -70,7 +70,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckShapeAllPositive(gert::Shape& sha
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1)
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1)
 {
     OP_CHECK_IF(
         shape0.GetDimNum() != shape1.GetDimNum(),
@@ -90,7 +90,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckShapesEqual(gert::Shape& shape0, 
     return ge::GRAPH_SUCCESS;
 }
 
-void RmsNormGradRegbaseTiling::CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape)
+void RmsNormGradQuantRegbaseTiling::CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape)
 {
     rows_ = 1;
     cols_ = 1;
@@ -102,7 +102,7 @@ void RmsNormGradRegbaseTiling::CalcRowsAndCols(gert::Shape& xShape, gert::Shape&
     }
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
 {
     // check dy
     auto inputShape = context_->GetInputShape(INPUT_INDEX_0);
@@ -157,7 +157,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
 {
     const std::vector<std::string> inputNames = {"dy", "x", "rstd", "gamma"};
     for (int i = 0; i < INPUT_NUM; i++) {
@@ -229,7 +229,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsDtypeAndFormat()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::GetShapeAttrsInfo()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::GetShapeAttrsInfo()
 {
     if (context_ == nullptr) {
         OP_LOGE(OP_NAME, "Tiling context is null");
@@ -249,39 +249,59 @@ ge::graphStatus RmsNormGradRegbaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool RmsNormGradRegbaseTiling::IsCapable()
+bool RmsNormGradQuantRegbaseTiling::IsCapable()
 {
     return true;
 }
 
-uint64_t RmsNormGradRegbaseTiling::GetTilingKey() const
+uint64_t RmsNormGradQuantRegbaseTiling::GetTilingKey() const
 {
-    return tilingKey_;
+    RmsNormGradQuantTilingKey tilingKey;
+    tilingKey.SetComputeModeDx(ComputeModeDx::FULL_LOAD);// to do
+
+    return tilingKey.GetTilingKey();
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::PostTiling()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::PostTiling()
 {
+    OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", aivCoreNum_);
     context_->SetBlockDim(aivCoreNum_);
+
+    auto rawTilingData = context_->GetRawTilingData();
+    OP_CHECK_IF(
+        sizeof(tilingData_) > rawTilingData->GetCapacity(),
+        OP_LOGE(
+            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(tilingData_),
+            rawTilingData->GetCapacity()),
+        return ge::GRAPH_FAILED);
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    void* ptrStruct = static_cast<void*>(&tilingData_);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
+    OP_CHECK_IF(
+        memcpy_s(ptrData, capSize, ptrStruct, sizeof(tilingData_)) != 0,
+        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(tilingData_));
+
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::DoLibApiTiling()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::DoLibApiTiling()
 {
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::GetWorkspaceSize()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::GetWorkspaceSize()
 {
     workspaceSize_ = MIN_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::CalcTilingDataDx()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
 {
     blockFactorDx_ = Ops::Base::CeilDiv(rows_, static_cast<int64_t>(aivCoreNum_));
     usedCoreNumDx_ = Ops::Base::CeilDiv(rows_, blockFactorDx_);
@@ -298,7 +318,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::CalcTilingDataDx()
     return ge::GRAPH_SUCCESS;
 }
 
-void RmsNormGradRegbaseTiling::CalcUsedCoreNumGamma()
+void RmsNormGradQuantRegbaseTiling::CalcUsedCoreNumGamma()
 {
     cols_sets_ = (cols_ + vlFp32_ - 1) / vlFp32_;
     if (cols_sets_ <= aivCoreNum_) {
@@ -323,12 +343,12 @@ void RmsNormGradRegbaseTiling::CalcUsedCoreNumGamma()
     }
 }
 
-int64_t RmsNormGradRegbaseTiling::GetSizeOfBlockAlign(int64_t nonAlignSize)
+int64_t RmsNormGradQuantRegbaseTiling::GetSizeOfBlockAlign(int64_t nonAlignSize)
 {
     return (nonAlignSize + blockSize_ - 1) / blockSize_ * blockSize_;
 }
 
-int32_t RmsNormGradRegbaseTiling::NearestLowerPowerOfTwo(int32_t temp)
+int32_t RmsNormGradQuantRegbaseTiling::NearestLowerPowerOfTwo(int32_t temp)
 {
     int64_t power = 0;
     int32_t powerofTwoValueDG = 0;
@@ -339,7 +359,7 @@ int32_t RmsNormGradRegbaseTiling::NearestLowerPowerOfTwo(int32_t temp)
     return powerofTwoValueDG - 1;
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::CalcTilingDataDgamma()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDgamma()
 {
     // dy, x, gamma
     int64_t xUbSizeForOneColSet = GetSizeOfBlockAlign(rows_ * FLOATBYTESIZE) * vlFp32_;
@@ -381,12 +401,12 @@ ge::graphStatus RmsNormGradRegbaseTiling::CalcTilingDataDgamma()
     return ge::GRAPH_SUCCESS;
 }
 
-void RmsNormGradRegbaseTiling::LogTilingResult()
+void RmsNormGradQuantRegbaseTiling::LogTilingResult()
 {
     OP_LOGI(OP_NAME, "rows: %ld, cols_: %ld", rows_, cols_);
 }
 
-ge::graphStatus RmsNormGradRegbaseTiling::DoOpTiling()
+ge::graphStatus RmsNormGradQuantRegbaseTiling::DoOpTiling()
 {
     ge::graphStatus result = ge::GRAPH_SUCCESS;
     tilingKey_ = REG_BASE_KEY;
@@ -402,35 +422,35 @@ ge::graphStatus RmsNormGradRegbaseTiling::DoOpTiling()
     OP_CHECK_IF(
         result != ge::GRAPH_SUCCESS, OP_LOGE(OP_NAME, "Regbase template do op tiling dx failed."), return result);
 
-    tilingData_.dxTilingData.set_cols(cols_);
-    tilingData_.dxTilingData.set_rows(rows_);
-    tilingData_.dxTilingData.set_blockFactorDx(blockFactorDx_);
-    tilingData_.dxTilingData.set_bodyPart(bodyPart_);
-    tilingData_.dxTilingData.set_usedCoreNumDx(usedCoreNumDx_);
+    tilingData_.dxTilingData.cols = cols_;
+    tilingData_.dxTilingData.rows = rows_;
+    tilingData_.dxTilingData.blockFactorDx = blockFactorDx_;
+    tilingData_.dxTilingData.bodyPart = bodyPart_;
+    tilingData_.dxTilingData.usedCoreNumDx = usedCoreNumDx_;
 
-    tilingData_.set_blockSize(blockSize_);
-    tilingData_.set_usedCoreNumDG(usedCoreNumDG_);
-    tilingData_.set_colsPerCoreDG(colsPerCoreDG_);
-    tilingData_.set_rowsPerUBDG(rowsPerUBDG_);
-    tilingData_.set_vlFp32(vlFp32_);
-    tilingData_.set_colsPerTailCoreDG(colsPerTailCoreDG_);
-    tilingData_.set_isFullLoad(isFullLoadDG_);
-    tilingData_.set_isMultiColset(isMultiColset_);
-    tilingData_.set_colsLastCoreDG(colsLastCoreDG_);
-    tilingData_.set_tailCoreNumDG(tailCoreNumDG_);
-    tilingData_.set_powerofTwoValueDG(powerofTwoValueDG_);
-    tilingData_.set_rowsTailDG(rowsTailDG_);
+    tilingData_.blockSize = blockSize_;
+    tilingData_.usedCoreNumDG = usedCoreNumDG_;
+    tilingData_.colsPerCoreDG = colsPerCoreDG_;
+    tilingData_.rowsPerUBDG = rowsPerUBDG_;
+    tilingData_.vlFp32 = vlFp32_;
+    tilingData_.colsPerTailCoreDG = colsPerTailCoreDG_;
+    tilingData_.isFullLoad = isFullLoadDG_;
+    tilingData_.isMultiColset = isMultiColset_;
+    tilingData_.colsLastCoreDG = colsLastCoreDG_;
+    tilingData_.tailCoreNumDG = tailCoreNumDG_;
+    tilingData_.powerofTwoValueDG = powerofTwoValueDG_;
+    tilingData_.rowsTailDG = rowsTailDG_;
 
-    tilingData_.set_totalBlockCountDG(totalBlockCountDG_);
-    tilingData_.set_mainBlockCountDG(mainBlockCountDG_);
-    tilingData_.set_tailBlockCountwithPadDG(tailBlockCountwithPadDG_);
-    tilingData_.set_powerOfTwoBlockCountDG(powerOfTwoBlockCountDG_);
-    tilingData_.set_tailBlockCountWithoutPadDG(tailBlockCountWithoutPadDG_);
-    tilingData_.set_binaryAddKDG(binaryAddKDG_);
+    tilingData_.totalBlockCountDG = totalBlockCountDG_;
+    tilingData_.mainBlockCountDG = mainBlockCountDG_;
+    tilingData_.tailBlockCountwithPadDG = tailBlockCountwithPadDG_;
+    tilingData_.powerOfTwoBlockCountDG = powerOfTwoBlockCountDG_;
+    tilingData_.tailBlockCountWithoutPadDG = tailBlockCountWithoutPadDG_;
+    tilingData_.binaryAddKDG = binaryAddKDG_;
 
     LogTilingResult();
     return result;
 }
 
-REGISTER_TILING_TEMPLATE("RmsNormGrad", RmsNormGradRegbaseTiling, 200);
+REGISTER_OPS_TILING_TEMPLATE(RmsNormGradQuant, RmsNormGradRegbaseDgammaTilingData, 1000);
 } // namespace optiling
