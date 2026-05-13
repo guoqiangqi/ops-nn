@@ -204,13 +204,7 @@ __global__ __aicore__ void fused_mat_mul(
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
-    if constexpr (
-        API_LEVEL == MAT_MUL_HIGH_LEVEL && MODEL == MAT_MUL_K_EQUAL_ZERO && OPTYPE == F_OPTYPE_RELU &&
-        FULL_LOAD == MAT_MUL_NO_FULL_LOAD && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
-        TPipe pipe;
-        GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
-        MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, yGM, tilingData);
-    } else if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
+    if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
         if constexpr (OPTYPE == F_OPTYPE_NONE) { // opType=empty
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
                 if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
@@ -518,11 +512,18 @@ __global__ __aicore__ void fused_mat_mul(
             }
         }
     } else { // 高阶API
-        GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
-        if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
+        if constexpr (
+            MODEL == MAT_MUL_K_EQUAL_ZERO && OPTYPE == F_OPTYPE_RELU && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+            L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+            TPipe pipe;
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
+            MatmulV3Advanced::MatMulInputKEqZeroClearOutput(biasGM, yGM, tilingData);
+        } else if constexpr (OPTYPE == F_OPTYPE_GELU_ERF) {
+            GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
             FusedGeluMatMul<aLayout, bLayout, Block::GeluApproxiMate::ERF>(
                 x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
         } else if constexpr (OPTYPE == F_OPTYPE_GELU_TANH) {
+            GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
             FusedGeluMatMul<aLayout, bLayout, Block::GeluApproxiMate::TANH>(
                 x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
         }
