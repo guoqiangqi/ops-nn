@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <algorithm>
+
 #include "fused_matmul_k_eq_zero_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
@@ -36,8 +38,7 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "add") {
-        // add 操作应输出 y = x3
+    if (opType != "gelu_erf" && opType != "gelu_tanh") {
         return false;
     }
     return true;
@@ -46,13 +47,13 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
 ge::graphStatus FusedMatMulKEqZeroTiling::DoOpTiling()
 {
     runInfo_.totalDataAmount = args_.mValue * args_.nValue;
-    runInfo_.usedCoreNum = compileInfo_.aivNum;
+    runInfo_.usedCoreNum = std::min(runInfo_.totalDataAmount, static_cast<uint64_t>(compileInfo_.aivNum));
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t FusedMatMulKEqZeroTiling::GetNumBlocks() const
 {
-    return compileInfo_.aivNum;
+    return runInfo_.usedCoreNum;
 }
 
 uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const

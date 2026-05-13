@@ -73,7 +73,7 @@ public:
 
     __aicore__ inline void Init(Params const& params, int64_t l1M, int64_t l1N, ProblemShape& problemShape)
     {
-        int64_t l1NAlign = AlignBlock<DataTypeOut>(l1N);
+        int64_t l1NAlign = AlignBlock<DataTypeIn>(l1N);
         int64_t ubOffset = l1M * l1NAlign;
         // 基于剩余UB可用大小确定stageSize_
         fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
@@ -91,11 +91,12 @@ public:
                           (halfBlockShapeM - AscendC::GetSubBlockIdx()) :
                           halfBlockShapeM;
         int64_t blockShapeN = Get<1>(blockShape);
-        int64_t blockShapeNAlign = AlignBlock<DataTypeOut>(blockShapeN); // 对齐16
-        int64_t inputSize = blockShapeM * blockShapeNAlign;
+        int64_t inputNAlign = AlignBlock<DataTypeIn>(blockShapeN);
+        int64_t outputNAlign = AlignBlock<DataTypeOut>(blockShapeN);
+        int64_t inputSize = blockShapeM * inputNAlign;
 
         // 一次计算最多取Min(baseM/2 * baseN, stageSize_)
-        int64_t stageSize = AscendC::Std::min(stageSize_, inputSize) / blockShapeNAlign * blockShapeNAlign;
+        int64_t stageSize = AscendC::Std::min(stageSize_, inputSize) / inputNAlign * inputNAlign;
         ASCENDC_ASSERT(stageSize > 0, {
             KERNEL_LOG(KERNEL_EORROR, "stageSize size limit %ld, %ld, %ld!", stageSize_, blockShapeM, blockShapeN);
         });
@@ -103,10 +104,11 @@ public:
         int64_t stageOffset = 0;
         int64_t N = Get<MNK_N>(problemShape_);
         while (stageOffset < inputSize) {
-            int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * N;
+            int64_t offset = dstOffset + loop * stageSize / inputNAlign * N;
             // Aiv1需要多偏移aiv0所处理的数据
             offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
+            int64_t stageRows = stageSize / inputNAlign;
             // Do add or mul in ub: x3 + cLocal_[stageOffset] -> cLocal_,
             // Do gelu in ub: cLocal_[stageOffset] -> cLocal_
             fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
@@ -115,7 +117,15 @@ public:
             if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
                 outputLocal = cLocalTmp_;
             } else {
-                Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+                if (inputNAlign == outputNAlign) {
+                    Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+                } else {
+                    // Repack from MMAD's DataTypeIn-aligned rows to DataTypeOut-aligned rows for DataCopyPad.
+                    for (int64_t row = 0; row < stageRows; ++row) {
+                        Cast(outputLocal[row * outputNAlign], cLocalTmp_[row * inputNAlign],
+                            AscendC::RoundMode::CAST_RINT, blockShapeN);
+                    }
+                }
                 AscendC::PipeBarrier<PIPE_V>();
             }
 
@@ -123,7 +133,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             // copy result from ub to gm
             AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(stageSize / blockShapeNAlign),
+                static_cast<uint16_t>(stageRows),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
             AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
