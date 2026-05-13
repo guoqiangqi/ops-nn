@@ -227,7 +227,7 @@ __aicore__ inline void IndexSimd<INDICES_T>::NoSplitColProcess(int64_t colsAlign
     int64_t loopNum = (currentCoreElements_ + onceMaxRows - 1) / onceMaxRows;
 
     int64_t yStart = yOffsetBase_;
-    int64_t yEnd = yOffsetBase_ + currentCoreElements_;
+    int64_t yEnd = yOffsetBase_ + currentCoreElements_ - 1;
     uint64_t shapeI[8]{};
     SetShapeI(shapeI, yEnd);
     uint64_t indiceEndIdx = GetIndicesEndIdx(shapeI);
@@ -292,7 +292,7 @@ template <typename INDICES_T>
 __aicore__ inline void IndexSimd<INDICES_T>::SplitColProcess(int64_t colsAlign)
 {
     int64_t yStart = yOffsetBase_;
-    int64_t yEnd = yOffsetBase_ + currentCoreElements_;
+    int64_t yEnd = yOffsetBase_ + currentCoreElements_ - 1;
     uint64_t shapeI[8]{};
     SetShapeI(shapeI, yEnd);
     uint64_t indiceEndIdx = GetIndicesEndIdx(shapeI);
