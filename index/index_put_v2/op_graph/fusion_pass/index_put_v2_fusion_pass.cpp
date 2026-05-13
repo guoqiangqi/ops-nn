@@ -116,7 +116,7 @@ bool IndexPutV2FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& 
 
 static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
 {
-    OPS_LOG_D(pass_name.c_str(), "Begin infershape for replacements.");
+    OPS_LOG_D(patternName.c_str(), "Begin infershape for replacements.");
     std::vector<Shape> input_shapes;
     for (const auto& subgraph_input : subgraph_inputs) {
         auto match_node = subgraph_input.GetAllInputs().at(0);
@@ -185,7 +185,7 @@ GraphUniqPtr IndexPutV2FusionPass::Replacement(const std::unique_ptr<MatchResult
     outPuts.emplace_back(indexPutOpOut);
     GraphUniqPtr replaceGraph = replacementGraphBuilder.BuildAndReset(outPuts);
     if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
+        OPS_LOG_E(patternName.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }
 
