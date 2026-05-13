@@ -176,8 +176,7 @@ private:
         SetFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
-        Adds_Muls_template(
-            x_local, x_local, (float(-1.0) * this->mean_scalar * this->rstd_scalar), this->rstd_scalar,
+        MulsAddsTemplate(x_local, (float(-1.0) * this->mean_scalar * this->rstd_scalar), this->rstd_scalar,
             this->ele_num_per_group);
         in_queue_x.EnQue(x_local);
     }
@@ -213,21 +212,12 @@ private:
             WaitFlag<HardEvent::S_V>(eventIDSToV);
             if (is_align == 0) {
                 uint32_t offset = C_G_idx * this->ele_num_per_channel;
-                Muls(dy_new, x_local[offset], gamma, this->ele_num_per_channel);
-                Adds(dy_new, dy_new, beta, this->ele_num_per_channel);
-                Muls(dswish_res, dy_new, scale_factor, this->ele_num_per_channel);
-                Exp(dswish_res, dswish_res, this->ele_num_per_channel);
-                Adds(dswish_res, dswish_res, float(1.0), this->ele_num_per_channel);
-                Div(temp_hxw_local, dy_new, dswish_res, this->ele_num_per_channel);
-                Sub(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
-                Adds(temp_hxw_local, temp_hxw_local, float(1.0), this->ele_num_per_channel);
-                Div(dswish_res, temp_hxw_local, dswish_res, this->ele_num_per_channel);
-                Mul(dy_new, dswish_res, dy_local[offset], this->ele_num_per_channel);
-                float temp1I = ReduceSum_template(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
+                SwishGradMulXTemplate(dy_new, dswish_res, x_local[offset], dy_local[offset], gamma, beta,
+                    scale_factor, this->ele_num_per_channel);
+                float temp1I = ReduceSumTemplate(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
                 temp_1_local.SetValue(C_G_idx, temp1I);
-                Mul(temp_hxw_local, x_local[offset], dy_new, this->ele_num_per_channel);
                 float temp2I =
-                    ReduceSum_template(temp_hxw_local, temp_hxw_local, temp_hxw_local, this->ele_num_per_channel);
+                    ReduceSumTemplate(temp_hxw_local, dswish_res, temp_hxw_local, this->ele_num_per_channel);
                 temp_2_local.SetValue(C_G_idx, temp2I);
             } else {
                 uint32_t gm_offset = task_idx * this->ele_num_per_group + C_G_idx * this->ele_num_per_channel;
@@ -238,24 +228,14 @@ private:
                 event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
-                Adds_Muls_template(
-                    unalign_channel_x, unalign_channel_x, (float(-1.0) * this->mean_scalar * this->rstd_scalar),
+                MulsAddsTemplate(unalign_channel_x, (float(-1.0) * this->mean_scalar * this->rstd_scalar),
                     this->rstd_scalar, this->ele_num_per_channel);
-                Muls(dy_new, unalign_channel_x, gamma, this->ele_num_per_channel);
-                Adds(dy_new, dy_new, beta, this->ele_num_per_channel);
-                Muls(dswish_res, dy_new, scale_factor, this->ele_num_per_channel);
-                Exp(dswish_res, dswish_res, this->ele_num_per_channel);
-                Adds(dswish_res, dswish_res, float(1.0), this->ele_num_per_channel);
-                Div(temp_hxw_local, dy_new, dswish_res, this->ele_num_per_channel);
-                Sub(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
-                Adds(temp_hxw_local, temp_hxw_local, float(1.0), this->ele_num_per_channel);
-                Div(dswish_res, temp_hxw_local, dswish_res, this->ele_num_per_channel);
-                Mul(unalign_channel_dy, dswish_res, unalign_channel_dy, this->ele_num_per_channel);
+                SwishGradMulXTemplate(unalign_channel_dy, dswish_res, unalign_channel_x, unalign_channel_dy, gamma,
+                    beta, scale_factor, this->ele_num_per_channel);
                 float temp1I =
-                    ReduceSum_template(temp_hxw_local, unalign_channel_dy, temp_hxw_local, this->ele_num_per_channel);
-                Mul(temp_hxw_local, unalign_channel_x, unalign_channel_dy, this->ele_num_per_channel);
+                    ReduceSumTemplate(temp_hxw_local, unalign_channel_dy, temp_hxw_local, this->ele_num_per_channel);
                 float temp2I =
-                    ReduceSum_template(temp_hxw_local, temp_hxw_local, temp_hxw_local, this->ele_num_per_channel);
+                    ReduceSumTemplate(temp_hxw_local, dswish_res, temp_hxw_local, this->ele_num_per_channel);
                 PipeBarrier<PIPE_ALL>();
                 temp_1_local.SetValue(C_G_idx, temp1I);
                 temp_2_local.SetValue(C_G_idx, temp2I);
@@ -264,7 +244,7 @@ private:
         Mode_Selection(task_idx, temp_2_local, temp_1_local);
         float c1 = 0;
         float c2 = 0;
-        Mul_ReduceSum_template(temp_1_local, temp_2_local, gamma_local, C_G, c1, c2);
+        MulReduceSumTemplate(temp_1_local, temp_2_local, gamma_local, C_G, c1, c2);
         event_t eventIDMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
         for (int32_t C_G_idx = 0; C_G_idx < this->C_G; C_G_idx++) {
@@ -278,21 +258,9 @@ private:
             WaitFlag<HardEvent::S_V>(eventIDSToV);
             if (is_align == 0) {
                 uint32_t offset = C_G_idx * this->ele_num_per_channel;
-                Muls(dy_new, x_local[offset], gamma, this->ele_num_per_channel);
-                Adds(dy_new, dy_new, beta, this->ele_num_per_channel);
-                Muls(dswish_res, dy_new, scale_factor, this->ele_num_per_channel);
-                Exp(dswish_res, dswish_res, this->ele_num_per_channel);
-                Adds(dswish_res, dswish_res, float(1.0), this->ele_num_per_channel);
-                Div(temp_hxw_local, dy_new, dswish_res, this->ele_num_per_channel);
-                Sub(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
-                Adds(temp_hxw_local, temp_hxw_local, float(1.0), this->ele_num_per_channel);
-                Div(dswish_res, temp_hxw_local, dswish_res, this->ele_num_per_channel);
-                Mul(dy_new, dswish_res, dy_local[offset], this->ele_num_per_channel);
-                Muls(dy_new, dy_new, this->rstd_scalar * gamma, this->ele_num_per_channel);
-                Adds_Muls_template(
-                    x_local[offset], x_local[offset], this->rstd_scalar * c1, this->rstd_scalar * c2,
+                SwishDxTemplate(temp_hxw_local, x_local[offset], dy_local[offset], gamma, beta, scale_factor,
+                    this->rstd_scalar * gamma, this->rstd_scalar * c1, this->rstd_scalar * c2,
                     this->ele_num_per_channel);
-                Sub(temp_hxw_local, dy_new, x_local[offset], this->ele_num_per_channel);
                 event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
                 SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
                 WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -305,24 +273,11 @@ private:
                 event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
-                Adds_Muls_template(
-                    x_local[offset], x_local[offset], (float(-1.0) * this->mean_scalar * this->rstd_scalar),
+                MulsAddsTemplate(x_local[offset], (float(-1.0) * this->mean_scalar * this->rstd_scalar),
                     this->rstd_scalar, this->ele_num_per_channel);
-                Muls(dy_new, x_local[offset], gamma, this->ele_num_per_channel);
-                Adds(dy_new, dy_new, beta, this->ele_num_per_channel);
-                Muls(dswish_res, dy_new, scale_factor, this->ele_num_per_channel);
-                Exp(dswish_res, dswish_res, this->ele_num_per_channel);
-                Adds(dswish_res, dswish_res, float(1.0), this->ele_num_per_channel);
-                Div(temp_hxw_local, dy_new, dswish_res, this->ele_num_per_channel);
-                Sub(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
-                Adds(temp_hxw_local, temp_hxw_local, float(1.0), this->ele_num_per_channel);
-                Div(dswish_res, temp_hxw_local, dswish_res, this->ele_num_per_channel);
-                Mul(dy_new, dswish_res, dy_local[offset], this->ele_num_per_channel);
-                Muls(dy_new, dy_new, this->rstd_scalar * gamma, this->ele_num_per_channel);
-                Adds_Muls_template(
-                    x_local[offset], x_local[offset], this->rstd_scalar * c1, this->rstd_scalar * c2,
+                SwishDxTemplate(temp_hxw_local, x_local[offset], dy_local[offset], gamma, beta, scale_factor,
+                    this->rstd_scalar * gamma, this->rstd_scalar * c1, this->rstd_scalar * c2,
                     this->ele_num_per_channel);
-                Sub(temp_hxw_local, dy_new, x_local[offset], this->ele_num_per_channel);
                 PipeBarrier<PIPE_ALL>();
                 event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
                 SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -377,30 +332,20 @@ private:
             event_t eventIDMTE2ToV0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
             WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
-            Adds_Muls_template(
-                x_local, x_local, (-1.0f * this->mean_scalar * this->rstd_scalar), (this->rstd_scalar),
+            MulsAddsTemplate(x_local, (-1.0f * this->mean_scalar * this->rstd_scalar), (this->rstd_scalar),
                 this->ele_num_per_channel);
             gamma = gamma_local.GetValue(C_G_idx);
             beta = beta_local.GetValue(C_G_idx);
             event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
             SetFlag<HardEvent::S_V>(eventIDSToV);
             WaitFlag<HardEvent::S_V>(eventIDSToV);
-            Muls(dy_new, x_local, gamma, this->ele_num_per_channel);
-            Adds(dy_new, dy_new, beta, this->ele_num_per_channel);
-            Muls(dswish_res, dy_new, scale_factor, this->ele_num_per_channel);
-            Exp(dswish_res, dswish_res, this->ele_num_per_channel);
-            Adds(dswish_res, dswish_res, float(1.0), this->ele_num_per_channel);
-            Div(temp_hxw_local, dy_new, dswish_res, this->ele_num_per_channel);
-            Sub(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
-            Adds(temp_hxw_local, temp_hxw_local, float(1.0), this->ele_num_per_channel);
-            Div(dswish_res, temp_hxw_local, dswish_res, this->ele_num_per_channel);
-            Mul(dy_new, dswish_res, dy_local, this->ele_num_per_channel);
-            float temp1I = ReduceSum_template(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
-            Mul(temp_hxw_local, x_local, dy_new, this->ele_num_per_channel);
+            SwishGradMulXTemplate(dy_new, dswish_res, x_local, dy_local, gamma, beta, scale_factor,
+                this->ele_num_per_channel);
+            float temp1I = ReduceSumTemplate(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
             in_queue_x.FreeTensor(x_local);
             in_queue_dy.FreeTensor(dy_local);
             float temp2I =
-                ReduceSum_template(temp_hxw_local, temp_hxw_local, temp_hxw_local, this->ele_num_per_channel);
+                ReduceSumTemplate(temp_hxw_local, dswish_res, temp_hxw_local, this->ele_num_per_channel);
             temp_queue_HXW.FreeTensor(temp_hxw_local);
             temp_1_local.SetValue(C_G_idx, temp1I);
             temp_2_local.SetValue(C_G_idx, temp2I);
@@ -408,7 +353,7 @@ private:
         Mode_Selection(task_idx, temp_2_local, temp_1_local);
         float c1 = 0;
         float c2 = 0;
-        Mul_ReduceSum_template(temp_1_local, temp_2_local, gamma_local, C_G, c1, c2);
+        MulReduceSumTemplate(temp_1_local, temp_2_local, gamma_local, C_G, c1, c2);
         out_queue_dbeta.FreeTensor(temp_1_local);
         out_queue_dgamma.FreeTensor(temp_2_local);
         for (int32_t C_G_idx = 0; C_G_idx < this->C_G; C_G_idx++) {
@@ -421,28 +366,16 @@ private:
             event_t eventIDMTE2ToV0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
             WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
-            Adds_Muls_template(
-                x_local, x_local, (-1.0f * this->mean_scalar * this->rstd_scalar), (this->rstd_scalar),
+            MulsAddsTemplate(x_local, (-1.0f * this->mean_scalar * this->rstd_scalar), (this->rstd_scalar),
                 this->ele_num_per_channel);
             gamma = (float)gamma_local.GetValue(C_G_idx);
             beta = (float)beta_local.GetValue(C_G_idx);
             event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
             SetFlag<HardEvent::S_V>(eventIDSToV);
             WaitFlag<HardEvent::S_V>(eventIDSToV);
-            Muls(dy_new, x_local, gamma, this->ele_num_per_channel);
-            Adds(dy_new, dy_new, beta, this->ele_num_per_channel);
-            Muls(dswish_res, dy_new, scale_factor, this->ele_num_per_channel);
-            Exp(dswish_res, dswish_res, this->ele_num_per_channel);
-            Adds(dswish_res, dswish_res, float(1.0), this->ele_num_per_channel);
-            Div(temp_hxw_local, dy_new, dswish_res, this->ele_num_per_channel);
-            Sub(temp_hxw_local, dy_new, temp_hxw_local, this->ele_num_per_channel);
-            Adds(temp_hxw_local, temp_hxw_local, float(1.0), this->ele_num_per_channel);
-            Div(dswish_res, temp_hxw_local, dswish_res, this->ele_num_per_channel);
-            Mul(dy_new, dswish_res, dy_local, this->ele_num_per_channel);
-            Muls(dy_new, dy_new, this->rstd_scalar * gamma, this->ele_num_per_channel);
-            Adds_Muls_template(
-                x_local, x_local, this->rstd_scalar * c1, this->rstd_scalar * c2, this->ele_num_per_channel);
-            Sub(temp_hxw_local, dy_new, x_local, this->ele_num_per_channel);
+            SwishDxTemplate(temp_hxw_local, x_local, dy_local, gamma, beta, scale_factor,
+                this->rstd_scalar * gamma, this->rstd_scalar * c1, this->rstd_scalar * c2,
+                this->ele_num_per_channel);
             in_queue_x.FreeTensor(x_local);
             in_queue_dy.FreeTensor(dy_local);
             event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -465,8 +398,7 @@ private:
         event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
-        Adds_Muls_template(
-            x_local, x_local, (-1.0f * this->mean_scalar * this->rstd_scalar), (this->rstd_scalar),
+        MulsAddsTemplate(x_local, (-1.0f * this->mean_scalar * this->rstd_scalar), (this->rstd_scalar),
             this->mode2_ub_capacity_ele);
         in_queue_x.EnQue(x_local);
         in_queue_dy.EnQue(dy_local);
@@ -491,19 +423,9 @@ private:
         event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::S_V>(eventIDSToV);
-        Muls(dy_new, x_local, gamma, process_num);
-        Adds(dy_new, dy_new, beta, process_num);
-        Muls(dswish_res, dy_new, scale_factor, process_num);
-        Exp(dswish_res, dswish_res, process_num);
-        Adds(dswish_res, dswish_res, float(1.0), process_num);
-        Div(temp_hxw_local, dy_new, dswish_res, process_num);
-        Sub(temp_hxw_local, dy_new, temp_hxw_local, process_num);
-        Adds(temp_hxw_local, temp_hxw_local, float(1.0), process_num);
-        Div(dswish_res, temp_hxw_local, dswish_res, process_num);
-        Mul(dy_new, dswish_res, dy_local, process_num);
-        temp1I += ReduceSum_template(temp_hxw_local, dy_new, temp_hxw_local, process_num);
-        Mul(temp_hxw_local, x_local, dy_new, process_num);
-        temp2I += ReduceSum_template(temp_hxw_local, temp_hxw_local, temp_hxw_local, process_num);
+        SwishGradMulXTemplate(dy_new, dswish_res, x_local, dy_local, gamma, beta, scale_factor, process_num);
+        temp1I += ReduceSumTemplate(temp_hxw_local, dy_new, temp_hxw_local, process_num);
+        temp2I += ReduceSumTemplate(temp_hxw_local, dswish_res, temp_hxw_local, process_num);
         temp_queue_HXW.FreeTensor(temp_hxw_local);
         in_queue_dy.FreeTensor(dy_local);
         in_queue_x.FreeTensor(x_local);
@@ -548,7 +470,7 @@ private:
         float scale_factor = this->swish_scale * float(-1.0);
         float c1 = 0;
         float c2 = 0;
-        Mul_ReduceSum_template(temp_1_local, temp_2_local, gamma_local, C_G, c1, c2);
+        MulReduceSumTemplate(temp_1_local, temp_2_local, gamma_local, C_G, c1, c2);
         out_queue_dbeta.FreeTensor(temp_1_local);
         out_queue_dgamma.FreeTensor(temp_2_local);
         for (int32_t iter_C_G_idx = 0; iter_C_G_idx < this->C_G * this->mode2_ub_iteration_num; iter_C_G_idx++) {
@@ -562,26 +484,12 @@ private:
             WaitFlag<HardEvent::S_V>(eventIDSToV);
             if (iter_C_G_idx % this->mode2_ub_iteration_num != this->mode2_ub_iteration_num - 1) {
                 LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
-                LocalTensor<float> dy_new = out_tbuf_dy_new.Get<float>(ceil(this->mode2_ub_capacity_ele, T_per_block));
-                LocalTensor<float> dswish_res =
-                    out_tbuf_dswish.Get<float>(ceil(this->mode2_ub_capacity_ele, T_per_block));
                 CopyIn_x(offset, this->mode2_ub_capacity_ele);
                 LocalTensor<float> x_local = in_queue_x.DeQue<float>();
                 LocalTensor<float> dy_local = in_queue_dy.DeQue<float>();
-                Muls(dy_new, x_local, gamma, this->mode2_ub_capacity_ele);
-                Adds(dy_new, dy_new, beta, this->mode2_ub_capacity_ele);
-                Muls(dswish_res, dy_new, scale_factor, this->mode2_ub_capacity_ele);
-                Exp(dswish_res, dswish_res, this->mode2_ub_capacity_ele);
-                Adds(dswish_res, dswish_res, float(1.0), this->mode2_ub_capacity_ele);
-                Div(temp_hxw_local, dy_new, dswish_res, this->mode2_ub_capacity_ele);
-                Sub(temp_hxw_local, dy_new, temp_hxw_local, this->mode2_ub_capacity_ele);
-                Adds(temp_hxw_local, temp_hxw_local, float(1.0), this->mode2_ub_capacity_ele);
-                Div(dswish_res, temp_hxw_local, dswish_res, this->mode2_ub_capacity_ele);
-                Mul(dy_new, dswish_res, dy_local, this->mode2_ub_capacity_ele);
-                Muls(dy_new, dy_new, this->rstd_scalar * gamma, this->mode2_ub_capacity_ele);
-                Adds_Muls_template(
-                    x_local, x_local, this->rstd_scalar * c1, this->rstd_scalar * c2, this->mode2_ub_capacity_ele);
-                Sub(temp_hxw_local, dy_new, x_local, this->mode2_ub_capacity_ele);
+                SwishDxTemplate(temp_hxw_local, x_local, dy_local, gamma, beta, scale_factor,
+                    this->rstd_scalar * gamma, this->rstd_scalar * c1, this->rstd_scalar * c2,
+                    this->mode2_ub_capacity_ele);
                 in_queue_x.FreeTensor(x_local);
                 in_queue_dy.FreeTensor(dy_local);
                 event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -591,26 +499,12 @@ private:
                 temp_queue_HXW.FreeTensor(temp_hxw_local);
             } else {
                 LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
-                LocalTensor<float> dy_new = out_tbuf_dy_new.Get<float>(ceil(this->mode2_ub_capacity_ele, T_per_block));
-                LocalTensor<float> dswish_res =
-                    out_tbuf_dswish.Get<float>(ceil(this->mode2_ub_capacity_ele, T_per_block));
                 CopyIn_x(offset, this->mode2_ub_tail_num);
                 LocalTensor<float> x_local = in_queue_x.DeQue<float>();
                 LocalTensor<float> dy_local = in_queue_dy.DeQue<float>();
-                Muls(dy_new, x_local, gamma, this->mode2_ub_tail_num);
-                Adds(dy_new, dy_new, beta, this->mode2_ub_tail_num);
-                Muls(dswish_res, dy_new, scale_factor, this->mode2_ub_tail_num);
-                Exp(dswish_res, dswish_res, this->mode2_ub_tail_num);
-                Adds(dswish_res, dswish_res, float(1.0), this->mode2_ub_tail_num);
-                Div(temp_hxw_local, dy_new, dswish_res, this->mode2_ub_tail_num);
-                Sub(temp_hxw_local, dy_new, temp_hxw_local, this->mode2_ub_tail_num);
-                Adds(temp_hxw_local, temp_hxw_local, float(1.0), this->mode2_ub_tail_num);
-                Div(dswish_res, temp_hxw_local, dswish_res, this->mode2_ub_tail_num);
-                Mul(dy_new, dswish_res, dy_local, this->mode2_ub_tail_num);
-                Muls(dy_new, dy_new, this->rstd_scalar * gamma, this->mode2_ub_tail_num);
-                Adds_Muls_template(
-                    x_local, x_local, this->rstd_scalar * c1, this->rstd_scalar * c2, this->mode2_ub_tail_num);
-                Sub(temp_hxw_local, dy_new, x_local, this->mode2_ub_tail_num);
+                SwishDxTemplate(temp_hxw_local, x_local, dy_local, gamma, beta, scale_factor,
+                    this->rstd_scalar * gamma, this->rstd_scalar * c1, this->rstd_scalar * c2,
+                    this->mode2_ub_tail_num);
                 in_queue_x.FreeTensor(x_local);
                 in_queue_dy.FreeTensor(dy_local);
                 event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -982,24 +876,66 @@ private:
         }
     }
 
-    __aicore__ inline void Adds_Muls_template(
-        const LocalTensor<float>& dstLocal, const LocalTensor<float>& srcLocal, float adds_scalarValue,
-        float muls_scalarValue, const int32_t calCount)
+    static __simd_vf__ inline void MulsAddsVf(__ubuf__ float* src0Ptr,
+                                              float muls_scalarValue,
+                                              float adds_scalarValue,
+                                              uint32_t calCount);
+
+    __aicore__ inline void MulsAddsTemplate(const LocalTensor<float>& srcLocal, float adds_scalarValue,
+        float muls_scalarValue, int32_t calCount)
     {
-        Muls(dstLocal, srcLocal, muls_scalarValue, calCount);
-        Adds(dstLocal, srcLocal, adds_scalarValue, calCount);
+        __ubuf__ float* src0Ptr = (__ubuf__ float*)srcLocal.GetPhyAddr();
+        PipeBarrier<PIPE_V>();
+        MulsAddsVf(src0Ptr, muls_scalarValue, adds_scalarValue, calCount);
+        PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void Adds_Muls_template(
-        const LocalTensor<float>& mul_dstLocal, const LocalTensor<float>& mul_srcLocal,
-        const LocalTensor<float>& add_dstLocal, const LocalTensor<float>& add_srcLocal, float adds_scalarValue,
-        float muls_scalarValue, const int32_t calCount)
+    static __simd_vf__ inline void SwishGradMulXVf(__ubuf__ float* dyNewPtr,
+                                                   __ubuf__ float* xMulDyPtr,
+                                                   __ubuf__ float* xPtr,
+                                                   __ubuf__ float* dyPtr,
+                                                   float gamma,
+                                                   float beta,
+                                                   float scaleFactor,
+                                                   uint32_t calCount);
+
+    __aicore__ inline void SwishGradMulXTemplate(const LocalTensor<float>& dyNewLocal,
+        const LocalTensor<float>& xMulDyLocal, const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal,
+        float gamma, float beta, float scaleFactor, uint32_t calCount)
     {
-        Muls(mul_dstLocal, mul_srcLocal, muls_scalarValue, calCount);
-        Adds(add_dstLocal, add_srcLocal, adds_scalarValue, calCount);
+        __ubuf__ float* dyNewPtr = (__ubuf__ float*)dyNewLocal.GetPhyAddr();
+        __ubuf__ float* xMulDyPtr = (__ubuf__ float*)xMulDyLocal.GetPhyAddr();
+        __ubuf__ float* xPtr = (__ubuf__ float*)xLocal.GetPhyAddr();
+        __ubuf__ float* dyPtr = (__ubuf__ float*)dyLocal.GetPhyAddr();
+        PipeBarrier<PIPE_V>();
+        SwishGradMulXVf(dyNewPtr, xMulDyPtr, xPtr, dyPtr, gamma, beta, scaleFactor, calCount);
+        PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline float ReduceSum_template(
+    static __simd_vf__ inline void SwishDxVf(__ubuf__ float* dxPtr,
+                                             __ubuf__ float* xPtr,
+                                             __ubuf__ float* dyPtr,
+                                             float gamma,
+                                             float beta,
+                                             float scaleFactor,
+                                             float rstdGamma,
+                                             float c1Scale,
+                                             float c2Scale,
+                                             uint32_t calCount);
+
+    __aicore__ inline void SwishDxTemplate(const LocalTensor<float>& dxLocal, const LocalTensor<float>& xLocal,
+        const LocalTensor<float>& dyLocal, float gamma, float beta, float scaleFactor, float rstdGamma, float c1Scale,
+        float c2Scale, uint32_t calCount)
+    {
+        __ubuf__ float* dxPtr = (__ubuf__ float*)dxLocal.GetPhyAddr();
+        __ubuf__ float* xPtr = (__ubuf__ float*)xLocal.GetPhyAddr();
+        __ubuf__ float* dyPtr = (__ubuf__ float*)dyLocal.GetPhyAddr();
+        PipeBarrier<PIPE_V>();
+        SwishDxVf(dxPtr, xPtr, dyPtr, gamma, beta, scaleFactor, rstdGamma, c1Scale, c2Scale, calCount);
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline float ReduceSumTemplate(
         const LocalTensor<float>& dstLocal, const LocalTensor<float>& srcLocal, const LocalTensor<float>& workLocal,
         const int32_t calCount)
     {
@@ -1009,14 +945,23 @@ private:
         return temp_value;
     }
 
-    __aicore__ inline void Mul_ReduceSum_template(
-        const LocalTensor<float>& dstLocal1, const LocalTensor<float>& dstLocal2, const LocalTensor<float>& srcLocal,
-        const int32_t calCount, float& res1, float& res2)
+    static __simd_vf__ inline void DualMulVf(__ubuf__ float* src0Ptr,
+                                             __ubuf__ float* src1Ptr,
+                                             __ubuf__ float* src2Ptr,
+                                             uint32_t calCount);
+
+    __aicore__ inline void MulReduceSumTemplate(const LocalTensor<float>& dstLocal1,
+        const LocalTensor<float>& dstLocal2, const LocalTensor<float>& srcLocal, uint32_t calCount, float& res1,
+        float& res2)
     {
-        Mul(dstLocal1, srcLocal, dstLocal1, calCount);
-        Mul(dstLocal2, srcLocal, dstLocal2, calCount);
-        res1 = ReduceSum_template(dstLocal1, dstLocal1, dstLocal1, calCount) / this->ele_num_per_group;
-        res2 = ReduceSum_template(dstLocal2, dstLocal2, dstLocal2, calCount) / this->ele_num_per_group;
+        __ubuf__ float* src0Ptr = (__ubuf__ float*)dstLocal1.GetPhyAddr();
+        __ubuf__ float* src1Ptr = (__ubuf__ float*)dstLocal2.GetPhyAddr();
+        __ubuf__ float* src2Ptr = (__ubuf__ float*)srcLocal.GetPhyAddr();
+        PipeBarrier<PIPE_V>();
+        DualMulVf(src0Ptr, src1Ptr, src2Ptr, calCount);
+        PipeBarrier<PIPE_V>();
+        res1 = ReduceSumTemplate(dstLocal1, dstLocal1, dstLocal1, calCount) / this->ele_num_per_group;
+        res2 = ReduceSumTemplate(dstLocal2, dstLocal2, dstLocal2, calCount) / this->ele_num_per_group;
     }
 
     __aicore__ inline void Initbuffer4stage2_mode0()
@@ -1208,6 +1153,7 @@ private:
     GlobalTensor<T> dx_gm, dgamma_gm, dbeta_gm;
     uint32_t Tiling_key;
     bool isGammaEqual = true;
+    static constexpr uint32_t oneRepeatSizeB32 = AscendC::GetVecLen() / sizeof(float);
     uint32_t N;
     uint32_t C;
     uint32_t G;
@@ -1258,4 +1204,123 @@ private:
     const int DOUBLE_BUFFER = 2;
     const int32_t VECTOR_ONCE_BYTES = 256;
 };
+
+template <typename T, bool isDeterministic>
+__simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::MulsAddsVf(__ubuf__ float* src0Ptr,
+                                                                           float muls_scalarValue,
+                                                                           float adds_scalarValue,
+                                                                           uint32_t calCount)
+{
+    AscendC::MicroAPI::MaskReg maskTail;
+    AscendC::MicroAPI::RegTensor<float> vSrc0;
+    AscendC::MicroAPI::RegTensor<float> vTmp1, vTmp2;
+    uint32_t repeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        uint32_t offset = i * oneRepeatSizeB32;
+        maskTail = AscendC::MicroAPI::UpdateMask<float>(calCount - offset);
+        AscendC::MicroAPI::DataCopy(vSrc0, src0Ptr + offset);
+        AscendC::MicroAPI::Muls(vTmp1, vSrc0, muls_scalarValue, maskTail);
+        AscendC::MicroAPI::Adds(vTmp2, vTmp1, adds_scalarValue, maskTail);
+        AscendC::MicroAPI::DataCopy(src0Ptr + offset, vTmp2, maskTail);
+    }
+}
+
+template <typename T, bool isDeterministic>
+__simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXVf(__ubuf__ float* dyNewPtr,
+                                                                                __ubuf__ float* xMulDyPtr,
+                                                                                __ubuf__ float* xPtr,
+                                                                                __ubuf__ float* dyPtr,
+                                                                                float gamma,
+                                                                                float beta,
+                                                                                float scaleFactor,
+                                                                                uint32_t calCount)
+{
+    AscendC::MicroAPI::MaskReg maskTail;
+    AscendC::MicroAPI::RegTensor<float> vX, vDy, vY, vDen, vTmp;
+    AscendC::MicroAPI::RegTensor<float> vDswish, vDyNew, vXMulDy;
+    uint32_t repeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        uint32_t offset = i * oneRepeatSizeB32;
+        maskTail = AscendC::MicroAPI::UpdateMask<float>(calCount - offset);
+        AscendC::MicroAPI::DataCopy(vX, xPtr + offset);
+        AscendC::MicroAPI::DataCopy(vDy, dyPtr + offset);
+        AscendC::MicroAPI::Muls(vY, vX, gamma, maskTail);
+        AscendC::MicroAPI::Adds(vY, vY, beta, maskTail);
+        AscendC::MicroAPI::Muls(vDen, vY, scaleFactor, maskTail);
+        AscendC::MicroAPI::Exp(vDen, vDen, maskTail);
+        AscendC::MicroAPI::Adds(vDen, vDen, float(1.0), maskTail);
+        AscendC::MicroAPI::Div(vTmp, vY, vDen, maskTail);
+        AscendC::MicroAPI::Sub(vTmp, vY, vTmp, maskTail);
+        AscendC::MicroAPI::Adds(vTmp, vTmp, float(1.0), maskTail);
+        AscendC::MicroAPI::Div(vDswish, vTmp, vDen, maskTail);
+        AscendC::MicroAPI::Mul(vDyNew, vDswish, vDy, maskTail);
+        AscendC::MicroAPI::Mul(vXMulDy, vX, vDyNew, maskTail);
+        AscendC::MicroAPI::DataCopy(dyNewPtr + offset, vDyNew, maskTail);
+        AscendC::MicroAPI::DataCopy(xMulDyPtr + offset, vXMulDy, maskTail);
+    }
+}
+
+template <typename T, bool isDeterministic>
+__simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishDxVf(__ubuf__ float* dxPtr,
+                                                                          __ubuf__ float* xPtr,
+                                                                          __ubuf__ float* dyPtr,
+                                                                          float gamma,
+                                                                          float beta,
+                                                                          float scaleFactor,
+                                                                          float rstdGamma,
+                                                                          float c1Scale,
+                                                                          float c2Scale,
+                                                                          uint32_t calCount)
+{
+    AscendC::MicroAPI::MaskReg maskTail;
+    AscendC::MicroAPI::RegTensor<float> vX, vDy, vY, vDen, vTmp;
+    AscendC::MicroAPI::RegTensor<float> vDswish, vDyNew, vCorrection, vDx;
+    uint32_t repeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        uint32_t offset = i * oneRepeatSizeB32;
+        maskTail = AscendC::MicroAPI::UpdateMask<float>(calCount - offset);
+        AscendC::MicroAPI::DataCopy(vX, xPtr + offset);
+        AscendC::MicroAPI::DataCopy(vDy, dyPtr + offset);
+        AscendC::MicroAPI::Muls(vY, vX, gamma, maskTail);
+        AscendC::MicroAPI::Adds(vY, vY, beta, maskTail);
+        AscendC::MicroAPI::Muls(vDen, vY, scaleFactor, maskTail);
+        AscendC::MicroAPI::Exp(vDen, vDen, maskTail);
+        AscendC::MicroAPI::Adds(vDen, vDen, float(1.0), maskTail);
+        AscendC::MicroAPI::Div(vTmp, vY, vDen, maskTail);
+        AscendC::MicroAPI::Sub(vTmp, vY, vTmp, maskTail);
+        AscendC::MicroAPI::Adds(vTmp, vTmp, float(1.0), maskTail);
+        AscendC::MicroAPI::Div(vDswish, vTmp, vDen, maskTail);
+        AscendC::MicroAPI::Mul(vDyNew, vDswish, vDy, maskTail);
+        AscendC::MicroAPI::Muls(vDyNew, vDyNew, rstdGamma, maskTail);
+        AscendC::MicroAPI::Muls(vCorrection, vX, c2Scale, maskTail);
+        AscendC::MicroAPI::Adds(vCorrection, vCorrection, c1Scale, maskTail);
+        AscendC::MicroAPI::Sub(vDx, vDyNew, vCorrection, maskTail);
+        AscendC::MicroAPI::DataCopy(dxPtr + offset, vDx, maskTail);
+    }
+}
+
+template <typename T, bool isDeterministic>
+__simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::DualMulVf(__ubuf__ float* dstLocal0,
+                                                                          __ubuf__ float* dstLocal1,
+                                                                          __ubuf__ float* dstLocal2,
+                                                                          uint32_t calCount)
+{
+    AscendC::MicroAPI::MaskReg maskTail;
+    AscendC::MicroAPI::RegTensor<float> vDst0, vDst1, vDst2;
+    AscendC::MicroAPI::RegTensor<float> vTmp1, vTmp2;
+
+    uint32_t repeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        uint32_t offset = i * oneRepeatSizeB32;
+        maskTail = AscendC::MicroAPI::UpdateMask<float>(calCount - offset);
+        AscendC::MicroAPI::DataCopy(vDst0, dstLocal0 + offset);
+        AscendC::MicroAPI::DataCopy(vDst1, dstLocal1 + offset);
+        AscendC::MicroAPI::DataCopy(vDst2, dstLocal2 + offset);
+        AscendC::MicroAPI::Mul(vTmp1, vDst0, vDst2, maskTail);
+        AscendC::MicroAPI::Mul(vTmp2, vDst1, vDst2, maskTail);
+        AscendC::MicroAPI::DataCopy(dstLocal0 + offset, vTmp1, maskTail);
+        AscendC::MicroAPI::DataCopy(dstLocal1 + offset, vTmp2, maskTail);
+    }
+}
+
 #endif // GROUP_NORM_SWISH_GRAD_H
