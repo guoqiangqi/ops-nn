@@ -12,6 +12,8 @@
 #include <vector>
 #include <fstream>
 #include <cctype>
+#include <iostream>
+#include <string>
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_batch_matmul_inplace_add.h"
@@ -54,21 +56,29 @@ struct QuantBatchMatmulInplaceAddCsvRow {
 
 using QuantBatchMatmulInplaceAddTestParam = QuantBatchMatmulInplaceAddCsvRow;
 
-static vector<QuantBatchMatmulInplaceAddCsvRow> GetCsvRows()
-{
+struct QuantBatchMatmulInplaceAddCsvLoadResult {
     vector<QuantBatchMatmulInplaceAddCsvRow> rows;
+    vector<string> errors;
+};
+
+static QuantBatchMatmulInplaceAddCsvLoadResult LoadCsvRows()
+{
+    QuantBatchMatmulInplaceAddCsvLoadResult result;
     string rootPath(ut_str::GetExeDirPath() + "../../../../");
     string casePath(
         rootPath + "matmul/quant_batch_matmul_inplace_add/tests/ut/op_api/test_aclnn_quant_batch_matmul_inplace_add.csv");
     ifstream csvData(casePath, ios::in);
     if (!csvData.is_open()) {
-        return rows;
+        result.errors.push_back("cannot open case file: " + casePath);
+        return result;
     }
 
     string line;
     bool skipHeader = true;
     constexpr size_t kExpectedCols = 23UL;
+    size_t lineNo = 0UL;
     while (getline(csvData, line)) {
+        ++lineNo;
         const string trimLine = Trim(line);
         if (trimLine.empty() || trimLine[0] == '#') {
             continue;
@@ -80,7 +90,10 @@ static vector<QuantBatchMatmulInplaceAddCsvRow> GetCsvRows()
         vector<string> cols;
         SplitStr2Vec(line, ",", cols);
         if (cols.size() < kExpectedCols) {
-            cols.resize(kExpectedCols);
+            result.errors.push_back("skip invalid csv line " + std::to_string(lineNo) + " in " + casePath +
+                                    ": expected at least " + std::to_string(kExpectedCols) + " columns, got " +
+                                    std::to_string(cols.size()));
+            continue;
         }
 
         size_t idx = 0UL;
@@ -109,9 +122,23 @@ static vector<QuantBatchMatmulInplaceAddCsvRow> GetCsvRows()
         row.expectRet = ParseAclnnStatus(cols[idx++]);
         const string checkRetStr = Trim(cols[idx++]);
         row.checkRet = checkRetStr.empty() ? true : ParseBool(checkRetStr);
-        rows.push_back(row);
+        result.rows.push_back(row);
     }
-    return rows;
+    if (result.rows.empty()) {
+        result.errors.push_back("no valid aclnn cases loaded from: " + casePath);
+    }
+    return result;
+}
+
+static const QuantBatchMatmulInplaceAddCsvLoadResult &GetCsvLoadResult()
+{
+    static const QuantBatchMatmulInplaceAddCsvLoadResult result = LoadCsvRows();
+    return result;
+}
+
+static vector<QuantBatchMatmulInplaceAddCsvRow> GetCsvRows()
+{
+    return GetCsvLoadResult().rows;
 }
 
 static vector<QuantBatchMatmulInplaceAddTestParam> GetParams()
@@ -136,6 +163,15 @@ static string SanitizeCaseName(const testing::TestParamInfo<QuantBatchMatmulInpl
         }
     }
     return name;
+}
+
+TEST(QuantBatchMatmulInplaceAddApiCsv, ShouldLoadValidCases)
+{
+    const auto &loadResult = GetCsvLoadResult();
+    for (const auto &error : loadResult.errors) {
+        ADD_FAILURE() << error;
+    }
+    EXPECT_FALSE(loadResult.rows.empty());
 }
 
 class QuantBatchMatmulInplaceAddApiTest : public testing::TestWithParam<QuantBatchMatmulInplaceAddTestParam> {
