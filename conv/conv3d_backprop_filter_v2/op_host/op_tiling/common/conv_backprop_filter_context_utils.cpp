@@ -236,7 +236,7 @@ bool SetOutputPaddingAttr(const gert::TilingContext *context, Conv3dBpFilterV2Ru
     runInfoV2.output_padding.output_padding_h = normalized_output_padding[NCDHW_H_INDEX];
     runInfoV2.output_padding.output_padding_w = normalized_output_padding[NCDHW_W_INDEX];
     
-    OP_LOGD(op_name, "ConvTranspose backward dw: output_padding_d=%d, output_padding_h=%d, output_padding_w=%d",
+    OP_LOGD(op_name, "ConvTranspose backward weight grad: output_padding_d=%d, output_padding_h=%d, output_padding_w=%d",
             runInfoV2.output_padding.output_padding_d,
             runInfoV2.output_padding.output_padding_h,
             runInfoV2.output_padding.output_padding_w);
