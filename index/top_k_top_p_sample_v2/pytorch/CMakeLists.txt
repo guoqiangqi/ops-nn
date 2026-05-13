@@ -41,9 +41,14 @@ set(CANN_INCLUDE_DIRS
     ${CANN_LINUX_PATH}/include/acl
 )
 
-set(CANN_LIB_DIRS
-    ${CANN_LINUX_PATH}/lib64
-)
+if(NOT DEFINED CUST_OPP_PATH)
+    if(DEFINED ENV{ASCEND_CUSTOM_OPP_PATH})
+        set(CUST_OPP_PATH "$ENV{ASCEND_CUSTOM_OPP_PATH}/custom_nn")
+    else()
+        set(CUST_OPP_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../build_out/install/packages/vendors/custom_nn")
+    endif()
+endif()
+set(CUST_OPP_LIB_DIR "${CUST_OPP_PATH}/op_api/lib")
 
 add_library(custom_ops_tktpsv2 SHARED
     top_k_top_p_sample_v2.asc
@@ -53,18 +58,25 @@ target_include_directories(custom_ops_tktpsv2 PRIVATE
     ${TORCH_INCLUDE_DIRS}
     ${TORCH_NPU_INCLUDE_DIRS}
     ${CANN_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../op_host/op_api
 )
 
 target_link_libraries(custom_ops_tktpsv2 PRIVATE
     torch_npu
     Python3::Python
     ${TORCH_LIBRARIES}
-    ${CANN_LIB_DIRS}/libopapi.so
+    ${CUST_OPP_LIB_DIR}/libcust_opapi.so
 )
 
 target_link_directories(custom_ops_tktpsv2 PRIVATE
     ${TORCH_NPU_PATH}/lib
-    ${CANN_LIB_DIRS}
+    ${CANN_LINUX_PATH}/lib64
+    ${CUST_OPP_LIB_DIR}
+)
+
+set_target_properties(custom_ops_tktpsv2 PROPERTIES
+    BUILD_RPATH "${CUST_OPP_LIB_DIR}"
+    INSTALL_RPATH "${CUST_OPP_LIB_DIR}"
 )
 
 target_compile_options(custom_ops_tktpsv2 PRIVATE
