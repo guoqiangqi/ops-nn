@@ -221,8 +221,6 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     runInfo_.real_g = static_cast<int32_t>((groups + runInfo_.mag_factor - 1) / runInfo_.mag_factor);
     // 扩维标识，默认0：不扩维，1：扩维
     blockTiling_.groupEnlarge = 1U;
-    deterNotSupportFormat_ = deterNotSupportFormat_ || format_.filterFormat != ge::FORMAT_NCDHW;
-    OP_LOGD(opName_, "two deterNotSupportFormat_: %d", deterNotSupportFormat_);
 }
 
 // 不使能扩维方案
