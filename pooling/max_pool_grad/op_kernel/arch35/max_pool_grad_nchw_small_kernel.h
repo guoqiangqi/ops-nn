@@ -23,134 +23,22 @@
 
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
 using namespace AscendC;
+using ::DuplicateNegInfRegVF;
+using ::GenGatterIndex2DVF;
+using ::GenGatterIndex3DVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
+using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDiv;
+using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
+using MaxPoolGradNCHWNameSpace::FastDivImplVF;
 using MaxPoolGradNCHWNameSpace::GenInitial1DIndices;
+using MaxPoolGradNCHWNameSpace::GenInitial1DIndicesVF;
 using MaxPoolGradNCHWNameSpace::GenInitial2DIndices;
 using MaxPoolGradNCHWNameSpace::GenInitial3DIndices;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
-
-template <typename T>
-__simd_callee__ inline void GenGatterIndex3DVF(
-    MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
-{
-    MicroAPI::Arange(indexReg, 0);
-    MicroAPI::RegTensor<T> segmentScalarReg;
-    MicroAPI::RegTensor<T> segmentScalarReg2;
-    MicroAPI::RegTensor<T> tmpReg;
-    MicroAPI::RegTensor<T> constReg;
-    MicroAPI::MaskReg preg = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::Duplicate(constReg, T(num2D));
-    MicroAPI::Div(segmentScalarReg2, indexReg, constReg, preg);
-    MicroAPI::Muls(tmpReg, segmentScalarReg2, T(num2D), preg);
-    MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
-    MicroAPI::Muls(segmentScalarReg2, segmentScalarReg2, T(rate3D), preg);
-
-    MicroAPI::Duplicate(constReg, T(num1D));
-    MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
-    MicroAPI::Muls(tmpReg, segmentScalarReg, T(num1D), preg);
-    MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
-    MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
-    MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
-
-    MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
-    MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
-}
-
-template <typename T>
-__simd_callee__ inline void DuplicateNegInfRegVF(MicroAPI::RegTensor<T>& negInfReg)
-{
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-
-    if constexpr (std::is_same<T, float>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr (std::is_same<T, half>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
-    } else {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
-    }
-}
-
-__simd_callee__ inline void FastDivImplVF(
-    MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src, MicroAPI::RegTensor<uint32_t>& magic,
-    int16_t shift, MicroAPI::MaskReg& mask)
-{
-    MicroAPI::RegTensor<uint32_t> tmp;
-    MicroAPI::Mull(tmp, res, src, magic, mask);
-    MicroAPI::Add(tmp, src, res, mask);
-    MicroAPI::ShiftRights(res, tmp, shift, mask);
-}
-
-template <const uint32_t IS_PAD>
-__simd_callee__ inline void ConvertIndexInt32FastDivVF(
-    MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInputActualNoPad,
-    int32_t hIndexBase, MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift)
-{
-    MicroAPI::RegTensor<int32_t> hIndexReg;
-    MicroAPI::RegTensor<int32_t> wIndexReg;
-    MicroAPI::RegTensor<int32_t> zeroReg;
-    MicroAPI::RegTensor<uint32_t> divResultU32;
-    MicroAPI::RegTensor<uint32_t> magicReg;
-    MicroAPI::MaskReg negInfMask;
-    MicroAPI::MaskReg allMaskB32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
-
-    MicroAPI::Duplicate(zeroReg, static_cast<int32_t>(0));
-    MicroAPI::Duplicate(magicReg, magic);
-    MicroAPI::Adds(srcReg, srcReg, -ncInputOffset, allMaskB32);
-
-    FastDivImplVF(
-        divResultU32, (MicroAPI::RegTensor<uint32_t>&)srcReg, magicReg, static_cast<int16_t>(shift), allMaskB32);
-
-    MicroAPI::Adds(hIndexReg, (MicroAPI::RegTensor<int32_t>&)divResultU32, hIndexBase, allMaskB32);
-
-    if constexpr (IS_PAD) {
-        MicroAPI::Compare<int32_t, CMPMODE::LT>(negInfMask, hIndexReg, zeroReg, allMaskB32);
-        MicroAPI::Select(hIndexReg, zeroReg, hIndexReg, negInfMask);
-    }
-
-    MicroAPI::Muls(hIndexReg, hIndexReg, wInputActualNoPad, allMaskB32);
-
-    MicroAPI::Muls(divResultU32, divResultU32, wStrideOffset, allMaskB32);
-    MicroAPI::Sub(
-        (MicroAPI::RegTensor<uint32_t>&)srcReg, (MicroAPI::RegTensor<uint32_t>&)srcReg, divResultU32, allMaskB32);
-    MicroAPI::Adds(wIndexReg, srcReg, left, allMaskB32);
-
-    if constexpr (IS_PAD) {
-        MicroAPI::Compare<int32_t, CMPMODE::LT>(negInfMask, wIndexReg, zeroReg, allMaskB32);
-        MicroAPI::Select(wIndexReg, zeroReg, wIndexReg, negInfMask);
-    }
-
-    MicroAPI::Add(dstReg, hIndexReg, wIndexReg, allMaskB32);
-}
-
-template <const uint32_t IS_PAD>
-__simd_callee__ inline void ConvertIndexNcInt32FastDivVF(
-    MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInputActualNoPad,
-    int32_t hIndexBase, MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, int32_t ncOutputCount,
-    int32_t inputNcSize, uint32_t magicNc, uint32_t shiftNc, uint32_t magicWStride, uint32_t shiftWStride)
-{
-    MicroAPI::RegTensor<int32_t> ncIndexReg;
-    MicroAPI::RegTensor<uint32_t> divResultU32;
-    MicroAPI::RegTensor<uint32_t> magicNcReg;
-    MicroAPI::MaskReg allMaskB32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
-
-    MicroAPI::Duplicate(magicNcReg, magicNc);
-    MicroAPI::Arange(ncIndexReg, static_cast<int32_t>(0));
-    FastDivImplVF(
-        divResultU32, (MicroAPI::RegTensor<uint32_t>&)ncIndexReg, magicNcReg, static_cast<int16_t>(shiftNc),
-        allMaskB32);
-    MicroAPI::Muls(ncIndexReg, (MicroAPI::RegTensor<int32_t>&)divResultU32, inputNcSize, allMaskB32);
-    MicroAPI::Sub(srcReg, srcReg, ncIndexReg, allMaskB32);
-
-    ConvertIndexInt32FastDivVF<IS_PAD>(
-        srcReg, wStrideOffset, left, wInputActualNoPad, hIndexBase, dstReg, ncInputOffset, magicWStride, shiftWStride);
-}
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 class PoolGradNCHWSmallKernel
@@ -166,7 +54,7 @@ public:
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
     __aicore__ inline void Process();
     __aicore__ inline void ForwardScalarCompute();
-    __aicore__ inline void ConvertIndexWithoutPadAlignInt32(
+    __simd_callee__ inline void ConvertIndexWithoutPadAlignInt32VF(
         MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInput, int32_t hIndexBase,
         MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift);
     __simd_callee__ inline void ConvertIndexWithoutPadAlignNcInt32(
@@ -185,6 +73,18 @@ public:
         int32_t num2D, int32_t rate2D, int32_t wOutputActual, int32_t wStride, int32_t left, int32_t wInput,
         int32_t hIndexBase, int32_t ncOutputCount, int32_t inputNcSize, uint32_t hDilation, uint32_t wDilation,
         uint32_t magicNc, uint32_t shiftNc, uint32_t magicWStride, uint32_t shiftWStride);
+
+    __simd_vf__ inline void ProcessSingleRowBatch(
+        __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, int32_t ncInputOffset, int32_t hLoop,
+        uint16_t wLoop, uint16_t repeatsElem, uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad,
+        int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase, uint32_t hDilation, uint32_t wDilation,
+        uint32_t magic, uint32_t shift);
+
+    __simd_vf__ inline void ProcessMultiRowBatch(
+        __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, int32_t ncInputOffset, uint16_t hLoop,
+        uint16_t repeatsElem, uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad, int32_t rate2D,
+        int32_t wOutputActual, int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase, uint32_t hDilation,
+        uint32_t wDilation, uint32_t magic, uint32_t shift);
 
     __aicore__ inline void MultiRowGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ int32_t* argmaxAddr);
     __aicore__ inline void SingleRowGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ int32_t* argmaxAddr);
@@ -432,15 +332,15 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pro
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignInt32(
+__simd_callee__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignInt32VF(
     MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInput, int32_t hIndexBase,
     MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift)
 {
     if (isPad_) {
-        ConvertIndexInt32FastDiv<1>(
+        ConvertIndexInt32FastDivVF<1>(
             srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, magic, shift);
     } else {
-        ConvertIndexInt32FastDiv<0>(
+        ConvertIndexInt32FastDivVF<0>(
             srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, magic, shift);
     }
 }
@@ -540,46 +440,25 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Sin
     uint32_t shift = 0;
     GetUintDivMagicAndShift<uint32_t>(magic, shift, wInputActualAlignedPad);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<int32_t> indexRegInit;
-        MicroAPI::MaskReg allMaskI32 = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-        GenInitial1DIndices<int32_t>(indexRegInit, static_cast<int64_t>(wStride));
+    for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
+        for (uint16_t hLoop = 0; hLoop < static_cast<uint16_t>(hOutputActual); hLoop++) {
+            int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
+            int32_t ncOutOffset = nc * hOutputActual * wOutputActual;
+            int32_t vfMaxAddrOffset = ncOutOffset + hLoop * wOutputActual;
 
-        for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
-            for (uint16_t hLoop = 0; hLoop < static_cast<uint16_t>(hOutputActual); hLoop++) {
-                MicroAPI::RegTensor<int32_t> indexReg;
-                MicroAPI::RegTensor<int32_t> maxIndexReg;
-                MicroAPI::RegTensor<int32_t> maxIndexConvertReg;
-                MicroAPI::UnalignReg u1;
-                MicroAPI::Copy(indexReg, indexRegInit, allMaskI32);
-                int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
-                int32_t ncOutOffset = nc * hOutputActual * wOutputActual;
-                int32_t vfMaxAddrOffset = ncOutOffset + hLoop * wOutputActual;
-                __local_mem__ int32_t* argmaxAddrLocal = argmaxAddr + vfMaxAddrOffset;
-                for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
-                    int32_t wOffset =
-                        ncInputOffset + hLoop * wInputActualAlignedPad * Base::strideH_ + wLoop * repeatsElem * wStride;
-                    ProcessW(
-                        computeAddr, wOffset, static_cast<uint16_t>(wInputActualAlignedPad), indexReg, hKernel, wKernel,
-                        repeatsElem, maxIndexReg, hDilation, wDilation);
-                    ConvertIndexWithoutPadAlignInt32(
-                        maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase,
-                        maxIndexConvertReg, ncInputOffset, magic, shift);
-                    MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-                    MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-                }
-                int32_t wOffsetTail =
-                    ncInputOffset + hLoop * wInputActualAlignedPad * Base::strideH_ + loopW * repeatsElem * wStride;
-                ProcessW(
-                    computeAddr, wOffsetTail, static_cast<uint16_t>(wInputActualAlignedPad), indexReg, hKernel, wKernel,
-                    tailRepeatsElem, maxIndexReg, hDilation, wDilation);
-                ConvertIndexWithoutPadAlignInt32(
-                    maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase,
-                    maxIndexConvertReg, ncInputOffset, magic, shift);
-                MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-                MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
+                ProcessSingleRowBatch(
+                    (__ubuf__ TYPE_ORIG_X*)computeAddr,
+                    (__ubuf__ int32_t*)(argmaxAddr + vfMaxAddrOffset + wLoop * repeatsElem), ncInputOffset, hLoop,
+                    wLoop, repeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
+                    static_cast<int32_t>(wStride), left, wInput, hIndexBase, hDilation, wDilation, magic, shift);
             }
+
+            ProcessSingleRowBatch(
+                (__ubuf__ TYPE_ORIG_X*)computeAddr,
+                (__ubuf__ int32_t*)(argmaxAddr + vfMaxAddrOffset + loopW * repeatsElem), ncInputOffset, hLoop, loopW,
+                tailRepeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
+                static_cast<int32_t>(wStride), left, wInput, hIndexBase, hDilation, wDilation, magic, shift);
         }
     }
     return;
@@ -617,38 +496,24 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Mul
     uint32_t shift = 0;
     GetUintDivMagicAndShift<uint32_t>(magic, shift, wInputActualAlignedPad);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<int32_t> indexReg;
-        MicroAPI::RegTensor<int32_t> maxIndexReg;
-        MicroAPI::RegTensor<int32_t> maxIndexConvertReg;
-        MicroAPI::UnalignReg u1;
-        __local_mem__ int32_t* argmaxAddrLocal = argmaxAddr;
-        GenGatterIndex2D<int32_t>(
-            indexReg, static_cast<int32_t>(rate2D), static_cast<int32_t>(wOutputActual), static_cast<int32_t>(wStride));
-        for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
-            int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
-            for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
-                int32_t wOffset = ncInputOffset + hLoop * hBatchCount * rate2D;
-                ProcessW(
-                    computeAddr, wOffset, static_cast<uint16_t>(wInputActualAlignedPad), indexReg, hKernel, wKernel,
-                    repeatsElem, maxIndexReg, hDilation, wDilation);
-                ConvertIndexWithoutPadAlignInt32(
-                    maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase,
-                    maxIndexConvertReg, ncInputOffset, magic, shift);
-                MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-                MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-            }
-            int32_t wOffsetTail = ncInputOffset + hLoopTimes * hBatchCount * rate2D;
-            ProcessW(
-                computeAddr, wOffsetTail, static_cast<uint16_t>(wInputActualAlignedPad), indexReg, hKernel, wKernel,
-                tailRepeatsElem, maxIndexReg, hDilation, wDilation);
-            ConvertIndexWithoutPadAlignInt32(
-                maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase,
-                maxIndexConvertReg, ncInputOffset, magic, shift);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+    for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
+        int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
+
+        for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
+            ProcessMultiRowBatch(
+                (__ubuf__ TYPE_ORIG_X*)computeAddr,
+                (__ubuf__ int32_t*)(argmaxAddr + nc * hOutputActual * wOutputActual + hLoop * repeatsElem),
+                ncInputOffset, hLoop, repeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
+                static_cast<int32_t>(rate2D), static_cast<int32_t>(wOutputActual), static_cast<int32_t>(wStride), left,
+                wInput, hIndexBase, hDilation, wDilation, magic, shift);
         }
+
+        ProcessMultiRowBatch(
+            (__ubuf__ TYPE_ORIG_X*)computeAddr,
+            (__ubuf__ int32_t*)(argmaxAddr + nc * hOutputActual * wOutputActual + hLoopTimes * repeatsElem),
+            ncInputOffset, hLoopTimes, tailRepeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
+            static_cast<int32_t>(rate2D), static_cast<int32_t>(wOutputActual), static_cast<int32_t>(wStride), left,
+            wInput, hIndexBase, hDilation, wDilation, magic, shift);
     }
     return;
 }
@@ -675,6 +540,65 @@ __simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pr
     ConvertIndexWithoutPadAlignNcInt32(
         maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, maxIndexConvertReg,
         static_cast<int32_t>(ncInputOffset), ncOutputCount, inputNcSize, magicNc, shiftNc, magicWStride, shiftWStride);
+
+    MicroAPI::DataCopyUnAlign(argmaxAddr, maxIndexConvertReg, u1, repeatsElem);
+    MicroAPI::DataCopyUnAlignPost(argmaxAddr, u1, 0);
+}
+
+template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ProcessSingleRowBatch(
+    __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, int32_t ncInputOffset, int32_t hLoop,
+    uint16_t wLoop, uint16_t repeatsElem, uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad,
+    int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase, uint32_t hDilation, uint32_t wDilation,
+    uint32_t magic, uint32_t shift)
+{
+    MicroAPI::RegTensor<int32_t> indexRegInit;
+    MicroAPI::MaskReg allMaskI32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
+    GenInitial1DIndicesVF<int32_t>(indexRegInit, static_cast<int64_t>(wStride));
+
+    MicroAPI::RegTensor<int32_t> indexReg;
+    MicroAPI::RegTensor<int32_t> maxIndexReg;
+    MicroAPI::RegTensor<int32_t> maxIndexConvertReg;
+    MicroAPI::UnalignReg u1;
+
+    MicroAPI::Copy(indexReg, indexRegInit, allMaskI32);
+    int32_t wOffset = ncInputOffset + hLoop * wInputActualAlignedPad * Base::strideH_ + wLoop * repeatsElem * wStride;
+
+    ProcessW(
+        (__local_mem__ TYPE_ORIG_X*)computeAddr, wOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
+        repeatsElem, maxIndexReg, hDilation, wDilation);
+
+    ConvertIndexWithoutPadAlignInt32VF(
+        maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, maxIndexConvertReg,
+        ncInputOffset, magic, shift);
+
+    MicroAPI::DataCopyUnAlign(argmaxAddr, maxIndexConvertReg, u1, repeatsElem);
+    MicroAPI::DataCopyUnAlignPost(argmaxAddr, u1, 0);
+}
+
+template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ProcessMultiRowBatch(
+    __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, int32_t ncInputOffset, uint16_t hLoop,
+    uint16_t repeatsElem, uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad, int32_t rate2D,
+    int32_t wOutputActual, int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase, uint32_t hDilation,
+    uint32_t wDilation, uint32_t magic, uint32_t shift)
+{
+    MicroAPI::RegTensor<int32_t> indexReg;
+    MicroAPI::RegTensor<int32_t> maxIndexReg;
+    MicroAPI::RegTensor<int32_t> maxIndexConvertReg;
+    MicroAPI::UnalignReg u1;
+
+    GenGatterIndex2DVF<int32_t>(indexReg, rate2D, wOutputActual, wStride);
+
+    int32_t wOffset = ncInputOffset + hLoop * Base::vlArgmax_ / wOutputActual * rate2D;
+
+    ProcessW(
+        (__local_mem__ TYPE_ORIG_X*)computeAddr, wOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
+        repeatsElem, maxIndexReg, hDilation, wDilation);
+
+    ConvertIndexWithoutPadAlignInt32VF(
+        maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, maxIndexConvertReg,
+        ncInputOffset, magic, shift);
 
     MicroAPI::DataCopyUnAlign(argmaxAddr, maxIndexConvertReg, u1, repeatsElem);
     MicroAPI::DataCopyUnAlignPost(argmaxAddr, u1, 0);

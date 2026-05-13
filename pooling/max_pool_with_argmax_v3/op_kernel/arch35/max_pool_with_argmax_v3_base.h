@@ -44,6 +44,24 @@ __aicore__ inline void GenGatterIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate
 }
 
 template <typename T>
+__simd_callee__ inline void GenGatterIndex2DVF(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+{
+    MicroAPI::Arange(indexReg, 0);
+    MicroAPI::RegTensor<T> segmentScalarReg;
+    MicroAPI::RegTensor<T> tmpReg;
+    MicroAPI::RegTensor<T> constReg;
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Duplicate(constReg, T(num1D));
+    MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
+    MicroAPI::Muls(tmpReg, segmentScalarReg, T(num1D), preg);
+    MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
+    MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
+
+    MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
+}
+
+template <typename T>
 __aicore__ inline void GenGatterIndex3D(
     MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
 {
@@ -68,6 +86,33 @@ __aicore__ inline void GenGatterIndex3D(
 
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
+}
+
+template <typename T>
+__simd_callee__ inline void GenGatterIndex3DVF(
+    MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
+{
+    MicroAPI::Arange(indexReg, 0);
+    MicroAPI::RegTensor<T> segmentScalarReg;
+    MicroAPI::RegTensor<T> segmentScalarReg2;
+    MicroAPI::RegTensor<T> tmpReg;
+    MicroAPI::RegTensor<T> constReg;
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Duplicate(constReg, T(num2D));
+    MicroAPI::Div(segmentScalarReg2, indexReg, constReg, preg);
+    MicroAPI::Muls(tmpReg, segmentScalarReg2, T(num2D), preg);
+    MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    MicroAPI::Muls(segmentScalarReg2, segmentScalarReg2, T(rate3D), preg);
+
+    MicroAPI::Duplicate(constReg, T(num1D));
+    MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
+    MicroAPI::Muls(tmpReg, segmentScalarReg, T(num1D), preg);
+    MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
+    MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
+    MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
+
+    MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
+    MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
 }
 
 template <typename T>
@@ -120,6 +165,23 @@ __aicore__ inline void DuplicateNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
     } else {
         AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void DuplicateNegInfRegVF(MicroAPI::RegTensor<T>& negInfReg)
+{
+    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
+    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
+    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
+    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
+
+    if constexpr (std::is_same<T, float>::value) {
+        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
+    } else if constexpr (std::is_same<T, half>::value) {
+        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
+    } else {
+        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
     }
 }
 

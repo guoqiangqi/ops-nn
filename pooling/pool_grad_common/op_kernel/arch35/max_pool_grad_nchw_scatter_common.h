@@ -1456,6 +1456,89 @@ __aicore__ inline void ConvertIndexInt32FastDiv(
     MicroAPI::Add(dstReg, hIndexReg, wIndexReg, allMaskB32);
 }
 
+template <typename T>
+__simd_callee__ inline void GenInitial1DIndicesVF(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate)
+{
+    MicroAPI::Arange(indexReg, 0);
+    MicroAPI::MaskReg preg = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
+    MicroAPI::Muls(indexReg, indexReg, T(colGenRate), preg);
+}
+
+__simd_callee__ inline void FastDivImplVF(
+    MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src, MicroAPI::RegTensor<uint32_t>& magic,
+    int16_t shift, MicroAPI::MaskReg& mask)
+{
+    MicroAPI::RegTensor<uint32_t> tmp;
+    MicroAPI::Mull(tmp, res, src, magic, mask);
+    MicroAPI::Add(tmp, src, res, mask);
+    MicroAPI::ShiftRights(res, tmp, shift, mask);
+}
+
+template <const uint32_t IS_PAD>
+__simd_callee__ inline void ConvertIndexInt32FastDivVF(
+    MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInputActualNoPad,
+    int32_t hIndexBase, MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift)
+{
+    MicroAPI::RegTensor<int32_t> hIndexReg;
+    MicroAPI::RegTensor<int32_t> wIndexReg;
+    MicroAPI::RegTensor<int32_t> zeroReg;
+    MicroAPI::RegTensor<uint32_t> divResultU32;
+    MicroAPI::RegTensor<uint32_t> magicReg;
+    MicroAPI::MaskReg negInfMask;
+    MicroAPI::MaskReg allMaskB32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
+
+    MicroAPI::Duplicate(zeroReg, static_cast<int32_t>(0));
+    MicroAPI::Duplicate(magicReg, magic);
+    MicroAPI::Adds(srcReg, srcReg, -ncInputOffset, allMaskB32);
+
+    FastDivImplVF(
+        divResultU32, (MicroAPI::RegTensor<uint32_t>&)srcReg, magicReg, static_cast<int16_t>(shift), allMaskB32);
+
+    MicroAPI::Adds(hIndexReg, (MicroAPI::RegTensor<int32_t>&)divResultU32, hIndexBase, allMaskB32);
+
+    if constexpr (IS_PAD) {
+        MicroAPI::Compare<int32_t, CMPMODE::LT>(negInfMask, hIndexReg, zeroReg, allMaskB32);
+        MicroAPI::Select(hIndexReg, zeroReg, hIndexReg, negInfMask);
+    }
+
+    MicroAPI::Muls(hIndexReg, hIndexReg, wInputActualNoPad, allMaskB32);
+
+    MicroAPI::Muls(divResultU32, divResultU32, wStrideOffset, allMaskB32);
+    MicroAPI::Sub(
+        (MicroAPI::RegTensor<uint32_t>&)srcReg, (MicroAPI::RegTensor<uint32_t>&)srcReg, divResultU32, allMaskB32);
+    MicroAPI::Adds(wIndexReg, srcReg, left, allMaskB32);
+
+    if constexpr (IS_PAD) {
+        MicroAPI::Compare<int32_t, CMPMODE::LT>(negInfMask, wIndexReg, zeroReg, allMaskB32);
+        MicroAPI::Select(wIndexReg, zeroReg, wIndexReg, negInfMask);
+    }
+
+    MicroAPI::Add(dstReg, hIndexReg, wIndexReg, allMaskB32);
+}
+
+template <const uint32_t IS_PAD>
+__simd_callee__ inline void ConvertIndexNcInt32FastDivVF(
+    MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInputActualNoPad,
+    int32_t hIndexBase, MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, int32_t ncOutputCount,
+    int32_t inputNcSize, uint32_t magicNc, uint32_t shiftNc, uint32_t magicWStride, uint32_t shiftWStride)
+{
+    MicroAPI::RegTensor<int32_t> ncIndexReg;
+    MicroAPI::RegTensor<uint32_t> divResultU32;
+    MicroAPI::RegTensor<uint32_t> magicNcReg;
+    MicroAPI::MaskReg allMaskB32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
+
+    MicroAPI::Duplicate(magicNcReg, magicNc);
+    MicroAPI::Arange(ncIndexReg, static_cast<int32_t>(0));
+    FastDivImplVF(
+        divResultU32, (MicroAPI::RegTensor<uint32_t>&)ncIndexReg, magicNcReg, static_cast<int16_t>(shiftNc),
+        allMaskB32);
+    MicroAPI::Muls(ncIndexReg, (MicroAPI::RegTensor<int32_t>&)divResultU32, inputNcSize, allMaskB32);
+    MicroAPI::Sub(srcReg, srcReg, ncIndexReg, allMaskB32);
+
+    ConvertIndexInt32FastDivVF<IS_PAD>(
+        srcReg, wStrideOffset, left, wInputActualNoPad, hIndexBase, dstReg, ncInputOffset, magicWStride, shiftWStride);
+}
+
 template <const uint32_t IS_PAD>
 __aicore__ inline void ConvertIndexNcInt32FastDiv(
     MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInputActualNoPad,
