@@ -52,18 +52,9 @@ target_include_directories(custom_ops_gnsq PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../op_host/op_api
 )
 
-if(NOT DEFINED CUST_OPP_PATH)
-    if(DEFINED ENV{ASCEND_CUSTOM_OPP_PATH})
-        set(CUST_OPP_PATH "$ENV{ASCEND_CUSTOM_OPP_PATH}/custom_nn")
-    elseif(DEFINED ASC_HOME AND EXISTS "${ASC_HOME}/opp/vendors/custom_nn")
-        set(CUST_OPP_PATH "${ASC_HOME}/opp/vendors/custom_nn")
-    elseif(DEFINED ENV{ASCEND_HOME_PATH} AND EXISTS "$ENV{ASCEND_HOME_PATH}/opp/vendors/custom_nn")
-        set(CUST_OPP_PATH "$ENV{ASCEND_HOME_PATH}/opp/vendors/custom_nn")
-    else()
-        set(CUST_OPP_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../build_out/install/packages/vendors/custom_nn")
-    endif()
-endif()
-set(CUST_OPP_LIB_DIR "${CUST_OPP_PATH}/op_api/lib")
+# TODO: hardcoded path, should use CANN_LINUX_PATH to derive dynamically
+set(CUST_OPP_LIB_DIR "/home/z00813531/env/9.0.0/cann-9.0.0/opp/vendors/custom_nn/op_api/lib")
+message(STATUS "CUST_OPP_LIB_DIR: ${CUST_OPP_LIB_DIR}")
 
 target_link_libraries(custom_ops_gnsq PRIVATE
     torch_npu
