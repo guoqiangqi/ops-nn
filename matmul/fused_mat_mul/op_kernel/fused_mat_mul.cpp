@@ -369,8 +369,8 @@ __global__ __aicore__ void fused_mat_mul(
                 } else {
                     static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                 }
-            } else if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH) {
-                if constexpr (MODEL == MAT_MUL_BASIC && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+            } else if constexpr (BATCH_ITER_MODEL == MAT_MUL_FOR_FUSED_BATCH && MODEL == MAT_MUL_BASIC) {
+                if constexpr (L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
                     GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3BasicTilingData, tilingData, tilingGM);
                     if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
                         MatmulV3Advanced::MatMulActKernel<
@@ -394,7 +394,7 @@ __global__ __aicore__ void fused_mat_mul(
                         static_assert(AscendC::Std::always_false_v<decltype(FULL_LOAD)>, "not support yet");
                     }
                 } else {
-                    static_assert(AscendC::Std::always_false_v<decltype(MODEL)>, "not support yet");
+                    static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                 }
             } else if constexpr (MODEL == MAT_MUL_BASIC) {
                 if constexpr (FULL_LOAD == MAT_MUL_NO_FULL_LOAD) {
