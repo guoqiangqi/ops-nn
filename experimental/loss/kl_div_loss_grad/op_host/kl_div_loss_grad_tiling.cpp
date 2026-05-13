@@ -55,9 +55,19 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputNum, ge::DataType& inputType,
-                                  Reduction& reduction, bool& logTarget, int64_t& batchSize)
+ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputNum, int64_t& gradNum,
+                                  ge::DataType& inputType, Reduction& reduction, bool& logTarget, int64_t& batchSize)
 {
+    // 获取输入grad的shape信息
+    auto inputGrad = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
+
+    // 如果输入shape是标量，转换为{1}，否则保持原shape不变
+    auto inputShapeGrad = Ops::NN::OpTiling::EnsureNotScalar(inputGrad->GetStorageShape());
+
+    // 获取grad的大小
+    gradNum = inputShapeGrad.GetShapeSize();
+
     // 获取输入input的shape信息
     auto inputInput = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputInput);
@@ -65,7 +75,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& inputNu
     // 如果输入shape是标量，转换为{1}，否则保持原shape不变
     auto inputShapeInput = Ops::NN::OpTiling::EnsureNotScalar(inputInput->GetStorageShape());
 
-    // 获取shape的维度值与batch大小(用于后续batchmean计算)
+    // 获取shape的大小与batch大小(用于后续batchmean计算)
     inputNum = inputShapeInput.GetShapeSize();
     batchSize = inputShapeInput.GetDim(0);
 
@@ -129,13 +139,14 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
 
     // 2、获取shape、属性信息
     int64_t inputNum;
+    int64_t gradNum;
     int64_t batchSize;
     ge::DataType inputType;
     Reduction reduction;
     bool logTarget;
 
     OP_CHECK_IF(
-        GetShapeAttrsInfo(context, inputNum, inputType, reduction, logTarget, batchSize) != ge::GRAPH_SUCCESS,
+        GetShapeAttrsInfo(context, inputNum, gradNum, inputType, reduction, logTarget, batchSize) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetShapeAttrsInfo error"), 
         return ge::GRAPH_FAILED);
 
@@ -150,7 +161,7 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     int64_t blockElemNum = BLOCK_SIZE / inputTypeLength;
 
     int64_t ubTileNum;
-    if (reduction == NONE) {
+    if (gradNum != 1) {
         ubTileNum = (inputTypeLength == 2) ? 12 : 6;
     } else {
         ubTileNum = (inputTypeLength == 2) ? 8 : 4;
@@ -203,7 +214,7 @@ static ge::graphStatus KlDivLossGradTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(usedCoreNum);
 
     // 根据属性设置tiling key
-    uint64_t tilingKey = GET_TPL_TILING_KEY(logTarget, (reduction != NONE));
+    uint64_t tilingKey = GET_TPL_TILING_KEY(logTarget, (gradNum == 1));
     context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;

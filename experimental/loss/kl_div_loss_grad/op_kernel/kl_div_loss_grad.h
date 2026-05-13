@@ -77,8 +77,8 @@ public:
             } else {
                 policy.grad = static_cast<float>(gradGm.GetValue(0));
             }
-            policy.negCoff = -coff;
         }
+        policy.negCoff = -coff;
     }
     __aicore__ inline void Process() {
         uint64_t coreDataNum = this->coreDataNum;
@@ -162,8 +162,10 @@ public:
         uint32_t processDataNum
     ) const {
         AscendC::Mul(y, grad, target, processDataNum);
-        AscendC::Muls(y, y, static_cast<T>(-1.0), processDataNum);
+        AscendC::Muls(y, y, negCoff, processDataNum);
     }
+
+    T negCoff;
 };
 
 template <class T>
@@ -179,8 +181,10 @@ public:
     ) const {
         AscendC::Exp(y, target, processDataNum);
         AscendC::Mul(target, y, grad, processDataNum);
-        AscendC::Muls(y, target, static_cast<T>(-1.0), processDataNum);
+        AscendC::Muls(y, target, negCoff, processDataNum);
     }
+
+    T negCoff;
 };
 
 template <class T>
