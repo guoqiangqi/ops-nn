@@ -30,6 +30,8 @@ static void GetInputsInfo(
     for (const auto& subgraph_input : subgraph_inputs) {
         auto match_node = subgraph_input.GetAllInputs().at(0);
         TensorDesc tensor_desc;
+        AscendString node_type;
+        match_node.node.GetType(node_type);
         match_node.node.GetInputDesc(match_node.index, tensor_desc);
         input_shapes.emplace_back(tensor_desc.GetShape());
         input_dtypes.emplace_back(tensor_desc.GetDataType());
