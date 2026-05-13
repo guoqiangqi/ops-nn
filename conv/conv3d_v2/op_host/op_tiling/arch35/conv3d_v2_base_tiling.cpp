@@ -120,7 +120,8 @@ ge::graphStatus Conv3dBaseTilingV2::CheckNullPtr()
 
     auto scaleDescPtr = context_->GetOptionalInputDesc(INPUT_SCALE_INDEX);
     auto scaleShapePtr = context_->GetOptionalInputShape(INPUT_SCALE_INDEX);
-    if ((scaleDescPtr == nullptr && scaleShapePtr != nullptr) || (scaleDescPtr != nullptr && scaleShapePtr == nullptr)) {
+    if ((scaleDescPtr == nullptr && scaleShapePtr != nullptr) ||
+        (scaleDescPtr != nullptr && scaleShapePtr == nullptr)) {
         OP_LOGE(context_->GetNodeName(), "%s AscendC: scaleDescPtr and scaleShapePtr are not consistent.",
                 paramInfo_.nodeType.c_str());
         return ge::GRAPH_FAILED;
@@ -181,7 +182,7 @@ ge::graphStatus Conv3dBaseTilingV2::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
     optiling::conv_ops_tiling::InitNumBlocksConstParas(convOpsConstParams_, descInfo_, shapeInfo_);
-    convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, context_);
+    convBase_.ConvBaseInit(shapeInfo_, descInfo_, flagInfo_, paramInfo_, context_);
     // hf32 judgement should after get dtype
     convBase_.GetConvParasHf32Mode(ATTR_ENABLE_HF32_INDEX, attrInfo_.hf32Mode);
 
@@ -252,7 +253,7 @@ ConvGroupType Conv3dBaseTilingV2::GetGroupsInfo()
         OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: Opt Group.", paramInfo_.nodeType.c_str());
         return ConvGroupType::OPT_GROUP_CONV;
     } else {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: Ori Group.", paramInfo_.nodeType.c_str());
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: group type: original Group.", paramInfo_.nodeType.c_str());
         return ConvGroupType::ORI_GROUP_CONV;
     }
 }
@@ -291,7 +292,8 @@ ge::graphStatus Conv3dBaseTilingV2::DoOpTiling()
         OP_LOGD(context_->GetNodeName(), "%s AscendC: get tiling from knowledge_tiling.", paramInfo_.nodeType.c_str());
         flagInfo_.useTilingRepo = true;
         if (AddTilingToCache()) {
-            OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add repo tiling to cache", paramInfo_.nodeType.c_str());
+            OP_LOGD(context_->GetNodeName(), "%s AscendC: success to add repo tiling to cache",
+                    paramInfo_.nodeType.c_str());
         }
     }
     if (flagInfo_.useTilingCache || flagInfo_.useTilingRepo) {
