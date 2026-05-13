@@ -25,9 +25,9 @@ execute_process(
 set(TORCH_NPU_INCLUDE_DIRS ${TORCH_NPU_PATH}/include)
 
 set(CANN_INCLUDE_DIRS
-    ${ASC_HOME}/aarch64-linux/include
-    ${ASC_HOME}/aarch64-linux/include/aclnn
-    ${ASC_HOME}/aarch64-linux/include/acl
+    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include
+    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include/aclnn
+    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include/acl
 )
 
 add_library(custom_ops_gnsq SHARED
@@ -59,7 +59,7 @@ target_link_libraries(custom_ops_gnsq PRIVATE
 
 target_link_directories(custom_ops_gnsq PRIVATE
     ${TORCH_NPU_PATH}/lib
-    ${ASC_HOME}/aarch64-linux/lib64
+    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/lib64
     ${CUST_OPP_LIB_DIR}
 )
 

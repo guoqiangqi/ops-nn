@@ -24,24 +24,14 @@ execute_process(
 )
 set(TORCH_NPU_INCLUDE_DIRS ${TORCH_NPU_PATH}/include)
 
-if(NOT DEFINED CANN_HOME)
-    if(DEFINED ENV{ASCEND_HOME_PATH})
-        set(CANN_HOME $ENV{ASCEND_HOME_PATH})
-    elseif(DEFINED ASC_HOME)
-        set(CANN_HOME ${ASC_HOME})
-    else()
-        message(FATAL_ERROR "CANN_HOME not set. Set -DCANN_HOME=... or ASCEND_HOME_PATH env var")
-    endif()
-endif()
-
 set(CANN_INCLUDE_DIRS
-    ${CANN_HOME}/aarch64-linux/include
-    ${CANN_HOME}/aarch64-linux/include/aclnn
-    ${CANN_HOME}/aarch64-linux/include/acl
+    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include
+    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include/aclnn
+    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include/acl
 )
 
 set(CANN_LIB_DIRS
-    ${CANN_HOME}/aarch64-linux/lib64
+    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/lib64
 )
 
 add_library(custom_ops_tktpsv2 SHARED
