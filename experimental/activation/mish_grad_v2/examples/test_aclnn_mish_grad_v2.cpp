@@ -94,52 +94,67 @@ int RunCase(aclrtStream stream)
     void *gradDevice = nullptr;
     void *xDevice = nullptr;
     void *outDevice = nullptr;
+    void *workspaceAddr = nullptr;
     aclTensor *gradTensor = nullptr;
     aclTensor *xTensor = nullptr;
     aclTensor *outTensor = nullptr;
 
     ret = CreateAclTensor(gradHost, shape, &gradDevice, ACL_FLOAT, &gradTensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     ret = CreateAclTensor(xHost, shape, &xDevice, ACL_FLOAT, &xTensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     ret = CreateAclTensor(outHost, shape, &outDevice, ACL_FLOAT, &outTensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     uint64_t workspaceSize = 0;
     aclOpExecutor *executor = nullptr;
     ret = aclnnMishBackwardGetWorkspaceSize(gradTensor, xTensor, outTensor, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, std::printf("GetWorkspaceSize failed: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, std::printf("GetWorkspaceSize failed: %d\n", ret); goto cleanup);
 
-    void *workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, std::printf("workspace malloc failed: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, std::printf("workspace malloc failed: %d\n", ret); goto cleanup);
     }
 
     ret = aclnnMishBackward(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, std::printf("aclnnMishBackward failed: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, std::printf("aclnnMishBackward failed: %d\n", ret); goto cleanup);
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, std::printf("aclrtSynchronizeStream failed: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, std::printf("aclrtSynchronizeStream failed: %d\n", ret); goto cleanup);
 
     ret = aclrtMemcpy(outHost.data(), outHost.size() * sizeof(float), outDevice,
                       outHost.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, std::printf("result memcpy failed: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, std::printf("result memcpy failed: %d\n", ret); goto cleanup);
 
     for (size_t i = 0; i < outHost.size(); ++i) {
         if (std::fabs(outHost[i] - refHost[i]) > 1e-5f) {
             std::printf("compat case mismatch at %zu: got=%f ref=%f\n", i, outHost[i], refHost[i]);
-            return 1;
+            ret = 1;
+            goto cleanup;
         }
     }
 
-    aclDestroyTensor(gradTensor);
-    aclDestroyTensor(xTensor);
-    aclDestroyTensor(outTensor);
-    aclrtFree(gradDevice);
-    aclrtFree(xDevice);
-    aclrtFree(outDevice);
+cleanup:
+    if (gradTensor != nullptr) {
+        aclDestroyTensor(gradTensor);
+    }
+    if (xTensor != nullptr) {
+        aclDestroyTensor(xTensor);
+    }
+    if (outTensor != nullptr) {
+        aclDestroyTensor(outTensor);
+    }
+    if (gradDevice != nullptr) {
+        aclrtFree(gradDevice);
+    }
+    if (xDevice != nullptr) {
+        aclrtFree(xDevice);
+    }
+    if (outDevice != nullptr) {
+        aclrtFree(outDevice);
+    }
     if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
+    CHECK_RET(ret == 0, return ret);
     std::printf("compat example passed\n");
     return 0;
 }

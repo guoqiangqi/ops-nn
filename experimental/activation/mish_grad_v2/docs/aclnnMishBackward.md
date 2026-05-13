@@ -82,7 +82,7 @@ aclnnStatus aclnnMishBackward(
       <td>输入</td>
       <td>上游反向传播输入梯度。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 self 和 gradInput 完全一致。</li><li>数据类型必须与 self 和 gradInput 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -92,7 +92,7 @@ aclnnStatus aclnnMishBackward(
       <td>输入</td>
       <td>Mish 正向输入。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 gradOutput 和 gradInput 完全一致。</li><li>数据类型必须与 gradOutput 和 gradInput 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -102,7 +102,7 @@ aclnnStatus aclnnMishBackward(
       <td>输出</td>
       <td>Mish 反向梯度计算结果。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 gradOutput 和 self 完全一致。</li><li>数据类型必须与 gradOutput 和 self 完全一致。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>BFLOAT16（仅 Ascend910B 及后续同代 SoC 支持）、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>

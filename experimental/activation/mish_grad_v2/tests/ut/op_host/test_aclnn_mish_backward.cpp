@@ -75,6 +75,7 @@ TEST_F(l2_mish_backward_v2_test, case_003_bfloat16)
   if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
       GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+    ut.TestPrecision();
   } else {
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
   }
