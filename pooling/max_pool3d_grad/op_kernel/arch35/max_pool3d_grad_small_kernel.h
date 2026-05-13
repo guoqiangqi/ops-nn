@@ -476,8 +476,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_; 
     DataCopyPadExtParams<TYPE_ORIG_X> paramsT1 = {false, 0, 0, 0};
     LoopModeParams loopModeParamsT1;
-    loopModeParamsT1.loop1Size = dArgmaxActual_;        //内层循环
-    loopModeParamsT1.loop2Size = highAxisActual_;       //外层循环
+    loopModeParamsT1.loop1Size = dArgmaxActual_;
+    loopModeParamsT1.loop2Size = highAxisActual_;
     loopModeParamsT1.loop1SrcStride = planeHW * sizeof(TYPE_ORIG_X); 
     loopModeParamsT1.loop2SrcStride = argmaxPlaneSize_ * sizeof(TYPE_ORIG_X);     
     loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(TYPE_ORIG_X);
