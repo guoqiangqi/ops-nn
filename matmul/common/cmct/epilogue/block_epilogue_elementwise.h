@@ -82,6 +82,22 @@ public:
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
     }
 
+    __aicore__ inline void CastOutput(
+        const AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t inputNAlign, int64_t outputNAlign,
+        int64_t stageRows, int64_t stageSize, int64_t blockShapeN)
+    {
+        if (inputNAlign == outputNAlign) {
+            Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+        } else {
+            // Repack from MMAD's DataTypeIn-aligned rows to DataTypeOut-aligned rows for DataCopyPad.
+            for (int64_t row = 0; row < stageRows; ++row) {
+                Cast(outputLocal[row * outputNAlign], cLocalTmp_[row * inputNAlign],
+                    AscendC::RoundMode::CAST_RINT, blockShapeN);
+            }
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
     __aicore__ inline void Run(BlockShape const& blockShape, int64_t dstOffset, int64_t flagId = 5)
     {   
         // 默认1-2不再基于splitM区分, aiv 0~1分别搬运blockShapeM/2
@@ -117,16 +133,7 @@ public:
             if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
                 outputLocal = cLocalTmp_;
             } else {
-                if (inputNAlign == outputNAlign) {
-                    Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
-                } else {
-                    // Repack from MMAD's DataTypeIn-aligned rows to DataTypeOut-aligned rows for DataCopyPad.
-                    for (int64_t row = 0; row < stageRows; ++row) {
-                        Cast(outputLocal[row * outputNAlign], cLocalTmp_[row * inputNAlign],
-                            AscendC::RoundMode::CAST_RINT, blockShapeN);
-                    }
-                }
-                AscendC::PipeBarrier<PIPE_V>();
+                CastOutput(outputLocal, inputNAlign, outputNAlign, stageRows, stageSize, blockShapeN);
             }
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
