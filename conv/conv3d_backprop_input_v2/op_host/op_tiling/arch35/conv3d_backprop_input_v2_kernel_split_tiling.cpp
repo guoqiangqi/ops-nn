@@ -268,7 +268,6 @@ bool Conv3DDXV2KernelSplitTiling::IsBaseShapeFitKernelSplitHW(const uint32_t bes
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(
     bool isEnableKernelSplitFlag2, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN)
 {
-
   // cout=cin=1,kernel_h/w=2的场景，假设使能kernel拆分会拆成1*1的子kernel同时cin/cout极小会造成算力浪费，无明显收益，故暂不支持kernel拆分
     if (!kernelSplitPara_.isA16W8GroupNoEnlarge && runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 && isEnableKernelSplitFlag2) {
         return false;
@@ -328,7 +327,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
 
     size_t filterIndex = FILTER_INDEX;
     size_t outputBackpropIndex = OUTPUT_BP_INDEX;
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
         outputBackpropIndex = FILTER_INDEX;
         filterIndex = OUTPUT_BP_INDEX;
     }
@@ -420,6 +419,11 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 {
     if (!CheckDtypeCompatibility() || !CheckBasicConstraints() || !CheckShapeValue()) {
+        return false;
+    }
+
+    // kernel拆分不支持offsetX
+    if (runInfo_.offsetX != 0) {
         return false;
     }
 
