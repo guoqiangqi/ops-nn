@@ -92,6 +92,16 @@ inline uint64_t RoundDown(uint64_t num, uint64_t rnd)
     return num / rnd * rnd;
 }
 
+template <typename T1, typename T2>
+T2 CalcTailSize(T1 num1, T2 num2)
+{
+    if (num2 == 0) {
+        return 0;
+    }
+    T1 mod = num1 % static_cast<T1>(num2);
+    return mod;
+}
+
 inline uint64_t GetN0TilingLimit(bool compressFlag, uint64_t tilingN, const platform_ascendc::SocVersion &platformType)
 {
     if (compressFlag) {
