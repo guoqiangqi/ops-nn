@@ -22,7 +22,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "platform/platform_infos_def.h"
-
+#include "error_util.h"
 
 namespace {
 constexpr uint64_t L1_DESCALE_BUFFER_SIZE_MAX = 6144;
@@ -84,7 +84,9 @@ void PpMatmulDefaultTilingData::SetBaseOp(uint64_t coreNum, uint64_t l0cSize, ui
     mLoop = CeilDiv(opShape.m, opShape.m0);
     nLoop = CeilDiv(opShape.n, opShape.n0);
     coreLoop = opShape.batchSize * mLoop * nLoop;
-    if (!isAscend310P && mLoop == 1UL && mmInfo.transB) {
+    OP_TILING_CHECK(coreNum == 0, CUBE_INNER_ERR_REPORT("coreLoop", "cannot divide by zero"), return);
+    if (!isAscend310P && mLoop == 1UL && mmInfo.transB && static_cast<uint64_t>(coreLoop % coreNum) <
+        static_cast<uint64_t>(coreNum / CONST_4) * CONST_3) {
         mBase = RoundUp(opShape.m, CONST_16);
         opShape.m0 = mBase;
         uint64_t maxN0 = l0cSize / (mBase * sizeof(float));
