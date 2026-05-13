@@ -24,39 +24,45 @@ set(CANN_INCLUDE_DIRS
     ${ASC_HOME}/aarch64-linux/include/acl
 )
 
-add_library(custom_ops SHARED
+add_library(custom_ops_gnsq SHARED
     group_norm_silu_quant.asc
 )
 
-target_include_directories(custom_ops PRIVATE
+target_include_directories(custom_ops_gnsq PRIVATE
     ${TORCH_INCLUDE_DIRS}
     ${TORCH_NPU_INCLUDE_DIRS}
     ${CANN_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}/../op_host/op_api
 )
 
-set(CUST_OPP_PATH "/usr1/z00813531/env/group_norm_silu_quant/vendors/custom_nn")
+if(NOT DEFINED CUST_OPP_PATH)
+    if(DEFINED ENV{ASCEND_CUSTOM_OPP_PATH})
+        set(CUST_OPP_PATH "$ENV{ASCEND_CUSTOM_OPP_PATH}/custom_nn")
+    else()
+        set(CUST_OPP_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../build_out/install/packages/vendors/custom_nn")
+    endif()
+endif()
 set(CUST_OPP_LIB_DIR "${CUST_OPP_PATH}/op_api/lib")
 
-target_link_libraries(custom_ops PRIVATE
+target_link_libraries(custom_ops_gnsq PRIVATE
     torch_npu
     Python3::Python
     ${TORCH_LIBRARIES}
     ${CUST_OPP_LIB_DIR}/libcust_opapi.so
 )
 
-target_link_directories(custom_ops PRIVATE
+target_link_directories(custom_ops_gnsq PRIVATE
     ${TORCH_NPU_PATH}/lib
     ${ASC_HOME}/aarch64-linux/lib64
     ${CUST_OPP_LIB_DIR}
 )
 
-set_target_properties(custom_ops PROPERTIES
+set_target_properties(custom_ops_gnsq PROPERTIES
     BUILD_RPATH "${CUST_OPP_LIB_DIR}"
     INSTALL_RPATH "${CUST_OPP_LIB_DIR}"
 )
 
-target_compile_options(custom_ops PRIVATE
+target_compile_options(custom_ops_gnsq PRIVATE
     ${TORCH_CXX_FLAGS}
     $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-3510>
 )

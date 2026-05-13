@@ -5,7 +5,10 @@ Uses torch.ops.custom_ops.group_norm_silu_quant interface (via PyTorch binding .
 """
 
 import os
-os.environ['ASCEND_CUSTOM_OPP_PATH'] = '/usr1/z00813531/env/group_norm_silu_quant/vendors'
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(_SCRIPT_DIR))
+os.environ.setdefault('ASCEND_CUSTOM_OPP_PATH',
+                      os.path.join(_PROJECT_ROOT, 'build_out', 'install', 'packages', 'vendors'))
 
 import torch
 import torch_npu
@@ -15,7 +18,7 @@ import numpy as np
 from collections import defaultdict
 
 LIB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "pytorch", "build", "libcustom_ops.so")
+                        "pytorch", "build", "libcustom_ops_gnsq.so")
 torch.ops.load_library(LIB_PATH)
 
 device = torch.device("npu:0")

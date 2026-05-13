@@ -22,8 +22,11 @@ import torch_npu
 import numpy as np
 from collections import defaultdict
 
-os.environ['ASCEND_CUSTOM_OPP_PATH'] = '/usr1/z00813531/migration/ops-nn/build_out/install/packages/vendors'
-torch.ops.load_library('/usr1/z00813531/migration/ops-nn/index/top_k_top_p_sample_v2/pytorch/build/libcustom_ops.so')
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(_SCRIPT_DIR))
+os.environ.setdefault('ASCEND_CUSTOM_OPP_PATH',
+                      os.path.join(_PROJECT_ROOT, 'build_out', 'install', 'packages', 'vendors'))
+torch.ops.load_library(os.path.join(_SCRIPT_DIR, 'pytorch', 'build', 'libcustom_ops_tktpsv2.so'))
 
 device = torch.device("npu:0")
 

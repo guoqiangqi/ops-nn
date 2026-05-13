@@ -18,7 +18,15 @@ execute_process(
 )
 set(TORCH_NPU_INCLUDE_DIRS ${TORCH_NPU_PATH}/include)
 
-set(CANN_HOME /usr1/z00813531/env/9.0.0/cann-9.0.0)
+if(NOT DEFINED CANN_HOME)
+    if(DEFINED ENV{ASCEND_HOME_PATH})
+        set(CANN_HOME $ENV{ASCEND_HOME_PATH})
+    elseif(DEFINED ASC_HOME)
+        set(CANN_HOME ${ASC_HOME})
+    else()
+        message(FATAL_ERROR "CANN_HOME not set. Set -DCANN_HOME=... or ASCEND_HOME_PATH env var")
+    endif()
+endif()
 
 set(CANN_INCLUDE_DIRS
     ${CANN_HOME}/aarch64-linux/include
@@ -30,29 +38,29 @@ set(CANN_LIB_DIRS
     ${CANN_HOME}/aarch64-linux/lib64
 )
 
-add_library(custom_ops SHARED
+add_library(custom_ops_tktpsv2 SHARED
     top_k_top_p_sample_v2.asc
 )
 
-target_include_directories(custom_ops PRIVATE
+target_include_directories(custom_ops_tktpsv2 PRIVATE
     ${TORCH_INCLUDE_DIRS}
     ${TORCH_NPU_INCLUDE_DIRS}
     ${CANN_INCLUDE_DIRS}
 )
 
-target_link_libraries(custom_ops PRIVATE
+target_link_libraries(custom_ops_tktpsv2 PRIVATE
     torch_npu
     Python3::Python
     ${TORCH_LIBRARIES}
     ${CANN_LIB_DIRS}/libopapi.so
 )
 
-target_link_directories(custom_ops PRIVATE
+target_link_directories(custom_ops_tktpsv2 PRIVATE
     ${TORCH_NPU_PATH}/lib
     ${CANN_LIB_DIRS}
 )
 
-target_compile_options(custom_ops PRIVATE
+target_compile_options(custom_ops_tktpsv2 PRIVATE
     ${TORCH_CXX_FLAGS}
     $<$<COMPILE_LANGUAGE:ASC>:--npu-arch=dav-3510>
 )
