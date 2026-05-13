@@ -73,10 +73,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void InitOutputZeroSimt(
     for (INDEX_T i = threadStart; i < static_cast<INDEX_T>(outputSize); i += threadStride) {
         xGradData[i] = (VALUE_T)0;
     }
+    __syncthreads();
     if (Simt::GetThreadIdx() == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
-    __syncthreads();
 }
 
 template <typename VALUE_T, typename OFFSET_T>
@@ -195,10 +195,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void GradAccumFloatSimt(
             floatBuf[inputIdx] += gradVal;
         }
     }
+    __syncthreads();
     if (Simt::GetThreadIdx() == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
     }
-    __syncthreads();
 }
 
 template <typename VALUE_T>
