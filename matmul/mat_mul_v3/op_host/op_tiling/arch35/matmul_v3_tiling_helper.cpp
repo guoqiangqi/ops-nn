@@ -13,10 +13,10 @@
  * \brief
  */
 
+#include <cmath>
 #include "matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/math_util.h"
 #include "platform/platform_infos_def.h"
-#include <cmath>
 
 using Ops::NN::MathUtil;
 namespace {
