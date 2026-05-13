@@ -206,7 +206,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void ConvertFloatToOutput
     const int64_t outputSize,
     const __gm__ float* floatBuf,
     __gm__ VALUE_T* outData)
-{
+{   
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
     using INDEX_T = uint64_t;
     const INDEX_T threadStart =
         static_cast<INDEX_T>(Simt::GetBlockIdx()) * static_cast<INDEX_T>(Simt::GetThreadNum()) +
