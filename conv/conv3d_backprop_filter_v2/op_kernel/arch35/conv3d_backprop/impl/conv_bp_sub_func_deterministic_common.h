@@ -491,19 +491,24 @@ static __aicore__ inline void DataCopyPadDkEqOneForDHWCN(Intf *self, const Globa
         (static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
          static_cast<uint64_t>(cutMNSize.usedMSize)) +
         static_cast<uint64_t>(self->ctx.curNL0Idx_) * wkCnt * self->ctx.tiling_->cin1G * self->ctx.tiling_->cout +
-        static_cast<uint64_t>(cutMNSize.usedNSize);
-
+        static_cast<uint64_t>(cutMNSize.usedNSize) / srcStride * self->ctx.tiling_->cout;
     LoopModeParams loopParams;
     loopParams.loop2Size = 1;
     loopParams.loop1Size = srcStride;
-    loopParams.loop1SrcStride = BLOCK_CUBE * cutMNSize.curMSize * DST_DTYPE_BYTES;
+    uint64_t baseCin = CeilHkWk(cutMNSize.curNSize, srcStride); // Cin1*Cin0
+    loopParams.loop1SrcStride = baseCin * cutMNSize.curMSize * DST_DTYPE_BYTES;
     loopParams.loop1DstStride = self->ctx.tiling_->cin1G * self->ctx.tiling_->cout * DST_DTYPE_BYTES;
 
+    uint64_t shapeCin = self->ctx.singleShapeCin_ < baseCin ? self->ctx.singleShapeCin_ : baseCin;
     uint64_t tailNSize = cutMNSize.curMSize;
     ub2GmParams.srcStride = 0;
     ub2GmParams.blockLen = tailNSize * DST_DTYPE_BYTES;
     ub2GmParams.dstStride = (self->ctx.tiling_->cout - tailNSize) * DST_DTYPE_BYTES;
-    ub2GmParams.blockCount = self->ctx.singleShapeCin_;
+    uint64_t tailN = shapeCin;
+    if (cutMNSize.isNTail) {
+        tailN = (self->ctx.singleShapeCin_ * srcStride - cutMNSize.usedNSize) / srcStride;
+    }
+    ub2GmParams.blockCount = tailN;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
         output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
@@ -521,19 +526,17 @@ static __aicore__ inline void DataCopyPadDkEqOneForNDHWC(
                           static_cast<uint64_t>(cutMNSize.usedMSize)) *
                              self->ctx.dhwK_ * self->ctx.tiling_->cin1G +
                          static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN +
-                         static_cast<uint64_t>(cutMNSize.usedNSize);
+                         static_cast<uint64_t>(cutMNSize.usedNSize) / self->ctx.dhwK_;
+    uint64_t shapeCin = self->ctx.singleShapeCin_ < baseCin ? self->ctx.singleShapeCin_ : baseCin;
+    uint64_t tailN = shapeCin;
     if (cutMNSize.isNTail) {
-        // 这一轮要处理的Cin个数
-        uint64_t tailNSize = self->ctx.singleShapeCin_;
-        ub2GmParams.srcStride = ((baseCin - tailNSize) * DST_DTYPE_BYTES) >> ONE_BLK_SHIFT_SIZE;
-        ub2GmParams.blockLen = tailNSize * DST_DTYPE_BYTES;
-        ub2GmParams.dstStride = (self->ctx.tiling_->cin1G - tailNSize) * DST_DTYPE_BYTES;
-    } else { //待开发
-        ub2GmParams.srcStride = 0;
-        ub2GmParams.blockLen = cutMNSize.curNSize * DST_DTYPE_BYTES;
-        uint64_t shapeCin = self->ctx.singleShapeCin_ < baseCin ? self->ctx.singleShapeCin_ : baseCin;
-        ub2GmParams.dstStride = (self->ctx.tiling_->cin1G - shapeCin) * self->ctx.hwK_ * DST_DTYPE_BYTES;
+        tailN = (self->ctx.singleShapeCin_ * self->ctx.hwK_ - cutMNSize.usedNSize) / self->ctx.hwK_;
     }
+    // Cin
+    uint64_t tailNSize = tailN;
+    ub2GmParams.srcStride = ((baseCin - tailNSize) * DST_DTYPE_BYTES) >> ONE_BLK_SHIFT_SIZE;
+    ub2GmParams.blockLen = tailNSize * DST_DTYPE_BYTES;
+    ub2GmParams.dstStride = (self->ctx.tiling_->cin1G - tailNSize) * DST_DTYPE_BYTES;
     ub2GmParams.blockCount = cutMNSize.curMSize * self->ctx.hwK_;
     DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
 }
