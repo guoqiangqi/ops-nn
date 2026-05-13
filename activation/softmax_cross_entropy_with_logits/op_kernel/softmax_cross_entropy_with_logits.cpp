@@ -33,15 +33,21 @@ extern "C" __global__ __aicore__ void softmax_cross_entropy_with_logits(GM_ADDR 
     GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);
     TPipe pipe;
 
-    uint64_t tilingKey = GetTilingKey();
-    
-    if (tilingKey == 1) {
-        SoftmaxCrossEntropyWithLogits::SoftmaxCrossEntropyWithLogitsSplitR<DTYPE_FEATURES, 1, 0, 0, 0> op;
-        op.Init(features, labels, loss, backProp, userWorkspace, &tilingData, &pipe);
-        op.Process();
-    } else if (tilingKey == 0 || tilingKey == 2) {
-        SoftmaxCrossEntropyWithLogits::SoftmaxCrossEntropyWithLogitsFullLoad<DTYPE_FEATURES, 0, 0, 0, 0> op;
-        op.Init(features, labels, loss, backProp, userWorkspace, &tilingData, &pipe);
-        op.Process();
-    }
+    TILING_KEY_IS(SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_0);
+    TILING_KEY_IS(SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_1);
+    TILING_KEY_IS(SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_2);
+
+#if TILING_KEY_VAR == SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_1
+    SoftmaxCrossEntropyWithLogits::SoftmaxCrossEntropyWithLogitsSplitR<DTYPE_FEATURES, SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_1, 0, 0, 0> op;
+    op.Init(features, labels, loss, backProp, userWorkspace, &tilingData, &pipe);
+    op.Process();
+#elif TILING_KEY_VAR == SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_0
+    SoftmaxCrossEntropyWithLogits::SoftmaxCrossEntropyWithLogitsFullLoad<DTYPE_FEATURES, SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_0, 0, 0, 0> op;
+    op.Init(features, labels, loss, backProp, userWorkspace, &tilingData, &pipe);
+    op.Process();
+#elif TILING_KEY_VAR == SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_2
+    SoftmaxCrossEntropyWithLogits::SoftmaxCrossEntropyWithLogitsFullLoad<DTYPE_FEATURES, SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_MODE_2, 0, 0, 0> op;
+    op.Init(features, labels, loss, backProp, userWorkspace, &tilingData, &pipe);
+    op.Process();
+#endif
 }
