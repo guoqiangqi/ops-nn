@@ -1,4 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
+
+if(NOT BUILD_PYTORCH_BINDING)
+    message(STATUS "Skipping pytorch binding build (BUILD_PYTORCH_BINDING not set)")
+    return()
+endif()
+
 find_package(ASC REQUIRED)
 project(top_k_top_p_sample_v2_pytorch LANGUAGES ASC CXX)
 
