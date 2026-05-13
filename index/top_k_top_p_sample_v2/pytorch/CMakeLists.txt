@@ -24,14 +24,25 @@ execute_process(
 )
 set(TORCH_NPU_INCLUDE_DIRS ${TORCH_NPU_PATH}/include)
 
+if(DEFINED ASCEND_CANN_PACKAGE_LINUX_PATH AND NOT "${ASCEND_CANN_PACKAGE_LINUX_PATH}" STREQUAL "")
+    set(CANN_LINUX_PATH ${ASCEND_CANN_PACKAGE_LINUX_PATH})
+elseif(DEFINED ASC_HOME)
+    set(CANN_LINUX_PATH ${ASC_HOME}/${CMAKE_SYSTEM_PROCESSOR}-linux)
+elseif(DEFINED ENV{ASCEND_HOME_PATH})
+    set(CANN_LINUX_PATH $ENV{ASCEND_HOME_PATH}/${CMAKE_SYSTEM_PROCESSOR}-linux)
+else()
+    message(FATAL_ERROR "Cannot determine CANN platform path. Set ASCEND_HOME_PATH env var or ensure find_package(ASC) sets ASCEND_CANN_PACKAGE_LINUX_PATH")
+endif()
+message(STATUS "CANN_LINUX_PATH: ${CANN_LINUX_PATH}")
+
 set(CANN_INCLUDE_DIRS
-    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include
-    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include/aclnn
-    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/include/acl
+    ${CANN_LINUX_PATH}/include
+    ${CANN_LINUX_PATH}/include/aclnn
+    ${CANN_LINUX_PATH}/include/acl
 )
 
 set(CANN_LIB_DIRS
-    ${ASCEND_CANN_PACKAGE_LINUX_PATH}/lib64
+    ${CANN_LINUX_PATH}/lib64
 )
 
 add_library(custom_ops_tktpsv2 SHARED
