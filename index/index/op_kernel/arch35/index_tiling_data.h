@@ -95,5 +95,3 @@ struct IndexSimdTilingData {
     int32_t isZeroOneZero = 0;
 };
 #endif
-
-
