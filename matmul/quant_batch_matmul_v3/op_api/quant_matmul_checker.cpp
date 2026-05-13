@@ -470,27 +470,35 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
 bool QuantMatmulChecker::CheckDimValueMicroScaling() const
 {
     auto x1ScaleMDimIndex = transposeX1_ ? 1 : 0;
+    auto x1ScaleKDimIndex = transposeX1_ ? 0 : 1;
     auto x2ScaleNDimIndex = transposeX2_ ? 0 : 1;
-    if (x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex) != x1MDim_ ||
-        x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex) != x2NDim_) {
+    auto x2ScaleKDimIndex = transposeX2_ ? 1 : 0;
+    auto x1ScaleMDim = x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex);
+    auto x1ScaleKDim = x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex);
+    auto x2ScaleNDim = x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex);
+    auto x2ScaleKDim = x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex);
+    // shape里有1时,x和scale的转置可以不一致,放开转置一致性校验
+    bool x1ScaleHasOne = (x1ScaleMDim == 1 && x1ScaleKDim == x1MDim_) || (x1ScaleMDim == x1MDim_ && x1ScaleKDim == 1);
+    bool x2ScaleHasOne = (x2ScaleNDim == 1 && x2ScaleKDim == x2NDim_) || (x2ScaleNDim == x2NDim_ && x2ScaleKDim == 1);
+    if ((!x1ScaleHasOne && x1ScaleMDim != x1MDim_) || (!x2ScaleHasOne && x2ScaleNDim != x2NDim_)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "In mx quantification, the m-dimension of x1 and %s should be same, actual m of x1 is %ld, m of \
 x1Scale is %ld, the n-dimension of x2 and %s should be same, actual n of x2 is %ld, n of x2Scale is %ld.",
-                GetX1ScaleName().c_str(), x1MDim_, x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex),
-                GetX2ScaleName().c_str(), x2NDim_, x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex));
+                GetX1ScaleName().c_str(), x1MDim_, x1ScaleMDim,
+                GetX2ScaleName().c_str(), x2NDim_, x2ScaleNDim);
         return false;
     }
-    auto x1ScaleKDimIndex = transposeX1_ ? 0 : 1;
-    auto x2ScaleKDimIndex = transposeX2_ ? 1 : 0;
-    if (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex) ||
-        CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex)) {
+    x1ScaleHasOne = (x1ScaleMDim == 1 && x1ScaleKDim == x1KDim_) || (x1ScaleMDim == x1KDim_ && x1ScaleKDim == 1);
+    x2ScaleHasOne = (x2ScaleNDim == 1 && x2ScaleKDim == x2KDim_) || (x2ScaleNDim == x2KDim_ && x2ScaleKDim == 1);
+    if ((!x1ScaleHasOne && (CeilDiv(x1KDim_, MXFP_DIVISOR_SIZE) != x1ScaleKDim)) ||
+        (!x2ScaleHasOne && (CeilDiv(x2KDim_, MXFP_DIVISOR_SIZE) != x2ScaleKDim))) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "In mx quantification, the k-dimension of x1 and %s need to satisfy ceil(k_x1, 64) = k_x1Scale, and \
 the k-dimension of x2 and %s need to satisfy ceil(k_x2, 64) = k_x2Scale, actual k_x1 is %ld, k_x1Scale is %ld, \
 actual k_x2 is %ld, k_x2Scale is %ld.",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str(),
-                x1KDim_, x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex),
-                x2KDim_, x2Scale_->GetViewShape().GetDim(x2ScaleKDimIndex));
+                x1KDim_, x1ScaleKDim,
+                x2KDim_, x2ScaleKDim);
         return false;
     }
     if (x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE ||
@@ -630,6 +638,11 @@ bool QuantMatmulChecker::InferGroupSizeN(
     auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         scaleSizeN = x2Scale->GetViewShape().GetDim(transX2 ? 0 : 1);
+        auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(0);
+        auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(1);
+        if((scaleSizeDim0 == 1 && scaleSizeDim1 == inputSizeN)||(scaleSizeDim0 == inputSizeN && scaleSizeDim1 == 1)){
+            scaleSizeN = inputSizeN;
+        }
     } else {
         if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
             scaleSizeN = transX2 ? x2Scale->GetViewShape().GetDim(x2ScaleDimNum - 1) :
