@@ -625,21 +625,23 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
         return false);
     auto kDimIdx = inputParams_.transB ? 1 : 0;
     auto nDimIdx = inputParams_.transB ? 0 : 1;
-    OP_TILING_CHECK(
-        static_cast<uint64_t>(scaleShape.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE),
-        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "In mx quantification, when x2's transposition is %s, scale's dimension %d shape should \
+    if(scaleShape.GetDim(kDimIdx) !=1 && scaleShape.GetDim(nDimIdx) !=1){
+        OP_TILING_CHECK(
+            static_cast<uint64_t>(scaleShape.GetDim(kDimIdx)) != ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                  "In mx quantification, when x2's transposition is %s, scale's dimension %d shape should \
 be equal to x2 k dimension size[%lu] ceil div 64, but actual is [%ld].",
-                              inputParams_.transB ? "true" : "false", kDimIdx, inputParams_.kSize,
-                              scaleShape.GetDim(kDimIdx)),
-        return false);
-    OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) != inputParams_.nSize,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "In mx quantification, when x2's transposition is %s, scale's dimension %d \
+                                  inputParams_.transB ? "true" : "false", kDimIdx, inputParams_.kSize,
+                                  scaleShape.GetDim(kDimIdx)),
+            return false);
+        OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(nDimIdx)) != inputParams_.nSize,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "In mx quantification, when x2's transposition is %s, scale's dimension %d \
 shape should be equal to x2 n dimension size[%lu], but actual is [%ld].",
-                                          inputParams_.transB ? "true" : "false", nDimIdx, inputParams_.nSize,
-                                          scaleShape.GetDim(nDimIdx)),
-                    return false);
+                                              inputParams_.transB ? "true" : "false", nDimIdx, inputParams_.nSize,
+                                              scaleShape.GetDim(nDimIdx)),
+                        return false);
+    }
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - 1)) != MXFP_MULTI_BASE_SIZE,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "In mx quantification, scale's dimension 2 shape should be equal to 2, but \
