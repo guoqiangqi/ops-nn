@@ -53,6 +53,7 @@ REG_OP(RmsNormGradQuant)
     .OUTPUT(dx, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(dgamma, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
     .ATTR(div_mode, Bool, true)
+    .ATTR(quant_mode, String, "static")
     .ATTR(dst_type, Int, DT_INT8)
     .OP_END_FACTORY_REG(RmsNormGradQuant)
 

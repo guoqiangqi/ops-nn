@@ -160,11 +160,16 @@ protected:
     int32_t tailBlockCountWithoutPadDG_{0};
     int32_t binaryAddKDG_{0};
     int64_t tailCoreNumDG_{0};
+    // quant
+    bool hasScalesX_{false};
+    bool hasZeroPointX_{false};
+    bool divMode_{false};
+    int64_t quantMode_{0};
 
     ge::DataType dyDtype_{ge::DataType::DT_FLOAT};
     uint32_t tilingKey_{0};
     RmsNormGradRegbaseDgammaTilingData tilingData_;
-
+    ge::graphStatus CheckShapeBeSameWithOne(gert::Shape& shape);
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckInputsDtypeAndFormat();

@@ -33,6 +33,7 @@ constexpr int64_t INPUT_INDEX_1 = 1;
 constexpr int64_t INPUT_INDEX_2 = 2;
 constexpr int64_t INPUT_INDEX_3 = 3;
 constexpr int64_t INPUT_INDEX_4 = 4;
+constexpr int64_t INPUT_INDEX_5 = 5;
 constexpr int64_t TWO = 2;
 constexpr int64_t THREE = 3;
 constexpr int64_t FLOATBYTESIZE = 4;
@@ -40,6 +41,8 @@ constexpr int64_t DX_UB_FACTOR = 6144;
 constexpr uint32_t REG_BASE_KEY = 7000;
 constexpr uint32_t DX_SPLIT_KEY = 10;
 constexpr uint32_t DG_SPLIT_KEY = 1;
+constexpr uint32_t STATIC_QUANT_MODE = 0;
+
 const std::string OP_NAME = "RmsNormGradQuant";
 
 ge::graphStatus RmsNormGradQuantRegbaseTiling::GetPlatformInfo()
@@ -67,6 +70,19 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeAllPositive(gert::Shape
                 context_->GetNodeName(), "Dim %lu of input should be positive, but actual %ld.", i, shape.GetDim(i)),
             return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckShapeBeSameWithOne(gert::Shape& shape)
+{
+    OP_CHECK_IF(
+        shape.GetDimNum() != 1,
+        OP_LOGE(context_->GetNodeName(), "DimNum of shapes are not equal: %zu vs 1", shape.GetDimNum()),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        shape.GetDim(0) != 1,
+        OP_LOGE(context_->GetNodeName(), "Dim[0] of shapes are not equal: %zu vs 1", shape.GetDim(0)),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -152,6 +168,35 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
         return ge::GRAPH_FAILED;
     }
 
+    // check scalesX
+    inputShape = context_->GetInputShape(INPUT_INDEX_4);
+    if (inputShape != nullptr) {
+        hasScalesX_ = true;
+        auto storageShape4 = inputShape->GetStorageShape();
+        if (CheckShapeBeSameWithOne(storageShape4) != ge::GRAPH_SUCCESS) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeName(), "scalesX", ToString(storageShape4).c_str(),
+                "The shape of input scalesX should be same with [1]");
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        hasScalesX_ = false;
+    }
+
+    // check zeroPintX
+    inputShape = context_->GetInputShape(INPUT_INDEX_5);
+    if (inputShape != nullptr) {
+        auto storageShape5 = inputShape->GetStorageShape();
+        if (CheckShapeBeSameWithOne(storageShape5) != ge::GRAPH_SUCCESS) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeName(), "zeroPintX", ToString(storageShape5).c_str(),
+                "The shape of input zeroPintX should be same with [1]");
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        hasZeroPointX_ = false;
+    }
+
     CalcRowsAndCols(storageShape0, storageShape3);
 
     return ge::GRAPH_SUCCESS;
@@ -171,7 +216,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
         }
     }
 
-    auto dyDesc = context_->GetInputDesc(0);
+    auto dyDesc = context_->GetInputDesc(INPUT_INDEX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
     dyDtype_ = dyDesc->GetDataType();
     OP_CHECK_IF(
@@ -180,7 +225,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dy", ToString(dyDtype_).c_str(), "FLOAT, FLOAT16 or BF16"),
         return ge::GRAPH_FAILED);
 
-    auto xDesc = context_->GetInputDesc(1);
+    auto xDesc = context_->GetInputDesc(INPUT_INDEX_1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     auto xDtype = xDesc->GetDataType();
     if (dyDtype_ != xDtype) {
@@ -190,7 +235,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
         return ge::GRAPH_FAILED;
     }
 
-    auto rstdDesc = context_->GetInputDesc(2);
+    auto rstdDesc = context_->GetInputDesc(INPUT_INDEX_2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, rstdDesc);
     auto rstdDtype = rstdDesc->GetDataType();
     OP_CHECK_IF(
@@ -198,7 +243,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "rstd", ToString(rstdDtype).c_str(), "FLOAT"),
         return ge::GRAPH_FAILED);
 
-    auto gammaDesc = context_->GetInputDesc(3);
+    auto gammaDesc = context_->GetInputDesc(INPUT_INDEX_3);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
     auto gammaDtype = gammaDesc->GetDataType();
     if (gammaDtype != ge::DataType::DT_FLOAT && gammaDtype != dyDtype_) {
@@ -206,6 +251,32 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(),
             "The dtype of input gamma should be FLOAT or the same as the dtype of input dy");
         return ge::GRAPH_FAILED;
+    }
+
+    // check scaleX
+    auto scaleXDesc = context_->GetIntputDesc(INPUT_INDEX_4);
+    if (scaleXDesc != nullptr) {
+        auto scaleXDtype = scaleXDesc->GetDataType();
+        if (scaleXDtype != ge::DataType::DT_FLOAT && scaleXDtype != dyDtype_) {
+            std::string dtypeMsg = ToString(scaleXDtype);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "scaleX", dtypeMsg.c_str(),
+                "The dtype of input scaleX should be FLOAT or the same as the dtype of input dy");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // check zeroPointX
+    auto zeroPointXDesc = context_->GetIntputDesc(INPUT_INDEX_5);
+    if (zeroPointXDesc != nullptr) {
+        auto zeroPointXDtype = zeroPointXDesc->GetDataType();
+        if (zeroPointXDtype != ge::DataType::DT_INT32) {
+            std::string dtypeMsg = ToString(zeroPointXDtype);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "zeroPointX", dtypeMsg.c_str(),
+                "The dtype of input zeroPointX should be INT32");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     auto dxDesc = context_->GetOutputDesc(0);
@@ -246,6 +317,22 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "Inputs dtype/format invalid.");
         return ge::GRAPH_FAILED;
     }
+
+    // set Attrs
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs)
+    // check quant
+    const char* quantMode = attrs->GetAttrPointer<char>(ATTR_INDEX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, quantMode);
+    if (strcmp(quantMode, "static") == 0) {
+        quantMode_ = STATIC_QUANT_MODE;
+    } else {
+        OP_CHECK_IF(
+            (true), OP_LOGE(nodeName_, "the attr of quant mode should be static."), return ge::GRAPH_FAILED);
+    }
+    // set divMode
+    const bool* divModePtr = attrs->GetBool(ATTR_INDEX_1);
+    divMode_ = (divModePtr == nullptr) ? true : *divModePtr;
     return ge::GRAPH_SUCCESS;
 }
 

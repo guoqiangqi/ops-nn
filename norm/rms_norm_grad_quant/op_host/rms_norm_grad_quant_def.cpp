@@ -92,6 +92,7 @@ public:
             .Format(format950)
             .UnknownShapeFormat(format950);
 
+        this->Attr("quantMode").AttrType(REQUIRED).String("static");
         this->Attr("div_mode").AttrType(OPTIONAL).Bool(true);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_HIFLOAT8);
 
