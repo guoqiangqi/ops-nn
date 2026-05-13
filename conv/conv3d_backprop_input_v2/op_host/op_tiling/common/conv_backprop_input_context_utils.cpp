@@ -568,6 +568,17 @@ static bool UpdateDtypeParams(const gert::TilingContext *context, Conv3dBpInputV
   return true;
 }
 
+static std::string FormatSetToString(const std::unordered_set<ge::Format> &format_set) {
+  std::string result;
+  for (const auto &fmt : format_set) {
+    if (!result.empty()) {
+      result += "/";
+    }
+    result += ge::TypeUtils::FormatToSerialString(fmt);
+  }
+  return result;
+}
+
 static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter_input_index, size_t out_backprop_input_index, optiling::OpTypeV2 op_type) {
   // 获取输入输出的描述信息
   const auto out_backprop_desc = context->GetInputDesc(out_backprop_input_index);
