@@ -60,6 +60,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetLargeHkWkTilingMode()
         runInfo_.backprop_pad_u <= PAD_DIM_UP && runInfo_.backprop_pad_d <= PAD_DIM_UP &&
         runInfo_.dilation_h <= PAD_DIM_UP && runInfo_.dilation_w <= PAD_DIM_UP) {
         tilingRunInfo_.tilingHkWkMode = NO_TILING_HWK;
+        if (runInfo_.stride_d > runInfo_.kernel_d) {
+            runInfo_.initOutputFlag = 1;    // 存在跳过场景，默认开启清零
+        }
         return ge::GRAPH_SUCCESS;
     }
 
@@ -106,6 +109,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
             runInfo_.quantMode = static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
         }
     }
+
+    const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+ 	runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
 
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
@@ -485,7 +491,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     dxt.iterateOrder = l1Params.iterateOrder;
     dxt.enableVecTrans = tilingRunInfo_.enableVecTransFlag;
     dxt.enableFullLoad = tilingRunInfo_.enableFullLoadTiling;
-    if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK) {
+    if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.initOutputFlag = runInfo_.initOutputFlag;
     }
     dxt.isBiasFullLoad = l1Params.isBiasFullLoad;
@@ -905,7 +911,7 @@ void Conv3DDXV2InnerProductTiling::InitBaseMNK(L0TilingParams& l0Params)
     uint64_t alignedWiAl1 = std::max(static_cast<uint64_t>(l0Params.baseM) / runInfo_.dedx_w, ONE_U64) * runInfo_.dedx_w;
     if (runInfo_.kernel_h == ENABLE_TILING_HK_WK && runInfo_.kernel_w == ENABLE_TILING_HK_WK &&
         l0Params.baseM == BASIC_BLOCK_SIZE_512 && l0Params.baseK <= BASIC_BLOCK_SIZE_16 && totalCnt >= coreNum_ * TOTAL_CNT_LOWER_RATIO && totalCnt <= coreNum_ * TOTAL_CNT_UPPER_RATIO) {
-        if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2 && hwi>= BASIC_BLOCK_SIZE_512
+        if ((opType_ != optiling::OpTypeV2::kConv3DTransposeV2 && opType_ != optiling::OpTypeV2::kExtendConvTranspose) && hwi>= BASIC_BLOCK_SIZE_512
             && (alignedWiAl1 * mCnt < tilingRunInfo_.mValue || alignedWiAl1 >= BASIC_BLOCK_SIZE_512)) {
             l0Params.baseM = BASIC_BLOCK_SIZE_256;
             OP_LOGD(opName_, "Special adjust: totalCnt=%lu, baseM=%u, alignedWiAl1=%u",
