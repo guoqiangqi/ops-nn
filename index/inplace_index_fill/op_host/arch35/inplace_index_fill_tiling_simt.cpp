@@ -10,7 +10,9 @@
 
 /*!
  * \file inplace_index_fill_tiling_simt.cpp
- * \brief
+ * \brief SIMT tiling strategy with dual-path optimization:
+ *        - SIMD 搬运 x→y（UB 切分 + 双缓冲）
+ *        - SIMT 计算（路径A 稀疏 / 路径B 稠密 mask+顺序写）
  */
 
 #include "inplace_index_fill_tiling_simt.h"
@@ -21,101 +23,219 @@
 using namespace InplaceIndexFill;
 
 namespace optiling {
-constexpr uint64_t HALF_CORE_FACTOR = 2;       // 核心利用率阈值：至少使用一半核心
-constexpr uint64_t THREAD_HALVE_FACTOR = 2;    // 线程数减半因子
 
+// DCache 预留大小：128KB，SIMT 模式下 UB 需要预留给 DCache 使用
+constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
+// 最小 block 大小阈值：1KB，如果每核数据量小于此值则以此为准
+constexpr uint64_t BLOCK_SPLIT_THRESHOLD = 1024;
+
+// ============================================================================
+// IsCapable：SIMT 模板是兜底模板，无条件接受
+// ============================================================================
 bool InplaceIndexFillTilingSimt::IsCapable()
 {
     return true;
 }
 
-void InplaceIndexFillTilingSimt::BlockTiling(uint64_t dataSize, uint64_t numCores, uint64_t threadNum)
+// ============================================================================
+// CalcSimtUsedCoreNum：计算 SIMT 计算侧需要的核数
+// 策略：从 MAX_THREAD_NUM 开始，如果核利用率不足 50%，则减半线程数重新计算
+// 目的：确保至少使用一半的核，避免核闲置
+// ============================================================================
+int64_t InplaceIndexFillTilingSimt::CalcSimtUsedCoreNum()
 {
-    uint64_t perBlockData = (dataSize + numCores - 1) / numCores;
-    perBlockData = ((perBlockData + threadNum - 1) / threadNum) * threadNum;
-    uint64_t usedCoreNum = (dataSize + perBlockData - 1) / perBlockData;
-    uint64_t tailBlockData = dataSize - (usedCoreNum - 1) * perBlockData;
+    int64_t threadNum = MAX_THREAD_NUM;
+    // numel = P * N * Q（x 的总元素数），是路径B的遍历量上界
+    int64_t numel = inputData.numel;
+    // 每核至少需要 threadNum 个元素才能充分利用线程
+    int64_t simtUsedCoreNum = std::min(coreNum_, numel / threadNum);
 
-    tilingData_->usedCoreNum = usedCoreNum;
-    tilingData_->perBlockData = perBlockData;
-    tilingData_->tailBlockData = tailBlockData;
+    // 如果核利用率不足 50%，减半线程数重新计算
+    while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > static_cast<int64_t>(MIN_THREAD_NUM))) {
+        threadNum = threadNum / 2;
+        simtUsedCoreNum = std::min(coreNum_, numel / threadNum);
+    }
+
+    return simtUsedCoreNum;
 }
 
+// ============================================================================
+// DoUBTiling：UB 切分策略
+// 将 x 的 numel 个元素切分为多个 block，分配给各核搬运
+// 考虑 UB 容量限制和双缓冲
+// ============================================================================
+void InplaceIndexFillTilingSimt::DoUBTiling()
+{
+    int64_t simdUsedCoreNum = coreNum_;
+    int64_t numel = inputData.numel;
+    // 平均每核要处理的元素数
+    int64_t numelPerCore = (numel + simdUsedCoreNum - 1) / simdUsedCoreNum;
+    int64_t blockSize = 0;
+    int64_t tailBlockSize = 0;
+
+    // 如果每核数据量小于阈值（1KB），以阈值大小为 block，重新计算核数
+    if (numelPerCore * inputData.xDtypeSize <= static_cast<int64_t>(BLOCK_SPLIT_THRESHOLD)) {
+        int64_t numelMinThreshold = BLOCK_SPLIT_THRESHOLD / inputData.xDtypeSize;
+        numelPerCore = numelMinThreshold;
+        blockSize = numelPerCore;
+
+        int64_t totalSliceNum = (numel + blockSize - 1) / blockSize;
+        simdUsedCoreNum = totalSliceNum;
+        tailBlockSize = numel - numelPerCore * (simdUsedCoreNum - 1);
+
+        inputData.frontCoreNum = 0;
+        inputData.blockSize = blockSize;
+        inputData.tailBlockSize = tailBlockSize;
+        inputData.loopsPerFrontCore = 1;
+        inputData.loopsPerTailCore = 1;
+    } else {
+        // UB 容量计算：(ubSize - DCache预留) / 双缓冲数 / 元素字节数
+        int64_t maxUbAvailable = static_cast<int64_t>((ubSize - DCACHE_SIZE_SIMT) / N_BUFFER / inputData.xDtypeSize);
+        // 向下对齐到 32 字节边界（确保 DMA 对齐）
+        int64_t oneBlockNum = 32 / inputData.xDtypeSize;
+        maxUbAvailable = (maxUbAvailable / oneBlockNum) * oneBlockNum;
+
+        // blockSize = min(每核数据量, UB 最大容量)
+        int64_t ubFactor = std::min(numelPerCore, maxUbAvailable);
+        blockSize = ubFactor;
+
+        // 根据 blockSize 计算总切片数
+        int64_t totalSliceNum = (numel + blockSize - 1) / blockSize;
+        tailBlockSize = numel - (totalSliceNum - 1) * blockSize;
+
+        // 将切片分配给各核
+        int64_t frontCoreNum = totalSliceNum % simdUsedCoreNum;
+        int64_t loopsPerFrontCore = (totalSliceNum + simdUsedCoreNum - 1) / simdUsedCoreNum;
+        int64_t loopsPerTailCore = totalSliceNum / simdUsedCoreNum;
+
+        inputData.frontCoreNum = frontCoreNum;
+        inputData.blockSize = blockSize;
+        inputData.tailBlockSize = tailBlockSize;
+        inputData.loopsPerFrontCore = loopsPerFrontCore;
+        inputData.loopsPerTailCore = loopsPerTailCore;
+    }
+
+    // 使用的核数取 SIMD 搬运核数和 SIMT 计算核数的最大值
+    simdUsedCoreNum_ = simdUsedCoreNum;
+    simtUsedCoreNum_ = CalcSimtUsedCoreNum();
+    usedCoreNum = numel == 0 ? coreNum_ : std::max(simdUsedCoreNum_, simtUsedCoreNum_);
+}
+
+// ============================================================================
+// DoOpTiling：主 tiling 入口
+// ============================================================================
 ge::graphStatus InplaceIndexFillTilingSimt::DoOpTiling()
 {
     coreNum_ = coreNum;
-    uint64_t dataSize = inputData.totalDataSize;
-    uint64_t threadNum = MAX_THREAD_NUM;
 
-    // 空tensor处理
+    // 空 tensor 处理
     if (inputData.preDimProduct == 0 || inputData.dimSize == 0 || inputData.postDimProduct == 0) {
-        // 出现空tensor直接传入pnq，在kernel侧先处理空tesnor情况，出现pnq==0，return
-        tilingData_->preDimProduct = inputData.preDimProduct;
-        tilingData_->dimSize = inputData.dimSize;
-        tilingData_->postDimProduct = inputData.postDimProduct;
-        tilingData_->usedCoreNum = 1;   // 空tensor场景核数1
+        usedCoreNum = 1;
+        simdUsedCoreNum_ = 1;
+        simtUsedCoreNum_ = 1;
+        SetTilingData();
         return ge::GRAPH_SUCCESS;
     }
 
-    BlockTiling(dataSize, coreNum_, threadNum);
-    tilingData_->threadNum = threadNum; // 先赋值，防止后续循环不进入，线程为0
-
-    while (tilingData_->usedCoreNum <= coreNum_ / HALF_CORE_FACTOR && threadNum > MIN_THREAD_NUM) {
-        threadNum /= THREAD_HALVE_FACTOR;
-        tilingData_->threadNum = threadNum;
-
-        // 打印查看线程获取情况，后续删掉
-        std::ostringstream info;
-        info << "threadNum: " << threadNum << std::endl;
-        info << "tilingData_->threadNum: " << tilingData_->threadNum << std::endl;
-        OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
-
-        BlockTiling(dataSize, coreNum_, threadNum);
-    }
-
+    DoUBTiling();
     SetTilingData();
 
     return ge::GRAPH_SUCCESS;
 }
 
+// ============================================================================
+// GetWorkspaceSize：申请 workspace 内存
+// 路径B 需要 N 字节的 mask 位图存放在 workspace 上
+// ============================================================================
+ge::graphStatus InplaceIndexFillTilingSimt::GetWorkspaceSize()
+{
+    size_t sysWorkspaceSize = SYS_WORKSPACE_SIZE;
+    auto platformPtr = context_->GetPlatformInfo();
+    if (platformPtr != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+        sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    }
+
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    // workspace = N 字节（mask 位图）+ 系统 workspace
+    currentWorkspace[0] = (inputData.dimSize * sizeof(int8_t)) + sysWorkspaceSize;
+
+    // 设置核间同步模式（BuildIndicesMask 需要 SyncAll）
+    context_->SetScheduleMode(1);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ============================================================================
+// GetTilingKey：生成 tiling key
+// ============================================================================
 uint64_t InplaceIndexFillTilingSimt::GetTilingKey() const
 {
-    uint64_t totalDataSize = tilingData_->totalDataSize;
-    uint64_t addrMode = (totalDataSize > INT32_MAX) ? TPL_MODE_ADDR_INT64 : TPL_MODE_ADDR_INT32;
-    return GET_TPL_TILING_KEY(TPL_MODE_SIMT, addrMode);
+    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_SIMT);
+    uint64_t addrMode = static_cast<uint64_t>(TPL_MODE_ADDR_INT32);
+
+    // 如果总数据量超过 INT32_MAX，使用 64 位地址模式
+    uint64_t processNum = static_cast<uint64_t>(inputData.indicesNum) *
+                          static_cast<uint64_t>(inputData.preDimProduct) *
+                          static_cast<uint64_t>(inputData.postDimProduct);
+    if (static_cast<uint64_t>(inputData.numel) > static_cast<uint64_t>(INT32_MAX) ||
+        processNum > static_cast<uint64_t>(INT32_MAX)) {
+        addrMode = static_cast<uint64_t>(TPL_MODE_ADDR_INT64);
+    }
+
+    return GET_TPL_TILING_KEY(templateMode, addrMode);
 }
 
+// ============================================================================
+// SetTilingData：将计算结果写入 tiling 数据结构
+// ============================================================================
 void InplaceIndexFillTilingSimt::SetTilingData()
 {
-    tilingData_->preDimProduct = inputData.preDimProduct;
-    tilingData_->dimSize = inputData.dimSize;
-    tilingData_->postDimProduct = inputData.postDimProduct;
-    tilingData_->indicesNum = inputData.indicesNum;
-    tilingData_->totalDataSize = inputData.totalDataSize;
-    tilingData_->tilingKeySimt = GetTilingKey();
-    usedCoreNum = tilingData_->usedCoreNum;
+    auto* tilingData = context_->GetTilingData<InplaceIndexFillSimtTilingData>();
+    tilingData->tilingKeySimt = GetTilingKey();
+    tilingData->p = inputData.preDimProduct;
+    tilingData->n = inputData.dimSize;
+    tilingData->q = inputData.postDimProduct;
+    tilingData->indicesNum = inputData.indicesNum;
+    tilingData->coreNum = coreNum_;
+    tilingData->usedCoreNum = usedCoreNum;
+    tilingData->simdUsedCoreNum = simdUsedCoreNum_;
+    tilingData->simtUsedCoreNum = simtUsedCoreNum_;
+    tilingData->frontCoreNum = inputData.frontCoreNum;
+    tilingData->blockSize = inputData.blockSize;
+    tilingData->tailBlockSize = inputData.tailBlockSize;
+    tilingData->loopsPerFrontCore = inputData.loopsPerFrontCore;
+    tilingData->loopsPerTailCore = inputData.loopsPerTailCore;
 }
 
+// ============================================================================
+// DumpTilingInfo：打印 tiling 信息用于调试
+// ============================================================================
 void InplaceIndexFillTilingSimt::DumpTilingInfo()
 {
+    auto* tilingData = context_->GetTilingData<InplaceIndexFillSimtTilingData>();
     std::ostringstream info;
-    info << "tilingKeySimt: " << tilingData_->tilingKeySimt << std::endl;
-    info << "preDimProduct: " << tilingData_->preDimProduct << std::endl;
-    info << "dimSize: " << tilingData_->dimSize << std::endl;
-    info << "postDimProduct: " << tilingData_->postDimProduct << std::endl;
-    info << "indicesNum: " << tilingData_->indicesNum << std::endl;
-    info << "totalDataSize: " << tilingData_->totalDataSize << std::endl;
-    info << "usedCoreNum: " << tilingData_->usedCoreNum << std::endl;
-    info << "perBlockData: " << tilingData_->perBlockData << std::endl;
-    info << "tailBlockData: " << tilingData_->tailBlockData << std::endl;
-    info << "threadNum: " << tilingData_->threadNum << std::endl;
+    info << "tilingKeySimt: " << tilingData->tilingKeySimt
+         << ", p: " << tilingData->p
+         << ", n: " << tilingData->n
+         << ", q: " << tilingData->q
+         << ", indicesNum: " << tilingData->indicesNum
+         << ", usedCoreNum: " << tilingData->usedCoreNum
+         << ", simdUsedCoreNum: " << tilingData->simdUsedCoreNum
+         << ", simtUsedCoreNum: " << tilingData->simtUsedCoreNum
+         << ", frontCoreNum: " << tilingData->frontCoreNum
+         << ", blockSize: " << tilingData->blockSize
+         << ", tailBlockSize: " << tilingData->tailBlockSize
+         << ", loopsPerFrontCore: " << tilingData->loopsPerFrontCore
+         << ", loopsPerTailCore: " << tilingData->loopsPerTailCore;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
+// ============================================================================
+// PostTiling：设置 blockDim
+// ============================================================================
 ge::graphStatus InplaceIndexFillTilingSimt::PostTiling()
 {
-    // 设置blockDim，即参与计算的Vector核数
-    int64_t usedCoreNum = tilingData_->usedCoreNum;
     context_->SetBlockDim(usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }

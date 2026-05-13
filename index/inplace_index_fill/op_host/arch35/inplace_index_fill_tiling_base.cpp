@@ -78,6 +78,7 @@ ge::graphStatus InplaceIndexFillTilingBase::CheckDataType()
         OP_LOGE(context_->GetNodeName(), "indices should be of type int32 or int64."), return ge::GRAPH_FAILED);
     inputData.xDtypeSize = ge::GetSizeByDataType(xDType);
     inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDType);
+    inputData.indicesDtype = indicesDType;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -132,6 +133,7 @@ ge::graphStatus InplaceIndexFillTilingBase::GetShapeAttrsInfo()
     auto indicesShape = indicesShapePtr->GetStorageShape();
     inputData.indicesNum = indicesShape.GetDim(0);
     inputData.totalDataSize = inputData.preDimProduct * inputData.indicesNum * inputData.postDimProduct;
+    inputData.numel = inputData.preDimProduct * inputData.dimSize * inputData.postDimProduct;
 
     return ge::GRAPH_SUCCESS;
 }
