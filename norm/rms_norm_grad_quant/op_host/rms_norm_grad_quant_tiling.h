@@ -161,10 +161,13 @@ protected:
     int32_t binaryAddKDG_{0};
     int64_t tailCoreNumDG_{0};
     // quant
-    bool hasScalesX_{false};
-    bool hasZeroPointX_{false};
-    bool divMode_{false};
+    rms_norm_grad_quant::ComputeModeScalesX hasScalesX_;
+    rms_norm_grad_quant::ComputeModeZeroPointX hasZeroPointX_;
+    rms_norm_grad_quant::ComputeModeDivMode divMode_;
     int64_t quantMode_{0};
+    // compuet_mode
+    rms_norm_grad_quant::ComputeModeDx computeModeDx_;
+    rms_norm_grad_quant::ComputeModeDgamma computeModeDgamma_;
 
     ge::DataType dyDtype_{ge::DataType::DT_FLOAT};
     uint32_t tilingKey_{0};

@@ -20,6 +20,7 @@
 
 namespace optiling {
 using namespace Ops::Base;
+using namespace rms_norm_grad_quant;
 constexpr int64_t MIN_DATANUM_PER_CORE = 1024;
 constexpr int64_t UB_RESERVED_SIZE = 256;
 constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -171,7 +172,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
     // check scalesX
     inputShape = context_->GetInputShape(INPUT_INDEX_4);
     if (inputShape != nullptr) {
-        hasScalesX_ = true;
+        hasScalesX_ = ComputeModeScalesX::WITH_SCALES_X;
         auto storageShape4 = inputShape->GetStorageShape();
         if (CheckShapeBeSameWithOne(storageShape4) != ge::GRAPH_SUCCESS) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -180,12 +181,13 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
             return ge::GRAPH_FAILED;
         }
     } else {
-        hasScalesX_ = false;
+        hasScalesX_ = ComputeModeScalesX::WITHOUT_SCALES_X;
     }
 
     // check zeroPintX
     inputShape = context_->GetInputShape(INPUT_INDEX_5);
     if (inputShape != nullptr) {
+        hasZeroPointX_ = ComputeModeZeroPointX::WITH_ZERO_POINT_X;
         auto storageShape5 = inputShape->GetStorageShape();
         if (CheckShapeBeSameWithOne(storageShape5) != ge::GRAPH_SUCCESS) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -194,7 +196,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
             return ge::GRAPH_FAILED;
         }
     } else {
-        hasZeroPointX_ = false;
+        hasZeroPointX_ = ComputeModeZeroPointX::WITHOUT_ZERO_POINT_X;
     }
 
     CalcRowsAndCols(storageShape0, storageShape3);
@@ -332,7 +334,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetShapeAttrsInfo()
     }
     // set divMode
     const bool* divModePtr = attrs->GetBool(ATTR_INDEX_1);
-    divMode_ = (divModePtr == nullptr) ? true : *divModePtr;
+    bool divMode = (divModePtr == nullptr) ? true : *divModePtr;
+    divMode_ = divMode ? ComputeModeDivMode::DIV_MODE : ComputeModeDivMode::NOT_DIV_MODE;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -344,7 +347,12 @@ bool RmsNormGradQuantRegbaseTiling::IsCapable()
 uint64_t RmsNormGradQuantRegbaseTiling::GetTilingKey() const
 {
     RmsNormGradQuantTilingKey tilingKey;
-    tilingKey.SetComputeModeDx(ComputeModeDx::FULL_LOAD);// to do
+    
+    tilingKey.SetComputeModeDx(computeModeDx_);
+    tilingKey.SetComputeModeDgamma(computeModeDgamma_);
+    tilingKey.SetComputeModeScalesX(hasScalesX_);
+    tilingKey.SetComputeModeZeroPointX(hasZeroPointX_);
+    tilingKey.SetComputeModeDivMode(divMode_);
 
     return tilingKey.GetTilingKey();
 }
@@ -393,7 +401,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
     blockFactorDx_ = Ops::Base::CeilDiv(rows_, static_cast<int64_t>(aivCoreNum_));
     usedCoreNumDx_ = Ops::Base::CeilDiv(rows_, blockFactorDx_);
     if (cols_ > DX_UB_FACTOR) {
-        tilingKey_ += DX_SPLIT_KEY;
+        // tilingKey_ += DX_SPLIT_KEY;
+        computeModeDx_ = ComputeModeDx::SPLIT_D;
         bodyPart_ = 1; // only for splitD
         int32_t powerofTwoValueDx = 0;
         while (bodyPart_ < cols_ / TWO) {
@@ -464,7 +473,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDgamma()
     } else {
         // UB二分累加
         isFullLoadDG_ = false;
-        tilingKey_ += DG_SPLIT_KEY;
+        // tilingKey_ += DG_SPLIT_KEY;
+        computeModeDgamma_ = ComputeModeDgamma::SPLIT_D;
         // 反算一次UB能放下多少数据rows
         // 一行数据的buffer为(dy + x + dgamma + dgamma1) *64 + (binaryAddCache + rstd)
         maxRowsNumDG_ = ubSize_ / BUFFER_NUM / ((vlFp32_ * 4 + TWO) * FLOATBYTESIZE);
@@ -496,7 +506,9 @@ void RmsNormGradQuantRegbaseTiling::LogTilingResult()
 ge::graphStatus RmsNormGradQuantRegbaseTiling::DoOpTiling()
 {
     ge::graphStatus result = ge::GRAPH_SUCCESS;
-    tilingKey_ = REG_BASE_KEY;
+    computeModeDx_ = ComputeModeDx::FULL_LOAD;
+    computeModeDgamma_ = ComputeModeDgamma::FULL_LOAD;
+
     // split cores
     CalcUsedCoreNumGamma();
 
