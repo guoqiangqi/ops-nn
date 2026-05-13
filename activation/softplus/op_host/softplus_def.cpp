@@ -39,10 +39,9 @@ class Softplus : public OpDef {
                 .NeedCheckSupportFlag(false)
                 .PrecisionReduceFlag(true)
                 .ExtendCfgInfo("opFile.value", "softplus_apt");
-            this->AICore().AddConfig("ascend950", aicoreConfig);
-            this->AICore().AddConfig("mc62cm12a", aicoreConfig);
+this->AICore().AddConfig("ascend950", aicoreConfig);
         }
-};
+    };
 
 OP_ADD(Softplus);
 }  // namespace ops
