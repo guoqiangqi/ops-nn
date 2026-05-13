@@ -67,13 +67,30 @@ bool UniqueDimTilingHelper::GetShapeInfo()
 
     auto inputShape = context_->GetInputShape(0)->GetStorageShape();
     totalElements_ = inputShape.GetShapeSize();
+    int64_t dimNum = inputShape.GetDimNum();
 
-    // dim=0 always, input is already [num_inp, row_len]
-    numInp_ = inputShape.GetDim(0);
+    // Read dim from attrs (attr index 0)
+    auto attrs = context_->GetAttrs();
+    int64_t rawDim = 0;
+    if (attrs != nullptr && attrs->GetAttrNum() >= 1) {
+        const int64_t *dimPtr = attrs->GetAttrPointer<int64_t>(0);
+        if (dimPtr != nullptr) {
+            rawDim = *dimPtr;
+        }
+    }
+    dim_ = (rawDim < 0) ? (rawDim + dimNum) : rawDim;
+
+    numInp_ = inputShape.GetDim(dim_);
     rowLen_ = (numInp_ > 0) ? totalElements_ / numInp_ : 0;
 
-    OP_LOGI("GetShapeInfo", "dataType=%d, dtSize=%ld, numInp=%ld, rowLen=%ld", static_cast<int32_t>(dataTypeX_),
-            dtSizeX_, numInp_, rowLen_);
+    outerSize_ = 1;
+    for (int64_t i = 0; i < dim_; i++) {
+        outerSize_ *= inputShape.GetDim(i);
+    }
+    innerSize_ = (numInp_ > 0) ? rowLen_ / outerSize_ : 0;
+
+    OP_LOGI("GetShapeInfo", "dataType=%d, dtSize=%ld, dim=%ld, numInp=%ld, rowLen=%ld, outerSize=%ld, innerSize=%ld",
+            static_cast<int32_t>(dataTypeX_), dtSizeX_, dim_, numInp_, rowLen_, outerSize_, innerSize_);
     return true;
 }
 
@@ -81,13 +98,8 @@ bool UniqueDimTilingHelper::ReadAttrs()
 {
     auto attrs = context_->GetAttrs();
     if (attrs != nullptr && attrs->GetAttrNum() >= 4) {
-        const int64_t *dim = attrs->GetAttrPointer<int64_t>(0);
         const bool *ri = attrs->GetAttrPointer<bool>(2);
         const bool *rc = attrs->GetAttrPointer<bool>(3);
-        if (dim != nullptr && *dim != 0) {
-            OP_LOGE(context_->GetNodeName(), "UniqueDim only supports dim=0, got dim=%ld", *dim);
-            return false;
-        }
         if (ri != nullptr) {
             returnInverse_ = *ri;
         }
@@ -141,7 +153,12 @@ bool UniqueDimTilingHelper::ComputeWorkspaces()
     partialSumOffset_ = CeilAlign(countsOffset_ + N * IDX_SIZE, ALIGNMENT);
     globalPrefixOffset_ = CeilAlign(partialSumOffset_ + CN * MAGIC_GM_PAGE_SIZE, ALIGNMENT);
     shapeOutOffset_ = CeilAlign(globalPrefixOffset_ + (CN + 1) * IDX_SIZE, ALIGNMENT);
-    workspaceSize_ = CeilAlign(shapeOutOffset_ + SHAPE_LEN * sizeof(uint64_t), ALIGNMENT);
+    transposeDstOffset_ = CeilAlign(shapeOutOffset_ + SHAPE_LEN * sizeof(uint64_t), ALIGNMENT);
+    if (dim_ != 0) {
+        workspaceSize_ = CeilAlign(transposeDstOffset_ + totalElements_ * dtSizeX_, ALIGNMENT);
+    } else {
+        workspaceSize_ = transposeDstOffset_;
+    }
 
     OP_LOGI("ComputeWorkspaces", "workspaceSize=%ld", workspaceSize_);
     return true;
@@ -172,6 +189,11 @@ void UniqueDimTilingHelper::SetTilingData(UniqueDimTilingData *tiling)
     tiling->set_globalPrefixOffset(globalPrefixOffset_);
     tiling->set_shapeOutOffset(shapeOutOffset_);
     tiling->set_workspaceSize(workspaceSize_);
+
+    tiling->set_dim(dim_);
+    tiling->set_outerSize(outerSize_);
+    tiling->set_innerSize(innerSize_);
+    tiling->set_transposeDstOffset(transposeDstOffset_);
 
     size_t *currentWorkspace = context_->GetWorkspaceSizes(1);
     usedCoreNum_ = (usedCoreNum_ > 0) ? usedCoreNum_ : 1;

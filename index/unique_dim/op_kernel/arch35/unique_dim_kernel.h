@@ -114,6 +114,38 @@ inline void SimtCopyRange(int64_t start, int64_t end, __gm__ uint32_t *src, __gm
 }
 
 // ============================================================
+// Simt transpose: [outerSize, dkSize, innerSize] → [dkSize, outerSize, innerSize]
+// Transposes input data so that slices along target dim become contiguous rows.
+// For dim=0 (outerSize=1), this is a no-op (identity layout).
+// ============================================================
+template <typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtTransposeDim(int64_t outerSize, int64_t dkSize, int64_t innerSize,
+                              __gm__ T *src, __gm__ T *dst)
+{
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
+    int32_t tid = Simt::GetThreadIdx();
+    int32_t threadNum = Simt::GetThreadNum();
+    int64_t total = outerSize * dkSize * innerSize;
+    int64_t dkInner = dkSize * innerSize;
+
+    for (int64_t flat = tid; flat < total; flat += threadNum) {
+        int64_t j = flat / dkInner;
+        int64_t rem = flat % dkInner;
+        int64_t i = rem / innerSize;
+        int64_t l = rem % innerSize;
+        dst[i * outerSize * innerSize + j * innerSize + l] = src[flat];
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+}
+
+// ============================================================
 // Simt Phase 1 All-in-One: Sort tiles in UB + multi-round GM merge
 // in a single VF_CALL to avoid cross-VF_CALL GM cache visibility issues.
 // Uses identity indices (no Phase0 dependency).
@@ -630,6 +662,11 @@ public:
         blockDimX_ = static_cast<int32_t>(tiling->blockDimX);
         tileSize_ = tiling->tileSize;
 
+        dim_ = tiling->dim;
+        outerSize_ = tiling->outerSize;
+        innerSize_ = tiling->innerSize;
+        transposeDstOffset_ = tiling->transposeDstOffset;
+
         coreStart_ = coreId_ * elementsPerCore_;
         coreLen_ = isFinalCore_ ? tailCoreElements_ : elementsPerCore_;
 
@@ -659,6 +696,8 @@ public:
 
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
+
+        effectiveInputFlat_ = (__gm__ T *)inputFlatGm_.GetPhyAddr();
     }
 
     __aicore__ inline void Process()
@@ -672,6 +711,8 @@ public:
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
+
+        Phase_transpose();
 
         Phase1_BlockSort();
         SyncEvent<HardEvent::MTE3_S>();
@@ -741,6 +782,27 @@ private:
     }
 
     // ============================================================
+    // Phase transpose: transpose input data if dim!=0
+    // Rearranges [outerSize, numInp, innerSize] → [numInp, outerSize, innerSize]
+    // so that slices along the target dim become contiguous rows.
+    // ============================================================
+    __aicore__ inline void Phase_transpose()
+    {
+        if (dim_ == 0) {
+            return;
+        }
+        Simt::VF_CALL<SimtTransposeDim<T>>(
+            Simt::Dim3(blockDimX_),
+            outerSize_, numInp_, innerSize_,
+            effectiveInputFlat_,
+            (__gm__ T *)(ws_ + transposeDstOffset_));
+        effectiveInputFlat_ = (__gm__ T *)(ws_ + transposeDstOffset_);
+        SyncEvent<HardEvent::MTE3_S>();
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+    }
+
+    // ============================================================
     // Phase 1: Per-core sort — tile sort + intra-core merge in single VF_CALL
     // ============================================================
     __aicore__ inline void Phase1_BlockSort()
@@ -757,7 +819,7 @@ private:
             coreStart_, coreLen_, tileSize_, numLocalTiles,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+            effectiveInputFlat_,
             rowLen_,
             ubBufPtr64_);
     }
@@ -786,7 +848,7 @@ private:
                             mergeStart, mergeMid, mergeEnd,
                             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
                             (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
-                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            effectiveInputFlat_,
                             rowLen_);
                     } else {
                         Simt::VF_CALL<SimtMergePair<T>>(
@@ -794,7 +856,7 @@ private:
                             mergeStart, mergeMid, mergeEnd,
                             (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                            effectiveInputFlat_,
                             rowLen_);
                     }
                 }
@@ -867,7 +929,7 @@ private:
             coreStart_, coreLen_,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
-            (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+            effectiveInputFlat_,
             rowLen_);
     }
 
@@ -965,7 +1027,7 @@ private:
                 Simt::Dim3(blockDimX_),
                 outStart, outEnd,
                 (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-                (__gm__ T *)inputFlatGm_.GetPhyAddr(),
+                effectiveInputFlat_,
                 (__gm__ T *)valueOutGm_.GetPhyAddr(),
                 rowLen_);
         }
@@ -1121,6 +1183,13 @@ private:
     int64_t coreStart_ = 0;
     int64_t coreLen_ = 0;
     bool isFinalCore_ = false;
+
+    // Transpose support for dim!=0
+    int64_t dim_ = 0;
+    int64_t outerSize_ = 0;
+    int64_t innerSize_ = 0;
+    int64_t transposeDstOffset_ = 0;
+    __gm__ T *effectiveInputFlat_ = nullptr;
 
     // Runtime result
     int64_t totalUnique_ = 0;

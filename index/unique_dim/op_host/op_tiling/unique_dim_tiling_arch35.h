@@ -40,6 +40,10 @@ TILING_DATA_FIELD_DEF(int64_t, partialSumOffset);
 TILING_DATA_FIELD_DEF(int64_t, globalPrefixOffset);
 TILING_DATA_FIELD_DEF(int64_t, shapeOutOffset);
 TILING_DATA_FIELD_DEF(int64_t, workspaceSize);
+TILING_DATA_FIELD_DEF(int64_t, dim);
+TILING_DATA_FIELD_DEF(int64_t, outerSize);
+TILING_DATA_FIELD_DEF(int64_t, innerSize);
+TILING_DATA_FIELD_DEF(int64_t, transposeDstOffset);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(UniqueDim, UniqueDimTilingData)
@@ -105,6 +109,12 @@ private:
     int64_t globalPrefixOffset_ = 0;
     int64_t shapeOutOffset_ = 0;
     int64_t workspaceSize_ = 0;
+
+    // transpose support for dim!=0
+    int64_t dim_ = 0;
+    int64_t outerSize_ = 1;
+    int64_t innerSize_ = 1;
+    int64_t transposeDstOffset_ = 0;
 };
 
 } // namespace optiling

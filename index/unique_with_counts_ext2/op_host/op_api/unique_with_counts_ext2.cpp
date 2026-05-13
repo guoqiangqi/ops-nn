@@ -39,9 +39,6 @@ static bool CheckSupport4UniqueDim(const aclTensor* self, int64_t dim)
     OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(),
              OP_LOGW("UniqueDim AICore only support ASCEND950."),
              return false);
-    OP_CHECK(dim == 0,
-             OP_LOGW("UniqueDim AICore only support dim=0."),
-             return false);
     OP_CHECK(CheckType(self->GetDataType(), X_DTYPE_SUPPORT_LIST_ASCEND950),
              OP_LOGW("UniqueDim AICore only support bf16/fp16/fp32 input."),
              return false);
