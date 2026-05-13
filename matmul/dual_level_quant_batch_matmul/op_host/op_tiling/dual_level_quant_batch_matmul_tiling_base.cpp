@@ -104,18 +104,27 @@ bool GetInputs(DualLevelQuantBatchMatmulInfo& matmulInfo, const gert::TilingCont
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     OP_TILING_CHECK(
-        x1ShapeLen != DIM_NUM || x2ShapeLen != DIM_NUM,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context,
-            "input x1 dimension and x2 dimension should be 2, "
-            "but x1 dimension: %zu, x2 dimension: %zu",
-            x1ShapeLen, x2ShapeLen),
+        x1ShapeLen != DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x1", (std::to_string(x1ShapeLen) + "D").c_str(), "dimension should be 2"),
+        return false);
+    OP_TILING_CHECK(
+        x2ShapeLen != DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x2", (std::to_string(x2ShapeLen) + "D").c_str(), "dimension should be 2"),
         return false);
 
     // not yet support empty tensor for input
     OP_TILING_CHECK(
-        x1Shape.GetShapeSize() == 0 || x2Shape.GetShapeSize() == 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(context, "Not yet support empty tensor"), return false);
+        x1Shape.GetShapeSize() == 0,
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "x1", "0", "empty tensor is not supported"),
+        return false);
+    OP_TILING_CHECK(
+        x2Shape.GetShapeSize() == 0,
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "x2", "0", "empty tensor is not supported"),
+        return false);
 
     auto x1Outer = x1Shape.GetDim(0);
     auto x1Inner = x1Shape.GetDim(1);
@@ -127,11 +136,10 @@ bool GetInputs(DualLevelQuantBatchMatmulInfo& matmulInfo, const gert::TilingCont
     auto kX2 = matmulInfo.transB ? x2Inner : x2Outer;
     OP_TILING_CHECK(
         kX1 != kX2,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context,
-            "Inputs dimension is not match, "
-            "x1 kSize: %ld, x2 kSize: %ld",
-            kX1, kX2),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "x1, x2",
+            (std::string("x1_k: ") + std::to_string(kX1) + ", x2_k: " + std::to_string(kX2)).c_str(),
+            "k-axis of the two inputs are different"),
         return false);
     matmulInfo.kSize = kX1;
     return true;

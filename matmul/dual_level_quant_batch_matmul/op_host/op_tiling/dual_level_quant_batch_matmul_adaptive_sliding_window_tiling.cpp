@@ -371,7 +371,9 @@ bool DualLevelQuantBatchMatmulTilingASW::OptimizeEdgeBasicBlock()
 bool DualLevelQuantBatchMatmulTilingASW::GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain)
 {
     OP_TILING_CHECK(
-        matmulInfo_.mSize == 0UL, CUBE_INNER_ERR_REPORT(matmulInfo_.opName, "Input size of the M-axis is zero."),
+        matmulInfo_.mSize == 0UL,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            matmulInfo_.opName, "mSize", "0", "M-axis size cannot be 0"),
         return false);
     uint64_t mCnt = ops::CeilDiv(matmulInfo_.mSize, adaptiveWin_.baseM);
     uint64_t mTailSize = matmulInfo_.mSize % adaptiveWin_.baseM;
