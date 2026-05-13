@@ -14,6 +14,7 @@
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 using namespace op;
 
@@ -70,7 +71,14 @@ TEST_F(l2_hardsigmoid_backward_test, case_003_bfloat16)
 
   uint64_t workspaceSize = 0;
   aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+  if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
+      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910E) {
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    ut.TestPrecision();
+  } else {
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+  }
 }
 
 TEST_F(l2_hardsigmoid_backward_test, case_004_mixed_dtype)

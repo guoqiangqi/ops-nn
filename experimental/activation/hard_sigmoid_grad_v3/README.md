@@ -84,21 +84,21 @@ aclnnStatus aclnnHardsigmoidBackward(
     <td>gradOutput</td>
     <td>输入</td>
     <td>上游梯度张量。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT、FLOAT16；BFLOAT16 仅支持 Ascend910B 及后续同代 SoC</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>self</td>
     <td>输入</td>
     <td>前向输入张量，用于生成 HardSigmoid 反向掩码。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT、FLOAT16；BFLOAT16 仅支持 Ascend910B 及后续同代 SoC</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>out</td>
     <td>输出</td>
     <td>计算得到的输入梯度张量。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16</td>
+    <td>FLOAT、FLOAT16；BFLOAT16 仅支持 Ascend910B 及后续同代 SoC</td>
     <td>ND</td>
   </tr>
 </tbody>
@@ -142,7 +142,7 @@ aclnnStatus aclnnHardsigmoidBackward(
 ```bash
 source /usr/local/Ascend/cann-8.5.0-beta.1/set_env.sh
 export LD_LIBRARY_PATH=/usr/local/Ascend/cann-8.5.0-beta.1/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH}
-cd /root/src/cann/ops-nn/experimental/activation/hard_sigmoid_grad_v3/examples
+cd /root/src/cwzhang/ops-nn/experimental/activation/hard_sigmoid_grad_v3/examples
 bash run.sh
 ```
 
@@ -152,7 +152,7 @@ bash run.sh
 
 ```bash
 source /usr/local/Ascend/cann/set_env.sh
-cd /root/src/cann/ops-nn
+cd /root/src/cwzhang/ops-nn
 bash build.sh --experimental --ops=hard_sigmoid_grad_v3 -u --opapi -j8 -O2
 ```
 
@@ -165,6 +165,6 @@ source /root/src/kernel/ascend-kernel/.venv/bin/activate
 cd /root/src/testcase
 atk node --backend npu --devices 2 \
   node --backend cpu task --task accuracy \
-  -c /root/src/cann/ops-nn/experimental/activation/hard_sigmoid_grad_v3/tests/st/aclnnHardsigmoidBackward/all_aclnnHardsigmoidBackward.json \
-  -p /root/src/cann/ops-nn/experimental/activation/hard_sigmoid_grad_v3/tests/st/aclnnHardsigmoidBackward/executor_aclnnHardsigmoidBackward.py
+  -c /root/src/cwzhang/ops-nn/experimental/activation/hard_sigmoid_grad_v3/tests/st/aclnnHardsigmoidBackward/all_aclnnHardsigmoidBackward.json \
+  -p /root/src/cwzhang/ops-nn/experimental/activation/hard_sigmoid_grad_v3/tests/st/aclnnHardsigmoidBackward/executor_aclnnHardsigmoidBackward.py
 ```

@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_HARDSIGMOID_BACKWARD_V3_H_
-#define OP_API_INC_HARDSIGMOID_BACKWARD_V3_H_
+#ifndef OP_API_ACLNN_HARDSIGMOID_BACKWARD_H_
+#define OP_API_ACLNN_HARDSIGMOID_BACKWARD_H_
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_util.h"

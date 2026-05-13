@@ -35,6 +35,9 @@ constexpr float SCALE_VALUE = 1.0f / 6.0f;
 
 __aicore__ inline int64_t AlignUp(int64_t value, int64_t align)
 {
+    if (align <= 0) {
+        return value;
+    }
     return ((value + align - 1) / align) * align;
 }
 
@@ -235,7 +238,7 @@ __aicore__ inline void HardSigmoidGradV3<T, BUFFER_MODE>::CopyOutTail(int64_t pr
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void HardSigmoidGradV3<T, BUFFER_MODE>::Process()
 {
-    if (blockLength_ <= 0) {
+    if (blockLength_ <= 0 || ubLength_ <= 0) {
         return;
     }
 

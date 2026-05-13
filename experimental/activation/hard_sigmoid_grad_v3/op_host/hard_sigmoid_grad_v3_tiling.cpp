@@ -115,53 +115,57 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus HardSigmoidGradV3TilingFunc(gert::TilingContext* context)
+static ge::graphStatus InitBasicTilingInfo(
+    gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum, int64_t& totalNum, ge::DataType& dataType)
 {
-    // 1. Get platform info
-    uint64_t ubSize;
-    int64_t coreNum;
     OP_CHECK_IF(
         GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetPlatformInfo error"),
         return ge::GRAPH_FAILED);
 
-    // 2. Get shape and attribute info
-    int64_t totalNum;
-    ge::DataType dataType;
     OP_CHECK_IF(
         GetShapeAttrsInfo(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetShapeAttrsInfo error"),
         return ge::GRAPH_FAILED);
 
-    // 3. Get workspace size
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 4. Compute TilingData
-    HardSigmoidGradV3TilingData* tiling = context->GetTilingData<HardSigmoidGradV3TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(HardSigmoidGradV3TilingData), 0, sizeof(HardSigmoidGradV3TilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+static ge::graphStatus SetEmptyInputTiling(
+    gert::TilingContext* context, HardSigmoidGradV3TilingData* tiling, ge::DataType dataType)
+{
+    tiling->blockFactor = 0;
+    tiling->ubFactor = 0;
+    context->SetBlockDim(1);
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    uint64_t useDoubleBuffer = 0;
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    return ge::GRAPH_SUCCESS;
+}
 
-    tiling->totalNum = totalNum;
-
-    if (totalNum == 0) {
-        tiling->blockFactor = 0;
-        tiling->ubFactor = 0;
-        context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        uint64_t useDoubleBuffer = 0;
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
-        return ge::GRAPH_SUCCESS;
-    }
-
+static ge::graphStatus ComputeBlockTiling(
+    gert::TilingContext* context,
+    HardSigmoidGradV3TilingData* tiling,
+    uint64_t ubSize,
+    int64_t coreNum,
+    int64_t totalNum,
+    ge::DataType dataType)
+{
     int64_t typeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
+    OP_CHECK_IF(typeSize <= 0, OP_LOGE(context, "typeSize is invalid"), return ge::GRAPH_FAILED);
+
     int64_t cacheLineElements = CACHE_LINE_BYTE_LENGTH / typeSize;
+    OP_CHECK_IF(cacheLineElements <= 0, OP_LOGE(context, "cacheLineElements is invalid"), return ge::GRAPH_FAILED);
+
     int64_t totalLengthCore = CeilDiv(totalNum, coreNum);
     int64_t totalLengthCoreAlign = CeilDiv(totalLengthCore, cacheLineElements) * cacheLineElements;
+    OP_CHECK_IF(totalLengthCoreAlign <= 0, OP_LOGE(context, "totalLengthCoreAlign is invalid"),
+                return ge::GRAPH_FAILED);
+
     int64_t usedCoreNum = CeilDiv(totalNum, totalLengthCoreAlign);
     tiling->blockFactor = totalLengthCoreAlign;
 
@@ -169,6 +173,8 @@ static ge::graphStatus HardSigmoidGradV3TilingFunc(gert::TilingContext* context)
     if (dataType == ge::DT_FLOAT16) {
         bufferCoefficient = FP16_VECTOR_BUFFER_COEFFICIENT;
     }
+    OP_CHECK_IF(bufferCoefficient <= 0, OP_LOGE(context, "bufferCoefficient is invalid"), return ge::GRAPH_FAILED);
+
     int64_t maxTileElements = static_cast<int64_t>(ubSize) / bufferCoefficient;
     int64_t alignElements = 32 / typeSize;
     int64_t compareAlignElements = 32 / typeSize;
@@ -195,17 +201,53 @@ static ge::graphStatus HardSigmoidGradV3TilingFunc(gert::TilingContext* context)
     tiling->ubFactor = tileLength;
 
     context->SetBlockDim(usedCoreNum);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 5. Set TilingKey
-    // Parameter order matches ASCENDC_TPL_ARGS_DECL in hard_sigmoid_grad_v3_tiling_key.h
+static ge::graphStatus SetTilingKey(gert::TilingContext* context, ge::DataType dataType)
+{
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    uint64_t useDoubleBuffer = 1;
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus HardSigmoidGradV3TilingFunc(gert::TilingContext* context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    int64_t totalNum = 0;
+    ge::DataType dataType = ge::DT_UNDEFINED;
+    OP_CHECK_IF(
+        InitBasicTilingInfo(context, ubSize, coreNum, totalNum, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "InitBasicTilingInfo error"),
+        return ge::GRAPH_FAILED);
+
+    HardSigmoidGradV3TilingData* tiling = context->GetTilingData<HardSigmoidGradV3TilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(HardSigmoidGradV3TilingData), 0, sizeof(HardSigmoidGradV3TilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    tiling->totalNum = totalNum;
+    if (totalNum == 0) {
+        return SetEmptyInputTiling(context, tiling, dataType);
+    }
+
+    OP_CHECK_IF(
+        ComputeBlockTiling(context, tiling, ubSize, coreNum, totalNum, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ComputeBlockTiling error"),
+        return ge::GRAPH_FAILED);
+
     // The BF16 full-tile kernel shares the same double-buffer UB model as FP32:
     // 3 queue buffers + 3 FP32 temp buffers + 1 compare mask = 25 bytes/element.
     // Disabling double buffer here deadlocks the pipelined Process() path when
     // fullTileNum > 1 because CopyIn(next) runs before Compute(curr) frees the
     // only queue slot.
-    uint64_t useDoubleBuffer = 1;
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    OP_CHECK_IF(
+        SetTilingKey(context, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SetTilingKey error"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

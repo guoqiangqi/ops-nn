@@ -14,7 +14,7 @@
 ## 功能说明
 
 - `aclnnHardsigmoidBackward`：对输入 `gradOutput` 和 `self` 执行 HardSigmoid 反向梯度计算，并将结果写入独立输出 Tensor。
-- `experimental/activation/hard_sigmoid_grad_v3` 目录对外导出的 ACLNN 接口名与当前实现保持一致。
+- `experimental/activation/hard_sigmoid_grad_v3` 导出普通版 `aclnnHardsigmoidBackward`，与原始实现保持一致。
 - 当 `gradOutput` 和 `self` 的提升 dtype 为 `FLOAT16` 时，内部会进一步提升到 `FLOAT32` 计算。
 
 计算公式：
@@ -80,7 +80,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>输入</td>
       <td>上游梯度张量。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 self、out 完全一致。</li><li>数据类型需要在支持范围内。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16 仅支持 Ascend910B 及后续同代 SoC</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -90,7 +90,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>输入</td>
       <td>前向输入张量，用于生成 HardSigmoid 反向掩码。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 gradOutput、out 完全一致。</li><li>数据类型需要在支持范围内。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16 仅支持 Ascend910B 及后续同代 SoC</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>输出</td>
       <td>计算的出参。</td>
       <td><ul><li>支持空Tensor。</li><li>shape 必须与 gradOutput、self 完全一致。</li><li>数据类型需要支持从内部计算 dtype cast 回写。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16 仅支持 Ascend910B 及后续同代 SoC</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>

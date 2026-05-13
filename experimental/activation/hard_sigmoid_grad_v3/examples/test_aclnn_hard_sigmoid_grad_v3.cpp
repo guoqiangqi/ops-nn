@@ -15,13 +15,6 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_hardsigmoid_backward.h"
 
-#define CHECK_RET(cond, expr) \
-    do { \
-        if (!(cond)) { \
-            expr; \
-        } \
-    } while (0)
-
 namespace {
 
 int64_t GetShapeSize(const std::vector<int64_t> &shape)
@@ -60,7 +53,11 @@ aclError CreateAclTensor(
 
 int main()
 {
+    aclError ret = ACL_SUCCESS;
     constexpr int32_t kDeviceId = 0;
+    int exitCode = 0;
+    bool aclInitialized = false;
+    bool deviceSet = false;
     aclrtStream stream = nullptr;
     void *grad_device = nullptr;
     void *self_device = nullptr;
@@ -78,70 +75,146 @@ int main()
     std::vector<float> out_host(static_cast<size_t>(GetShapeSize(shape)), 0.f);
     const size_t bytes = out_host.size() * sizeof(float);
 
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = aclInit(nullptr);
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
+    aclInitialized = true;
+
     ret = aclrtSetDevice(kDeviceId);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
+    deviceSet = true;
+
     ret = aclrtCreateStream(&stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
 
     ret = aclrtMalloc(&grad_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     ret = aclrtMalloc(&self_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     ret = aclrtMalloc(&out_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
 
     ret = aclrtMemcpy(grad_device, bytes, grad_host.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     ret = aclrtMemcpy(self_device, bytes, self_host.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     ret = aclrtMemset(out_device, bytes, 0, bytes);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
 
     ret = CreateAclTensor(shape, ACL_FLOAT, grad_device, &grad_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     ret = CreateAclTensor(shape, ACL_FLOAT, self_device, &self_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     ret = CreateAclTensor(shape, ACL_FLOAT, out_device, &out_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
 
     ret = aclnnHardsigmoidBackwardGetWorkspaceSize(
         grad_tensor, self_tensor, out_tensor, &workspace_size, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     if (workspace_size > 0) {
         ret = aclrtMalloc(&workspace, workspace_size, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        if (ret != ACL_SUCCESS) {
+            exitCode = ret;
+            goto CLEANUP;
+        }
     }
 
     ret = aclnnHardsigmoidBackward(workspace, workspace_size, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
     ret = aclrtMemcpy(out_host.data(), bytes, out_device, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    if (ret != ACL_SUCCESS) {
+        exitCode = ret;
+        goto CLEANUP;
+    }
 
     const std::vector<float> expected = {0.f, 2.f / 6.f, 3.f / 6.f, 4.f / 6.f, 5.f / 6.f, 1.f, 0.f, 0.f};
     for (size_t i = 0; i < expected.size(); ++i) {
         std::printf("out[%zu] = %.6f\n", i, out_host[i]);
         if (std::abs(out_host[i] - expected[i]) > 1e-5f) {
             std::fprintf(stderr, "mismatch at %zu: got %.6f expected %.6f\n", i, out_host[i], expected[i]);
-            return 1;
+            exitCode = 1;
+            goto CLEANUP;
         }
     }
 
-    aclDestroyTensor(grad_tensor);
-    aclDestroyTensor(self_tensor);
-    aclDestroyTensor(out_tensor);
+CLEANUP:
+    if (grad_tensor != nullptr) {
+        aclDestroyTensor(grad_tensor);
+    }
+    if (self_tensor != nullptr) {
+        aclDestroyTensor(self_tensor);
+    }
+    if (out_tensor != nullptr) {
+        aclDestroyTensor(out_tensor);
+    }
     if (workspace != nullptr) {
         aclrtFree(workspace);
     }
-    aclrtFree(grad_device);
-    aclrtFree(self_device);
-    aclrtFree(out_device);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(kDeviceId);
-    aclFinalize();
-    std::printf("hard_sigmoid_grad_v3 example passed\n");
-    return 0;
+    if (grad_device != nullptr) {
+        aclrtFree(grad_device);
+    }
+    if (self_device != nullptr) {
+        aclrtFree(self_device);
+    }
+    if (out_device != nullptr) {
+        aclrtFree(out_device);
+    }
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+    }
+    if (deviceSet) {
+        aclrtResetDevice(kDeviceId);
+    }
+    if (aclInitialized) {
+        aclFinalize();
+    }
+    if (exitCode == 0) {
+        std::printf("hard_sigmoid_grad_v3 example passed\n");
+    }
+    return exitCode;
 }
