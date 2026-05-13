@@ -14,7 +14,7 @@
 #include <vector>
 #include "es_tensor_holder.h"
 #include "es_graph_builder.h"
-#include "IndexPutWithSortV2_c.h"
+#include "index_put_v2_utils_c.h"
 
 namespace ge {
 namespace es {
