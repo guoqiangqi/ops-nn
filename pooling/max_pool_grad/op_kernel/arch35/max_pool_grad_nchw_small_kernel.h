@@ -74,9 +74,9 @@ public:
 
     __simd_vf__ inline void ProcessSingleRowBatch(
         __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, int32_t ncInputOffset, int32_t hLoop,
-        uint16_t wLoop, uint16_t repeatsElem, uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad,
-        int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase, uint32_t hDilation, uint32_t wDilation,
-        uint32_t magic, uint32_t shift);
+        uint16_t wLoop, uint16_t repeatsElemBase, uint16_t actualRepeatsElem, uint16_t hKernel, uint16_t wKernel,
+        uint16_t wInputActualAlignedPad, int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase,
+        uint32_t hDilation, uint32_t wDilation, uint32_t magic, uint32_t shift);
 
     __simd_vf__ inline void ProcessMultiRowBatch(
         __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, int32_t ncInputOffset, uint16_t hLoop,
@@ -448,14 +448,14 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Sin
                 ProcessSingleRowBatch(
                     (__ubuf__ TYPE_ORIG_X*)computeAddr,
                     (__ubuf__ int32_t*)(argmaxAddr + vfMaxAddrOffset + wLoop * repeatsElem), ncInputOffset, hLoop,
-                    wLoop, repeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
+                    wLoop, repeatsElem, repeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
                     static_cast<int32_t>(wStride), left, wInput, hIndexBase, hDilation, wDilation, magic, shift);
             }
 
             ProcessSingleRowBatch(
                 (__ubuf__ TYPE_ORIG_X*)computeAddr,
                 (__ubuf__ int32_t*)(argmaxAddr + vfMaxAddrOffset + loopW * repeatsElem), ncInputOffset, hLoop, loopW,
-                tailRepeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
+                repeatsElem, tailRepeatsElem, hKernel, wKernel, static_cast<uint16_t>(wInputActualAlignedPad),
                 static_cast<int32_t>(wStride), left, wInput, hIndexBase, hDilation, wDilation, magic, shift);
         }
     }
@@ -546,9 +546,9 @@ __simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pr
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 __simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ProcessSingleRowBatch(
     __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ int32_t* argmaxAddr, int32_t ncInputOffset, int32_t hLoop,
-    uint16_t wLoop, uint16_t repeatsElem, uint16_t hKernel, uint16_t wKernel, uint16_t wInputActualAlignedPad,
-    int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase, uint32_t hDilation, uint32_t wDilation,
-    uint32_t magic, uint32_t shift)
+    uint16_t wLoop, uint16_t repeatsElemBase, uint16_t actualRepeatsElem, uint16_t hKernel, uint16_t wKernel,
+    uint16_t wInputActualAlignedPad, int32_t wStride, int32_t left, int32_t wInput, int32_t hIndexBase,
+    uint32_t hDilation, uint32_t wDilation, uint32_t magic, uint32_t shift)
 {
     MicroAPI::RegTensor<int32_t> indexRegInit;
     MicroAPI::MaskReg allMaskI32 = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
@@ -560,17 +560,18 @@ __simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pr
     MicroAPI::UnalignReg u1;
 
     MicroAPI::Copy(indexReg, indexRegInit, allMaskI32);
-    int32_t wOffset = ncInputOffset + hLoop * wInputActualAlignedPad * Base::strideH_ + wLoop * repeatsElem * wStride;
+    int32_t wOffset =
+        ncInputOffset + hLoop * wInputActualAlignedPad * Base::strideH_ + wLoop * repeatsElemBase * wStride;
 
     ProcessW(
         (__local_mem__ TYPE_ORIG_X*)computeAddr, wOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
-        repeatsElem, maxIndexReg, hDilation, wDilation);
+        actualRepeatsElem, maxIndexReg, hDilation, wDilation);
 
     ConvertIndexWithoutPadAlignInt32VF(
         maxIndexReg, static_cast<uint32_t>(wInputActualAlignedPad), left, wInput, hIndexBase, maxIndexConvertReg,
         ncInputOffset, magic, shift);
 
-    MicroAPI::DataCopyUnAlign(argmaxAddr, maxIndexConvertReg, u1, repeatsElem);
+    MicroAPI::DataCopyUnAlign(argmaxAddr, maxIndexConvertReg, u1, actualRepeatsElem);
     MicroAPI::DataCopyUnAlignPost(argmaxAddr, u1, 0);
 }
 
@@ -588,7 +589,8 @@ __simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pr
 
     GenGatterIndex2DVF<int32_t>(indexReg, rate2D, wOutputActual, wStride);
 
-    int32_t wOffset = ncInputOffset + hLoop * Base::vlArgmax_ / wOutputActual * rate2D;
+    uint16_t hBatchCount = Base::vlArgmax_ / static_cast<uint16_t>(wOutputActual);
+    int32_t wOffset = ncInputOffset + hLoop * hBatchCount * rate2D;
 
     ProcessW(
         (__local_mem__ TYPE_ORIG_X*)computeAddr, wOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
