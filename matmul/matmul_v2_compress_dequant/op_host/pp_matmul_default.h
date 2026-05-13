@@ -22,7 +22,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "platform/platform_infos_def.h"
-
+#include "error_util.h"
 
 namespace {
 constexpr uint64_t L1_DESCALE_BUFFER_SIZE_MAX = 6144;
