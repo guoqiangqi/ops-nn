@@ -990,7 +990,7 @@ bool Conv2dTiling::CheckFixpipeLimits()
     uint64_t fixpipeLoop2DstStrideLimit = MAX_32_BIT_NUM;
     uint64_t fixpipeLoop2DstStride = static_cast<uint64_t>(shapeInfo.orgHo) * shapeInfo.orgWo;
     if (descInfo.fMapType.format == ConvFormat::NCHW && fixpipeLoop2DstStride > fixpipeLoop2DstStrideLimit) {
-        OP_LOGE(nodeType, 
+        OP_LOGE(nodeType,
             "Output shape does not satisfy Fixpipe's limits: hout(%ld)*wout(%ld)=%lu, which must <= %lu",
             shapeInfo.orgHo, shapeInfo.orgWo, fixpipeLoop2DstStride, fixpipeLoop2DstStrideLimit);
         return false;
@@ -1015,7 +1015,7 @@ bool Conv2dTiling::CheckDataCopyLimits()
     uint64_t loadAL1loop1SrcStrideLimits = MAX_40_BIT_NUM;
     uint64_t loadAL1loop1SrcStride = shapeInfo.orgHi * shapeInfo.orgWi * DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
     if (descInfo.fMapType.format == ConvFormat::NCHW && loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
-        OP_LOGE(nodeType, 
+        OP_LOGE(nodeType,
             "Fmap shape does not satisfy DataCopy's limits: hin(%ld)*win(%ld)*datatype size(%u)=%lu, must <= %lu",
             shapeInfo.orgHi, shapeInfo.orgWi, DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype),
             loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
@@ -1059,6 +1059,7 @@ bool Conv2dTiling::CheckL1SizeLimitsKernelFullLoad(bool isC04)
 bool Conv2dTiling::CheckInstructionLimits()
 {
     if (!CheckLoad3DLimits() || !CheckL1SizeLimitsKernelFullLoad(isC04Flag)) {
+        OP_LOGE(nodeType, "isDmaFlag is true.");
         this->isDmaFlag = true;
     }
 
