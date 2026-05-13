@@ -441,28 +441,16 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
     MicroAPI::RegTensor<CAL_INDEXT> hIndexReg;
     MicroAPI::RegTensor<CAL_INDEXT> dIndexReg;
     MicroAPI::RegTensor<CAL_INDEXT> wIndexReg;
-    MicroAPI::RegTensor<CAL_INDEXT> divResultRegUnpack;
-    MicroAPI::RegTensor<CAL_INDEXT> dIndexRegUnpack;
     MicroAPI::RegTensor<CAL_INDEXT> zeroReg;
     MicroAPI::MaskReg negInfMask;
     MicroAPI::MaskReg allMaskB32 = MicroAPI::CreateMask<CAL_INDEXT, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg allMaskT2 = MicroAPI::CreateMask<T2, MicroAPI::MaskPattern::ALL>();
 
     MicroAPI::Duplicate(zeroReg, static_cast<CAL_INDEXT>(0));
 
     // 支持ub_index ---> cal_index;
-    if constexpr (sizeof(int32_t) * 2 == sizeof(int16_t)) {
-        MicroAPI::UnPack(dIndexRegUnpack, t1Reg);
-        MicroAPI::UnPack(divResultRegUnpack, divResultReg);
-        MicroAPI::UnPack(wIndexReg, wIndexRegUnpack);
-        MicroAPI::Adds(dIndexReg, dIndexRegUnpack, dIndexBase, allMaskT2);
-        MicroAPI::Adds(hIndexReg, divResultRegUnpack, hIndexBase, allMaskT2);
-        MicroAPI::Adds(wIndexReg, wIndexReg, left, allMaskT2);
-    } else {
-        MicroAPI::Adds(dIndexReg, t1Reg, dIndexBase, allMaskB32);
-        MicroAPI::Adds(hIndexReg, divResultReg, hIndexBase, allMaskB32);
-        MicroAPI::Adds(wIndexReg, wIndexRegUnpack, left, allMaskB32);
-    }
+    MicroAPI::Adds(dIndexReg, t1Reg, dIndexBase, allMaskB32);
+    MicroAPI::Adds(hIndexReg, divResultReg, hIndexBase, allMaskB32);
+    MicroAPI::Adds(wIndexReg, wIndexRegUnpack, left, allMaskB32);
     if constexpr (IS_PAD == 1) {
         MicroAPI::Compare<CAL_INDEXT, CMPMODE::LT>(negInfMask, dIndexReg, zeroReg, allMaskB32);
         MicroAPI::Select(dIndexReg, zeroReg, dIndexReg, negInfMask);
@@ -683,7 +671,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::LOWEST>(
             wIndexRegUnpackCal, wIndexRegUnpack);
         ConvertIndexWithoutPadAlign(
-            t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase, maxIndexCalReg);
+            t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
+            maxIndexCalReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, v2Part[0]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
@@ -704,7 +693,8 @@ MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::Conver
         AscendC::MicroAPI::UnPack<CAL_INDEXT, UB_INDEXT, AscendC::MicroAPI::HighLowPart::HIGHEST>(
             wIndexRegUnpackCal, wIndexRegUnpack);
         ConvertIndexWithoutPadAlign(
-            t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase, maxIndexCalReg);
+            t1RegCal, divResultRegCal, wIndexRegUnpackCal, left, wInput, hIndexBase, hInput, dIndexBase,
+            maxIndexCalReg);
         if constexpr (sizeof(CAL_INDEXT) == sizeof(T2)) {
             MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexCalReg, u1, v2Part[1]);
             MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
@@ -745,14 +735,12 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 {
     MicroAPI::RegTensor<UB_INDEXT> indexWithOffset;
     MicroAPI::RegTensor<T1> calcReg;
-    MicroAPI::RegTensor<UB_INDEXT> calcMaxIndexReg;
     uint32_t maskCount = repeatElem;
     MicroAPI::MaskReg allMaskU16 = MicroAPI::CreateMask<UB_INDEXT, MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg gatherMask = MicroAPI::UpdateMask<T1>(maskCount);
     MicroAPI::RegTensor<T1> maxReg;
     MicroAPI::MaskReg neMask;
     MicroAPI::MaskReg gtMask;
-    MicroAPI::MaskReg tmpMask;
     MicroAPI::UnalignReg u0;
 
     __local_mem__ T1* maxValueAddrLocal = maxValueAddr + outputOffset;
