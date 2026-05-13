@@ -53,27 +53,21 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. device/stream 初始化
   int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  // 2. 构造输入与输出
-  // x shape: [M, 2N] = [64, 256], yGrad shape: [M, N] = [64, 128]
-  // 反向输出 y1_out/y2_out shape: [M, 2N] = [64, 256] (concat(gradA, gradB) 的量化结果)
   constexpr int64_t M = 64;
   constexpr int64_t TWO_N = 256;
-  constexpr int64_t N = TWO_N / 2;  // 128
+  constexpr int64_t N = TWO_N / 2;
 
   std::vector<int64_t> xShape = {M, TWO_N};
   std::vector<int64_t> yGradShape = {M, N};
   std::vector<int64_t> groupIndexShape = {1};
   std::vector<int64_t> y1OutShape = {M, TWO_N};
   std::vector<int64_t> y2OutShape = {M, TWO_N};
-  // mxscale1 shape: [M, ceil(2N/32), 2] = [64, 8, 2] (axis=-1, 每32个元素一个scale, 交织存储)
   std::vector<int64_t> mxscale1OutShape = {M, (TWO_N + 31) / 32, 2};
-  // mxscale2 shape: [ceil(M/32) + G, 2N, 2] = [2 + 1, 256, 2] = [3, 256, 2]
   std::vector<int64_t> mxscale2OutShape = {(M + 31) / 32 + 1, TWO_N, 2};
 
   void* xDeviceAddr = nullptr;
@@ -92,7 +86,6 @@ int main() {
   aclTensor* y2Out = nullptr;
   aclTensor* mxscale2Out = nullptr;
 
-  // 输入数据初始化（BF16）
   std::vector<uint16_t> xHostData(M * TWO_N, 0);
   for (int64_t i = 0; i < M * TWO_N; i++) {
     xHostData[i] = static_cast<uint16_t>(i % 100);
@@ -108,11 +101,10 @@ int main() {
   std::vector<uint8_t> mxscale2OutHostData(GetShapeSize(mxscale2OutShape), 0);
 
   bool activateLeft = true;
-  int64_t dstType = 36;  // FLOAT8_E4M3FN
-  int64_t scaleAlg = 1;  // cuBLAS
+  int64_t dstType = 36;
+  int64_t scaleAlg = 1;
   double maxDtypeValue = 0.0;
 
-  // 创建 aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_BF16, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(yGradHostData, yGradShape, &yGradDeviceAddr, aclDataType::ACL_BF16, &yGrad);
@@ -128,12 +120,11 @@ int main() {
   ret = CreateAclTensor(mxscale2OutHostData, mxscale2OutShape, &mxscale2OutDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale2Out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用 aclnn 接口
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   ret = aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize(x, yGrad, groupIndex, activateLeft, "rint",
       scaleAlg, dstType, maxDtypeValue, y1Out, mxscale1Out, y2Out, mxscale2Out, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluBackwardMxQuantWithDualAxisGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
@@ -141,17 +132,15 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   ret = aclnnSwigluBackwardMxQuantWithDualAxis(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluBackwardMxQuantWithDualAxis failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnn execute failed. ERROR: %d\n", ret); return ret);
 
-  // 4. 同步等待
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出
   auto size = GetShapeSize(y1OutShape);
   std::vector<uint8_t> y1ResultData(size, 0);
   ret = aclrtMemcpy(y1ResultData.data(), size, y1OutDeviceAddr, size, ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1Out from device to host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1Out failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < 10 && i < size; i++) {
     LOG_PRINT("y1Out[%ld] is: %d\n", i, y1ResultData[i]);
   }
@@ -159,12 +148,11 @@ int main() {
   size = GetShapeSize(y2OutShape);
   std::vector<uint8_t> y2ResultData(size, 0);
   ret = aclrtMemcpy(y2ResultData.data(), size, y2OutDeviceAddr, size, ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2Out from device to host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2Out failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < 10 && i < size; i++) {
     LOG_PRINT("y2Out[%ld] is: %d\n", i, y2ResultData[i]);
   }
 
-  // 6. 释放资源
   aclDestroyTensor(x);
   aclDestroyTensor(yGrad);
   aclDestroyTensor(groupIndex);

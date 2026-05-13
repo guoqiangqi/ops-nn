@@ -10,8 +10,8 @@
 |------|------|------|
 | 输入 | x[M, 2N] | x[M, 2N] + yGrad[M, N] |
 | 计算 | y = SiLU(A) × B | grad_B = dy × A × sigmoid(A)<br>grad_A = dy × B × sigmoid(A) × (1+A-A×sigmoid(A)) |
-| 量化输入 | y[M, N] | grad_A[M, N] 和 grad_B[M, N] 分别量化 |
-| 输出 | y1, mxscale1, y2, mxscale2 | x_grad1, mxscale1, x_grad2, mxscale2 |
+| 量化输入 | y[M, N] | concat(gradA, gradB) = gradX[M, 2N]，统一做一次双轴量化 |
+| 输出 | y1, mxscale1, y2, mxscale2 | y1_out, mxscale1_out, y2_out, mxscale2_out |
 
 ### 1.2 数学公式
 
@@ -56,7 +56,7 @@ grad_A = dy × B × sigmoid(A) × (1 + A - A × sigmoid(A))
 
 **具体改动**：
 - 新增输入 `y_grad`（REQUIRED，dtype 与 x 一致，所有 8 个 dtype 分支都添加）
-- 输出重命名：`y1` → `x_grad1`，`mx_scale1` → `mxscale1`，`y2` → `x_grad2`，`mx_scale2` → `mxscale2`
+- 输出命名：`y1_out`、`mxscale1_out`、`y2_out`、`mxscale2_out`
 
 **原因**：反向算子需要额外的梯度输入 yGrad，输出语义从"量化结果"变为"梯度量化结果"。
 
@@ -197,22 +197,26 @@ grad_A = dy × B × sigmoid(A) × (1 + A - A×sigmoid(A))
 
 ---
 
-**修改 Process 循环为两轮**：
+**修改 Process 循环为单轮 + 条件分支**：
 
 ```
 原来（正向）：
   CopyIn x → ComputeSwiglu → FreeTensor → 量化 → CopyOut
 
 改为（反向）：
-  CopyInYGrad → CopyIn x →
-  Round 1: ComputeSwigluBackwardGradB → 量化 → CopyOut xGrad2
-  Round 2: ComputeSwigluBackwardGradA → FreeTensor → 量化 → CopyOut xGrad1
+  dimN = 2N（x 的最后一维），列循环遍历 2N/blockW 次
+  每次迭代：
+    判断 colOffset < N → 算 gradA，否则 → 算 gradB
+    CopyInYGrad(srcColOffset) → CopyIn x(srcColOffset) →
+    ComputeSwigluBackwardGradA 或 GradB → FreeTensor → 量化 → CopyOut
 ```
 
 **关键设计决策**：
-- `inQueue_.FreeTensor(xLocal)` 延迟到 Round 2 计算完之后，因为 grad_A 需要 A 和 B（都在 xLocal 中）
-- 两轮量化代码完全复用正向的 ComputeScale + ComputeY1/Y2 + Interleave 逻辑
-- yGrad 只搬一次（Round 1 和 Round 2 共用 yGradBuf_ 中的数据）
+- dimN = 2N（x 的最后一维），不是 N。量化输入是 concat(gradA, gradB) = [dimM, 2N]
+- 列循环前半（colOffset < N）计算 gradA，后半计算 gradB
+- CopyIn 使用 `srcColOffset = colOffset < N ? colOffset : colOffset - N` 来定位 x 和 yGrad 中的对应列
+- 每次迭代只做一次量化+CopyOut（和正向完全一致）
+- yGrad 只搬一次（每次迭代搬对应的 [64×256] 块）
 
 ---
 
@@ -296,7 +300,7 @@ if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 
 }
 ```
 - `group_index` 的 index 从 1 改为 2
-- 输出 name 改为 `x_grad1`/`mxscale1`/`x_grad2`/`mxscale2`
+- 输出 name：`y1_out`/`mxscale1_out`/`y2_out`/`mxscale2_out`
 
 **原因**：binary.json 定义了算子的输入输出接口，构建系统据此生成 kernel 函数签名。
 
@@ -343,31 +347,20 @@ endforeach()
 
 ---
 
-## 4. 待修复问题
+## 4. 已修复问题
 
-### 4.1 CopyOut 函数需要拆分（严重）
+### 4.1 CopyOut 问题（已解决）
 
-**现状**：正向的 `CopyOut` 同时写 4 个输出（y1/y2/mxScale1/mxScale2）。反向两轮都调用同一个 `CopyOut`，导致：
-- Round 1 错误地同时写了 xGrad1 和 xGrad2
-- Round 2 再次覆盖，最终 xGrad2 的数据被 Round 2 的 grad_A 覆盖
+**原问题**：两轮模式下 CopyOut 同时写 4 个输出，导致地址混乱。
 
-**修复方案**：
-- 方案 A：拆分为 `CopyOutXGrad1()` 和 `CopyOutXGrad2()`
-- 方案 B：添加参数 `int round` 控制只写哪一组
+**解决方式**：改为单轮模式。每次迭代只计算一个 grad（A 或 B），量化一次，CopyOut 一次。列循环前半写 gradA 的量化结果，后半写 gradB 的量化结果，最终在 GM 上形成 concat(gradA, gradB) 的布局。
 
-### 4.2 缺少 yGrad shape 校验（中等）
+### 4.2 yGrad shape 校验（已解决）
 
-**现状**：`CheckShape()` 中没有校验 y_grad 的 shape。
-
-**修复方案**：在 `CheckShape()` 中新增：
-```cpp
-auto yGradShapePtr = context_->GetInputShape(INDEX_INPUT_Y_GRAD);
-OP_CHECK_NULL_WITH_CONTEXT(context_, yGradShapePtr);
-auto yGradShape = yGradShapePtr->GetStorageShape();
-OP_CHECK_IF(yGradShape.GetDimNum() != DIGIT_TWO, ...);
-OP_CHECK_IF(yGradShape.GetDim(0) != xShape.GetDim(0), ...);  // M 一致
-OP_CHECK_IF(yGradShape.GetDim(1) != tilingParams_.dimN, ...); // N/2 一致
-```
+**解决方式**：在 `CheckShape()` 中新增完整的 yGrad 校验：
+- 维度数与 x 一致
+- 前 N-1 维逐维与 x 比较
+- 最后一维 = x 最后一维 / 2
 
 ---
 
@@ -377,9 +370,10 @@ OP_CHECK_IF(yGradShape.GetDim(1) != tilingParams_.dimN, ...); // N/2 一致
 |------|------|------|
 | yGradBuf 是否开 double buffer | 否（TBuf） | MTE2 通道只有一个，CopyInYGrad 和计算串行，DB 无收益 |
 | 是否减小 splitBlockH | 否（保持 64） | UB 空间充裕（147KB < 192KB），无需缩减基本块 |
-| grad_A 和 grad_B 是否 concat 后统一量化 | 否，分别量化 | 输出接口定义为 xGrad1[M,N] 和 xGrad2[M,N]，各自独立量化 |
-| 两轮是否共享 sigmoid 计算 | 否，各自独立计算 | VEC 计算极快（相比 MTE2），多算一次 sigmoid 开销可忽略；代码结构更清晰 |
-| FreeTensor(xLocal) 时机 | Round 2 计算完之后 | grad_A 需要 A 和 B，都在 xLocal 中 |
+| grad_A 和 grad_B 是否 concat 后统一量化 | 是，concat 后统一量化 | 输出 y1_out/y2_out shape = [dimM, 2N]，对 gradX[M,2N] 做一次双轴量化 |
+| 两轮 vs 单轮 | 单轮 + 条件分支 | 列循环前半算 gradA，后半算 gradB，每次迭代只做一次量化+CopyOut |
+| sigmoid 是否共享 | GradB 计算后存入 sigmoidBuf_，GradA 复用 | 省掉一次 exp+div，但注意前半和后半列块各自独立计算 sigmoid |
+| FreeTensor(xLocal) 时机 | 每次迭代计算完后立即释放 | 单轮模式下不需要延迟释放 |
 | yGrad 搬运次数 | 每块只搬一次 | yGradBuf_ 在两轮之间不被覆盖，Round 1 和 Round 2 共用 |
 
 ---
@@ -571,22 +565,111 @@ void ComputeSwigluBackwardGradA(dataLen, blockCount, actAddr, gateAddr, dyAddr, 
 ### 7.4 Process 循环数据流
 
 ```
+dimN_ = 2N（x 的最后一维），列循环遍历 dimN_/blockW 次
 每个基本块 [splitBlockH × blockW] = [64 × 256]:
 
-1. CopyInYGrad → yGradBuf_ (32KB)
-2. CopyInSwiglu → inQueue_ (64KB, 含 A[64×256] + B[64×256])
-3. DeQue xLocal
+1. 判断 colOffset < halfDimN(=N) → isGradARegion
+2. srcColOffset = isGradARegion ? colOffset : (colOffset - halfDimN)
+3. CopyInYGrad(srcColOffset) → yGradBuf_ (32KB)
+4. CopyInSwiglu(srcColOffset) → inQueue_ (64KB, 含 A[64×256] + B[64×256])
+5. DeQue xLocal
 
-Round 1 (grad_B → xGrad2):
-4. ComputeSwigluBackwardGradB(A, dy) → swigluBuf_ + sigmoidBuf_
-5. 量化 swigluBuf_ → outQueue1_(y1) + outQueue2_(y2) + mxScale
-6. CopyOut → xGrad2_Gm + mxscale2_Gm
+6. if isGradARegion:
+     ComputeSwigluBackwardGradA(A, B, dy, sigmoidAddr) → swigluBuf_
+   else:
+     ComputeSwigluBackwardGradB(A, dy, sigmoidAddr) → swigluBuf_
 
-Round 2 (grad_A → xGrad1):
-7. ComputeSwigluBackwardGradA(A, B, dy, sigmoid_from_buf) → swigluBuf_
-8. FreeTensor(xLocal)
-9. 量化 swigluBuf_ → outQueue1_(y1) + outQueue2_(y2) + mxScale
-10. CopyOut → xGrad1_Gm + mxscale1_Gm
+7. FreeTensor(xLocal)
+8. 量化 swigluBuf_ → outQueue1_(y1) + outQueue2_(y2) + mxScale
+9. CopyOut → y1_out_Gm[absRowStart, colOffset] + mxscale_Gm
 
-流水重叠: Step 6 的 MTE3 CopyOut 与 Step 7 的 VEC Compute 并行执行（outQueue DB=2）
+注意: colOffset 是在 gradX[dimM, 2N] 中的实际列偏移，
+      前半 [0, N) 对应 gradA 的量化结果，后半 [N, 2N) 对应 gradB 的量化结果
 ```
+
+---
+
+## 8. 评审接口对齐（已实施）
+
+### 8.1 命名规范
+
+框架要求 binary.json 中使用 snake_case，def.cpp 也统一为 snake_case。
+
+| 位置 | 最终命名 |
+|------|---------|
+| 输入1 | `x` |
+| 输入2 | `y_grad` |
+| 输入3 | `group_index_optional` |
+| 输出1 | `y1_out` |
+| 输出2 | `mxscale1_out` |
+| 输出3 | `y2_out` |
+| 输出4 | `mxscale2_out` |
+| 属性 | `activate_left`, `round_mode`, `scale_alg`, `dst_type`, `max_dtype_value` |
+
+### 8.2 tiling 拦截收窄
+
+- `dst_type`：仅支持 {36}（FLOAT8_E4M3FN）
+- `scale_alg`：仅支持 {1}（cuBLAS）
+- `max_dtype_value`：仅支持 0
+
+### 8.3 输出 shape 修正
+
+反向输出 y1_out/y2_out 的 shape = [dimM, 2N]（与 x 展平后一致），不是 [dimM, N]。
+
+原因：gradA[M,N] 和 gradB[M,N] concat 回 gradX[M,2N] 后做一次双轴量化。
+
+---
+
+## 9. 多维泛化（已实施）
+
+### 9.1 需求
+
+支持 x 为 3-5 维输入（如 [B1, B2, M, 2N]），kernel 侧不改动，tiling 侧折叠前维。
+
+### 9.2 方案：纯折叠
+
+x 在 GM 中是连续存储的（def.cpp 中 `.AutoContiguous()`），所以 x[B1, B2, M, 2N] 在内存中等价于 [B1*B2*M, 2N]。tiling 侧只需计算 `dimM = 前N-1维乘积`，kernel 按 [dimM, dimN] 访问即可。
+
+### 9.3 输入输出 shape 规则
+
+| Tensor | 多维 shape | 折叠后等效 shape |
+|--------|-----------|-----------------|
+| x | [B1, B2, ..., M, 2N] | [G*M, 2N] 其中 G=B1*B2*... |
+| yGrad | [B1, B2, ..., M, N] | [G*M, N]（前维同 x，尾轴=N） |
+| y1_out | [G*M, 2N] | 展平为 2D |
+| y2_out | [G*M, 2N] | 展平为 2D |
+
+### 9.4 修改内容
+
+**文件**: `op_host/arch35/swiglu_backward_mx_quant_with_dual_axis_tiling_arch35.cpp`
+
+1. **CheckShape**：`dimNum == 2` → `2 <= dimNum <= 5`，y1 仍要求 2D
+2. **CheckYShape**：`dimM = xShape.GetDim(0)` → `dimM = 前N-1维乘积`
+3. **新增 yGrad shape 校验**：前维与 x 一致，尾轴 = lastDim/2
+4. **SetTilingData**：`yGradRowStride = dimN / 2`（yGrad 行步长 = N）
+
+**不需要修改的文件**：
+- kernel（regbase.h）：只看 dimM/dimN，不关心原始维度数
+- def.cpp：FORMAT_ND 已支持任意维度
+- binary.json：shape=[-2] 已支持动态维度
+
+### 9.5 为什么 kernel 不需要改
+
+kernel 中 CopyIn 的 GM 偏移计算：
+- x 的行步长 = `dimN_`（= 2N = x 的最后一维）→ 多维折叠后仍然正确
+- yGrad 的行步长 = `dimN_ / 2`（= N = yGrad 的最后一维）→ 多维折叠后仍然正确
+
+因为 `.AutoContiguous()` 保证了数据在 GM 中是按最后一维连续排列的，前面的维度只影响总行数（dimM），不影响行内布局。
+
+---
+
+## 10. 当前实施状态总结
+
+| 阶段 | 内容 | 状态 |
+|------|------|------|
+| Phase 1 | 接口层改造（def/apt/tilingdata/regbase Init/binary.json） | ✅ 已完成 |
+| Phase 2 | UB 空间分配（yGradBuf_ + sigmoidBuf_ + DB 策略） | ✅ 已完成 |
+| Phase 3 | Kernel 计算逻辑（GradB/GradA + Process 单轮条件分支循环） | ✅ 已完成 |
+| 评审对齐 | 命名 snake_case + tiling 拦截收窄 + 输出 shape=[dimM,2N] | ✅ 已完成 |
+| 多维泛化 | tiling 侧折叠前维，支持 2-5D 输入 | ✅ 已完成 |
+| UT 多维 case | 新增 3D/4D 输入的 test case | 🔲 待实施 |

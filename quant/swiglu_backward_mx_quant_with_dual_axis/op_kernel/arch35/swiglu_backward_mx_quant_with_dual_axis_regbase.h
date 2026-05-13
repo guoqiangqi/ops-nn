@@ -774,8 +774,6 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::Muls(negReg, vregActF, negScalarOne, mask);
                 MicroAPI::Exp(expReg, negReg, mask);
                 MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                MicroAPI::Div(sigmoidFReg, negReg, addsReg, mask); // placeholder, need 1/addsReg
-                // Fix: sigmoidFReg = 1 / addsReg
                 MicroAPI::Muls(sigmoidFReg, vregActF, 0.0f, mask);
                 MicroAPI::Adds(sigmoidFReg, sigmoidFReg, scalarOne, mask);
                 MicroAPI::Div(sigmoidFReg, sigmoidFReg, addsReg, mask); // sigmoid = 1/(1+exp(-A))
@@ -805,7 +803,16 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::Muls(negReg, vregActF, negScalarOne, mask1);
                 MicroAPI::Exp(expReg, negReg, mask1);
                 MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
-                MicroAPI::Div(siluReg, vregActF, addsReg, mask1);
+                // sigmoid(A) = 1 / (1 + exp(-A))
+                MicroAPI::Muls(sigmoidFReg, vregActF, 0.0f, mask1);
+                MicroAPI::Adds(sigmoidFReg, sigmoidFReg, scalarOne, mask1);
+                MicroAPI::Div(sigmoidFReg, sigmoidFReg, addsReg, mask1);
+                // Store sigmoid to sigmoidBuf_ for GradA reuse
+                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(sigmoidTReg, sigmoidFReg, mask1);
+                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(sigmoidOutAddr, sigmoidTReg, outOffset1, mask2);
+                // SiLU(A) = A * sigmoid(A)
+                MicroAPI::Mul(siluReg, vregActF, sigmoidFReg, mask1);
+                // grad_B = dy * SiLU(A)
                 MicroAPI::Mul(outFReg, vregDyF, siluReg, mask1);
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask1);
                 DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(outAddr1, outTReg, outOffset1, mask2);
@@ -874,7 +881,6 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::RegTensor<xDtype> vregAct;
         MicroAPI::RegTensor<xDtype> vregGate;
         MicroAPI::RegTensor<xDtype> vregDy;
-        MicroAPI::RegTensor<xDtype> vregSigmoid;
         MicroAPI::RegTensor<float> vregActF;
         MicroAPI::RegTensor<float> vregGateF;
         MicroAPI::RegTensor<float> vregDyF;
@@ -895,12 +901,18 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr, srcIdxOffset);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr, srcIdxOffset);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregDy, dyAddr, srcIdxOffset);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregSigmoid, sigmoidInAddr, srcIdxOffset);
 
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregDyF, vregDy, mask);
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(sigmoidReg, vregSigmoid, mask);
+
+                // Recompute sigmoid(A) = 1 / (1 + exp(-A))
+                MicroAPI::Muls(tmpReg, vregActF, negScalarOne, mask);
+                MicroAPI::Exp(tmpReg, tmpReg, mask);
+                MicroAPI::Adds(tmpReg, tmpReg, scalarOne, mask); // 1 + exp(-A)
+                MicroAPI::Muls(sigmoidReg, vregActF, 0.0f, mask);
+                MicroAPI::Adds(sigmoidReg, sigmoidReg, scalarOne, mask);
+                MicroAPI::Div(sigmoidReg, sigmoidReg, tmpReg, mask); // sigmoid = 1/(1+exp(-A))
 
                 // swish_deriv = sigmoid * (1 + A * (1 - sigmoid))
                 MicroAPI::Muls(tmpReg, sigmoidReg, negScalarOne, mask); // -sigmoid
@@ -925,16 +937,23 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr1, srcIdxOffset1);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr1, srcIdxOffset1);
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregDy, dyAddr1, srcIdxOffset1);
-                MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregSigmoid, sigmoidInAddr + dim1VfTimes * localVfLenFp32, srcIdxOffset1);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask1);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask1);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregDyF, vregDy, mask1);
-                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(sigmoidReg, vregSigmoid, mask1);
+                // Recompute sigmoid(A) = 1 / (1 + exp(-A))
+                MicroAPI::Muls(tmpReg, vregActF, negScalarOne, mask1);
+                MicroAPI::Exp(tmpReg, tmpReg, mask1);
+                MicroAPI::Adds(tmpReg, tmpReg, scalarOne, mask1);
+                MicroAPI::Muls(sigmoidReg, vregActF, 0.0f, mask1);
+                MicroAPI::Adds(sigmoidReg, sigmoidReg, scalarOne, mask1);
+                MicroAPI::Div(sigmoidReg, sigmoidReg, tmpReg, mask1);
+                // swish_deriv = sigmoid * (1 + A * (1 - sigmoid))
                 MicroAPI::Muls(tmpReg, sigmoidReg, negScalarOne, mask1);
                 MicroAPI::Adds(tmpReg, tmpReg, scalarOne, mask1);
                 MicroAPI::Mul(tmpReg, vregActF, tmpReg, mask1);
                 MicroAPI::Adds(tmpReg, tmpReg, scalarOne, mask1);
                 MicroAPI::Mul(tmpReg, sigmoidReg, tmpReg, mask1);
+                // grad_A = dy * B * swish_deriv
                 MicroAPI::Mul(outFReg, vregDyF, vregGateF, mask1);
                 MicroAPI::Mul(outFReg, outFReg, tmpReg, mask1);
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask1);
