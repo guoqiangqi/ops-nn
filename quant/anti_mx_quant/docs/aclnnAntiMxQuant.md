@@ -77,7 +77,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>x (aclTensor*)</td>
       <td>输入</td>
       <td>表示算子输入的量化 Tensor。对应公式中的 Xq。</td>
-      <td>支持空Tensor。</td>
+      <td>支持空 Tensor。</td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>1-7</td>
@@ -87,7 +87,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>mxscale (aclTensor*)</td>
       <td>输入</td>
       <td>调用 DynamicMxQuant 计算得到的量化尺度。对应公式中的 sf。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape 需满足约束说明中的公式。</li></ul></td>
+      <td><ul><li>不支持空 Tensor。</li><li>shape 需满足约束说明中的公式。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>2-8</td>
@@ -117,7 +117,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>y (aclTensor*)</td>
       <td>输出</td>
       <td>表示反量化后的输出 Tensor。对应公式中的 Xdq。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape 维度与 x 保持一致。</li><li>数据类型需与 dstType 对应。</li></ul></td>
+      <td><ul><li>支持空 Tensor。</li><li>shape 维度与 x 保持一致。</li><li>数据类型需与 dstType 对应。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -166,7 +166,7 @@ aclnnStatus aclnnAntiMxQuant(
   <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="2">161001</td>
-      <td>如果传入参数是必选输入、输出或者必选属性，且是空指针，则返回 161001。</td>
+      <td>传入参数是必选输入、输出，且是空指针。</td>
   </tr>
   <tr>
   </tr>
@@ -197,9 +197,9 @@ aclnnStatus aclnnAntiMxQuant(
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1033px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
   <col style="width: 173px">
-  <col style="width: 112px">
+  <col style="width: 127px">
   <col style="width: 748px">
   </colgroup>
   <thead>
@@ -243,7 +243,7 @@ aclnnStatus aclnnAntiMxQuant(
 - 关于 x、mxscale 的 shape 约束说明如下：
   - 如果输入x的数据类型是float4_e2m1或float4_e1m2，x.shape[-1]必须是偶数。
   - axis_change = axis if axis >= 0 else axis + rank(x)。
-  - mxscale.shape[axis_change] = (ceil(x.shape[axis] / 32) + 2 - 1) / 2。
+  - mxscale.shape[axis_change] = (ceil(x.shape[axis], 32) + 2 - 1) / 2。
   - mxscale.shape[-1] = 2。
   - rank(mxscale) = rank(x) + 1。
   - 其它维度与输入 x 一致。

@@ -403,21 +403,24 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeScale(
     {
         Reg::MaskReg scaleMask = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
         Reg::MaskReg storeMask = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-        Reg::RegTensor<uint8_t> vdScale;
+        Reg::RegTensor<uint8_t> vdScale0, vdScale1, vdu8_zero;
         Reg::RegTensor<bfloat16_t> vdScaleBf16_0, vdScaleBf16_1;
         Reg::RegTensor<float> vdScaleFp32_0_0, vdScaleFp32_0_1;
         Reg::RegTensor<float> vdScaleFp32_1_0, vdScaleFp32_1_1;
         Reg::UnalignReg ureg;
 
+        Reg::Duplicate(vdu8_zero, 0);
+
         for (uint16_t i = 0; i < loopNum; i++) {
             Reg::LoadAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                vdScale, scaleLocalAddr, vfLen8);
+                vdScale0, scaleLocalAddr, vfLen8);
+            Reg::Interleave(vdScale0, vdScale1, vdScale0, vdu8_zero);
 
             // Step 1: 256 FP8_E8M0 -> 2 BF16 registers (ZERO/ONE layout)
-            Reg::Cast<bfloat16_t, uint8_t, castTraitFp8E8M0ToBf16_0>(
-                vdScaleBf16_0, vdScale, scaleMask);
-            Reg::Cast<bfloat16_t, uint8_t, castTraitFp8E8M0ToBf16_1>(
-                vdScaleBf16_1, vdScale, scaleMask);
+            Reg::Cast<bfloat16_t, fp8_e8m0_t, castTraitFp8E8M0ToBf16_0>(
+                vdScaleBf16_0, (Reg::RegTensor<fp8_e8m0_t>&)vdScale0, scaleMask);
+            Reg::Cast<bfloat16_t, fp8_e8m0_t, castTraitFp8E8M0ToBf16_0>(
+                vdScaleBf16_1, (Reg::RegTensor<fp8_e8m0_t>&)vdScale1, scaleMask);
 
             // Step 2: Interleave to restore BF16 order
             Reg::Interleave(vdScaleBf16_0, vdScaleBf16_1, vdScaleBf16_0, vdScaleBf16_1);
@@ -470,10 +473,10 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeScale(
                 vdScale, scaleLocalAddr, vfLen8);
 
             // Step 1: 256 FP8_E8M0 -> 2 BF16 registers (ZERO/ONE layout)
-            Reg::Cast<bfloat16_t, uint8_t, castTraitFp8E8M0ToBf16_0>(
-                vdScaleBf16_0, vdScale, scaleMask);
-            Reg::Cast<bfloat16_t, uint8_t, castTraitFp8E8M0ToBf16_1>(
-                vdScaleBf16_1, vdScale, scaleMask);
+            Reg::Cast<bfloat16_t, fp8_e8m0_t, castTraitFp8E8M0ToBf16_0>(
+                vdScaleBf16_0, (Reg::RegTensor<fp8_e8m0_t>&)vdScale, scaleMask);
+            Reg::Cast<bfloat16_t, fp8_e8m0_t, castTraitFp8E8M0ToBf16_1>(
+                vdScaleBf16_1, (Reg::RegTensor<fp8_e8m0_t>&)vdScale, scaleMask);
 
             // Step 2: Interleave to restore BF16 order
             Reg::Interleave(vdScaleBf16_0, vdScaleBf16_1, vdScaleBf16_0, vdScaleBf16_1);
