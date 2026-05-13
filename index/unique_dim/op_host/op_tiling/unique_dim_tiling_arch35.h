@@ -44,6 +44,15 @@ TILING_DATA_FIELD_DEF(int64_t, dim);
 TILING_DATA_FIELD_DEF(int64_t, outerSize);
 TILING_DATA_FIELD_DEF(int64_t, innerSize);
 TILING_DATA_FIELD_DEF(int64_t, transposeDstOffset);
+TILING_DATA_FIELD_DEF(int64_t, inputDimNum);
+TILING_DATA_FIELD_DEF(int64_t, inputDim0);
+TILING_DATA_FIELD_DEF(int64_t, inputDim1);
+TILING_DATA_FIELD_DEF(int64_t, inputDim2);
+TILING_DATA_FIELD_DEF(int64_t, inputDim3);
+TILING_DATA_FIELD_DEF(int64_t, inputDim4);
+TILING_DATA_FIELD_DEF(int64_t, inputDim5);
+TILING_DATA_FIELD_DEF(int64_t, inputDim6);
+TILING_DATA_FIELD_DEF(int64_t, inputDim7);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(UniqueDim, UniqueDimTilingData)
@@ -115,6 +124,10 @@ private:
     int64_t outerSize_ = 1;
     int64_t innerSize_ = 1;
     int64_t transposeDstOffset_ = 0;
+
+    // original input shape for output shape construction
+    int64_t inputDimNum_ = 0;
+    int64_t inputDims_[8] = {0};
 };
 
 } // namespace optiling

@@ -89,6 +89,11 @@ bool UniqueDimTilingHelper::GetShapeInfo()
     }
     innerSize_ = (numInp_ > 0) ? rowLen_ / outerSize_ : 0;
 
+    inputDimNum_ = dimNum;
+    for (int64_t i = 0; i < dimNum && i < 8; i++) {
+        inputDims_[i] = inputShape.GetDim(i);
+    }
+
     OP_LOGI("GetShapeInfo", "dataType=%d, dtSize=%ld, dim=%ld, numInp=%ld, rowLen=%ld, outerSize=%ld, innerSize=%ld",
             static_cast<int32_t>(dataTypeX_), dtSizeX_, dim_, numInp_, rowLen_, outerSize_, innerSize_);
     return true;
@@ -194,6 +199,16 @@ void UniqueDimTilingHelper::SetTilingData(UniqueDimTilingData *tiling)
     tiling->set_outerSize(outerSize_);
     tiling->set_innerSize(innerSize_);
     tiling->set_transposeDstOffset(transposeDstOffset_);
+
+    tiling->set_inputDimNum(inputDimNum_);
+    tiling->set_inputDim0(inputDims_[0]);
+    tiling->set_inputDim1(inputDims_[1]);
+    tiling->set_inputDim2(inputDims_[2]);
+    tiling->set_inputDim3(inputDims_[3]);
+    tiling->set_inputDim4(inputDims_[4]);
+    tiling->set_inputDim5(inputDims_[5]);
+    tiling->set_inputDim6(inputDims_[6]);
+    tiling->set_inputDim7(inputDims_[7]);
 
     size_t *currentWorkspace = context_->GetWorkspaceSizes(1);
     usedCoreNum_ = (usedCoreNum_ > 0) ? usedCoreNum_ : 1;

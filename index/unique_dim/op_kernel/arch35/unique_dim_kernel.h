@@ -146,6 +146,28 @@ inline void SimtTransposeDim(int64_t outerSize, int64_t dkSize, int64_t innerSiz
 }
 
 // ============================================================
+// Simt flat copy: dst[i] = src[i] for i in [0, total)
+// ============================================================
+template <typename T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
+inline void SimtCopyFlat(int64_t total, __gm__ T *src, __gm__ T *dst)
+{
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
+    int32_t tid = Simt::GetThreadIdx();
+    int32_t threadNum = Simt::GetThreadNum();
+    for (int64_t i = tid; i < total; i += threadNum) {
+        dst[i] = src[i];
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+}
+
+// ============================================================
 // Simt Phase 1 All-in-One: Sort tiles in UB + multi-round GM merge
 // in a single VF_CALL to avoid cross-VF_CALL GM cache visibility issues.
 // Uses identity indices (no Phase0 dependency).
@@ -667,6 +689,16 @@ public:
         innerSize_ = tiling->innerSize;
         transposeDstOffset_ = tiling->transposeDstOffset;
 
+        inputDimNum_ = tiling->inputDimNum;
+        inputDims_[0] = tiling->inputDim0;
+        inputDims_[1] = tiling->inputDim1;
+        inputDims_[2] = tiling->inputDim2;
+        inputDims_[3] = tiling->inputDim3;
+        inputDims_[4] = tiling->inputDim4;
+        inputDims_[5] = tiling->inputDim5;
+        inputDims_[6] = tiling->inputDim6;
+        inputDims_[7] = tiling->inputDim7;
+
         coreStart_ = coreId_ * elementsPerCore_;
         coreLen_ = isFinalCore_ ? tailCoreElements_ : elementsPerCore_;
 
@@ -742,6 +774,8 @@ public:
 
         Phase6_UniqueDetectAndGather();
 
+        Phase_transpose_back();
+
         if constexpr (RETURN_COUNTS) {
             Phase7_ComputeCounts();
         }
@@ -797,6 +831,40 @@ private:
             effectiveInputFlat_,
             (__gm__ T *)(ws_ + transposeDstOffset_));
         effectiveInputFlat_ = (__gm__ T *)(ws_ + transposeDstOffset_);
+        SyncEvent<HardEvent::MTE3_S>();
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+    }
+
+    // ============================================================
+    // Phase transpose back: transpose valueOut back to original layout
+    // valueOut is [numOut, outerSize, innerSize] (transposed) after gather.
+    // Transpose to [outerSize, numOut, innerSize] (original dim order), then copy back.
+    // Reuses the same workspace buffer (no longer needed for input transpose).
+    // ============================================================
+    __aicore__ inline void Phase_transpose_back()
+    {
+        if (dim_ == 0) {
+            return;
+        }
+        int64_t numOut = numOut_;
+        // valueOut [numOut, outerSize, innerSize] → workspace [outerSize, numOut, innerSize]
+        Simt::VF_CALL<SimtTransposeDim<T>>(
+            Simt::Dim3(blockDimX_),
+            numOut, outerSize_, innerSize_,
+            (__gm__ T *)valueOutGm_.GetPhyAddr(),
+            (__gm__ T *)(ws_ + transposeDstOffset_));
+        SyncEvent<HardEvent::MTE3_S>();
+        PipeBarrier<PIPE_ALL>();
+        SyncAll();
+
+        // Copy workspace → valueOut
+        int64_t totalCopy = numOut * rowLen_;
+        Simt::VF_CALL<SimtCopyFlat<T>>(
+            Simt::Dim3(blockDimX_),
+            totalCopy,
+            (__gm__ T *)(ws_ + transposeDstOffset_),
+            (__gm__ T *)valueOutGm_.GetPhyAddr());
         SyncEvent<HardEvent::MTE3_S>();
         PipeBarrier<PIPE_ALL>();
         SyncAll();
@@ -1084,13 +1152,22 @@ private:
         Duplicate(shapeTensor, (uint64_t)1, SHAPE_LEN);
         SyncEvent<HardEvent::V_S>();
 
-        if (rowLen_ > 1) {
-            shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_TWO);
-            shapeTensor.SetValue(SHAPE0_DIM0_IDX, numOut);
-            shapeTensor.SetValue(SHAPE0_DIM1_IDX, rowLen_);
+        // Shape0: valueOut — preserve original ndim, replace dim_k with numOut
+        if (dim_ == 0) {
+            if (rowLen_ > 1) {
+                shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_TWO);
+                shapeTensor.SetValue(SHAPE0_DIM0_IDX, numOut);
+                shapeTensor.SetValue(SHAPE0_DIM1_IDX, rowLen_);
+            } else {
+                shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
+                shapeTensor.SetValue(SHAPE0_DIM0_IDX, numOut);
+            }
         } else {
-            shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-            shapeTensor.SetValue(SHAPE0_DIM0_IDX, numOut);
+            shapeTensor.SetValue(SHAPE0_SIZE_IDX, 0x80000000 | inputDimNum_);
+            for (int64_t i = 0; i < inputDimNum_; i++) {
+                int64_t dimVal = (i == dim_) ? numOut : inputDims_[i];
+                shapeTensor.SetValue(SHAPE0_DIM0_IDX + i, dimVal);
+            }
         }
 
         shapeTensor.SetValue(SHAPE1_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
@@ -1190,6 +1267,10 @@ private:
     int64_t innerSize_ = 0;
     int64_t transposeDstOffset_ = 0;
     __gm__ T *effectiveInputFlat_ = nullptr;
+
+    // Original input shape for output shape construction
+    int64_t inputDimNum_ = 0;
+    int64_t inputDims_[8] = {0};
 
     // Runtime result
     int64_t totalUnique_ = 0;
