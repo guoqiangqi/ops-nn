@@ -34,9 +34,13 @@ namespace optiling
         auto data_size = ge::GetSizeInBytes(size, dtype);
         auto block_dim = plaform.GetCoreNumAiv();
         if (data_size < 1 << 15)
+        {
             block_dim = 1;
+        }
         else if (data_size < 1 << 22)
+        {
             block_dim /= 2;
+        }
         context->SetBlockDim(block_dim);
         auto tiling_key = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
         context->SetTilingKey(tiling_key);
