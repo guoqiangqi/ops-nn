@@ -82,7 +82,10 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetPlatformInfo()
     OP_CHECK_IF(
         (aivNum <= 0), OP_LOGE(opName, "fail to get coreNum."),
         return ge::GRAPH_FAILED);
-    totalCoreNum_ = aivNum;
+        totalCoreNum_ = aivNum;
+
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    isDav9201_ = (npuArch == NpuArch::DAV_9201);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -527,6 +530,9 @@ uint64_t EmbeddingBagRegBaseTiling::GetTilingKey() const
     tilingKey = (isNeedOffset_  == 1 ? TILING_KEY_INDICES_1D : TILING_KEY_INDICES_2D);
     if (offsetsType_ != indicesType_) {
         tilingKey += 1;
+    }
+    if (isDav9201_ && mode_ == MDOE_MAX && isNeedOffset_ == 1) {
+        tilingKey += 10;
     }
 
     return tilingKey;

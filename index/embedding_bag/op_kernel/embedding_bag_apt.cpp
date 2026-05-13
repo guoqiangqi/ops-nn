@@ -23,6 +23,8 @@
 
 #define TILING_KEY_INDICES_1D_SAME         100
 #define TILING_KEY_INDICES_1D_PROMOTE      101
+#define TILING_KEY_INDICES_1D_SAME_121     110
+#define TILING_KEY_INDICES_1D_PROMOTE_121  111
 #define TILING_KEY_INDICES_2D_SAME         200
 #define TILING_KEY_INDICES_2D_PROMOTE      201
 #define TILING_KEY_SIMT_1D_SAME_INT32         300  
@@ -92,6 +94,14 @@ extern "C" __global__ __aicore__ void embedding_bag(
         } else {
             return;
         }
+    } else if (TILING_KEY_IS(TILING_KEY_INDICES_1D_SAME_121)) {
+        EmbeddingBag::EmbeddingBagRegBaseIndx1dMax<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, DTYPE_INDICES, 1> op(tilingData, pipe);
+        op.Init(gmParam);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_INDICES_1D_PROMOTE_121)) {
+        EmbeddingBag::EmbeddingBagRegBaseIndx1dMax<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_OFFSETS, int64_t, 1> op(tilingData, pipe);
+        op.Init(gmParam);
+        op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_INDICES_2D_SAME)) {
         EmbeddingBag::EmbeddingBagRegBaseIndx2d<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_INDICES> op(tilingData, pipe);
         op.Init(gmParam);

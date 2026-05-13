@@ -27,7 +27,7 @@ namespace EmbeddingBag {
 using namespace AscendC;
 using namespace ops;
 
-template <typename T, typename U, typename E, typename I>
+template <typename T, typename U, typename E, typename I, int32_t PER_121 = 0>
 class EmbeddingBagRegBaseIndx1dMax : public EmbeddingBagRegBaseIndx1dBase<T, U, E, I> {
 public:
     __aicore__ inline EmbeddingBagRegBaseIndx1dMax(const EmbeddingBagTilingData& tilingData, TPipe& pipe)
@@ -46,15 +46,15 @@ public:
         this->bagSizeGm_.SetGlobalBuffer((__gm__ I*)(gmParam[BAGSIZE_OUTPUT_IDX]));
         this->offset2bagGm_.SetGlobalBuffer((__gm__ I*)(gmParam[OFFSET2BAG_OUTPUT_IDX]));
         this->maxIndicesGm_.SetGlobalBuffer((__gm__ I*)(gmParam[MAXINDICES_OUTPUT_IDX]));
-
-        if (GetBlockIdx() == 0) {
+        
+        if (GetBlockIdx() == 0){
             InitGlobalMemory(this->yGm_, tiling_.embeddingDim * tiling_.nBags, (T)(0));
             int32_t eventIDMTE3ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
             SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
             WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
             InitGlobalMemory(this->maxIndicesGm_, tiling_.embeddingDim * tiling_.nBags, (I)(-1));
         }
-
+        
         this->weightCoreOfset_ = (GetBlockIdx() % tiling_.colTileNum) * tiling_.colNormalNum;
         this->offsetStart_ = GetBlockIdx() / tiling_.colTileNum * tiling_.rowNormalNum;
         this->curCoreBag_ =
@@ -73,6 +73,9 @@ public:
         pipe_.InitBuffer(this->outQueueBagSize_, 1, (tiling_.offsetsFactor + 1) * sizeof(I));
         pipe_.InitBuffer(this->outQueueMaxIndices_, (tiling_.weightDimFactor) * sizeof(I));
         pipe_.InitBuffer(this->maxIndicesCalcBuf_, (tiling_.weightRowFactor) * sizeof(I));
+        if constexpr (PER_121 == 1) {
+            pipe_.InitBuffer(gatherIndexBuf_, (tiling_.weightRowFactor) * sizeof(int64_t));
+        }
         SyncAll();
     }
 
@@ -116,6 +119,10 @@ public:
                 int64_t weightLocalOffset = 0;
                 LocalTensor<T> weightLocal_ = this->inQueueWeight_.template AllocTensor<T>();
                 LocalTensor<I> maxIndicesCalcLocal_ = this->maxIndicesCalcBuf_.template Get<I>();
+                LocalTensor<int64_t> gatherIndexLocal_;
+                if constexpr (PER_121 == 1) {
+                    gatherIndexLocal_ = gatherIndexBuf_.template Get<int64_t>();
+                }
                 for (uint64_t indicesIdx = 0; indicesIdx < curIndicesNumber; ++indicesIdx) {
                     int64_t indiceLocalIdx = indiceStart + indicesIdx - this->copyIndicesStart_;
                     U weightIndex = indicesLocal_(indiceLocalIdx);
@@ -126,13 +133,32 @@ public:
                         continue;
                     }
                     maxIndicesCalcLocal_(indicesIndex) = static_cast<I>(weightIndex);
+                    if constexpr (PER_121 == 1) {
+                        gatherIndexLocal_(indicesIndex) = static_cast<int64_t>(weightIndex) * this->embeddingDim_ + weightOfset;
+                    }
                     indicesIndex = indicesIndex + 1;
-                    int64_t weightOffset = weightIndex * tiling_.embeddingDim + weightOfset;
-
-                    this->CopyWeightNoPerSampleFromGm(weightOffset, curWeightNumber, weightLocal_[weightLocalOffset]);
-                    weightLocalOffset = weightLocalOffset + tiling_.weightDimFactor;
+                    if constexpr (PER_121 == 0) {
+                        int64_t weightOffset = weightIndex * tiling_.embeddingDim + weightOfset;
+                        this->CopyWeightNoPerSampleFromGm(weightOffset, curWeightNumber, weightLocal_[weightLocalOffset]);
+                        weightLocalOffset = weightLocalOffset + tiling_.weightDimFactor;
+                    }
                 }
-                this->ComputeMax(curWeightNumber, (uint16_t)validRowNumber, outYLocal_, weightLocal_, maxIndicesLocal_);
+                if constexpr (PER_121 == 1) {
+                    if (validRowNumber > 0) {
+                        GatherParams gatherParams{
+                            static_cast<uint16_t>(validRowNumber),
+                            static_cast<uint32_t>(curWeightNumber * sizeof(T)),
+                            static_cast<uint32_t>(this->weightDimFactor_ * sizeof(T)),
+                        };
+                        GatherPadParams<int8_t> gatherPadParams{
+                            GatherPaddingMode::CONSTANT_PADDING_MODE,
+                            static_cast<uint32_t>(0),
+                        };
+                        GatherDataCopy(weightLocal_, this->weightGm_, gatherIndexLocal_, gatherParams, gatherPadParams);
+                    }
+                }
+                this->ComputeMax(
+                    curWeightNumber, (uint16_t)validRowNumber, outYLocal_, weightLocal_, maxIndicesLocal_);
                 this->inQueueWeight_.template FreeTensor(weightLocal_);
                 indiceStart = indiceStart + curIndicesNumber;
             }
@@ -151,7 +177,7 @@ public:
         }
         bagSizeLocal_(bagIdx) = bagSizeLocal_(bagIdx) - paddingCount;
         this->inQueueIndices_.template EnQue(indicesLocal_);
-        int32_t eventIDSToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        int32_t eventIDSToV= static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::S_V>(eventIDSToV);
     }
@@ -204,6 +230,10 @@ public:
                         this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                     }
                     LocalTensor<I> maxIndicesCalcLocal_ = this->maxIndicesCalcBuf_.template Get<I>();
+                    LocalTensor<int64_t> gatherIndexLocal_;
+                    if constexpr (PER_121 == 1) {
+                        gatherIndexLocal_ = gatherIndexBuf_.template Get<int64_t>();
+                    }
                     LocalTensor<T> weightLocal_ = this->inQueueWeight_.template AllocTensor<T>();
                     for (uint64_t indicesIdx = 0; indicesIdx < curIndicesNumber; ++indicesIdx) {
                         int64_t indiceLocalIdx = indiceStart + indicesIdx - this->copyIndicesStart_;
@@ -215,12 +245,29 @@ public:
                             continue;
                         }
                         maxIndicesCalcLocal_(indicesIndex) = static_cast<I>(weightIndex);
+                        if constexpr (PER_121 == 1) {
+                            gatherIndexLocal_(indicesIndex) = static_cast<int64_t>(weightIndex) * this->embeddingDim_ + weightOfset;
+                        }
                         indicesIndex = indicesIndex + 1;
-                        int64_t weightOffset = weightIndex * tiling_.embeddingDim + weightOfset;
-
-                        this->CopyWeightNoPerSampleFromGm(
-                            weightOffset, curWeightNumber, weightLocal_[weightLocalOffset]);
-                        weightLocalOffset = weightLocalOffset + tiling_.weightDimFactor;
+                        if constexpr (PER_121 == 0) {
+                            int64_t weightOffset = weightIndex * tiling_.embeddingDim + weightOfset;
+                            this->CopyWeightNoPerSampleFromGm(weightOffset, curWeightNumber, weightLocal_[weightLocalOffset]);
+                            weightLocalOffset = weightLocalOffset + tiling_.weightDimFactor;
+                        }
+                    }
+                    if constexpr (PER_121 == 1) {
+                        if (validCopyIndices > 0) {
+                            GatherParams gatherParams{
+                                static_cast<uint16_t>(validCopyIndices),
+                                static_cast<uint32_t>(curWeightNumber * sizeof(T)),
+                                static_cast<uint32_t>(this->weightDimFactor_ * sizeof(T)),
+                            };
+                            GatherPadParams<int8_t> gatherPadParams{
+                                GatherPaddingMode::CONSTANT_PADDING_MODE,
+                                static_cast<uint32_t>(0),
+                            };
+                            GatherDataCopy(weightLocal_, this->weightGm_, gatherIndexLocal_, gatherParams, gatherPadParams);
+                        }
                     }
                     this->ComputeMax(
                         curWeightNumber, (uint16_t)validCopyIndices, outYLocal_, weightLocal_, maxIndicesLocal_);
@@ -243,7 +290,7 @@ public:
             weightOfset = weightOfset + curWeightNumber;
         }
         bagSizeLocal_(bagIdx) = bagSizeLocal_(bagIdx) - paddingCount;
-        int32_t eventIDSToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        int32_t eventIDSToV= static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventIDSToV);
         WaitFlag<HardEvent::S_V>(eventIDSToV);
     }
@@ -289,10 +336,7 @@ public:
                 } else if (curBagIndiceNumber > tiling_.indicesFactor) {
                     HandleBigBagMax(curBagIndiceNumber, indiceStart, curOffsetStart, bagIdx, bagSizeLocal);
                 } else {
-                    int64_t indicesCopyLen = tiling_.indicesFactor < tiling_.indicesNumel - indiceStart ?
-                                                 tiling_.indicesFactor :
-                                                 tiling_.indicesNumel - indiceStart;
-                    this->CopyIndicesFromGm(indiceStart, indicesCopyLen);
+                    this->CopyIndicesFromGm(indiceStart, tiling_.indicesFactor);
                     this->copyIndicesStart_ = indiceStart;
                     this->copyIndicesEnd_ = indiceStart + tiling_.indicesFactor;
 
@@ -325,6 +369,7 @@ public:
 private:
     TPipe& pipe_;
     const EmbeddingBagTilingData& tiling_;
+    TBuf<QuePosition::VECCALC> gatherIndexBuf_;
 };
 } // namespace EmbeddingBag
 #endif
