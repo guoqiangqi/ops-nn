@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -249,7 +249,7 @@ public:
                         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + countId);
                         // Calulate epilogue
                         epilogueOp(
-                            {Get<0>(blockShape), Get<1>(blockShape), 1, 1}, offsetC, (AIV_SYNC_AIC_FLAG + countId));
+                            {Get<MNK_M0>(blockShape), Get<MNK_N0>(blockShape), 1, 1}, offsetC, (AIV_SYNC_AIC_FLAG + countId));
                     }
                 }
             }
@@ -270,4 +270,3 @@ public:
 }  // namespace Kernel
 }  // namespace Gemm
 }  // namespace Cmct
-

@@ -964,14 +964,13 @@ public:
             abL1LoopCnt_++;
         }
 
-        AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
         }
 
         // 数据搬出到GM或者ub
-        CopyOut(cTensor, c1Local, mmadParams.m, mmadParams.n);
+        DoubleCopyOut(cTensor, l0cOffset, mmadParams.m, mmadParams.n);
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
             l0cPingPong_++;

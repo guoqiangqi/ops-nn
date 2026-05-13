@@ -32,17 +32,24 @@
 #include "../block/block_mmad_pingpong_without_que.h"
 #include "../block/block_mmad_builder.h"
 #include "../epilogue/block_epilogue_empty.h"
+#include "../epilogue/fusion/fusion_add.h"
+#include "../epilogue/fusion/fusion_mul.h"
+#include "../epilogue/fusion/default_fusion_op.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
 namespace Cmct {
-namespace Gemm {
+    namespace Gemm {
 namespace Kernel {
 
-template <class ProblemShape, class BlockMmadBuilder, class BlockEpilogue, class BlockScheduler, typename Enable = void>
+template <class ProblemShape, class BlockMmadBuilder, class BlockEpilogue, class BlockScheduler,
+          uint64_t FUSED_OP_TYPE_ = 0, class OutType_ = void, class FusionOp_ = Block::DefaultFusion<void, void>,
+          typename Enable = void>
 class KernelMatmulMixFixpipeOpti;
 
-template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
+template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_,
+          uint64_t FUSED_OP_TYPE_, class OutType_, class FusionOp_>
 class KernelMatmulMixFixpipeOpti<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
+    FUSED_OP_TYPE_, OutType_, FusionOp_,
     AscendC::Std::enable_if_t<!AscendC::Std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
 public:
     __aicore__ inline KernelMatmulMixFixpipeOpti()
@@ -66,6 +73,9 @@ public:
     using ProblemShape = ProblemShape_;
     using BlockScheduler = BlockScheduler_;
     using BlockEpilogue = BlockEpilogue_;
+    using OutType = OutType_;
+    using FusionOp = FusionOp_;
+    static constexpr uint64_t FUSED_OP_TYPE = FUSED_OP_TYPE_;
 
     static constexpr bool transA = BlockMmadBuilder::transA;
     static constexpr bool transB = BlockMmadBuilder::transB;
@@ -114,6 +124,7 @@ public:
         BlockMmadParams mmadParams;
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
+        GM_ADDR x3GmAddr{nullptr};
         Params() = default;
     };
 
@@ -255,6 +266,88 @@ public:
         if (isHf32) {
             AscendC::SetHF32Mode(0);
         }
+
+        // Phase 2: Elementwise fusion (ADD/MUL) — after matmul+fixpipe completes
+        // Only SubBlock 0 cores reach here (SubBlock 1 returned early for FP16)
+        // Each core only reads/writes tiles it wrote in Phase 1, so no cross-core sync needed
+        if constexpr (FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL) {
+            if ASCEND_IS_AIV {
+                // Ensure all MTE3 writes from fixpipe phase are flushed before reading yGM
+                AscendC::PipeBarrier<PIPE_MTE3>();
+
+                GM_ADDR x3GmAddr = params.x3GmAddr;
+                if (x3GmAddr == nullptr) {
+                    return;
+                }
+
+                using FusionParams = typename FusionOp::Params;
+
+                int64_t m = Get<MNK_M>(problemShape_);
+                int64_t n = Get<MNK_N>(problemShape_);
+                int64_t mL1 = Get<MNK_M>(tileL1);
+                int64_t nL1 = Get<MNK_N>(tileL1);
+                int64_t nL1Align = AlignBlock<CType>(nL1);
+                int64_t ubOffset = mL1 * nL1Align;
+                int64_t stageSize = 0;
+
+                AscendC::LocalTensor<CType> cLocal{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+                FusionOp fusionOp;
+                FusionParams fusionParams{x3GmAddr};
+                fusionOp.Init(fusionParams, cLocal, mL1, nL1Align, ubOffset, stageSize);
+                AscendC::LocalTensor<CType> cLocalTmp = cLocal[ubOffset];
+
+                AscendC::GlobalTensor<CType> yGlobal;
+                yGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(params.mmadParams.cGmAddr));
+
+                int64_t mTileNum = CeilDiv(m, mL1);
+                int64_t nTileNum = CeilDiv(n, nL1);
+                int64_t totalTiles = mTileNum * nTileNum;
+                // Use same core indexing as Phase 1 (curBlockIdx, blockNum)
+                // This ensures each core processes the same tiles it wrote in Phase 1
+                for (int64_t tileIdx = curBlockIdx; tileIdx < totalTiles;
+                     tileIdx += realBlockNum) {
+                    int64_t mIdx = tileIdx / nTileNum;
+                    int64_t nIdx = tileIdx % nTileNum;
+
+                    int64_t curM = (mIdx == mTileNum - 1) ? (m - mIdx * mL1) : mL1;
+                    int64_t curN = (nIdx == nTileNum - 1) ? (n - nIdx * nL1) : nL1;
+                    int64_t curNAlign = AlignBlock<CType>(curN);
+                    int64_t tileGmOffset = mIdx * mL1 * n + nIdx * nL1;
+
+                    int64_t inputSize = curM * curNAlign;
+                    int64_t curStageSize = AscendC::Std::min(stageSize, inputSize) / curNAlign * curNAlign;
+                    if (curStageSize <= 0) continue;
+
+                    int64_t stageOff = 0;
+                    int64_t loop = 0;
+                    while (stageOff < inputSize) {
+                        int64_t actualStage = AscendC::Std::min(curStageSize, inputSize - stageOff);
+                        int64_t gmOffset = tileGmOffset + loop * curStageSize / curNAlign * n;
+
+                        uint16_t blockCount = static_cast<uint16_t>(actualStage / curNAlign);
+                        uint32_t blockLen = static_cast<uint32_t>(curN * sizeof(CType));
+                        uint32_t srcStride = static_cast<uint32_t>((n - curN) * sizeof(CType));
+                        AscendC::DataCopyExtParams copyInParams{blockCount, blockLen, srcStride, 0, 0};
+                        AscendC::DataCopyPad(cLocal, yGlobal[gmOffset], copyInParams, {false, 0, 0, 0});
+                        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
+                        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
+
+                        fusionOp(cLocal, cLocalTmp, gmOffset, curM, curN, n, actualStage);
+
+                        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
+                        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
+                        AscendC::DataCopyExtParams copyOutParams{blockCount, blockLen, 0,
+                            static_cast<uint32_t>((n - curN) * sizeof(CType)), 0};
+                        AscendC::DataCopyPad(yGlobal[gmOffset], cLocalTmp, copyOutParams);
+
+                        stageOff += actualStage;
+                        loop++;
+                    }
+                }
+            }
+
+            // No AIC sync needed — SubBlock 1 already returned, each core processes its own tiles
+        }
     }
 
     __host_aicore__ static Status CheckShape(ProblemShape const &shape)
@@ -324,4 +417,3 @@ public:
 }  // namespace Kernel
 }  // namespace Gemm
 }  // namespace Cmct
-
