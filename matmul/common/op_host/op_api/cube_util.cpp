@@ -130,7 +130,7 @@ bool CheckCubeMathTypeForAddMm(const aclTensor* mat1, const aclTensor* mat2, con
         return true;
     }
     // 平台校验
-    if (npuArch != NpuArch::DAV_2201 && npuArch != NpuArch::DAV_3510 && cubeMathType == USE_FP32_ADD) {
+    if (npuArch != NpuArch::DAV_2201 && npuArch != NpuArch::DAV_3510) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "current platform not support cubeMathType = 4: USE_FP32_ADD.");
