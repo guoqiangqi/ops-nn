@@ -113,7 +113,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeAttrs()
         return false);
     const bool* transposeXPtr = attrs->template GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X1);
     OP_CHECK_IF(
-        transposeXPtr == nullptr, OP_LOGE(this->context_->GetNodeName(), "Attr transopseX is nullptr"), return false);
+        transposeXPtr == nullptr, OP_LOGE(this->context_->GetNodeName(), "Attr transposeX is nullptr"), return false);
     const bool* transposeWeightPtr = attrs->template GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X2);
     OP_CHECK_IF(
         transposeWeightPtr == nullptr, OP_LOGE(this->context_->GetNodeName(), "Attr transposeWeight is nullptr"),
@@ -327,14 +327,20 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckParamsForPerTensorQuant(
 template <typename BaseT>
 bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeInputs()
 {
-    auto x1Shape = this->GetX1Shape(X1_INDEX);
-    auto x2Shape = this->GetX2Shape(X2_INDEX);
+    const gert::StorageShape* x1StorageShape = this->context_->GetInputShape(X1_INDEX);
+    OP_CHECK_IF(x1StorageShape == nullptr, OP_LOGE(this->inputParams_.opName, "x1StorageShape is nullptr."),
+                return false);
+    const gert::StorageShape* x2StorageShape = this->context_->GetInputShape(X2_INDEX);
+    OP_CHECK_IF(x2StorageShape == nullptr, OP_LOGE(this->inputParams_.opName, "x2StorageShape is nullptr."),
+                return false);
+    auto x1Shape = x1StorageShape->GetOriginShape();
+    auto x2Shape = x2StorageShape->GetOriginShape();
     auto scaleShape = this->GetScaleShape(X2_SCALE_INDEX);
     auto pertokenShape = this->GetPertokenShape(X1_SCALE_INDEX);
     OP_CHECK_IF(pertokenShape == nullptr, OP_LOGE(this->inputParams_.opName, "pertokenShape is nullptr."),
                 return false);
     auto& x1ScaleShape = pertokenShape->GetStorageShape();
-    this->inputParams_.isPertoken = pertokenShape != nullptr;
+    this->inputParams_.isPertoken = true;
 
     this->inputParams_.hasBias = 0;
     this->inputParams_.batchBias = 1;
@@ -346,9 +352,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeInputs()
     }
     this->inputParams_.batchA = this->GetBatchSize(x1Shape);
     this->inputParams_.batchB = this->GetBatchSize(x2Shape);
-    this->AnalyzeBatchInfo(
-        this->context_->GetInputShape(X1_INDEX)->GetOriginShape(),
-        this->context_->GetInputShape(X2_INDEX)->GetOriginShape());
+    this->AnalyzeBatchInfo(x1StorageShape->GetOriginShape(), x2StorageShape->GetOriginShape());
     OP_TILING_CHECK(!this->InferOutBatchDim(x1Shape, x2Shape),
                     CUBE_INNER_ERR_REPORT(this->inputParams_.opName, "Batch dimension can not be broadcasted."),
                     return false);

@@ -72,9 +72,8 @@ static ge::graphStatus TilingPrepareForQuantBatchMatmulInplaceAdd(gert::TilingPa
     compileInfoPtr->supportL0c2Out = !platformRes.empty();
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", platformRes);
     compileInfoPtr->supportL12BtBf16 = (platformRes.find("bf16") != std::string::npos);
-    platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);
-    compileInfoPtr->supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
-    compileInfoPtr->npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch();
+    compileInfoPtr->supportMmadS8S4 = false;
+    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
 
     return ge::GRAPH_SUCCESS;

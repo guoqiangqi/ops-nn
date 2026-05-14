@@ -35,6 +35,7 @@ private:
 
 protected:
     bool IsCapable() override;
+    bool AnalyzeInputs() override;
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
     bool CalcBasicBlock() override;
