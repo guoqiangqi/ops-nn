@@ -1007,6 +1007,7 @@ struct IterateAll {
                 // calRound多轮场景重置标志位
                 self->ctx.isLastKSegment_ = false;
                 //bias 仅计算一次
+                int32_t computeBiasTimes = (self->ctx.tiling_->singleCoreM - 1) / self->ctx.tiling_->baseM;
                 self->ctx.computeBiasOnce_ = false;
                 for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
                     self->ctx.curCoutStartIdx_ = kIdx;
@@ -1017,6 +1018,10 @@ struct IterateAll {
                     while (self->template Iterate<sync>()) {
                         self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
                         self->template GetTensorC<sync>(output, enAtomic);
+                        if (computeBiasTimes > 0) {
+                            self->ctx.computeBiasOnce_ = false;
+                            computeBiasTimes -= 1;
+                        }
                     }
                     self->template VecPostProcess<sync>(output, enAtomic);
                     self->ctx.isFirstIter_ = true;
