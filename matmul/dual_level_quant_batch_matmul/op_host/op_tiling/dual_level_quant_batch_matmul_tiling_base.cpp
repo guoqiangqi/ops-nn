@@ -159,10 +159,16 @@ bool DualLevelQuantBatchMatmulBaseTiling::InitMatmulInfo()
 // 1. 获取shape和属性，并调用checker进行校验
 ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
 {
-    OP_LOGE_IF(!InitMatmulInfo(), ge::GRAPH_FAILED, context_->GetNodeName(), "failed to instantiate matmul info");
+    if (!InitMatmulInfo()) {
+        OP_LOGE(context_->GetNodeName(), "failed to instantiate matmul info");
+        return ge::GRAPH_FAILED;
+    }
 
     // 设置tiling相关的platform信息
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, context_, "Set PlatformInfoFortiling fail");
+    if (!SetPlatformInfoForTiling()) {
+        OP_LOGE(context_, "Set PlatformInfoFortiling fail");
+        return ge::GRAPH_FAILED;
+    }
     // 检查context必要参数是否存在，避免重复判断
     OP_TILING_CHECK(
         Ops::NN::DLQBMMChecker::CheckContext(context_, tilingDataSize_) != ge::GRAPH_SUCCESS,
@@ -230,17 +236,21 @@ bool DualLevelQuantBatchMatmulBaseTiling::SetPlatformInfoForTiling()
         const auto* mmCompileInfo =
             reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context_->GetCompileInfo());
         OP_TILING_CHECK(
-            mmCompileInfo == nullptr, CUBE_INNER_ERR_REPORT(context_, "GetCompileInfo is null"), return false);
+            mmCompileInfo == nullptr, OP_LOGE(context_, "GetCompileInfo is null"), return false);
         compileInfo_ = *mmCompileInfo;
     }
 
     matmulInfo_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
 
-    OP_LOGE_IF(
-        compileInfo_.aivNum <= 0 || compileInfo_.aicNum == 0 || compileInfo_.l1Size == 0UL ||
-            compileInfo_.l0cSize == 0UL,
-        false, context_, "coreNum/L1Size/L0cSize should not be 0. aicNum: %u, aivNum: %u, L1Size: %lu, L0cSize: %lu",
-        compileInfo_.aicNum, compileInfo_.aivNum, compileInfo_.l1Size, compileInfo_.l0cSize);
+    if (compileInfo_.aivNum <= 0 || compileInfo_.aicNum == 0 || compileInfo_.l1Size == 0UL ||
+        compileInfo_.l0cSize == 0UL) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context_, "aicNum, aivNum, L1Size, L0cSize",
+            (std::to_string(compileInfo_.aicNum) + ", " + std::to_string(compileInfo_.aivNum) + ", " +
+             std::to_string(compileInfo_.l1Size) + ", " + std::to_string(compileInfo_.l0cSize)).c_str(),
+            "coreNum/L1Size/L0cSize should not be 0");
+        return false;
+    }
 
     OP_LOGD(
         context_,

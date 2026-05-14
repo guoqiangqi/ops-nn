@@ -31,7 +31,7 @@ ge::graphStatus CheckContext(gert::TilingContext* context, uint64_t tilingDataSi
 {
     auto attrs = context->GetAttrs();
     OP_TILING_CHECK(
-        attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Function context->GetAttrs() failed!"),
+        attrs == nullptr, OP_LOGE(context->GetNodeName(), "Function context->GetAttrs() failed!"),
         return ge::GRAPH_FAILED);
 
     // check the Required input and output desc
@@ -49,7 +49,7 @@ ge::graphStatus CheckContext(gert::TilingContext* context, uint64_t tilingDataSi
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetRawTilingData()->GetData());
     OP_TILING_CHECK(
         context->GetRawTilingData()->GetCapacity() < tilingDataSize,
-        CUBE_INNER_ERR_REPORT(
+        OP_LOGE(
             context, "context tiling data capacity %zu < actual tiling data size %zu.",
             context->GetRawTilingData()->GetCapacity(), tilingDataSize),
         return ge::GRAPH_FAILED);

@@ -44,7 +44,10 @@ static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* 
     auto* compileInfoPtr = reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context->GetCompileInfo());
     OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     NpuArch npuArch = compileInfoPtr->npuArch;
-    OP_LOGE_IF(npuArch != NpuArch::DAV_3510, ge::GRAPH_FAILED, context->GetNodeName(), "Platform not supported");
+    if (npuArch != NpuArch::DAV_3510) {
+        OP_LOGE(context->GetNodeName(), "Platform not supported");
+        return ge::GRAPH_FAILED;
+    }
     return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
@@ -54,7 +57,10 @@ static ge::graphStatus TilingParseForDualLevelQuantBatchMatmul(gert::TilingParse
         OP_LOGE("DualLevelQuantBatchMatmul", "tilingParseContext is null"), return ge::GRAPH_FAILED);
     auto platformInfoPtr = context->GetPlatformInfo();
     // 在tilingParse获取不到GetPlatformInfo时，返回成功。会在之后的InitCompileInfo阶段设置compileInfo信息。
-    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_SUCCESS, context->GetNodeName(), "platformInfoPtr is null");
+    if (platformInfoPtr == nullptr) {
+        OP_LOGE(context->GetNodeName(), "platformInfoPtr is null");
+        return ge::GRAPH_SUCCESS;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto compileInfoPtr = context->GetCompiledInfo<DualLevelQuantBatchMatmulCompileInfo>();
     OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
