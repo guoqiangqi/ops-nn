@@ -152,6 +152,7 @@ bool UniqueDimTilingHelper::ComputeWorkspaces()
     sortBufOffset_ = CeilAlign(N * IDX_SIZE, ALIGNMENT);
     flagsOffset_ = CeilAlign(sortBufOffset_ + N * IDX_SIZE, ALIGNMENT);
 
+    int64_t nextOffset;
     if (returnCounts_) {
         positionsOffset_ = CeilAlign(flagsOffset_ + N * IDX_SIZE, ALIGNMENT);
         nextOffset = positionsOffset_ + (N + 1) * IDX_SIZE;
