@@ -8,7 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-message(STATUS "=== Debug: start ops.index.masked_scatter.CMakeLists.txt ")
+message(STATUS "=== Debug: start ops.index.masked_scatter.CMakeLists.txt (experimental) ")
+
+# 注意：此实验版算子与index/masked_scatter（稳定版）同名
+# op_api源文件已创建在 experimental/index/masked_scatter/op_api/ 目录中
+# 当前仅编译kernel（op_kernel）部分
+
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 if(NOT ENABLE_TEST AND NOT BENCHMARK)
     list(REMOVE_ITEM CURRENT_DIRS tests)
@@ -21,3 +26,39 @@ foreach(SUB_DIR ${CURRENT_DIRS})
         add_subdirectory(${SUB_DIR})
     endif()
 endforeach()
+
+# 在 --experimental 模式下，add_category_subdirectory 不会处理稳定版算子目录，
+# 因此 ophost_nn_opapi_obj 目标不会被稳定版的 add_modules_sources 创建。
+# 这里手动创建该目标，然后将 op_api 源文件添加进去。
+
+# 先确保 opapi_obj 目标存在
+add_opapi_modules()
+
+# 添加源文件
+if(TARGET ${OPHOST_NAME}_opapi_obj)
+    target_sources(${OPHOST_NAME}_opapi_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.cpp
+    )
+    target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api
+    )
+endif()
+
+# 安装头文件
+if(DEFINED ACLNN_INC_INSTALL_DIR)
+    install(FILES
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.h
+        DESTINATION ${ACLNN_INC_INSTALL_DIR}
+        OPTIONAL
+    )
+endif()
+if(DEFINED ACLNN_OP_INC_INSTALL_DIR)
+    install(FILES
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/aclnn_masked_scatter.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_api/masked_scatter.h
+        DESTINATION ${ACLNN_OP_INC_INSTALL_DIR}
+        OPTIONAL
+    )
+endif()
