@@ -141,7 +141,7 @@ GraphUniqPtr Conv3DDequantToQuantConv3DFusionPass::Replacement(const GNode &conv
 
     TensorDesc postCubeOutDesc;
     FUSION_PASS_CHECK(postCubeNode->GetOutputDesc(OUTPUT_INDEX, postCubeOutDesc) != GRAPH_SUCCESS,
-        OP_LOGE(convDescInfo.nodeNameStr, "Get fxipipe out tensor desc failed."), return nullptr);
+        OP_LOGE(convDescInfo.nodeNameStr, "Get fixpipe out tensor desc failed."), return nullptr);
     auto outDtype = postCubeOutDesc.GetDataType();
 
     auto [fmap, filter] = replacement_graph_builder.CreateInputs<REQUIRED_INPUT_NUMS>();
@@ -155,6 +155,8 @@ GraphUniqPtr Conv3DDequantToQuantConv3DFusionPass::Replacement(const GNode &conv
 
     auto quantConv3DNode = quantConv3D.GetProducer();
     FUSION_PASS_CHECK_NOLOG(!UpdateQuantConv3DDesc(quantConv3DNode, postCubeOutDesc), return nullptr);
+    FUSION_PASS_CHECK(quantConv3DNode->SetAttr(OP_IMPL_MODE_ENUM, baseAttrs.opImplModeEnum) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Set _op_impl_mode_enum for QuantConv3D failed."), return nullptr);
 
     std::vector<es::EsTensorHolder> replaceOutput = {quantConv3D};
 
@@ -193,15 +195,19 @@ void Conv3DDequantToQuantConv3DFusionPass::SelectPostCubePassByWhiteList(std::ve
         }
 
         AscendString nodeType;
-        auto& conv3dNode = tmpPass.m_opnodes[CONV3D_INDEX];
-        FUSION_PASS_CHECK(conv3dNode.GetNode()->GetType(nodeType) != ge::GRAPH_SUCCESS,
+        auto& conv3dNode = tmpPass.m_opnodes[CONV3D_INDEX].GetNode();
+        FUSION_PASS_CHECK(conv3dNode == nullptr,
+            OP_LOGD(convDescInfo.nodeNameStr, "Conv3d node is nullptr in postCubePass."), return);
+        FUSION_PASS_CHECK(conv3dNode->GetType(nodeType) != ge::GRAPH_SUCCESS,
             OP_LOGD(convDescInfo.nodeNameStr, "Get conv3d node type failed."), return);
         if (nodeType != CONV3D) {
             continue;
         }
 
-        auto& dequantNode = tmpPass.m_opnodes[ASCEND_DEQUANT_INDEX];
-        FUSION_PASS_CHECK(dequantNode.GetNode()->GetType(nodeType) != ge::GRAPH_SUCCESS,
+        auto& dequantNode = tmpPass.m_opnodes[ASCEND_DEQUANT_INDEX].GetNode();
+        FUSION_PASS_CHECK(dequantNode == nullptr,
+            OP_LOGD(convDescInfo.nodeNameStr, "Dequant node is nullptr in postCubePass."), return);
+        FUSION_PASS_CHECK(dequantNode->GetType(nodeType) != ge::GRAPH_SUCCESS,
             OP_LOGD(convDescInfo.nodeNameStr, "Get dequant node type failed."), return);
         if (nodeType != ConvFusionUtils::ASCEND_DEQUANT) {
             continue;

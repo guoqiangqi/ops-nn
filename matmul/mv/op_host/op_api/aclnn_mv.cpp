@@ -79,14 +79,6 @@ static bool CheckShape(const aclTensor* self, const aclTensor* vec, const aclTen
     return true;
 }
 
-static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
-{
-    bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
-    bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
-    auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
-    return CheckCubeMathTypeForMm(promoteType, cubeMathType);
-}
-
 static aclnnStatus CheckInputParams(const aclTensor* self, const aclTensor* vec, aclTensor* out, int8_t cubeMathType)
 {
     // 1. 检查参数是否为空指针
@@ -128,6 +120,7 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     // mv (n x m, m) -> n 。n不为0时，返回全为0的tensor
     if (self->IsEmpty()) {
         auto output = uniqueExecutor.get()->AllocTensor(out->GetViewShape(), out->GetDataType());
+        OP_CHECK_NULL(output, return ACLNN_ERR_PARAM_NULLPTR);
         auto zeroOut = l0op::ZerosLike(output, uniqueExecutor.get());
         CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
@@ -143,6 +136,7 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     FVector<int64_t> dimData{-1};
     auto dims = uniqueExecutor.get()->AllocIntArray(dimData.data(), dimData.size());
+    OP_CHECK_NULL(dims, return ACLNN_ERR_PARAM_NULLPTR);
     vecContiguous = l0op::UnsqueezeNd(vecContiguous, dims, uniqueExecutor.get());
     CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

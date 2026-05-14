@@ -60,9 +60,12 @@ public:
         }
         uint64_t gmOffset = 0;
         if constexpr (Intf::groupOptPreloadFlag) {
-            uint64_t weightOneGroupSize = self_->ctx.coPerGroup * self_->ctx.ciPerGroup * self_->ctx.enlarge;
-            if constexpr (Intf::formatOutput == ConvFormat::NCHW) {
-                weightOneGroupSize *= self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD;
+            uint64_t weightOneGroupSize = 0;
+            if constexpr (Intf::formatWeight == ConvFormat::NCHW) {
+                weightOneGroupSize = self_->ctx.coPerGroup * self_->ctx.ciPerGroup * self_->ctx.enlarge *
+                    self_->ctx.convTilingData->convApiTiling.kernelHxkernelWxkernelD;
+            } else if constexpr (Intf::formatWeight == ConvFormat::HWCN) {
+                weightOneGroupSize = self_->ctx.coPerGroup * self_->ctx.enlarge;
             }
             gmOffset = weightOneGroupSize * self_->ctx.groupOptIter;
         }

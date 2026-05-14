@@ -190,6 +190,8 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &co
     // Multi TensorHolder get from es::Op, it's GetProducer() point to one node.
     auto output0 = extendConv2D.y0.GetProducer();
     FUSION_PASS_CHECK_NOLOG(!UpdateExtendConv2DDesc(output0), return nullptr);
+    FUSION_PASS_CHECK(output0->SetAttr(OP_IMPL_MODE_ENUM, baseAttrs.opImplModeEnum) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Set _op_impl_mode_enum for ExtendConv2D failed."), return nullptr);
 
     std::vector<es::EsTensorHolder> replaceOutput = {extendConv2D.y0};
     if (dualOutput) {
@@ -237,12 +239,12 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::CheckConvPostCubeDtype(const GNodeP
 {
     TensorDesc postCubeInDesc;
     FUSION_PASS_CHECK(postCubeNode->GetInputDesc(0, postCubeInDesc) != GRAPH_SUCCESS,
-            OP_LOGE(convDescInfo.nodeNameStr, "Get fxipipe in tensor desc failed."), return false);
+            OP_LOGE(convDescInfo.nodeNameStr, "Get fixpipe in tensor desc failed."), return false);
     DataType postCubeInDtype = postCubeInDesc.GetDataType();
 
     TensorDesc postCubeOutDesc;
     FUSION_PASS_CHECK(postCubeNode->GetOutputDesc(OUTPUT_INDEX, postCubeOutDesc) != GRAPH_SUCCESS,
-            OP_LOGE(convDescInfo.nodeNameStr, "Get fxipipe out tensor desc failed."), return false);
+            OP_LOGE(convDescInfo.nodeNameStr, "Get fixpipe out tensor desc failed."), return false);
     DataType postCubeOutDtype = postCubeOutDesc.GetDataType();
 
     std::vector<DataType> checkDtypes = {convDescInfo.fmapDtype, convDescInfo.filterDtype,
@@ -295,7 +297,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::CheckSupportPostCubeCase(const GNod
         TensorDesc quantScale0Desc;
         FUSION_PASS_CHECK(
             postCubeNode->GetInputDesc(POST_CUBE_INPUT_QUANT_SCALE_0_INDEX, quantScale0Desc) != GRAPH_SUCCESS,
-            OP_LOGE(convDescInfo.nodeNameStr, "Get fxipipe quant_scale_0 tensor desc failed."), return false);
+            OP_LOGE(convDescInfo.nodeNameStr, "Get fixpipe quant_scale_0 tensor desc failed."), return false);
 
         // check PostCube unit input format: quant_scale_0
         Format quantScale0Format = quantScale0Desc.GetFormat();
