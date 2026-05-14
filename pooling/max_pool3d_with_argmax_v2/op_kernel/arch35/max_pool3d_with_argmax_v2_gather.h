@@ -379,7 +379,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD>::Comput
         MultiDepGather(computeAddr, maxValueAddr, argmaxAddr);
     }else {
         MultiNcGather(computeAddr, maxValueAddr, argmaxAddr);
-    }
+    }// 
 
     inputQue_.FreeTensor(inputLocal);
     maxValueQue_.EnQue(maxValueLocal);
