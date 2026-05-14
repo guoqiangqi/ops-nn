@@ -502,7 +502,12 @@ public:
     aclnnStatus Impl() override{
         auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
         bool isSupportNpuArch = (npuArch == NpuArch::DAV_2201);
-        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) && isSupportNpuArch) {
+        bool enable16In32Out = NeedEnableFp32Output(
+            matA->GetDataType(), matB->GetDataType(), output->GetDataType(), cubeMathType);
+        bool needBroadcast = CheckAddmmTensorShapeNeedBroadcast(matA, matB, bias);
+        // A2/A3上对于 16in32out,且不需要broadcast场景 直接走gemmV3
+        if ((CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) ||
+            (enable16In32Out && !needBroadcast)) && isSupportNpuArch) {
             auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor);
             CHECK_RET(outGemmV3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
             convOut = outGemmV3;
@@ -703,6 +708,7 @@ aclnnStatus aclnnAddmmGetWorkspaceSize(
     AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
     auto ret = CheckInputParams(addmmTensor, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CHECK_RET(Check16In32OutWithBiasValid(mat1->GetDataType(), mat2->GetDataType(), out->GetDataType(), self), ACLNN_ERR_PARAM_INVALID);
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
