@@ -20,7 +20,7 @@
 #include "error_util.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
-#include "max_pool3d_with_argmax_v2_nc_transpose_tiling.h"
+#include "max_pool3d_with_argmax_v2_tiling_nc_transpose.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_ascendc.h"
 #include "register/op_def_registry.h"
@@ -269,6 +269,10 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
     // Only for NCDHW format, no dilation
     if (inputData.dilation[D_DIM] > DILATION_THRESHOLD || inputData.dilation[H_DIM] > DILATION_THRESHOLD ||
         inputData.dilation[W_DIM] > DILATION_THRESHOLD || inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
+        return false;
+    }
+
+    if (dtype == ge::DataType::DT_BF16) {
         return false;
     }
 
