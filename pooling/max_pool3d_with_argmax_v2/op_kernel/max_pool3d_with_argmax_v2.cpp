@@ -19,6 +19,7 @@
 #include "./arch35/max_pool3d_with_argmax_v2_big_kernel_regbase.h"
 #include "./arch35/max_pool3d_with_argmax_v2_gather.h"
 #include "./arch35/max_pool3d_with_argmax_v2_simt.h"
+#include "./arch35/max_pool3d_with_argmax_v2_nc_transpose.h"
 // SIMT tilingKey: 6 0 [tier:1] [idx:1] [fmt:1]
 // tier: 0=THREAD_256 (兼容), 3=THREAD_64, 4=THREAD_128, 5=THREAD_512
 // idx:  0=int32, 1=int64       fmt: 1=NCDHW, 2=NDHWC
@@ -41,6 +42,8 @@
 #define BIG_KERNEL_FORMAT_NCHW 611110
 #define GATHER_NO_PADDING_TILING_KEY 400001
 #define GATHER_PADDING_TILING_KEY 400002
+#define NC_TRANSPOSE_NO_PAD_TILING_KEY 900001
+#define NC_TRANSPOSE_PAD_TILING_KEY 900002
 #else
 #include "max_pool3d_with_argmax_v2_nosplit.h"
 #include "max_pool3d_with_argmax_v2_splitd.h"
@@ -141,6 +144,21 @@ extern "C" __global__ __aicore__ void max_pool3d_with_argmax_v2(
     SIMT_DISPATCH(600511, NCDHW, true,  512)
     SIMT_DISPATCH(600512, NDHWC, true,  512)
 #undef SIMT_DISPATCH
+    } else if (TILING_KEY_IS(NC_TRANSPOSE_NO_PAD_TILING_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 900001", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2NcTranspose::MaxPool3DWithArgmaxV2NcTransposeKernel<DTYPE_X, DTYPE_ARGMAX, PAD_DISABLE> op(&pipe, tilingData);
+        op.Init(x, y, indices);
+        op.Process();
+    } else if (TILING_KEY_IS(NC_TRANSPOSE_PAD_TILING_KEY)) {
+        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_VAR == 900002", MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData);
+        GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData, tilingDataIn, tiling);
+        const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData* __restrict tilingData = &tilingDataIn;
+        MaxPool3DWithArgmaxV2NcTranspose::MaxPool3DWithArgmaxV2NcTransposeKernel<DTYPE_X, DTYPE_ARGMAX, PAD_ENABLE> op(&pipe, tilingData);
+        op.Init(x, y, indices);
+        op.Process();
+    }
 #else
     if (TILING_KEY_IS(100000)) {
         GET_TILING_DATA_WITH_STRUCT(MaxPool3DWithArgmaxV2NoSplitTilingData, tilingDataIn, tiling);
