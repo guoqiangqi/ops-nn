@@ -129,6 +129,10 @@ private:
         }
     }
 
+    __aicore__ inline void CheckUpperBound(LocalTensor<float>& floatLocal,
+        LocalTensor<float>& workLocal, LocalTensor<int32_t>& workingLocal,
+        LocalTensor<int32_t>& boundsLocal, uint64_t tensorIdx, uint32_t count);
+
     __aicore__ inline void ProcessBatch(uint64_t tensorIdx, uint32_t count, uint64_t offset)
     {
         LocalTensor<T> indexLocal = indicesQue_.AllocTensor<T>();
@@ -178,6 +182,20 @@ private:
                "Index out of range in dimension %lu: index value %f is too negative for bounds %ld!\n",
                tensorIdx, minValue, bounds_[tensorIdx]);
 
+        CheckUpperBound(floatLocal, workLocal, workingLocal, boundsLocal, tensorIdx, count);
+
+        indicesQue_.FreeTensor(indexLocal);
+        workingQue_.FreeTensor(workingLocal);
+        tempQue_.FreeTensor(tempLocal);
+        floatQue_.FreeTensor(floatLocal);
+        workQue_.FreeTensor(workLocal);
+        boundsQue_.FreeTensor(boundsLocal);
+    }
+
+    __aicore__ inline void CheckUpperBound(LocalTensor<float>& floatLocal,
+        LocalTensor<float>& workLocal, LocalTensor<int32_t>& workingLocal,
+        LocalTensor<int32_t>& boundsLocal, uint64_t tensorIdx, uint32_t count)
+    {
         Duplicate(boundsLocal, static_cast<int32_t>(bounds_[tensorIdx]), count);
         PipeBarrier<PIPE_V>();
         Sub(workingLocal, workingLocal, boundsLocal, count);
@@ -197,13 +215,6 @@ private:
         ascendc_assert((maxValue < 0.0f),
                "Index out of range in dimension %lu: index value %f exceeds bounds %ld!\n",
                tensorIdx, maxValue, bounds_[tensorIdx]);
-
-        indicesQue_.FreeTensor(indexLocal);
-        workingQue_.FreeTensor(workingLocal);
-        tempQue_.FreeTensor(tempLocal);
-        floatQue_.FreeTensor(floatLocal);
-        workQue_.FreeTensor(workLocal);
-        boundsQue_.FreeTensor(boundsLocal);
     }
 
     __aicore__ inline __gm__ T* GetTensorAddr(GM_ADDR indexListPtr, const uint64_t offset)
