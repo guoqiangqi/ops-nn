@@ -72,6 +72,7 @@ public:
 
     // attribute
     ProblemShape problemShape_;
+    int64_t ubBaseOffset_{0};
 
     __aicore__ inline void Init(Params const &params, ProblemShape &problemShape)
     {
@@ -104,12 +105,12 @@ public:
         int64_t offset = dstOffset + halfBlockShapeM * N * (AscendC::GetSubBlockIdx() & 0x1);
 
         // Fixpipe writes each UB row with N aligned to C0. Keep x3 in the same row layout.
-        int64_t ubHalfElems = (AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)) >> 1;
-        int64_t x3StageElems = ubHalfElems - resultCount;
+        int64_t ubTotalElems = AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn);
+        int64_t x3StageElems = ubTotalElems - ubBaseOffset_ - resultCount;
         int64_t stageRows = x3StageElems / blockShapeNAlign;
         ASCENDC_ASSERT(stageRows > 0,
             { KERNEL_LOG(KERNEL_EORROR, "Unsupport fixpipe fusion UB size %ld, %ld, %ld!",
-                  ubHalfElems, resultCount, blockShapeNAlign); });
+                  ubTotalElems - ubBaseOffset_, resultCount, blockShapeNAlign); });
         if (stageRows <= 0) {
             return;
         }
@@ -134,6 +135,8 @@ public:
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeIn)),
                 x3DstStride,
                 0};
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::DataCopyPad(x3Local, x3Global_[curOffset], x3CopyParams, padParams);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
@@ -143,6 +146,7 @@ public:
             } else {
                 AscendC::Mul(mmLocal, mmLocal, x3Local, curCount);
             }
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
 
@@ -160,6 +164,7 @@ public:
     {
         // GetTensor from ub — same layout as BlockEpilogueFixpipe
         int64_t ubOffset = (uBPingPong * AscendC::TOTAL_UB_SIZE / sizeof(DataTypeOut)) >> 1;
+        ubBaseOffset_ = ubOffset;
         ubLocalTmp_ = ubLocal_[ubOffset];
         return ubLocalTmp_;
     }
