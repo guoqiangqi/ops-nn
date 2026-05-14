@@ -189,7 +189,7 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process(__gm__ T
     COM_T q = static_cast<COM_T>(tilingData_->q);
     COM_T n = static_cast<COM_T>(tilingData_->n);
 
-    if (tilingData_->indicesNum * 5 <= tilingData_->n) {
+    if (tilingData_->simtComputeMode == SIMT_COMPUTE_MODE_BY_INDICES) {
         // 如果indicesNum远远小于n时，才使用indicesNum * p * q做simt遍历
         COM_T process_num = static_cast<COM_T>(tilingData_->indicesNum * p * q);
         COM_T slice_size = static_cast<COM_T>(p * q);

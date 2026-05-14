@@ -46,6 +46,7 @@ private:
 protected:
     int64_t simdUsedCoreNum_ = 0;
     int64_t simtUsedCoreNum_ = 0;
+    int64_t simtComputeMode_;
 };
 
 ge::graphStatus Tiling4IndexFillSupportSimt(gert::TilingContext* context);
