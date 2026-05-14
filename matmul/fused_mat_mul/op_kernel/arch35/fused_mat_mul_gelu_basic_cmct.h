@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file mat_mul_gelu_basic_cmct.h
+ * \file fused_mat_mul_gelu_basic_cmct.h
  * \brief
  */
 #pragma once

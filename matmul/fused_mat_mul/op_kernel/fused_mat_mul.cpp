@@ -26,7 +26,7 @@
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"            // 没有用到,确认后可删除
 #include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h"      // 3510独有,低阶API实现,MM,streamK模板
 #include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"          // 3510独有,低阶API实现,MM,MixWithoutQue模板
-#include "../mat_mul_v3/arch35/mat_mul_gelu_basic_cmct.h"         // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
+#include "./arch35/fused_mat_mul_gelu_basic_cmct.h"               // 3510独有,低阶API实现,MM+GELU,MixWithoutQue模板
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h" // 3510独有,低阶API实现,FixpipeOpti模板
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
 #endif
