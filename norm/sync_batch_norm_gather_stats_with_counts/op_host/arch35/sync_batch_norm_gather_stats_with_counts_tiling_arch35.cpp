@@ -1,478 +1,381 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file sync_batch_norm_gather_stats_with_counts_tiling_arch35.cpp
- * \brief Tiling implementation for SyncBatchNormGatherStatsWithCounts on arch35
+ * \brief SyncBatchNormGatherStatsWithCounts tiling 实现（arch35 / Ascend950）
+ *
+ * 设计依据：sync_batch_norm_design.md §十。
+ *
+ * 输入 shape：mean_all/invert_std_all/count_all/mean_broadcast 形为 (K, C) 或 (K, C, 1...)；
+ *             count_sum/running_var 形为 (1, C) 或 (C,)。
+ * Pattern 预处理（去 1 → 合 → 补 1）：
+ *   - K == 1 → host DISPATCH_TO_ELEWISE（这里直接 GRAPH_FAILED）
+ *   - C == 1 → AR (isTailR=1, axisNum=2)，单核处理
+ *   - C ≥ 2  → ARA (isTailR=0, axisNum=3)，多核切 C
  */
 
+#include "sync_batch_norm_gather_stats_with_counts_tiling_arch35.h"
+
 #include <algorithm>
+#include <cstring>
+
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
-#include "op_host/tiling_templates_registry.h"
-#include "norm/sync_batch_norm_gather_stats_with_counts/op_host/arch35/sync_batch_norm_gather_stats_with_counts_tiling_arch35.h"
 #include "norm/sync_batch_norm_gather_stats_with_counts/op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_data.h"
 #include "norm/sync_batch_norm_gather_stats_with_counts/op_kernel/arch35/sync_batch_norm_gather_stats_with_counts_tiling_key.h"
 
-using namespace ge;
-
 namespace optiling {
 
-// ========================================================================
-// Compile info (empty for this operator)
-// ========================================================================
-struct SyncBatchNormGatherStatsWithCountsCompileInfo {};
+// ─────────────────────────── 常量 ───────────────────────────
+namespace {
+constexpr int32_t  kBlockSize           = 32;
+constexpr int64_t  kCacheBufBytes       = 16 * 1024;          // 16KB 二分缓存树
+constexpr int64_t  kMaxInnerAInitBytes  = 512;                // §6.1 atmp 字节上限
+constexpr size_t   kInputMeanAll        = 0;
+constexpr size_t   kInputInvertStdAll   = 1;
+constexpr size_t   kInputCountAll       = 2;
+constexpr size_t   kInputMeanBroadcast  = 3;
+constexpr size_t   kInputCountSum       = 4;
+constexpr size_t   kInputRunningVar     = 5;
+constexpr size_t   kAttrMomentum        = 0;
+constexpr size_t   kAttrEpsilon         = 1;
 
-// ========================================================================
-// 1. GetPlatformInfo
-// ========================================================================
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, PlatformInfo& info)
+// 工作空间：normal 模板核间无依赖，workspace = 0
+constexpr size_t   kWorkspaceSize       = 0;
+
+template <typename T>
+inline T CeilAlign(T v, T align) { return (v + align - 1) / align * align; }
+template <typename T>
+inline T FloorAlign(T v, T align) { return (v / align) * align; }
+template <typename T>
+inline T CeilDiv(T v, T d) { return (v + d - 1) / d; }
+}  // namespace
+
+// ─────────────────────────── 平台信息 ───────────────────────────
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context,
+                                       int64_t& coreNum, uint64_t& ubSize)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    info.coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(info.coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
 
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubSize);
-    OP_CHECK_IF(info.ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-
-    info.blockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context));
-    OP_CHECK_IF(info.blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
-
-    info.cacheLineSize = static_cast<uint64_t>(Ops::Base::GetCacheLineSize(context));
-    OP_CHECK_IF(info.cacheLineSize == 0, OP_LOGE(context, "cacheLineSize is 0"), return ge::GRAPH_FAILED);
-
-    info.vectorSize = static_cast<uint64_t>(Ops::Base::GetVRegSize(context));
-    OP_CHECK_IF(info.vectorSize == 0, OP_LOGE(context, "vectorSize is 0"), return ge::GRAPH_FAILED);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
 
-// ========================================================================
-// 2. GetShapeAttrsInfo — validate, extract, fuse axes
-// ========================================================================
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, ShapeAttrsInfo& info)
+// ─────────────────────────── shape / dtype 校验 ───────────────────────────
+//
+// 把 (K, C[, 1...]) 与 (1, C[, 1...]) / (C,) 都规范成 (K, C)。
+// 校验：
+//  - K ≥ 1（K=1 由 host 拒绝）
+//  - 4 路 preIn shape 必须一致：(K, C)
+//  - count_sum / running_var 末维必须 == C
+//
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
+                                         int64_t& K, int64_t& C,
+                                         ge::DataType& dataType,
+                                         float& momentum, float& epsilon)
 {
-    // dtype validation
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
-    auto inputDesc0 = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc0);
-    ge::DataType dataType = inputDesc0->GetDataType();
-    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
-        OP_LOGE(context, "unsupported dtype, only fp32/fp16/bf16 supported"),
-        return ge::GRAPH_FAILED);
-    info.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(dataType));
-
-    // Validate: all 4 preReduce inputs have same shape
-    auto inputShape0 = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape0);
-    auto shape0 = Ops::NN::OpTiling::EnsureNotScalar(inputShape0->GetStorageShape());
-    int64_t rank = shape0.GetDimNum();
-
-    for (size_t i = 1; i <= kInputMeanBcIndex; i++) {
-        auto inputShapeI = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputShapeI);
-        auto shapeI = Ops::NN::OpTiling::EnsureNotScalar(inputShapeI->GetStorageShape());
-        OP_CHECK_IF(shapeI.GetDimNum() != rank,
-            OP_LOGE(context, "preReduce input[%zu] rank=%lld != input[0] rank=%lld",
-                i, static_cast<long long>(shapeI.GetDimNum()), static_cast<long long>(rank)),
-            return ge::GRAPH_FAILED);
-        for (int64_t d = 0; d < rank; d++) {
-            OP_CHECK_IF(shapeI.GetDim(d) != shape0.GetDim(d),
-                OP_LOGE(context, "preReduce input[%zu] dim[%lld]=%lld != input[0] dim[%lld]=%lld",
-                    i, static_cast<long long>(d), static_cast<long long>(shapeI.GetDim(d)),
-                    static_cast<long long>(d), static_cast<long long>(shape0.GetDim(d))),
+    // 4 路 preIn shape：mean_all 是首个，按其推 K, C
+    auto meanAllShape = context->GetInputShape(kInputMeanAll);
+    OP_CHECK_NULL_WITH_CONTEXT(context, meanAllShape);
+    const gert::Shape& s0 = meanAllShape->GetStorageShape();
+    OP_CHECK_IF(s0.GetDimNum() < 2u,
+                OP_LOGE(context, "mean_all must have >= 2 dims, got %zu", s0.GetDimNum()),
                 return ge::GRAPH_FAILED);
+    K = s0.GetDim(0);
+    C = 1;
+    for (size_t i = 1; i < s0.GetDimNum(); ++i) {
+        C *= s0.GetDim(i);
+    }
+    OP_CHECK_IF(K < 1 || C < 1,
+                OP_LOGE(context, "invalid K=%ld, C=%ld", static_cast<long>(K), static_cast<long>(C)),
+                return ge::GRAPH_FAILED);
+
+    // 同 shape 校验
+    for (size_t idx : {kInputInvertStdAll, kInputCountAll, kInputMeanBroadcast}) {
+        auto sh = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, sh);
+        int64_t kk = sh->GetStorageShape().GetDim(0);
+        int64_t cc = 1;
+        for (size_t i = 1; i < sh->GetStorageShape().GetDimNum(); ++i) {
+            cc *= sh->GetStorageShape().GetDim(i);
         }
+        OP_CHECK_IF(kk != K || cc != C,
+                    OP_LOGE(context,
+                            "preIn shape mismatch at idx %zu: got (K=%ld,C=%ld), expect (K=%ld,C=%ld)",
+                            idx, static_cast<long>(kk), static_cast<long>(cc),
+                            static_cast<long>(K), static_cast<long>(C)),
+                    return ge::GRAPH_FAILED);
     }
 
-    // Validate: 2 postReduce inputs have same (1, C) or (C,) shape
-    auto inputShapeCS = context->GetInputShape(kInputCountSumIndex);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShapeCS);
-    auto shapeCS = Ops::NN::OpTiling::EnsureNotScalar(inputShapeCS->GetStorageShape());
-
-    auto inputShapeRV = context->GetInputShape(kInputRunningVarIndex);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShapeRV);
-    auto shapeRV = Ops::NN::OpTiling::EnsureNotScalar(inputShapeRV->GetStorageShape());
-
-    OP_CHECK_IF(shapeCS.GetDimNum() != shapeRV.GetDimNum(),
-        OP_LOGE(context, "postReduce inputs rank mismatch: count_sum=%lld running_var=%lld",
-            static_cast<long long>(shapeCS.GetDimNum()), static_cast<long long>(shapeRV.GetDimNum())),
-        return ge::GRAPH_FAILED);
-
-    // Fuse axes: R = dim[0], A = product of remaining dims
-    info.r = shape0.GetDim(0);
-    int64_t preA = 1;
-    for (int64_t d = 1; d < rank; d++) {
-        preA *= shape0.GetDim(d);
+    // count_sum / running_var：末维 == C
+    for (size_t idx : {kInputCountSum, kInputRunningVar}) {
+        auto sh = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, sh);
+        int64_t total = 1;
+        for (size_t i = 0; i < sh->GetStorageShape().GetDimNum(); ++i) {
+            total *= sh->GetStorageShape().GetDim(i);
+        }
+        OP_CHECK_IF(total != C,
+                    OP_LOGE(context,
+                            "count_sum/running_var total elems %ld != C %ld",
+                            static_cast<long>(total), static_cast<long>(C)),
+                    return ge::GRAPH_FAILED);
     }
 
-    int64_t postA = shapeCS.GetShapeSize();
-    OP_CHECK_IF(preA != postA,
-        OP_LOGE(context, "A-axis mismatch: preReduce A=%lld vs postReduce A=%lld",
-            static_cast<long long>(preA), static_cast<long long>(postA)),
-        return ge::GRAPH_FAILED);
-    info.a = preA;
+    // dtype 校验（fp16/bf16/fp32）
+    auto desc = context->GetInputDesc(kInputMeanAll);
+    OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+    dataType = desc->GetDataType();
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
+                OP_LOGE(context, "unsupported dtype %d", static_cast<int>(dataType)),
+                return ge::GRAPH_FAILED);
 
-    // Get attrs
+    // attrs
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const float* momentumPtr = attrs->GetFloat(kMomentumAttrIndex);
-    const float* epsilonPtr = attrs->GetFloat(kEpsilonAttrIndex);
-    OP_CHECK_NULL_WITH_CONTEXT(context, momentumPtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, epsilonPtr);
-    info.momentum = *momentumPtr;
-    info.epsilon = *epsilonPtr;
+    const float* momentumPtr = attrs->GetAttrPointer<float>(kAttrMomentum);
+    const float* epsilonPtr  = attrs->GetAttrPointer<float>(kAttrEpsilon);
+    momentum = momentumPtr ? *momentumPtr : 0.01f;
+    epsilon  = epsilonPtr  ? *epsilonPtr  : 0.00001f;
 
     return ge::GRAPH_SUCCESS;
 }
 
-// ========================================================================
-// 3. CalcTilingInfo — compute tiling parameters
-// ========================================================================
-
-// Solve r.i given a.i and available UB space (Scenario 1: A != 1)
-static int64_t SolveRFactor(int64_t aI, int64_t dSize, uint64_t ubAvail)
+// ─────────────────────────── dtype → byte size ───────────────────────────
+static int64_t DtypeBytes(ge::DataType dt)
 {
-    // Constraint: aI * rI * dSize * DB + aI * rI * dSize * 2 + aI * rI * kFp32Size * 2 + aI * 2 * dSize <= ubAvail
-    int64_t denom = aI * (dSize * kInputSizeFactor + kFp32Size * kTmpSizeFactor);
-    int64_t numer = static_cast<int64_t>(ubAvail) - aI * kOutputSizeFactor * dSize;
-    if (denom <= 0 || numer <= 0) {
-        return 0;
+    switch (dt) {
+        case ge::DT_FLOAT:   return 4;
+        case ge::DT_FLOAT16: return 2;
+        case ge::DT_BF16:    return 2;
+        default:             return 4;
     }
-    return numer / denom;
 }
 
-// Solve a.i.new given r.i = R (Scenario 1, sub-case 2)
-static int64_t SolveAFactorNew(int64_t rVal, int64_t dSize, uint64_t ubAvail)
+// ─────────────────────────── UB 切分（ARA 路径） ───────────────────────────
+// 设计 §6.1 / §6.2 / §6.3：典型场景 aSplit 停在 LastA，再反解 rUbFactor，
+// 若 R 全载则反过来扩 aUbFactor。
+static void ComputeUbSplitARA(int64_t K, int64_t C, int64_t dtBytes, int64_t ubSize,
+                               int64_t& aUbFactor, int64_t& aUbFactorAlign, int64_t& rUbFactor)
 {
-    int64_t denom = rVal * (dSize * kInputSizeFactor + kFp32Size * kTmpSizeFactor) + kOutputSizeFactor * dSize;
-    int64_t numer = static_cast<int64_t>(ubAvail);
-    if (denom <= 0 || numer <= 0) {
-        return 0;
-    }
-    return numer / denom;
-}
+    const int64_t bsElem        = kBlockSize / dtBytes;    // fp32=8, fp16/bf16=16
+    const int64_t maxAInitElems = kMaxInnerAInitBytes / dtBytes;
+    const int64_t atmp          = std::min<int64_t>(C, maxAInitElems);
 
-// Solve r.i for Scenario 2 (A == 1)
-static int64_t SolveRFactorPureR(int64_t dSize, uint64_t ubAvail, uint64_t blockSize)
-{
-    int64_t denom = dSize * kInputSizeFactor + kFp32Size * kTmpSizeFactor;
-    int64_t numer = static_cast<int64_t>(ubAvail) - kOutputSizeFactor * static_cast<int64_t>(blockSize);
-    if (denom <= 0 || numer <= 0) {
-        return 0;
-    }
-    return numer / denom;
-}
+    aUbFactor      = std::min<int64_t>(atmp, C);
+    aUbFactorAlign = CeilAlign<int64_t>(aUbFactor, bsElem);
 
-// Dynamically adjust rUbFactor / rBlkCnt for group template to maximize core utilization
-static void AdjustGroupCoreUsage(int64_t& rUbFactor, int64_t& rBlkCnt, int64_t r,
-    int64_t aO, int64_t coreNum, int64_t dSize, uint64_t ubAvail, uint64_t cacheLineSize)
-{
-    int64_t rIMin = kMinUbCopySize / dSize;
-    if (rIMin <= 0) rIMin = 1;
-    while (rBlkCnt * aO <= coreNum / kCoreUsageThresholdDiv && rUbFactor > rIMin && rBlkCnt < r) {
-        rBlkCnt++;
-        int64_t candidateRBF = Ops::Base::CeilDiv(r, rBlkCnt);
-        int64_t candidateRUF = SolveRFactor(1, dSize, ubAvail);
-        if (candidateRUF <= 0) break;
-        candidateRUF = Ops::Base::FloorAlign(candidateRUF, static_cast<int64_t>(cacheLineSize) / dSize);
-        if (candidateRUF <= 0) candidateRUF = 1;
-        rUbFactor = candidateRUF;
-        if (candidateRBF <= rUbFactor) {
-            rUbFactor = candidateRBF;
+    // 反解 r.i_max
+    const int64_t bytesPerRElem = 4 * dtBytes + 8;            // 4 路 preIn (D_T) + 2 份 tmpBuf (fp32)
+    const int64_t ubAvail       = static_cast<int64_t>(ubSize) - kCacheBufBytes
+                                  - 2 * aUbFactorAlign * dtBytes;   // outBuf 2 路
+    int64_t r_i_max = (ubAvail > 0 && aUbFactorAlign > 0)
+                      ? (ubAvail / (aUbFactorAlign * bytesPerRElem))
+                      : 0;
+    if (r_i_max < 1) r_i_max = 1;
+    rUbFactor = std::min<int64_t>(r_i_max, K);
+
+    // R 全载 → 扩 A
+    if (rUbFactor == K) {
+        const int64_t aMaxCache = kCacheBufBytes / (1 * static_cast<int64_t>(sizeof(float)));
+        const int64_t denom     = K * bytesPerRElem + 2 * dtBytes;
+        const int64_t aMaxUb    = denom > 0
+                                  ? (static_cast<int64_t>(ubSize) - kCacheBufBytes) / denom
+                                  : 0;
+        int64_t aNew = std::min<int64_t>({aMaxCache, aMaxUb, C});
+        if (aNew < 1) aNew = 1;
+        if (aNew > aUbFactor) {
+            aUbFactor      = std::min<int64_t>(aNew, C);
+            aUbFactorAlign = CeilAlign<int64_t>(aUbFactor, bsElem);
         }
     }
 }
 
-static ge::graphStatus CalcTilingInfo(gert::TilingContext* context,
-    const PlatformInfo& platInfo, const ShapeAttrsInfo& shapeInfo,
-    bool& isGroup, bool& isRA,
-    SyncBatchNormGatherStatsWithCountsTilingData& td)
+// ─────────────────────────── UB 切分（AR 路径，C=1） ───────────────────────────
+// 设计 §6.5：aUbFactor = 1，rUbFactor 反解后视 R 全载 / partial 决定 FloorAlign
+static ge::graphStatus ComputeUbSplitAR(gert::TilingContext* context,
+                                         int64_t K, int64_t dtBytes, int64_t ubSize,
+                                         int64_t& aUbFactor, int64_t& aUbFactorAlign,
+                                         int64_t& rUbFactor)
 {
-    int64_t R = shapeInfo.r;
-    int64_t A = shapeInfo.a;
-    int64_t dSize = shapeInfo.dtypeSize;
-    uint64_t ubAvail = platInfo.ubSize - static_cast<uint64_t>(kCacheBufUbSize);
-    int64_t blockPerDtype = static_cast<int64_t>(platInfo.blockSize) / dSize;
-    int64_t cacheLinePerDtype = static_cast<int64_t>(platInfo.cacheLineSize) / dSize;
+    const int64_t bsElem = kBlockSize / dtBytes;
 
-    int64_t rUbFactor = 0, aUbFactor = 0, aBlkFactor = 0;
-    int64_t usedCoreNum = 0;
+    aUbFactor      = 1;
+    aUbFactorAlign = 1;
 
-    if (A == 1) {
-        // ====================================================================
-        // Scenario 2: A == 1 (Pure R)
-        // ====================================================================
-        isRA = false;
+    const int64_t bytesPerRElem = 4 * dtBytes + 8;
+    const int64_t ubAvail       = static_cast<int64_t>(ubSize) - kCacheBufBytes - 2 * dtBytes;
+    int64_t r_i_max = (ubAvail > 0) ? (ubAvail / bytesPerRElem) : 0;
+    if (r_i_max < 1) r_i_max = 1;
+    const int64_t rUbFactorPre = std::min<int64_t>(r_i_max, K);
 
-        int64_t rI = SolveRFactorPureR(dSize, ubAvail, platInfo.blockSize);
-        OP_CHECK_IF(rI <= 0,
-            OP_LOGE(context, "R-only: ub too small, rI=%lld, ubAvail=%llu",
-                static_cast<long long>(rI), static_cast<unsigned long long>(ubAvail)),
-            return ge::GRAPH_FAILED);
-        rI = Ops::Base::FloorAlign(rI, cacheLinePerDtype > 0 ? cacheLinePerDtype : 1);
-        if (rI <= 0) rI = 1;
-
-        int64_t rBf = Ops::Base::CeilDiv(R, platInfo.coreNum);
-        rBf = Ops::Base::CeilAlign(rBf, cacheLinePerDtype > 0 ? cacheLinePerDtype : 1);
-        rBf = std::max(rBf, kMinUbCopySize / dSize);
-        rBf = std::min(rBf, R);
-
-        rUbFactor = std::min(rBf, rI);
-        aUbFactor = 1;
-        aBlkFactor = 1;
-        usedCoreNum = Ops::Base::CeilDiv(R, rBf);
-        isGroup = (usedCoreNum > 1);
-
-        if (isGroup) {
-            td.rBlkCnt = usedCoreNum;
-            td.rBlkFactor = rBf;
-        }
+    if (rUbFactorPre < K) {
+        // 切多 chunk → FloorAlign 让每 chunk burst 整 block
+        rUbFactor = FloorAlign<int64_t>(rUbFactorPre, bsElem);
+        OP_CHECK_IF(rUbFactor == 0,
+                    OP_LOGE(context,
+                            "AR path: K * sizeof(D_T) < blockSize, normal template not supported"),
+                    return ge::GRAPH_FAILED);
     } else {
-        // ====================================================================
-        // Scenario 1: A != 1 (RA)
-        // ====================================================================
-        isRA = true;
-
-        int64_t aI = std::min(A, cacheLinePerDtype > 0 ? cacheLinePerDtype : 1);
-        aI = Ops::Base::CeilAlign(aI, blockPerDtype > 0 ? blockPerDtype : 1);
-        if (aI <= 0) aI = 1;
-
-        int64_t rI = SolveRFactor(aI, dSize, ubAvail);
-        OP_CHECK_IF(rI <= 0,
-            OP_LOGE(context, "RA: ub too small, rI=%lld, aI=%lld, ubAvail=%llu",
-                static_cast<long long>(rI), static_cast<long long>(aI),
-                static_cast<unsigned long long>(ubAvail)),
-            return ge::GRAPH_FAILED);
-
-        if (rI < R) {
-            // R cannot be loaded once
-            rUbFactor = rI;
-            aUbFactor = aI;
-            int64_t aO = Ops::Base::CeilDiv(A, aI);
-
-            if (aO <= platInfo.coreNum / kCoreUsageThresholdDiv) {
-                // Group template via R-axis multi-core
-                isGroup = true;
-                int64_t rBlkCnt = platInfo.coreNum / aO;
-                int64_t rO = Ops::Base::CeilDiv(R, rI);
-                rBlkCnt = std::min(rO, rBlkCnt);
-                if (rBlkCnt <= 0) rBlkCnt = 1;
-                int64_t rBf = Ops::Base::CeilDiv(R, rBlkCnt);
-                AdjustGroupCoreUsage(rUbFactor, rBlkCnt, R, aO, platInfo.coreNum, dSize, ubAvail, platInfo.cacheLineSize);
-                rBf = Ops::Base::CeilDiv(R, rBlkCnt);
-                td.rBlkCnt = rBlkCnt;
-                td.rBlkFactor = rBf;
-            } else {
-                // Normal template via A-axis multi-core
-                isGroup = false;
-                aBlkFactor = Ops::Base::CeilDiv(A, platInfo.coreNum);
-                aBlkFactor = Ops::Base::CeilAlign(aBlkFactor, blockPerDtype > 0 ? blockPerDtype : 1);
-                aBlkFactor = std::max(aBlkFactor, aI);
-                usedCoreNum = Ops::Base::CeilDiv(A, aBlkFactor);
-            }
-        } else {
-            // R can be loaded once
-            rUbFactor = R;
-            int64_t aINew = SolveAFactorNew(R, dSize, ubAvail);
-            aINew = Ops::Base::FloorAlign(aINew, blockPerDtype > 0 ? blockPerDtype : 1);
-            if (aINew <= 0) aINew = aI;
-
-            aBlkFactor = Ops::Base::CeilDiv(A, platInfo.coreNum);
-            aBlkFactor = Ops::Base::CeilAlign(aBlkFactor, blockPerDtype > 0 ? blockPerDtype : 1);
-            aBlkFactor = std::max(aBlkFactor, aI);
-            usedCoreNum = Ops::Base::CeilDiv(A, aBlkFactor);
-
-            if (usedCoreNum > platInfo.coreNum / kCoreUsageThresholdDiv) {
-                // Normal template
-                isGroup = false;
-                aUbFactor = std::min(aBlkFactor, aINew);
-            } else {
-                int64_t aO = usedCoreNum;
-                if (rUbFactor * aBlkFactor <= kMinUbCopySize / dSize) {
-                    // Normal, data per core too small for group
-                    isGroup = false;
-                    aUbFactor = std::min(aBlkFactor, aINew);
-                } else {
-                    // Group template
-                    isGroup = true;
-                    int64_t rBlkCnt = platInfo.coreNum / aO;
-                    rBlkCnt = std::min(R, rBlkCnt);
-                    if (rBlkCnt <= 0) rBlkCnt = 1;
-                    int64_t rBf = Ops::Base::CeilDiv(R, rBlkCnt);
-                    AdjustGroupCoreUsage(rUbFactor, rBlkCnt, R, aO, platInfo.coreNum, dSize, ubAvail, platInfo.cacheLineSize);
-                    rBf = Ops::Base::CeilDiv(R, rBlkCnt);
-                    td.rBlkCnt = rBlkCnt;
-                    td.rBlkFactor = rBf;
-                }
-            }
-        }
-    }
-
-    // Set common fields
-    if (!isGroup) {
-        td.r = R;
-        td.a = A;
-        td.rUbFactor = rUbFactor;
-        td.aUbFactor = aUbFactor;
-        td.aUbFactorAlign = Ops::Base::CeilAlign(aUbFactor, blockPerDtype > 0 ? blockPerDtype : 1);
-        td.aBlkFactor = (A == 1) ? 1 : aBlkFactor;
-        td.preReduceUbSize = Ops::Base::CeilAlign(rUbFactor * aUbFactor * dSize, static_cast<int64_t>(platInfo.blockSize));
-        td.postReduceUbSize = Ops::Base::CeilAlign(aUbFactor * dSize, static_cast<int64_t>(platInfo.blockSize));
-        td.tmpBufUbSize = Ops::Base::CeilAlign(rUbFactor * aUbFactor * kFp32Size, static_cast<int64_t>(platInfo.blockSize));
-        td.cacheBufUbSize = kCacheBufUbSize;
-        td.momentum = shapeInfo.momentum;
-        td.epsilon = shapeInfo.epsilon;
-
-        OP_CHECK_IF(td.rUbFactor <= 0 || td.aUbFactor <= 0 || td.aBlkFactor <= 0,
-            OP_LOGE(context, "Normal tiling param invalid: rUF=%lld aUF=%lld aBF=%lld",
-                static_cast<long long>(td.rUbFactor),
-                static_cast<long long>(td.aUbFactor),
-                static_cast<long long>(td.aBlkFactor)),
-            return ge::GRAPH_FAILED);
-
-        // Set usedCoreNum for BlockDim
-        if (A == 1) {
-            usedCoreNum = Ops::Base::CeilDiv(R, aBlkFactor > 0 ? aBlkFactor : 1);
-        }
-        if (usedCoreNum <= 0) usedCoreNum = 1;
-    } else {
-        td.r = R;
-        td.a = A;
-        td.rUbFactor = rUbFactor;
-        td.aUbFactor = aUbFactor;
-        td.aUbFactorAlign = Ops::Base::CeilAlign(aUbFactor, blockPerDtype > 0 ? blockPerDtype : 1);
-        td.preReduceUbSize = Ops::Base::CeilAlign(rUbFactor * aUbFactor * dSize, static_cast<int64_t>(platInfo.blockSize));
-        td.postReduceUbSize = Ops::Base::CeilAlign(aUbFactor * dSize, static_cast<int64_t>(platInfo.blockSize));
-        td.tmpBufUbSize = Ops::Base::CeilAlign(rUbFactor * aUbFactor * kFp32Size, static_cast<int64_t>(platInfo.blockSize));
-        td.cacheBufUbSize = kCacheBufUbSize;
-        td.momentum = shapeInfo.momentum;
-        td.epsilon = shapeInfo.epsilon;
-
-        OP_CHECK_IF(td.rUbFactor <= 0 || td.aUbFactor <= 0 || td.rBlkFactor <= 0 || td.rBlkCnt <= 0,
-            OP_LOGE(context, "Group tiling param invalid: rUF=%lld aUF=%lld rBF=%lld rBC=%lld",
-                static_cast<long long>(td.rUbFactor),
-                static_cast<long long>(td.aUbFactor),
-                static_cast<long long>(td.rBlkFactor),
-                static_cast<long long>(td.rBlkCnt)),
-            return ge::GRAPH_FAILED);
-
-        usedCoreNum = td.rBlkCnt * Ops::Base::CeilDiv(A, aUbFactor > 0 ? aUbFactor : 1);
-        if (usedCoreNum <= 0) usedCoreNum = 1;
-    }
-
-    context->SetBlockDim(usedCoreNum);
-    return ge::GRAPH_SUCCESS;
-}
-
-// ========================================================================
-// 4. SetAndPrintTilingData
-// ========================================================================
-static void LogTilingData(gert::TilingContext* context, bool isGroup,
-    const SyncBatchNormGatherStatsWithCountsTilingData& td)
-{
-    if (!isGroup) {
-        OP_LOGI(context, "TilingNormal: r=%lld a=%lld rUF=%lld aUF=%lld aUFA=%lld aBF=%lld "
-            "preUb=%lld postUb=%lld tmpUb=%lld cacheUb=%lld momentum=%f epsilon=%f",
-            static_cast<long long>(td.r), static_cast<long long>(td.a),
-            static_cast<long long>(td.rUbFactor), static_cast<long long>(td.aUbFactor),
-            static_cast<long long>(td.aUbFactorAlign), static_cast<long long>(td.aBlkFactor),
-            static_cast<long long>(td.preReduceUbSize), static_cast<long long>(td.postReduceUbSize),
-            static_cast<long long>(td.tmpBufUbSize), static_cast<long long>(td.cacheBufUbSize),
-            static_cast<double>(td.momentum), static_cast<double>(td.epsilon));
-    } else {
-        OP_LOGI(context, "TilingGroup: r=%lld a=%lld rUF=%lld aUF=%lld aUFA=%lld rBC=%lld rBF=%lld "
-            "preUb=%lld postUb=%lld tmpUb=%lld cacheUb=%lld momentum=%f epsilon=%f",
-            static_cast<long long>(td.r), static_cast<long long>(td.a),
-            static_cast<long long>(td.rUbFactor), static_cast<long long>(td.aUbFactor),
-            static_cast<long long>(td.aUbFactorAlign), static_cast<long long>(td.rBlkCnt),
-            static_cast<long long>(td.rBlkFactor),
-            static_cast<long long>(td.preReduceUbSize), static_cast<long long>(td.postReduceUbSize),
-            static_cast<long long>(td.tmpBufUbSize), static_cast<long long>(td.cacheBufUbSize),
-            static_cast<double>(td.momentum), static_cast<double>(td.epsilon));
-    }
-}
-
-// ========================================================================
-// 5. SetWorkspaceSize
-// ========================================================================
-static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, bool isGroup,
-    int64_t rBlkCnt, int64_t a, uint64_t cacheLineSize)
-{
-    size_t* ws = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    if (isGroup) {
-        int64_t aAlign = Ops::Base::CeilAlign(a, static_cast<int64_t>(cacheLineSize) / kFp32Size);
-        ws[0] = static_cast<size_t>(rBlkCnt * aAlign * kFp32Size);
-    } else {
-        ws[0] = 0;
+        rUbFactor = K;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-// ========================================================================
-// Main tiling entry
-// ========================================================================
-static ge::graphStatus SyncBatchNormGatherStatsWithCountsTilingFunc(gert::TilingContext* context)
+// ─────────────────────────── 主 tiling 函数 ───────────────────────────
+static ge::graphStatus SyncBatchNormGscTilingFunc(gert::TilingContext* context)
 {
-    // 1. Get platform info
-    PlatformInfo platInfo;
-    OP_CHECK_IF(GetPlatformInfo(context, platInfo) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
+    // 1) 平台信息
+    int64_t coreNum = 0;
+    uint64_t ubSize = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
 
-    // 2. Get shape and attr info
-    ShapeAttrsInfo shapeInfo;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, shapeInfo) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
+    // 2) shape / dtype / attrs
+    int64_t K = 0, C = 0;
+    ge::DataType dataType = ge::DT_FLOAT;
+    float momentum = 0.0f, epsilon = 0.0f;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, K, C, dataType, momentum, epsilon) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
 
-    // 3. Calculate tiling info
-    bool isGroup = false;
-    bool isRA = false;
-    SyncBatchNormGatherStatsWithCountsTilingData td;
+    // 3) host 拒绝 K=1
+    OP_CHECK_IF(K == 1,
+                OP_LOGE(context, "K=1 should DISPATCH_TO_ELEWISE; not supported here"),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CalcTilingInfo(context, platInfo, shapeInfo, isGroup, isRA, td) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "CalcTilingInfo failed"), return ge::GRAPH_FAILED);
+    // 4) 路径 dispatch
+    const bool isTailR = (C == 1);
+    const int64_t dtBytes = DtypeBytes(dataType);
+    const int64_t bsElem  = kBlockSize / dtBytes;
 
-    // 4. Set and log tiling data
-    auto* tiling = context->GetTilingData<SyncBatchNormGatherStatsWithCountsTilingData>();
+    int64_t aUbFactor = 0, aUbFactorAlign = 0, rUbFactor = 0;
+    int64_t aBlkFactor = 0, usedCoreNum = 0;
+    int32_t axisNum = 0;
+    int32_t aBlkSplitAxisIdx = 0;
+    int32_t aSplitAxisIdx = 0;
+    int32_t rSplitAxisIdx = 1;
+    int64_t axisShape0 = 1, axisShape1 = K, axisShape2 = 1;
+    int64_t axisStride0 = 0, axisStride1 = 1, axisStride2 = 0;
+
+    if (!isTailR) {
+        // ARA (C ≥ 2)
+        axisNum          = 3;
+        axisShape2       = C;
+        axisStride0      = K * C;
+        axisStride1      = C;
+        axisStride2      = 1;
+        aBlkSplitAxisIdx = 2;
+        aSplitAxisIdx    = 2;
+        ComputeUbSplitARA(K, C, dtBytes, static_cast<int64_t>(ubSize),
+                           aUbFactor, aUbFactorAlign, rUbFactor);
+
+        // 多核切分（§7）：aBlkSplit == aSplit，每核至少装一次 UB
+        aBlkFactor   = std::max<int64_t>(CeilDiv<int64_t>(C, coreNum), aUbFactor);
+        usedCoreNum  = CeilDiv<int64_t>(C, aBlkFactor);
+    } else {
+        // AR (C = 1)
+        axisNum          = 2;
+        axisShape2       = 1;
+        axisStride0      = K;
+        axisStride1      = 1;
+        axisStride2      = 0;
+        aBlkSplitAxisIdx = 0;
+        aSplitAxisIdx    = 0;
+        OP_CHECK_IF(ComputeUbSplitAR(context, K, dtBytes, static_cast<int64_t>(ubSize),
+                                       aUbFactor, aUbFactorAlign, rUbFactor) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "ComputeUbSplitAR failed"), return ge::GRAPH_FAILED);
+        aBlkFactor  = 1;
+        usedCoreNum = 1;
+    }
+    if (usedCoreNum < 1) usedCoreNum = 1;
+    (void)bsElem;
+
+    // 5) 二分用：rLoopCntTotal
+    const int64_t rLoopCntTotal = CeilDiv<int64_t>(K, rUbFactor);
+
+    // 6) UB sizes（详见 §九）
+    const int64_t preReduceUbSize  = CeilAlign<int64_t>(rUbFactor * aUbFactorAlign * dtBytes, kBlockSize);
+    const int64_t postReduceUbSize = CeilAlign<int64_t>(aUbFactorAlign * dtBytes, kBlockSize);
+    const int64_t tmpBufUbSize     = CeilAlign<int64_t>(
+        rUbFactor * aUbFactorAlign * static_cast<int64_t>(sizeof(float)), kBlockSize);
+
+    // 7) 写 TilingData
+    auto tiling = context->GetTilingData<SyncBatchNormGatherStatsWithCountsTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(SyncBatchNormGatherStatsWithCountsTilingData), 0,
-        sizeof(SyncBatchNormGatherStatsWithCountsTilingData)) != EOK,
-        OP_LOGE(context, "memset tiling data failed"), return ge::GRAPH_FAILED);
-    *tiling = td;
-    LogTilingData(context, isGroup, td);
+    OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
+                OP_LOGE(context, "memset tiling failed"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(SetWorkspaceSize(context, isGroup, td.rBlkCnt, shapeInfo.a, platInfo.cacheLineSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "SetWorkspaceSize failed"), return ge::GRAPH_FAILED);
+    tiling->axisNum         = axisNum;
+    tiling->axisShape[0]    = axisShape0;
+    tiling->axisShape[1]    = axisShape1;
+    tiling->axisShape[2]    = axisShape2;
+    tiling->axisStride[0]   = axisStride0;
+    tiling->axisStride[1]   = axisStride1;
+    tiling->axisStride[2]   = axisStride2;
 
-    // 5. Set tiling key: encode isGroup << 1 | isRA
-    uint64_t tilingKey = (static_cast<uint64_t>(isGroup) << 1) | static_cast<uint64_t>(isRA);
+    tiling->aBlkSplitAxisIdx = aBlkSplitAxisIdx;
+    tiling->aBlkFactor       = aBlkFactor;
+    tiling->usedCoreNum      = static_cast<int32_t>(usedCoreNum);
+
+    tiling->aSplitAxisIdx    = aSplitAxisIdx;
+    tiling->rSplitAxisIdx    = rSplitAxisIdx;
+    tiling->aUbFactor        = aUbFactor;
+    tiling->aUbFactorAlign   = aUbFactorAlign;
+    tiling->rUbFactor        = rUbFactor;
+    tiling->innerAProd       = 1;
+    tiling->innerAProdAlign  = 1;
+    tiling->innerRProd       = 1;
+    tiling->innerRProdAlign  = 1;
+
+    tiling->rLoopCntTotal    = rLoopCntTotal;
+    tiling->preReduceUbSize  = preReduceUbSize;
+    tiling->postReduceUbSize = postReduceUbSize;
+    tiling->tmpBufUbSize     = tmpBufUbSize;
+    tiling->cacheBufUbSize   = kCacheBufBytes;
+
+    tiling->epsilon          = epsilon;
+    tiling->momentum         = momentum;
+
+    // 8) workspace
+    size_t* workspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
+    workspace[0] = kWorkspaceSize;
+
+    // 9) block dim + tiling key
+    context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
+    const uint64_t tilingKey = isTailR
+        ? GET_TPL_TILING_KEY(SYNC_BN_GSC_TPL_IS_TAIL_R_1)
+        : GET_TPL_TILING_KEY(SYNC_BN_GSC_TPL_IS_TAIL_R_0);
     context->SetTilingKey(tilingKey);
 
     return ge::GRAPH_SUCCESS;
 }
 
-// ========================================================================
-// Tiling parse (no static tiling needed)
-// ========================================================================
-static ge::graphStatus TilingParseForSyncBatchNormGatherStatsWithCounts(
-    [[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus SyncBatchNormGscTilingParse([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-// ========================================================================
-// Registration
-// ========================================================================
 IMPL_OP_OPTILING(SyncBatchNormGatherStatsWithCounts)
-    .Tiling(SyncBatchNormGatherStatsWithCountsTilingFunc)
-    .TilingParse<SyncBatchNormGatherStatsWithCountsCompileInfo>(
-        TilingParseForSyncBatchNormGatherStatsWithCounts);
+    .Tiling(SyncBatchNormGscTilingFunc)
+    .TilingParse<SyncBatchNormGscCompileInfo>(SyncBatchNormGscTilingParse);
 
-} // namespace optiling
+}  // namespace optiling
