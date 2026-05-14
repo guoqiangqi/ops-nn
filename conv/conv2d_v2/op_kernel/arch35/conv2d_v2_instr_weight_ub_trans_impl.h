@@ -76,12 +76,12 @@ private:
     __aicore__ inline void LoadGM2UBAlign()
     {
         if (unlikely(self_->ctx.isFirstIterate)) {
-            repeatParams.blockLen = self_->ctx.convTilingData->convApiTiling.bUbKStep / Intf::k0;
-            repeatParams.srcStride = (self_->ctx.convTilingData->convApiTiling.singleCoreCi *
-                self_->ctx.convTilingData->convApiTiling.kernelHxkernelW -
-                self_->ctx.convTilingData->convApiTiling.bUbKStep) / Intf::k0;
             repeatParams.dstStride = 0;
         }
+        repeatParams.blockLen = self_->ctx.currentUbKStep / Intf::k0;
+        repeatParams.srcStride = (self_->ctx.convTilingData->convApiTiling.singleCoreCi *
+            self_->ctx.convTilingData->convApiTiling.kernelHxkernelW -
+            self_->ctx.currentUbKStep) / Intf::k0;
         repeatParams.blockCount = self_->ctx.currentUbNStep;
 
         uint64_t srcOffset = (self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
@@ -118,12 +118,12 @@ public:
             SetIndex();
         }
 
-        uint16_t ciLoopTimes = self_->ctx.convTilingData->convApiTiling.bUbKStep /
+        uint16_t ciLoopTimes = self_->ctx.currentUbKStep /
             self_->ctx.convTilingData->convApiTiling.kernelHxkernelW / Intf::k0;
         uint16_t coLoopTimes = self_->ctx.currentUbNStepAilgn / BLOCK_L0_N * co0LoopTimes;
         uint16_t khkwLoopTimes = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW;
         uint32_t srcCiStride = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW * Intf::k0;
-        uint32_t srcCoStride = coPerReg * self_->ctx.convTilingData->convApiTiling.bUbKStep;
+        uint32_t srcCoStride = coPerReg * self_->ctx.currentUbKStep;
         uint32_t dstCiStride = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW *
             Intf::k0 * self_->ctx.currentUbNStepAilgn;
         uint32_t dstKhKwStride = Intf::k0 * self_->ctx.currentUbNStepAilgn;
@@ -232,9 +232,9 @@ public:
     __aicore__ inline void LoadUB2L1()
     {
         if (unlikely(self_->ctx.isFirstIterate)) {
-            copyParams.blockCount = self_->ctx.convTilingData->convApiTiling.bUbKStep / Intf::k0;
             copyParams.srcStride = 0;
         }
+        copyParams.blockCount = self_->ctx.currentUbKStep / Intf::k0;
         copyParams.blockLen = self_->ctx.currentUbNStepAilgn;
         copyParams.dstStride = self_->ctx.convTilingData->convApiTiling.nBL1 - self_->ctx.currentUbNStepAilgn;
 
