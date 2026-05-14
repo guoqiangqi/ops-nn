@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cstdint>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -27,11 +28,9 @@
 #undef private
 #include "register/register_custom_pass.h"
 #include "../../../op_graph/fusion_pass/quant_batch_matmul_v3_transpose_fusion_pass.h"
-#include "../../../../../tests/ut/common/ut_string_utils.h"
 
 using namespace ge;
 using namespace ge::fusion;
-using namespace ut_str;
 
 namespace {
 constexpr char QUANT_BATCH_MATMUL_V3_TRANSPOSE_FUSION_PASS_NAME[] = "QuantBatchMatmulV3TransposeFusionPass";
@@ -46,6 +45,105 @@ constexpr int64_t X1_INDEX = 0;
 constexpr int64_t X2_INDEX = 1;
 constexpr int64_t SCALE_INDEX = 2;
 constexpr int64_t PERTOKEN_SCALE_INDEX = 5;
+
+static std::string Trim(const std::string& input)
+{
+    const auto first = std::find_if_not(input.begin(), input.end(), [](unsigned char ch) {
+        return std::isspace(ch) != 0;
+    });
+    if (first == input.end()) {
+        return "";
+    }
+    const auto last = std::find_if_not(input.rbegin(), input.rend(), [](unsigned char ch) {
+        return std::isspace(ch) != 0;
+    }).base();
+    return std::string(first, last);
+}
+
+static void SplitStr2Vec(const std::string& input, const std::string& delimiter, std::vector<std::string>& output)
+{
+    output.clear();
+    const auto delimiterLen = delimiter.size();
+    std::string::size_type currPos = 0;
+    std::string::size_type nextPos = input.find(delimiter, currPos);
+    while (nextPos != std::string::npos) {
+        output.emplace_back(input.substr(currPos, nextPos - currPos));
+        currPos = nextPos + delimiterLen;
+        nextPos = input.find(delimiter, currPos);
+    }
+    if (currPos <= input.size()) {
+        output.emplace_back(input.substr(currPos));
+    }
+}
+
+static bool ParseBool(const std::string& value)
+{
+    std::string lowered = Trim(value);
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return lowered == "true" || lowered == "1";
+}
+
+static int ParseIntOrDefault(const std::string& value, int defaultValue)
+{
+    const auto trimmed = Trim(value);
+    if (trimmed.empty()) {
+        return defaultValue;
+    }
+    try {
+        return std::stoi(trimmed);
+    } catch (const std::exception&) {
+        return defaultValue;
+    }
+}
+
+static int64_t ParseInt64OrDefault(const std::string& value, int64_t defaultValue)
+{
+    const auto trimmed = Trim(value);
+    if (trimmed.empty()) {
+        return defaultValue;
+    }
+    try {
+        return static_cast<int64_t>(std::stoll(trimmed));
+    } catch (const std::exception&) {
+        return defaultValue;
+    }
+}
+
+static std::vector<int64_t> ParseInt64Vec(const std::string& value)
+{
+    std::vector<int64_t> result;
+    std::vector<std::string> items;
+    SplitStr2Vec(Trim(value), " ", items);
+    for (const auto& item : items) {
+        const auto token = Trim(item);
+        if (!token.empty()) {
+            result.push_back(ParseInt64OrDefault(token, 0));
+        }
+    }
+    return result;
+}
+
+static DataType ParseDtype(const std::string& value, DataType defaultValue)
+{
+    static const std::map<std::string, DataType> kDtypeMap = {
+        {"DT_FLOAT16", DT_FLOAT16},
+        {"DT_FLOAT", DT_FLOAT},
+        {"DT_BF16", DT_BF16},
+        {"DT_INT8", DT_INT8},
+        {"DT_INT32", DT_INT32},
+        {"DT_UINT64", DT_UINT64},
+        {"DT_HIFLOAT8", DT_HIFLOAT8},
+        {"DT_FLOAT8_E5M2", DT_FLOAT8_E5M2},
+        {"DT_FLOAT8_E4M3FN", DT_FLOAT8_E4M3FN},
+        {"DT_FLOAT8_E8M0", DT_FLOAT8_E8M0},
+        {"DT_FLOAT4_E2M1", DT_FLOAT4_E2M1},
+    };
+    const auto dtypeStr = Trim(value);
+    const auto iter = kDtypeMap.find(dtypeStr);
+    return iter == kDtypeMap.end() ? defaultValue : iter->second;
+}
 
 struct QuantBatchMatmulV3TransposeFusionPassParam {
     std::string caseName;
@@ -308,7 +406,8 @@ static GraphPtr BuildGraph(const QuantBatchMatmulV3TransposeFusionPassParam& par
         ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x1Input.GetProducer(), x1Input.GetProducerOutIndex(), bitcastNode, 0);
         bitcastNode.UpdateInputDesc(0, x1InputDesc);
         bitcastNode.UpdateOutputDesc(0, bitcastDesc);
-        bitcastNode.SetAttr("type", DT_HIFLOAT8);
+        DataType bitcastType = DT_HIFLOAT8;
+        bitcastNode.SetAttr("type", bitcastType);
         x1Input = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bitcastNode, 0));
         x1InputDesc = bitcastDesc;
     }
@@ -348,7 +447,8 @@ static GraphPtr BuildGraph(const QuantBatchMatmulV3TransposeFusionPassParam& par
         ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x2Input.GetProducer(), x2Input.GetProducerOutIndex(), bitcastNode, 0);
         bitcastNode.UpdateInputDesc(0, x2InputDesc);
         bitcastNode.UpdateOutputDesc(0, bitcastDesc);
-        bitcastNode.SetAttr("type", DT_HIFLOAT8);
+        DataType bitcastType = DT_HIFLOAT8;
+        bitcastNode.SetAttr("type", bitcastType);
         x2Input = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bitcastNode, 0));
         x2InputDesc = bitcastDesc;
     }
@@ -419,13 +519,15 @@ static GraphPtr BuildGraph(const QuantBatchMatmulV3TransposeFusionPassParam& par
         quantBmmV3.UpdateInputDesc(PERTOKEN_SCALE_INDEX, x1ScaleDesc);
     }
     quantBmmV3.UpdateOutputDesc(0, outDesc);
-    quantBmmV3.SetAttr("dtype", static_cast<int32_t>(param.dtypeAttr));
+    int32_t dtypeAttr = static_cast<int32_t>(param.dtypeAttr);
+    quantBmmV3.SetAttr("dtype", dtypeAttr);
     bool transposeX1 = false;
     bool transposeX2 = false;
     quantBmmV3.SetAttr("transpose_x1", transposeX1);
     quantBmmV3.SetAttr("transpose_x2", transposeX2);
     if (param.groupSize >= 0) {
-        quantBmmV3.SetAttr("group_size", param.groupSize);
+        int64_t groupSize = param.groupSize;
+        quantBmmV3.SetAttr("group_size", groupSize);
     }
 
     auto output = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantBmmV3, 0));
