@@ -33,6 +33,53 @@ using Ops::NN::IsTransposeLastTwoDims;
 using Ops::NN::SwapLastTwoDimValue;
 
 namespace {
+constexpr const char* QBMMIA_OP_API_NAME = "aclnnQuantBatchMatmulInplaceAdd";
+constexpr const char* QBMMIA_FORMAT_ND = "ND";
+
+#define QBMMIA_LOG_PREDEFINED_ERR(ret, errCode, fmt, ...)             \
+    do {                                                              \
+        OP_LOGE_WITHOUT_REPORT(ret, fmt, ##__VA_ARGS__);              \
+        ReportErrorMessageInner(errCode, fmt, ##__VA_ARGS__);         \
+    } while (false)
+
+#define QBMMIA_CHECK_PREDEFINED(cond, ret, errCode, fmt, ...)         \
+    do {                                                              \
+        if (unlikely(!(cond))) {                                      \
+            QBMMIA_LOG_PREDEFINED_ERR(ret, errCode, fmt, ##__VA_ARGS__); \
+            return ret;                                               \
+        }                                                             \
+    } while (false)
+
+#define QBMMIA_CHECK_FORMAT(tensor, paramName)                                                               \
+    QBMMIA_CHECK_PREDEFINED(                                                                                 \
+        (tensor)->GetStorageFormat() == Format::FORMAT_ND, ACLNN_ERR_PARAM_INVALID, "EZ0017",               \
+        "Parameter %s of operator %s has incorrect format %s. The correct one should be %s.",                \
+        paramName, QBMMIA_OP_API_NAME, op::ToString((tensor)->GetStorageFormat()).GetString(), QBMMIA_FORMAT_ND)
+
+#define QBMMIA_CHECK_DTYPE_SUPPORT(tensor, paramName, supportList, retExpr)                                  \
+    do {                                                                                                     \
+        if (!CheckType((tensor)->GetDataType(), supportList)) {                                              \
+            QBMMIA_LOG_PREDEFINED_ERR(                                                                       \
+                ACLNN_ERR_PARAM_INVALID, "EZ0019",                                                          \
+                "Parameter %s of operator %s has incorrect dtype %s. The correct one should be %s.",        \
+                paramName, QBMMIA_OP_API_NAME, op::ToString((tensor)->GetDataType()).GetString(),            \
+                op::ToString(supportList).GetString());                                                      \
+            retExpr;                                                                                         \
+        }                                                                                                    \
+    } while (false)
+
+#define QBMMIA_CHECK_SHAPE_EQUAL(tensor, expectedShape, paramName, retExpr)                                  \
+    do {                                                                                                     \
+        if ((tensor)->GetViewShape() != (expectedShape)) {                                                   \
+            QBMMIA_LOG_PREDEFINED_ERR(                                                                       \
+                ACLNN_ERR_PARAM_INVALID, "EZ0008",                                                          \
+                "Parameter %s of operator %s has incorrect shape [%s]. The correct one should be [%s].",    \
+                paramName, QBMMIA_OP_API_NAME, op::ToString((tensor)->GetViewShape()).GetString(),           \
+                op::ToString(expectedShape).GetString());                                                    \
+            retExpr;                                                                                         \
+        }                                                                                                    \
+    } while (false)
+
 static aclnnStatus CheckNotNull(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
     OP_CHECK_NULL(params.x1, return ACLNN_ERR_PARAM_NULLPTR);
@@ -45,26 +92,11 @@ static aclnnStatus CheckNotNull(const QBMMInplaceAdd::QuantBatchMatmulInplaceAdd
 
 static aclnnStatus CheckFormat(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    CHECK_COND(
-        params.x1->GetStorageFormat() == Format::FORMAT_ND, ACLNN_ERR_PARAM_INVALID,
-        "Format of x1 should be ND, current format is %s, this format is not supported.",
-        op::ToString(params.x1->GetStorageFormat()).GetString());
-    CHECK_COND(
-        params.x2->GetStorageFormat() == Format::FORMAT_ND, ACLNN_ERR_PARAM_INVALID,
-        "Format of x2 should be ND, current format is %s, this format is not supported.",
-        op::ToString(params.x2->GetStorageFormat()).GetString());
-    CHECK_COND(
-        params.x2Scale->GetStorageFormat() == Format::FORMAT_ND, ACLNN_ERR_PARAM_INVALID,
-        "Format of x2Scale should be ND, current format is %s, this format is not supported.",
-        op::ToString(params.x2Scale->GetStorageFormat()).GetString());
-    CHECK_COND(
-        params.yRef->GetStorageFormat() == Format::FORMAT_ND, ACLNN_ERR_PARAM_INVALID,
-        "Format of input y should be ND, current format is  %s, this format is not supported.",
-        op::ToString(params.yRef->GetStorageFormat()).GetString());
-    CHECK_COND(
-        params.x1ScaleOptional->GetStorageFormat() == Format::FORMAT_ND, ACLNN_ERR_PARAM_INVALID,
-        "Format of x1_scale should be ND, current format is  %s, this format is not supported.",
-        op::ToString(params.x1ScaleOptional->GetStorageFormat()).GetString());
+    QBMMIA_CHECK_FORMAT(params.x1, "x1");
+    QBMMIA_CHECK_FORMAT(params.x2, "x2");
+    QBMMIA_CHECK_FORMAT(params.x2Scale, "x2Scale");
+    QBMMIA_CHECK_FORMAT(params.yRef, "yRef");
+    QBMMIA_CHECK_FORMAT(params.x1ScaleOptional, "x1Scale");
     return ACLNN_SUCCESS;
 }
 
@@ -72,12 +104,14 @@ static aclnnStatus IsMxQuantDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceAdd
 {
     auto x1ScaleDimNum = params.x1ScaleOptional->GetViewShape().GetDimNum();
     auto x2ScaleDimNum = params.x2Scale->GetViewShape().GetDimNum();
-    CHECK_COND(
-        x2ScaleDimNum == MX_X2_SCALE_DIM, ACLNN_ERR_PARAM_INVALID,
-        "In Mx Quant, the dimension of x2 should be equal to 3, but actual is %zu.", x2ScaleDimNum);
-    CHECK_COND(
-        x1ScaleDimNum == MX_X1_SCALE_DIM, ACLNN_ERR_PARAM_INVALID,
-        "In Mx Quant, the dimension of x1 should be equal to 3, but actual is %zu.", x1ScaleDimNum);
+    QBMMIA_CHECK_PREDEFINED(
+        x2ScaleDimNum == MX_X2_SCALE_DIM, ACLNN_ERR_PARAM_INVALID, "EZ0011",
+        "Parameter %s of operator %s has incorrect shape dim %s. The correct one should be %s.",
+        "x2Scale", QBMMIA_OP_API_NAME, std::to_string(x2ScaleDimNum).c_str(), "3");
+    QBMMIA_CHECK_PREDEFINED(
+        x1ScaleDimNum == MX_X1_SCALE_DIM, ACLNN_ERR_PARAM_INVALID, "EZ0011",
+        "Parameter %s of operator %s has incorrect shape dim %s. The correct one should be %s.",
+        "x1Scale", QBMMIA_OP_API_NAME, std::to_string(x1ScaleDimNum).c_str(), "3");
     
     return ACLNN_SUCCESS;
 }
@@ -86,20 +120,22 @@ static aclnnStatus IsPerTensorDim(const QBMMInplaceAdd::QuantBatchMatmulInplaceA
 {
     auto x1ScaleDimNum = params.x1ScaleOptional->GetViewShape().GetDimNum();
     auto x2ScaleDimNum = params.x2Scale->GetViewShape().GetDimNum();
-    CHECK_COND(
-        x1ScaleDimNum == PERTENSOR_SCALE_DIM, ACLNN_ERR_PARAM_INVALID,
-        "In HiFloat8 per-tensor quant, the dimension of x1Scale should be 1, but actual is %zu.", x1ScaleDimNum);
-    CHECK_COND(
-        x2ScaleDimNum == PERTENSOR_SCALE_DIM, ACLNN_ERR_PARAM_INVALID,
-        "In HiFloat8 per-tensor quant, the dimension of x2Scale should be 1, but actual is %zu.", x2ScaleDimNum);
-    CHECK_COND(
-        params.x1ScaleOptional->GetViewShape().GetDim(0) == 1, ACLNN_ERR_PARAM_INVALID,
-        "In HiFloat8 per-tensor quant, x1Scale shape should be [1], but actual is [%ld].",
-        params.x1ScaleOptional->GetViewShape().GetDim(0));
-    CHECK_COND(
-        params.x2Scale->GetViewShape().GetDim(0) == 1, ACLNN_ERR_PARAM_INVALID,
-        "In HiFloat8 per-tensor quant, x2Scale shape should be [1], but actual is [%ld].",
-        params.x2Scale->GetViewShape().GetDim(0));
+    QBMMIA_CHECK_PREDEFINED(
+        x1ScaleDimNum == PERTENSOR_SCALE_DIM, ACLNN_ERR_PARAM_INVALID, "EZ0011",
+        "Parameter %s of operator %s has incorrect shape dim %s. The correct one should be %s.",
+        "x1Scale", QBMMIA_OP_API_NAME, std::to_string(x1ScaleDimNum).c_str(), "1");
+    QBMMIA_CHECK_PREDEFINED(
+        x2ScaleDimNum == PERTENSOR_SCALE_DIM, ACLNN_ERR_PARAM_INVALID, "EZ0011",
+        "Parameter %s of operator %s has incorrect shape dim %s. The correct one should be %s.",
+        "x2Scale", QBMMIA_OP_API_NAME, std::to_string(x2ScaleDimNum).c_str(), "1");
+    QBMMIA_CHECK_PREDEFINED(
+        params.x1ScaleOptional->GetViewShape().GetDim(0) == 1, ACLNN_ERR_PARAM_INVALID, "EZ0008",
+        "Parameter %s of operator %s has incorrect shape [%s]. The correct one should be [%s].",
+        "x1Scale", QBMMIA_OP_API_NAME, std::to_string(params.x1ScaleOptional->GetViewShape().GetDim(0)).c_str(), "1");
+    QBMMIA_CHECK_PREDEFINED(
+        params.x2Scale->GetViewShape().GetDim(0) == 1, ACLNN_ERR_PARAM_INVALID, "EZ0008",
+        "Parameter %s of operator %s has incorrect shape [%s]. The correct one should be [%s].",
+        "x2Scale", QBMMIA_OP_API_NAME, std::to_string(params.x2Scale->GetViewShape().GetDim(0)).c_str(), "1");
     return ACLNN_SUCCESS;
 }
 
@@ -108,15 +144,18 @@ static aclnnStatus CheckInputOutDims(const QBMMInplaceAdd::QuantBatchMatmulInpla
     auto x1DimNum = params.x1->GetViewShape().GetDimNum();
     auto x2DimNum = params.x2->GetViewShape().GetDimNum();
     auto yInputDimNum = params.yRef->GetViewShape().GetDimNum();
-    CHECK_COND(
-        x1DimNum == MX_X1_DIM, ACLNN_ERR_PARAM_INVALID,
-        "The dimension of x1 should be equal to 2, but current dim is %zu.", x1DimNum);
-    CHECK_COND(
-        x2DimNum == MX_X2_DIM, ACLNN_ERR_PARAM_INVALID,
-        "The dimension of x2 should be equal to 2, but current dim is %zu.", x2DimNum);
-    CHECK_COND(
-        yInputDimNum == Y_INPUT_DIM, ACLNN_ERR_PARAM_INVALID,
-        "The dimension of yRef should be equal 2, but actual is %zu.", yInputDimNum);
+    QBMMIA_CHECK_PREDEFINED(
+        x1DimNum == MX_X1_DIM, ACLNN_ERR_PARAM_INVALID, "EZ0011",
+        "Parameter %s of operator %s has incorrect shape dim %s. The correct one should be %s.",
+        "x1", QBMMIA_OP_API_NAME, std::to_string(x1DimNum).c_str(), "2");
+    QBMMIA_CHECK_PREDEFINED(
+        x2DimNum == MX_X2_DIM, ACLNN_ERR_PARAM_INVALID, "EZ0011",
+        "Parameter %s of operator %s has incorrect shape dim %s. The correct one should be %s.",
+        "x2", QBMMIA_OP_API_NAME, std::to_string(x2DimNum).c_str(), "2");
+    QBMMIA_CHECK_PREDEFINED(
+        yInputDimNum == Y_INPUT_DIM, ACLNN_ERR_PARAM_INVALID, "EZ0011",
+        "Parameter %s of operator %s has incorrect shape dim %s. The correct one should be %s.",
+        "yRef", QBMMIA_OP_API_NAME, std::to_string(yInputDimNum).c_str(), "2");
 
     return ACLNN_SUCCESS;
 }
@@ -138,13 +177,26 @@ static inline bool IsHiFloat8Input(const aclTensor* x1, const aclTensor* x2)
 static bool CheckMKN(int64_t m, int64_t k, int64_t n)
 {
     if (k == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The value of k should not be equal to zero.");
+        QBMMIA_LOG_PREDEFINED_ERR(
+            ACLNN_ERR_PARAM_INVALID, "EZ0026",
+            "Parameter %s of operator %s has incorrect value %s. Reason: %s.",
+            "k", QBMMIA_OP_API_NAME, std::to_string(k).c_str(), "k must not be equal to zero");
         return false;
     }
 
-    CHECK_COND(m > 0, ACLNN_ERR_PARAM_INVALID, "The M value[%ld] in x1 should be positive.", m);
-    CHECK_COND(k > 0, ACLNN_ERR_PARAM_INVALID, "The K value[%ld] in x1 and x2 should be positive.", k);
-    CHECK_COND(n > 0, ACLNN_ERR_PARAM_INVALID, "The N value[%ld] in x2 should be positive.", n);
+    QBMMIA_CHECK_PREDEFINED(
+        m > 0, ACLNN_ERR_PARAM_INVALID, "EZ0026",
+        "Parameter %s of operator %s has incorrect value %s. Reason: %s.",
+        "m", QBMMIA_OP_API_NAME, std::to_string(m).c_str(), "m must be positive");
+    QBMMIA_CHECK_PREDEFINED(
+        k > 0, ACLNN_ERR_PARAM_INVALID, "EZ0027",
+        "Parameters %s of operator %s have incorrect values %s. Reason: %s.",
+        "x1.K, x2.K", QBMMIA_OP_API_NAME, std::to_string(k).c_str(),
+        "The K value in x1 and x2 must be positive");
+    QBMMIA_CHECK_PREDEFINED(
+        n > 0, ACLNN_ERR_PARAM_INVALID, "EZ0026",
+        "Parameter %s of operator %s has incorrect value %s. Reason: %s.",
+        "n", QBMMIA_OP_API_NAME, std::to_string(n).c_str(), "n must be positive");
     return true;
 }
 
@@ -156,21 +208,25 @@ static bool CheckGroupSize(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParam
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
     if (IsMicroScaling(params.x1ScaleOptional, params.x2Scale)) {
         if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1UL || groupSizeN != 1UL) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "Unsupported groupSize. In mx quantification, input or infered groupSize should be \
-4295032864(for torch api, group_sizes should be [1, 1, 32]). Actual groupSize: %ld(for torch api \
-group_sizes is [%lu, %lu, %lu]).",
-                groupSize, groupSizeM, groupSizeN, groupSizeK);
+            std::string incorrectGroupSize = std::to_string(groupSize) + " (group_sizes [" +
+                std::to_string(groupSizeM) + ", " + std::to_string(groupSizeN) + ", " +
+                std::to_string(groupSizeK) + "])";
+            QBMMIA_LOG_PREDEFINED_ERR(
+                ACLNN_ERR_PARAM_INVALID, "EZ0026",
+                "Parameter %s of operator %s has incorrect value %s. Reason: %s.",
+                "groupSize", QBMMIA_OP_API_NAME, incorrectGroupSize.c_str(),
+                "In mx quant mode, groupSize must be 4295032864 and group_sizes must be [1, 1, 32]");
             return false;
         }
     } else if (groupSize != 0L) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Unsupported groupSize. When quantification mode is not mx quantification, \
-groupSize should be 0(torch api group_sizes should be [0, 0, 0] or None). \
-Actual groupSize: %ld(torch api group_sizes is [%lu, %lu, %lu]).",
-            groupSize, groupSizeM, groupSizeN, groupSizeK);
+        std::string incorrectGroupSize = std::to_string(groupSize) + " (group_sizes [" +
+            std::to_string(groupSizeM) + ", " + std::to_string(groupSizeN) + ", " +
+            std::to_string(groupSizeK) + "])";
+        QBMMIA_LOG_PREDEFINED_ERR(
+            ACLNN_ERR_PARAM_INVALID, "EZ0026",
+            "Parameter %s of operator %s has incorrect value %s. Reason: %s.",
+            "groupSize", QBMMIA_OP_API_NAME, incorrectGroupSize.c_str(),
+            "When quant mode is not mx quant mode, groupSize must be 0");
         return false;
     }
     OP_LOGD("QuantBatchMatmulInplaceAdd check group_size success.");
@@ -206,15 +262,27 @@ static aclnnStatus CheckShapeInfoMatch(
     int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
     int64_t x2KDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - 1) :
                                           params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM);
-    CHECK_COND(
-        shapeInfo.kDim == x2KDim, ACLNN_ERR_PARAM_INVALID,
-        "The k value of x1/x2 should be equal, but the actual is %ld/%ld.", shapeInfo.kDim, x2KDim);
-    CHECK_COND(
-        shapeInfo.mDim == shapeInfo.yRefMDim, ACLNN_ERR_PARAM_INVALID,
-        "The m value of x1/yRef should be equal, but the actual is %ld/%ld.", shapeInfo.mDim, shapeInfo.yRefMDim);
-    CHECK_COND(
-        shapeInfo.nDim == shapeInfo.yRefNDim, ACLNN_ERR_PARAM_INVALID,
-        "The n value of x2/yRef should be equal, but the actual is %ld/%ld.", shapeInfo.nDim, shapeInfo.yRefNDim);
+    std::string incorrectKShapes = "[x1.k=" + std::to_string(shapeInfo.kDim) +
+        ", x2.k=" + std::to_string(x2KDim) + "]";
+    QBMMIA_CHECK_PREDEFINED(
+        shapeInfo.kDim == x2KDim, ACLNN_ERR_PARAM_INVALID, "EZ0010",
+        "Parameters %s of operator %s have incorrect shapes %s. Reason: %s.",
+        "x1, x2", QBMMIA_OP_API_NAME, incorrectKShapes.c_str(),
+        "The k dimension of x1 and x2 must be equal");
+    std::string incorrectMShapes = "[x1.m=" + std::to_string(shapeInfo.mDim) +
+        ", yRef.m=" + std::to_string(shapeInfo.yRefMDim) + "]";
+    QBMMIA_CHECK_PREDEFINED(
+        shapeInfo.mDim == shapeInfo.yRefMDim, ACLNN_ERR_PARAM_INVALID, "EZ0010",
+        "Parameters %s of operator %s have incorrect shapes %s. Reason: %s.",
+        "x1, yRef", QBMMIA_OP_API_NAME, incorrectMShapes.c_str(),
+        "The m dimension of x1 and yRef must be equal");
+    std::string incorrectNShapes = "[x2.n=" + std::to_string(shapeInfo.nDim) +
+        ", yRef.n=" + std::to_string(shapeInfo.yRefNDim) + "]";
+    QBMMIA_CHECK_PREDEFINED(
+        shapeInfo.nDim == shapeInfo.yRefNDim, ACLNN_ERR_PARAM_INVALID, "EZ0010",
+        "Parameters %s of operator %s have incorrect shapes %s. Reason: %s.",
+        "x2, yRef", QBMMIA_OP_API_NAME, incorrectNShapes.c_str(),
+        "The n dimension of x2 and yRef must be equal");
     return ACLNN_SUCCESS;
 }
 
@@ -226,12 +294,16 @@ static aclnnStatus CheckMxScaleLastDim(const QBMMInplaceAdd::QuantBatchMatmulInp
 
     auto scale1LastDimValue = params.x1ScaleOptional->GetViewShape().GetDim(MX_X1_SCALE_DIM - 1);
     auto scale2LastDimValue = params.x2Scale->GetViewShape().GetDim(MX_X2_SCALE_DIM - 1);
-    CHECK_COND(
-        scale1LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID,
-        "The last dim of x1 scale should be 2 in mx quant mode, but actual is %ld.", scale1LastDimValue);
-    CHECK_COND(
-        scale2LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID,
-        "The last dim of x2 scale should be 2 in mx quant mode, but actual is %ld.", scale2LastDimValue);
+    QBMMIA_CHECK_PREDEFINED(
+        scale1LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID, "EZ0009",
+        "Parameter %s of operator %s has incorrect shape [%s]. Reason: %s.",
+        "x1Scale", QBMMIA_OP_API_NAME, std::to_string(scale1LastDimValue).c_str(),
+        "The last dimension of x1Scale must be 2 in mx quant mode");
+    QBMMIA_CHECK_PREDEFINED(
+        scale2LastDimValue == MXFP_MULTI_BASE_SIZE, ACLNN_ERR_PARAM_INVALID, "EZ0009",
+        "Parameter %s of operator %s has incorrect shape [%s]. Reason: %s.",
+        "x2Scale", QBMMIA_OP_API_NAME, std::to_string(scale2LastDimValue).c_str(),
+        "The last dimension of x2Scale must be 2 in mx quant mode");
     return ACLNN_SUCCESS;
 }
 
@@ -265,22 +337,26 @@ static aclnnStatus CheckExpectedShapes(
     GetExpectedScaleShape(params, shapeInfo, x1ScaleExpectShape, x2ScaleExpectShape);
     op::Shape yExpectShape = {shapeInfo.mDim, shapeInfo.nDim};
 
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.x1, x1ExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(
-        params.x1ScaleOptional, x1ScaleExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.x2, x2ExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.x2Scale, x2ScaleExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.yRef, yExpectShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(params.yRef, yExpectShape, return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_SHAPE_EQUAL(params.x1, x1ExpectShape, "x1", return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_SHAPE_EQUAL(params.x1ScaleOptional, x1ScaleExpectShape, "x1Scale",
+        return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_SHAPE_EQUAL(params.x2, x2ExpectShape, "x2", return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_SHAPE_EQUAL(params.x2Scale, x2ScaleExpectShape, "x2Scale", return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_SHAPE_EQUAL(params.yRef, yExpectShape, "yRef", return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_SHAPE_EQUAL(params.yRef, yExpectShape, "yRef", return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
     CHECK_COND(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check CheckInputOutDims failed.");
-    CHECK_COND(params.transposeX1 == true && params.transposeX2 == false, ACLNN_ERR_PARAM_INVALID,
-        "Only support transposeX1=true and transposeX2=false, but actually is %s and %s.",
-        params.transposeX1 ? "true" : "false", params.transposeX2 ? "true" : "false");
+    std::string transposeValues = std::string("transposeX1=") + (params.transposeX1 ? "true" : "false") +
+        ", transposeX2=" + (params.transposeX2 ? "true" : "false");
+    QBMMIA_CHECK_PREDEFINED(
+        params.transposeX1 == true && params.transposeX2 == false, ACLNN_ERR_PARAM_INVALID, "EZ0027",
+        "Parameters %s of operator %s have incorrect values %s. Reason: %s.",
+        "transposeX1, transposeX2", QBMMIA_OP_API_NAME, transposeValues.c_str(),
+        "Only transposeX1=true and transposeX2=false are supported");
     MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
     CHECK_COND(CheckShapeInfoMatch(params, shapeInfo) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
         "CheckShapeInfoMatch failed.");
@@ -334,33 +410,52 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
 
 static aclnnStatus CheckMxfp8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.x1, x1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.x2, x2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    CHECK_COND(
-        params.x1ScaleOptional->GetDataType() == op::DataType::DT_FLOAT8_E8M0, ACLNN_ERR_PARAM_INVALID,
-        "In mx quant mode, x1Scale dtype must be FLOAT8_E8M0.");
-    CHECK_COND(
-        params.x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0, ACLNN_ERR_PARAM_INVALID,
-        "In mx quant mode, x2Scale dtype must be FLOAT8_E8M0.");
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.yRef, YREF_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_DTYPE_SUPPORT(params.x1, "x1", x1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_DTYPE_SUPPORT(params.x2, "x2", x2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    std::string mxScaleDtypes = std::string("[") +
+        op::ToString(params.x1ScaleOptional->GetDataType()).GetString() + ", " +
+        op::ToString(params.x2Scale->GetDataType()).GetString() + "]";
+    QBMMIA_CHECK_PREDEFINED(
+        params.x1ScaleOptional->GetDataType() == op::DataType::DT_FLOAT8_E8M0, ACLNN_ERR_PARAM_INVALID, "EZ0021",
+        "Parameters %s of operator %s have incorrect dtypes %s. Reason: %s.",
+        "x1Scale, x2Scale", QBMMIA_OP_API_NAME, mxScaleDtypes.c_str(),
+        "In mx quant mode, x1Scale and x2Scale must both be FLOAT8_E8M0");
+    QBMMIA_CHECK_PREDEFINED(
+        params.x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0, ACLNN_ERR_PARAM_INVALID, "EZ0021",
+        "Parameters %s of operator %s have incorrect dtypes %s. Reason: %s.",
+        "x1Scale, x2Scale", QBMMIA_OP_API_NAME, mxScaleDtypes.c_str(),
+        "In mx quant mode, x1Scale and x2Scale must both be FLOAT8_E8M0");
+    QBMMIA_CHECK_DTYPE_SUPPORT(params.yRef, "yRef", YREF_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("QuantBatchMatmulInplaceAdd CheckMxfp8DtypeVaild success.");
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckHif8DtypeValid(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.x1, x1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.x2, x2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    CHECK_COND(
-        params.x1ScaleOptional->GetDataType() == op::DataType::DT_FLOAT, ACLNN_ERR_PARAM_INVALID,
-        "In HiFloat8 per-tensor quant, x1Scale dtype must be FLOAT32.");
-    CHECK_COND(
-        params.x2Scale->GetDataType() == op::DataType::DT_FLOAT, ACLNN_ERR_PARAM_INVALID,
-        "In HiFloat8 per-tensor quant, x2Scale dtype must be FLOAT32.");
-    OP_CHECK_DTYPE_NOT_SUPPORT(params.yRef, YREF_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    CHECK_COND(
-        IsPerTensorDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
-        "In HiFloat8 per-tensor quant, x1Scale/x2Scale must be shape [1].");
+    QBMMIA_CHECK_DTYPE_SUPPORT(params.x1, "x1", x1_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    QBMMIA_CHECK_DTYPE_SUPPORT(params.x2, "x2", x2_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    std::string scaleDtypes = std::string("[") +
+        op::ToString(params.x1ScaleOptional->GetDataType()).GetString() + ", " +
+        op::ToString(params.x2Scale->GetDataType()).GetString() + "]";
+    QBMMIA_CHECK_PREDEFINED(
+        params.x1ScaleOptional->GetDataType() == op::DataType::DT_FLOAT, ACLNN_ERR_PARAM_INVALID, "EZ0021",
+        "Parameters %s of operator %s have incorrect dtypes %s. Reason: %s.",
+        "x1Scale, x2Scale", QBMMIA_OP_API_NAME, scaleDtypes.c_str(),
+        "In HiFloat8 per-tensor quant mode, x1Scale and x2Scale must both be FLOAT32");
+    QBMMIA_CHECK_PREDEFINED(
+        params.x2Scale->GetDataType() == op::DataType::DT_FLOAT, ACLNN_ERR_PARAM_INVALID, "EZ0021",
+        "Parameters %s of operator %s have incorrect dtypes %s. Reason: %s.",
+        "x1Scale, x2Scale", QBMMIA_OP_API_NAME, scaleDtypes.c_str(),
+        "In HiFloat8 per-tensor quant mode, x1Scale and x2Scale must both be FLOAT32");
+    QBMMIA_CHECK_DTYPE_SUPPORT(params.yRef, "yRef", YREF_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    std::string perTensorScaleShapes = std::string("[") +
+        op::ToString(params.x1ScaleOptional->GetViewShape()).GetString() + ", " +
+        op::ToString(params.x2Scale->GetViewShape()).GetString() + "]";
+    QBMMIA_CHECK_PREDEFINED(
+        IsPerTensorDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "EZ0010",
+        "Parameters %s of operator %s have incorrect shapes %s. Reason: %s.",
+        "x1Scale, x2Scale", QBMMIA_OP_API_NAME, perTensorScaleShapes.c_str(),
+        "In HiFloat8 per-tensor quant mode, x1Scale and x2Scale must both be shape [1]");
     return ACLNN_SUCCESS;
 }
 
@@ -377,12 +472,16 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     } else if (IsHiFloat8Input(params.x1, params.x2)) {
         return CheckHif8DtypeValid(params);
     } else {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When the dtypes of x1 and x2 are %s and %s, \
-and the dtypes of x1Scale and x2Scale are %s and %s is not supported.",
-                    op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
-                    op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString());
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+        std::string incorrectDtypes = std::string("[") + op::ToString(x1Dtype).GetString() + ", " +
+            op::ToString(x2Dtype).GetString() + ", " + op::ToString(x1ScaleDtype).GetString() + ", " +
+            op::ToString(x2ScaleDtype).GetString() + "]";
+        QBMMIA_LOG_PREDEFINED_ERR(
+            ACLNN_ERR_PARAM_INVALID, "EZ0021",
+            "Parameters %s of operator %s have incorrect dtypes %s. Reason: %s.",
+            "x1, x2, x1Scale, x2Scale", QBMMIA_OP_API_NAME, incorrectDtypes.c_str(),
+            "This dtype combination is not supported");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -401,8 +500,11 @@ bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t& groupSize
 {
     if (scaleSize == 0UL) {
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The %s dimension of %s is 0, invalid shape!", dimensionName, scaleName.c_str());
+        std::string reason = std::string("The ") + dimensionName + " dimension of " + scaleName + " must not be 0";
+        QBMMIA_LOG_PREDEFINED_ERR(
+            ACLNN_ERR_PARAM_INVALID, "EZ0009",
+            "Parameter %s of operator %s has incorrect shape [%s]. Reason: %s.",
+            scaleName.c_str(), QBMMIA_OP_API_NAME, "0", reason.c_str());
         return false;
     }
     if (groupSize == 0L) {
@@ -413,12 +515,15 @@ bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t& groupSize
                 scaleName = "x2Scale(scale)";
                 inputName = "x2";
             }
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "The groupSize in %s dimension is 0 and the %s dimension of %s [%lu] is not divisible by \
-the %s dimension of %s [%lu], the real groupSize in %s dimension can not be inferred.",
-                dimensionName, dimensionName, inputName.c_str(), inputSize, dimensionName, scaleName.c_str(), scaleSize,
-                dimensionName);
+            std::string incorrectValues = std::string("dimension=") + dimensionName +
+                ", inputSize=" + std::to_string(inputSize) + ", scaleSize=" + std::to_string(scaleSize);
+            std::string reason = std::string("The ") + dimensionName + " dimension of " + inputName +
+                " must be divisible by the " + dimensionName + " dimension of " + scaleName +
+                " when groupSize is 0";
+            QBMMIA_LOG_PREDEFINED_ERR(
+                ACLNN_ERR_PARAM_INVALID, "EZ0027",
+                "Parameters %s of operator %s have incorrect values %s. Reason: %s.",
+                "groupSize, inputSize, scaleSize", QBMMIA_OP_API_NAME, incorrectValues.c_str(), reason.c_str());
             return false;
         }
         groupSize = inputSize / scaleSize;

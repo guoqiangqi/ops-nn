@@ -15,6 +15,7 @@
 #include "common/op_host/matmul_common_infershape.h"
 #include "runtime/infer_datatype_context.h"
 
+#include <string>
 
 namespace {
 constexpr uint32_t X1_INDEX = 0;
@@ -48,7 +49,9 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
     bool any_unknow_rank = Ops::NN::CheckIsUnknownDimNum(*shape_x1) || Ops::NN::CheckIsUnknownDimNum(*shape_x2);
     if (!any_unknow_rank &&
         (dim_a != QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE || dim_b != QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE)) {
-        OP_LOGE(context->GetNodeName(), "[InferShape] The shape can only be in the range of 2.");
+        std::string incorrectDims = "[x1=" + std::to_string(dim_a) + ", x2=" + std::to_string(dim_b) + "]";
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            context->GetNodeName(), "x1, x2", incorrectDims.c_str(), "x1 and x2 shape dims must both be 2");
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(
