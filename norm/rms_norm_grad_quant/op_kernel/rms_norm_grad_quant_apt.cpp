@@ -18,11 +18,25 @@
 using namespace AscendC;
 using namespace RmsNormGradQuant;
 
-extern "C" __global__ __aicore__ void rms_norm_grad_grad(
-    GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling)
+#define FLOAT_OVERFLOW_MODE_CTRL 60
+
+template <int8_t COMPUTE_DX_MODE, int8_t COMPUTE_DGAMMA_MODE, int8_t COMPUTE_SCALES_X_MODE, int8_t COMPUTE_ZERO_POINT_X_MODE, int8_t COMPUTE_DIV_MODE>
+extern "C" __global__ __aicore__ void rms_norm_grad_quant(
+    GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x, GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(RmsNormGradQuantTilingData);
+    if (workspace == nullptr) {
+        return;
+    }
+    AscendC::TPipe pipe;
+#if (__NPU_ARCH__ == 3510)
+    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+#endif
+
+    if constexpr (COMPUTE_DGAMMA_MODE == COMPUTE_MODE_DGAMMA_EMPTY){
+        GET_TILING_DATA_WITH_STRUCT()
+    }
     if (TILING_KEY_IS(8000)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradEmptyTilingData, tilingDataIn, tiling);
         AscendC::TPipe pipe;
@@ -99,4 +113,7 @@ extern "C" __global__ __aicore__ void rms_norm_grad_grad(
             opDG.ProcessWithLargeRows();
         }
     }
+#if (__NPU_ARCH__ == 3510)
+    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+#endif
 }
