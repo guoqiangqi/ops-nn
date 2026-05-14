@@ -318,7 +318,7 @@ private:
             WaitFlag<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[scaleBBufIdx_]);
             CopyScaleB2L1(tensorBlockScaleB);
         }
-        if (CeilDiv(kL1Len_, ONE_BLK_SIZE) % K_ALIGN_SIZE != 0) {
+        if (CeilAlign(kL1Len_, ONE_BLK_SIZE) % K_ALIGN_SIZE != 0) {
             LocalTensor<ElementA> bL1Tensor;
             if (l1BufIdx_ == IDX_0) {
                 bL1Tensor = bL1LocalBuf0_;
@@ -329,7 +329,7 @@ private:
             } else {
                 bL1Tensor = bL1LocalBuf3_;
             }
-            uint32_t offset = CeilAlign(nL1Len_, BLOCK_CUBE) * CeilDiv(kL1Len_, ONE_BLK_SIZE);
+            uint32_t offset = CeilAlign(nL1Len_, BLOCK_CUBE) * CeilAlign(kL1Len_, ONE_BLK_SIZE);
             FillL1WithZero(bL1Tensor[offset].template ReinterpretCast<uint32_t>(), nL1Len_);
         }
         WaitForVector(l1BufIdx_);
