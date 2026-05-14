@@ -385,13 +385,20 @@ static bool indicesOutNeedsCast(int64_t k, bool sorted, bool isHasCasted)
  * @param sorted 是否排序
  * @param k TopK K的值
  * @param sortDimValue 排序轴的大小 
+ * @param xDataType 输入tensor的类型
  * @return 是否先排序
  */
-static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue) {
+static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, const op::DataType xDataType) {
     // 如果不是950,不走该逻辑
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
       return false;
     }
+
+    // fp32 且尾轴在 12000 到 30000 时返回 true
+    if (k > 0.25 * sortDimValue && xDataType == op::DataType::DT_FLOAT && sortDimValue >= 12000 && sortDimValue <= 30000) {
+      return true;
+    }
+
     // 如果不需要排序，不走先排序后取前K个数
     if (!sorted) {
       return false;
@@ -491,7 +498,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       OP_LOGD("sort, positiveDim not equal lastDim.");
       topkOut = l0op::Sort(selfTranspose, -1, largest, true, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
-    } else if (IsSortAndTopK(sorted, k, sortDimValue) && !IsDataTypeDouble(xDType)) {
+    } else if (IsSortAndTopK(sorted, k, sortDimValue, xDType) && !IsDataTypeDouble(xDType)) {
       OP_LOGD("sort and topk, positiveDim not equal lastDim.");
       topkOut = SortAndTopK(selfTranspose, k, lastDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
       isHasCasted = true;
@@ -526,7 +533,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
         OP_LOGD("sort, positiveDim equal lastDim.");
         topkOut = l0op::Sort(selfCast, -1, largest, true, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
-      } else if (IsSortAndTopK(sorted, k, sortDimValue) && !IsDataTypeDouble(xDType)) {
+      } else if (IsSortAndTopK(sorted, k, sortDimValue, xDType) && !IsDataTypeDouble(xDType)) {
         OP_LOGD("sort and topk, positiveDim equal lastDim.");
         topkOut = SortAndTopK(selfCast, k, positiveDim, sortDimValue, largest, indicesDType, uniqueExecutor.get());
         isHasCasted = true;
