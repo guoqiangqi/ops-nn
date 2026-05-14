@@ -44,19 +44,28 @@ struct ToFloatScalar : public Vec::ElemwiseUnaryOP<U, T> {
 };
 
 template <typename T>
-struct ThresholdDag {
+struct IsInf : public Vec::ElemwiseUnaryOP<uint8_t, T> {
+    __aicore__ inline IsInf(LocalTensor<uint8_t>& dst, LocalTensor<T>& src, uint32_t count)
+    {
+#ifdef __CCE_AICORE__
+        AscendC::CompareScalar(dst, src, INFINITY, static_cast<AscendC::CMPMODE>(CMPMODE_EQ), count);
+#endif
+    }
+};
+
+// 无符号类型：不需要 Abs，直接检测 +inf
+template <typename T>
+struct ThresholdDagUnsigned {
     using OpCopyInX = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
     using ThresholdScalarHolder = Placeholder::In1<T, Placeholder::ScalarAttr<1>>;
     using ValueScalarHolder = Placeholder::In2<T, Placeholder::ScalarAttr<1>>;
 
-    using OpAbsX = Bind<Vec::Abs<T>, OpCopyInX>;
-    using ConstInf = MAKE_CONST(T, INFINITY);
-    using OpCompareInf = Bind<Vec::Compare<uint8_t, T, CMPMODE_EQ>, OpAbsX, ConstInf>;
+    using OpIsInf = Bind<IsInf<T>, OpCopyInX>;
 
     using OpCompareNaN = Bind<Vec::Compare<uint8_t, T, CMPMODE_NE>, OpCopyInX, OpCopyInX>;
     using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE_GT>, OpCopyInX, ThresholdScalarHolder>;
     using OpMaskOr = Bind<Vec::Or<uint8_t>, OpCompareNaN, OpCompare>;
-    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpCompareInf>;
+    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpIsInf>;
     using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpMaskOrWithInf, OpCopyInX, ValueScalarHolder>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
@@ -67,18 +76,61 @@ struct ThresholdDag {
 };
 
 template <typename T>
-struct ThresholdDagNoValue {
+struct ThresholdDagUnsignedNoValue {
     using OpCopyInX = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
     using ThresholdScalarHolder = Placeholder::In1<T, Placeholder::ScalarAttr<1>>;
 
-    using OpAbsX = Bind<Vec::Abs<T>, OpCopyInX>;
-    using ConstInf = MAKE_CONST(T, INFINITY);
-    using OpCompareInf = Bind<Vec::Compare<uint8_t, T, CMPMODE_EQ>, OpAbsX, ConstInf>;
+    using OpIsInf = Bind<IsInf<T>, OpCopyInX>;
 
     using OpCompareNaN = Bind<Vec::Compare<uint8_t, T, CMPMODE_NE>, OpCopyInX, OpCopyInX>;
     using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE_GT>, OpCopyInX, ThresholdScalarHolder>;
     using OpMaskOr = Bind<Vec::Or<uint8_t>, OpCompareNaN, OpCompare>;
-    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpCompareInf>;
+    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpIsInf>;
+    using ConstValueZero = MAKE_CONST(T, 0);
+    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpMaskOrWithInf, OpCopyInX, ConstValueZero>;
+
+    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
+
+    using Outputs = Elems<OpCopyOut>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
+};
+
+// 有符号类型：需要 Abs 把 -inf 变成 +inf
+template <typename T>
+struct ThresholdDagSigned {
+    using OpCopyInX = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
+    using ThresholdScalarHolder = Placeholder::In1<T, Placeholder::ScalarAttr<1>>;
+    using ValueScalarHolder = Placeholder::In2<T, Placeholder::ScalarAttr<1>>;
+
+    using OpAbsX = Bind<Vec::Abs<T>, OpCopyInX>;
+    using OpIsInf = Bind<IsInf<T>, OpAbsX>;
+
+    using OpCompareNaN = Bind<Vec::Compare<uint8_t, T, CMPMODE_NE>, OpCopyInX, OpCopyInX>;
+    using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE_GT>, OpCopyInX, ThresholdScalarHolder>;
+    using OpMaskOr = Bind<Vec::Or<uint8_t>, OpCompareNaN, OpCompare>;
+    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpIsInf>;
+    using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpMaskOrWithInf, OpCopyInX, ValueScalarHolder>;
+
+    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpSelectResult>;
+
+    using Outputs = Elems<OpCopyOut>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
+};
+
+template <typename T>
+struct ThresholdDagSignedNoValue {
+    using OpCopyInX = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
+    using ThresholdScalarHolder = Placeholder::In1<T, Placeholder::ScalarAttr<1>>;
+
+    using OpAbsX = Bind<Vec::Abs<T>, OpCopyInX>;
+    using OpIsInf = Bind<IsInf<T>, OpAbsX>;
+
+    using OpCompareNaN = Bind<Vec::Compare<uint8_t, T, CMPMODE_NE>, OpCopyInX, OpCopyInX>;
+    using OpCompare = Bind<Vec::Compare<uint8_t, T, CMPMODE_GT>, OpCopyInX, ThresholdScalarHolder>;
+    using OpMaskOr = Bind<Vec::Or<uint8_t>, OpCompareNaN, OpCompare>;
+    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpIsInf>;
     using ConstValueZero = MAKE_CONST(T, 0);
     using OpSelectResult = Bind<Vec::Select<uint8_t, T, VSEL_TENSOR_TENSOR_MODE>, OpMaskOrWithInf, OpCopyInX, ConstValueZero>;
 
@@ -100,13 +152,12 @@ struct ThresholdCastDag {
     using ValueScalarHolderCast = Bind<ToFloatScalar<U, T>, ValueScalarHolder>;
 
     using OpAbsXCast = Bind<Vec::Abs<U>, OpCopyInXCast>;
-    using ConstInf = MAKE_CONST(U, INFINITY);
-    using OpCompareInf = Bind<Vec::Compare<uint8_t, U, CMPMODE_EQ>, OpAbsXCast, ConstInf>;
+    using OpIsInf = Bind<IsInf<U>, OpAbsXCast>;
 
     using OpCompareNaN = Bind<Vec::Compare<uint8_t, U, CMPMODE_NE>, OpCopyInXCast, OpCopyInXCast>;
     using OpCompare = Bind<Vec::Compare<uint8_t, U, CMPMODE_GT>, OpCopyInXCast, ThresholdScalarHolderCast>;
     using OpMaskOr = Bind<Vec::Or<uint8_t>, OpCompareNaN, OpCompare>;
-    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpCompareInf>;
+    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpIsInf>;
     using OpSelect = Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpMaskOrWithInf, OpCopyInXCast, ValueScalarHolderCast>;
     using OpSelectResult = Bind<Vec::Cast<T, U, CAST_RINT>, OpSelect>;
 
@@ -126,13 +177,12 @@ struct ThresholdCastDagNoValue {
     using ThresholdScalarHolderCast = Bind<ToFloatScalar<U, T>, ThresholdScalarHolder>;
 
     using OpAbsXCast = Bind<Vec::Abs<U>, OpCopyInXCast>;
-    using ConstInf = MAKE_CONST(U, INFINITY);
-    using OpCompareInf = Bind<Vec::Compare<uint8_t, U, CMPMODE_EQ>, OpAbsXCast, ConstInf>;
+    using OpIsInf = Bind<IsInf<U>, OpAbsXCast>;
 
     using OpCompareNaN = Bind<Vec::Compare<uint8_t, U, CMPMODE_NE>, OpCopyInXCast, OpCopyInXCast>;
     using OpCompare = Bind<Vec::Compare<uint8_t, U, CMPMODE_GT>, OpCopyInXCast, ThresholdScalarHolderCast>;
     using OpMaskOr = Bind<Vec::Or<uint8_t>, OpCompareNaN, OpCompare>;
-    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpCompareInf>;
+    using OpMaskOrWithInf = Bind<Vec::Or<uint8_t>, OpMaskOr, OpIsInf>;
     using ConstValueZero = MAKE_CONST(U, 0);
     using OpSelect = Bind<Vec::Select<uint8_t, U, VSEL_TENSOR_TENSOR_MODE>, OpMaskOrWithInf, OpCopyInXCast, ConstValueZero>;
     using OpSelectResult = Bind<Vec::Cast<T, U, CAST_RINT>, OpSelect>;

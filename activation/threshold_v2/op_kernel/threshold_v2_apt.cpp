@@ -48,13 +48,23 @@ __global__ __aicore__ void threshold_v2(GM_ADDR x, GM_ADDR threshold, GM_ADDR va
             sch.Init(x, threshold, y);
             sch.Process();
         }
-    } else {
+    } else if constexpr (dType == TPL_UINT8) {
         if constexpr (valueMode == TPL_HAS_VALUE) {
-            ElementwiseSch<schMode, typename ThresholdDag<T>::OpDag> sch(&tilingData, &pipe);
+            ElementwiseSch<schMode, typename ThresholdDagUnsigned<T>::OpDag> sch(&tilingData, &pipe);
             sch.Init(x, threshold, value, y);
             sch.Process();
         } else {
-            ElementwiseSch<schMode, typename ThresholdDagNoValue<T>::OpDag> sch(&tilingData, &pipe);
+            ElementwiseSch<schMode, typename ThresholdDagUnsignedNoValue<T>::OpDag> sch(&tilingData, &pipe);
+            sch.Init(x, threshold, y);
+            sch.Process();
+        }
+    } else {
+        if constexpr (valueMode == TPL_HAS_VALUE) {
+            ElementwiseSch<schMode, typename ThresholdDagSigned<T>::OpDag> sch(&tilingData, &pipe);
+            sch.Init(x, threshold, value, y);
+            sch.Process();
+        } else {
+            ElementwiseSch<schMode, typename ThresholdDagSignedNoValue<T>::OpDag> sch(&tilingData, &pipe);
             sch.Init(x, threshold, y);
             sch.Process();
         }
