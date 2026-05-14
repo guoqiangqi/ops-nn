@@ -14,6 +14,8 @@
  */
 #pragma once
 
+#include <map>
+
 #include "adaptive_sliding_window_tiling.h"
 
 namespace optiling {
@@ -24,8 +26,11 @@ public:
     AdaptiveSlidingWindowCubeTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
     ~AdaptiveSlidingWindowCubeTiling() override = default;
 
+    ge::graphStatus GetWorkspaceSize() override;
+
 protected:
     bool IsCapable() override;
+    bool AnalyzeInputs() override;
     bool CalcBasicBlock() override;
     bool CalL1Tiling() override;
     virtual bool IsCalL1TilingDepth4MmadS8S4() const;
@@ -38,8 +43,15 @@ protected:
 
     uint64_t singleCoreASizeWithFullLoad_ = 0;
     uint64_t singleCoreBSizeWithFullLoad_ = 0;
+    bool isSupportS4S4_ = false;
 
 private:
+    using CalL1TilingFunc = bool (AdaptiveSlidingWindowCubeTiling::*)();
+
+    static const std::map<NpuArch, CalL1TilingFunc> CalL1TilingFuncMap;
+
+    bool CalL1Tiling3510();
+    bool CalL1TilingMmadS8S4();
     void CalcTailBasicBlockBfullLoad();
     void CalcTailBasicBlock4MmadS8S4();
     bool CheckL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb) const;
