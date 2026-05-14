@@ -355,9 +355,11 @@ private:
             MaskReg pregSrc = AscendC::MicroAPI::UpdateMask<T_SRC>(calcLen);
             RegTensor<uint16_t> paramOffsetB16;
             RegTensor<T_SRC> srcB16;
+            RegTensor<T_SRC> srcB16Unpack;
             AscendC::MicroAPI::Pack(paramOffsetB16, paramOffset);
             AscendC::MicroAPI::DataCopyGather(srcB16, ((__local_mem__ T_SRC*)src), paramOffsetB16, pregSrc);
-            AscendC::MicroAPI::Cast<float, T_SRC, castTraitB162B32>(dst, srcB16, preg);
+            AscendC::MicroAPI::UnPack((RegTensor<uint32_t>&)srcB16Unpack, (RegTensor<uint16_t>&)srcB16);
+            AscendC::MicroAPI::Cast<float, T_SRC, castTraitB162B32>(dst, srcB16Unpack, preg);
         }
     }
 
@@ -371,9 +373,11 @@ private:
             MaskReg pregSrc = AscendC::MicroAPI::UpdateMask<T_RUNNING_MEAN>(calcLen);
             RegTensor<uint16_t> paramOffsetB16;
             RegTensor<T_RUNNING_MEAN> srcB16;
+            RegTensor<T_RUNNING_MEAN> srcB16Unpack;
             AscendC::MicroAPI::Pack(paramOffsetB16, paramOffset);
             AscendC::MicroAPI::DataCopyGather(srcB16, ((__local_mem__ T_RUNNING_MEAN*)src), paramOffsetB16, pregSrc);
-            AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(dst, srcB16, preg);
+            AscendC::MicroAPI::UnPack((RegTensor<uint32_t>&)srcB16Unpack, (RegTensor<uint16_t>&)srcB16);
+            AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(dst, srcB16Unpack, preg);
         }
     }
 
