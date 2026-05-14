@@ -191,7 +191,8 @@ uint32_t Conv3dBaseTilingV2::CalcAL1SpaceSize(shared_ptr<tuningtiling::Conv3DV2T
 
     uint64_t dilatedKernelH = (convRepoTiling->kernelH - 1) * convRepoTiling->dilationH + 1;
     if (convRepoTiling->mMode == 1) {
-        uint64_t mL1Max = convRepoTiling->hoL1 < convRepoTiling->singleCoreHo ? convRepoTiling->hoL1 : convRepoTiling->singleCoreHo;
+        uint64_t mL1Max = convRepoTiling->hoL1 < convRepoTiling->singleCoreHo ?
+                          convRepoTiling->hoL1 : convRepoTiling->singleCoreHo;
         uint64_t hoL1Max = std::min(mL1Max / convRepoTiling->orgWo + CONST_VALUE_2,
             convRepoTiling->orgHo);
         uint64_t hiAL1Max = (hoL1Max - 1) * convRepoTiling->strideH + dilatedKernelH;
@@ -225,7 +226,8 @@ void Conv3dBaseTilingV2::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv3DV2
     uint32_t kernelHxkernelW = convRepoTiling->kernelH * convRepoTiling->kernelW;
     uint32_t cinAInCore = convRepoTiling->kAL1 / kernelHxkernelW;
     uint32_t kAL1Tail =
-        (ConvAlignB(convRepoTiling->singleCoreCi, convOpsConstParams_.k0) * kernelHxkernelW * convRepoTiling->kernelD) %
+        (ConvAlignB(convRepoTiling->singleCoreCi, convOpsConstParams_.k0) *
+            kernelHxkernelW * convRepoTiling->kernelD) %
         convRepoTiling->kAL1;
     kAL1Tail = kAL1Tail == 0 ? convRepoTiling->kAL1 : kAL1Tail;
     uint32_t kBL1Tail = (convRepoTiling->singleCoreCi * kernelHxkernelW) % convRepoTiling->kBL1;
@@ -278,9 +280,9 @@ void Conv3dBaseTilingV2::SetUnionDataXt(shared_ptr<tuningtiling::Conv3DV2TunnerT
 {
     conv_tiling::UnionDataXt unionDataXt;
     unionDataXt.bf.kernelW = static_cast<uint64_t>(convRepoTiling->kernelW);
-    unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(convRepoTiling->kernelW) & 0x100) >> 8;
+    unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(convRepoTiling->kernelW) & 0x100) >> 8; // 8 kernelW lower 8 bit
     unionDataXt.bf.kernelH = static_cast<uint64_t>(convRepoTiling->kernelH);
-    unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(convRepoTiling->kernelH) & 0x100) >> 8;
+    unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(convRepoTiling->kernelH) & 0x100) >> 8; // 8 kernelH lower 8 bit
     unionDataXt.bf.dilationH = static_cast<uint64_t>(convRepoTiling->dilationH);
     unionDataXt.bf.dilationW = static_cast<uint64_t>(convRepoTiling->dilationW);
     unionDataXt.bf.strideH = static_cast<uint64_t>(convRepoTiling->strideH) & 0x3f;

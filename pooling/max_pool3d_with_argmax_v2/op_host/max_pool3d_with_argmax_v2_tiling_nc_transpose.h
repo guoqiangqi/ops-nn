@@ -113,6 +113,9 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus ParseKernelStrideAttrs(const gert::RuntimeAttrs* runtimeAttrs);
+    ge::graphStatus ParsePadDilationAttrs(const gert::RuntimeAttrs* runtimeAttrs);
+    ge::graphStatus ParseCeilModeAndDtype(const gert::RuntimeAttrs* runtimeAttrs);
 
     MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData* tilingData_ =
         context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData>();

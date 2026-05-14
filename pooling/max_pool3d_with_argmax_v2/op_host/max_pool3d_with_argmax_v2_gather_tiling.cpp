@@ -311,12 +311,6 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsCapable()
         return false;
     }
 
-    int64_t kernelVolume = baseData_.dKernel * baseData_.hKernel * baseData_.wKernel;
-    int64_t vlNumT1 = Ops::Base::GetVRegSize(context_) / baseData_.inputBytes;
-    if (kernelVolume <= 32 && baseData_.highAxisTotal >= 48 * 64) {
-        return false;
-    }
-
     splitData_.dOutputInner = 1;
     splitData_.hOutputInner = 1;
     splitData_.wOutputInner = 1;
@@ -582,6 +576,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2GatherTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2GatherTiling, 0);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2GatherTiling, 1);
 
 }  // namespace optiling
