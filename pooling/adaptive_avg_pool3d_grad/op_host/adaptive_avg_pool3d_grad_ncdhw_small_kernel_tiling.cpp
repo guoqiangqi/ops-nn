@@ -158,6 +158,7 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
     splitData.hOutputInner = 1;
     splitData.wOutputInner = 1;
     DoBufferCalculate();
+    std::cout<<"进入小kernel模板"<<std::endl;
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
