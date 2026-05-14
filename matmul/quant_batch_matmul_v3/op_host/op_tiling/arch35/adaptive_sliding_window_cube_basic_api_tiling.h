@@ -27,14 +27,17 @@ public:
     ~AdaptiveSlidingWindowCubeBasicAPITiling() override = default;
 
     ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
 
 private:
     void Reset();
     void CalculateNBufferNum4Cube();
     void UpdateAFullLoadStatus();
+    bool isSupportS4S4_ = false;
 
 protected:
     bool IsCapable() override;
+    bool AnalyzeInputs() override;
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
     bool CalcBasicBlock() override;
