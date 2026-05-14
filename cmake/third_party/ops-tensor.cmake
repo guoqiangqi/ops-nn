@@ -7,6 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+set(OPTENSOR_TAG_ID master)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
@@ -18,22 +19,39 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
 
   execute_process(
-    COMMAND git pull origin master --depth=1
+    COMMAND git -c pull.ff=only pull origin master --depth=1
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    TIMEOUT 10
     RESULT_VARIABLE EXEC_RESULT
     OUTPUT_VARIABLE EXEC_INFO
     ERROR_VARIABLE EXEC_ERROR
   )
-  if(${EXEC_RESULT})
+  if("${EXEC_RESULT}" STREQUAL "0")
+    message(STATUS "ops-tensor updated")
+  else()
     message(WARNING "Git pull failed (network unavailable?), using cached ops-tensor code. ${EXEC_ERROR}")
   endif()
 else()
+  execute_process(
+    COMMAND git remote get-url origin
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    OUTPUT_VARIABLE GIT_REMOTE_URL
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+  )
+  if(GIT_REMOTE_URL MATCHES "^git@|^ssh://")
+    set(OPTENSOR_GIT_URL "git@gitcode.com:cann/ops-tensor.git")
+    message(STATUS "[ThirdPartyLib][ops-tensor] using SSH protocol: ${OPTENSOR_GIT_URL}")
+  else()
+    set(OPTENSOR_GIT_URL "https://gitcode.com/cann/ops-tensor.git")
+    message(STATUS "[ThirdPartyLib][ops-tensor] using HTTPS protocol: ${OPTENSOR_GIT_URL}")
+  endif()
   include(FetchContent)
 
   FetchContent_Declare(
     ops-tensor
-    GIT_REPOSITORY https://gitcode.com/cann/ops-tensor.git
-    GIT_TAG master
+    GIT_REPOSITORY ${OPTENSOR_GIT_URL}
+    GIT_TAG ${OPTENSOR_TAG_ID}
     GIT_PROGRESS TRUE
     SOURCE_DIR ${CANN_3RD_LIB_PATH}/ops-tensor)
 
