@@ -113,9 +113,6 @@ bool ConvFusionUtilsPass::GetConvBaseAttr(const GNode &convNode, ConvBaseAttrs &
 
     // Set Node's implMode to default
     baseAttrs.opImplModeEnum = 0x1;
-    FUSION_PASS_CHECK(convNode.SetAttr(OP_IMPL_MODE_ENUM, baseAttrs.opImplModeEnum) != GRAPH_SUCCESS,
-        OP_LOGE(convDescInfo.nodeNameStr, "Set _op_impl_mode_enum for %s failed.", convDescInfo.nodeNameStr.c_str()),
-        return false);
 
     return true;
 }
@@ -202,7 +199,7 @@ GNodePtr ConvFusionUtilsPass::GetNodePtr(const GNode &node, const ConvDescInfo &
 AscendString ConvFusionUtilsPass::ListToAscendString(const std::vector<AscendString> &strList)
 {
     std::string res = "";
-    for (uint32_t index = 0; index < strList.size(); ++index) {
+    for (auto index = 0; index < strList.size(); ++index) {
         res += strList[index].GetString();
         if (index != strList.size() - 1) {
             res += ", ";
