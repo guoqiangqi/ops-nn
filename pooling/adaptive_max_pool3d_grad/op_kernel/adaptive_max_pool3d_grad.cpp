@@ -14,7 +14,6 @@
  */
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-#include "arch35/adaptive_max_pool3d_grad_ncdhw_simd.h"
 #include "arch35/adaptive_max_pool3d_grad_simt.h"
 using namespace AdaptiveMaxPool3dGradOp;
 #else
@@ -26,8 +25,7 @@ using namespace AdaptiveMaxPool3DGrad;
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 
-template <uint64_t TEMPLATE_MODE = TPL_SIMD_KERNEL, uint64_t INDEX_DTYPE = TPL_INT32,
-          uint64_t IS_CHECK_RANGE = 0>
+template <uint64_t TEMPLATE_MODE = TPL_SIMT_KERNEL, uint64_t INDEX_DTYPE = TPL_INT32>
 __global__ __aicore__ void adaptive_max_pool3d_grad(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -36,48 +34,16 @@ __global__ __aicore__ void adaptive_max_pool3d_grad(
     }
     TPipe pipe;
 
-    if constexpr (TEMPLATE_MODE == TPL_SIMD_KERNEL && INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 0) {
-        REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_SIMD_KERNEL && INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 0",
-            AdaptiveMaxPool3dNCDHWSimdTilingDataV35);
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dNCDHWSimdTilingDataV35, tilingData, tiling);
-        AdaptiveMaxPool3dGradNCDHWSimdKernel<DTYPE_X, int32_t, 0> op;
-        op.Init(x, grad, argmax, y, workspace, pipe, tilingData);
-        op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_SIMD_KERNEL && INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1) {
-        REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_SIMD_KERNEL && INDEX_DTYPE == TPL_INT32 && IS_CHECK_RANGE == 1",
-            AdaptiveMaxPool3dNCDHWSimdTilingDataV35);
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dNCDHWSimdTilingDataV35, tilingData, tiling);
-        AdaptiveMaxPool3dGradNCDHWSimdKernel<DTYPE_X, int32_t, 1> op;
-        op.Init(x, grad, argmax, y, workspace, pipe, tilingData);
-        op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_SIMD_KERNEL && INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 0) {
-        REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_SIMD_KERNEL && INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 0",
-            AdaptiveMaxPool3dNCDHWSimdTilingDataV35);
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dNCDHWSimdTilingDataV35, tilingData, tiling);
-        AdaptiveMaxPool3dGradNCDHWSimdKernel<DTYPE_X, int64_t, 0> op;
-        op.Init(x, grad, argmax, y, workspace, pipe, tilingData);
-        op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_SIMD_KERNEL && INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 1) {
-        REGISTER_TILING_FOR_TILINGKEY(
-            "TEMPLATE_MODE == TPL_SIMD_KERNEL && INDEX_DTYPE == TPL_INT64 && IS_CHECK_RANGE == 1",
-            AdaptiveMaxPool3dNCDHWSimdTilingDataV35);
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dNCDHWSimdTilingDataV35, tilingData, tiling);
-        AdaptiveMaxPool3dGradNCDHWSimdKernel<DTYPE_X, int64_t, 1> op;
-        op.Init(x, grad, argmax, y, workspace, pipe, tilingData);
-        op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL && INDEX_DTYPE == TPL_INT32) {
+    if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL && INDEX_DTYPE == TPL_INT32) {
         REGISTER_TILING_DEFAULT(AdaptiveMaxPool3dGradTilingDataV35);
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dGradTilingDataV35, tilingData, tiling);
-        AdaptiveMaxPool3dGradSimt<DTYPE_X, int32_t, IS_CHECK_RANGE> op(&pipe, &tilingData);
+        AdaptiveMaxPool3dGradSimt<DTYPE_X, int32_t> op(&pipe, &tilingData);
         op.Init(x, grad, argmax, y, workspace);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL && INDEX_DTYPE == TPL_INT64) {
         REGISTER_TILING_DEFAULT(AdaptiveMaxPool3dGradTilingDataV35);
         GET_TILING_DATA_WITH_STRUCT(AdaptiveMaxPool3dGradTilingDataV35, tilingData, tiling);
-        AdaptiveMaxPool3dGradSimt<DTYPE_X, int64_t, IS_CHECK_RANGE> op(&pipe, &tilingData);
+        AdaptiveMaxPool3dGradSimt<DTYPE_X, int64_t> op(&pipe, &tilingData);
         op.Init(x, grad, argmax, y, workspace);
         op.Process();
     }

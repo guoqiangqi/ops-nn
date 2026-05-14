@@ -36,7 +36,7 @@ constexpr static uint32_t TILING_DATA_NUM = 9;
 template <typename OFFSET_T>
 using SimtDivT = typename std::conditional<std::is_same<OFFSET_T, int32_t>::value, uint32_t, uint64_t>::type;
 
-template <typename VALUE_T, typename OFFSET_T, const uint32_t IS_CHECK_RANGE>
+template <typename VALUE_T, typename OFFSET_T>
 class AdaptiveMaxPool3dGradSimt {
 public:
     __aicore__ inline AdaptiveMaxPool3dGradSimt(
@@ -227,8 +227,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void ConvertFloatToOutput
     }
 }
 
-template <typename VALUE_T, typename OFFSET_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RANGE>::Init(
+template <typename VALUE_T, typename OFFSET_T>
+__aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Init(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR workspace)
 {
     xGrad_.SetGlobalBuffer((__gm__ VALUE_T *)(y));
@@ -240,8 +240,8 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RAN
     pipe_->InitBuffer(simtTilingDataBuf_, TILING_DATA_NUM * sizeof(int64_t));
 }
 
-template <typename VALUE_T, typename OFFSET_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T, IS_CHECK_RANGE>::Process()
+template <typename VALUE_T, typename OFFSET_T>
+__aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Process()
 {
     using DIV_T = SimtDivT<OFFSET_T>;
 
