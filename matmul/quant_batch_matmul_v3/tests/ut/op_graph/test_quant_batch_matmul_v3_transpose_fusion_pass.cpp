@@ -19,20 +19,18 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include "array_ops.h"
+#include "ge/compliant_node_builder.h"
+#include "ge/es_graph_builder.h"
 #include "graph/graph.h"
-#include "matrix_calculation_ops.h"
 #define private public
 #include "platform/platform_info.h"
 #undef private
 #include "register/register_custom_pass.h"
-#include "transformation_ops.h"
 #include "../../../op_graph/fusion_pass/quant_batch_matmul_v3_transpose_fusion_pass.h"
 #include "../../../../../tests/ut/common/ut_string_utils.h"
 
 using namespace ge;
 using namespace ge::fusion;
-using namespace op;
 using namespace ut_str;
 
 namespace {
@@ -258,142 +256,180 @@ static std::vector<int64_t> TransposeLastTwoDims(const std::vector<int64_t>& sha
     return transposedShape;
 }
 
-static Constant MakeInt32Const(const char* name, const std::vector<int32_t>& values)
-{
-    TensorDesc desc(Shape({static_cast<int64_t>(values.size())}), FORMAT_ND, DT_INT32);
-    Tensor tensor(desc, reinterpret_cast<uint8_t*>(const_cast<int32_t*>(values.data())),
-        values.size() * sizeof(int32_t));
-    return Constant(name).set_attr_value(tensor);
-}
-
-static Operator MakeData(const char* name, int64_t index, const TensorDesc& desc)
-{
-    auto data = Data(name).set_attr_index(index);
-    data.UpdateInputDesc("x", desc);
-    data.UpdateOutputDesc("y", desc);
-    return data;
-}
-
-static Operator MakeTranspose(const char* name, const Operator& input, const TensorDesc& inputDesc,
-    const TensorDesc& outputDesc)
-{
-    auto perm = MakeInt32Const((std::string(name) + "_perm").c_str(), {1, 0});
-    auto transpose = Transpose(name).set_input_x(input).set_input_perm(perm);
-    transpose.UpdateInputDesc("x", inputDesc);
-    transpose.UpdateOutputDesc("y", outputDesc);
-    return transpose;
-}
-
-static Operator MakeReshape(const char* name, const Operator& input, const TensorDesc& inputDesc,
-    const TensorDesc& outputDesc, const std::vector<int64_t>& reshapeShape)
-{
-    std::vector<int32_t> shapeValues;
-    shapeValues.reserve(reshapeShape.size());
-    for (auto dim : reshapeShape) {
-        shapeValues.push_back(static_cast<int32_t>(dim));
-    }
-    auto shape = MakeInt32Const((std::string(name) + "_shape").c_str(), shapeValues);
-    auto reshape = Reshape(name).set_input_x(input).set_input_shape(shape);
-    reshape.UpdateInputDesc("x", inputDesc);
-    reshape.UpdateOutputDesc("y", outputDesc);
-    return reshape;
-}
-
-static Operator MakeBitcast(const char* name, const Operator& input, const TensorDesc& inputDesc,
-    const TensorDesc& outputDesc)
-{
-    auto bitcast = Bitcast(name).set_input_x(input).set_attr_type(outputDesc.GetDataType());
-    bitcast.UpdateInputDesc("x", inputDesc);
-    bitcast.UpdateOutputDesc("y", outputDesc);
-    return bitcast;
-}
-
 static GraphPtr BuildGraph(const QuantBatchMatmulV3TransposeFusionPassParam& param)
 {
+    auto graphBuilder = ge::es::EsGraphBuilder(param.caseName.c_str());
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
     auto x1Desc = MakeTensorDesc(param.x1Shape, param.x1Dtype);
     auto x2Desc = MakeTensorDesc(param.x2Shape, param.x2Dtype);
     auto scaleDesc = MakeTensorDesc(param.scaleShape, param.scaleDtype);
     auto outDesc = MakeTensorDesc(param.outShape, param.outDtype);
 
-    auto dataX1 = MakeData("dataX1", 0, x1Desc);
-    auto dataX2 = MakeData("dataX2", 1, x2Desc);
-    auto dataScale = MakeData("dataScale", 2, scaleDesc);
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", param.x1Dtype, FORMAT_ND, param.x1Shape);
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", param.x2Dtype, FORMAT_ND, param.x2Shape);
+    auto dataScale = graphBuilder.CreateInput(2, "dataScale", param.scaleDtype, FORMAT_ND, param.scaleShape);
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+    dataScale.GetProducer()->UpdateOutputDesc(0, scaleDesc);
 
-    std::vector<Operator> inputs{dataX1, dataX2, dataScale};
-
-    Operator x1Input = dataX1;
+    ge::es::EsTensorHolder x1Input = dataX1;
     TensorDesc x1InputDesc = x1Desc;
     if (param.transposeX1) {
         auto transposeDesc = MakeTensorDesc(TransposeLastTwoDims(param.x1Shape), param.x1Dtype);
-        x1Input = MakeTranspose("transpose_x1", x1Input, x1InputDesc, transposeDesc);
+        auto transposeNode = ge::es::CompliantNodeBuilder(graph)
+                                 .OpType("Transpose")
+                                 .Name("transpose_x1")
+                                 .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                                 .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                 .InstanceOutputDataType("y", param.x1Dtype)
+                                 .InstanceOutputShape("y", TransposeLastTwoDims(param.x1Shape))
+                                 .InstanceOutputFormat("y", FORMAT_ND)
+                                 .Build();
+        ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x1Input.GetProducer(), x1Input.GetProducerOutIndex(),
+            transposeNode, 0);
+        transposeNode.UpdateInputDesc(0, x1InputDesc);
+        transposeNode.UpdateOutputDesc(0, transposeDesc);
+        x1Input = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, 0));
         x1InputDesc = transposeDesc;
     }
     if (param.bitcastX1) {
         auto bitcastDesc = x1InputDesc;
         bitcastDesc.SetDataType(DT_HIFLOAT8);
-        x1Input = MakeBitcast("bitcast_x1", x1Input, x1InputDesc, bitcastDesc);
+        auto bitcastNode = ge::es::CompliantNodeBuilder(graph)
+                               .OpType("Bitcast")
+                               .Name("bitcast_x1")
+                               .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                               .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                               .InstanceOutputDataType("y", DT_HIFLOAT8)
+                               .InstanceOutputShape("y", x1InputDesc.GetShape().GetDims())
+                               .InstanceOutputFormat("y", FORMAT_ND)
+                               .Build();
+        ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x1Input.GetProducer(), x1Input.GetProducerOutIndex(), bitcastNode, 0);
+        bitcastNode.UpdateInputDesc(0, x1InputDesc);
+        bitcastNode.UpdateOutputDesc(0, bitcastDesc);
+        bitcastNode.SetAttr("type", DT_HIFLOAT8);
+        x1Input = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bitcastNode, 0));
         x1InputDesc = bitcastDesc;
     }
 
-    Operator x2Input = dataX2;
+    ge::es::EsTensorHolder x2Input = dataX2;
     TensorDesc x2InputDesc = x2Desc;
     if (param.transposeX2) {
         auto transposeDesc = MakeTensorDesc(TransposeLastTwoDims(param.x2Shape), param.x2Dtype);
-        x2Input = MakeTranspose("transpose_x2", x2Input, x2InputDesc, transposeDesc);
+        auto transposeNode = ge::es::CompliantNodeBuilder(graph)
+                                 .OpType("Transpose")
+                                 .Name("transpose_x2")
+                                 .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                                 .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                 .InstanceOutputDataType("y", param.x2Dtype)
+                                 .InstanceOutputShape("y", TransposeLastTwoDims(param.x2Shape))
+                                 .InstanceOutputFormat("y", FORMAT_ND)
+                                 .Build();
+        ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x2Input.GetProducer(), x2Input.GetProducerOutIndex(),
+            transposeNode, 0);
+        transposeNode.UpdateInputDesc(0, x2InputDesc);
+        transposeNode.UpdateOutputDesc(0, transposeDesc);
+        x2Input = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(transposeNode, 0));
         x2InputDesc = transposeDesc;
     }
     if (param.bitcastX2) {
         auto bitcastDesc = x2InputDesc;
         bitcastDesc.SetDataType(DT_HIFLOAT8);
-        x2Input = MakeBitcast("bitcast_x2", x2Input, x2InputDesc, bitcastDesc);
+        auto bitcastNode = ge::es::CompliantNodeBuilder(graph)
+                               .OpType("Bitcast")
+                               .Name("bitcast_x2")
+                               .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                               .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                               .InstanceOutputDataType("y", DT_HIFLOAT8)
+                               .InstanceOutputShape("y", x2InputDesc.GetShape().GetDims())
+                               .InstanceOutputFormat("y", FORMAT_ND)
+                               .Build();
+        ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x2Input.GetProducer(), x2Input.GetProducerOutIndex(), bitcastNode, 0);
+        bitcastNode.UpdateInputDesc(0, x2InputDesc);
+        bitcastNode.UpdateOutputDesc(0, bitcastDesc);
+        bitcastNode.SetAttr("type", DT_HIFLOAT8);
+        x2Input = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bitcastNode, 0));
         x2InputDesc = bitcastDesc;
     }
 
-    Operator scaleInput = dataScale;
+    ge::es::EsTensorHolder scaleInput = dataScale;
     TensorDesc scaleInputDesc = scaleDesc;
     if (param.reshapeScale) {
         const bool reshapeFromX2 = param.reshapeScaleFrom == "x2";
         const auto& reshapeInput = reshapeFromX2 ? dataX2 : dataScale;
         const auto& reshapeInputDesc = reshapeFromX2 ? x2Desc : scaleDesc;
         auto reshapeOutputDesc = MakeTensorDesc(param.reshapeScaleShape, reshapeInputDesc.GetDataType());
-        scaleInput = MakeReshape("reshape_scale", reshapeInput, reshapeInputDesc, reshapeOutputDesc,
-            param.reshapeScaleShape);
+        auto reshapeNode = ge::es::CompliantNodeBuilder(graph)
+                               .OpType("Reshape")
+                               .Name("reshape_scale")
+                               .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                               .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                               .InstanceOutputDataType("y", reshapeInputDesc.GetDataType())
+                               .InstanceOutputShape("y", param.reshapeScaleShape)
+                               .InstanceOutputFormat("y", FORMAT_ND)
+                               .Build();
+        ge::es::AddEdgeAndUpdatePeerDesc(*graph, *reshapeInput.GetProducer(), reshapeInput.GetProducerOutIndex(),
+            reshapeNode, 0);
+        reshapeNode.UpdateInputDesc(0, reshapeInputDesc);
+        reshapeNode.UpdateOutputDesc(0, reshapeOutputDesc);
+        scaleInput = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(reshapeNode, 0));
         scaleInputDesc = reshapeOutputDesc;
     }
 
     const bool hasX1Scale = !param.x1ScaleShape.empty();
-    Operator x1ScaleInput;
+    ge::es::EsTensorHolder x1ScaleInput;
     TensorDesc x1ScaleDesc;
     if (hasX1Scale) {
         x1ScaleDesc = MakeTensorDesc(param.x1ScaleShape, param.x1ScaleDtype);
-        x1ScaleInput = MakeData("dataX1Scale", 3, x1ScaleDesc);
-        inputs.push_back(x1ScaleInput);
+        x1ScaleInput = graphBuilder.CreateInput(3, "dataX1Scale", param.x1ScaleDtype, FORMAT_ND, param.x1ScaleShape);
+        x1ScaleInput.GetProducer()->UpdateOutputDesc(0, x1ScaleDesc);
     }
 
-    auto quantBmmV3 = QuantBatchMatmulV3("QuantBatchMatmulV3")
-                          .set_input_x1(x1Input)
-                          .set_input_x2(x2Input)
-                          .set_input_scale(scaleInput)
-                          .set_attr_dtype(param.dtypeAttr)
-                          .set_attr_transpose_x1(false)
-                          .set_attr_transpose_x2(false);
+    auto quantBmmV3 = ge::es::CompliantNodeBuilder(graph)
+                          .OpType("QuantBatchMatmulV3")
+                          .Name("QuantBatchMatmulV3")
+                          .IrDefInputs({
+                              {"x1", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                              {"x2", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                              {"scale", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                              {"offset", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                              {"bias", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                              {"pertoken_scale", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                          })
+                          .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                          .InstanceOutputDataType("y", param.outDtype)
+                          .InstanceOutputShape("y", param.outShape)
+                          .InstanceOutputFormat("y", FORMAT_ND)
+                          .Build();
+    ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x1Input.GetProducer(), x1Input.GetProducerOutIndex(), quantBmmV3,
+        X1_INDEX);
+    ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x2Input.GetProducer(), x2Input.GetProducerOutIndex(), quantBmmV3,
+        X2_INDEX);
+    ge::es::AddEdgeAndUpdatePeerDesc(*graph, *scaleInput.GetProducer(), scaleInput.GetProducerOutIndex(), quantBmmV3,
+        SCALE_INDEX);
     if (hasX1Scale) {
-        quantBmmV3.set_input_pertoken_scale(x1ScaleInput);
+        ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x1ScaleInput.GetProducer(), x1ScaleInput.GetProducerOutIndex(),
+            quantBmmV3, PERTOKEN_SCALE_INDEX);
     }
+    quantBmmV3.UpdateInputDesc(X1_INDEX, x1InputDesc);
+    quantBmmV3.UpdateInputDesc(X2_INDEX, x2InputDesc);
+    quantBmmV3.UpdateInputDesc(SCALE_INDEX, scaleInputDesc);
+    if (hasX1Scale) {
+        quantBmmV3.UpdateInputDesc(PERTOKEN_SCALE_INDEX, x1ScaleDesc);
+    }
+    quantBmmV3.UpdateOutputDesc(0, outDesc);
+    quantBmmV3.SetAttr("dtype", static_cast<int32_t>(param.dtypeAttr));
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    quantBmmV3.SetAttr("transpose_x1", transposeX1);
+    quantBmmV3.SetAttr("transpose_x2", transposeX2);
     if (param.groupSize >= 0) {
-        quantBmmV3.set_attr_group_size(param.groupSize);
+        quantBmmV3.SetAttr("group_size", param.groupSize);
     }
-    quantBmmV3.UpdateInputDesc("x1", x1InputDesc);
-    quantBmmV3.UpdateInputDesc("x2", x2InputDesc);
-    quantBmmV3.UpdateInputDesc("scale", scaleInputDesc);
-    if (hasX1Scale) {
-        quantBmmV3.UpdateInputDesc("pertoken_scale", x1ScaleDesc);
-    }
-    quantBmmV3.UpdateOutputDesc("y", outDesc);
 
-    auto graph = std::make_shared<Graph>(param.caseName.c_str());
-    graph->SetInputs(inputs).SetOutputs({quantBmmV3});
-    return graph;
+    auto output = ge::es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantBmmV3, 0));
+    return graphBuilder.BuildAndReset({output});
 }
 
 static int CountNodes(const GraphPtr& graph, const char* nodeType)
