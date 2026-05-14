@@ -35,7 +35,7 @@ namespace SwigluBackwardMxQuantWithDualAxis {
 using namespace AscendC;
 
 constexpr int64_t DB_BUFFER = 1;
-constexpr int64_t DB_OUT_BUFFER = 2; // outQueue 开 DB=2，实现 Round1 CopyOut 和 Round2 Compute 流水
+constexpr int64_t DB_OUT_BUFFER = 1; // 所有 DB=1，腾出 UB 空间给扩大的 swigluBuf_
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
@@ -110,10 +110,9 @@ private:
     __aicore__ inline void ComputeSwiglu(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr,
         __ubuf__ xDtype *gateAddr, __ubuf__ xDtype *swigluOutAddr, uint32_t alignDim1Out);
     __aicore__ inline void ComputeSwigluBackwardGradB(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr,
-        __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, __ubuf__ xDtype *sigmoidOutAddr, uint32_t alignDim1Out);
+        __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, uint32_t alignDim1Out);
     __aicore__ inline void ComputeSwigluBackwardGradA(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr,
-        __ubuf__ xDtype *gateAddr, __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr,
-        __ubuf__ xDtype *sigmoidInAddr, uint32_t alignDim1Out);
+        __ubuf__ xDtype *gateAddr, __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, uint32_t alignDim1Out);
     __aicore__ inline void PadZeroM(__ubuf__ xDtype *swigluOutAddr, uint32_t num);
     __aicore__ inline void ComputeScaleOcp(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *xAddr,
         __ubuf__ uint8_t *mxScale1Addr, __ubuf__ uint16_t *mxScale1ReciprocalAddr, __ubuf__ uint8_t *mxScale2Addr,
@@ -152,7 +151,6 @@ private:
     TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
     TBuf<TPosition::VECCALC> swigluBuf_;
     TBuf<TPosition::VECCALC> yGradBuf_;
-    TBuf<TPosition::VECCALC> sigmoidBuf_; // 暂存 sigmoid(A) 结果，GradB 计算后 GradA 复用
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue1_;
     TQue<QuePosition::VECOUT, DB_BUFFER> outQueue2_;
     TQue<QuePosition::VECOUT, DB_BUFFER> mxScaleQueue1_;
@@ -171,7 +169,8 @@ private:
 
     // base variables
     int64_t blockIdx_ = 0;
-    int64_t ubRowLen_ = 0;        // blockW = 256
+    int64_t ubRowLen_ = 0;        // blockW = 256 (CopyIn 用)
+    int64_t ubRowLenQuant_ = 0;   // blockW * 2 = 512 (量化用，concat 后的行宽)
     int64_t ubRowLenTail_ = 0;    // dimNTail
     int64_t ubRowCount_ = 0;      // splitBlockH = 64
                                   // MX block size, fixed
@@ -180,7 +179,8 @@ private:
     uint16_t dtypeYMaxExp_ = 0;
     int64_t activateLeft_ = 1;
     int64_t inHalfSize_ = 0; // per-half buffer size in elements (splitBlockH * blockW)
-    int64_t dimN_ = 0;
+    int64_t dimN_ = 0;       // N = x尾轴/2 (CopyIn 用)
+    int64_t dimNOut_ = 0;    // 2N = 输出行宽 (CopyOut 用)
 
     int64_t oneBlockCountB16_ = UB_BLOCK_SIZE / sizeof(xDtype);
     int64_t oneBlockCountB8_ = UB_BLOCK_SIZE / sizeof(uint8_t);
@@ -196,10 +196,12 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 {
     blockIdx_ = GetBlockIdx();
     ubRowLen_ = tilingData_->blockW; // 固定256
+    ubRowLenQuant_ = ubRowLen_ * DIGIT_TWO; // 512 = concat 后的量化行宽
     ubRowLenTail_ = tilingData_->dimNTail;
     ubRowCount_ = tilingData_->splitBlockH; // 固定64
     activateLeft_ = tilingData_->activateLeft;
-    dimN_ = tilingData_->dimN;
+    dimN_ = tilingData_->dimN;       // N
+    dimNOut_ = dimN_ * DIGIT_TWO;    // 2N = 输出行宽
 
     // Set dtype-specific constants for MX quantization
     if constexpr (IsSameType<y1Dtype, fp8_e4m3fn_t>::value) {
@@ -244,28 +246,27 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
     inHalfSize_ = ubRowLen_ * ubRowCount_;
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
 
-    // axis=-2 scale buffer (aligned to 2*blockSize rows, interleaved)
-    int64_t mxScale2BufferSize = ubRowLen_ * ((ubRowCount_ / DOUBLE_BLOCK_SIZE) * DIGIT_TWO);
-
-    // axis=-1 scale buffer
+    // axis=-1 scale buffer (基于 quantBlockW=512 列)
+    int64_t ubRowLenQuant = ubRowLen_ * DIGIT_TWO; // 512 = 量化用的行宽
     int64_t mxScale1BufferSize = ubRowCount_ * UB_BLOCK_SIZE;
 
-    // axis=-2 1/scale (xDtype sized for bf16 reciprocal storage)
+    // axis=-2 1/scale (基于 quantBlockW=512 列)
     int64_t tmpScale2BufferSize =
-        ubRowLen_ * ((ubRowCount_ / DOUBLE_BLOCK_SIZE) * DIGIT_TWO) * static_cast<int64_t>(sizeof(xDtype));
+        ubRowLenQuant * ((ubRowCount_ / DOUBLE_BLOCK_SIZE) * DIGIT_TWO) * static_cast<int64_t>(sizeof(xDtype));
 
-    // Allocate buffers with double buffering (DB_BUFFER=2)
-    // inQueue_ holds left + right halves in a single buffer (2 * inBufferSize_)
+    // axis=-2 scale buffer (基于 quantBlockW=512 列)
+    int64_t mxScale2BufferSize = ubRowLenQuant * ((ubRowCount_ / DOUBLE_BLOCK_SIZE) * DIGIT_TWO);
+
+    // Allocate buffers (所有 DB=1，腾出空间给扩大的 swigluBuf_)
     pipe_->InitBuffer(inQueue_, DB_BUFFER, inBufferSize * DIGIT_TWO);
-    pipe_->InitBuffer(swigluBuf_, inBufferSize);
-    pipe_->InitBuffer(yGradBuf_, inBufferSize); // 反向新增: 存放 yGrad 块 [splitBlockH × blockW/2]
-    pipe_->InitBuffer(sigmoidBuf_, inBufferSize); // 暂存 sigmoid(A)，GradA 复用
-    pipe_->InitBuffer(outQueue1_, DB_OUT_BUFFER, inHalfSize_);
-    pipe_->InitBuffer(outQueue2_, DB_OUT_BUFFER, inHalfSize_);
+    pipe_->InitBuffer(swigluBuf_, inBufferSize * DIGIT_TWO); // 扩大为 [64×512]，存 concat(gradA, gradB)
+    pipe_->InitBuffer(yGradBuf_, inBufferSize); // yGrad 块 [64×256]
+    pipe_->InitBuffer(outQueue1_, DB_OUT_BUFFER, inHalfSize_ * DIGIT_TWO); // [64×512] FP8 输出
+    pipe_->InitBuffer(outQueue2_, DB_OUT_BUFFER, inHalfSize_ * DIGIT_TWO);
     pipe_->InitBuffer(mxScaleQueue1_, DB_OUT_BUFFER, mxScale1BufferSize);
     pipe_->InitBuffer(mxScaleQueue2_, DB_OUT_BUFFER, mxScale2BufferSize);
     pipe_->InitBuffer(mxScale1ReciprocalBuf_, mxScale1BufferSize);
-    pipe_->InitBuffer(mxScale2ReciprocalBuf_, tmpScale2BufferSize); // 后续检查下这些ub大小是否正确
+    pipe_->InitBuffer(mxScale2ReciprocalBuf_, tmpScale2BufferSize);
 }
 
 // ============================================================================
@@ -286,7 +287,7 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
     }
     int64_t dimM = tilingData_->dimM;
     // Scale column count per row: ceil(dimN / blockSize)
-    dimNeg1ScaleNum_ = (ops::CeilDiv(dimN_, DOUBLE_BLOCK_SIZE)) * DIGIT_TWO;
+    dimNeg1ScaleNum_ = (ops::CeilDiv(dimNOut_, DOUBLE_BLOCK_SIZE)) * DIGIT_TWO; // 基于 2N 计算
     int64_t dimNBlockNum = tilingData_->dimNBlockNum;
     int64_t totalCoreNum = tilingData_->usedCoreNum; // kernel 侧 usedCoreNum 即 totalCoreNum
     if (blockIdx_ >= totalCoreNum) {
@@ -374,14 +375,9 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             int64_t absRowStart = groupStart + rowBlockIdx * ubRowCount_;
             int64_t colOffset = colBlockIdx * ubRowLen_;
 
-            // 反向: dimN_ = 2N, 前半列块 [0, N) 对应 gradA, 后半列块 [N, 2N) 对应 gradB
-            int64_t halfDimN = dimN_ / DIGIT_TWO; // N = x尾轴/2 = yGrad的列数
-            bool isGradARegion = (colOffset < halfDimN);
-            int64_t srcColOffset = isGradARegion ? colOffset : (colOffset - halfDimN);
-
-            // CopyIn: x 的 A/B 部分和 yGrad 都按 srcColOffset 搬入
-            CopyInYGrad(absRowStart, srcColOffset, calcRow, calcCol);
-            CopyInSwiglu(absRowStart, srcColOffset, calcRow, calcCol);
+            // ======== 反向: 列循环按 N 切（和正向一致），每次迭代算 gradA + gradB concat 后统一量化 ========
+            CopyInYGrad(absRowStart, colOffset, calcRow, calcCol);
+            CopyInSwiglu(absRowStart, colOffset, calcRow, calcCol);
 
             LocalTensor<xDtype> xLocal = inQueue_.template DeQue<xDtype>();
             LocalTensor<xDtype> swigluLocal = swigluBuf_.template Get<xDtype>();
@@ -395,25 +391,34 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             }
             auto swigluAddr = (__ubuf__ xDtype *)swigluLocal.GetPhyAddr();
             auto dyAddr = (__ubuf__ xDtype *)yGradLocal.GetPhyAddr();
-            LocalTensor<xDtype> sigmoidLocal = sigmoidBuf_.template Get<xDtype>();
-            auto sigmoidAddr = (__ubuf__ xDtype *)sigmoidLocal.GetPhyAddr();
-            uint32_t alignDim1OutAlgin = ops::CeilDiv(calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
+
+            // 量化用的行宽 = 2 * calcCol（concat 后的宽度）
+            int64_t quantCalcCol = calcCol * DIGIT_TWO;
+            uint32_t alignDim1OutAlgin = ops::CeilDiv(quantCalcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
             uint32_t calcPadRowAlgin = ops::CeilDiv(calcRow, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
 
-            // 根据列块位置选择计算 gradA 或 gradB
-            if (isGradARegion) {
-                ComputeSwigluBackwardGradA(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
-                    actAddr, gateAddr, dyAddr, swigluAddr, sigmoidAddr, alignDim1OutAlgin);
-            } else {
-                ComputeSwigluBackwardGradB(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
-                    actAddr, dyAddr, swigluAddr, sigmoidAddr, alignDim1OutAlgin);
-            }
+            // Step 1: ComputeGradA → swigluBuf_ 前半 [64×calcCol]
+            // outAllNum 在 Compute 函数中 = ubRowLen_，但 concat 后行宽是 512
+            // 所以 gradA 写到 swigluBuf_ 的偶数列位置（每行前 calcCol 个元素）
+            // 实际上 Compute 函数的 outAllNum = ubRowLen_ = 256，输出按 256 行宽写
+            // 但 swigluBuf_ 现在是 [64×512]，我们需要 gradA 写到每行的前 256 列
+            // gradB 写到每行的后 256 列（偏移 calcCol 个元素）
+            ComputeSwigluBackwardGradA(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
+                actAddr, gateAddr, dyAddr, swigluAddr, alignDim1OutAlgin);
+
+            // Step 2: ComputeGradB → swigluBuf_ 后半（偏移 calcCol）
+            auto swigluAddrB = swigluAddr + calcCol;
+            ComputeSwigluBackwardGradB(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow),
+                actAddr, dyAddr, swigluAddrB, alignDim1OutAlgin);
+
             inQueue_.template FreeTensor(xLocal);
 
+            // swigluBuf_ 现在是 [64×512] = concat(gradA[64×256], gradB[64×256])
+            // 每行布局: [gradA_col0..calcCol-1 | gradB_col0..calcCol-1]
             if (calcRow % DOUBLE_BLOCK_SIZE != 0) {
                 uint32_t calcPadRow = calcPadRowAlgin - calcRow;
-                uint32_t allNumZero = calcPadRow * ubRowLen_;
-                auto swigluAddrPadZero = (__ubuf__ xDtype *)swigluLocal[calcRow * ubRowLen_].GetPhyAddr();
+                uint32_t allNumZero = calcPadRow * (ubRowLen_ * DIGIT_TWO); // 行宽=512
+                auto swigluAddrPadZero = (__ubuf__ xDtype *)swigluLocal[calcRow * ubRowLen_ * DIGIT_TWO].GetPhyAddr();
                 PadZeroM(swigluAddrPadZero, allNumZero);
             }
 
@@ -432,54 +437,57 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             auto ms2RecipAddr = (__ubuf__ uint16_t *)mxScale2Reciprocal.GetPhyAddr();
             int64_t calcBlockLoop = calcPadRowAlgin / BLOCK_SIZE;
             for (int64_t blk = 0; blk < calcBlockLoop; blk++) {
-                int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
+                int64_t sOff = blk * BLOCK_SIZE * ubRowLenQuant_;
                 int64_t yOff = sOff;
                 if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
                     yOff = sOff / DIGIT_TWO;
                 }
-                int64_t s1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB8_);
-                int64_t s2Off = blk * ubRowLen_;
-                int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB16_);
-                int64_t r2Off = blk * ubRowLen_;
+                int64_t s1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLenQuant_ / BLOCK_SIZE, oneBlockCountB8_);
+                int64_t s2Off = blk * ubRowLenQuant_;
+                int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLenQuant_ / BLOCK_SIZE, oneBlockCountB16_);
+                int64_t r2Off = blk * ubRowLenQuant_;
                 if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
-                    ComputeScaleOcp(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeScaleOcp(static_cast<uint16_t>(ubRowLenQuant_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off, ms2RecipAddr + r2Off);
                 } else {
-                    ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLenQuant_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off, ms2RecipAddr + r2Off);
                 }
                 if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                    ComputeY1ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeY1ToFP4(static_cast<uint16_t>(ubRowLenQuant_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                    ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeY2ToFP4(static_cast<uint16_t>(ubRowLenQuant_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                    ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeY2ToFP4(static_cast<uint16_t>(ubRowLenQuant_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
                         y2Addr + yOff + VF_LEN_B16 / DIGIT_TWO);
                 } else {
-                    ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeY1ToFP8(static_cast<uint16_t>(ubRowLenQuant_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLenQuant_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLenQuant_), static_cast<uint16_t>(BLOCK_SIZE),
                         swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16, y2Addr + yOff + VF_LEN_B16);
                 }
             }
             for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
-                Interleave(mxScale2[(blk - 1) * ubRowLen_], mxScale2[blk * ubRowLen_], mxScale2[(blk - 1) * ubRowLen_],
-                    mxScale2[blk * ubRowLen_], ubRowLen_);
+                Interleave(mxScale2[(blk - 1) * ubRowLenQuant_], mxScale2[blk * ubRowLenQuant_], mxScale2[(blk - 1) * ubRowLenQuant_],
+                    mxScale2[blk * ubRowLenQuant_], ubRowLenQuant_);
             }
             mxScaleQueue1_.template EnQue(mxScale1);
             outQueue1_.template EnQue(y1);
             mxScaleQueue2_.template EnQue(mxScale2);
             outQueue2_.template EnQue(y2);
 
-            // CopyOut: colOffset 是在 gradX[M, 2N] 中的实际列偏移
-            int64_t yGmOffset = absRowStart * dimN_ + colOffset;
-            int64_t scale1GmOffset = absRowStart * dimNeg1ScaleNum_ + colOffset / BLOCK_SIZE;
+            // CopyOut: 输出行宽=2N，每次写 512 列（concat 后的 gradA+gradB）
+            // y1_out 布局: 每行 [gradA_col0~255 | gradB_col0~255]，行宽=2N
+            // colOffset 是在 N 范围内的偏移，输出位置 = row * 2N + colOffset * 2
+            int64_t yGmOffset = absRowStart * dimNOut_ + colOffset * DIGIT_TWO;
+            int64_t dimNeg1ScaleNumQuant = dimNOut_ / BLOCK_SIZE; // 2N/32
+            int64_t scale1GmOffset = absRowStart * dimNeg1ScaleNumQuant + (colOffset * DIGIT_TWO) / BLOCK_SIZE;
             int64_t scale2RowIdx = scale2GmRowOffset + rowBlockIdx * ubRowCount_ / BLOCK_SIZE;
-            int64_t scale2GmOffset = scale2RowIdx * dimN_ + colOffset * DIGIT_TWO;
-            CopyOut(yGmOffset, scale1GmOffset, scale2GmOffset, calcRow, calcPadRowAlgin, calcCol, alignDim1OutAlgin);
+            int64_t scale2GmOffset = scale2RowIdx * dimNOut_ + colOffset * DIGIT_TWO * DIGIT_TWO;
+            CopyOut(yGmOffset, scale1GmOffset, scale2GmOffset, calcRow, calcPadRowAlgin, quantCalcCol, alignDim1OutAlgin);
         }
     }
 }
@@ -528,7 +536,7 @@ __aicore__ inline void
 SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyInYGrad(
     int64_t absRowStart, int64_t colOffset, int64_t calcRow, int64_t calcCol)
 {
-    int64_t yGradRowStride = dimN_ / DIGIT_TWO; // yGrad 的行步长 = N = dimN_/2
+    int64_t yGradRowStride = dimN_; // yGrad 的行步长 = N = dimN_
 
     LocalTensor<xDtype> yGradLocal = yGradBuf_.template Get<xDtype>();
 
@@ -699,7 +707,7 @@ template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode r
 __aicore__ inline void
 SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeSwigluBackwardGradB(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr, __ubuf__ xDtype *dyAddr,
-    __ubuf__ xDtype *outAddr, __ubuf__ xDtype *sigmoidOutAddr, uint32_t alignDim1Out)
+    __ubuf__ xDtype *outAddr, uint32_t alignDim1Out)
 {
     uint32_t localOneBlockNum = oneBlockCountB16_;
     uint32_t outAllNum = ubRowLen_;
@@ -753,7 +761,6 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::RegTensor<float> siluReg;
         MicroAPI::RegTensor<float> outFReg;
         MicroAPI::RegTensor<xDtype> outTReg;
-        MicroAPI::RegTensor<xDtype> sigmoidTReg;
 
         MicroAPI::MaskReg mask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg mask1 = MicroAPI::UpdateMask<float>(mask1Num);
@@ -777,11 +784,6 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::Muls(sigmoidFReg, vregActF, 0.0f, mask);
                 MicroAPI::Adds(sigmoidFReg, sigmoidFReg, scalarOne, mask);
                 MicroAPI::Div(sigmoidFReg, sigmoidFReg, addsReg, mask); // sigmoid = 1/(1+exp(-A))
-                // Store sigmoid to sigmoidBuf_ for GradA reuse
-                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(sigmoidTReg, sigmoidFReg, mask);
-                MicroAPI::AddrReg sigOffset =
-                    MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx, 64);
-                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(sigmoidOutAddr, sigmoidTReg, sigOffset, mask);
                 // SiLU(A) = A * sigmoid(A)
                 MicroAPI::Mul(siluReg, vregActF, sigmoidFReg, mask);
                 // grad_B = dy * SiLU(A)
@@ -807,9 +809,6 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::Muls(sigmoidFReg, vregActF, 0.0f, mask1);
                 MicroAPI::Adds(sigmoidFReg, sigmoidFReg, scalarOne, mask1);
                 MicroAPI::Div(sigmoidFReg, sigmoidFReg, addsReg, mask1);
-                // Store sigmoid to sigmoidBuf_ for GradA reuse
-                MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(sigmoidTReg, sigmoidFReg, mask1);
-                DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(sigmoidOutAddr, sigmoidTReg, outOffset1, mask2);
                 // SiLU(A) = A * sigmoid(A)
                 MicroAPI::Mul(siluReg, vregActF, sigmoidFReg, mask1);
                 // grad_B = dy * SiLU(A)
@@ -833,7 +832,7 @@ template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode r
 __aicore__ inline void
 SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeSwigluBackwardGradA(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype *actAddr, __ubuf__ xDtype *gateAddr,
-    __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, __ubuf__ xDtype *sigmoidInAddr, uint32_t alignDim1Out)
+    __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, uint32_t alignDim1Out)
 {
     uint32_t localOneBlockNum = oneBlockCountB16_;
     uint32_t outAllNum = ubRowLen_;
@@ -1740,14 +1739,14 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
     if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
         // FP4: two fp4 values packed into one byte
         outBlockLen = static_cast<uint32_t>(dataLen / DIGIT_TWO * sizeof(uint8_t));
-        srcStride = static_cast<uint32_t>((ubRowLen_ - dataLen) / DIGIT_TWO * sizeof(uint8_t) / UB_BLOCK_SIZE);
-        dstStride = static_cast<uint32_t>((dimN_ - dataLen) / DIGIT_TWO * sizeof(uint8_t));
+        srcStride = static_cast<uint32_t>((ubRowLenQuant_ - dataLen) / DIGIT_TWO * sizeof(uint8_t) / UB_BLOCK_SIZE);
+        dstStride = static_cast<uint32_t>((dimNOut_ - dataLen) / DIGIT_TWO * sizeof(uint8_t));
         yOffsetNow = yOffset / DIGIT_TWO;
     } else {
         // FP8: one byte per element
         outBlockLen = static_cast<uint32_t>(dataLen * sizeof(uint8_t));
-        srcStride = static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(y1Dtype) / UB_BLOCK_SIZE);
-        dstStride = static_cast<uint32_t>((dimN_ - dataLen) * sizeof(uint8_t));
+        srcStride = static_cast<uint32_t>((ubRowLenQuant_ - dataLen) * sizeof(y1Dtype) / UB_BLOCK_SIZE);
+        dstStride = static_cast<uint32_t>((dimNOut_ - dataLen) * sizeof(uint8_t));
     }
 
     DataCopyExtParams yCopyOutParams = { outBurst, outBlockLen, srcStride, dstStride, 0 };
@@ -1757,13 +1756,13 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
 
     DataCopyExtParams scale1CopyOutParams = { outBurst, static_cast<uint32_t>(scale1OutLen * sizeof(uint8_t)),
         static_cast<uint32_t>(0),
-        static_cast<uint32_t>(ops::CeilAlign(dimN_, DOUBLE_BLOCK_SIZE) / BLOCK_SIZE - scale1OutLen),
+        static_cast<uint32_t>(ops::CeilAlign(dimNOut_, DOUBLE_BLOCK_SIZE) / BLOCK_SIZE - scale1OutLen),
         static_cast<uint32_t>(0) };
 
     // axis=-2 scale output: two rows interleaved per blockSize group
     DataCopyExtParams scale2CopyOutParams = { static_cast<uint16_t>(blockCountAlign / DOUBLE_BLOCK_SIZE),
         static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
-        static_cast<uint32_t>(DIGIT_TWO * (dimN_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0) };
+        static_cast<uint32_t>(DIGIT_TWO * (dimNOut_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0) };
 
     // Dequeue and copy y1
     LocalTensor<uint8_t> y1Local = outQueue1_.template DeQue<uint8_t>();

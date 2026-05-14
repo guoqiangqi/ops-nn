@@ -261,7 +261,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
         dimM *= xShape.GetDim(i);
     }
     tilingParams_.dimM = dimM;
-    tilingParams_.dimN = lastDim; // 反向: 量化输入是 concat(gradA, gradB) = [dimM, 2N]，dimN = lastDim
+    tilingParams_.dimN = lastDim / DIGIT_TWO; // N = x尾轴/2，列循环按 N 切（和正向一致）
     printf("[DEBUG] CheckYShape: dimM=%ld, dimN=%ld, y1.GetDim(0)=%ld, y1.GetDim(1)=%ld\n",
         tilingParams_.dimM, tilingParams_.dimN, y1Shape.GetDim(0), y1Shape.GetDim(1));
     // 校验 y1 展平后 shape = [dimM, dimN]
@@ -424,20 +424,18 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::ComputeTilingParams()
     tilingParams_.dimNTail = tilingParams_.dimN % tilingParams_.blockW == 0 ? tilingParams_.blockW :
                                                                               tilingParams_.dimN % tilingParams_.blockW;
     // 检查下64， 256基本块是否可以放的下，如果放不下就报错，此处是做ub越界的保护
-    // inQueue DB=1, outQueue DB=2 (Round1 CopyOut 和 Round2 Compute 流水)
-    constexpr int64_t DB_OUT = 2;
+    // 反向: swigluBuf_ = [64×512]（concat gradA+gradB），outQueue = [64×512]，所有 DB=1
     int64_t inHalfSize = tilingParams_.blockW * tilingParams_.splitBlockH;
-    int64_t swigluUb = inHalfSize * tilingParams_.dtypeSize;
-    int64_t yGradUb = swigluUb; // 反向新增: yGrad buffer 与 swigluBuf 同大小
-    int64_t sigmoidUb = swigluUb; // 反向新增: 暂存 sigmoid(A)，GradA 复用
-    int64_t xUb = swigluUb * DIGIT_TWO * DB;  // inQueue DB=1
-    int64_t y1Ub = inHalfSize * DB_OUT;
+    int64_t swigluUb = inHalfSize * tilingParams_.dtypeSize * DIGIT_TWO; // [64×512] = 64KB
+    int64_t yGradUb = inHalfSize * tilingParams_.dtypeSize; // [64×256] = 32KB
+    int64_t xUb = inHalfSize * tilingParams_.dtypeSize * DIGIT_TWO * DB; // [64×512] DB=1 = 64KB
+    int64_t y1Ub = inHalfSize * DIGIT_TWO * DB; // [64×512] FP8 DB=1 = 32KB
     int64_t y2Ub = y1Ub;
-    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB_OUT;
-    int64_t scale2Ub = tilingParams_.blockW * DIGIT_TWO * DB_OUT;
-    int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE;
-    int64_t tmpScale2Ub = tilingParams_.blockW * DIGIT_TWO * tilingParams_.dtypeSize;
-    int64_t allNeedUb = xUb + swigluUb + yGradUb + sigmoidUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
+    int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB; // 64×32 = 2KB
+    int64_t scale2Ub = tilingParams_.blockW * DIGIT_TWO * DIGIT_TWO * DB; // 512×2 = 1KB
+    int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE; // 2KB
+    int64_t tmpScale2Ub = tilingParams_.blockW * DIGIT_TWO * DIGIT_TWO * tilingParams_.dtypeSize; // 512×2×2B = 2KB
+    int64_t allNeedUb = xUb + swigluUb + yGradUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
     OP_CHECK_IF((allNeedUb > tilingParams_.ubSize),
         OP_LOGE(context_->GetNodeName(), "The basic split block (64, 256) cannot fit, allNeedUb is %ld, ubSize is %ld",
         allNeedUb, tilingParams_.ubSize),
@@ -490,7 +488,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::SetTilingData()
     tilingData_->splitBlockH = tilingParams_.splitBlockH;
     tilingData_->dimNBlockNum = tilingParams_.dimNBlockNum;
     tilingData_->dimNTail = tilingParams_.dimNTail;
-    tilingData_->yGradRowStride = tilingParams_.dimN / DIGIT_TWO; // yGrad 行步长 = N = dimN/2
+    tilingData_->yGradRowStride = tilingParams_.dimN; // yGrad 行步长 = N = dimN
     return ge::GRAPH_SUCCESS;
 }
 
