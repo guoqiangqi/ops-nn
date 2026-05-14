@@ -204,15 +204,9 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::SetOrgShape()
 {
     uint64_t mergeBatchK = tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.Ka;
-    if constexpr (bFormat == CubeFormat::NZ) {
-        mm.SetOrgShape(tilingData_->matMulTilingData.tCubeTiling.M, block_.GetAlignedOriN(), mergeBatchK,
-                       block_.GetAlignedKbSize(),
-                       tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
-    } else {
-        mm.SetOrgShape(tilingData_->matMulTilingData.tCubeTiling.M, tilingData_->matMulTilingData.tCubeTiling.N,
-                       mergeBatchK, tilingData_->matMulTilingData.tCubeTiling.Kb,
-                       tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
-    }
+    mm.SetOrgShape(tilingData_->matMulTilingData.tCubeTiling.M, tilingData_->matMulTilingData.tCubeTiling.N,
+                    mergeBatchK, tilingData_->matMulTilingData.tCubeTiling.Kb,
+                    tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
 }
 
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
