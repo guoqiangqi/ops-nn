@@ -359,7 +359,8 @@ TEST_F(l2_gemm_test, case_cubeMathType_USE_FP32_ADD)
     int8_t cubeMathType = USE_FP32_ADD;
     test_run(
         {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16},
-        ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, alpha, beta, transA, transB, cubeMathType);
+        ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, 
+        alpha, beta, transA, transB, cubeMathType);
 }
 
 // cubeMathType = KEEP_DTYPE 测试用例
@@ -372,5 +373,6 @@ TEST_F(l2_gemm_test, case_cubeMathType_KEEP_DTYPE)
     int8_t cubeMathType = KEEP_DTYPE;
     test_run(
         {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16},
-        ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, alpha, beta, transA, transB, cubeMathType);
+        ACL_FLOAT16, ACL_FORMAT_ND, {0, 2}, {16, 16}, ACL_FLOAT16, ACL_FORMAT_ND, 
+        alpha, beta, transA, transB, cubeMathType);
 }
