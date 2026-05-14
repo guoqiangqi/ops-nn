@@ -350,10 +350,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CalcRe
         MicroAPI::Copy(indexCast, index, pregOneIndex);
     }
     if constexpr (SPLITKDHW) {
-        // MicroAPI::RegTensor<T> hLen;
         MicroAPI::RegTensor<T> tempHW;
-        // MicroAPI::Duplicate(hLen, (T)curkH, pregOneIndex);
-        // MicroAPI::Muls(tempHW, hLen, curkW, pregOneIndex);
         MicroAPI::Duplicate(tempHW, (T)curkHW, pregOneIndex);
         MicroAPI::RegTensor<T> d;
         MicroAPI::Div(d, indexCast, tempHW, pregOneIndex);
@@ -406,11 +403,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::BaseCo
     int64_t curkH = 1;
     int64_t curkW = 1;
     int64_t curInOffset = 0;
-    // int64_t curkHW = 1;
 
     for (int64_t idx = beginIdx; idx < endIdx; idx++) {
         CalcRealKernelSize(idx, curkD, curkH, curkW, curInOffset);
-        // curkHW = curkH * curkW;
         constexpr int32_t maxLocalLen = OUT_BUFFER_LEN;
         int32_t localCurIdx = (idx - beginIdx) % maxLocalLen;
         if constexpr (SPLIT_KERNEL) {
@@ -466,47 +461,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
 }
 
 template <typename T1, typename TINDEX>
-__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInTestCube(
-    int64_t offset, int64_t blockLen, int64_t blockLenAlign, int64_t blockCount, int64_t dFactor)
-{
-    // AscendC::PRINTF("wsunmoon blockLen: %ld, blockCount: %ld, dFactor: %ld", blockLen, blockCount, dFactor);
-
-    LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    union {
-    T1 f;
-    uint32_t i;
-    } minValue;
-    if constexpr (IsSameType<T1, half>::value) {
-        minValue.i = FLOAT16_NEG_INF;
-    } else {
-        minValue.i = FLOAT32_NEG_INF;
-    }
-
-    DataCopyPadExtParams<T1> padExtParams;
-    padExtParams.isPad = true;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = blockLenAlign - blockLen;
-    padExtParams.paddingValue = minValue.f;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T1);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T1);
-    extParams.dstStride = 0;
-    for (int64_t d = 0; d < dFactor; d++){
-        int64_t xLocalOffset = d*blockLenAlign*blockCount;
-        DataCopyPad<T1>(xLocal[xLocalOffset], xGm_[offset + d * tilingData_->hInDim * tilingData_->wInDim], extParams, padExtParams);
-        // AscendC::PRINTF("wsunmoon xLocal(%ld): %f", (d+1)*blockLenAlign*blockCount-1, xLocal((d+1)*blockLenAlign*blockCount-1));
-    }
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T1, typename TINDEX>
 __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInTestCubeV2(
     int64_t offset, int64_t blockLen, int64_t curkHWAlign, int64_t curkHW, int64_t blockCount, int64_t dFactor)
 {
-    // AscendC::PRINTF("wsunmoon blockLen: %ld, blockCount: %ld, dFactor: %ld", blockLen, blockCount, dFactor);
-
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
     union {
     T1 f;
@@ -514,8 +471,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
     } minValue;
     if constexpr (IsSameType<T1, half>::value) {
         minValue.i = FLOAT16_NEG_INF;
-    } else {
+    } else if constexpr (IsSameType<T1, float>::value){
         minValue.i = FLOAT32_NEG_INF;
+    } else {
+        minValue.i = BFLOAT16_NEG_INF;
     }
 
     DataCopyPadExtParams<T1> padExtParams;
@@ -532,8 +491,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
     for (int64_t d = 0; d < dFactor; d++){
         int64_t xLocalOffset = d * curkHWAlign;
         DataCopyPad<T1, PaddingMode::Compact>(xLocal[xLocalOffset], xGm_[offset + + d * tilingData_->hInDim * tilingData_->wInDim], extParams, padExtParams);
-        // DataCopyPad<T1>(xLocal[xLocalOffset], xGm_[offset + d * tilingData_->hInDim * tilingData_->wInDim], extParams, padExtParams);
-        // AscendC::PRINTF("wsunmoon xLocal(%ld): %f", (d+1)*blockLenAlign*blockCount-1, xLocal((d+1)*blockLenAlign*blockCount-1));
     }
     inputQue_.EnQue(xLocal);
 }
