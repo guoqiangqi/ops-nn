@@ -78,8 +78,6 @@ struct AdaptiveAvgPool2dGradNCHWSplitInfo {
     int64_t transOutQueBufferSize{0};
     int64_t transQueBufferSize{0};
     int64_t totalBufferSize{0};
-    int64_t computeSrcBufferSize{0};
-    int64_t computeAccumBufferSize{0};
 };
 
 class AdaptiveAvgPool2dGradTilingSmallKernel : public AdaptiveAvgPool2dGradTilingBaseV35 {

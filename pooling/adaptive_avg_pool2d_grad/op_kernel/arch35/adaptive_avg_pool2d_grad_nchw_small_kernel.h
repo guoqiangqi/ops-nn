@@ -74,9 +74,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> transQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> transOutQue_;
 
-    TBuf<QuePosition::VECCALC> computeSrcBuf_;
-    TBuf<QuePosition::VECCALC> computeAccumBuf_;
-
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
 
@@ -112,9 +109,6 @@ private:
     int64_t inputQueBufferSize_ = 1;
     int64_t transQueBufferSize_ = 1;
     int64_t transOutQueBufferSize_ = 1;
-
-    int64_t computeSrcBufferSize_ = 0;
-    int64_t computeAccumBufferSize_ = 0;
 
     int64_t highAxisIndex_ = 0;
     int64_t hAxisIndex_ = 0;
@@ -180,16 +174,6 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ParseTili
     inputQueBufferSize_ = tilingData.inputQueBufferSize;
     transQueBufferSize_ = tilingData.transQueBufferSize;
     transOutQueBufferSize_ = tilingData.transOutQueBufferSize;
-
-    if constexpr (std::is_same_v<T, float>) {
-        computeSrcBufferSize_ = 0;
-        computeAccumBufferSize_ = 0;
-    } else {
-        computeSrcBufferSize_ =
-            (transQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-        computeAccumBufferSize_ =
-            (transOutQueBufferSize_ / static_cast<int64_t>(sizeof(T))) * static_cast<int64_t>(sizeof(COMPUTE_TYPE));
-    }
 }
 
 template <typename T, typename INDEX>
@@ -218,11 +202,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
     pipe_.InitBuffer(transQue_, BUFFER_NUM, transQueBufferSize_);
     pipe_.InitBuffer(transOutQue_, BUFFER_NUM, transOutQueBufferSize_);
-
-    if constexpr (!std::is_same_v<T, float>) {
-        pipe_.InitBuffer(computeSrcBuf_, computeSrcBufferSize_);
-        pipe_.InitBuffer(computeAccumBuf_, computeAccumBufferSize_);
-    }
+}
 }
 
 template <typename T, typename INDEX>
@@ -577,8 +557,8 @@ template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeWithFp32Acc()
 {
     LocalTensor<T> srcLocalT = transQue_.DeQue<T>();
-    LocalTensor<COMPUTE_TYPE> srcLocal = computeSrcBuf_.Get<COMPUTE_TYPE>();
-    LocalTensor<COMPUTE_TYPE> dstLocal = computeAccumBuf_.Get<COMPUTE_TYPE>();
+    LocalTensor<COMPUTE_TYPE> srcLocal = srcLocalT.ReinterpretCast<COMPUTE_TYPE>();
+    LocalTensor<COMPUTE_TYPE> dstLocal = transOutQue_.AllocTensor<COMPUTE_TYPE>();
 
     const uint32_t srcElemCount = static_cast<uint32_t>(highAxisAligned_ * inputColNum_);
     const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisAligned_);
@@ -627,7 +607,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeWi
         }
     }
 
-    LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
+    LocalTensor<T> dstLocalT = dstLocal.ReinterpretCast<T>();
     Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
     PIPE_V_S();
 
