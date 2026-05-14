@@ -24,16 +24,11 @@
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
 using namespace AscendC;
 using ::DuplicateNegInfRegVF;
-using ::GenGatterIndex2DVF;
 using ::GenGatterIndex3DVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
-using MaxPoolGradNCHWNameSpace::FastDivImplVF;
 using MaxPoolGradNCHWNameSpace::GenInitial1DIndices;
-using MaxPoolGradNCHWNameSpace::GenInitial1DIndicesVF;
-using MaxPoolGradNCHWNameSpace::GenInitial2DIndices;
-using MaxPoolGradNCHWNameSpace::GenInitial3DIndices;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 
 constexpr uint32_t BUFFER_NUM = 2;
