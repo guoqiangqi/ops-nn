@@ -34,7 +34,10 @@ bool CheckBatchDefault(const MatMulV3Args& args)
 bool CheckBatchDav3510(const MatMulV3Args& args)
 {
     if (args.batchInfo->batchC > 1) {
-        OP_LOGE(args.opName, "bmm only support IterBatch shape");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            args.opName, "C",
+            "C.batch=" + std::to_string(args.batchInfo->batchC),
+            "Shape size of batch axis of parameter C must be 1 (bmm only supports IterBatch shape in this template)");
         return false;
     }
     return true;
@@ -91,7 +94,9 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     if (opType == "add" || opType == "mul") {
         OP_TILING_CHECK(
             (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
-            CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(
+                args_.opName, "MatMulV3AswTiling::DoOpTiling", "inner check failed"),
+            return ge::GRAPH_FAILED);
         uint64_t remainSizeForAL1BL1 =
             args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
         runInfo_.stepKa =

@@ -35,7 +35,8 @@ ge::graphStatus BatchMatMulV3Tiling::DoTiling()
     }
     MatMulV3BatchInfo tempBatchInfo;
     OP_TILING_CHECK((GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
-       CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"),
+       OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(
+           args_.opName, "GetBatchInfo", "inner check failed"),
        return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
     MatMulTilingCfg tilingCfg(false, context_->GetCompileInfo(), static_cast<void *>(&args_));
@@ -61,12 +62,20 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
     uint64_t batchBias0 = 1UL;
     // 先校验bias的尾值是否与output尾值相等
     if (biasShape[biasDims - FINAL_SHAPE_DIM] != outputShape[cDims - FINAL_SHAPE_DIM]) {
-        OP_LOGE(args.opName, "Last dim of bias is not equal to last dim of output.");
+        std::string actualShapes =
+            "bias.last=" + std::to_string(biasShape[biasDims - FINAL_SHAPE_DIM]) +
+            ", output.last=" + std::to_string(outputShape[cDims - FINAL_SHAPE_DIM]);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args.opName, "bias, output", actualShapes,
+            "Shape of the last dim of parameter bias must be equal to shape of the last dim of parameter output");
         return ge::GRAPH_FAILED;
     }
     if (biasDims >= NUM_TWO) {
         if (biasShape[biasDims - NO_BATCH_SHAPE_DIM] != 1) { // bias的倒数第二维必须为1
-            OP_LOGE(args.opName, "M of bias must be 1.");
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                args.opName, "bias",
+                "bias.M=" + std::to_string(biasShape[biasDims - NO_BATCH_SHAPE_DIM]),
+                "Shape of the M-axis of parameter bias must be 1");
             return ge::GRAPH_FAILED;
         }
     }
@@ -74,7 +83,14 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
     if (biasDims > NUM_TWO) {
         if (batchInfo.batchA0 != batchInfo.batchB0 || batchInfo.batchA1 != batchInfo.batchB1 ||
             batchInfo.batchA2 != batchInfo.batchB2 || batchInfo.batchA3 != batchInfo.batchB3) {
-            OP_LOGE(args.opName, "BatchBias scene, the batch of A and B must be equal.");
+            std::string actualShapes =
+                "A.batch=[" + std::to_string(batchInfo.batchA0) + "," + std::to_string(batchInfo.batchA1) + "," +
+                std::to_string(batchInfo.batchA2) + "," + std::to_string(batchInfo.batchA3) +
+                "], B.batch=[" + std::to_string(batchInfo.batchB0) + "," + std::to_string(batchInfo.batchB1) + "," +
+                std::to_string(batchInfo.batchB2) + "," + std::to_string(batchInfo.batchB3) + "]";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                args.opName, "x1, x2", actualShapes,
+                "Shape[batch-axis] of parameters x1 and x2 must be equal under BatchBias scene");
             return ge::GRAPH_FAILED;
         }
         batchBias3 = biasDims > NO_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - ONE_BATCH_SHAPE_DIM) : 1UL;
@@ -83,7 +99,14 @@ ge::graphStatus BatchMatMulV3Tiling::GetBmmBiasInfo(const gert::TilingContext &c
         batchBias0 = biasDims > THREE_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - FOUR_BATCH_SHAPE_DIM) : 1UL;
         if (!(batchBias3 == batchInfo.batchC3 && batchBias2 == batchInfo.batchC2 && batchBias1 == batchInfo.batchC1 &&
               batchBias0 == batchInfo.batchC0)) {
-            OP_LOGE(args.opName, "The batch of bias must be equal to the batch of C.");
+            std::string actualShapes =
+                "bias.batch=[" + std::to_string(batchBias0) + "," + std::to_string(batchBias1) + "," +
+                std::to_string(batchBias2) + "," + std::to_string(batchBias3) +
+                "], C.batch=[" + std::to_string(batchInfo.batchC0) + "," + std::to_string(batchInfo.batchC1) + "," +
+                std::to_string(batchInfo.batchC2) + "," + std::to_string(batchInfo.batchC3) + "]";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                args.opName, "bias, C", actualShapes,
+                "Shape[batch-axis] of parameter bias must be equal to shape[batch-axis] of parameter C");
             return ge::GRAPH_FAILED;
         }
     }
@@ -103,9 +126,10 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     size_t bDims = bShape.GetDimNum();
     size_t cDims = cShape.GetDimNum();
     if (aDims > BATCH_DIM_MAX || bDims > BATCH_DIM_MAX) {
-      OP_LOGE(args.opName,
-              "The current input dimensions is greater than 6 where x1_dims is (%zu) and x2_dims is (%zu)",
-              aDims, bDims);
+      OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+          args.opName, "x1, x2",
+          "x1=" + std::to_string(aDims) + "D, x2=" + std::to_string(bDims) + "D",
+          "Shape dim nums of parameters x1 and x2 must not be greater than 6");
       return ge::GRAPH_FAILED;
     }
     batchInfo.batchA3 = aDims > NO_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - ONE_BATCH_SHAPE_DIM) : 1UL;
@@ -127,7 +151,11 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     //Check if one of the batch size is zero
     bool isBatchZero = (batchInfo.batchA == 0UL || batchInfo.batchB == 0UL);
     if (isBatchZero) {
-      OP_LOGE(args.opName, "One of the batch size is zero");
+      std::string actualSizes = "x1.batch=" + std::to_string(batchInfo.batchA) +
+                                ", x2.batch=" + std::to_string(batchInfo.batchB);
+      OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+          args.opName, "x1, x2", actualSizes,
+          "Shape size of batch axis of parameters x1 and x2 must not be zero");
       return ge::GRAPH_FAILED;
     }
 
@@ -140,11 +168,20 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
     bool batch1Invalid = batchInfo.batchA1 != batchInfo.batchB1 && batchInfo.batchA1 != 1UL && batchInfo.batchB1 != 1UL;
     bool batch0Invalid = batchInfo.batchA0 != batchInfo.batchB0 && batchInfo.batchA0 != 1UL && batchInfo.batchB0 != 1UL;
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid) {
-        OP_LOGE(args.opName, "Is M broadcast to N situation, do not support!");
+        std::string actualShapes =
+            "x1.batch=[" + std::to_string(batchInfo.batchA0) + "," + std::to_string(batchInfo.batchA1) + "," +
+            std::to_string(batchInfo.batchA2) + "," + std::to_string(batchInfo.batchA3) +
+            "], x2.batch=[" + std::to_string(batchInfo.batchB0) + "," + std::to_string(batchInfo.batchB1) + "," +
+            std::to_string(batchInfo.batchB2) + "," + std::to_string(batchInfo.batchB3) + "]";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args.opName, "x1, x2", actualShapes,
+            "Shape[batch-axis] of parameters x1 and x2 must satisfy broadcast rule (equal or one is 1)");
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK((GetBmmBiasInfo(context, args, batchInfo) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "GetBmmBiasInfo failed"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(
+                        args_.opName, "GetBmmBiasInfo", "inner check failed"),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

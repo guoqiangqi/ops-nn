@@ -33,7 +33,10 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
                          (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                          (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(args_.opName, "NZ format is not supported when the input data type is FP32");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            args_.opName, "b",
+            "b=" + Ops::Base::ToString(args_.bFormat),
+            "Format FRACTAL_NZ of parameter b is not supported when dtypes of a/b/c are not all in {FLOAT16, BF16, FLOAT}");
         return false;
     }
     if (batchInfo_->batchA > 1UL) { // matrix A should not have batch when AL1FullLoad

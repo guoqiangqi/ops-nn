@@ -97,21 +97,25 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
     }
 
     if (args.hasBias && args.hasX3Input) {
-        OP_LOGE(
-            args.opName, "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s], x3[%s]",
-            std::to_string(args.aType).c_str(), std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str(),
-            std::to_string(args.biasType).c_str(), std::to_string(args.x3Type).c_str());
+        std::string actualDtypes = "[" + std::to_string(args.aType) + ", " + std::to_string(args.bType) + ", " +
+            std::to_string(args.cType) + ", " + std::to_string(args.biasType) + ", " + std::to_string(args.x3Type) + "]";
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            args.opName, "x1, x2, y, bias, x3", actualDtypes,
+            "Dtypes of parameters x1/x2/y/bias/x3 must be in the supported combinations (see dtypeSuportList)");
         return ge::GRAPH_FAILED;
     } else if (args.hasBias) {
-        OP_LOGE(
-            args.opName, "Unsupported data type: x1[%s], x2[%s], y[%s], bias[%s]", std::to_string(args.aType).c_str(),
-            std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str(), std::to_string(args.biasType).c_str());
-
+        std::string actualDtypes = "[" + std::to_string(args.aType) + ", " + std::to_string(args.bType) + ", " +
+            std::to_string(args.cType) + ", " + std::to_string(args.biasType) + "]";
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            args.opName, "x1, x2, y, bias", actualDtypes,
+            "Dtypes of parameters x1/x2/y/bias must be in the supported combinations (see dtypeSuportList)");
         return ge::GRAPH_FAILED;
     } else {
-        OP_LOGE(
-            args.opName, "Unsupported data type: x1[%s], x2[%s], y[%s]", std::to_string(args.aType).c_str(),
-            std::to_string(args.bType).c_str(), std::to_string(args.cType).c_str());
+        std::string actualDtypes = "[" + std::to_string(args.aType) + ", " + std::to_string(args.bType) + ", " +
+            std::to_string(args.cType) + "]";
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            args.opName, "x1, x2, y", actualDtypes,
+            "Dtypes of parameters x1/x2/y must be in the supported combinations (see dtypeSuportList)");
         return ge::GRAPH_FAILED;
     }
 }
@@ -124,23 +128,31 @@ ge::graphStatus OpSpecificCheck(
         const gert::Shape& x3Shape = context.GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
         const size_t x3DimNum = x3Shape.GetDimNum();
         if (x3DimNum < NUM_TWO || x3DimNum > NUM_THREE) {
-            OP_LOGE(args.opName, "illegal value: output dim num (%zu)", x3DimNum);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                args.opName, "x3",
+                std::to_string(x3DimNum) + "D",
+                "Shape dim num of parameter x3 must be 2 or 3");
             return ge::GRAPH_FAILED;
         }
         if (x3Shape[x3DimNum - NUM_TWO] != static_cast<int64_t>(args.mValue) ||
             x3Shape[x3DimNum - 1] != static_cast<int64_t>(args.nValue)) {
-            OP_LOGE(
-                args.opName, "illegal value: shape x3Shape[-2]:%ld, x3Shape[-1]:%ld, m:%lu, n%lu",
-                x3Shape[x3DimNum - NUM_TWO], x3Shape[x3DimNum - 1], args.mValue, args.nValue);
+            std::string actualShapes = "x3[-2]=" + std::to_string(x3Shape[x3DimNum - NUM_TWO]) +
+                ", x3[-1]=" + std::to_string(x3Shape[x3DimNum - 1]) +
+                ", m=" + std::to_string(args.mValue) + ", n=" + std::to_string(args.nValue);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                args.opName, "x3", actualShapes,
+                "Shape[-2] and Shape[-1] of parameter x3 must be equal to mValue and nValue respectively");
             return ge::GRAPH_FAILED;
         }
         // 仅支持x3的batch 1D
         if (x3DimNum == NUM_THREE) {
             OP_TILING_CHECK(
                 x3Shape[0] != 1 && x3Shape[0] != static_cast<int>(args.batchInfo->batchC),
-                CUBE_INNER_ERR_REPORT(
-                    args.opName, "illegal value: batchX3 %ld cannot broadcast to batchC %lu", x3Shape[0],
-                    args.batchInfo->batchC),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    args.opName, "x3, C",
+                    "x3.batch=" + std::to_string(x3Shape[0]) +
+                        ", C.batch=" + std::to_string(args.batchInfo->batchC),
+                    "Shape[batch-axis] of parameter x3 must be 1 or equal to batchC (broadcast rule)"),
                 return ge::GRAPH_FAILED);
             args.batchX3 = x3Shape[0];
         }
@@ -153,7 +165,11 @@ ge::graphStatus OpSpecificCheck(
         const int64_t biasValue = biasShape[biasShape.GetDimNum() - 1];
         const int64_t nOriValue = cShape[cShape.GetDimNum() - 1];
         if (biasValue != nOriValue) {
-            OP_LOGE(args.opName, "illegal value: bias[%ld], n[%ld]", biasValue, nOriValue);
+            std::string actualShapes = "bias.last=" + std::to_string(biasValue) +
+                                       ", output.n=" + std::to_string(nOriValue);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                args.opName, "bias, output", actualShapes,
+                "Shape of the last dim of parameter bias must be equal to Shape of the last dim of output (nOriValue)");
             return ge::GRAPH_FAILED;
         }
     }
@@ -182,16 +198,27 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBmmBiasInfo(const gert::TilingConte
     size_t cDims = outputShape.GetDimNum();
     // 不支持batchbias
     if (biasDims > NUM_TWO) {
-        OP_LOGE(args.opName, "Bias dim of fusedMatmul must be lower than 3.");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            args.opName, "bias",
+            std::to_string(biasDims) + "D",
+            "Shape dim num of parameter bias must be less than 3");
         return ge::GRAPH_FAILED;
     }
     // 先校验bias的尾值是否与output尾值相等
     if (biasShape[biasDims - FINAL_SHAPE_DIM] != outputShape[cDims - FINAL_SHAPE_DIM]) {
-        OP_LOGE(args.opName, "Last dim of bias is not equal to last dim of output.");
+        std::string actualShapes =
+            "bias.last=" + std::to_string(biasShape[biasDims - FINAL_SHAPE_DIM]) +
+            ", output.last=" + std::to_string(outputShape[cDims - FINAL_SHAPE_DIM]);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args.opName, "bias, output", actualShapes,
+            "Shape of the last dim of parameter bias must be equal to Shape of the last dim of parameter output");
         return ge::GRAPH_FAILED;
     }
     if (biasDims == NUM_TWO && biasShape[0] != 1) { // BIAS[0]必须为1
-        OP_LOGE(args.opName, "M of bias must be 1.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            args.opName, "bias",
+            "bias.M=" + std::to_string(biasShape[0]),
+            "Shape of the M-axis of parameter bias must be 1");
         return ge::GRAPH_FAILED;
     }
     batchInfo.batchBias = 1;
@@ -210,9 +237,10 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     size_t bDims = bShape.GetDimNum();
     size_t cDims = cShape.GetDimNum();
     if (aDims > BATCH_DIM_MAX || bDims > BATCH_DIM_MAX) {
-        OP_LOGE(
-            args.opName, "The current input dimensions is greater than 6 where x1_dims is (%zu) and x2_dims is (%zu)",
-            aDims, bDims);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            args.opName, "x1, x2",
+            "x1=" + std::to_string(aDims) + "D, x2=" + std::to_string(bDims) + "D",
+            "Shape dim nums of parameters x1 and x2 must not be greater than 6");
         return ge::GRAPH_FAILED;
     }
     batchInfo.batchA3 = aDims > NO_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - ONE_BATCH_SHAPE_DIM) : 1UL;
@@ -234,7 +262,11 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     // Check if one of the batch size is zero
     bool isBatchZero = (batchInfo.batchA == 0UL || batchInfo.batchB == 0UL);
     if (isBatchZero) {
-        OP_LOGE(args.opName, "One of the batch size is zero");
+        std::string actualSizes = "x1.batch=" + std::to_string(batchInfo.batchA) +
+                                  ", x2.batch=" + std::to_string(batchInfo.batchB);
+        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+            args.opName, "x1, x2", actualSizes,
+            "Shape size of batch axis of parameters x1 and x2 must not be zero");
         return ge::GRAPH_FAILED;
     }
 
@@ -247,12 +279,21 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
     bool batch1Invalid = batchInfo.batchA1 != batchInfo.batchB1 && batchInfo.batchA1 != 1UL && batchInfo.batchB1 != 1UL;
     bool batch0Invalid = batchInfo.batchA0 != batchInfo.batchB0 && batchInfo.batchA0 != 1UL && batchInfo.batchB0 != 1UL;
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid) {
-        OP_LOGE(args.opName, "Is M broadcast to N situation, do not support!");
+        std::string actualShapes =
+            "x1.batch=[" + std::to_string(batchInfo.batchA0) + "," + std::to_string(batchInfo.batchA1) + "," +
+            std::to_string(batchInfo.batchA2) + "," + std::to_string(batchInfo.batchA3) +
+            "], x2.batch=[" + std::to_string(batchInfo.batchB0) + "," + std::to_string(batchInfo.batchB1) + "," +
+            std::to_string(batchInfo.batchB2) + "," + std::to_string(batchInfo.batchB3) + "]";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args.opName, "x1, x2", actualShapes,
+            "Shape[batch-axis] of parameters x1 and x2 must satisfy broadcast rule (equal or one is 1)");
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK(
         (GetBmmBiasInfo(context, args, batchInfo) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "GetBmmBiasInfo failed"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(
+            args_.opName, "GetBmmBiasInfo", "inner check failed"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -262,7 +303,9 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
     MatMulV3BatchInfo tempBatchInfo;
     OP_TILING_CHECK(
         (GetBatchInfo(*context_, args_, tempBatchInfo) != ge::GRAPH_SUCCESS),
-        CUBE_INNER_ERR_REPORT(args_.opName, "GetBatchInfo failed"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_FUNCTION_FAILED(
+            args_.opName, "GetBatchInfo", "inner check failed"),
+        return ge::GRAPH_FAILED);
     args_.batchInfo = &tempBatchInfo;
     // 需要先获取batchInfo再做shape校验
     if (GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
@@ -324,7 +367,9 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetShapeAttrsInfo()
 {
     OP_TILING_CHECK(
         GetSocVersion(context_, npuArch_) == ge::GRAPH_FAILED,
-        CUBE_INNER_ERR_REPORT("FusedMatMul", "fail to get npu arch"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INTERNAL_PLATFORM_ERROR(
+            "FusedMatMul", "GetSocVersion failed in built-in tiling check"),
+        return ge::GRAPH_FAILED);
     return MatMulV3Tiling::GetShapeAttrsInfo();
 }
 } // namespace fused_matmul
