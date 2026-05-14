@@ -45,20 +45,18 @@ void AdaptiveAvgPool2dGradTilingNCHW::DoBufferCalculate()
     splitData.totalBufferSize = 0;
 
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;
-    const int64_t computeBytes = FLOAT32_SIZE;
 
     const int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
     const int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner * gradInputW, gradOutputW) + 1;
-    const int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, transColAlign);
 
     const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, transColAlign);
 
-    const int64_t inputPlaneSize = hInputInner * wInputInnerAligned;
+    const int64_t inputPlaneSize = hInputInner * wInputInner;
     const int64_t outputPlaneSize = splitData.hOutputInner * wOutputInnerAligned;
 
     splitData.gradInputBufferSize =
         Ops::Base::CeilAlign(splitData.highAxisInner * inputPlaneSize * baseData.inputBytes, ALIGN_NUM);
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSize * computeBytes;
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSize * FLOAT32_SIZE;
 
     const int64_t tmpTotalBufferSize = splitData.gradInputBufferSize + splitData.outputBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
@@ -109,6 +107,20 @@ bool AdaptiveAvgPool2dGradTilingNCHW::TrySplitNC()
 void AdaptiveAvgPool2dGradTilingNCHW::DoUBTiling()
 {
     if (TrySplitNC()) {
+        DoBufferCalculate();
+
+        splitData.wOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
+        splitData.wOutputTail = (gradOutputW % splitData.wOutputInner == 0) ? splitData.wOutputInner :
+                                                                              (gradOutputW % splitData.wOutputInner);
+
+        splitData.hOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
+        splitData.hOutputTail = (gradOutputH % splitData.hOutputInner == 0) ? splitData.hOutputInner :
+                                                                              (gradOutputH % splitData.hOutputInner);
+
+        splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
+        splitData.highAxisTail = (baseData.inputNCSize % splitData.highAxisInner == 0) ?
+                                     splitData.highAxisInner :
+                                     (baseData.inputNCSize % splitData.highAxisInner);
         return;
     }
 
