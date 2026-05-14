@@ -31,6 +31,7 @@ public:
     explicit IndexCheckTiling(gert::TilingContext* context) : tilingContext_(context)
     {}
     ge::graphStatus Init();
+    void CalcCoreAndBatch();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
 
@@ -100,6 +101,20 @@ ge::graphStatus IndexCheckTiling::Init()
         OP_LOGD(tilingContext_, "tensor[%lu] len: %lu", i, tensorLen);
     }
 
+    CalcCoreAndBatch();
+    
+    OP_LOGD(tilingContext_, "Tiling end.");
+    return ge::GRAPH_SUCCESS;
+}
+
+void IndexCheckTiling::CalcCoreAndBatch()
+{
+    uint64_t maxTensorLen = 0;
+    for (uint64_t i = 0; i < tensorId_; i++) {
+        if (tensorLens_[i] > maxTensorLen) {
+            maxTensorLen = tensorLens_[i];
+        }
+    }
     usedCoreNum_ = std::min(totalCoreNum_, maxTensorLen);
     if (usedCoreNum_ == 0) {
         usedCoreNum_ = 1;
@@ -117,9 +132,6 @@ ge::graphStatus IndexCheckTiling::Init()
     if (maxBatchSize_ == 0) {
         maxBatchSize_ = alignUnit;
     }
-    
-    OP_LOGD(tilingContext_, "Tiling end.");
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexCheckTiling::RunKernelTiling()
