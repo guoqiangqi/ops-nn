@@ -31,9 +31,9 @@ namespace ascend_ops {
         constexpr int64_t WORK_LOCAL_SIZE = 64;
 
         template <typename T>
-        class layernorm_stride {
+        class LayerNormStride {
         public:
-            __aicore__ inline layernorm_stride() {}
+            __aicore__ inline LayerNormStride() {}
 
             __aicore__ inline void Init(const int64_t gbH, const int64_t gbW,
                     const int64_t stride, const float epsilon, GM_ADDR in, GM_ADDR gamma, GM_ADDR beta, GM_ADDR out)
@@ -69,16 +69,16 @@ namespace ascend_ops {
 
             __aicore__ inline void Process()
             {
-                LocalTensor<T> gamma_local = inQueGamma_.AllocTensor<T>();
-                LocalTensor<T> beta_local = inQueBeta_.AllocTensor<T>();
+                LocalTensor<T> gammaLocal = inQueGamma_.AllocTensor<T>();
+                LocalTensor<T> betaLocal = inQueBeta_.AllocTensor<T>();
 
-                DataCopyParams copy_pas{1, (uint16_t)(bkW_ * sizeof(T)), 0, 0};
-                DataCopyPadParams pad_pas;
-                DataCopyPad(gamma_local[bkAlignW_], gammaGm_, copy_pas, pad_pas);
-                DataCopyPad(beta_local[bkAlignW_], betaGm_, copy_pas, pad_pas);
+                DataCopyParams copyPas{1, (uint16_t)(bkW_ * sizeof(T)), 0, 0};
+                DataCopyPadParams padPas;
+                DataCopyPad(gammaLocal[bkAlignW_], gammaGm_, copyPas, padPas);
+                DataCopyPad(betaLocal[bkAlignW_], betaGm_, copyPas, padPas);
 
-                inQueGamma_.EnQue(gamma_local);
-                inQueBeta_.EnQue(beta_local);
+                inQueGamma_.EnQue(gammaLocal);
+                inQueBeta_.EnQue(betaLocal);
                 gammaLm_ = inQueGamma_.DeQue<T>();
                 betaLm_ = inQueBeta_.DeQue<T>();
 
@@ -96,86 +96,86 @@ namespace ascend_ops {
                     }
                 }
 
-                inQueGamma_.FreeTensor(gamma_local);
-                inQueBeta_.FreeTensor(beta_local);
+                inQueGamma_.FreeTensor(gammaLocal);
+                inQueBeta_.FreeTensor(betaLocal);
             }
 
         private:
             __aicore__ inline void CopyIn(int64_t process)
             {
-                LocalTensor<T> in_local = inQueIn_.AllocTensor<T>();
+                LocalTensor<T> inLocal = inQueIn_.AllocTensor<T>();
 
                 int64_t offset = (process * blockNum_ + blockIdx_) * stride_;
 
-                DataCopyParams copy_pas{1, (uint16_t)(bkW_ * sizeof(T)), 0, 0};
-                DataCopyPadParams pad_pas;
-                DataCopyPad(in_local, inGm_[offset], copy_pas, pad_pas);
-                inQueIn_.EnQue(in_local);
+                DataCopyParams copyPas{1, (uint16_t)(bkW_ * sizeof(T)), 0, 0};
+                DataCopyPadParams padPas;
+                DataCopyPad(inLocal, inGm_[offset], copyPas, padPas);
+                inQueIn_.EnQue(inLocal);
             }
 
             __aicore__ inline void Compute(int64_t progress)
             {
-                LocalTensor<T> in_local = inQueIn_.DeQue<T>();
+                LocalTensor<T> inLocal = inQueIn_.DeQue<T>();
                 
                 if(bkAlignW_-AlignUp(bkW_, 16) != 0){
-                    Duplicate(in_local[AlignUp(bkW_, 16)], (T)0.0, bkAlignW_-AlignUp(bkW_, 16));
+                    Duplicate(inLocal[AlignUp(bkW_, 16)], (T)0.0, bkAlignW_-AlignUp(bkW_, 16));
                 }
                 
-                LocalTensor<T> out_local = outQueOut_.AllocTensor<T>();
-                LocalTensor<float> infloat_local = out_local.template ReinterpretCast<float>();
+                LocalTensor<T> outLocal = outQueOut_.AllocTensor<T>();
+                LocalTensor<float> inFloatLocal = outLocal.template ReinterpretCast<float>();
 
-                LocalTensor<float> sum_local     = bufQueSum_.Get<float>();
-                LocalTensor<float> work_local    = bufQueWork_.Get<float>();
+                LocalTensor<float> sumLocal     = bufQueSum_.Get<float>();
+                LocalTensor<float> workLocal    = bufQueWork_.Get<float>();
                 
-                Duplicate<float>(infloat_local, (float)0.0, bkAlignW_);
-                Cast(infloat_local, in_local, RoundMode::CAST_NONE, bkAlignW_);
+                Duplicate<float>(inFloatLocal, (float)0.0, bkAlignW_);
+                Cast(inFloatLocal, inLocal, RoundMode::CAST_NONE, bkAlignW_);
                 {
-                    Duplicate<float>(work_local, (float)0.0, 64);
-                    BinaryRepeatParams byrt_pas = {1, 1, 1, 0, 8, 0};
-                    Add(work_local, infloat_local, work_local, 64, bkAlignW_/64, byrt_pas);
-                    WholeReduceSum(sum_local, work_local, 64, 1, 1, 1, 8);
+                    Duplicate<float>(workLocal, (float)0.0, 64);
+                    BinaryRepeatParams byrtPas = {1, 1, 1, 0, 8, 0};
+                    Add(workLocal, inFloatLocal, workLocal, 64, bkAlignW_/64, byrtPas);
+                    WholeReduceSum(sumLocal, workLocal, 64, 1, 1, 1, 8);
                 }
                 
-                Muls(sum_local, sum_local, (float)invert_, 1);
-                Muls(sum_local, sum_local, (float)(-1.0), 1);
-                float cur_mean = sum_local.GetValue(0);
+                Muls(sumLocal, sumLocal, (float)invert_, 1);
+                Muls(sumLocal, sumLocal, (float)(-1.0), 1);
+                float cur_mean = sumLocal.GetValue(0);
 
-                Cast(infloat_local, in_local, RoundMode::CAST_NONE, bkAlignW_);
-                Mul(infloat_local, infloat_local, infloat_local, bkW_);
+                Cast(inFloatLocal, inLocal, RoundMode::CAST_NONE, bkAlignW_);
+                Mul(inFloatLocal, inFloatLocal, inFloatLocal, bkW_);
                 {
-                    Duplicate<float>(work_local, (float)0.0, 64);
-                    BinaryRepeatParams byrt_pas = {1, 1, 1, 0, 8, 0};
-                    Add(work_local, infloat_local, work_local, 64, bkAlignW_/64, byrt_pas);
-                    WholeReduceSum(sum_local, work_local, 64, 1, 1, 1, 8);
+                    Duplicate<float>(workLocal, (float)0.0, 64);
+                    BinaryRepeatParams byrtPas = {1, 1, 1, 0, 8, 0};
+                    Add(workLocal, inFloatLocal, workLocal, 64, bkAlignW_/64, byrtPas);
+                    WholeReduceSum(sumLocal, workLocal, 64, 1, 1, 1, 8);
                 }
 
-                Muls(sum_local, sum_local, (float)invert_, 1);
-                Adds(sum_local, sum_local, (float)epsilon_, 1);
-                Rsqrt(sum_local, sum_local, 1);
-                float cur_var = sum_local.GetValue(0);
+                Muls(sumLocal, sumLocal, (float)invert_, 1);
+                Adds(sumLocal, sumLocal, (float)epsilon_, 1);
+                Rsqrt(sumLocal, sumLocal, 1);
+                float cur_var = sumLocal.GetValue(0);
 
-                Duplicate<float>(infloat_local, (float)0.0, bkAlignW_);
-                Cast(infloat_local, in_local, RoundMode::CAST_NONE, bkW_);
-                Muls(infloat_local, infloat_local, cur_var, bkW_);
-                Mul(infloat_local, infloat_local, gammaFloatLm_, bkW_);
-                Add(infloat_local, infloat_local, betaFloatLm_, bkW_);
-                Cast(out_local, infloat_local, RoundMode::CAST_ROUND, bkW_);
+                Duplicate<float>(inFloatLocal, (float)0.0, bkAlignW_);
+                Cast(inFloatLocal, inLocal, RoundMode::CAST_NONE, bkW_);
+                Muls(inFloatLocal, inFloatLocal, cur_var, bkW_);
+                Mul(inFloatLocal, inFloatLocal, gammaFloatLm_, bkW_);
+                Add(inFloatLocal, inFloatLocal, betaFloatLm_, bkW_);
+                Cast(outLocal, inFloatLocal, RoundMode::CAST_ROUND, bkW_);
 
-                inQueIn_.FreeTensor(in_local);
+                inQueIn_.FreeTensor(inLocal);
 
-                outQueOut_.EnQue(out_local);
+                outQueOut_.EnQue(outLocal);
             }
 
             __aicore__ inline void CopyOut(int64_t progress)
             {
-                LocalTensor<T> out_local = outQueOut_.DeQue<T>();
+                LocalTensor<T> outLocal = outQueOut_.DeQue<T>();
 
                 int64_t offset = (progress * blockNum_ + blockIdx_) * stride_;
 
-                DataCopyParams copy_pas{1, (uint16_t)(bkW_ * sizeof(T)), 0, 0};
-                DataCopyPad(outGm_[offset], out_local, copy_pas);
+                DataCopyParams copyPas{1, (uint16_t)(bkW_ * sizeof(T)), 0, 0};
+                DataCopyPad(outGm_[offset], outLocal, copyPas);
 
-                outQueOut_.FreeTensor(out_local);
+                outQueOut_.FreeTensor(outLocal);
             }
 
         private:
@@ -206,28 +206,28 @@ namespace ascend_ops {
             int64_t stride_;
         };
 
-        extern "C" __global__ __aicore__ void compute_layernorm_stride(const int64_t gbH, const int64_t gbW,
+        extern "C" __global__ __aicore__ void ComputeLayernormStride(const int64_t gbH, const int64_t gbW,
             const int64_t stride, const float epsilon, GM_ADDR in, GM_ADDR gamma, GM_ADDR beta, GM_ADDR out, int32_t dtype)
         {
             TYPE_SWITCH(dtype, T, {
-                layernorm_stride<T> op;
+                LayerNormStride<T> op;
                 op.Init(gbH, gbW, stride, epsilon, in, gamma, beta, out);
                 op.Process();
             });
         }
 
-        void layernorm_stride_kernel_lanuch(int64_t blockDim, void* stream,
+        void LayerNormStrideKernelLaunch(int64_t blockDim, void* stream,
             const int64_t gbH, const int64_t gbW, const int64_t stride, const float epsilon, 
             uint8_t* in, uint8_t* gamma, uint8_t* beta, uint8_t* out, int32_t dtype)
         {
             if (gbH < blockDim) { blockDim = gbH; }
 
             #if __NPU_ARCH__ == 2201
-                compute_layernorm_stride<<<blockDim, nullptr, stream>>>(gbH, gbW, stride, epsilon, in, gamma, beta, out, dtype);
+                ComputeLayernormStride<<<blockDim, nullptr, stream>>>(gbH, gbW, stride, epsilon, in, gamma, beta, out, dtype);
             #endif
         }
 
-        inline int64_t align_up(const int64_t number, const int64_t alignSize)
+        inline int64_t CalculateAlignUp(const int64_t number, const int64_t alignSize)
         {
             if(number % alignSize == 0){
                 return number;
@@ -236,7 +236,7 @@ namespace ascend_ops {
             return ((number / alignSize + 1) * alignSize);
         }
         
-        int judge_layernorm_stride_lanuch(const int64_t gbW, const int64_t ubSize)
+        int JudgeLayerNormStrideLaunch(const int64_t gbW, const int64_t ubSize)
         {
             constexpr int64_t BUFFER_NUM = 1;
             constexpr int64_t WORK_LOCAL_SIZE = 64;
@@ -250,7 +250,7 @@ namespace ascend_ops {
 
             bkH_ = 1;
             bkW_ = gbW_;
-            bkAlignW_ = align_up(bkW_, 64);
+            bkAlignW_ = CalculateAlignUp(bkW_, 64);
             
             float useByte = BUFFER_NUM * bkH_ * bkAlignW_ * sizeof(half) * 2;
             useByte += BUFFER_NUM * bkAlignW_ * sizeof(half) * 2;
@@ -264,15 +264,15 @@ namespace ascend_ops {
             return 0;
         }
 
-        int layernorm_stride_lanuch(int64_t blockDim, void* stream,
+        int LayerNormStrideLaunch(int64_t blockDim, void* stream,
             const int64_t gbH, const int64_t gbW, const int64_t stride, const float epsilon,
             uint8_t* in, uint8_t* gamma, uint8_t* beta, uint8_t* out, int32_t dtype)
         {
             int64_t ubSize = 184 * 1024;
             
-            int ret = judge_layernorm_stride_lanuch(gbW, ubSize);
+            int ret = JudgeLayerNormStrideLaunch(gbW, ubSize);
             if (ret == 0) {
-                layernorm_stride_kernel_lanuch(blockDim, stream, gbH, gbW, stride, epsilon, in, gamma, beta, out, dtype);
+                LayerNormStrideKernelLaunch(blockDim, stream, gbH, gbW, stride, epsilon, in, gamma, beta, out, dtype);
                 return 0;
             }
 
@@ -280,7 +280,7 @@ namespace ascend_ops {
             return 1;
         }
 
-        int64_t layernorm_stride_npu(int64_t blockDim, const int64_t hiddenDim, const double epsilon, torch::Tensor &in, torch::Tensor &gamma, torch::Tensor &beta, torch::Tensor &out)
+        int64_t LayerNormStrideNpu(int64_t blockDim, const int64_t hiddenDim, const double epsilon, torch::Tensor &in, torch::Tensor &gamma, torch::Tensor &beta, torch::Tensor &out)
         {
             TORCH_CHECK(torch_npu::utils::is_npu(in), "input tensor must be on NPU device");
             TORCH_CHECK(torch_npu::utils::is_npu(gamma), "gama tensor must be on NPU device");
@@ -297,7 +297,7 @@ namespace ascend_ops {
             int launchStatus = 0;
             auto aclCall = [=, &launchStatus]() -> int
             {
-                launchStatus = layernorm_stride_lanuch(blockDim, stream, in.size(0) * in.size(1), hiddenDim, in.size(2), epsilon, (uint8_t *)in.data_ptr(), (uint8_t *)gamma.data_ptr(), (uint8_t *)beta.data_ptr(), (uint8_t *)out.data_ptr(), in.scalar_type() == at::kHalf ? 1 : 27);
+                launchStatus = LayerNormStrideLaunch(blockDim, stream, in.size(0) * in.size(1), hiddenDim, in.size(2), epsilon, (uint8_t *)in.data_ptr(), (uint8_t *)gamma.data_ptr(), (uint8_t *)beta.data_ptr(), (uint8_t *)out.data_ptr(), in.scalar_type() == at::kHalf ? 1 : 27);
                 return 0;
             };
             at_npu::native::OpCommand::RunOpApi("layerNormStride", aclCall);
@@ -312,7 +312,7 @@ namespace ascend_ops {
 
         TORCH_LIBRARY_IMPL(EXTENSION_MODULE_NAME, PrivateUse1, m)
         {
-            m.impl("layernorm_stride", layernorm_stride_npu);
+            m.impl("layernorm_stride", LayerNormStrideNpu);
         }
     }
 }
