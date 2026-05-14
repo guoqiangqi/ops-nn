@@ -28,7 +28,6 @@ constexpr uint64_t MX_GROUP_SIZE = 32;
 constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 
-constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_512 = 512UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_1024 = 1024UL;
@@ -50,28 +49,18 @@ constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 constexpr uint64_t WINDOW_LEN = 4;                // Sliding-window length used by outer-axis tail merging.
 constexpr uint64_t MTE2_CACHELINE_SIZE = 256;     // MTE2 cacheline size in bytes.
 constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
-constexpr uint32_t CORE_RATIO = 2U;
 } // namespace
 
 namespace optiling {
 
 AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
-{
-    Reset();
-    inputParams_.Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
-}
+{}
 
 AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(
     gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
     : QuantBatchMatmulV3TilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
-{
-    Reset();
-    InitCompileInfo();
-    inputParams_.Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
-}
+{}
 
 void AdaptiveSlidingWindowTiling::Reset()
 {
@@ -109,20 +98,6 @@ bool AdaptiveSlidingWindowTiling::CheckShape(
         context_, inputParams_, compileInfo_, mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
 }
 
-bool AdaptiveSlidingWindowTiling::AnalyzeInputs()
-{
-    if (!QuantBatchMatmulV3TilingBase::AnalyzeInputs()) {
-        return false;
-    }
-    isSupportS4S4_ =
-        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
-    if (isSupportS4S4_) {
-        inputParams_.aDtype = ge::DT_INT8;
-        inputParams_.bDtype = ge::DT_INT8;
-    }
-    return true;
-}
-
 ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
 {
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo failed.");
@@ -137,18 +112,6 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
 
 bool AdaptiveSlidingWindowTiling::CheckCoreNum() const
 {
-    auto aicNum = compileInfo_.aicNum;
-    auto aivNum = compileInfo_.aivNum;
-    bool isScaleVecPostProcess = inputParams_.isPerChannel &&
-                                 !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
-    bool isMixScene =
-        isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || inputParams_.isPerBlock || isSupportS4S4_;
-    if (isMixScene && aivNum != CORE_RATIO * aicNum) {
-        OP_LOGE(
-            inputParams_.opName, "For mix template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.",
-            aicNum, aivNum);
-        return false;
-    }
     return true;
 }
 
@@ -231,13 +194,6 @@ uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize;
-    if (isSupportS4S4_) {
-        uint64_t aInt8Size = inputParams_.batchC * inputParams_.mSize * inputParams_.kSize;
-        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
-        uint64_t convertWorkspaceSize = ops::CeilAlign(aInt8Size, (uint64_t)BASIC_BLOCK_SIZE_128) +
-                                        ops::CeilAlign(bInt8Size, (uint64_t)BASIC_BLOCK_SIZE_128);
-        workspaceSize_ += convertWorkspaceSize;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
