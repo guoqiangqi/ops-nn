@@ -14,6 +14,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "unique_dim_constant.h"
 #include "unique_dim_simt.h"
+#include "unique_dim_simt_sort.h"
 
 // ============================================================
 // Shape output helpers (shared between kernel class and apt entry)
