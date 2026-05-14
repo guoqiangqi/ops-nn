@@ -315,6 +315,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHEnable(const uint32_t bestBas
     }
 
     kernelSplitMode_ = KERNEL_SPLIT_H;
+    OP_LOGE(context_, "start splitH");
     return true;
 }
 
