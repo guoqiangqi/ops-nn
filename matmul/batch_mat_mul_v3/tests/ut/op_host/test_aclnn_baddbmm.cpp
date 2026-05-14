@@ -1041,3 +1041,305 @@ TEST_F(l2_baddbmm_test, ascend950_test_bmm_transpose_add2)
     aclRet = ut_false_false.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_keep_dtype_aligned)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({8, 16, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({8, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({8, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({8, 16, 64}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_keep_dtype_aligned)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({8, 16, 64}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({8, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({8, 32, 64}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({8, 16, 64}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_keep_dtype_not_aligned)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({3, 5, 9}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({3, 5, 7}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({3, 7, 9}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({3, 5, 9}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_keep_dtype_not_aligned)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({3, 5, 9}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({3, 5, 7}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({3, 7, 9}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({3, 5, 9}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_use_hf32)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({4, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = USE_HF32;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_use_hf32)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 32, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({4, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = USE_HF32;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_large_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({128, 16, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({128, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({128, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({128, 16, 64}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_large_batch)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({128, 16, 64}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({128, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({128, 32, 64}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({128, 16, 64}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.005, 0.005);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_k1_special)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 1}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 1, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({4, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_k1_special)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 1}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 1, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({4, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_empty_tensor)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({2, 0, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({2, 0, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({2, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({2, 0, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_batch_broadcast)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({1, 32, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({4, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_inplace_alpha_not_one)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(2.5f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnInplaceBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_inplace_alpha_not_one)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 32, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(2.5f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnInplaceBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_inplace_beta0)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto beta = ScalarDesc(0.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnInplaceBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_inplace_beta0)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 32, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto beta = ScalarDesc(0.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = KEEP_DTYPE;
+
+    auto ut = OP_API_UT(aclnnInplaceBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_use_fp32_add_bf16_out)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 32, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = USE_FP32_ADD;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
