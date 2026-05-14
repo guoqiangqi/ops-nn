@@ -37,7 +37,7 @@ ge::graphStatus GetOpInfo(const gert::TilingContext* context, GruTiling& gruPara
 
     // get seq_length, init_h
     auto inithShape = context->GetOptionalInputShape(6);
-    inithShape != nullptr ? gruParams.isInith = 1 : gruParams.isInith = 0;
+    gruParams.isInith = (inithShape != nullptr) ? 1 : 0;
 
     if (xDimNum == 3) {
         //  定长: (T, B, I)
@@ -45,20 +45,20 @@ ge::graphStatus GetOpInfo(const gert::TilingContext* context, GruTiling& gruPara
         gruParams.timeStep = static_cast<int64_t>(xShape.GetDim(0));
         gruParams.batch = static_cast<int64_t>(xShape.GetDim(1));
         gruParams.inputSize = static_cast<int64_t>(xShape.GetDim(2));
-        gruParams.maxBatch = gruParams.batch;
+        gruParams.totalSteps = gruParams.timeStep * gruParams.batch;
     } else if (xDimNum == 2) {
         //  不定长：(total_step, I)
         gruParams.isSeqLength = 1;
         gruParams.inputSize = static_cast<int64_t>(xShape.GetDim(1));
         //  读取batch_size
+        gruParams.totalSteps = static_cast<int64_t>(xShape.GetDim(0));
         auto batchSizeShape = context->GetInputShape(5)->GetStorageShape();
         gruParams.timeStep = batchSizeShape.GetDim(0);
 
         auto batchSizeTensor = context->GetInputTensor(5);
-
-        // gruParams.maxBatch = batchSizeTensor->GetData<int64_t>()[0];
-        gruParams.maxBatch = 4;
-        gruParams.batch = gruParams.maxBatch;
+        // todo  ******************
+        // gruParams.batch = batchSizeTensor->GetData<int64_t>()[0];
+        gruParams.batch = 4;
     } else {
         OP_LOGE(context->GetNodeName(), "input_x only support 2D or 3D.");
         return ge::GRAPH_FAILED;
@@ -92,8 +92,8 @@ ge::graphStatus GetAttr(gert::TilingContext* context, GruTiling& gruParams) {
 ge::graphStatus GetVectorTiling(GruTiling& gruParams) {
     auto usedCore = (gruParams.usedCoreNum + DEFAULT_INDEX_TWO - 1) / DEFAULT_INDEX_TWO;
 
-    //  不定长 使用matBatch切
-    int64_t realBatch = gruParams.isSeqLength ? gruParams.maxBatch : gruParams.batch;
+    //  不定长 
+    int64_t realBatch = gruParams.batch;
 
     // cut M
     gruParams.singleCoreM = Ops::Base::CeilDiv(realBatch, usedCore);
@@ -150,11 +150,11 @@ ge::graphStatus GetMMTiling(const gert::TilingContext* context, GruTilingData& t
     ret = gruMatmul1.SetDim(gruParams.sysAivCoreNum);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetDim fail."),
                     return ge::GRAPH_FAILED);   
-    ret = gruMatmul1.SetOrgShape(gruParams.timeStep * gruParams.batch,
+    ret = gruMatmul1.SetOrgShape(gruParams.totalSteps,
                                     gruParams.hiddenSize * hiddenBlock, gruParams.inputSize);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetOrgShape fail."),
                     return ge::GRAPH_FAILED);
-    ret = gruMatmul1.SetShape(gruParams.timeStep * gruParams.batch,
+    ret = gruMatmul1.SetShape(gruParams.totalSteps,
                                     gruParams.hiddenSize * hiddenBlock, gruParams.inputSize);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 Set single shape fail."),
                     return ge::GRAPH_FAILED); 
@@ -229,6 +229,7 @@ ge::graphStatus SetTilingData(gert::TilingContext* context, GruTilingData& tilin
     tilingData.set_isSeqLength(gruParams.isSeqLength);
     tilingData.set_direction(gruParams.direction);
     tilingData.set_isTraining(gruParams.isTraining);
+    tilingData.set_totalSteps(gruParams.totalSteps);
 
     //  vector data
     tilingData.set_singleCoreM(gruParams.singleCoreM);
@@ -239,7 +240,6 @@ ge::graphStatus SetTilingData(gert::TilingContext* context, GruTilingData& tilin
     tilingData.set_nCnt(gruParams.nCnt);
     tilingData.set_baseM(gruParams.baseM);
     tilingData.set_baseN(gruParams.baseN);
-    tilingData.set_maxBatch(gruParams.maxBatch);
 
     gert::TilingData* gruRawTilingData = context->GetRawTilingData();
     OP_LOGE_IF(gruRawTilingData == nullptr, ge::GRAPH_FAILED, context->GetNodeType(), "GetRawTilingData failed.");
@@ -266,6 +266,7 @@ void PrintTilingData(gert::TilingContext* context, GruTiling& gruParams) {
     OP_LOGD(context->GetNodeName(), "isInith is %ld.", gruParams.isInith);
     OP_LOGD(context->GetNodeName(), "direction is %ld.", gruParams.direction);
     OP_LOGD(context->GetNodeName(), "isTraining is %ld.", gruParams.isTraining ? 1 : 0);
+    OP_LOGD(context->GetNodeName(), "isSeqLength is %ld.", gruParams.isSeqLength ? 1 : 0);
     OP_LOGD(context->GetNodeName(), "singleCoreM is %ld.", gruParams.singleCoreM);
     OP_LOGD(context->GetNodeName(), "singleCoreMTail is %ld.", gruParams.singleCoreMTail);
     OP_LOGD(context->GetNodeName(), "singleCoreN is %ld.", gruParams.singleCoreN);
@@ -274,7 +275,7 @@ void PrintTilingData(gert::TilingContext* context, GruTiling& gruParams) {
     OP_LOGD(context->GetNodeName(), "baseM is %ld.", gruParams.baseM);
     OP_LOGD(context->GetNodeName(), "mCnt is %ld.", gruParams.mCnt);
     OP_LOGD(context->GetNodeName(), "nCnt is %ld.", gruParams.nCnt);
-    OP_LOGD(context->GetNodeName(), "maxBatch is %ld.", gruParams.maxBatch);
+    OP_LOGD(context->GetNodeName(), "totalSteps is %ld.", gruParams.totalSteps);
     OP_LOGD(context->GetNodeName(), "End PrintTilingData.");
 }
 
@@ -321,8 +322,9 @@ ge::graphStatus TilingForGru(gert::TilingContext* context) {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     //  存疑 两块MM的GM空间
-    int64_t oneMMworkspaceSize = gruParams.timeStep * gruParams.batch * 3 * gruParams.hiddenSize * 4;   //  3是门数量 4是float字节
-    int64_t workspaceSize = oneMMworkspaceSize * 2;
+    int64_t inputMMWorkspaceSize = gruParams.totalSteps * 3 * gruParams.hiddenSize * 4;
+    int64_t hiddenMMWorkspaceSize = gruParams.timeStep * gruParams.batch * 3 * gruParams.hiddenSize * 4;   //  3是门数量 4是float字节
+    int64_t workspaceSize = inputMMWorkspaceSize + hiddenMMWorkspaceSize;
 
     size_t* workspace_size = context->GetWorkspaceSizes(1);
     *workspace_size = workspaceSize + sysWorkspaceByteSize;

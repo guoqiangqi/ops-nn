@@ -56,6 +56,7 @@ BEGIN_TILING_DATA_DEF(GruTilingData)
     TILING_DATA_FIELD_DEF(int64_t, isInith);
     TILING_DATA_FIELD_DEF(int64_t, isSeqLength);
     TILING_DATA_FIELD_DEF(int64_t, isHF32);
+    TILING_DATA_FIELD_DEF(int64_t, totalSteps);
 
     // gru attr
     TILING_DATA_FIELD_DEF(int64_t, direction);
@@ -70,7 +71,6 @@ BEGIN_TILING_DATA_DEF(GruTilingData)
     TILING_DATA_FIELD_DEF(int64_t, baseM);
     TILING_DATA_FIELD_DEF(int64_t, mCnt);
     TILING_DATA_FIELD_DEF(int64_t, nCnt);
-    TILING_DATA_FIELD_DEF(int64_t, maxBatch);
 
     TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, inputMMParam);
     TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, hiddenMMParam);
@@ -92,6 +92,7 @@ struct GruTiling {
     int64_t isInith{0};
     int64_t isSeqLength{0};
     int64_t dataType{0};
+    int64_t totalSteps{0};
 
     // gru attr
     int64_t direction{0};
@@ -112,7 +113,6 @@ struct GruTiling {
     int64_t baseM{0};
     int64_t mCnt{0};
     int64_t nCnt{0};
-    int64_t maxBatch{0};
 };
 
 struct GruCompileInfo {
