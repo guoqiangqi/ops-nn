@@ -60,6 +60,7 @@ public:
     uint32_t uniqueIdNum_ = 0;
     float maxScore_ = 0;
     int64_t varInAxis_ = 0;
+    int64_t simdWithSort_ = 0;
 
     AscendC::GlobalTensor<U> indicesGm_;
     AscendC::GlobalTensor<T> updatesGm_;
@@ -223,8 +224,12 @@ public:
             }
             AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
         }
-        uint32_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
-        return uniqueIdNum;
+        uint32_t elementCount = AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>() / sizeof(int32_t);
+        if (elementCount > 0) {
+          return static_cast<uint32_t>(elementCount - 1);
+        } else {
+          return 0;
+        }
     }
 
     __aicore__ inline void SortAndComputeUniqueIdx(LocalTensor<OFFSET_T> outOfstLocal, int64_t rowLen)
@@ -260,6 +265,9 @@ public:
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         ComputeOutOfset(indicesLocal, outOfstLocal, rowLen, rankSize);
+        if (simdWithSort_ == 0) {
+            return;
+        }
         if constexpr (IsSameType<OFFSET_T, int32_t>::value) {
             IndexStatisticInt32(outOfstLocal, dstLocal, maxScore_, rowLen, afterAxis_);
         } else {
