@@ -135,22 +135,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::P
     if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;
     }
-    // Print tiling params once per core (blockIdx 0)
-    if (blockIdx_ == 0) {
-        printf("[NC_TRANS] Tiling: ncInner=%d ncOuter=%d ncTail=%d\n",
-               (int)tilingData_.ncInner, (int)tilingData_.ncOuter, (int)tilingData_.ncTail);
-        printf("[NC_TRANS] Tiling: dOut[%d/%d/%d] hOut[%d/%d/%d] wOut[%d/%d/%d]\n",
-               (int)tilingData_.dOutputInner, (int)tilingData_.dOutputTail, (int)tilingData_.dOutputOuter,
-               (int)tilingData_.hOutputInner, (int)tilingData_.hOutputTail, (int)tilingData_.hOutputOuter,
-               (int)tilingData_.wOutputInner, (int)tilingData_.wOutputTail, (int)tilingData_.wOutputOuter);
-        printf("[NC_TRANS] Tiling: usedCore=%d normalProc=%d tailProc=%d\n",
-               (int)tilingData_.usedCoreNum, (int)tilingData_.normalCoreProcessNum, (int)tilingData_.tailCoreProcessNum);
-        printf("[NC_TRANS] Buffer: input=%d trans=%d max=%d argmax=%d index=%d\n",
-               (int)tilingData_.inputBufferSize, (int)tilingData_.transBufferSize,
-               (int)tilingData_.maxValueBufferSize, (int)tilingData_.argmaxBufferSize,
-               (int)tilingData_.transIndexBufferSize);
-        printf("[NC_TRANS] isPad=%d\n", (int)tilingData_.isPad);
-    }
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
         ScalarCompute(loopNum);
         ProcessEachLoop(loopNum);
