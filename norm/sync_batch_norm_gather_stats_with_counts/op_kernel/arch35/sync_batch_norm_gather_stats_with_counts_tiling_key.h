@@ -1,25 +1,37 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file sync_batch_norm_gather_stats_with_counts_tiling_key.h
- * \brief TilingKey definitions for SyncBatchNormGatherStatsWithCounts operator
+ * \brief TilingKey 声明（arch35）
+ *
+ * 1 个 bool isTailR：
+ *  - isTailR = 0 → ARA pattern (C ≥ 2, tail A)
+ *  - isTailR = 1 → AR  pattern (C = 1, tail R)
+ *
+ * 详见 sync_batch_norm_design.md §四。
  */
 
-#ifndef SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_TILING_KEY_H_
-#define SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_TILING_KEY_H_
+#ifndef SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_TILING_KEY_H
+#define SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(
-    SyncBatchNormGatherStatsWithCounts,
-    ASCENDC_TPL_BOOL_DECL(isGroup, 0, 1),
-    ASCENDC_TPL_BOOL_DECL(isRA, 0, 1), );
+#define SYNC_BN_GSC_TPL_IS_TAIL_R_0 0
+#define SYNC_BN_GSC_TPL_IS_TAIL_R_1 1
+
+ASCENDC_TPL_ARGS_DECL(SyncBatchNormGatherStatsWithCounts,
+    ASCENDC_TPL_BOOL_DECL(isTailR, 0, 1));
 
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_BOOL_SEL(isGroup, 0, 1),
-        ASCENDC_TPL_BOOL_SEL(isRA, 0, 1), ), );
+        ASCENDC_TPL_BOOL_SEL(isTailR, 0, 1)));
 
-#endif // SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_TILING_KEY_H_
+#endif  // SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_TILING_KEY_H
