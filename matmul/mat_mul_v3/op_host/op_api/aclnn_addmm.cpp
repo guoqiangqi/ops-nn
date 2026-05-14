@@ -518,6 +518,7 @@ public:
             (matA->GetDataType() == DataType::DT_BF16 && matB->GetDataType() == DataType::DT_BF16)) &&
             (cubeMathType == KEEP_DTYPE || cubeMathType == USE_HF32) && isSupportNpuArch) {
             cubeMathType = USE_FP32_ADD;
+            LOG_INFO("AddmmMatmulGraph: cubeMathType now transfers to USE_FP32_ADD");
         }
         const aclTensor* out2 = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
