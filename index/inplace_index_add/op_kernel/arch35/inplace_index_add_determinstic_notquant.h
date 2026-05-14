@@ -150,11 +150,16 @@ __aicore__ inline void InplaceIndexAddDeterminsticNotQuant<VAR_T, IDX_T>::Proces
     SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
     WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
     
+    IDX_T idx = 0;
     SetAtomicAdd<VAR_T>();
     for (int64_t preAxisIdx = 0; preAxisIdx < preLen; preAxisIdx++) {
         int64_t rowLocalOfset = preAxisIdx * tilingData_.updatesInAxis;
         for (int64_t i = 0; i < tilingData_.updatesInAxis; i++) {
-            int64_t rowOutOfset = ((startPreAxis + preAxisIdx) * tilingData_.varInAxis + indicesLocal(i)) *
+            idx = indicesLocal(i);
+            if (idx < 0 || idx >= tilingData_.varInAxis) {
+                continue;
+            }
+            int64_t rowOutOfset = ((startPreAxis + preAxisIdx) * tilingData_.varInAxis + idx) *
                                     tilingData_.afterAxis;
             int64_t outOfset = rowOutOfset + colIdx * tilingData_.afterAxisFactor;
             int64_t localOfset = (rowLocalOfset + i) * colLenAlignSize;
@@ -206,9 +211,14 @@ __aicore__ inline void InplaceIndexAddDeterminsticNotQuant<VAR_T, IDX_T>::Proces
         updatesQue_.FreeTensor(updatesLocal);
 
         updateOutLocal = updatesCastQue_.DeQue<VAR_T>();
+        IDX_T idx = 0;
         SetAtomicAdd<VAR_T>();
         for (int64_t i = 0; i < rowLen; i++) {
-            rowOfset = (preAxisIdx * tilingData_.varInAxis + indicesLocal(i)) * tilingData_.afterAxis;
+            idx = indicesLocal(i);
+            if (idx < 0 || idx >= tilingData_.varInAxis) {
+                continue;
+            }
+            rowOfset = (preAxisIdx * tilingData_.varInAxis + idx) * tilingData_.afterAxis;
             int64_t outOfset = rowOfset + colIdx * tilingData_.afterAxisFactor;
             CopyOut<VAR_T>(var_[outOfset], updateOutLocal[i * colLenAlignSize], colLen);
             PipeBarrier<PIPE_MTE3>();
@@ -309,9 +319,14 @@ __aicore__ inline void InplaceIndexAddDeterminsticNotQuant<VAR_T, IDX_T>::Proces
         updatesQue_.FreeTensor(updatesLocal);
 
         updateOutLocal = updatesCastQue_.DeQue<VAR_T>();
+        IDX_T idx = 0;
         SetAtomicAdd<VAR_T>();
         for (int64_t i = 0; i < rowLen; i++) {
-            rowOfset = (preAxisIdx * tilingData_.varInAxis + indicesLocal(i)) * tilingData_.afterAxis;
+            idx = indicesLocal(i);
+            if (idx < 0 || idx >= tilingData_.varInAxis) {
+                continue;
+            }
+            rowOfset = (preAxisIdx * tilingData_.varInAxis + idx) * tilingData_.afterAxis;
             int64_t outOfset = rowOfset + GetBlockIdx() * tilingData_.eachCoreAfterAxisCount + colIdx * tilingData_.afterAxisFactor;
             
             if (uniqueIdNumDuplicateIdx_ != rowLen) {
