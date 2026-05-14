@@ -33,6 +33,8 @@ private:
     void InitializationVars();
     void DoTiling();
     void SetTilingData();
+    void PrintBaseData() const;
+    void PrintTilingData() const;
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
     ge::graphStatus GetPlatformInfo() override;
@@ -54,8 +56,6 @@ private:
     int64_t ubFactor_ = 0;
     int64_t tailUbFactor_ = 0;
     int64_t tailCoreTailUbFactor_ = 0;
-    int64_t inputBufferSize_ = 0;
-    int64_t argmaxBufferSize_ = 0;
 };
 
 } // namespace optiling

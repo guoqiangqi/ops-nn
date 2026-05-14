@@ -106,8 +106,6 @@ public:
     int64_t ubFactor = 0;
     int64_t tailUbFactor = 0;
     int64_t tailCoreTailUbFactor = 0;
-    int64_t inputBufferSize = 0;
-    int64_t argmaxBufferSize = 0;
 };
 
 class MaxPool3DWithArgmaxV2SimtTilingData {
