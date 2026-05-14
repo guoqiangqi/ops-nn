@@ -64,6 +64,63 @@ __simt_callee__ __aicore__ inline void SimtGMMergeRange(
 }
 
 // ============================================================
+// Simt helper: Merge one element within a UB tile merge round
+// Computes binary search to find merge position, writes result to UB.
+// ============================================================
+template <typename T>
+__simt_callee__ __aicore__ inline void SimtMergeOneUBElement(
+    int32_t outIdx, int32_t pairSize, int32_t mergeWidth,
+    int64_t tileLen, int32_t rOff, int32_t wOff,
+    __gm__ T *inputFlat, int64_t rowLen,
+    __local_mem__ int64_t *ubBuf)
+{
+    int32_t pairIdx = outIdx / pairSize;
+    int32_t leftStart = pairIdx * pairSize;
+    int32_t rightStart = leftStart + mergeWidth;
+    int32_t localOut = outIdx - leftStart;
+
+    int64_t leftLen = (mergeWidth < (tileLen - leftStart)) ? mergeWidth :
+                      ((tileLen > leftStart) ? (tileLen - leftStart) : 0);
+    int64_t rightLen = (mergeWidth < (tileLen - rightStart)) ? mergeWidth :
+                       ((tileLen > rightStart) ? (tileLen - rightStart) : 0);
+
+    if (localOut >= leftLen + rightLen) {
+        ubBuf[wOff + outIdx] = -1;
+        return;
+    }
+
+    int64_t lo = (localOut > rightLen) ? (localOut - rightLen) : 0;
+    lo = (lo < leftLen) ? lo : leftLen;
+    int64_t hi = (localOut < leftLen) ? localOut : leftLen;
+
+    while (lo < hi) {
+        int64_t mid = lo + (hi - lo) / 2;
+        int64_t jIdx = localOut - mid;
+        int cmp = 0;
+        if (jIdx > 0 && (rightStart + jIdx - 1) < tileLen) {
+            cmp = SimtRowCompare<T>(inputFlat, rowLen,
+                ubBuf[rOff + leftStart + mid], ubBuf[rOff + rightStart + jIdx - 1]);
+        }
+        if (jIdx > 0 && cmp <= 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+
+    int64_t iIdx = lo;
+    int64_t jIdx2 = localOut - lo;
+
+    if (iIdx < leftLen && (jIdx2 >= rightLen ||
+        SimtRowCompare<T>(inputFlat, rowLen,
+            ubBuf[rOff + rightStart + jIdx2], ubBuf[rOff + leftStart + iIdx]) >= 0)) {
+        ubBuf[wOff + outIdx] = ubBuf[rOff + leftStart + iIdx];
+    } else {
+        ubBuf[wOff + outIdx] = ubBuf[rOff + rightStart + jIdx2];
+    }
+}
+
+// ============================================================
 // Simt helper: Cooperative merge rounds within a single tile in UB
 // Runs log2(SIMT_TILE_SIZE/ITEMS_PER_THREAD) rounds of bitonic merge.
 // Returns true if final result is in first half of UB, false if in second half.
@@ -84,50 +141,8 @@ __simt_callee__ __aicore__ inline bool SimtTileMergeRounds(
         int32_t wOff = readFirst ? HALF : 0;
 
         for (int32_t outIdx = tid; outIdx < SIMT_TILE_SIZE; outIdx += threadNum) {
-            int32_t pairIdx = outIdx / pairSize;
-            int32_t leftStart = pairIdx * pairSize;
-            int32_t rightStart = leftStart + mergeWidth;
-            int32_t localOut = outIdx - leftStart;
-
-            int64_t leftLen = (mergeWidth < (tileLen - leftStart)) ? mergeWidth :
-                              ((tileLen > leftStart) ? (tileLen - leftStart) : 0);
-            int64_t rightLen = (mergeWidth < (tileLen - rightStart)) ? mergeWidth :
-                               ((tileLen > rightStart) ? (tileLen - rightStart) : 0);
-
-            if (localOut >= leftLen + rightLen) {
-                ubBuf[wOff + outIdx] = -1;
-                continue;
-            }
-
-            int64_t lo = (localOut > rightLen) ? (localOut - rightLen) : 0;
-            lo = (lo < leftLen) ? lo : leftLen;
-            int64_t hi = (localOut < leftLen) ? localOut : leftLen;
-
-            while (lo < hi) {
-                int64_t mid = lo + (hi - lo) / 2;
-                int64_t jIdx = localOut - mid;
-                int cmp = 0;
-                if (jIdx > 0 && (rightStart + jIdx - 1) < tileLen) {
-                    cmp = SimtRowCompare<T>(inputFlat, rowLen,
-                        ubBuf[rOff + leftStart + mid], ubBuf[rOff + rightStart + jIdx - 1]);
-                }
-                if (jIdx > 0 && cmp <= 0) {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
-            }
-
-            int64_t iIdx = lo;
-            int64_t jIdx2 = localOut - lo;
-
-            if (iIdx < leftLen && (jIdx2 >= rightLen ||
-                SimtRowCompare<T>(inputFlat, rowLen,
-                    ubBuf[rOff + rightStart + jIdx2], ubBuf[rOff + leftStart + iIdx]) >= 0)) {
-                ubBuf[wOff + outIdx] = ubBuf[rOff + leftStart + iIdx];
-            } else {
-                ubBuf[wOff + outIdx] = ubBuf[rOff + rightStart + jIdx2];
-            }
+            SimtMergeOneUBElement<T>(outIdx, pairSize, mergeWidth, tileLen, rOff, wOff,
+                                      inputFlat, rowLen, ubBuf);
         }
         Simt::ThreadBarrier();
         readFirst = !readFirst;
