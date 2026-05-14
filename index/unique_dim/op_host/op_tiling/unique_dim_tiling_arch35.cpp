@@ -150,12 +150,27 @@ bool UniqueDimTilingHelper::ComputeWorkspaces()
 
     indicesOffset_ = 0;
     sortBufOffset_ = CeilAlign(N * IDX_SIZE, ALIGNMENT);
-    sortedIdxBackupOffset_ = CeilAlign(sortBufOffset_ + N * IDX_SIZE, ALIGNMENT);
-    flagsOffset_ = CeilAlign(sortedIdxBackupOffset_ + N * IDX_SIZE, ALIGNMENT);
-    inverseOffset_ = CeilAlign(flagsOffset_ + N * IDX_SIZE, ALIGNMENT);
-    positionsOffset_ = CeilAlign(inverseOffset_ + N * IDX_SIZE, ALIGNMENT);
-    countsOffset_ = CeilAlign(positionsOffset_ + (N + 1) * IDX_SIZE, ALIGNMENT);
-    partialSumOffset_ = CeilAlign(countsOffset_ + N * IDX_SIZE, ALIGNMENT);
+
+    int64_t nextOffset;
+    if (returnInverse_) {
+        sortedIdxBackupOffset_ = CeilAlign(sortBufOffset_ + N * IDX_SIZE, ALIGNMENT);
+        nextOffset = sortedIdxBackupOffset_ + N * IDX_SIZE;
+    } else {
+        sortedIdxBackupOffset_ = 0;
+        nextOffset = sortBufOffset_ + N * IDX_SIZE;
+    }
+
+    flagsOffset_ = CeilAlign(nextOffset, ALIGNMENT);
+
+    if (returnCounts_) {
+        positionsOffset_ = CeilAlign(flagsOffset_ + N * IDX_SIZE, ALIGNMENT);
+        nextOffset = positionsOffset_ + (N + 1) * IDX_SIZE;
+    } else {
+        positionsOffset_ = 0;
+        nextOffset = flagsOffset_ + N * IDX_SIZE;
+    }
+
+    partialSumOffset_ = CeilAlign(nextOffset, ALIGNMENT);
     globalPrefixOffset_ = CeilAlign(partialSumOffset_ + CN * MAGIC_GM_PAGE_SIZE, ALIGNMENT);
     shapeOutOffset_ = CeilAlign(globalPrefixOffset_ + (CN + 1) * IDX_SIZE, ALIGNMENT);
     transposeDstOffset_ = CeilAlign(shapeOutOffset_ + SHAPE_LEN * sizeof(uint64_t), ALIGNMENT);
@@ -187,9 +202,7 @@ void UniqueDimTilingHelper::SetTilingData(UniqueDimTilingData *tiling)
     tiling->set_sortBufOffset(sortBufOffset_);
     tiling->set_sortedIdxBackupOffset(sortedIdxBackupOffset_);
     tiling->set_flagsOffset(flagsOffset_);
-    tiling->set_inverseOffset(inverseOffset_);
     tiling->set_positionsOffset(positionsOffset_);
-    tiling->set_countsOffset(countsOffset_);
     tiling->set_partialSumOffset(partialSumOffset_);
     tiling->set_globalPrefixOffset(globalPrefixOffset_);
     tiling->set_shapeOutOffset(shapeOutOffset_);

@@ -753,10 +753,12 @@ public:
 
         Phase2_CrossCoreMerge();
 
-        Phase2b_BackupSortedIndices();
-        SyncEvent<HardEvent::MTE3_S>();
-        PipeBarrier<PIPE_ALL>();
-        SyncAll();
+        if constexpr (RETURN_INVERSE) {
+            Phase2b_BackupSortedIndices();
+            SyncEvent<HardEvent::MTE3_S>();
+            PipeBarrier<PIPE_ALL>();
+            SyncAll();
+        }
 
         Phase3_AdjacentDiff();
         SyncEvent<HardEvent::MTE3_S>();
