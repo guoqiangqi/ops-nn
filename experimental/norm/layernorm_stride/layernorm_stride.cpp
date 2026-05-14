@@ -18,7 +18,7 @@
 
 namespace ascend_ops
 {
-    namespace LayernormStride
+    namespace LayerNormStride
     {
         #include <iostream>
         #include <stdio.h>
@@ -212,16 +212,13 @@ namespace ascend_ops
 
         extern "C" __global__ __aicore__ void compute_layernorm_stride(const int64_t gbH, const int64_t gbW, 
                 const int64_t stride, const float epsilon, GM_ADDR in, GM_ADDR gamma, GM_ADDR beta, GM_ADDR out, int32_t dtype)
-        {
-            
-                TYPE_SWITCH(dtype, T, {
+        {    
+            TYPE_SWITCH(dtype, T, {
                 layernorm_stride_kernel<T> op;
                 op.Init(gbH, gbW, stride, epsilon, in, gamma, beta, out);
                 op.Process();
-                });
-
+            });
         }
-
 
         void layernorm_stride_kernel_lanuch(int64_t blockDim, void* stream,
                 const int64_t gbH, const int64_t gbW, const int64_t stride, const float epsilon, 
@@ -229,7 +226,9 @@ namespace ascend_ops
         {   
             if(gbH < blockDim){ blockDim = gbH; }
 
-            compute_layernorm_stride<<<blockDim, nullptr, stream>>>(gbH, gbW, stride, epsilon, in, gamma, beta, out, dtype);
+            #if __NPU_ARCH__ == 2201
+                compute_layernorm_stride<<<blockDim, nullptr, stream>>>(gbH, gbW, stride, epsilon, in, gamma, beta, out, dtype);
+            #endif
         }
 
         inline int64_t align_up(const int64_t number, const int64_t alignSize)
