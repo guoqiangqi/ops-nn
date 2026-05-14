@@ -488,7 +488,7 @@
 ## 约束说明
 
 - 确定性计算：
-  - aclnnScatterValue&aclnnInplaceScatterValue默认确定性实现。
+  - Atlas A2 和 Atlas A3 系列产品 aclnnScatterValue&aclnnInplaceScatterValue默认确定性实现; 950系列产品aclnnScatter&aclnnInplaceScatter默认非确定性实现，且reduciton为累乘时不支持确定性实现。
 
 ## 调用示例
 

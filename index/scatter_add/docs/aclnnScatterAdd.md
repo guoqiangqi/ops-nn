@@ -263,7 +263,7 @@ aclnnStatus aclnnScatterAdd(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnScatterAdd默认确定性实现。
+  - Atlas A2 和 Atlas A3 系列产品 aclnnScatterAdd默认确定性实现; 950系列产品aclnnScatterAdd默认非确定性实现。
 
 ## 调用示例
 
