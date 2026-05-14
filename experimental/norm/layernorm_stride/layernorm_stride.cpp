@@ -16,10 +16,8 @@
 #include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
-namespace ascend_ops
-{
-    namespace LayerNormStride
-    {
+namespace ascend_ops {
+    namespace LayerNormStride {
         #include <iostream>
         #include <stdio.h>
         #include "kernel_operator.h"
@@ -33,11 +31,11 @@ namespace ascend_ops
         constexpr int64_t WORK_LOCAL_SIZE = 64;
 
         template <typename T>
-        class layernorm_stride_kernel {
+        class layernorm_stride {
         public:
-            __aicore__ inline layernorm_stride_kernel() {}
+            __aicore__ inline layernorm_stride() {}
 
-            __aicore__ inline void Init(const int64_t gbH, const int64_t gbW, 
+            __aicore__ inline void Init(const int64_t gbH, const int64_t gbW,
                     const int64_t stride, const float epsilon, GM_ADDR in, GM_ADDR gamma, GM_ADDR beta, GM_ADDR out)
             {
                 blockNum_ = GetBlockNum();
@@ -53,7 +51,7 @@ namespace ascend_ops
                 bkW_ = gbW_;
                 bkAlignW_ = AlignUp(bkW_, 64);
                 bkLoop_ = (int64_t)(gbH_ / blockNum_);
-                if(gbH_ % blockNum_ != 0){ bkLoop_ += 1; }
+                if (gbH_ % blockNum_ != 0) { bkLoop_ += 1; }
 
                 inGm_.SetGlobalBuffer((__gm__ T*)in, gbH_ * gbW_);
                 gammaGm_.SetGlobalBuffer((__gm__ T*)gamma, gbW_);
@@ -67,8 +65,6 @@ namespace ascend_ops
 
                 pipe_.InitBuffer(bufQueWork_, WORK_LOCAL_SIZE * sizeof(float));
                 pipe_.InitBuffer(bufQueSum_, 16*sizeof(float));
-
-
             }
 
             __aicore__ inline void Process()
@@ -92,8 +88,8 @@ namespace ascend_ops
                 Cast(gammaFloatLm_, gammaLm_[bkAlignW_], RoundMode::CAST_NONE, bkAlignW_);
                 Cast(betaFloatLm_, betaLm_[bkAlignW_], RoundMode::CAST_NONE, bkAlignW_);
 
-                for(int64_t i = 0; i < bkLoop_; i++){
-                    if(i * blockNum_ + blockIdx_ < gbH_){
+                for(int64_t i = 0; i < bkLoop_; i++) {
+                    if(i * blockNum_ + blockIdx_ < gbH_) {
                         CopyIn(i);
                         Compute(i);
                         CopyOut(i);
@@ -121,8 +117,8 @@ namespace ascend_ops
             {
                 LocalTensor<T> in_local = inQueIn_.DeQue<T>();
                 
-                if(bkAlignW_-AlignUp(bkW_,16) != 0){
-                    Duplicate(in_local[AlignUp(bkW_,16)], (T)0.0, bkAlignW_-AlignUp(bkW_,16));
+                if(bkAlignW_-AlignUp(bkW_, 16) != 0){
+                    Duplicate(in_local[AlignUp(bkW_, 16)], (T)0.0, bkAlignW_-AlignUp(bkW_, 16));
                 }
                 
                 LocalTensor<T> out_local = outQueOut_.AllocTensor<T>();
@@ -135,7 +131,7 @@ namespace ascend_ops
                 Cast(infloat_local, in_local, RoundMode::CAST_NONE, bkAlignW_);
                 {
                     Duplicate<float>(work_local, (float)0.0, 64);
-                    BinaryRepeatParams byrt_pas = {1,1,1,0,8,0};
+                    BinaryRepeatParams byrt_pas = {1, 1, 1, 0, 8, 0};
                     Add(work_local, infloat_local, work_local, 64, bkAlignW_/64, byrt_pas);
                     WholeReduceSum(sum_local, work_local, 64, 1, 1, 1, 8);
                 }
@@ -148,7 +144,7 @@ namespace ascend_ops
                 Mul(infloat_local, infloat_local, infloat_local, bkW_);
                 {
                     Duplicate<float>(work_local, (float)0.0, 64);
-                    BinaryRepeatParams byrt_pas = {1,1,1,0,8,0};
+                    BinaryRepeatParams byrt_pas = {1, 1, 1, 0, 8, 0};
                     Add(work_local, infloat_local, work_local, 64, bkAlignW_/64, byrt_pas);
                     WholeReduceSum(sum_local, work_local, 64, 1, 1, 1, 8);
                 }
@@ -210,21 +206,21 @@ namespace ascend_ops
             int64_t stride_;
         };
 
-        extern "C" __global__ __aicore__ void compute_layernorm_stride(const int64_t gbH, const int64_t gbW, 
-                const int64_t stride, const float epsilon, GM_ADDR in, GM_ADDR gamma, GM_ADDR beta, GM_ADDR out, int32_t dtype)
-        {    
+        extern "C" __global__ __aicore__ void compute_layernorm_stride(const int64_t gbH, const int64_t gbW,
+            const int64_t stride, const float epsilon, GM_ADDR in, GM_ADDR gamma, GM_ADDR beta, GM_ADDR out, int32_t dtype)
+        {
             TYPE_SWITCH(dtype, T, {
-                layernorm_stride_kernel<T> op;
+                layernorm_stride<T> op;
                 op.Init(gbH, gbW, stride, epsilon, in, gamma, beta, out);
                 op.Process();
             });
         }
 
         void layernorm_stride_kernel_lanuch(int64_t blockDim, void* stream,
-                const int64_t gbH, const int64_t gbW, const int64_t stride, const float epsilon, 
-                uint8_t* in, uint8_t* gamma, uint8_t* beta, uint8_t* out, int32_t dtype)
-        {   
-            if(gbH < blockDim){ blockDim = gbH; }
+            const int64_t gbH, const int64_t gbW, const int64_t stride, const float epsilon, 
+            uint8_t* in, uint8_t* gamma, uint8_t* beta, uint8_t* out, int32_t dtype)
+        {
+            if (gbH < blockDim) { blockDim = gbH; }
 
             #if __NPU_ARCH__ == 2201
                 compute_layernorm_stride<<<blockDim, nullptr, stream>>>(gbH, gbW, stride, epsilon, in, gamma, beta, out, dtype);
@@ -238,10 +234,9 @@ namespace ascend_ops
             }
             
             return ((number / alignSize + 1) * alignSize);
-        }        
+        }
         
-        int judge_layernorm_stride_lanuch(const int64_t gbW,
-                const int64_t ubSize)
+        int judge_layernorm_stride_lanuch(const int64_t gbW, const int64_t ubSize)
         {
             constexpr int64_t BUFFER_NUM = 1;
             constexpr int64_t WORK_LOCAL_SIZE = 64;
@@ -257,26 +252,26 @@ namespace ascend_ops
             bkW_ = gbW_;
             bkAlignW_ = align_up(bkW_, 64);
             
-            float use_byte = BUFFER_NUM * bkH_ * bkAlignW_ * sizeof(half) * 2;
-            use_byte += BUFFER_NUM * bkAlignW_ * sizeof(half) * 2;
-            use_byte += (WORK_LOCAL_SIZE+ 16 + 2 * bkAlignW_) * sizeof(float);  // bf16 增加 2* bkAlignW_ * sizeof(bfloat16_t) tbuf
+            float useByte = BUFFER_NUM * bkH_ * bkAlignW_ * sizeof(half) * 2;
+            useByte += BUFFER_NUM * bkAlignW_ * sizeof(half) * 2;
+            useByte += (WORK_LOCAL_SIZE + 16 + 2 * bkAlignW_) * sizeof(float);  // bf16 增加 2* bkAlignW_ * sizeof(bfloat16_t) tbuf
             
-            if(use_byte > ubSize){     
-                std::cout << __FUNCTION__ << ": " << "bkW_,bkAlignW_,UB = "<< bkW_ << "," << bkAlignW_ << "," << use_byte/1024 << " KB" << std::endl;
-                return 1; 
+            if (useByte > ubSize) {
+                std::cout << __FUNCTION__ << ": " << "bkW_,bkAlignW_,UB = "<< bkW_ << "," << bkAlignW_ << "," << useByte/1024 << " KB" << std::endl;
+                return 1;
             }
 
             return 0;
         }
 
         int layernorm_stride_lanuch(int64_t blockDim, void* stream,
-                const int64_t gbH, const int64_t gbW, const int64_t stride, const float epsilon, 
-                uint8_t* in, uint8_t* gamma, uint8_t* beta, uint8_t* out, int32_t dtype)
+            const int64_t gbH, const int64_t gbW, const int64_t stride, const float epsilon,
+            uint8_t* in, uint8_t* gamma, uint8_t* beta, uint8_t* out, int32_t dtype)
         {
             int64_t ubSize = 184 * 1024;
             
             int ret = judge_layernorm_stride_lanuch(gbW, ubSize);
-            if(ret == 0){
+            if (ret == 0) {
                 layernorm_stride_kernel_lanuch(blockDim, stream, gbH, gbW, stride, epsilon, in, gamma, beta, out, dtype);
                 return 0;
             }
@@ -285,7 +280,8 @@ namespace ascend_ops
             return 1;
         }
 
-        int64_t layernorm_stride_npu(int64_t blockDim, const int64_t hiddenDim, const double epsilon, torch::Tensor &in, torch::Tensor &gamma, torch::Tensor &beta, torch::Tensor &out) {
+        int64_t layernorm_stride_npu(int64_t blockDim, const int64_t hiddenDim, const double epsilon, torch::Tensor &in, torch::Tensor &gamma, torch::Tensor &beta, torch::Tensor &out)
+        {
             TORCH_CHECK(torch_npu::utils::is_npu(in), "input tensor must be on NPU device");
             TORCH_CHECK(torch_npu::utils::is_npu(gamma), "gama tensor must be on NPU device");
             TORCH_CHECK(torch_npu::utils::is_npu(beta), "beta tensor must be on NPU device");
@@ -299,12 +295,12 @@ namespace ascend_ops
 
             auto stream = c10_npu::getCurrentNPUStream().stream(false);
             int launchStatus = 0;
-            auto acl_call = [=, &launchStatus]() -> int
+            auto aclCall = [=, &launchStatus]() -> int
             {
                 launchStatus = layernorm_stride_lanuch(blockDim, stream, in.size(0) * in.size(1), hiddenDim, in.size(2), epsilon, (uint8_t *)in.data_ptr(), (uint8_t *)gamma.data_ptr(), (uint8_t *)beta.data_ptr(), (uint8_t *)out.data_ptr(), in.scalar_type() == at::kHalf ? 1 : 27);
                 return 0;
             };
-            at_npu::native::OpCommand::RunOpApi("layernormStride", acl_call);
+            at_npu::native::OpCommand::RunOpApi("layerNormStride", aclCall);
 
             return launchStatus;
         }
