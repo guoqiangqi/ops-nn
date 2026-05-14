@@ -21,6 +21,7 @@
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_HWmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_BBmode.h"
+#include "common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
@@ -1050,8 +1051,9 @@ bool Conv2dTiling::CheckL1SizeLimitsKernelFullLoad(bool isC04)
     uint64_t minL1LoadSize = biasUsedL1Size + scaleUsedL1Size + fmapUsedL1Size + weightUsedL1Size;
     if (minL1LoadSize > platformInfo.l1Size) {
         if (platformInfo.npuArch == NpuArch::DAV_5102) {
-            OP_LOGE(nodeType, "%s AscendC: KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
-                nodeType.c_str(), minL1LoadSize, platformInfo.l1Size);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeType.c_str(), "x, filter",
+                FormatString("KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
+                    minL1LoadSize, platformInfo.l1Size).c_str());
         } else {
             OP_LOGD(nodeType, "%s AscendC: KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
                 nodeType.c_str(), minL1LoadSize, platformInfo.l1Size);
