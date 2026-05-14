@@ -30,10 +30,9 @@ constexpr int32_t SIMT_TILE_SIZE = SIMT_BLOCK_DIM * ITEMS_PER_THREAD; // 512
 template <typename T>
 __simt_callee__ __aicore__ inline int SimtScalarCompare(T lhs, T rhs)
 {
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
+    if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
         uint16_t lu = *reinterpret_cast<const uint16_t *>(&lhs);
         uint16_t ru = *reinterpret_cast<const uint16_t *>(&rhs);
-        // totalOrder: negative → invert all bits, positive → flip sign bit only
         if (lu & 0x8000U) { lu = ~lu; } else { lu ^= 0x8000U; }
         if (ru & 0x8000U) { ru = ~ru; } else { ru ^= 0x8000U; }
         if (lu < ru) return -1;
@@ -1061,7 +1060,7 @@ private:
             coreStart_, coreLen_,
             (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
-            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+            (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
             (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
             returnCountsFlag);
         SyncEvent<HardEvent::MTE3_S>();
@@ -1087,7 +1086,7 @@ private:
             Simt::VF_CALL<SimtGatherRows<T>>(
                 Simt::Dim3(blockDimX_),
                 outStart, outEnd,
-                (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
+                (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                 effectiveInputFlat_,
                 (__gm__ T *)valueOutGm_.GetPhyAddr(),
                 rowLen_);
