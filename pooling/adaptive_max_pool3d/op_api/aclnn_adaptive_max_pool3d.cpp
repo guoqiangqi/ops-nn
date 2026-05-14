@@ -334,15 +334,15 @@ static aclnnStatus DoMaxPool3D(
     kernelSizeArr.push_back(kernelDSize);
     kernelSizeArr.push_back(kernelHSize);
     kernelSizeArr.push_back(kernelWSize);
-    const aclIntArray* kernelSize = executor->AllocIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    auto kernelSize = executor->AllocIntArray(kernelSizeArr.data(), kernelSizeArr.size());
     CHECK_RET(kernelSize != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    const aclIntArray* stride = executor->AllocIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    auto stride = executor->AllocIntArray(kernelSizeArr.data(), kernelSizeArr.size());
     CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
     std::vector<int64_t> paddingArr = {0, 0, 0};
-    const aclIntArray* padding = executor->AllocIntArray(paddingArr.data(), paddingArr.size());
+    auto padding = executor->AllocIntArray(paddingArr.data(), paddingArr.size());
     CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
     std::vector<int64_t> dilationArr = {1, 1, 1};
-    const aclIntArray* dilation = executor->AllocIntArray(dilationArr.data(), dilationArr.size());
+    auto dilation = executor->AllocIntArray(dilationArr.data(), dilationArr.size());
     CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     bool ceilMode = false;
