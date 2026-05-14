@@ -26,8 +26,10 @@
 namespace {
 constexpr uint64_t CUBE_BLOCK = 16;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32;
+constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
+constexpr uint32_t CORE_RATIO = 2U;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_ASW;
@@ -37,19 +39,68 @@ namespace optiling {
 
 AdaptiveSlidingWindowMixTiling::AdaptiveSlidingWindowMixTiling(gert::TilingContext* context)
     : AdaptiveSlidingWindowTiling(context)
-{}
+{
+    Reset();
+    inputParams_.Reset();
+    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
+}
 
 AdaptiveSlidingWindowMixTiling::AdaptiveSlidingWindowMixTiling(
     gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
     : AdaptiveSlidingWindowTiling(context, out)
-{}
+{
+    Reset();
+    InitCompileInfo();
+    inputParams_.Reset();
+    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3TilingDataParams);
+}
 
 bool AdaptiveSlidingWindowMixTiling::IsCapable()
 {
     SetBf16Compat();
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
-    return (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_) && inputParams_.cDtype != ge::DT_INT32;
+    return (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isSupportS4S4_) &&
+           inputParams_.cDtype != ge::DT_INT32;
+}
+
+bool AdaptiveSlidingWindowMixTiling::AnalyzeInputs()
+{
+    if (!QuantBatchMatmulV3TilingBase::AnalyzeInputs()) {
+        return false;
+    }
+    isSupportS4S4_ =
+        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
+    if (isSupportS4S4_) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
+    return true;
+}
+
+ge::graphStatus AdaptiveSlidingWindowMixTiling::GetWorkspaceSize()
+{
+    OP_LOGE_IF(
+        AdaptiveSlidingWindowTiling::GetWorkspaceSize() != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED, inputParams_.opName,
+        "GetWorkspaceSize failed.");
+    if (isSupportS4S4_) {
+        uint64_t aInt8Size = inputParams_.batchC * inputParams_.mSize * inputParams_.kSize;
+        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
+        workspaceSize_ +=
+            ops::CeilAlign(aInt8Size, BASIC_BLOCK_SIZE_128) + ops::CeilAlign(bInt8Size, BASIC_BLOCK_SIZE_128);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+bool AdaptiveSlidingWindowMixTiling::CheckCoreNum() const
+{
+    if (compileInfo_.aivNum != CORE_RATIO * compileInfo_.aicNum) {
+        OP_LOGE(
+            inputParams_.opName, "For mix template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.",
+            compileInfo_.aicNum, compileInfo_.aivNum);
+        return false;
+    }
+    return true;
 }
 
 bool AdaptiveSlidingWindowMixTiling::CalcBasicBlock()

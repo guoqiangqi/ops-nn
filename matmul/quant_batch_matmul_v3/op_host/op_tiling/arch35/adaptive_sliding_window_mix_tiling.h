@@ -24,8 +24,12 @@ public:
     AdaptiveSlidingWindowMixTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
     ~AdaptiveSlidingWindowMixTiling() override = default;
 
+    ge::graphStatus GetWorkspaceSize() override;
+
 protected:
     bool IsCapable() override;
+    bool AnalyzeInputs() override;
+    bool CheckCoreNum() const override;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
@@ -33,6 +37,7 @@ protected:
 
 private:
     void UpdateAFullLoadStatus();
+    bool isSupportS4S4_ = false;
 };
 
 } // namespace optiling
