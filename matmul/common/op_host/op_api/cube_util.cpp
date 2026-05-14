@@ -98,13 +98,10 @@ bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType) 
         case USE_FP32_ADD:
             OP_LOGD("The cubeMathType is USE_FP32_ADD.");
             return CheckSocSupportDtype(cubeTensorDtype, false);
-        case USE_HIGH_PREC_MODE:
-            OP_LOGD("The cubeMathType is USE_HIGH_PREC_MODE.");
-            return true;
         default:
           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                   "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
-                  "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32, 4: USE_FP32_ADD, 5: USE_HIGH_PREC_MODE}, but got %d",
+                  "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32, 4: USE_FP32_ADD}, but got %d",
                   cubeMathType);
           return false;
     }
