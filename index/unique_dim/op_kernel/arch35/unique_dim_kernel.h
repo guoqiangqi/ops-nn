@@ -36,6 +36,12 @@ __simt_callee__ __aicore__ inline int SimtScalarCompare(T lhs, T rhs)
         if (lu < ru) return -1;
         if (lu > ru) return 1;
         return 0;
+    } else if constexpr (IsSameType<T, double>::value) {
+        uint64_t lu = *reinterpret_cast<const uint64_t *>(&lhs) ^ 0x8000000000000000ULL;
+        uint64_t ru = *reinterpret_cast<const uint64_t *>(&rhs) ^ 0x8000000000000000ULL;
+        if (lu < ru) return -1;
+        if (lu > ru) return 1;
+        return 0;
     } else {
         if (lhs < rhs) return -1;
         if (lhs > rhs) return 1;
