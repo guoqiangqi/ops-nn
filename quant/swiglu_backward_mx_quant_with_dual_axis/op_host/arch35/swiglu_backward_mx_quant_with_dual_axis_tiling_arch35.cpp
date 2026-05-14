@@ -208,17 +208,18 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckScaleShape(const g
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale1",
         Ops::Base::ToString(mxScale1Shape).c_str(), reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
-    int64_t mxScaleShapeDim1 = Ops::Base::CeilDiv(tilingParams_.dimN, SPLIT_BLOCK_H);
+    // mxScale1 dim1 = CeilDiv(2N, 64) — 基于 concat 后的 2N 列，axis=-1 每 32 个一组，交织存储
+    int64_t mxScaleShapeDim1 = Ops::Base::CeilDiv(tilingParams_.dimN * DIGIT_TWO, SPLIT_BLOCK_H);
     std::string reasonMsgDim1 = "x shape is " + Ops::Base::ToString(xShape) +
-        ", the value of the 1st dimension of mx_scale1 shape must be equal to Ceil(x_shape[1] / 2 / 64)";
+        ", the value of the 1st dimension of mx_scale1 shape must be CeilDiv(2N, 64)";
     OP_CHECK_IF(mxScale1Shape.GetDim(1) != mxScaleShapeDim1,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale1",
         Ops::Base::ToString(mxScale1Shape).c_str(), reasonMsgDim1.c_str()),
         return ge::GRAPH_FAILED);
 
     std::string reasonScale2MsgDim1 =
-        "x shape is " + Ops::Base::ToString(xShape) + ", mx_scale2 shape[1] must be equal to x_shape[1] / 2";
-    OP_CHECK_IF(mxScale2Shape.GetDim(1) != tilingParams_.dimN,
+        "x shape is " + Ops::Base::ToString(xShape) + ", mx_scale2 shape[1] must be equal to 2N (output col width)";
+    OP_CHECK_IF(mxScale2Shape.GetDim(1) != tilingParams_.dimN * DIGIT_TWO,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_cale2",
         Ops::Base::ToString(mxScale2Shape).c_str(), reasonScale2MsgDim1.c_str()),
         return ge::GRAPH_FAILED);

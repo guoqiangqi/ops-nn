@@ -133,6 +133,9 @@ private:
     __aicore__ inline void ComputeFP4FromHalf(MicroAPI::RegTensor<float> &Reg);
     __aicore__ inline void CopyOut(int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset,
         int64_t blockCount, int64_t blockCountAlign, int64_t dataLen, int64_t dataLenAlign);
+    __aicore__ inline void CopyOutSplit(int64_t yOffsetA, int64_t scale1OffsetA, int64_t scale2OffsetA,
+        int64_t yOffsetB, int64_t scale1OffsetB, int64_t scale2OffsetB,
+        int64_t blockCount, int64_t blockCountAlign, int64_t halfDataLen);
 
 protected:
     static constexpr MicroAPI::CastTrait castTraitBF16toFp4 = { MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT,
@@ -479,15 +482,24 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             mxScaleQueue2_.template EnQue(mxScale2);
             outQueue2_.template EnQue(y2);
 
-            // CopyOut: 输出行宽=2N，每次写 512 列（concat 后的 gradA+gradB）
-            // y1_out 布局: 每行 [gradA_col0~255 | gradB_col0~255]，行宽=2N
-            // colOffset 是在 N 范围内的偏移，输出位置 = row * 2N + colOffset * 2
-            int64_t yGmOffset = absRowStart * dimNOut_ + colOffset * DIGIT_TWO;
+            // CopyOut: 输出布局 y1_out[M, 2N] = [gradA_全部N列 | gradB_全部N列]
+            // 需要拆成两次：前半(gradA)写到 colOffset，后半(gradB)写到 N+colOffset
             int64_t dimNeg1ScaleNumQuant = dimNOut_ / BLOCK_SIZE; // 2N/32
-            int64_t scale1GmOffset = absRowStart * dimNeg1ScaleNumQuant + (colOffset * DIGIT_TWO) / BLOCK_SIZE;
             int64_t scale2RowIdx = scale2GmRowOffset + rowBlockIdx * ubRowCount_ / BLOCK_SIZE;
-            int64_t scale2GmOffset = scale2RowIdx * dimNOut_ + colOffset * DIGIT_TWO * DIGIT_TWO;
-            CopyOut(yGmOffset, scale1GmOffset, scale2GmOffset, calcRow, calcPadRowAlgin, quantCalcCol, alignDim1OutAlgin);
+
+            // GM offsets for gradA part
+            int64_t yGmOffsetA = absRowStart * dimNOut_ + colOffset;
+            int64_t scale1GmOffsetA = absRowStart * dimNeg1ScaleNumQuant + colOffset / BLOCK_SIZE;
+            int64_t scale2GmOffsetA = scale2RowIdx * dimNOut_ + colOffset * DIGIT_TWO;
+
+            // GM offsets for gradB part
+            int64_t yGmOffsetB = absRowStart * dimNOut_ + dimN_ + colOffset;
+            int64_t scale1GmOffsetB = absRowStart * dimNeg1ScaleNumQuant + (dimN_ + colOffset) / BLOCK_SIZE;
+            int64_t scale2GmOffsetB = scale2RowIdx * dimNOut_ + (dimN_ + colOffset) * DIGIT_TWO;
+
+            CopyOutSplit(yGmOffsetA, scale1GmOffsetA, scale2GmOffsetA,
+                yGmOffsetB, scale1GmOffsetB, scale2GmOffsetB,
+                calcRow, calcPadRowAlgin, calcCol);
         }
     }
 }
@@ -504,8 +516,7 @@ __aicore__ inline void
 SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyInSwiglu(int64_t absRowStart,
     int64_t colOffset, int64_t calcRow, int64_t calcCol)
 {
-    int64_t xRowStride = dimN_; // x 的行步长 = 2N（dimN_ 在反向中已经是 lastDim = 2N）
-    int64_t halfDimN = dimN_ / DIGIT_TWO; // N = x尾轴/2
+    int64_t xRowStride = dimNOut_; // x 的行步长 = 2N
 
     LocalTensor<xDtype> xLocal = inQueue_.template AllocTensor<xDtype>();
 
@@ -520,7 +531,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
     DataCopyPad(xLocal, xGm_[leftGmOffset], copyParams, padParams);
 
     // Right half: x[absRowStart, N + colOffset .. N + colOffset + calcCol - 1] → xLocal[inHalfSize_..]
-    int64_t rightGmOffset = leftGmOffset + halfDimN;
+    int64_t rightGmOffset = leftGmOffset + dimN_; // 偏移 N 列
     DataCopyPad(xLocal[inHalfSize_], xGm_[rightGmOffset], copyParams, padParams);
 
     inQueue_.template EnQue(xLocal);
@@ -710,7 +721,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
     __ubuf__ xDtype *outAddr, uint32_t alignDim1Out)
 {
     uint32_t localOneBlockNum = oneBlockCountB16_;
-    uint32_t outAllNum = ubRowLen_;
+    uint32_t outAllNum = ubRowLenQuant_; // 输出行步长=512（swigluBuf_ 每行宽度）
     uint16_t dim0VfTimes = blockCount;
     uint32_t localVfLenFp32 = VF_LEN_FP32;
     uint16_t dim1VfTimes = static_cast<uint16_t>(dataLen / VF_LEN_FP32);
@@ -835,7 +846,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
     __ubuf__ xDtype *dyAddr, __ubuf__ xDtype *outAddr, uint32_t alignDim1Out)
 {
     uint32_t localOneBlockNum = oneBlockCountB16_;
-    uint32_t outAllNum = ubRowLen_;
+    uint32_t outAllNum = ubRowLenQuant_; // 输出行步长=512（swigluBuf_ 每行宽度）
     uint16_t dim0VfTimes = blockCount;
     uint32_t localVfLenFp32 = VF_LEN_FP32;
     uint16_t dim1VfTimes = static_cast<uint16_t>(dataLen / VF_LEN_FP32);
@@ -1782,6 +1793,86 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
     // Dequeue and copy scale2 (axis=-2)
     LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2_.template DeQue<uint8_t>();
     DataCopyPad(mxScaleGm2_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
+    mxScaleQueue2_.FreeTensor(mxScale2Local);
+}
+
+// ============================================================================
+// CopyOutSplit — 从 outQueue（行宽=512）中分别取前半和后半（各 halfDataLen 列），
+// 写到 GM 的两个不同位置（gradA 和 gradB 的输出位置）。
+// ============================================================================
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+    uint64_t isGroupIdx>
+__aicore__ inline void
+SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::CopyOutSplit(
+    int64_t yOffsetA, int64_t scale1OffsetA, int64_t scale2OffsetA,
+    int64_t yOffsetB, int64_t scale1OffsetB, int64_t scale2OffsetB,
+    int64_t blockCount, int64_t blockCountAlign, int64_t halfDataLen)
+{
+    uint16_t outBurst = static_cast<uint16_t>(blockCount);
+    uint32_t outBlockLen = 0;
+    uint32_t srcStride = 0;
+    uint32_t dstStride = 0;
+
+    // srcStride: outQueue 每行 512 个元素，取 halfDataLen 列后跳过 (512-halfDataLen)
+    // dstStride: GM 每行 2N 个元素，写 halfDataLen 列后跳过 (2N-halfDataLen)
+    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
+        outBlockLen = static_cast<uint32_t>(halfDataLen / DIGIT_TWO * sizeof(uint8_t));
+        srcStride = static_cast<uint32_t>((ubRowLenQuant_ - halfDataLen) / DIGIT_TWO * sizeof(uint8_t) / UB_BLOCK_SIZE);
+        dstStride = static_cast<uint32_t>((dimNOut_ - halfDataLen) / DIGIT_TWO * sizeof(uint8_t));
+    } else {
+        outBlockLen = static_cast<uint32_t>(halfDataLen * sizeof(uint8_t));
+        srcStride = static_cast<uint32_t>((ubRowLenQuant_ - halfDataLen) * sizeof(y1Dtype) / UB_BLOCK_SIZE);
+        dstStride = static_cast<uint32_t>((dimNOut_ - halfDataLen) * sizeof(uint8_t));
+    }
+    DataCopyExtParams yCopyOutParams = { outBurst, outBlockLen, srcStride, dstStride, 0 };
+
+    // scale1 params
+    uint32_t halfDataLenAlign = ops::CeilDiv(halfDataLen, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
+    uint32_t scale1OutLen = halfDataLenAlign / BLOCK_SIZE;
+    uint32_t scale1SrcStride = static_cast<uint32_t>((ubRowLenQuant_ / BLOCK_SIZE) - scale1OutLen);
+    uint32_t scale1DstStride = static_cast<uint32_t>(ops::CeilAlign(dimNOut_, DOUBLE_BLOCK_SIZE) / BLOCK_SIZE - scale1OutLen);
+    DataCopyExtParams scale1CopyOutParams = { outBurst, static_cast<uint32_t>(scale1OutLen * sizeof(uint8_t)),
+        scale1SrcStride, scale1DstStride, 0 };
+
+    // scale2 params
+    uint32_t scaleSrcStride =
+        DIGIT_TWO * ops::CeilDiv(halfDataLen, UB_BLOCK_SIZE) - ops::CeilDiv(DIGIT_TWO * halfDataLen, UB_BLOCK_SIZE);
+    DataCopyExtParams scale2CopyOutParams = { static_cast<uint16_t>(blockCountAlign / DOUBLE_BLOCK_SIZE),
+        static_cast<uint32_t>(halfDataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
+        static_cast<uint32_t>(DIGIT_TWO * (dimNOut_ - halfDataLen) * sizeof(uint8_t)), 0 };
+
+    // DeQue all outputs once
+    LocalTensor<uint8_t> y1Local = outQueue1_.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> y2Local = outQueue2_.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> mxScale1Local = mxScaleQueue1_.template DeQue<uint8_t>();
+    LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2_.template DeQue<uint8_t>();
+
+    int64_t srcOffsetHalf = halfDataLen;
+    int64_t yOffsetANow = yOffsetA;
+    int64_t yOffsetBNow = yOffsetB;
+    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
+        srcOffsetHalf = halfDataLen / DIGIT_TWO;
+        yOffsetANow = yOffsetA / DIGIT_TWO;
+        yOffsetBNow = yOffsetB / DIGIT_TWO;
+    }
+
+    // Part A: 前半 (gradA) — src offset = 0
+    DataCopyPad(yGm1_[yOffsetANow], y1Local, yCopyOutParams);
+    DataCopyPad(yGm2_[yOffsetANow], y2Local, yCopyOutParams);
+    DataCopyPad(mxScaleGm1_[scale1OffsetA], mxScale1Local, scale1CopyOutParams);
+    DataCopyPad(mxScaleGm2_[scale2OffsetA], mxScale2Local, scale2CopyOutParams);
+
+    // Part B: 后半 (gradB) — src offset = halfDataLen
+    DataCopyPad(yGm1_[yOffsetBNow], y1Local[srcOffsetHalf], yCopyOutParams);
+    DataCopyPad(yGm2_[yOffsetBNow], y2Local[srcOffsetHalf], yCopyOutParams);
+    int64_t scale1SrcOffset = halfDataLen / BLOCK_SIZE;
+    DataCopyPad(mxScaleGm1_[scale1OffsetB], mxScale1Local[scale1SrcOffset], scale1CopyOutParams);
+    DataCopyPad(mxScaleGm2_[scale2OffsetB], mxScale2Local[halfDataLen * DIGIT_TWO], scale2CopyOutParams);
+
+    // Free all
+    outQueue1_.FreeTensor(y1Local);
+    outQueue2_.FreeTensor(y2Local);
+    mxScaleQueue1_.FreeTensor(mxScale1Local);
     mxScaleQueue2_.FreeTensor(mxScale2Local);
 }
 } // namespace SwigluBackwardMxQuantWithDualAxis
