@@ -62,7 +62,7 @@ extern "C" __global__ __aicore__ void foreach_neg(GM_ADDR x, GM_ADDR y, GM_ADDR 
     }
 
     else if (TILING_KEY_IS(7)) {
-        ForeachImplictOutputLevelZeroApi<uint8_t, uint8_t, Sub, 2, 1> op;
+        ForeachImplictOutputLevelZeroApi<uint8_t, uint8_t, Neg, 2, 1> op;
         op.Init(x, y, userWS, &tilingData, uint8_t(0));
         op.Process();
     }
