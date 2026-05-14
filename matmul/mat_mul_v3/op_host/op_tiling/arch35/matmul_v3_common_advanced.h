@@ -58,8 +58,8 @@ constexpr double CUBE_BOUND_RATIO = 0.85;
 constexpr double EPSILON = 1e-9;
 constexpr uint64_t SK_SPLITK_THRESHOLD = 1024UL;
 constexpr int64_t FP32_K_SWITCH_THRESHOLD = 268435456; // 1024 * 32 * 8192
-constexpr int64_t FP32_SPLIT_K_THRESHOLD1 = 1024;
-constexpr int64_t FP32_SPLIT_K_THRESHOLD2 = 8192;
+constexpr uint64_t FP32_SPLIT_K_THRESHOLD1 = 1024UL;
+constexpr uint64_t FP32_SPLIT_K_THRESHOLD2 = 8192UL;
 
 struct BatchMatMulV3RunInfo {
     uint64_t iterBatch = 0UL;
@@ -110,8 +110,6 @@ struct MatMulV3Args {
     uint64_t fusedOpType = 0UL;
     uint64_t batchX3 = 1UL;
     bool hasX3Input = false;
-    bool isSplitK = false;
-    bool isSlice = false;
     bool isForceGrpAccForFp32 = false;
     MatMulV3BatchInfo *batchInfo = nullptr;
 };
