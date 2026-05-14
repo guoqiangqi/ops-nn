@@ -124,6 +124,7 @@ static ge::graphStatus MaskedScatterTilingFunc(gert::TilingContext* context)
     tiling->tailDataNum = actualTailDataNum;
     tiling->coreNum = usedCores;
     tiling->tilingKey = tilingKey;
+    tiling->coreUpdateStride = (usedCores > 0) ? (updatesElements / usedCores) : 0;
 
     // ---------- 11. Workspace / blockDim ----------
     OP_CHECK_IF(

@@ -45,6 +45,8 @@ private:
     uint32_t tileSize_;
     uint32_t tailDataNum_;
     uint32_t tilingKey_;
+    uint32_t updIdx_;           // Cross-tile persistent updates index (member, not local!)
+    uint32_t coreUpdateStride_; // Approx updates per core
 
     GlobalTensor<T> xGm_;
     GlobalTensor<uint8_t> maskGm_;
@@ -69,6 +71,7 @@ __aicore__ inline void MaskedScatterOp<T>::Init(
     tailDataNum_   = t->tailDataNum;
     coreNum_       = t->coreNum;
     tilingKey_     = t->tilingKey;
+    coreUpdateStride_ = t->coreUpdateStride;
 
     coreId_ = GetBlockIdx();
 
@@ -85,6 +88,16 @@ __aicore__ inline void MaskedScatterOp<T>::Init(
     pipe.InitBuffer(xInQue_, BUFFER_NUM, xAllocSize);
     pipe.InitBuffer(maskInQue_, BUFFER_NUM, maskAllocSize);
     pipe.InitBuffer(yOutQue_, BUFFER_NUM, xAllocSize);
+
+    // Per-core updates starting offset: scan prior-cores' mask entries for True count
+    // This ensures each core starts reading updates from the correct global position
+    uint32_t coreOffset = coreId_ * coreDataNum_;
+    updIdx_ = 0;
+    for (uint32_t i = 0; i < coreOffset; i++) {
+        if (maskGm_.GetValue(i) != 0) {
+            updIdx_++;
+        }
+    }
 }
 
 template <typename T>
@@ -134,13 +147,14 @@ __aicore__ inline void MaskedScatterOp<T>::ComputeTensor(uint32_t, uint32_t data
     LocalTensor<uint8_t> maskLocal = maskInQue_.DeQue<uint8_t>();
     LocalTensor<T> yLocal = yOutQue_.AllocTensor<T>();
 
-    uint32_t updIdx = 0;
+    // Use member updIdx_ (persistent across tiles & cores)
+    // It was initialized in Init() to this core's correct global offset
 
     for (uint32_t i = 0; i < dataNum; i++) {
         if (maskLocal.GetValue(i) != 0) {
-            if (updIdx < updatesElements_) {
-                yLocal.SetValue(i, updatesGm_.GetValue(updIdx));
-                updIdx++;
+            if (updIdx_ < updatesElements_) {
+                yLocal.SetValue(i, updatesGm_.GetValue(updIdx_));
+                updIdx_++;
             } else {
                 yLocal.SetValue(i, xLocal.GetValue(i));
             }

@@ -10,6 +10,7 @@ struct MaskedScatterTilingData {
     uint32_t tailDataNum;     // Elements in last tile
     uint32_t coreNum;         // Number of cores used
     uint32_t tilingKey;       // 0=scalar, 1=tensor mode
+    uint32_t coreUpdateStride; // Approx updates per core (= updatesElements / coreNum)
 };
 
 #endif  // __MASKED_SCATTER_TILING_DATA_H__
