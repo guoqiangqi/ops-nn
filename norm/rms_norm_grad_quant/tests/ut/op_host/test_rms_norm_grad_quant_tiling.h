@@ -16,7 +16,7 @@
 namespace optiling {
 
 struct RmsNormGradQuantCompileInfo {
-    uint64_t totalCoreNum = 0;
+    uint32_t totalCoreNum = 0;
     uint64_t totalUbSize = 0;
 };
 } // namespace optiling

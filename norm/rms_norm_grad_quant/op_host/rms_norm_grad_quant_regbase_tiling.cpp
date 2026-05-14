@@ -284,11 +284,18 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
     auto dxDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dxDesc);
     auto dxDtype = dxDesc->GetDataType();
-    if (dyDtype_ != dxDtype) {
-        std::string dtypeMsg = ToString(dxDtype) + " and " + ToString(dyDtype_);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dx and dy", dtypeMsg.c_str(),
-            "The dtypes of output dx and input dy should be the same");
-        return ge::GRAPH_FAILED;
+    if (hasScalesX_ == ComputeModeScalesX::WITH_SCALES_X) {
+        OP_CHECK_IF(
+            (dxDtype != ge::DataType::DT_HIFLOAT8),
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dx", ToString(dxDtype).c_str(), "HIFLOAT8"),
+            return ge::GRAPH_FAILED);
+    } else {
+        if (dyDtype_ != dxDtype) {
+            std::string dtypeMsg = ToString(dxDtype) + " and " + ToString(dyDtype_);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dx and dy", dtypeMsg.c_str(),
+                "The dtypes of output dx and input dy should be the same");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     auto dgammaDesc = context_->GetOutputDesc(1);
