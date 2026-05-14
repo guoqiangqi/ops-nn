@@ -93,47 +93,67 @@ public:
         }
         int64_t blockShapeN = Get<MNK_N0>(blockShape);
         int64_t N = Get<MNK_N>(problemShape_);
-        // Fixpipe writes matmul result to UB in compact layout (srcStride=0)
-        int64_t dataCount = blockShapeM * blockShapeN;
-        if (dataCount <= 0) {
+        int64_t blockShapeNAlign = static_cast<int64_t>(
+            Cmct::Gemm::Align(static_cast<uint64_t>(blockShapeN),
+                              static_cast<uint64_t>(AscendC::AuxGetC0Size<DataTypeOut>())));
+        int64_t resultCount = blockShapeM * blockShapeNAlign;
+        if (resultCount <= 0) {
             return;
         }
         // GM offset: SubBlock 1 needs extra offset
         int64_t offset = dstOffset + halfBlockShapeM * N * (AscendC::GetSubBlockIdx() & 0x1);
 
-        // UB layout: [matmul result: dataCount] [x3: dataCount] [output: dataCount]
-        AscendC::LocalTensor<DataTypeIn> x3Local = ubLocalTmp_[dataCount];
-        AscendC::LocalTensor<DataTypeIn> outLocal = ubLocalTmp_[dataCount * 2];
-
-        // Step 1: Read x3 from GM to UB (compact layout)
-        AscendC::DataCopyExtParams x3CopyParams{
-            static_cast<uint16_t>(blockShapeM),
-            static_cast<uint32_t>(blockShapeN * sizeof(DataTypeIn)),
-            static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeIn)),
-            0,
-            0};
-        AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
-        AscendC::DataCopyPad(x3Local, x3Global_[offset], x3CopyParams, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-
-        // Step 2: Add or Mul (result to separate output buffer)
-        if constexpr (AscendC::IsSameType<FusionOp_, FusionAdd<DataTypeOut_, DataTypeIn_>>::value) {
-            AscendC::Add(outLocal, ubLocalTmp_, x3Local, dataCount);
-        } else {
-            AscendC::Mul(outLocal, ubLocalTmp_, x3Local, dataCount);
+        // Fixpipe writes each UB row with N aligned to C0. Keep x3 in the same row layout.
+        int64_t ubHalfElems = (AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)) >> 1;
+        int64_t x3StageElems = ubHalfElems - resultCount;
+        int64_t stageRows = x3StageElems / blockShapeNAlign;
+        ASCENDC_ASSERT(stageRows > 0,
+            { KERNEL_LOG(KERNEL_EORROR, "Unsupport fixpipe fusion UB size %ld, %ld, %ld!",
+                  ubHalfElems, resultCount, blockShapeNAlign); });
+        if (stageRows <= 0) {
+            return;
         }
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
 
-        // Step 3: Write output to GM (compact in UB, stride in GM)
-        AscendC::DataCopyExtParams outCopyParams{
-            static_cast<uint16_t>(blockShapeM),
-            static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
-            0,
-            static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)),
-            0};
-        AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outLocal, outCopyParams);
+        stageRows = AscendC::Std::min(stageRows, blockShapeM);
+        AscendC::LocalTensor<DataTypeIn> x3Local = ubLocalTmp_[resultCount];
+        AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
+        uint32_t x3DstStride =
+            static_cast<uint32_t>((blockShapeNAlign - blockShapeN) * sizeof(DataTypeIn) / UB_ALIGN_SIZE);
+        uint32_t outSrcStride =
+            static_cast<uint32_t>((blockShapeNAlign - blockShapeN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE);
+
+        for (int64_t rowOffset = 0; rowOffset < blockShapeM; rowOffset += stageRows) {
+            int64_t curRows = AscendC::Std::min(stageRows, blockShapeM - rowOffset);
+            int64_t curCount = curRows * blockShapeNAlign;
+            int64_t curOffset = offset + rowOffset * N;
+            AscendC::LocalTensor<DataTypeIn> mmLocal = ubLocalTmp_[rowOffset * blockShapeNAlign];
+
+            AscendC::DataCopyExtParams x3CopyParams{
+                static_cast<uint16_t>(curRows),
+                static_cast<uint32_t>(blockShapeN * sizeof(DataTypeIn)),
+                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeIn)),
+                x3DstStride,
+                0};
+            AscendC::DataCopyPad(x3Local, x3Global_[curOffset], x3CopyParams, padParams);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+
+            if constexpr (AscendC::IsSameType<FusionOp_, FusionAdd<DataTypeOut_, DataTypeIn_>>::value) {
+                AscendC::Add(mmLocal, mmLocal, x3Local, curCount);
+            } else {
+                AscendC::Mul(mmLocal, mmLocal, x3Local, curCount);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+
+            AscendC::DataCopyExtParams outCopyParams{
+                static_cast<uint16_t>(curRows),
+                static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
+                outSrcStride,
+                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)),
+                0};
+            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[curOffset], mmLocal, outCopyParams);
+        }
     }
 
     __aicore__ inline auto GetTensor(uint64_t uBPingPong)
