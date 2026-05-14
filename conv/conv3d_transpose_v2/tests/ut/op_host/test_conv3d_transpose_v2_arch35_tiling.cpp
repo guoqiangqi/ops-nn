@@ -242,7 +242,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
             .NodeInputTd(0, ge::DT_INT32, param.input_size_format, param.input_size_format)
             .NodeInputTd(1, ge::DT_BF16, param.x_ori_format, param.x_format)
             .NodeInputTd(2, ge::DT_BF16, param.filter_ori_format, param.filter_format)
-            .NodeInputTd(3, ge::DT_BF16, param.bias_ori_format, param.bias_format)
+            .NodeInputTd(3, ge::DT_FLOAT, param.bias_ori_format, param.bias_format)
             .NodeInputTd(4, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND) // offset_w
             .NodeOutputTd(0, ge::DT_BF16, param.y_ori_format, param.y_format)
             .CompileInfo(&compile_info)
@@ -446,7 +446,8 @@ Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {
      true,
      5,
      16777218,
-     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "1 1 1 1 1 1 5 0 2 2 2 2 2 1 16 4 4 1 0 0 1 1 2 2 2 2 1 1 1 1 1 4 4 5 5 5 5 2 2 1 1 1 1 1 0 0 0 0 0 0 4 1 1 1 1 1 "
+     "1 1 1 2 16 1 32 64 16 1 1 5 0 1 0 30 0 0 0 0 0 0 0 0 0 0 0 0 0 "},
     // 新增带 bias 的测试用例
     {"conv3d_transpose_6_with_bias",
      "3510",
