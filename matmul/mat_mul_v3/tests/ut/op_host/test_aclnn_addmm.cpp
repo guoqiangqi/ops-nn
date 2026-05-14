@@ -1128,7 +1128,7 @@ TEST_F(l2_addmm_test, addmm_inplace_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
 }
 
 // 910b架构下使用USE_FP32_ADD的测试用例
-TEST_F(l2_addmm_test, addmm_910b_fp16_fp16_use_fp32_add)
+TEST_F(l2_addmm_test, addmm_910b_fp16_fp16_use_hf32)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
     auto self = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -1146,7 +1146,7 @@ TEST_F(l2_addmm_test, addmm_910b_fp16_fp16_use_fp32_add)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_addmm_test, addmm_910b_bf16_bf16_use_fp32_add)
+TEST_F(l2_addmm_test, addmm_910b_bf16_bf16_use_hf32)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
     auto self = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
