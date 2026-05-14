@@ -21,6 +21,12 @@ using namespace Ops::Base;
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
+
+struct RmsNormGradQuantCompileInfo {
+    uint32_t totalCoreNum;
+    uint64_t totalUbSize;
+};
+
 static ge::graphStatus Tiling4RmsNormGradQuant(gert::TilingContext* context)
 {
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
@@ -57,7 +63,6 @@ static ge::graphStatus TilingPrepare4RmsNormGradQuant(gert::TilingParseContext* 
     return ge::GRAPH_SUCCESS;
 }
 
-struct RmsNormGradQuantCompileInfo {};
 IMPL_OP_OPTILING(RmsNormGradQuant)
     .Tiling(Tiling4RmsNormGradQuant)
     .TilingParse<RmsNormGradQuantCompileInfo>(TilingPrepare4RmsNormGradQuant);

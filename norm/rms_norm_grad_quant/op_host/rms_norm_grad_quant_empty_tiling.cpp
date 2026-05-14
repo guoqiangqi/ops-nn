@@ -27,6 +27,11 @@ static constexpr int64_t INPUT_INDEX_0 = 0;
 static constexpr int64_t INPUT_INDEX_1 = 1;
 static constexpr int64_t INPUT_INDEX_2 = 2;
 static constexpr int64_t INPUT_INDEX_3 = 3;
+static constexpr int64_t INPUT_INDEX_4 = 4;
+static constexpr int64_t INPUT_INDEX_5 = 5;
+static constexpr int64_t ATTR_INDEX_0 = 0;
+static constexpr int64_t ATTR_INDEX_1 = 1;
+static constexpr int64_t STATIC_QUANT_MODE = 0;
 static constexpr int64_t TWO = 2;
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOATBYTESIZE = 4;
@@ -152,6 +157,36 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsShape()
 
     CalcRowsAndCols(storageShape3);
 
+    // check scalesX
+    inputShape = context_->GetInputShape(INPUT_INDEX_4);
+    if (inputShape != nullptr) {
+        hasScalesX_ = rms_norm_grad_quant::ComputeModeScalesX::WITH_SCALES_X;
+        auto storageShape4 = inputShape->GetStorageShape();
+        if (storageShape4.GetDimNum() != 1 || storageShape4.GetDim(0) != 1) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeName(), "scalesX", ToString(storageShape4).c_str(),
+                "The shape of input scalesX should be same with [1]");
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        hasScalesX_ = rms_norm_grad_quant::ComputeModeScalesX::WITHOUT_SCALES_X;
+    }
+
+    // check zeroPointX
+    inputShape = context_->GetInputShape(INPUT_INDEX_5);
+    if (inputShape != nullptr) {
+        hasZeroPointX_ = rms_norm_grad_quant::ComputeModeZeroPointX::WITH_ZERO_POINT_X;
+        auto storageShape5 = inputShape->GetStorageShape();
+        if (storageShape5.GetDimNum() != 1 || storageShape5.GetDim(0) != 1) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context_->GetNodeName(), "zeroPointX", ToString(storageShape5).c_str(),
+                "The shape of input zeroPointX should be same with [1]");
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        hasZeroPointX_ = rms_norm_grad_quant::ComputeModeZeroPointX::WITHOUT_ZERO_POINT_X;
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -171,6 +206,33 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsDtypeAndFormat()
         if (dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), inputNames[i].c_str(),
                 ToString(dtype).c_str(), "FLOAT, FLOAT16 or BF16");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // check scalesX
+    auto scaleXDesc = context_->GetInputDesc(INPUT_INDEX_4);
+    if (scaleXDesc != nullptr) {
+        auto scaleXDtype = scaleXDesc->GetDataType();
+        if (scaleXDtype != ge::DataType::DT_FLOAT && scaleXDtype != ge::DataType::DT_BF16 &&
+            scaleXDtype != ge::DataType::DT_FLOAT16) {
+            std::string dtypeMsg = ToString(scaleXDtype);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "scalesX", dtypeMsg.c_str(),
+                "The dtype of input scalesX should be FLOAT, FLOAT16 or BF16");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // check zeroPointX
+    auto zeroPointXDesc = context_->GetInputDesc(INPUT_INDEX_5);
+    if (zeroPointXDesc != nullptr) {
+        auto zeroPointXDtype = zeroPointXDesc->GetDataType();
+        if (zeroPointXDtype != ge::DataType::DT_INT32) {
+            std::string dtypeMsg = ToString(zeroPointXDtype);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), "zeroPointX", dtypeMsg.c_str(),
+                "The dtype of input zeroPointX should be INT32");
             return ge::GRAPH_FAILED;
         }
     }
@@ -195,6 +257,25 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "Inputs dtype/format invalid.");
         return ge::GRAPH_FAILED;
     }
+
+    // set Attrs
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    // check quant
+    const char* quantMode = attrs->GetAttrPointer<char>(ATTR_INDEX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, quantMode);
+    if (strcmp(quantMode, "static") == 0) {
+        quantMode_ = STATIC_QUANT_MODE;
+    } else {
+        OP_CHECK_IF(
+            (true), OP_LOGE(context_->GetNodeName(), "the attr of quant mode should be static."),
+            return ge::GRAPH_FAILED);
+    }
+    // set divMode
+    const bool* divModePtr = attrs->GetBool(ATTR_INDEX_1);
+    bool divMode = (divModePtr == nullptr) ? true : *divModePtr;
+    divMode_ = divMode ? rms_norm_grad_quant::ComputeModeDivMode::DIV_MODE
+                       : rms_norm_grad_quant::ComputeModeDivMode::NOT_DIV_MODE;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -215,7 +296,13 @@ bool RmsNormGradQuantEmptyTiling::IsCapable()
 
 uint64_t RmsNormGradQuantEmptyTiling::GetTilingKey() const
 {
-    return tilingKey_;
+    rms_norm_grad_quant::RmsNormGradQuantTilingKey tilingKey;
+    tilingKey.SetComputeModeDx(computeModeDx_);
+    tilingKey.SetComputeModeDgamma(computeModeDgamma_);
+    tilingKey.SetComputeModeScalesX(hasScalesX_);
+    tilingKey.SetComputeModeZeroPointX(hasZeroPointX_);
+    tilingKey.SetComputeModeDivMode(divMode_);
+    return tilingKey.GetTilingKey();
 }
 
 ge::graphStatus RmsNormGradQuantEmptyTiling::PostTiling()
@@ -328,6 +415,8 @@ void RmsNormGradQuantEmptyTiling::LogTilingResult()
 ge::graphStatus RmsNormGradQuantEmptyTiling::DoOpTiling()
 {
     tilingKey_ = EMPTY_TENSOR_KEY;
+    computeModeDx_ = rms_norm_grad_quant::ComputeModeDx::FULL_LOAD;
+    computeModeDgamma_ = rms_norm_grad_quant::ComputeModeDgamma::EMPTY;
     // split cores
     ge::graphStatus result = CalcUsedCoreNumGamma();
     if (result != ge::GRAPH_SUCCESS) {

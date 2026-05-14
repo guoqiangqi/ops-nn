@@ -73,6 +73,11 @@
             ],
             "attrs": [
                 {
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
+                {
                     "name": "div_mode",
                     "dtype": "bool",
                     "value": null
@@ -155,6 +160,11 @@
                 }
             ],
             "attrs": [
+                {
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
                 {
                     "name": "div_mode",
                     "dtype": "bool",
@@ -239,6 +249,11 @@
             ],
             "attrs": [
                 {
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
+                {
                     "name": "div_mode",
                     "dtype": "bool",
                     "value": null
@@ -321,6 +336,11 @@
                 }
             ],
             "attrs": [
+                {
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
                 {
                     "name": "div_mode",
                     "dtype": "bool",
@@ -405,6 +425,11 @@
             ],
             "attrs": [
                 {
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
+                {
                     "name": "div_mode",
                     "dtype": "bool",
                     "value": null
@@ -488,6 +513,11 @@
             ],
             "attrs": [
                 {
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
+                {
                     "name": "div_mode",
                     "dtype": "bool",
                     "value": null
@@ -570,6 +600,11 @@
                 }
             ],
             "attrs": [
+                {
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
                 {
                     "name": "div_mode",
                     "dtype": "bool",

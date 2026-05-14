@@ -256,7 +256,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
     }
 
     // check scaleX
-    auto scaleXDesc = context_->GetIntputDesc(INPUT_INDEX_4);
+    auto scaleXDesc = context_->GetInputDesc(INPUT_INDEX_4);
     if (scaleXDesc != nullptr) {
         auto scaleXDtype = scaleXDesc->GetDataType();
         if (scaleXDtype != ge::DataType::DT_FLOAT && scaleXDtype != dyDtype_) {
@@ -269,7 +269,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsDtypeAndFormat()
     }
 
     // check zeroPointX
-    auto zeroPointXDesc = context_->GetIntputDesc(INPUT_INDEX_5);
+    auto zeroPointXDesc = context_->GetInputDesc(INPUT_INDEX_5);
     if (zeroPointXDesc != nullptr) {
         auto zeroPointXDtype = zeroPointXDesc->GetDataType();
         if (zeroPointXDtype != ge::DataType::DT_INT32) {
@@ -322,7 +322,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetShapeAttrsInfo()
 
     // set Attrs
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs)
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     // check quant
     const char* quantMode = attrs->GetAttrPointer<char>(ATTR_INDEX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, quantMode);
@@ -330,7 +330,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::GetShapeAttrsInfo()
         quantMode_ = STATIC_QUANT_MODE;
     } else {
         OP_CHECK_IF(
-            (true), OP_LOGE(nodeName_, "the attr of quant mode should be static."), return ge::GRAPH_FAILED);
+            (true), OP_LOGE(context_->GetNodeName(), "the attr of quant mode should be static."), return ge::GRAPH_FAILED);
     }
     // set divMode
     const bool* divModePtr = attrs->GetBool(ATTR_INDEX_1);
@@ -474,7 +474,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDgamma()
         // UB二分累加
         isFullLoadDG_ = false;
         // tilingKey_ += DG_SPLIT_KEY;
-        computeModeDgamma_ = ComputeModeDgamma::SPLIT_D;
+        computeModeDgamma_ = ComputeModeDgamma::WITH_LARGE_ROWS;
         // 反算一次UB能放下多少数据rows
         // 一行数据的buffer为(dy + x + dgamma + dgamma1) *64 + (binaryAddCache + rstd)
         maxRowsNumDG_ = ubSize_ / BUFFER_NUM / ((vlFp32_ * 4 + TWO) * FLOATBYTESIZE);
@@ -551,5 +551,5 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::DoOpTiling()
     return result;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(RmsNormGradQuant, RmsNormGradRegbaseDgammaTilingData, 1000);
+REGISTER_OPS_TILING_TEMPLATE(RmsNormGradQuant, RmsNormGradQuantRegbaseTiling, 1000);
 } // namespace optiling

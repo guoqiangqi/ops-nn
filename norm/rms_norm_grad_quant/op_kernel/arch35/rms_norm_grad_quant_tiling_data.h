@@ -24,7 +24,7 @@ struct RmsNormGradRegbaseDxTilingData {
     uint64_t usedCoreNumDx;
 };
 
-struct RmsNormGradRegbaseDgammaTilingData {
+struct RmsNormGradRegbaseTilingData {
     uint64_t tailCoreNumDG;
     uint64_t colsPerCoreDG;
     uint64_t colsLastCoreDG;
@@ -47,7 +47,7 @@ struct RmsNormGradRegbaseDgammaTilingData {
     RmsNormGradRegbaseDxTilingData dxTilingData;
 };
 
-struct RmsNormGradRegbaseDgammaBigMTilingData{
+struct RmsNormGradRegbaseBigMTilingData{
     uint64_t dgammaUsedCoreNum;
     uint64_t dgammaMPerBlock;
     uint64_t dgammaMReminder;
@@ -90,3 +90,5 @@ struct RmsNormGradQuantRegbaseEmptyTilingData {
     uint64_t lastCoreTailUbCols;
     uint64_t colsLastCoreDG;
 };
+
+#endif // RMS_NORM_GRAD_QUANT_TILING_DATA_H

@@ -52,6 +52,7 @@ bool RmsNormGradQuantBigMTiling::IsCapable()
 ge::graphStatus RmsNormGradQuantBigMTiling::DoOpTiling()
 {
     tilingKey_ = TILING_KEY_BIG_M;
+    computeModeDgamma_ = rms_norm_grad_quant::ComputeModeDgamma::BIG_M;
     // dgamma 切分
     ge::graphStatus statusGamma = DgammaDoTiling();
     OP_CHECK_IF(statusGamma != ge::GRAPH_SUCCESS, , return statusGamma);
@@ -212,7 +213,15 @@ ge::graphStatus RmsNormGradQuantBigMTiling::DgammaDoTilingStg1()
 
 uint64_t RmsNormGradQuantBigMTiling::GetTilingKey() const
 {
-    return tilingKey_; // to do
+    rms_norm_grad_quant::RmsNormGradQuantTilingKey tilingKey;
+
+    tilingKey.SetComputeModeDx(computeModeDx_);
+    tilingKey.SetComputeModeDgamma(computeModeDgamma_);
+    tilingKey.SetComputeModeScalesX(hasScalesX_);
+    tilingKey.SetComputeModeZeroPointX(hasZeroPointX_);
+    tilingKey.SetComputeModeDivMode(divMode_);
+
+    return tilingKey.GetTilingKey();
 }
 
 ge::graphStatus RmsNormGradQuantBigMTiling::GetWorkspaceSize()
@@ -277,6 +286,6 @@ int64_t RmsNormGradQuantBigMTiling::FindNearestPower2(const int64_t value)
     }
 }
 
-REGISTER_OPS_TILING_TEMPLATE(RmsNormGradQuant, RmsNormGradRegbaseDgammaBigMTilingData, 500);
+REGISTER_OPS_TILING_TEMPLATE(RmsNormGradQuant, RmsNormGradQuantBigMTiling, 500);
 
 } // namespace optiling

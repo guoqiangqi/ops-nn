@@ -72,9 +72,9 @@ public:
         return *this;
     }
 
-    RmsNormGradQuantTilingKey& SetComputeModeScalesX(ComputeModeDx computeModeDx)
+    RmsNormGradQuantTilingKey& SetComputeModeScalesX(ComputeModeScalesX computeModeScalesX)
     {
-        computeModeDx_ = computeModeDx;
+        computeModeScalesX_ = computeModeScalesX;
         return *this;
     }
 
@@ -84,7 +84,7 @@ public:
         return *this;
     }
 
-    RmsNormGradQuantTilingKey& SetComputeModeDivMode(ComputeModeDx computeModeDivMode)
+    RmsNormGradQuantTilingKey& SetComputeModeDivMode(ComputeModeDivMode computeModeDivMode)
     {
         computeDivMode_ = computeModeDivMode;
         return *this;
@@ -171,7 +171,7 @@ protected:
 
     ge::DataType dyDtype_{ge::DataType::DT_FLOAT};
     uint32_t tilingKey_{0};
-    RmsNormGradRegbaseDgammaTilingData tilingData_;
+    RmsNormGradRegbaseTilingData tilingData_;
     ge::graphStatus CheckShapeBeSameWithOne(gert::Shape& shape);
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
     ge::graphStatus CheckInputsShape();
@@ -218,7 +218,14 @@ private:
     uint64_t ubSize_{0};
 
     uint32_t tilingKey_{0};
-    RmsNormGradQuantEmptyTiling tilingData_;
+    RmsNormGradQuantRegbaseEmptyTilingData tilingData_;
+
+    rms_norm_grad_quant::ComputeModeScalesX hasScalesX_;
+    rms_norm_grad_quant::ComputeModeZeroPointX hasZeroPointX_;
+    rms_norm_grad_quant::ComputeModeDivMode divMode_;
+    rms_norm_grad_quant::ComputeModeDx computeModeDx_;
+    rms_norm_grad_quant::ComputeModeDgamma computeModeDgamma_;
+    int64_t quantMode_{0};
 
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
     ge::graphStatus CheckInputsShape();
@@ -243,7 +250,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    RmsNormGradRegbaseDgammaBigMTilingData tilingData_;
+    RmsNormGradRegbaseBigMTilingData tilingData_;
 
     ge::graphStatus DgammaDoTiling();
     ge::graphStatus DgammaDoTilingStg0();
