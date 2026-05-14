@@ -253,13 +253,13 @@ uint64_t MaxPool3DWithArgmaxV2TilingSIMT::GetTilingKey() const
     uint64_t tierBase = 600000ULL;
     switch (chosenThreadDim_) {
         case THREAD_DIM_TIER_64:
-            tierBase = 600100ULL;
+            tierBase = 600300ULL;
             break;
         case THREAD_DIM_TIER_128:
-            tierBase = 600200ULL;
+            tierBase = 600400ULL;
             break;
         case THREAD_DIM_TIER_512:
-            tierBase = 600300ULL;
+            tierBase = 600500ULL;
             break;
         case THREAD_DIM_TIER_256:
         default:
