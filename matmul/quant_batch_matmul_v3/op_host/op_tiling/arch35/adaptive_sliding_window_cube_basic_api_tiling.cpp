@@ -42,6 +42,7 @@ AdaptiveSlidingWindowCubeBasicAPITiling::AdaptiveSlidingWindowCubeBasicAPITiling
     : AdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
+    inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
@@ -82,6 +83,20 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
            inputParams_.bFormat == ge::FORMAT_ND;
 }
 
+bool AdaptiveSlidingWindowCubeBasicAPITiling::AnalyzeInputs()
+{
+    if (!QuantBatchMatmulV3TilingBase::AnalyzeInputs()) {
+        return false;
+    }
+    isSupportS4S4_ =
+        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
+    if (isSupportS4S4_) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
+    return true;
+}
+
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const
 {
     return inputParams_.batchC;
@@ -90,6 +105,20 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const
 const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const
 {
     return &tilingData_;
+}
+
+ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::GetWorkspaceSize()
+{
+    OP_LOGE_IF(
+        AdaptiveSlidingWindowTiling::GetWorkspaceSize() != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED, inputParams_.opName,
+        "GetWorkspaceSize failed.");
+    if (isSupportS4S4_) {
+        uint64_t aInt8Size = inputParams_.batchC * inputParams_.mSize * inputParams_.kSize;
+        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
+        workspaceSize_ +=
+            ops::CeilAlign(aInt8Size, BASIC_BLOCK_SIZE_128) + ops::CeilAlign(bInt8Size, BASIC_BLOCK_SIZE_128);
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CalcBasicBlock()
@@ -221,22 +250,7 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalcTailRoundBasicBlockSplit()
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
 {
-    tilingData_.params.batchA = inputParams_.batchA;
-    tilingData_.params.batchB = inputParams_.batchB;
-    tilingData_.params.batchC = inputParams_.batchC;
-    tilingData_.params.batchA1 = inputParams_.batchA1;
-    tilingData_.params.batchA2 = inputParams_.batchA2;
-    tilingData_.params.batchA3 = inputParams_.batchA3;
-    tilingData_.params.batchA4 = inputParams_.batchA4;
-    tilingData_.params.batchB1 = inputParams_.batchB1;
-    tilingData_.params.batchB2 = inputParams_.batchB2;
-    tilingData_.params.batchB3 = inputParams_.batchB3;
-    tilingData_.params.batchB4 = inputParams_.batchB4;
-    tilingData_.params.batchC1 = inputParams_.batchC1;
-    tilingData_.params.batchC2 = inputParams_.batchC2;
-    tilingData_.params.batchC3 = inputParams_.batchC3;
-    tilingData_.params.batchC4 = inputParams_.batchC4;
-    tilingData_.params.biasDtype = static_cast<uint32_t>(inputParams_.biasDtype);
+    QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
     if (inputParams_.isDoubleScale) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
         tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
@@ -245,16 +259,12 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
     } else if (inputParams_.isPerChannel) {
         tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERCHANNEL_MODE);
     }
-    tilingData_.params.biasThreeDim = static_cast<uint32_t>(inputParams_.batchBias > 1U);
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;
     tilingData_.adaptiveSlidingWin.nTailTile = adaptiveWin_.nTailTile;
     tilingData_.adaptiveSlidingWin.mBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.mBaseTailSplitCnt);
     tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.nBaseTailSplitCnt);
     tilingData_.adaptiveSlidingWin.mTailMain = static_cast<uint32_t>(adaptiveWin_.mTailMain);
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
-    tilingData_.params.groupSizeM = static_cast<uint32_t>(inputParams_.groupSizeM);
-    tilingData_.params.groupSizeN = static_cast<uint32_t>(inputParams_.groupSizeN);
-    tilingData_.params.groupSizeK = static_cast<uint32_t>(inputParams_.groupSizeK);
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
