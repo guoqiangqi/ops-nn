@@ -1,4 +1,4 @@
-# 算子名称：LayernormStride
+# 算子名称：LayerNormStride
 
 ## 产品支持情况
 
