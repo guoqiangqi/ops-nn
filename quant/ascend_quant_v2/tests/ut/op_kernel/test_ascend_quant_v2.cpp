@@ -36,58 +36,369 @@ protected:
     }
 };
 
-// // test float16
-// TEST_F(ascend_quant_v2_test, test_case_1)
-// {
-//     size_t xByteSize = 10240 * 1023 * sizeof(half);
-//     size_t scaleByteSize = 1023 * sizeof(half);
-//     size_t offsetByteSize = 1023 * sizeof(half);
-//     size_t yByteSize = 10240 * 1023 * sizeof(int8_t);
-//     size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+TEST_F(ascend_quant_v2_test, test_case_per_channel_fp16)
+{
+    size_t xByteSize = 1024 * 256 * sizeof(half);
+    size_t scaleByteSize = 256 * sizeof(half);
+    size_t offsetByteSize = 256 * sizeof(half);
+    size_t yByteSize = 1024 * 256 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
 
-//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-//     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-//     uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 8;
 
-//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
-//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
-//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 48;
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
 
-//     char* path_ = get_current_dir_name();
-//     string path(path_);
+    tilingDatafromBin->numCore = 8;
+    tilingDatafromBin->blockAxis = 0;
+    tilingDatafromBin->ubAxis = 0;
+    tilingDatafromBin->dim0 = 1024;
+    tilingDatafromBin->dim1 = 256;
+    tilingDatafromBin->dim2 = 1;
+    tilingDatafromBin->blockUnion = 1;
+    tilingDatafromBin->blockFactor = 128;
+    tilingDatafromBin->blockTailFactor = 128;
+    tilingDatafromBin->baseN = 32;
+    tilingDatafromBin->baseLen = 256;
+    tilingDatafromBin->hasOffset = 1;
+    tilingDatafromBin->sqrtMode = 0;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
 
-//     AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
-//     tilingDatafromBin->numCore = 48;
-//     tilingDatafromBin->blockAxis = 0;
-//     tilingDatafromBin->ubAxis = 0;
-//     tilingDatafromBin->dim0 = 10240;
-//     tilingDatafromBin->dim1 = 1023;
-//     tilingDatafromBin->dim2 = 1;
-//     tilingDatafromBin->blockUnion = 1;
-//     tilingDatafromBin->blockFactor = 214;
-//     tilingDatafromBin->blockTailFactor = 182;
-//     tilingDatafromBin->baseN = 61;
-//     tilingDatafromBin->baseLen = 1024;
-//     tilingDatafromBin->hasOffset = 1;
-//     tilingDatafromBin->sqrtMode = 0;
-//     tilingDatafromBin->roundMode = 0;
-//     tilingDatafromBin->reserve1 = 0;
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
 
-//     ICPU_SET_TILING_KEY(0);
-//     ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+TEST_F(ascend_quant_v2_test, test_case_per_channel_fp16_no_offset)
+{
+    size_t xByteSize = 1024 * 256 * sizeof(half);
+    size_t scaleByteSize = 256 * sizeof(half);
+    size_t yByteSize = 1024 * 256 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
 
-//     AscendC::GmFree(x);
-//     AscendC::GmFree(scale);
-//     AscendC::GmFree(offset);
-//     AscendC::GmFree(y);
-//     AscendC::GmFree(workspace);
-//     AscendC::GmFree(tiling);
-//     free(path_);
-// }
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 8;
 
-TEST_F(ascend_quant_v2_test, test_case_2)
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+
+    tilingDatafromBin->numCore = 8;
+    tilingDatafromBin->blockAxis = 0;
+    tilingDatafromBin->ubAxis = 0;
+    tilingDatafromBin->dim0 = 1024;
+    tilingDatafromBin->dim1 = 256;
+    tilingDatafromBin->dim2 = 1;
+    tilingDatafromBin->blockUnion = 1;
+    tilingDatafromBin->blockFactor = 128;
+    tilingDatafromBin->blockTailFactor = 128;
+    tilingDatafromBin->baseN = 32;
+    tilingDatafromBin->baseLen = 256;
+    tilingDatafromBin->hasOffset = 0;
+    tilingDatafromBin->sqrtMode = 0;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
+
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, nullptr, y, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(ascend_quant_v2_test, test_case_per_channel_fp32)
+{
+    size_t xByteSize = 512 * 128 * sizeof(float);
+    size_t scaleByteSize = 128 * sizeof(float);
+    size_t offsetByteSize = 128 * sizeof(float);
+    size_t yByteSize = 512 * 128 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 4;
+
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+
+    tilingDatafromBin->numCore = 4;
+    tilingDatafromBin->blockAxis = 0;
+    tilingDatafromBin->ubAxis = 0;
+    tilingDatafromBin->dim0 = 512;
+    tilingDatafromBin->dim1 = 128;
+    tilingDatafromBin->dim2 = 1;
+    tilingDatafromBin->blockUnion = 1;
+    tilingDatafromBin->blockFactor = 128;
+    tilingDatafromBin->blockTailFactor = 128;
+    tilingDatafromBin->baseN = 16;
+    tilingDatafromBin->baseLen = 128;
+    tilingDatafromBin->hasOffset = 1;
+    tilingDatafromBin->sqrtMode = 0;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
+
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(ascend_quant_v2_test, test_case_per_tensor_fp16)
+{
+    size_t xByteSize = 1024 * 256 * sizeof(half);
+    size_t scaleByteSize = 1 * sizeof(half);
+    size_t offsetByteSize = 1 * sizeof(half);
+    size_t yByteSize = 1024 * 256 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 8;
+
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+
+    tilingDatafromBin->numCore = 8;
+    tilingDatafromBin->blockAxis = 0;
+    tilingDatafromBin->ubAxis = 0;
+    tilingDatafromBin->dim0 = 1024;
+    tilingDatafromBin->dim1 = 256;
+    tilingDatafromBin->dim2 = 1;
+    tilingDatafromBin->blockUnion = 1;
+    tilingDatafromBin->blockFactor = 128;
+    tilingDatafromBin->blockTailFactor = 128;
+    tilingDatafromBin->baseN = 32;
+    tilingDatafromBin->baseLen = 256;
+    tilingDatafromBin->hasOffset = 1;
+    tilingDatafromBin->sqrtMode = 0;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
+
+    ICPU_SET_TILING_KEY(1);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(ascend_quant_v2_test, test_case_per_tensor_fp32)
+{
+    size_t xByteSize = 512 * 128 * sizeof(float);
+    size_t scaleByteSize = 1 * sizeof(float);
+    size_t offsetByteSize = 1 * sizeof(float);
+    size_t yByteSize = 512 * 128 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 4;
+
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+
+    tilingDatafromBin->numCore = 4;
+    tilingDatafromBin->blockAxis = 0;
+    tilingDatafromBin->ubAxis = 0;
+    tilingDatafromBin->dim0 = 512;
+    tilingDatafromBin->dim1 = 128;
+    tilingDatafromBin->dim2 = 1;
+    tilingDatafromBin->blockUnion = 1;
+    tilingDatafromBin->blockFactor = 128;
+    tilingDatafromBin->blockTailFactor = 128;
+    tilingDatafromBin->baseN = 16;
+    tilingDatafromBin->baseLen = 128;
+    tilingDatafromBin->hasOffset = 1;
+    tilingDatafromBin->sqrtMode = 0;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
+
+    ICPU_SET_TILING_KEY(1);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(ascend_quant_v2_test, test_case_per_tensor_fp32_sqrt_mode)
+{
+    size_t xByteSize = 512 * 128 * sizeof(float);
+    size_t scaleByteSize = 1 * sizeof(float);
+    size_t offsetByteSize = 1 * sizeof(float);
+    size_t yByteSize = 512 * 128 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 4;
+
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+
+    tilingDatafromBin->numCore = 4;
+    tilingDatafromBin->blockAxis = 0;
+    tilingDatafromBin->ubAxis = 0;
+    tilingDatafromBin->dim0 = 512;
+    tilingDatafromBin->dim1 = 128;
+    tilingDatafromBin->dim2 = 1;
+    tilingDatafromBin->blockUnion = 1;
+    tilingDatafromBin->blockFactor = 128;
+    tilingDatafromBin->blockTailFactor = 128;
+    tilingDatafromBin->baseN = 16;
+    tilingDatafromBin->baseLen = 128;
+    tilingDatafromBin->hasOffset = 1;
+    tilingDatafromBin->sqrtMode = 1;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
+
+    ICPU_SET_TILING_KEY(1);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(ascend_quant_v2_test, test_case_per_head_fp32)
+{
+    size_t xByteSize = 1 * 368 * 4768 * sizeof(float);
+    size_t scaleByteSize = 368 * sizeof(float);
+    size_t offsetByteSize = 368 * sizeof(float);
+    size_t yByteSize = 1 * 368 * 4768 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 46;
+
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+
+    tilingDatafromBin->numCore = 46;
+    tilingDatafromBin->blockAxis = 1;
+    tilingDatafromBin->ubAxis = 1;
+    tilingDatafromBin->dim0 = 1;
+    tilingDatafromBin->dim1 = 368;
+    tilingDatafromBin->dim2 = 4768;
+    tilingDatafromBin->blockUnion = 46;
+    tilingDatafromBin->blockFactor = 8;
+    tilingDatafromBin->blockTailFactor = 8;
+    tilingDatafromBin->baseN = 8;
+    tilingDatafromBin->baseLen = 4768;
+    tilingDatafromBin->hasOffset = 1;
+    tilingDatafromBin->sqrtMode = 1;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
+
+    ICPU_SET_TILING_KEY(2);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(ascend_quant_v2_test, test_case_per_head_fp32_no_offset)
+{
+    size_t xByteSize = 1 * 368 * 4768 * sizeof(float);
+    size_t scaleByteSize = 368 * sizeof(float);
+    size_t yByteSize = 1 * 368 * 4768 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 46;
+
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+
+    tilingDatafromBin->numCore = 46;
+    tilingDatafromBin->blockAxis = 1;
+    tilingDatafromBin->ubAxis = 1;
+    tilingDatafromBin->dim0 = 1;
+    tilingDatafromBin->dim1 = 368;
+    tilingDatafromBin->dim2 = 4768;
+    tilingDatafromBin->blockUnion = 46;
+    tilingDatafromBin->blockFactor = 8;
+    tilingDatafromBin->blockTailFactor = 8;
+    tilingDatafromBin->baseN = 8;
+    tilingDatafromBin->baseLen = 4768;
+    tilingDatafromBin->hasOffset = 0;
+    tilingDatafromBin->sqrtMode = 0;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
+
+    ICPU_SET_TILING_KEY(2);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, nullptr, y, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(ascend_quant_v2_test, test_case_nz_fp32)
 {
     size_t xByteSize = 1 * 256 * 256 * sizeof(float);
     size_t scaleByteSize = 1 * sizeof(float);
@@ -96,18 +407,17 @@ TEST_F(ascend_quant_v2_test, test_case_2)
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16781184);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 16;
 
     AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
-    
+
     tilingDatafromBin->E = 1;
     tilingDatafromBin->K = 256;
     tilingDatafromBin->N = 256;
-    tilingDatafromBin->needCoreNum =   16;
+    tilingDatafromBin->needCoreNum = 16;
 
     ICPU_SET_TILING_KEY(3);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -120,104 +430,126 @@ TEST_F(ascend_quant_v2_test, test_case_2)
     AscendC::GmFree(tiling);
 }
 
-// test float
-// TEST_F(ascend_quant_v2_test, test_case_2)
-// {
-//     size_t xByteSize = 10240 * 1023 * sizeof(float);
-//     size_t scaleByteSize = 1023 * sizeof(float);
-//     size_t offsetByteSize = 1023 * sizeof(float);
-//     size_t yByteSize = 10240 * 1023 * sizeof(int8_t);
-//     size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+TEST_F(ascend_quant_v2_test, test_case_nz_fp32_large)
+{
+    size_t xByteSize = 2 * 512 * 512 * sizeof(float);
+    size_t scaleByteSize = 1 * sizeof(float);
+    size_t yByteSize = 2 * 512 * 64 * sizeof(float);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
 
-//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-//     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-//     uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16781184);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 32;
 
-//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
-//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
-//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 48;
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
 
-//     char* path_ = get_current_dir_name();
-//     string path(path_);
+    tilingDatafromBin->E = 2;
+    tilingDatafromBin->K = 512;
+    tilingDatafromBin->N = 512;
+    tilingDatafromBin->needCoreNum = 32;
 
-//     AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+    ICPU_SET_TILING_KEY(3);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, nullptr, y, workspace, (uint8_t*)(tilingDatafromBin));
 
-//     tilingDatafromBin->numCore = 48;
-//     tilingDatafromBin->blockAxis = 0;
-//     tilingDatafromBin->ubAxis = 0;
-//     tilingDatafromBin->dim0 = 10240;
-//     tilingDatafromBin->dim1 = 1023;
-//     tilingDatafromBin->dim2 = 1;
-//     tilingDatafromBin->blockUnion = 1;
-//     tilingDatafromBin->blockFactor = 214;
-//     tilingDatafromBin->blockTailFactor = 182;
-//     tilingDatafromBin->baseN = 35;
-//     tilingDatafromBin->baseLen = 1024;
-//     tilingDatafromBin->hasOffset = 1;
-//     tilingDatafromBin->sqrtMode = 0;
-//     tilingDatafromBin->roundMode = 0;
-//     tilingDatafromBin->reserve1 = 0;
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
 
-//     ICPU_SET_TILING_KEY(0);
-//     ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+TEST_F(ascend_quant_v2_test, test_case_per_channel_fp32_block_axis_1)
+{
+    size_t xByteSize = 512 * 128 * sizeof(float);
+    size_t scaleByteSize = 128 * sizeof(float);
+    size_t offsetByteSize = 128 * sizeof(float);
+    size_t yByteSize = 512 * 128 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
 
-//     AscendC::GmFree(x);
-//     AscendC::GmFree(scale);
-//     AscendC::GmFree(offset);
-//     AscendC::GmFree(y);
-//     AscendC::GmFree(workspace);
-//     AscendC::GmFree(tiling);
-//     free(path_);
-// }
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 4;
 
-// // test per-head
-// TEST_F(ascend_quant_v2_test, test_case_3)
-// {
-//     size_t xByteSize = 368 * 4768 * sizeof(float);
-//     size_t scaleByteSize = 368 * sizeof(float);
-//     size_t offsetByteSize = 368 * sizeof(float);
-//     size_t yByteSize = 368 * 4768 * sizeof(int8_t);
-//     size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
 
-//     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
-//     uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
-//     uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    tilingDatafromBin->numCore = 4;
+    tilingDatafromBin->blockAxis = 1;
+    tilingDatafromBin->ubAxis = 0;
+    tilingDatafromBin->dim0 = 512;
+    tilingDatafromBin->dim1 = 128;
+    tilingDatafromBin->dim2 = 1;
+    tilingDatafromBin->blockUnion = 1;
+    tilingDatafromBin->blockFactor = 32;
+    tilingDatafromBin->blockTailFactor = 32;
+    tilingDatafromBin->baseN = 16;
+    tilingDatafromBin->baseLen = 128;
+    tilingDatafromBin->hasOffset = 1;
+    tilingDatafromBin->sqrtMode = 0;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
 
-//     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
-//     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
-//     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-//     uint32_t blockDim = 48;
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
 
-//     char* path_ = get_current_dir_name();
-//     string path(path_);
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
 
-//     AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
+TEST_F(ascend_quant_v2_test, test_case_per_channel_fp32_block_axis_neg1)
+{
+    size_t xByteSize = 512 * 128 * sizeof(float);
+    size_t scaleByteSize = 128 * sizeof(float);
+    size_t offsetByteSize = 128 * sizeof(float);
+    size_t yByteSize = 512 * 128 * sizeof(int8_t);
+    size_t tiling_data_size = sizeof(AscendQuantV2TilingData);
 
-//     tilingDatafromBin->numCore = 46;
-//     tilingDatafromBin->blockAxis = 1;
-//     tilingDatafromBin->ubAxis = 1;
-//     tilingDatafromBin->dim0 = 1;
-//     tilingDatafromBin->dim1 = 368;
-//     tilingDatafromBin->dim2 = 4768;
-//     tilingDatafromBin->blockUnion = 46;
-//     tilingDatafromBin->blockFactor = 8;
-//     tilingDatafromBin->blockTailFactor = 8;
-//     tilingDatafromBin->baseN = 3;
-//     tilingDatafromBin->baseLen = 4864;
-//     tilingDatafromBin->hasOffset = 1;
-//     tilingDatafromBin->sqrtMode = 1;
-//     tilingDatafromBin->roundMode = 0;
-//     tilingDatafromBin->reserve1 = 0;
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize);
+    uint8_t* offset = (uint8_t*)AscendC::GmAlloc(offsetByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 8;
 
-//     ICPU_SET_TILING_KEY(2);
-//     ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+    AscendQuantV2TilingData* tilingDatafromBin = reinterpret_cast<AscendQuantV2TilingData*>(tiling);
 
-//     AscendC::GmFree(x);
-//     AscendC::GmFree(scale);
-//     AscendC::GmFree(offset);
-//     AscendC::GmFree(y);
-//     AscendC::GmFree(workspace);
-//     AscendC::GmFree(tiling);
-//     free(path_);
-// }
+    tilingDatafromBin->numCore = 8;
+    tilingDatafromBin->blockAxis = -1;
+    tilingDatafromBin->ubAxis = 0;
+    tilingDatafromBin->dim0 = 512;
+    tilingDatafromBin->dim1 = 128;
+    tilingDatafromBin->dim2 = 1;
+    tilingDatafromBin->blockUnion = 4;
+    tilingDatafromBin->blockFactor = 32;
+    tilingDatafromBin->blockTailFactor = 32;
+    tilingDatafromBin->baseN = 16;
+    tilingDatafromBin->baseLen = 128;
+    tilingDatafromBin->hasOffset = 1;
+    tilingDatafromBin->sqrtMode = 0;
+    tilingDatafromBin->roundMode = 0;
+    tilingDatafromBin->reserve1 = 0;
+
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(ascend_quant_v2, blockDim, x, scale, offset, y, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}

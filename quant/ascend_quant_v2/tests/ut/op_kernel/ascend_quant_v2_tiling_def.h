@@ -40,8 +40,12 @@ struct AscendQuantV2TilingData {
 
 #pragma pack()
 
+#ifndef DTYPE_X
 #define DTYPE_X float
+#endif
+#ifndef ORIG_DTYPE_Y
 #define ORIG_DTYPE_Y 29
+#endif
 
 #define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     __ubuf__ tilingStruct* tilingDataPointer =                              \

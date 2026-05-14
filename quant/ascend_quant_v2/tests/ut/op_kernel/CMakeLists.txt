@@ -8,5 +8,6 @@
 #/
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(ascend_quant_v2 "ascend910B1" "" )
+    AddOpTestCase(ascend_quant_v2 "ascend910B1" "-DDTYPE_X=half -DORIG_DTYPE_Y=27" ascend_quant_v2_fp16)
+    AddOpTestCase(ascend_quant_v2 "ascend910B1" "-DDTYPE_X=float -DORIG_DTYPE_Y=29" ascend_quant_v2_fp32)
 endif()
