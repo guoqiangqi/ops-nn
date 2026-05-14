@@ -90,12 +90,49 @@ public:
             Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
         } else {
             // Repack from MMAD's DataTypeIn-aligned rows to DataTypeOut-aligned rows for DataCopyPad.
-            for (int64_t row = 0; row < stageRows; ++row) {
-                Cast(outputLocal[row * outputNAlign], cLocalTmp_[row * inputNAlign],
-                    AscendC::RoundMode::CAST_RINT, blockShapeN);
+            if constexpr (AscendC::IsSameType<DataTypeIn, float>::value &&
+                (AscendC::IsSameType<DataTypeOut, half>::value ||
+                 AscendC::IsSameType<DataTypeOut, bfloat16_t>::value)) {
+                CastOutputByRow(outputLocal, inputNAlign, outputNAlign, stageRows, blockShapeN);
+            } else {
+                for (int64_t row = 0; row < stageRows; ++row) {
+                    Cast(outputLocal[row * outputNAlign], cLocalTmp_[row * inputNAlign],
+                        AscendC::RoundMode::CAST_RINT, blockShapeN);
+                }
             }
         }
         AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void CastOutputByRow(
+        const AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t inputNAlign, int64_t outputNAlign,
+        int64_t stageRows, int64_t blockShapeN)
+    {
+        constexpr uint32_t eleNumPerVf = AscendC::VECTOR_REG_WIDTH / sizeof(DataTypeIn);
+        uint16_t nLoopCnt = static_cast<uint16_t>((blockShapeN + eleNumPerVf - 1) / eleNumPerVf);
+        auto src = reinterpret_cast<__ubuf__ DataTypeIn*>(cLocalTmp_.GetPhyAddr());
+        auto dst = reinterpret_cast<__ubuf__ DataTypeOut*>(outputLocal.GetPhyAddr());
+
+        __VEC_SCOPE__
+        {
+            constexpr static AscendC::MicroAPI::CastTrait ctFp322Half = {
+                AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
+                AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+            AscendC::MicroAPI::RegTensor<DataTypeIn> srcReg;
+            AscendC::MicroAPI::RegTensor<DataTypeOut> dstReg;
+            for (uint16_t row = 0; row < static_cast<uint16_t>(stageRows); ++row) {
+                uint32_t elementNum = static_cast<uint32_t>(blockShapeN);
+                for (uint16_t vfBlockIdx = 0; vfBlockIdx < nLoopCnt; ++vfBlockIdx) {
+                    AscendC::MicroAPI::MaskReg maskN = AscendC::MicroAPI::UpdateMask<DataTypeIn>(elementNum);
+                    uint32_t srcOffset = static_cast<uint32_t>(row * inputNAlign + vfBlockIdx * eleNumPerVf);
+                    uint32_t dstOffset = static_cast<uint32_t>(row * outputNAlign + vfBlockIdx * eleNumPerVf);
+                    AscendC::MicroAPI::DataCopy(srcReg, src + srcOffset);
+                    AscendC::MicroAPI::Cast<DataTypeOut, DataTypeIn, ctFp322Half>(dstReg, srcReg, maskN);
+                    AscendC::MicroAPI::DataCopy<DataTypeOut, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
+                        dst + dstOffset, dstReg, maskN);
+                }
+            }
+        }
     }
 
     __aicore__ inline void Run(BlockShape const& blockShape, int64_t dstOffset, int64_t flagId = 5)
