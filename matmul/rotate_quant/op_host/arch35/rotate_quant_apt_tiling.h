@@ -18,7 +18,7 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-#include "../../../op_kernel/arch35/rotate_quant_apt_tiling_data.h"
+#include "../../op_kernel/arch35/rotate_quant_apt_tiling_data.h"
 
 namespace optiling {
 using namespace RotateQuantAptOpt;
