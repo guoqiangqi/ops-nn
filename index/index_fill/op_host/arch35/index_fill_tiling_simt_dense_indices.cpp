@@ -100,6 +100,7 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
     int64_t indicesDtypeSize = static_cast<int64_t>(inputData.indicesDtypeSize);
     int64_t oneBlockNum = Ops::Base::GetUbBlockSize(context_) / indicesDtypeSize;
 
+    int64_t indicesNum = static_cast<int64_t>(inputData.indicesNum);
     int64_t maxUbAvailable = Ops::Base::FloorAlign(static_cast<int64_t>(availableUb), static_cast<int64_t>(UB_AGLIN_VALUE));
     int64_t nBuffer = static_cast<int64_t>(N_BUFFER + 1);
     int64_t maxUbIndicesNum = Ops::Base::FloorAlign(maxUbAvailable / nBuffer / indicesDtypeSize, oneBlockNum);
@@ -110,8 +111,13 @@ void IndexFillSimtDenseIndicesTiling::DoIndicesTilingTask()
         calcBufSize = CalcUsedBufSize(indicesUbFactor, inputData.indicesDtype);
     }
 
-    indicesUbFactor = GetOptimalIndiceUBFactor(indicesUbFactor, static_cast<int64_t>(inputData.indicesNum), static_cast<int64_t>(inputData.N));
+    indicesUbFactor = GetOptimalIndiceUBFactor(indicesUbFactor, indicesNum, static_cast<int64_t>(inputData.N));
     inputData.indicesUbFactor = indicesUbFactor;
+
+    // 考虑indices切分对核数的要求，使得kernel各个阶段执行过程中，多核并行度尽可能高.
+    int64_t totalBlocks = Ops::Base::CeilDiv(indicesNum, indicesUbFactor);
+    int64_t indicesUsedCoreNum = totalBlocks >= coreNum_ ? coreNum_ : totalBlocks;
+    usedCoreNum_ = std::max(usedCoreNum_, indicesUsedCoreNum);
 }
 
 ge::graphStatus IndexFillSimtDenseIndicesTiling::DoOpTiling()

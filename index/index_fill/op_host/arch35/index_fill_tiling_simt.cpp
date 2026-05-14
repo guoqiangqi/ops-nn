@@ -35,11 +35,15 @@ bool IndexFillSimtTiling::IsCapable()
 
 int64_t IndexFillSimtTiling::CalcSimtUsedCoreNum()
 {
+    simtComputeMode_ = (inputData.indicesNum * 5 <= inputData.N) ? SIMT_COMPUTE_MODE_BY_INDICES : SIMT_COMPUTE_MODE_BY_N;
+
     int64_t threadNum = MAX_THREAD_NUM;
-    int64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+    int64_t numelByIndices = static_cast<int64_t>(inputData.P * inputData.Q * inputData.indicesNum);
+    int64_t numel = (simtComputeMode_ == SIMT_COMPUTE_MODE_BY_N) ? inputData.numel : numelByIndices;
+    int64_t simtUsedCoreNum = std::min(coreNum_, numel / threadNum);
     while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
         threadNum = threadNum / 2;
-        simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
+        simtUsedCoreNum = std::min(coreNum_, numel / threadNum);
     }
 
     return simtUsedCoreNum;
@@ -151,6 +155,7 @@ void IndexFillSimtTiling::SetTilingData()
     tilingData->tailBlockSize = inputData.tailBlockSize;
     tilingData->loopsPerFrontCore = inputData.loopsPerFrontCore;
     tilingData->loopsPerTailCore = inputData.loopsPerTailCore;
+    tilingData->simtComputeMode = simtComputeMode_;
     tilingData->tilingKey = GetTilingKey();
 }
 
