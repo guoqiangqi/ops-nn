@@ -442,7 +442,7 @@ void QuantBatchMatmulV4BasicBlockTiling::AddOptionalSolution()
     // 选取其中mte2Cost最小的一组tiling，放入可选解集
     if (GetL1TilingResult(finalL1TilingParam, minMte2DataSize, minMte2Cost)) {
         std::cout << "[my DEBUG] In AddOptionalSolution, find optionalResult: " << std::endl;
-        PrintFinalResult(basciBlockParam_, true);
+        PrintFinalResult(basicBlockParam_, true);
         basicBlockParam_.cycleVF = GetCycleVF(basicBlockParam_);
         basicBlockParam_.cycleBMte2 = GetCycleBMte2(basicBlockParam_);
         basicBlockParam_.cycleAMte2 = GetCycleAMte2(basicBlockParam_);
