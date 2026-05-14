@@ -31,7 +31,7 @@ static ge::graphStatus TilingPrepare4BatchNormV3(gert::TilingParseContext* conte
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
+    compileInfo->coreNum = 8;
     OP_CHECK_IF(
         (compileInfo->coreNum <= 0),
         OP_LOGE(

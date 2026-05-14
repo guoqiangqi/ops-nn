@@ -211,7 +211,8 @@ ge::graphStatus BatchNormV3TilingBase::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        commonParams.coreNum = ascendcPlatform.GetCoreNumAiv();
+        // 注释commonParams.coreNum = ascendcPlatform.GetCoreNumAiv();
+        commonParams.coreNum = 8;
         socVersion = ascendcPlatform.GetSocVersion();
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
