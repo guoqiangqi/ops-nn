@@ -244,9 +244,9 @@ void Conv3dTiling::SetUnionDataXt(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
 {
     conv_tiling::UnionDataXt unionDataXt;
     unionDataXt.bf.kernelW = static_cast<uint64_t>(this->shapeInfo.orgkW);
-    unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(this->shapeInfo.orgkW) & 0x100) >> 8;
+    unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(this->shapeInfo.orgkW) & 0x100) >> 8; // 8 kernelW lower 8 bit
     unionDataXt.bf.kernelH = static_cast<uint64_t>(this->shapeInfo.orgkH);
-    unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(this->shapeInfo.orgkH) & 0x100) >> 8;
+    unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(this->shapeInfo.orgkH) & 0x100) >> 8; // 8 kernelH lower 8 bit
     unionDataXt.bf.dilationH = static_cast<uint32_t>(this->attrInfo.dilationH);
     unionDataXt.bf.dilationW = static_cast<uint32_t>(this->attrInfo.dilationW);
     unionDataXt.bf.strideH = static_cast<uint32_t>(this->attrInfo.strideH);
@@ -472,7 +472,7 @@ bool Conv3dTiling::CheckPadStrideDilation()
         this->attrInfo.padHead < 0 || this->attrInfo.padTail < 0);
     if (padInvalidFlag) {
         OP_LOGE(nodeType,
-            "Illlegal attrs have set: padTop=%d, padBottom=%d, padLeft=%d, padRight=%d, padHead=%d, padTail=%d,\
+            "Illegal attrs have set: padTop=%d, padBottom=%d, padLeft=%d, padRight=%d, padHead=%d, padTail=%d,\
             which must >= 0.", this->attrInfo.padTop, this->attrInfo.padBottom, this->attrInfo.padLeft,
             this->attrInfo.padRight, this->attrInfo.padHead, this->attrInfo.padTail);
         return false;
@@ -524,7 +524,7 @@ bool Conv3dTiling::CheckDataCopyLimits()
                                         DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
         if (loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
             OP_LOGE(nodeType, 
-                "Fmap shape not satisfy DataCopy's limits: din(%ld)*hin(%ld)*win(%ld)*typesize(%u)=%lu, must <= %lu",
+                "Fmap shape does not satisfy DataCopy's limits: din(%ld)*hin(%ld)*win(%ld)*datatype size(%u)=%lu, must <= %lu",
                 tmpOrgDi, shapeInfo.orgHi, shapeInfo.orgWi,
                 DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype),
                 loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
@@ -535,7 +535,7 @@ bool Conv3dTiling::CheckDataCopyLimits()
         uint64_t loadAL1SrcNdMatixStride = shapeInfo.orgHi * shapeInfo.orgWi * shapeInfo.orgCi * attrInfo.dilationD;
         if (loadAL1SrcNdMatixStride > MAX_40_BIT_NUM) {
             OP_LOGE(nodeType,
-                "Fmap shape not satisfy DataCopy's limits: cin(%ld)*hin(%ld)*win(%ld)*dilationD(%d)=%lu, must <= %lu",
+                "Fmap shape does not satisfy DataCopy's limits: cin(%ld)*hin(%ld)*win(%ld)*dilationD(%d)=%lu, must <= %lu",
                 shapeInfo.orgCi, shapeInfo.orgHi, shapeInfo.orgWi,
                 attrInfo.dilationD,
                 loadAL1SrcNdMatixStride, MAX_40_BIT_NUM);
@@ -553,7 +553,7 @@ bool Conv3dTiling::CheckFixpipeLimits()
         uint64_t fixpipeLoop2DstStride = static_cast<uint64_t>(shapeInfo.orgHo) * shapeInfo.orgWo * tmpOrgDo;
         if (fixpipeLoop2DstStride > fixpipeLoop2DstStrideLimit) {
             OP_LOGE(nodeType,
-                "Output shape not satisfy Fixpipe's limits: dout(%ld)*hout(%ld)*wout(%ld)=%lu, must <= %lu",
+                "Output shape does not satisfy Fixpipe's limits: dout(%ld)*hout(%ld)*wout(%ld)=%lu, must <= %lu",
                 tmpOrgDo, shapeInfo.orgHo, shapeInfo.orgWo,
                 fixpipeLoop2DstStride, fixpipeLoop2DstStrideLimit);
             return false;
@@ -563,7 +563,7 @@ bool Conv3dTiling::CheckFixpipeLimits()
         uint64_t fixpipeLoop3DstStride = shapeInfo.orgCo * shapeInfo.orgWo;
         if (fixpipeLoop3DstStride > MAX_32_BIT_NUM) {
             OP_LOGE(nodeType,
-                "Output shape not satisfy Fixpipe's limits: cout(%ld)*wout(%ld)=%lu, must <= %lu",
+                "Output shape does not satisfy Fixpipe's limits: cout(%ld)*wout(%ld)=%lu, must <= %lu",
                 shapeInfo.orgCo, shapeInfo.orgWo,
                 fixpipeLoop3DstStride, MAX_32_BIT_NUM);
             return false;

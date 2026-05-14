@@ -272,6 +272,23 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
         return false;
     }
 
+    // Not support bf16: NC transpose kernel uses std::is_same<T1, float> to choose TransposeB32/B16,
+    // and lacks bf16-specific handling (CastBF16ToF32 etc.) that other templates have.
+    auto inputDesc = context_->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+    if (inputDesc->GetDataType() == ge::DataType::DT_BF16) {
+        OP_LOGI(context_->GetNodeName(), "NcTranspose: bf16 not supported, fallback to other templates");
+        return false;
+    }
+
+    // Only support int32 index dtype: kernel uses int32_t for argmax buffer and Cast to int32.
+    auto outputDesc = context_->GetOutputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
+    if (outputDesc->GetDataType() != ge::DataType::DT_INT32) {
+        OP_LOGI(context_->GetNodeName(), "NcTranspose: only int32 index supported, got %d", outputDesc->GetDataType());
+        return false;
+    }
+
     InitializationVars();
 
     // Only for small kernel + large NC scenarios
@@ -299,9 +316,21 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
         return false;
     }
 
+    // Delta value range check: delta is stored in T1 (fp16/bf16/fp32) precision.
+    // For fp16/bf16, max representable value is ~65504. If max delta exceeds this,
+    // the delta will overflow to Inf, causing incorrect argmax results after Cast.
+    // Max delta = (dKernel-1)*hInput*wInput + (hKernel-1)*wInput + (wKernel-1)
+    int64_t maxDelta = (baseData_.dKernel - 1) * baseData_.hInput * baseData_.wInput +
+                       (baseData_.hKernel - 1) * baseData_.wInput + (baseData_.wKernel - 1);
+    if (baseData_.inputBytes == FLOAT16_OR_BF16_SIZE && maxDelta > 65504) {
+        OP_LOGI(context_->GetNodeName(),
+                "NcTranspose: maxDelta=%ld exceeds fp16/bf16 range, fallback", maxDelta);
+        return false;
+    }
+
     OP_LOGI(context_->GetNodeName(),
-            "NcTranspose IsCapable: NC=%ld, kernelVolume=%ld, vlNumT1=%ld",
-            baseData_.highAxisTotal, kernelVolume, baseData_.vlNumT1);
+            "NcTranspose IsCapable: NC=%ld, kernelVolume=%ld, vlNumT1=%ld, maxDelta=%ld",
+            baseData_.highAxisTotal, kernelVolume, baseData_.vlNumT1, maxDelta);
     return true;
 }
 
