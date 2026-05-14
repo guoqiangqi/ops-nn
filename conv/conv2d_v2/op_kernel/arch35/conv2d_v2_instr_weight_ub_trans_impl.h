@@ -76,12 +76,12 @@ private:
     __aicore__ inline void LoadGM2UBAlign()
     {
         if (unlikely(self_->ctx.isFirstIterate)) {
-            repeatParams.blockLen = self_->ctx.convTilingData->convApiTiling.bUbKStep / Intf::k0;
-            repeatParams.srcStride = (self_->ctx.convTilingData->convApiTiling.singleCoreCi *
-                self_->ctx.convTilingData->convApiTiling.kernelHxkernelW -
-                self_->ctx.convTilingData->convApiTiling.bUbKStep) / Intf::k0;
             repeatParams.dstStride = 0;
         }
+        repeatParams.blockLen = self_->ctx.currentUbKStep / Intf::k0;
+        repeatParams.srcStride = (self_->ctx.convTilingData->convApiTiling.singleCoreCi *
+            self_->ctx.convTilingData->convApiTiling.kernelHxkernelW -
+            self_->ctx.currentUbKStep) / Intf::k0;
         repeatParams.blockCount = self_->ctx.currentUbNStep;
 
         uint64_t srcOffset = (self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
@@ -114,16 +114,22 @@ public:
 
     __aicore__ inline void TransND2NZ()
     {
-        if (unlikely(self_->ctx.isFirstIterate)) {
+        uint32_t ndNRowStride =
+            (self_->ctx.convTilingData->convApiTiling.singleCoreCi % Intf::k0 == 0 &&
+             self_->ctx.convTilingData->convApiTiling.singleCoreCo % BLOCK_L0_N == 0)
+                ? self_->ctx.currentUbKStep
+                : self_->ctx.convTilingData->convApiTiling.bUbKStep;
+        if (unlikely(ndNRowStride != lastNRowStride_)) {
             SetIndex();
+            lastNRowStride_ = ndNRowStride;
         }
 
-        uint16_t ciLoopTimes = self_->ctx.convTilingData->convApiTiling.bUbKStep /
+        uint16_t ciLoopTimes = self_->ctx.currentUbKStep /
             self_->ctx.convTilingData->convApiTiling.kernelHxkernelW / Intf::k0;
         uint16_t coLoopTimes = self_->ctx.currentUbNStepAilgn / BLOCK_L0_N * co0LoopTimes;
         uint16_t khkwLoopTimes = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW;
         uint32_t srcCiStride = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW * Intf::k0;
-        uint32_t srcCoStride = coPerReg * self_->ctx.convTilingData->convApiTiling.bUbKStep;
+        uint32_t srcCoStride = coPerReg * ndNRowStride;
         uint32_t dstCiStride = self_->ctx.convTilingData->convApiTiling.kernelHxkernelW *
             Intf::k0 * self_->ctx.currentUbNStepAilgn;
         uint32_t dstKhKwStride = Intf::k0 * self_->ctx.currentUbNStepAilgn;
@@ -187,7 +193,12 @@ private:
         uint8_t dstOffset = Intf::k0;
         uint8_t elesPerRepeat = Intf::k0;
         uint32_t maskL = Intf::k0;
-        IndexT nStride = static_cast<IndexT>(self_->ctx.convTilingData->convApiTiling.bUbKStep);
+        // Align path: N-row stride = currentUbKStep; Pad path: always bUbKStep.
+        IndexT nStride = static_cast<IndexT>(
+            (self_->ctx.convTilingData->convApiTiling.singleCoreCi % Intf::k0 == 0 &&
+             self_->ctx.convTilingData->convApiTiling.singleCoreCo % BLOCK_L0_N == 0)
+                ? self_->ctx.currentUbKStep
+                : self_->ctx.convTilingData->convApiTiling.bUbKStep);
 
         __VEC_SCOPE__
         {
@@ -213,6 +224,7 @@ private:
         AscendC::IsSameType<typename Intf::WeightT, float>::value, uint32_t, uint16_t>::type;
 
     LocalTensor<IndexT> indexTensor;
+    uint32_t lastNRowStride_ = 0;  // track last built nStride; 0 forces first-call rebuild
 
     const static uint16_t co0LoopTimes = (Intf::isQuantScene) ? B8_CO0_LOOP_TIMES : CO0_LOOP_TIMES;
     const static uint16_t coPerReg = BLOCK_L0_N / co0LoopTimes;
@@ -232,9 +244,9 @@ public:
     __aicore__ inline void LoadUB2L1()
     {
         if (unlikely(self_->ctx.isFirstIterate)) {
-            copyParams.blockCount = self_->ctx.convTilingData->convApiTiling.bUbKStep / Intf::k0;
             copyParams.srcStride = 0;
         }
+        copyParams.blockCount = self_->ctx.currentUbKStep / Intf::k0;
         copyParams.blockLen = self_->ctx.currentUbNStepAilgn;
         copyParams.dstStride = self_->ctx.convTilingData->convApiTiling.nBL1 - self_->ctx.currentUbNStepAilgn;
 
