@@ -266,9 +266,7 @@ bool MaxPool3DWithArgmaxV2KsizeOneTiling::IsCapable()
     return true;
 }
 
-uint64_t MaxPool3DWithArgmaxV2KsizeOneTiling::GetTilingKey() const { 
-    return KSIZE_ONE_TILING_KEY; 
-}
+uint64_t MaxPool3DWithArgmaxV2KsizeOneTiling::GetTilingKey() const { return KSIZE_ONE_TILING_KEY; }
 
 void MaxPool3DWithArgmaxV2KsizeOneTiling::InitializationVars()
 {
@@ -302,7 +300,6 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::DoTiling()
     tailUbFactor_ = blockFactor_ - (coreLoop_ - 1) * ubFactor_;
     tailCoreLoop_ = Ops::Base::CeilDiv(tailBlockFactor_, ubFactor_);
     tailCoreTailUbFactor_ = tailBlockFactor_ - (tailCoreLoop_ - 1) * ubFactor_;
-
     inputBufferSize_ = Ops::Base::CeilAlign(ubFactor_ * inputBytes_, blockSize);
     argmaxBufferSize_ = Ops::Base::CeilAlign(ubFactor_ * indexBytes_, blockSize);
 }
@@ -329,6 +326,50 @@ void MaxPool3DWithArgmaxV2KsizeOneTiling::SetTilingData()
     tilingData_->tailCoreTailUbFactor = tailCoreTailUbFactor_;
     tilingData_->inputBufferSize = inputBufferSize_;
     tilingData_->argmaxBufferSize = argmaxBufferSize_;
+}
+
+void MaxPool3DWithArgmaxV2KsizeOneTiling::PrintBaseData() const
+{
+    OP_LOGD("MaxPool3DWithArgmaxV2KsizeOne", "[MaxPool3DWithArgmaxV2KsizeOneTiling] PrintBaseData start running");
+
+    std::ostringstream info;
+    info << "inputBytes: " << inputBytes_ << std::endl;
+    info << "indexBytes: " << indexBytes_ << std::endl;
+    info << "ncTotal: " << ncTotal_ << std::endl;
+    info << "inputShape: [" << inputData.inputShape[D_DIM] << ", " << inputData.inputShape[H_DIM] << ", "
+         << inputData.inputShape[W_DIM] << "]" << std::endl;
+    info << "outShape: [" << inputData.outShape[D_DIM] << ", " << inputData.outShape[H_DIM] << ", "
+         << inputData.outShape[W_DIM] << "]" << std::endl;
+    info << "kernelSize: [" << inputData.kernelSize[D_DIM] << ", " << inputData.kernelSize[H_DIM] << ", "
+         << inputData.kernelSize[W_DIM] << "]" << std::endl;
+    info << "stride: [" << inputData.stride[D_DIM] << ", " << inputData.stride[H_DIM] << ", " << inputData.stride[W_DIM]
+         << "]" << std::endl;
+    info << "pad: [" << inputData.pad[D_DIM] << ", " << inputData.pad[H_DIM] << ", " << inputData.pad[W_DIM] << "]"
+         << std::endl;
+    info << "batches: " << inputData.batches << std::endl;
+    info << "coreNum: " << coreNum << std::endl;
+    info << "ubSize: " << ubSize << std::endl;
+
+    OP_LOGI("MaxPool3DWithArgmaxV2KsizeOne", "%s", info.str().c_str());
+}
+
+void MaxPool3DWithArgmaxV2KsizeOneTiling::PrintTilingData() const
+{
+    OP_LOGD("MaxPool3DWithArgmaxV2KsizeOne", "[MaxPool3DWithArgmaxV2KsizeOneTiling] PrintTilingData start running");
+
+    std::ostringstream info;
+    info << "usedCoreNum: " << usedCoreNum_ << std::endl;
+    info << "blockFactor: " << blockFactor_ << std::endl;
+    info << "tailBlockFactor: " << tailBlockFactor_ << std::endl;
+    info << "coreLoop: " << coreLoop_ << std::endl;
+    info << "tailCoreLoop: " << tailCoreLoop_ << std::endl;
+    info << "ubFactor: " << ubFactor_ << std::endl;
+    info << "tailUbFactor: " << tailUbFactor_ << std::endl;
+    info << "tailCoreTailUbFactor: " << tailCoreTailUbFactor_ << std::endl;
+    info << "inputBufferSize: " << inputBufferSize_ << std::endl;
+    info << "argmaxBufferSize: " << argmaxBufferSize_ << std::endl;
+
+    OP_LOGI("MaxPool3DWithArgmaxV2KsizeOne", "%s", info.str().c_str());
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::DoOpTiling()

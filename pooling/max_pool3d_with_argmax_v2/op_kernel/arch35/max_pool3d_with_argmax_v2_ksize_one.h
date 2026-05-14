@@ -68,22 +68,18 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::Process()
     }
 
     bool isTailCore = (blockIdx_ == tilingData_.usedCoreNum - 1);
-    int64_t curCoreLoop = isTailCore ? tilingData_.tailCoreLoop : tilingData_.coreLoop;
+    int64_t coreLoop = isTailCore ? tilingData_.tailCoreLoop : tilingData_.coreLoop;
+    int64_t tailTileSize = isTailCore ? tilingData_.tailCoreTailUbFactor : tilingData_.tailUbFactor;
+
     int64_t globalOffset = blockIdx_ * tilingData_.blockFactor;
 
-    for (int64_t loop = 0; loop < curCoreLoop; loop++) {
-        int64_t curUbLen;
-        if (loop < curCoreLoop - 1) {
-            curUbLen = tilingData_.ubFactor;
-        } else {
-            curUbLen = isTailCore ? tilingData_.tailCoreTailUbFactor : tilingData_.tailUbFactor;
-        }
-        if (curUbLen <= 0) {
+    for (int64_t loop = 0; loop < coreLoop; loop++) {
+        int64_t tileLen = (loop < coreLoop - 1) ? tilingData_.ubFactor : tailTileSize;
+        if (tileLen <= 0) {
             break;
         }
-
         int64_t globalElemOffset = globalOffset + loop * tilingData_.ubFactor;
-        ProcessTile(globalElemOffset, curUbLen);
+        ProcessTile(globalElemOffset, tileLen);
     }
 }
 
@@ -94,20 +90,17 @@ __aicore__ inline void MaxPool3DWithArgmaxV2KsizeOneKernel<T1, T2>::ProcessTile(
     DirectCopy(globalElemOffset, globalElemOffset, tileLen);
 
     int64_t outDHW = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
-    int64_t ncStart = globalElemOffset / outDHW;
-    int64_t localStart = globalElemOffset - ncStart * outDHW;
-
-    int64_t remaining = tileLen;
+    int64_t ncPlaneOffset = globalElemOffset - (globalElemOffset / outDHW) * outDHW;
     int64_t dstOffset = globalElemOffset;
-    int64_t curLocal = localStart;
+    int64_t remaining = tileLen;
 
     while (remaining > 0) {
-        int64_t elemsInThisNc = outDHW - curLocal;
+        int64_t elemsInThisNc = outDHW - ncPlaneOffset;
         int64_t chunk = (remaining < elemsInThisNc) ? remaining : elemsInThisNc;
-        BatchArgmax(dstOffset, chunk, curLocal);
+        BatchArgmax(dstOffset, chunk, ncPlaneOffset);
         dstOffset += chunk;
         remaining -= chunk;
-        curLocal = 0;
+        ncPlaneOffset = 0;
     }
 }
 
