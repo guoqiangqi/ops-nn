@@ -63,10 +63,8 @@ public:
     // 7. Persist tiling data to the runtime context.
     ge::graphStatus PostTiling() override;
 
-private:
-    void Reset();
-
 protected:
+    void Reset();
     ge::graphStatus CalcUbTiling() override;
     virtual uint64_t GetBatchCoreCnt() const;
     virtual const void* GetTilingData() const;
@@ -74,7 +72,6 @@ protected:
     bool CheckShape(
         const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
         const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
-    bool AnalyzeInputs() override;
     void CalcBlockWindowInfo();
     virtual bool CalL1Tiling() = 0;
     bool CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const;
@@ -117,6 +114,5 @@ protected:
     bool isBFullLoad_ = false;
     bool isABFullLoad_ = false;
     bool isBf16Mix_ = false;
-    bool isSupportS4S4_ = false;
 };
 } // namespace optiling
