@@ -20,7 +20,7 @@
 #include "error_util.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
-#include "max_pool3d_with_argmax_v2_nc_transpose_tiling.h"
+#include "max_pool3d_with_argmax_v2_tiling_nc_transpose.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_ascendc.h"
 #include "register/op_def_registry.h"
@@ -272,6 +272,14 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
         return false;
     }
 
+    // Only support int32 index dtype: kernel uses int32_t for argmax buffer and Cast to int32.
+    auto outputDesc = context_->GetOutputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
+    if (outputDesc->GetDataType() != ge::DataType::DT_INT32) {
+        OP_LOGI(context_->GetNodeName(), "NcTranspose: only int32 index supported, got %d", outputDesc->GetDataType());
+        return false;
+    }
+
     InitializationVars();
 
     // Only for small kernel + large NC scenarios
@@ -299,9 +307,21 @@ bool MaxPool3DWithArgmaxV2NcTransposeTiling::IsCapable()
         return false;
     }
 
+    // Delta value range check: delta is stored in T1 (fp16/bf16/fp32) precision.
+    // For fp16/bf16, max representable value is ~65504. If max delta exceeds this,
+    // the delta will overflow to Inf, causing incorrect argmax results after Cast.
+    // Max delta = (dKernel-1)*hInput*wInput + (hKernel-1)*wInput + (wKernel-1)
+    int64_t maxDelta = (baseData_.dKernel - 1) * baseData_.hInput * baseData_.wInput +
+                       (baseData_.hKernel - 1) * baseData_.wInput + (baseData_.wKernel - 1);
+    if (baseData_.inputBytes == FLOAT16_OR_BF16_SIZE && maxDelta > 65504) {
+        OP_LOGI(context_->GetNodeName(),
+                "NcTranspose: maxDelta=%ld exceeds fp16/bf16 range, fallback", maxDelta);
+        return false;
+    }
+
     OP_LOGI(context_->GetNodeName(),
-            "NcTranspose IsCapable: NC=%ld, kernelVolume=%ld, vlNumT1=%ld",
-            baseData_.highAxisTotal, kernelVolume, baseData_.vlNumT1);
+            "NcTranspose IsCapable: NC=%ld, kernelVolume=%ld, vlNumT1=%ld, maxDelta=%ld",
+            baseData_.highAxisTotal, kernelVolume, baseData_.vlNumT1, maxDelta);
     return true;
 }
 
@@ -596,6 +616,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::PostTiling()
 
 // Priority 0: same as Gather, but Gather's IsCapable excludes small-kernel+large-NC cases,
 // so NC transpose will be the only matching template for those scenarios.
-REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2NcTransposeTiling, 2);
+REGISTER_TILING_TEMPLATE("MaxPool3DWithArgmaxV2", MaxPool3DWithArgmaxV2NcTransposeTiling, 0);
 
 }  // namespace optiling

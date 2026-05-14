@@ -11,13 +11,13 @@
 /*!
  * \file max_pool3d_with_argmax_v2_nc_transpose.h
  * \brief NC transpose kernel for arch35: optimized for large NC + small kernel scenarios.
- *        Transposes NC↔Spatial so that vector instructions process multiple NC channels simultaneously.
  */
 
 #ifndef MAX_POOL_3D_WITH_ARGMAX_V2_NC_TRANSPOSE_H_
 #define MAX_POOL_3D_WITH_ARGMAX_V2_NC_TRANSPOSE_H_
 
 #include "max_pool3d_with_argmax_v2_tiling_struct.h"
+#include <type_traits>
 
 namespace MaxPool3DWithArgmaxV2NcTransposeNameSpace {
 using namespace AscendC;
@@ -27,7 +27,18 @@ constexpr uint64_t NC_TRANS_ALIGN_16 = 16;
 constexpr uint64_t NC_TRANS_BLOCK_SIZE = 32;
 constexpr uint64_t NC_TRANS_TRANS_LEN_B32 = 8;
 
-template <typename T1, typename T2, const uint32_t IS_PAD = 0>
+// 统一索引类型选择器
+template <typename T1>
+struct SelectIndexType {
+    using type = std::conditional_t<
+        std::is_same_v<T1, half> || std::is_same_v<T1, bfloat16_t>,
+        int16_t,
+        int32_t
+    >;
+};
+
+template <typename T1, typename T2, const uint32_t IS_PAD = 0,
+          typename IDX_T = typename SelectIndexType<T1>::type>
 class MaxPool3DWithArgmaxV2NcTransposeKernel {
 public:
     __aicore__ inline MaxPool3DWithArgmaxV2NcTransposeKernel(
@@ -51,9 +62,20 @@ private:
     __aicore__ inline void TransposeB16(
         LocalTensor<T1> dst, LocalTensor<T1> src, uint32_t rowNum, uint32_t colNum);
 
-    __aicore__ inline void GatherMaxArgmax(
+    __aicore__ inline void GatherMaxArgmaxNoPad(
         __local_mem__ T1* transInputAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
         LocalTensor<T1> transInputLocal, LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal);
+
+    __aicore__ inline void GatherMaxArgmaxPad(
+        __local_mem__ T1* transInputAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+        LocalTensor<T1> transInputLocal, LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal);
+
+    __aicore__ inline void ConvertDeltaToArgmax(
+        LocalTensor<IDX_T> deltaAll, LocalTensor<int32_t> int32Scratch, LocalTensor<T2> argmaxLocal,
+        int64_t ncAligned, int64_t totalOut, int64_t ncLoop, int64_t ncTail, int64_t ncStep,
+        int64_t globalDBase, int64_t globalHBase, int64_t globalWBase,
+        int64_t hInputWInput, int64_t wInput, int64_t dStride, int64_t hStride, int64_t wStride,
+        bool isPad, int64_t frontPad, int64_t topPad, int64_t leftPad);
 
     TPipe& pipe_;
     const MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2NcTransposeTilingData& tilingData_;
@@ -89,7 +111,6 @@ private:
     int64_t hInputOffset_ = 0;
     int64_t wInputOffset_ = 0;
 
-    // Padding offsets for IS_PAD=1
     int64_t frontPad_ = 0;
     int64_t backPad_ = 0;
     int64_t topPad_ = 0;
@@ -104,11 +125,12 @@ private:
     constexpr static uint16_t vlT1_ = platform::GetVRegSize() / sizeof(T1);
     constexpr static uint16_t vlT2_ = platform::GetVRegSize() / sizeof(T2);
     constexpr static uint64_t blockAlignT1_ = NC_TRANS_BLOCK_SIZE / sizeof(T1);
+    constexpr static uint16_t vlIDX_ = platform::GetVRegSize() / sizeof(IDX_T);
 };
 
 // ==================== Init ====================
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::Init(
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR argmax)
 {
     blockIdx_ = GetBlockIdx();
@@ -129,27 +151,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::I
 }
 
 // ==================== Process ====================
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::Process()
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::Process()
 {
     if (blockIdx_ >= tilingData_.usedCoreNum) {
         return;
-    }
-    // Print tiling params once per core (blockIdx 0)
-    if (blockIdx_ == 0) {
-        printf("[NC_TRANS] Tiling: ncInner=%d ncOuter=%d ncTail=%d\n",
-               (int)tilingData_.ncInner, (int)tilingData_.ncOuter, (int)tilingData_.ncTail);
-        printf("[NC_TRANS] Tiling: dOut[%d/%d/%d] hOut[%d/%d/%d] wOut[%d/%d/%d]\n",
-               (int)tilingData_.dOutputInner, (int)tilingData_.dOutputTail, (int)tilingData_.dOutputOuter,
-               (int)tilingData_.hOutputInner, (int)tilingData_.hOutputTail, (int)tilingData_.hOutputOuter,
-               (int)tilingData_.wOutputInner, (int)tilingData_.wOutputTail, (int)tilingData_.wOutputOuter);
-        printf("[NC_TRANS] Tiling: usedCore=%d normalProc=%d tailProc=%d\n",
-               (int)tilingData_.usedCoreNum, (int)tilingData_.normalCoreProcessNum, (int)tilingData_.tailCoreProcessNum);
-        printf("[NC_TRANS] Buffer: input=%d trans=%d max=%d argmax=%d index=%d\n",
-               (int)tilingData_.inputBufferSize, (int)tilingData_.transBufferSize,
-               (int)tilingData_.maxValueBufferSize, (int)tilingData_.argmaxBufferSize,
-               (int)tilingData_.transIndexBufferSize);
-        printf("[NC_TRANS] isPad=%d\n", (int)tilingData_.isPad);
     }
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
         ScalarCompute(loopNum);
@@ -158,8 +164,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::P
 }
 
 // ==================== ScalarCompute ====================
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::ScalarCompute(int64_t loopNum)
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::ScalarCompute(int64_t loopNum)
 {
     int64_t d_h_w_outer = tilingData_.dOutputOuter * tilingData_.hOutputOuter * tilingData_.wOutputOuter;
     int64_t h_w_outer = tilingData_.hOutputOuter * tilingData_.wOutputOuter;
@@ -181,7 +187,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::S
     wAxisIndex_ = mod_hw - w_outer * hAxisIndex_;
     wOutputReal_ = wAxisIndex_ == (tilingData_.wOutputOuter - 1) ? tilingData_.wOutputTail : tilingData_.wOutputInner;
 
-    // Input spatial dimensions for this tile
     dInputActual_ = (dOutputReal_ - 1) * tilingData_.dStride + tilingData_.dKernel;
     hInputActual_ = (hOutputReal_ - 1) * tilingData_.hStride + tilingData_.hKernel;
     wInputActual_ = (wOutputReal_ - 1) * tilingData_.wStride + tilingData_.wKernel;
@@ -224,8 +229,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::S
 }
 
 // ==================== ProcessEachLoop ====================
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::ProcessEachLoop(int64_t loopNum)
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::ProcessEachLoop(int64_t loopNum)
 {
     CopyIn();
     TransposeInput();
@@ -234,9 +239,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::P
 }
 
 // ==================== CopyIn ====================
-// Copy [ncActual, dInputActual/NoPad, hInputActual/NoPad, wInputActual/NoPad] from GM to UB
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::CopyIn()
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::CopyIn()
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
     int64_t xGmOffset = ncInputOffset_ + dInputOffset_ + hInputOffset_ + wInputOffset_;
@@ -276,9 +280,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::C
 }
 
 // ==================== Transpose helpers ====================
-template <typename T1, typename T2, const uint32_t IS_PAD>
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
 template <typename U>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::TransposeB32(
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::TransposeB32(
     LocalTensor<U> dst, LocalTensor<U> src, uint32_t rowNum, uint32_t colNum)
 {
     uint64_t dstList[NC_TRANS_ALIGN_16];
@@ -286,7 +290,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::T
     TransDataTo5HDParams transParams;
     transParams.dstHighHalf = false;
     transParams.srcHighHalf = false;
-    uint32_t transposeAlign = NC_TRANS_BLOCK_SIZE / sizeof(U);  // 8 for B32
+    uint32_t transposeAlign = NC_TRANS_BLOCK_SIZE / sizeof(U);
 
     if (colNum == transposeAlign) {
         transParams.repeatTimes = rowNum / NC_TRANS_ALIGN_16;
@@ -324,8 +328,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::T
     }
 }
 
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::TransposeB16(
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::TransposeB16(
     LocalTensor<T1> dst, LocalTensor<T1> src, uint32_t rowNum, uint32_t colNum)
 {
     uint64_t dstList[NC_TRANS_ALIGN_16];
@@ -333,7 +337,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::T
     TransDataTo5HDParams transParams;
     transParams.dstHighHalf = false;
     transParams.srcHighHalf = false;
-    uint32_t transposeAlign = blockAlignT1_;  // 16 for B16
+    uint32_t transposeAlign = blockAlignT1_;
 
     if (colNum == transposeAlign) {
         transParams.repeatTimes = rowNum / NC_TRANS_ALIGN_16;
@@ -365,9 +369,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::T
 }
 
 // ==================== TransposeInput ====================
-// Transpose [ncActualAligned, spatialSize] -> [spatialSize, ncActualAligned]
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::TransposeInput()
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::TransposeInput()
 {
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
     LocalTensor<T1> transLocal = transInputBuf_.Get<T1>();
@@ -386,8 +389,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::T
     }
     int64_t spatialSize = dActual * hActual * wAligned;
 
-    // rowNum = ncAligned (must be multiple of 16)
-    // colNum = spatialSize (must be multiple of blockAlignT1_)
     if constexpr (std::is_same<T1, float>::value) {
         TransposeB32<T1>(transLocal, xLocal, ncAligned, spatialSize);
     } else {
@@ -397,28 +398,16 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::T
     inputQue_.FreeTensor(xLocal);
 }
 
-
-// ==================== GatherMaxArgmax ====================
-// Single-pass approach: compute max and argmax together in one VEC_SCOPE.
-// Store max via T1 DataCopy (works in mixed scope).
-// Store argmax via T1 DataCopy by reinterpreting T2 vreg as T1 with doubled lane count.
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::GatherMaxArgmax(
+// ==================== GatherMaxArgmaxNoPad ====================
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::GatherMaxArgmaxNoPad(
     __local_mem__ T1* transInputAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
     LocalTensor<T1> transInputLocal, LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal)
 {
     int64_t ncAligned = CeilDivision(ncActual_, (int64_t)NC_TRANS_ALIGN_16) * NC_TRANS_ALIGN_16;
-    int64_t wAligned;
-    int64_t dActual, hActual;
-    if constexpr (IS_PAD == 1) {
-        dActual = dInputNoPad_;
-        hActual = hInputNoPad_;
-        wAligned = CeilDivision(wInputNoPad_, (int64_t)blockAlignT1_) * blockAlignT1_;
-    } else {
-        dActual = dInputActual_;
-        hActual = hInputActual_;
-        wAligned = CeilDivision(wInputActual_, (int64_t)blockAlignT1_) * blockAlignT1_;
-    }
+    int64_t wAligned = CeilDivision(wInputActual_, (int64_t)blockAlignT1_) * blockAlignT1_;
+    int64_t dActual = dInputActual_;
+    int64_t hActual = hInputActual_;
 
     int64_t dKernel = tilingData_.dKernel;
     int64_t hKernel = tilingData_.hKernel;
@@ -438,283 +427,187 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::G
     int64_t hInputWInput = tilingData_.hInput * tilingData_.wInput;
     int64_t wInput = tilingData_.wInput;
 
-    // Pre-compute delta values for full kernel (no-pad case or max kernel size)
-    // Delta values only depend on kernel size, not output position
-    LocalTensor<T1> deltaUb = transIndexBuf_.template Get<T1>();
+    LocalTensor<IDX_T> deltaUb = transIndexBuf_.template Get<IDX_T>();
     int32_t maxDeltaCount = 0;
-    if constexpr (IS_PAD == 0) {
-        for (int64_t kd = 0; kd < dKernel; kd++) {
-            for (int64_t kh = 0; kh < hKernel; kh++) {
-                for (int64_t kw = 0; kw < wKernel; kw++) {
-                    if (kd == 0 && kh == 0 && kw == 0) {
-                        continue;
-                    }
-                    T1 delta = static_cast<T1>(kd * hInputWInput + kh * wInput + kw);
-                    Duplicate(deltaUb[maxDeltaCount * vlT1_], delta, vlT1_);
-                    maxDeltaCount++;
-                }
+    for (int64_t kd = 0; kd < dKernel; kd++) {
+        for (int64_t kh = 0; kh < hKernel; kh++) {
+            for (int64_t kw = 0; kw < wKernel; kw++) {
+                if (kd == 0 && kh == 0 && kw == 0) continue;
+                IDX_T delta = static_cast<IDX_T>(kd * hInputWInput + kh * wInput + kw);
+                Duplicate(deltaUb[maxDeltaCount * vlIDX_], delta, vlIDX_);
+                maxDeltaCount++;
             }
         }
-        PipeBarrier<PIPE_V>();
     }
-    __local_mem__ T1* deltaUbAddr = (__local_mem__ T1*)deltaUb.GetPhyAddr();
-    // Reserve space after delta slots for storing argDelta result
-    int64_t deltaStoreOffset = (dKernel * hKernel * wKernel - 1) * vlT1_;
-    __local_mem__ T1* deltaStoreAddr = deltaUbAddr + deltaStoreOffset;
+    PipeBarrier<PIPE_V>();
+    __local_mem__ IDX_T* deltaUbAddr = (__local_mem__ IDX_T*)deltaUb.GetPhyAddr();
+
+    int64_t dSpatialStride = hActual * wAligned;
+    int64_t hSpatialStride = wAligned;
+    int64_t wSpatialStride = 1;
+    uint16_t correctDK = static_cast<uint16_t>(dKernel);
+    uint16_t correctHK = static_cast<uint16_t>(hKernel);
+    uint16_t correctWK = static_cast<uint16_t>(wKernel);
 
     for (int64_t ncChunk = 0; ncChunk < ncLoop; ncChunk++) {
         uint32_t computeVL = (ncChunk == ncLoop - 1) ? ncTail : ncStep;
         uint32_t ncOffset = ncChunk * ncStep;
 
-        if constexpr (IS_PAD == 0) {
-            // Optimized: single VEC_SCOPE for all output positions (no pad case)
-            // Pre-compute spatial stride constants to avoid inner-loop multiplication
-            int64_t dSpatialStride = hActual * wAligned;
-            int64_t hSpatialStride = wAligned;
-            int64_t wSpatialStride = 1;
-            uint16_t correctDK = static_cast<uint16_t>(dKernel);
-            uint16_t correctHK = static_cast<uint16_t>(hKernel);
-            uint16_t correctWK = static_cast<uint16_t>(wKernel);
+        __VEC_SCOPE__
+        {
+            MicroAPI::RegTensor<T1> vreg0;
+            MicroAPI::RegTensor<T1> vreg1;
+            MicroAPI::RegTensor<IDX_T> argDeltaVreg;
+            MicroAPI::RegTensor<IDX_T> argUpdateVreg;
+            MicroAPI::MaskReg gtMask, neMask;
+            MicroAPI::MaskReg computeMaskT1 = MicroAPI::UpdateMask<T1>(computeVL);
 
-            __VEC_SCOPE__
-            {
-                MicroAPI::RegTensor<T1> vreg0;
-                MicroAPI::RegTensor<T1> vreg1;
-                MicroAPI::RegTensor<T1> argDeltaVreg;
-                MicroAPI::RegTensor<T1> argUpdateVreg;
-                MicroAPI::MaskReg gtMask;
-                MicroAPI::MaskReg neMask;
-                MicroAPI::MaskReg computeMaskT1 = MicroAPI::UpdateMask<T1>(computeVL);
+            for (uint16_t wOut = 0; wOut < static_cast<uint16_t>(wOutputReal_); wOut++) {
+                int64_t localWStart = wOut * wStride;
+                int64_t baseSpatialIdx = localWStart * wSpatialStride;
 
-                for (uint16_t wOut = 0; wOut < static_cast<uint16_t>(wOutputReal_); wOut++) {
-                    int64_t localWStart = wOut * wStride;
-                    int64_t baseSpatialIdx = localWStart * wSpatialStride;
+                MicroAPI::DataCopy(vreg0, transInputAddr + baseSpatialIdx * ncAligned + ncOffset);
+                MicroAPI::Duplicate(argDeltaVreg, static_cast<IDX_T>(0));
 
-                    MicroAPI::DataCopy(vreg0,
-                        transInputAddr + baseSpatialIdx * ncAligned + ncOffset);
-                    MicroAPI::Duplicate(argDeltaVreg, static_cast<T1>(0));
+                int32_t dIdx = 0;
+                for (uint16_t kd = 0; kd < correctDK; kd++) {
+                    for (uint16_t kh = 0; kh < correctHK; kh++) {
+                        for (uint16_t kw = 0; kw < correctWK; kw++) {
+                            if (kd == 0 && kh == 0 && kw == 0) continue;
+                            int64_t spatialIdx = baseSpatialIdx + kd*dSpatialStride + kh*hSpatialStride + kw*wSpatialStride;
+                            MicroAPI::DataCopy(vreg1, transInputAddr + spatialIdx * ncAligned + ncOffset);
 
-                    int32_t dIdx = 0;
-                    for (uint16_t kd = 0; kd < correctDK; kd++) {
-                        for (uint16_t kh = 0; kh < correctHK; kh++) {
-                            for (uint16_t kw = 0; kw < correctWK; kw++) {
-                                if (kd == 0 && kh == 0 && kw == 0) {
-                                    continue;
-                                }
-                                int64_t spatialIdx = baseSpatialIdx +
-                                                     kd * dSpatialStride +
-                                                     kh * hSpatialStride +
-                                                     kw * wSpatialStride;
-                                MicroAPI::DataCopy(vreg1,
-                                    transInputAddr + spatialIdx * ncAligned + ncOffset);
+                            MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                            MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
+                            MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
 
-                                MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
-                                MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
-
-                                MicroAPI::DataCopy(argUpdateVreg, deltaUbAddr + dIdx * vlT1_);
-                                MicroAPI::Select(argDeltaVreg, argUpdateVreg, argDeltaVreg, gtMask);
-                                MicroAPI::Max(vreg0, vreg0, vreg1, computeMaskT1);
-                                dIdx++;
-                            }
+                            MicroAPI::DataCopy(argUpdateVreg, deltaUbAddr + dIdx * vlIDX_);
+                            MicroAPI::Select(argDeltaVreg, argUpdateVreg, argDeltaVreg, gtMask);
+                            MicroAPI::Max(vreg0, vreg0, vreg1, computeMaskT1);
+                            dIdx++;
                         }
                     }
-
-                    // Store results: wOut directly used as output index (dOutputReal_=1, hOutputReal_=1)
-                    int64_t outputOffset = wOut * ncAligned + ncOffset;
-                    MicroAPI::DataCopy(maxValueAddr + outputOffset, vreg0, computeMaskT1);
-                    MicroAPI::DataCopy((__local_mem__ T1*)(argmaxAddr) + wOut * ncAligned + ncOffset,
-                        argDeltaVreg, computeMaskT1);
                 }
-            }
-        } else {
-            // IS_PAD==1: per-position VEC_SCOPE (kernel bounds vary per position)
-            int64_t outIdx = 0;
-            // ====================== 这里全部改成 uint16_t ======================
-            for (uint16_t dOut = 0; dOut < static_cast<uint16_t>(dOutputReal_); dOut++) {
-                for (uint16_t hOut = 0; hOut < static_cast<uint16_t>(hOutputReal_); hOut++) {
-                    for (uint16_t wOut = 0; wOut < static_cast<uint16_t>(wOutputReal_); wOut++) {
-                        int64_t gd = globalDBase + dOut * dStride;
-                        int64_t gh = globalHBase + hOut * hStride;
-                        int64_t gw = globalWBase + wOut * wStride;
 
-                        int64_t correctDKernel = dKernel;
-                        int64_t correctHKernel = hKernel;
-                        int64_t correctWKernel = wKernel;
-                        int64_t dKernelStart = 0;
-                        int64_t hKernelStart = 0;
-                        int64_t wKernelStart = 0;
-
-                        if (gd < 0) { dKernelStart = -gd; correctDKernel -= dKernelStart; }
-                        int64_t dEnd = gd + dKernel - tilingData_.dInput;
-                        if (dEnd > 0) { correctDKernel -= dEnd; }
-                        if (gh < 0) { hKernelStart = -gh; correctHKernel -= hKernelStart; }
-                        int64_t hEnd = gh + hKernel - tilingData_.hInput;
-                        if (hEnd > 0) { correctHKernel -= hEnd; }
-                        if (gw < 0) { wKernelStart = -gw; correctWKernel -= wKernelStart; }
-                        int64_t wEnd = gw + wKernel - tilingData_.wInput;
-                        if (wEnd > 0) { correctWKernel -= wEnd; }
-
-                        int64_t localDStart = dOut * dStride + dKernelStart - frontPad_;
-                        int64_t localHStart = hOut * hStride + hKernelStart - topPad_;
-                        int64_t localWStart = wOut * wStride + wKernelStart - leftPad_;
-                        int64_t baseSpatialIdx = localDStart * hActual * wAligned +
-                                                 localHStart * wAligned + localWStart;
-
-                        // Per-position delta computation for pad case
-                        int32_t deltaCount = 0;
-                        for (int64_t kd = 0; kd < correctDKernel; kd++) {
-                            for (int64_t kh = 0; kh < correctHKernel; kh++) {
-                                for (int64_t kw = 0; kw < correctWKernel; kw++) {
-                                    if (kd == 0 && kh == 0 && kw == 0) {
-                                        continue;
-                                    }
-                                    T1 delta = static_cast<T1>(
-                                        kd * hInputWInput + kh * wInput + kw);
-                                    Duplicate(deltaUb[deltaCount * vlT1_], delta, vlT1_);
-                                    deltaCount++;
-                                }
-                            }
-                        }
-                        PipeBarrier<PIPE_V>();
-
-                        __VEC_SCOPE__
-                        {
-                            MicroAPI::RegTensor<T1> vreg0;
-                            MicroAPI::RegTensor<T1> vreg1;
-                            MicroAPI::RegTensor<T1> argDeltaVreg;
-                            MicroAPI::RegTensor<T1> argUpdateVreg;
-                            MicroAPI::MaskReg gtMask;
-                            MicroAPI::MaskReg neMask;
-                            MicroAPI::MaskReg computeMaskT1 = MicroAPI::UpdateMask<T1>(computeVL);
-
-                            MicroAPI::DataCopy(vreg0,
-                                transInputAddr + baseSpatialIdx * ncAligned + ncOffset);
-                            MicroAPI::Duplicate(argDeltaVreg, static_cast<T1>(0));
-
-                            int32_t dIdx = 0;
-                            uint16_t correctDK = static_cast<uint16_t>(correctDKernel);
-                            uint16_t correctHK = static_cast<uint16_t>(correctHKernel);
-                            uint16_t correctWK = static_cast<uint16_t>(correctWKernel);
-                            for (uint16_t kd = 0; kd < correctDK; kd++) {
-                                for (uint16_t kh = 0; kh < correctHK; kh++) {
-                                    for (uint16_t kw = 0; kw < correctWK; kw++) {
-                                        if (kd == 0 && kh == 0 && kw == 0) {
-                                            continue;
-                                        }
-                                        int64_t dIn = localDStart + kd;
-                                        int64_t hIn = localHStart + kh;
-                                        int64_t wIn = localWStart + kw;
-                                        int64_t spatialIdx = dIn * hActual * wAligned +
-                                                             hIn * wAligned + wIn;
-                                        MicroAPI::DataCopy(vreg1,
-                                            transInputAddr + spatialIdx * ncAligned + ncOffset);
-
-                                        MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
-                                        MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                        MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
-
-                                        MicroAPI::DataCopy(argUpdateVreg, deltaUbAddr + dIdx * vlT1_);
-                                        MicroAPI::Select(argDeltaVreg, argUpdateVreg, argDeltaVreg, gtMask);
-                                        MicroAPI::Max(vreg0, vreg0, vreg1, computeMaskT1);
-                                        dIdx++;
-                                    }
-                                }
-                            }
-
-                            int64_t outputOffset = outIdx * ncAligned + ncOffset;
-                            MicroAPI::DataCopy(maxValueAddr + outputOffset, vreg0, computeMaskT1);
-                            MicroAPI::DataCopy((__local_mem__ T1*)(argmaxAddr) + outIdx * ncAligned + ncOffset,
-                                argDeltaVreg, computeMaskT1);
-                        }
-                        outIdx++;
-                    }
-                }
+                int64_t outputOffset = wOut * ncAligned + ncOffset;
+                MicroAPI::DataCopy(maxValueAddr + outputOffset, vreg0, computeMaskT1);
+                MicroAPI::DataCopy((__local_mem__ IDX_T*)(argmaxAddr) + outputOffset, argDeltaVreg, computeMaskT1);
             }
         }
-    }  // end ncLoop
+    }
 
     PipeBarrier<PIPE_V>();
-
-    // Batch convert all fp16 deltas to int32 argmax
-    // Optimized: bulk Cast into transInputBuf_ scratch, then per-position Adds
-    // Spatial-major layout: [outSpatialAligned, ncAligned]
     {
-        LocalTensor<T1> deltaAll = argmaxLocal.template ReinterpretCast<T1>();
+        LocalTensor<IDX_T> deltaAll = argmaxLocal.template ReinterpretCast<IDX_T>();
+        LocalTensor<int32_t> int32Scratch = transInputLocal.template ReinterpretCast<int32_t>();
         int64_t totalOut = dOutputReal_ * hOutputReal_ * wOutputReal_;
+        ConvertDeltaToArgmax(deltaAll, int32Scratch, argmaxLocal,
+                             ncAligned, totalOut, ncLoop, ncTail, ncStep,
+                             globalDBase, globalHBase, globalWBase,
+                             hInputWInput, wInput, dStride, hStride, wStride,
+                             false, 0, 0, 0);
+    }
+}
 
-        // Use transInputBuf_ as fp32 scratch (input data no longer needed after Compute)
-        LocalTensor<float> fp32Scratch = transInputLocal.template ReinterpretCast<float>();
-        LocalTensor<int32_t> int32Scratch = fp32Scratch.template ReinterpretCast<int32_t>();
+// ==================== 统一索引转换函数（仅优化：消除float下冗余Cast） ====================
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::ConvertDeltaToArgmax(
+    LocalTensor<IDX_T> deltaAll, LocalTensor<int32_t> int32Scratch, LocalTensor<T2> argmaxLocal,
+    int64_t ncAligned, int64_t totalOut, int64_t ncLoop, int64_t ncTail, int64_t ncStep,
+    int64_t globalDBase, int64_t globalHBase, int64_t globalWBase,
+    int64_t hInputWInput, int64_t wInput, int64_t dStride, int64_t hStride, int64_t wStride,
+    bool isPad, int64_t frontPad, int64_t topPad, int64_t leftPad)
+{
+    for (int64_t ncChunkR = ncLoop - 1; ncChunkR >= 0; ncChunkR--)
+    {
+        uint32_t curVL = (ncChunkR == ncLoop - 1) ? ncTail : ncStep;
+        uint32_t curNcOffset = ncChunkR * ncStep;
 
-        for (int64_t ncChunkR = ncLoop - 1; ncChunkR >= 0; ncChunkR--) {
-            uint32_t curVL = (ncChunkR == ncLoop - 1) ? ncTail : ncStep;
-            uint32_t curNcOffset = ncChunkR * ncStep;
+        if (static_cast<int64_t>(curVL) == ncAligned)
+        {
             int64_t totalElements = totalOut * static_cast<int64_t>(curVL);
+            int64_t outIdx = 0;
 
-            // Step 1: Bulk Cast all fp16 deltas -> fp32 (into scratch buffer)
-            // Source: deltaAll at [pos * ncAligned + curNcOffset] for each pos
-            // Since ncAligned may != curVL, we need per-row Cast if ncAligned != curVL
-            if (static_cast<int64_t>(curVL) == ncAligned) {
-                // Contiguous: cast all at once
-                // Step 1: fp16 -> fp32
-                Cast(fp32Scratch, deltaAll[curNcOffset], RoundMode::CAST_NONE, totalElements);
-                // Step 2: fp32 -> int32 (顺序Vector操作，无需barrier)
-                Cast(int32Scratch, fp32Scratch, RoundMode::CAST_ROUND, totalElements);
-                // Step 3: Per-position Adds
-                int64_t outIdx = 0;
-                for (uint16_t dOut = 0; dOut < static_cast<uint16_t>(dOutputReal_); dOut++) {
-                    for (uint16_t hOut = 0; hOut < static_cast<uint16_t>(hOutputReal_); hOut++) {
-                        for (uint16_t wOut = 0; wOut < static_cast<uint16_t>(wOutputReal_); wOut++) {
+            // 仅优化：当IDX_T已经是int32_t时（float输入），直接使用原地操作，跳过Cast
+            if constexpr (std::is_same_v<IDX_T, int32_t>) {
+                LocalTensor<int32_t> deltaAllI32 = deltaAll.template ReinterpretCast<int32_t>();
+                for (uint16_t dOut = 0; dOut < static_cast<uint16_t>(dOutputReal_); dOut++)
+                {
+                    for (uint16_t hOut = 0; hOut < static_cast<uint16_t>(hOutputReal_); hOut++)
+                    {
+                        for (uint16_t wOut = 0; wOut < static_cast<uint16_t>(wOutputReal_); wOut++)
+                        {
                             int64_t gd = globalDBase + dOut * dStride;
                             int64_t gh = globalHBase + hOut * hStride;
                             int64_t gw = globalWBase + wOut * wStride;
-                            int64_t dKernelStart2 = 0, hKernelStart2 = 0, wKernelStart2 = 0;
-                            if constexpr (IS_PAD == 1) {
-                                if (gd < 0) { dKernelStart2 = -gd; }
-                                if (gh < 0) { hKernelStart2 = -gh; }
-                                if (gw < 0) { wKernelStart2 = -gw; }
-                            }
-                            int32_t startIdx = static_cast<int32_t>(
-                                (gd + dKernelStart2) * hInputWInput +
-                                (gh + hKernelStart2) * wInput + (gw + wKernelStart2));
-                            LocalTensor<int32_t> argSlice =
-                                argmaxLocal.template ReinterpretCast<int32_t>()[outIdx * ncAligned + curNcOffset];
-                            Adds(argSlice, int32Scratch[outIdx * curVL], startIdx, curVL);
+                            int64_t dOff = gd < 0 ? -gd : 0;
+                            int64_t hOff = gh < 0 ? -gh : 0;
+                            int64_t wOff = gw < 0 ? -gw : 0;
+                            int32_t startIdx = static_cast<int32_t>((gd+dOff)*hInputWInput + (gh+hOff)*wInput + (gw+wOff));
+
+                            LocalTensor<int32_t> argSlice = argmaxLocal.template ReinterpretCast<int32_t>()[outIdx * ncAligned + curNcOffset];
+                            Adds(argSlice, deltaAllI32[outIdx * curVL + curNcOffset], startIdx, curVL);
                             outIdx++;
                         }
                     }
                 }
             } else {
-                // Non-contiguous: per-position Cast (fallback, same as before but uses scratch)
-                // Reverse order to avoid aliasing (int32 write overwrites fp16 data)
-                int64_t revIdx = totalOut - 1;
-                LocalTensor<float> fp32Temp = fp32Scratch;
-                LocalTensor<int32_t> int32Temp = int32Scratch;
-                for (int64_t dOut = dOutputReal_ - 1; dOut >= 0; dOut--) {
-                    for (int64_t hOut = hOutputReal_ - 1; hOut >= 0; hOut--) {
-                        for (int64_t wOut = wOutputReal_ - 1; wOut >= 0; wOut--) {
+                // 对于int16_t类型（fp16/bf16输入），保持原逻辑不变
+                Cast(int32Scratch, deltaAll[curNcOffset], RoundMode::CAST_NONE, totalElements);
+
+                for (uint16_t dOut = 0; dOut < static_cast<uint16_t>(dOutputReal_); dOut++)
+                {
+                    for (uint16_t hOut = 0; hOut < static_cast<uint16_t>(hOutputReal_); hOut++)
+                    {
+                        for (uint16_t wOut = 0; wOut < static_cast<uint16_t>(wOutputReal_); wOut++)
+                        {
                             int64_t gd = globalDBase + dOut * dStride;
                             int64_t gh = globalHBase + hOut * hStride;
                             int64_t gw = globalWBase + wOut * wStride;
-                            int64_t dKernelStart2 = 0, hKernelStart2 = 0, wKernelStart2 = 0;
-                            if constexpr (IS_PAD == 1) {
-                                if (gd < 0) { dKernelStart2 = -gd; }
-                                if (gh < 0) { hKernelStart2 = -gh; }
-                                if (gw < 0) { wKernelStart2 = -gw; }
-                            }
-                            int32_t startIdx = static_cast<int32_t>(
-                                (gd + dKernelStart2) * hInputWInput +
-                                (gh + hKernelStart2) * wInput + (gw + wKernelStart2));
-                            int64_t offset = revIdx * ncAligned + curNcOffset;
-                            LocalTensor<T1> deltaSlice = deltaAll[offset];
-                            LocalTensor<int32_t> argSlice =
-                                argmaxLocal.template ReinterpretCast<int32_t>()[offset];
-                            Cast(fp32Temp, deltaSlice, RoundMode::CAST_NONE, curVL);
-                            Cast(int32Temp, fp32Temp, RoundMode::CAST_ROUND, curVL);
-                            Adds(argSlice, int32Temp, startIdx, curVL);
-                            revIdx--;
+                            int64_t dOff = gd < 0 ? -gd : 0;
+                            int64_t hOff = gh < 0 ? -gh : 0;
+                            int64_t wOff = gw < 0 ? -gw : 0;
+                            int32_t startIdx = static_cast<int32_t>((gd+dOff)*hInputWInput + (gh+hOff)*wInput + (gw+wOff));
+
+                            LocalTensor<int32_t> argSlice = argmaxLocal.template ReinterpretCast<int32_t>()[outIdx * ncAligned + curNcOffset];
+                            Adds(argSlice, int32Scratch[outIdx * curVL], startIdx, curVL);
+                            outIdx++;
                         }
+                    }
+                }
+            }
+        }
+        else
+        {
+            int64_t revIdx = totalOut - 1;
+            for (int64_t dOut = dOutputReal_ - 1; dOut >= 0; dOut--)
+            {
+                for (int64_t hOut = hOutputReal_ - 1; hOut >= 0; hOut--)
+                {
+                    for (int64_t wOut = wOutputReal_ - 1; wOut >= 0; wOut--)
+                    {
+                        int64_t gd = globalDBase + dOut * dStride;
+                        int64_t gh = globalHBase + hOut * hStride;
+                        int64_t gw = globalWBase + wOut * wStride;
+                        int64_t dOff = gd < 0 ? -gd : 0;
+                        int64_t hOff = gh < 0 ? -gh : 0;
+                        int64_t wOff = gw < 0 ? -gw : 0;
+                        int32_t startIdx = static_cast<int32_t>((gd+dOff)*hInputWInput + (gh+hOff)*wInput + (gw+wOff));
+                        int64_t offset = revIdx * ncAligned + curNcOffset;
+
+                        LocalTensor<int32_t> argSlice = argmaxLocal.template ReinterpretCast<int32_t>()[offset];
+                        LocalTensor<IDX_T> deltaSlice = deltaAll[offset];
+
+                        // 仅优化：当IDX_T已经是int32_t时（float输入），直接使用原地操作，跳过Cast
+                        if constexpr (std::is_same_v<IDX_T, int32_t>) {
+                            LocalTensor<int32_t> deltaSliceI32 = deltaSlice.template ReinterpretCast<int32_t>();
+                            Adds(argSlice, deltaSliceI32, startIdx, curVL);
+                        } else {
+                            // 对于int16_t类型（fp16/bf16输入），保持原逻辑不变
+                            Cast(int32Scratch, deltaSlice, RoundMode::CAST_NONE, curVL);
+                            Adds(argSlice, int32Scratch, startIdx, curVL);
+                        }
+                        revIdx--;
                     }
                 }
             }
@@ -722,9 +615,162 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::G
     }
 }
 
+// ==================== GatherMaxArgmaxPad（完全恢复原始代码） ====================
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::GatherMaxArgmaxPad(
+    __local_mem__ T1* transInputAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr,
+    LocalTensor<T1> transInputLocal, LocalTensor<T1> maxValueLocal, LocalTensor<T2> argmaxLocal)
+{
+    int64_t ncAligned = CeilDivision(ncActual_, (int64_t)NC_TRANS_ALIGN_16) * NC_TRANS_ALIGN_16;
+    int64_t wAligned = CeilDivision(wInputNoPad_, (int64_t)blockAlignT1_) * blockAlignT1_;
+    int64_t dActual = dInputNoPad_;
+    int64_t hActual = hInputNoPad_;
+
+    int64_t dKernel = tilingData_.dKernel;
+    int64_t hKernel = tilingData_.hKernel;
+    int64_t wKernel = tilingData_.wKernel;
+    int64_t dStride = tilingData_.dStride;
+    int64_t hStride = tilingData_.hStride;
+    int64_t wStride = tilingData_.wStride;
+
+    constexpr uint16_t ncStep = vlT1_;
+    int64_t ncLoop = CeilDivision(ncActual_, (int64_t)ncStep);
+    int64_t ncTail = (ncActual_ % ncStep) == 0 ? ncStep : (ncActual_ % ncStep);
+
+    int64_t globalDBase = dAxisIndex_ * tilingData_.dOutputInner * dStride - tilingData_.padFront;
+    int64_t globalHBase = hAxisIndex_ * tilingData_.hOutputInner * hStride - tilingData_.padTop;
+    int64_t globalWBase = wAxisIndex_ * tilingData_.wOutputInner * wStride - tilingData_.padLeft;
+
+    int64_t hInputWInput = tilingData_.hInput * tilingData_.wInput;
+    int64_t wInput = tilingData_.wInput;
+
+    // 完全恢复原始代码：deltaUb为T1类型
+    LocalTensor<T1> deltaUb = transIndexBuf_.template Get<T1>();
+    __local_mem__ T1* deltaUbAddr = (__local_mem__ T1*)deltaUb.GetPhyAddr();
+
+    for (int64_t ncChunk = 0; ncChunk < ncLoop; ncChunk++)
+    {
+        uint32_t computeVL = (ncChunk == ncLoop - 1) ? ncTail : ncStep;
+        uint32_t ncOffset = ncChunk * ncStep;
+        int64_t outIdx = 0;
+
+        for (uint16_t dOut = 0; dOut < static_cast<uint16_t>(dOutputReal_); dOut++)
+        {
+            for (uint16_t hOut = 0; hOut < static_cast<uint16_t>(hOutputReal_); hOut++)
+            {
+                for (uint16_t wOut = 0; wOut < static_cast<uint16_t>(wOutputReal_); wOut++)
+                {
+                    int64_t gd = globalDBase + dOut * dStride;
+                    int64_t gh = globalHBase + hOut * hStride;
+                    int64_t gw = globalWBase + wOut * wStride;
+
+                    int64_t correctDKernel = dKernel;
+                    int64_t correctHKernel = hKernel;
+                    int64_t correctWKernel = wKernel;
+                    int64_t dKernelStart = 0, hKernelStart = 0, wKernelStart = 0;
+
+                    if (gd < 0) { dKernelStart = -gd; correctDKernel -= dKernelStart; }
+                    int64_t dEnd = gd + dKernel - tilingData_.dInput;
+                    if (dEnd > 0) correctDKernel -= dEnd;
+                    if (gh < 0) { hKernelStart = -gh; correctHKernel -= hKernelStart; }
+                    int64_t hEnd = gh + hKernel - tilingData_.hInput;
+                    if (hEnd > 0) correctHKernel -= hEnd;
+                    if (gw < 0) { wKernelStart = -gw; correctWKernel -= wKernelStart; }
+                    int64_t wEnd = gw + wKernel - tilingData_.wInput;
+                    if (wEnd > 0) correctWKernel -= wEnd;
+
+                    if (correctDKernel == 0 || correctHKernel == 0 || correctWKernel == 0)
+                    {
+                        outIdx++;
+                        continue;
+                    }
+
+                    int64_t localDStart = dOut * dStride + dKernelStart - frontPad_;
+                    int64_t localHStart = hOut * hStride + hKernelStart - topPad_;
+                    int64_t localWStart = wOut * wStride + wKernelStart - leftPad_;
+                    int64_t baseSpatialIdx = localDStart * hActual * wAligned + localHStart * wAligned + localWStart;
+
+                    int32_t deltaCount = 0;
+                    for (int64_t kd = 0; kd < correctDKernel; kd++)
+                    {
+                        for (int64_t kh = 0; kh < correctHKernel; kh++)
+                        {
+                            for (int64_t kw = 0; kw < correctWKernel; kw++)
+                            {
+                                if (kd == 0 && kh == 0 && kw == 0) continue;
+                                IDX_T delta = static_cast<IDX_T>(kd * hInputWInput + kh * wInput + kw);
+                                // 完全恢复原始代码：转换为T1类型存储
+                                Duplicate(deltaUb[deltaCount * vlT1_], static_cast<T1>(delta), vlT1_);
+                                deltaCount++;
+                            }
+                        }
+                    }
+                    PipeBarrier<PIPE_V>();
+
+                    __VEC_SCOPE__
+                    {
+                        MicroAPI::RegTensor<T1> vreg0, vreg1, argDeltaVreg, argUpdateVreg;
+                        MicroAPI::MaskReg gtMask, neMask;
+                        MicroAPI::MaskReg computeMaskT1 = MicroAPI::UpdateMask<T1>(computeVL);
+
+                        MicroAPI::DataCopy(vreg0, transInputAddr + baseSpatialIdx * ncAligned + ncOffset);
+                        MicroAPI::Duplicate(argDeltaVreg, static_cast<T1>(0));
+                        int32_t dIdx = 0;
+
+                        uint16_t dk = static_cast<uint16_t>(correctDKernel);
+                        uint16_t hk = static_cast<uint16_t>(correctHKernel);
+                        uint16_t wk = static_cast<uint16_t>(correctWKernel);
+                        for (uint16_t kd = 0; kd < dk; kd++)
+                        {
+                            for (uint16_t kh = 0; kh < hk; kh++)
+                            {
+                                for (uint16_t kw = 0; kw < wk; kw++)
+                                {
+                                    if (kd == 0 && kh == 0 && kw == 0) continue;
+                                    int64_t dIn = localDStart + kd;
+                                    int64_t hIn = localHStart + kh;
+                                    int64_t wIn = localWStart + kw;
+                                    int64_t spatialIdx = dIn * hActual * wAligned + hIn * wAligned + wIn;
+
+                                    MicroAPI::DataCopy(vreg1, transInputAddr + spatialIdx * ncAligned + ncOffset);
+                                    MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                                    MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
+                                    MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
+
+                                    MicroAPI::DataCopy(argUpdateVreg, deltaUbAddr + dIdx * vlT1_);
+                                    MicroAPI::Select(argDeltaVreg, argUpdateVreg, argDeltaVreg, gtMask);
+                                    MicroAPI::Max(vreg0, vreg0, vreg1, computeMaskT1);
+                                    dIdx++;
+                                }
+                            }
+                        }
+
+                        int64_t outputOffset = outIdx * ncAligned + ncOffset;
+                        MicroAPI::DataCopy(maxValueAddr + outputOffset, vreg0, computeMaskT1);
+                        MicroAPI::DataCopy((__local_mem__ T1*)(argmaxAddr) + outputOffset, argDeltaVreg, computeMaskT1);
+                    }
+                    outIdx++;
+                }
+            }
+        }
+    }
+
+    PipeBarrier<PIPE_V>();
+    {
+        LocalTensor<IDX_T> deltaAll = argmaxLocal.template ReinterpretCast<IDX_T>();
+        LocalTensor<int32_t> int32Scratch = transInputLocal.template ReinterpretCast<int32_t>();
+        int64_t totalOut = dOutputReal_ * hOutputReal_ * wOutputReal_;
+        ConvertDeltaToArgmax(deltaAll, int32Scratch, argmaxLocal,
+                             ncAligned, totalOut, ncLoop, ncTail, ncStep,
+                             globalDBase, globalHBase, globalWBase,
+                             hInputWInput, wInput, dStride, hStride, wStride,
+                             true, frontPad_, topPad_, leftPad_);
+    }
+}
+
 // ==================== Compute ====================
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::Compute()
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::Compute()
 {
     LocalTensor<T1> transLocal = transInputBuf_.Get<T1>();
     LocalTensor<T1> maxValueLocal = maxValueQue_.AllocTensor<T1>();
@@ -734,18 +780,18 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::C
     __local_mem__ T1* maxValueAddr = (__local_mem__ T1*)maxValueLocal.GetPhyAddr();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
 
-    GatherMaxArgmax(transInputAddr, maxValueAddr, argmaxAddr, transLocal, maxValueLocal, argmaxLocal);
+    if constexpr (IS_PAD == 0)
+        GatherMaxArgmaxNoPad(transInputAddr, maxValueAddr, argmaxAddr, transLocal, maxValueLocal, argmaxLocal);
+    else
+        GatherMaxArgmaxPad(transInputAddr, maxValueAddr, argmaxAddr, transLocal, maxValueLocal, argmaxLocal);
 
     maxValueQue_.EnQue(maxValueLocal);
     argmaxQue_.EnQue(argmaxLocal);
 }
 
-// ==================== CopyOut ====================
-// Transpose output data from [outSpatialAligned, ncAligned] back to [ncAligned, outSpatialAligned],
-// then use LoopMode to scatter per-NC spatial data to GM in [NC, D, H, W] layout.
-// Optimization: transpose both max and argmax into transLocal before writing, reducing sync points.
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::CopyOut(int64_t loopNum)
+// ==================== CopyOut（完全恢复原始代码） ====================
+template <typename T1, typename T2, const uint32_t IS_PAD, typename IDX_T>
+__aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD, IDX_T>::CopyOut(int64_t loopNum)
 {
     LocalTensor<T1> maxValueLocal = maxValueQue_.DeQue<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
@@ -756,36 +802,28 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::C
     int64_t outSpatialAligned = CeilDivision(outSpatialSize, (int64_t)NC_TRANS_ALIGN_16) * NC_TRANS_ALIGN_16;
     int64_t outPlaneSize = tilingData_.dOutput * tilingData_.hOutput * tilingData_.wOutput;
 
-    // GM offset for this tile
     int64_t ncOutOffset = ncIndex_ * tilingData_.ncInner * outPlaneSize;
     int64_t dOutputOffset = dAxisIndex_ * tilingData_.dOutputInner * tilingData_.hOutput * tilingData_.wOutput;
     int64_t hOutputOffset = hAxisIndex_ * tilingData_.hOutputInner * tilingData_.wOutput;
     int64_t wOutputOffset = wAxisIndex_ * tilingData_.wOutputInner;
     int64_t outGmOffset = ncOutOffset + dOutputOffset + hOutputOffset + wOutputOffset;
 
-    // Transpose max into first region of transLocal
-    // Max transposed size: ncAligned * outSpatialAligned * sizeof(T1)
-    if constexpr (std::is_same<T1, float>::value) {
+    if constexpr (std::is_same<T1, float>::value)
         TransposeB32<T1>(transLocal, maxValueLocal, outSpatialAligned, ncAligned);
-    } else {
+    else
         TransposeB16(transLocal, maxValueLocal, outSpatialAligned, ncAligned);
-    }
 
-    // Transpose argmax into second region of transLocal
-    // Offset in T1 elements: ncAligned * outSpatialAligned
+    // 完全恢复原始代码：argmax转置使用B32
     int64_t argTransOffsetT1 = ncAligned * outSpatialAligned;
-    LocalTensor<int32_t> transLocalI32ForArg =
-        transLocal[argTransOffsetT1].template ReinterpretCast<int32_t>();
+    LocalTensor<int32_t> transLocalI32ForArg = transLocal[argTransOffsetT1].template ReinterpretCast<int32_t>();
     LocalTensor<int32_t> argmaxLocalI32 = argmaxLocal.template ReinterpretCast<int32_t>();
     constexpr int64_t t2Scale = sizeof(T2) / sizeof(int32_t);
     TransposeB32<int32_t>(transLocalI32ForArg, argmaxLocalI32, outSpatialAligned, ncAligned * t2Scale);
 
-    // Single V->MTE3 sync for both transposes
     event_t eventVMte3 = static_cast<event_t>(pipe_.FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventVMte3);
     WaitFlag<HardEvent::V_MTE3>(eventVMte3);
 
-    // ---- CopyOut max values using LoopMode ----
     DataCopyExtParams maxCopyParams;
     maxCopyParams.blockCount = static_cast<uint16_t>(dOutputReal_ * hOutputReal_);
     maxCopyParams.blockLen = static_cast<uint32_t>(wOutputReal_ * sizeof(T1));
@@ -797,31 +835,23 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::C
     maxLoopParams.loop1Size = ncActual_;
     maxLoopParams.loop2Size = 1;
     maxLoopParams.loop1SrcStride = outSpatialAligned * sizeof(T1);
-    maxLoopParams.loop2SrcStride = 0;
     maxLoopParams.loop1DstStride = outPlaneSize * sizeof(T1);
-    maxLoopParams.loop2DstStride = 0;
-
     SetLoopModePara(maxLoopParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(yGm_[outGmOffset], transLocal, maxCopyParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 
-    // ---- CopyOut argmax using LoopMode (from second region of transLocal) ----
     LocalTensor<T2> transLocalT2ForArg = transLocalI32ForArg.template ReinterpretCast<T2>();
     DataCopyExtParams argCopyParams;
     argCopyParams.blockCount = static_cast<uint16_t>(dOutputReal_ * hOutputReal_);
     argCopyParams.blockLen = static_cast<uint32_t>(wOutputReal_ * sizeof(T2));
     argCopyParams.srcStride = 0;
     argCopyParams.dstStride = static_cast<uint32_t>((tilingData_.wOutput - wOutputReal_) * sizeof(T2));
-    argCopyParams.rsv = 0;
 
     LoopModeParams argLoopParams;
     argLoopParams.loop1Size = ncActual_;
     argLoopParams.loop2Size = 1;
     argLoopParams.loop1SrcStride = outSpatialAligned * sizeof(T2);
-    argLoopParams.loop2SrcStride = 0;
     argLoopParams.loop1DstStride = outPlaneSize * sizeof(T2);
-    argLoopParams.loop2DstStride = 0;
-
     SetLoopModePara(argLoopParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(argmaxGm_[outGmOffset], transLocalT2ForArg, argCopyParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
@@ -829,7 +859,6 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NcTransposeKernel<T1, T2, IS_PAD>::C
     maxValueQue_.FreeTensor(maxValueLocal);
     argmaxQue_.FreeTensor(argmaxLocal);
 
-    // Single MTE3->V sync: ensure all LoopMode reads complete before next iteration
     event_t eventMte3V = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE3_V));
     SetFlag<HardEvent::MTE3_V>(eventMte3V);
     WaitFlag<HardEvent::MTE3_V>(eventMte3V);
