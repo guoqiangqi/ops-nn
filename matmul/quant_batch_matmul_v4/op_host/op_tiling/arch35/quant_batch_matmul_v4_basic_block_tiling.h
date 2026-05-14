@@ -285,6 +285,7 @@ protected:
 
     static double GetMte2Cost(int64_t mte2DataSize, double mte2BW)
     {
+        std::cout << "[my DEBUG] In GetMte2Cost, mte2DataSize , mte2BW = " << mte2DataSize << " , " << mte2BW <<  std::endl;
         double mte2Cost = numeric_limits<double>::max();
         if (mte2BW > 0) {
             mte2Cost = static_cast<double>(mte2DataSize) / mte2BW;

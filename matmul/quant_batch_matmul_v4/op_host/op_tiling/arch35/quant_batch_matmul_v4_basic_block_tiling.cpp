@@ -305,6 +305,12 @@ void QuantBatchMatmulV4BasicBlockTiling::GetMte2DataSizeGroup(BasicBlockParam &b
 void QuantBatchMatmulV4BasicBlockTiling::GetMte2DataSizeMx(BasicBlockParam& basicBlockParam,
     int64_t& mte2DataSize) const
 {
+    std::cout << "[my DEBUG] In GetMte2DataSizeMx," <<  std::endl;
+    std::cout << "[my DEBUG]    baseK = " << basicBlockParam.basicBlock.baseK <<  std::endl;
+    std::cout << "[my DEBUG]    singleK = " << basicBlockParam.singleK <<  std::endl;
+    std::cout << "[my DEBUG]    stepKa = " << basicBlockParam.l1Param.stepKa <<  std::endl;
+    std::cout << "[my DEBUG]    scaleFactor = " << basicBlockParam.l1Param.scaleFactor <<  std::endl;
+
     const int64_t singleMLoop =
         CeilDiv(basicBlockParam.singleM, basicBlockParam.l1Param.stepM * basicBlockParam.basicBlock.baseM);
     const int64_t singleNLoop =
@@ -313,7 +319,7 @@ void QuantBatchMatmulV4BasicBlockTiling::GetMte2DataSizeMx(BasicBlockParam& basi
         CeilDiv(basicBlockParam.singleK, basicBlockParam.basicBlock.baseK * basicBlockParam.l1Param.stepKa *
                                              basicBlockParam.l1Param.scaleFactor);
     // 每行搬运量都小于cacheline, 按照cacheline大小计算
-    int64_t scaleSingleK = basicBlockParam.singleK / basicBlockParam.groupSize;
+    int64_t scaleSingleK = CeilDiv(basicBlockParam.singleK, basicBlockParam.groupSize);
     int64_t scaleKLoopNumHbm = min(CeilDiv(scaleSingleK, platformParam_.cacheLine), scaleKloopNumTotal);
     int64_t scaleKLoopNumL2 = scaleKloopNumTotal - scaleKLoopNumHbm;
     int64_t scaleASizeHbm = basicBlockParam.singleM * platformParam_.cacheLine * scaleKLoopNumHbm;
@@ -340,6 +346,7 @@ void QuantBatchMatmulV4BasicBlockTiling::GetMte2DataSizeMx(BasicBlockParam& basi
 void QuantBatchMatmulV4BasicBlockTiling::UpdateL1Param(L1TilingParam &l1TilingParam, int64_t &mte2DataSize,
                                                              double &mte2Cost, bool &updateFlag)
 {
+    std::cout << "[my DEBUG] UpdateL1Param" << std::endl;
     int64_t tmpMte2DataSize = 0;
     int64_t tmpIterateOrder = 1;
     GetMte2DataSize(basicBlockParam_, tmpMte2DataSize, tmpIterateOrder);
@@ -357,6 +364,7 @@ void QuantBatchMatmulV4BasicBlockTiling::UpdateL1Param(L1TilingParam &l1TilingPa
 
 bool QuantBatchMatmulV4BasicBlockTiling::CheckL1TilingInvalid(int64_t stepKa, int64_t stepKb, int64_t stepKMax)
 {
+    std::cout << "[my DEBUG] CheckL1TilingInvalid" << std::endl;
     bool invalidFlag = (stepKb * basicBlockParam_.basicBlock.baseK) % basicBlockParam_.groupSize > 0 &&
                        basicBlockParam_.groupSize % (stepKb * basicBlockParam_.basicBlock.baseK) > 0;
     invalidFlag = invalidFlag || (weightNzFlag_ && basicBlockParam_.l1Param.B1BufferNum != BUFF_NUM_4 &&
@@ -398,6 +406,7 @@ void QuantBatchMatmulV4BasicBlockTiling::UpdateL1ParamWithScaleFactor(L1TilingPa
                                                                       int64_t &mte2DataSize, double &mte2Cost,
                                                                       bool &ret, const StepKParam &stepKParams)
 {
+    std::cout << "[my DEBUG] In UpdateL1ParamWithScaleFactor" << std::endl;
     int64_t scaleFactorMax =
         isMxType_ ? CeilDiv(CeilAlign(basicBlockParam_.singleK, MX_K_ALIGN_SIZE), basicBlockParam_.basicBlock.baseK * stepKParams.stepKaTmp) : 1;
     scaleFactorMax = max(scaleFactorMax, SCALE_FACTOR_MAX);  // 确保能取到1
@@ -415,6 +424,7 @@ void QuantBatchMatmulV4BasicBlockTiling::UpdateL1ParamWithScaleFactor(L1TilingPa
 bool QuantBatchMatmulV4BasicBlockTiling::GetL1TilingResult(L1TilingParam &l1TilingParam,
                                                                           int64_t &mte2DataSize, double &mte2Cost)
 {
+    std::cout << "[my DEBUG] In GetL1TilingResult," <<  std::endl;
     if (basicBlockParam_.basicBlock.baseK > CeilAlign(basicBlockParam_.singleK, MX_K_ALIGN_SIZE)) {
         return false;
     }
@@ -436,13 +446,14 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetL1TilingResult(L1TilingParam &l1Tili
 
 void QuantBatchMatmulV4BasicBlockTiling::AddOptionalSolution()
 {
+    std::cout << "[my DEBUG] In AddOptionalSolution" << std::endl;
     L1TilingParam finalL1TilingParam;
     int64_t minMte2DataSize = numeric_limits<int64_t>::max();
     double minMte2Cost = numeric_limits<double>::max();
     // 选取其中mte2Cost最小的一组tiling，放入可选解集
     if (GetL1TilingResult(finalL1TilingParam, minMte2DataSize, minMte2Cost)) {
         std::cout << "[my DEBUG] In AddOptionalSolution, find optionalResult: " << std::endl;
-        PrintFinalResult(basciBlockParam_, true);
+        PrintFinalResult(basicBlockParam_, true);
         basicBlockParam_.cycleVF = GetCycleVF(basicBlockParam_);
         basicBlockParam_.cycleBMte2 = GetCycleBMte2(basicBlockParam_);
         basicBlockParam_.cycleAMte2 = GetCycleAMte2(basicBlockParam_);
@@ -457,7 +468,7 @@ void QuantBatchMatmulV4BasicBlockTiling::AddOptionalSolution()
 void QuantBatchMatmulV4BasicBlockTiling::GetNdBasicBlockBaseKSolution(const int64_t baseM, const int64_t baseN)
 {
     // baseK选取能开启L0 DB的最大值，另外满足32对齐，方便MTE2 cache line对齐
-    std::cout <<"[my DEBUG] In GetNdBasicBlockBaseKSolution, baseM, baseN: " << baseM << baseN << std::endl;
+    std::cout <<"[my DEBUG] In GetNdBasicBlockBaseKSolution, baseM, baseN: " << baseM << " , " << baseN << std::endl;
     int64_t baseK = max((BASE_MK_LIMIT / max(baseM, baseN)) / BLOCK_CUBE * BLOCK_CUBE, BLOCK_CUBE);
     baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), ops::CeilAlign(baseK, VF_PROCESS_ELEM));
     if ((baseM * baseK * BUFF_NUM_2 > platformParam_.l0aSize) ||
@@ -530,6 +541,7 @@ void QuantBatchMatmulV4BasicBlockTiling::GetBasicBlockSolution()
 int64_t QuantBatchMatmulV4BasicBlockTiling::GetL1LoadSize(const BasicBlock &basicBlock,
                                                           const L1TilingParam &l1Param) const
 {
+    std::cout << "[my DEBUG] GetL1LoadSize" << std::endl;
     int64_t l1LoadSize =
         static_cast<int64_t>(basicBlock.baseM * basicBlock.baseK * l1Param.stepKa * l1Param.A1BufferNum * aDtypeBits_ +
                              basicBlock.baseN * basicBlock.baseK * l1Param.stepKb * l1Param.B1BufferNum * aDtypeBits_ +
