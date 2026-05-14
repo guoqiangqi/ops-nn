@@ -40,43 +40,11 @@ const int64_t DOUB = 2;
 const int64_t FIRPOS = 0;
 const int64_t SECPOS = 1;
 constexpr int64_t MAX_INT32 = 2147483647;
-
-// TilingKey 编码: 6 0 [idx:1] [fmt:1] [tier:1]
-//   fmt:  1 = NCDHW, 2 = NDHWC
-//   idx:  0 = int32, 1 = int64
-//   tier: 0 = THREAD_64, 1 = THREAD_128, 2 = THREAD_256, 3 = THREAD_512
-// 原 600001/600002/600011/600012 对应 tier=256（保持兼容），其余为新增档位。
-constexpr uint64_t SIMT_TIER_BASE = 600000ULL;
-
-// 兼容旧值：NCDHW/NDHWC + int32/int64 + THREAD_256
 constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT32 = 600001;
 constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT32 = 600002;
 constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT64 = 600011;
 constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT64 = 600012;
-
-// 新增 THREAD_64 档位
-constexpr uint64_t SIMT_NCDHW_INT32_T64 = 600301;
-constexpr uint64_t SIMT_NDHWC_INT32_T64 = 600302;
-constexpr uint64_t SIMT_NCDHW_INT64_T64 = 600311;
-constexpr uint64_t SIMT_NDHWC_INT64_T64 = 600312;
-
-// 新增 THREAD_128 档位
-constexpr uint64_t SIMT_NCDHW_INT32_T128 = 600401;
-constexpr uint64_t SIMT_NDHWC_INT32_T128 = 600402;
-constexpr uint64_t SIMT_NCDHW_INT64_T128 = 600411;
-constexpr uint64_t SIMT_NDHWC_INT64_T128 = 600412;
-
-// 新增 THREAD_512 档位
-constexpr uint64_t SIMT_NCDHW_INT32_T512 = 600501;
-constexpr uint64_t SIMT_NDHWC_INT32_T512 = 600502;
-constexpr uint64_t SIMT_NCDHW_INT64_T512 = 600511;
-constexpr uint64_t SIMT_NDHWC_INT64_T512 = 600512;
-
-constexpr uint32_t THREAD_DIM_TIER_64 = 64;
-constexpr uint32_t THREAD_DIM_TIER_128 = 128;
-constexpr uint32_t THREAD_DIM_TIER_256 = 256;
-constexpr uint32_t THREAD_DIM_TIER_512 = 512;
-constexpr int64_t MAX_THREAD_NUM = 512;
+constexpr int64_t MAX_THREAD_NUM = 256;
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 struct InputSIMTInfo {
@@ -119,8 +87,7 @@ protected:
 
 private:
     uint64_t GenerateTilingKey(uint64_t innerKey);
-    uint32_t ChooseThreadDim() const;
-    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* tilingData_ =
+    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* tilingData_ = 
         context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData>();
     InputSIMTInfo inputData;
     int nDimPos = 0;
@@ -129,7 +96,6 @@ private:
     int hDimPos = 3;
     int wDimPos = 4;
     int64_t outputDataCount = 0;
-    uint32_t chosenThreadDim_ = THREAD_DIM_TIER_256;
 };
 
 }  // namespace optiling
