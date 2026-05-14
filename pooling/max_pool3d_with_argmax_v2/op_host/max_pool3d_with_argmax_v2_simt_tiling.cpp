@@ -199,7 +199,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
     tilingData_->ceilMode = inputData.ceilMode;
     outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
     int64_t threads = std::min(outputDataCount, DEFAULT_THREAD_NUM);
-    if(tilingData_->kSizeD * tilingData_->kSizeH * ilingData_->kSizeW >= KERNEL_SIZE_THRESHOLD && 
+    if(tilingData_->kSizeD * tilingData_->kSizeH * tilingData_->kSizeW >= KERNEL_SIZE_THRESHOLD && 
     outputDataCount > MAX_THREAD_NUM * coreNum) {
         threads = MAX_THREAD_NUM;
     }
