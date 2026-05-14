@@ -561,14 +561,10 @@ bool CheckMergeBatchNonContiguousShapeSupport(
     return true;
 }
 
-bool CheckStreamKNonContiguousShapeSupport(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, bool adjX1, bool adjX2, int8_t cubeMathType)
+bool CheckStreamKNonContiguousShapeSupport(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
 {
     bool batchEqual = IsBatchEqual(GetBatchDim(self), GetBatchDim(mat2));
     if (!batchEqual) {
-        return false;
-    }
-    if (self->GetStorageFormat() != op::Format::FORMAT_ND) {
         return false;
     }
     uint64_t batchNum = GetBatchDimAll(self);
@@ -589,9 +585,7 @@ bool CheckStreamKNonContiguousShapeSupport(
         return false;
     }
     constexpr uint64_t kThreshold = 8192UL;
-    if (CeilAlign(kDim, BLOCK_SIZE_256) <
-        FloorDiv(std::max(kThreshold, aicoreNum * BLOCK_SIZE_256),
-                      adtypeSize)) {
+    if (CeilAlign(kDim, BLOCK_SIZE_256) < FloorDiv(std::max(kThreshold, aicoreNum * BLOCK_SIZE_256), adtypeSize)) {
         return false;
     }
 
@@ -628,6 +622,11 @@ NonContiguousMode CheckNonContiguousTranspose(
         OP_LOGI("Format NZ is not supported for transpose.");
         return NonContiguousMode::CONTINUOUS;
     }
+     // 对shape校验，当前没有非连续场景支持streamk
+    if (CheckStreamKNonContiguousShapeSupport(self, mat2, cubeMathType)) {
+        OP_LOGI("Shape is not supported for transpose. It match the streamk.");
+        return NonContiguousMode::CONTINUOUS;
+    }
     // transpose场景下，增加dtype判断，仅支持左右矩阵dtype相同
     if (self->GetDataType() != mat2->GetDataType()) {
         OP_LOGI("The data type of the self does not match the type of mat2 for transpose.");
@@ -636,11 +635,6 @@ NonContiguousMode CheckNonContiguousTranspose(
     // 对shape校验，当前没有非连续场景支持merge
     if (CheckMergeBatchNonContiguousShapeSupport(self, mat2, bias, adjX1, adjX2, cubeMathType)) {
         OP_LOGI("Shape is not supported for transpose. It match the mergebatch.");
-        return NonContiguousMode::CONTINUOUS;
-    }
-    // 对shape校验，当前没有非连续场景支持streamk
-    if (CheckStreamKNonContiguousShapeSupport(self, mat2, bias, adjX1, adjX2, cubeMathType)) {
-        OP_LOGI("Shape is not supported for transpose. It match the streamk.");
         return NonContiguousMode::CONTINUOUS;
     }
     // 对shape校验，A连续的场景，只支持多batch载入模板
