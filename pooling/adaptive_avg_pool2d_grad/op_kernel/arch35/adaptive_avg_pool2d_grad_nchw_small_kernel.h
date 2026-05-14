@@ -21,7 +21,6 @@
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool2d_grad_struct.h"
-#include "adaptive_avg_pool2d_grad_nchw_big_kernel.h"
 
 namespace AdaptiveAvgPool2dGradOp {
 using namespace AscendC;

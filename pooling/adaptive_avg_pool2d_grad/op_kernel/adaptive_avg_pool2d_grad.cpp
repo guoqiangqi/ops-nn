@@ -13,8 +13,6 @@
  * \brief
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-#include "arch35/adaptive_avg_pool2d_grad_simt.h"
-#include "arch35/adaptive_avg_pool2d_grad_nchw_big_kernel.h"
 #include "arch35/adaptive_avg_pool2d_grad_struct.h"
 #include "arch35/adaptive_avg_pool2d_grad_nchw_small_kernel.h"
 #endif
@@ -29,31 +27,8 @@ __global__ __aicore__ void adaptive_avg_pool2d_grad(
         return;
     }
     TPipe pipe;
-    REGISTER_TILING_DEFAULT(AdaptiveAvgPool2dGradTilingDataV35);
-    if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dGradTilingDataV35, tilingData, tiling);
-        if constexpr (INDEX_DTYPE == TPL_INT32) {
-            AdaptiveAvgPool2dGradSimt<DTYPE_X, int32_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
-            op.Init(y_grad, x_grad);
-            op.Process();
-        } else if constexpr (INDEX_DTYPE == TPL_INT64) {
-            AdaptiveAvgPool2dGradSimt<DTYPE_X, int64_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
-            op.Init(y_grad, x_grad);
-            op.Process();
-        }
-    } else if constexpr (TEMPLATE_MODE == TPL_BIG_KERNEL && IS_CHANNEL_LAST == 0) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dNCHWGradBigKernelTilingDataV35, tilingData, tiling);
-        if constexpr (INDEX_DTYPE == TPL_INT32) {
-            AdaptiveAvgPool2dGradNCHWBigKernel<DTYPE_X, int32_t> op;
-            op.Init(y_grad, x_grad, pipe, tilingData);
-            op.Process();
-        } else {
-            AdaptiveAvgPool2dGradNCHWBigKernel<DTYPE_X, int64_t> op;
-            op.Init(y_grad, x_grad, pipe, tilingData);
-            op.Process();
-        }
-    } else if constexpr (TEMPLATE_MODE == TPL_SMALL_KERNEL && IS_CHANNEL_LAST == 0) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35, tilingData, tiling);
+    GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35, tilingData, tiling);
+    if constexpr (TEMPLATE_MODE == TPL_SMALL_KERNEL && IS_CHANNEL_LAST == 0) {
         if constexpr (INDEX_DTYPE == TPL_INT32) {
             AdaptiveAvgPool2dGradNCHWSmallKernel<DTYPE_X, int32_t> op;
             op.Init(y_grad, x_grad, pipe, tilingData);

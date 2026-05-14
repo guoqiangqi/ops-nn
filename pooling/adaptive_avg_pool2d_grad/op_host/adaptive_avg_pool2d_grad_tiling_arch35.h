@@ -48,7 +48,6 @@ public:
     ~AdaptiveAvgPool2dGradTilingBaseV35() override {}
 
     const std::string nodeName = "AdaptiveAvgPool2dGrad";
-    AdaptiveAvgPool2dGradTilingDataV35* tilingData_ = context_->GetTilingData<AdaptiveAvgPool2dGradTilingDataV35>();
     AdaptiveAvgPool2dGradInputInfo inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
@@ -69,20 +68,6 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
-};
-
-class AdaptiveAvgPool2dGradTilingSimt : public AdaptiveAvgPool2dGradTilingBaseV35 {
-public:
-    explicit AdaptiveAvgPool2dGradTilingSimt(gert::TilingContext* context) : AdaptiveAvgPool2dGradTilingBaseV35(context)
-    {}
-    ~AdaptiveAvgPool2dGradTilingSimt() override {}
-
-protected:
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus PostTiling() override;
-    uint64_t GetTilingKey() const override;
-    bool NeedInt64(int64_t isize, int64_t osize) const;
 };
 
 } // namespace optiling
