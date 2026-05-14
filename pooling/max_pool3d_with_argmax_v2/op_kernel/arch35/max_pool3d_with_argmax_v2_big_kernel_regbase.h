@@ -210,7 +210,7 @@ private:
     __aicore__ inline void CopyInLine(int64_t offset, int64_t blockLen);
     __aicore__ inline void CopyInPlane(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CopyInTestCube(int64_t offset, int64_t blockLen, int64_t blockLenAlign, int64_t blockCount, int64_t loopCount);
-    __aicore__ inline void CopyInTestCubeV2(int64_t offset, int64_t blockLen, int64_t curkHWAlign, int64_t curkHW, int64_t blockCount, int64_t dFactor);
+    __aicore__ inline void CopyInCube(int64_t offset, int64_t blockLen, int64_t curkHWAlign, int64_t curkHW, int64_t blockCount, int64_t dFactor);
     __aicore__ inline void CopyOut(int64_t curIdx);
     __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset,
                                                 int64_t maxCount);
@@ -461,7 +461,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
 }
 
 template <typename T1, typename TINDEX>
-__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInTestCubeV2(
+__aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyInCube(
     int64_t offset, int64_t blockLen, int64_t curkHWAlign, int64_t curkHW, int64_t blockCount, int64_t dFactor)
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
@@ -533,7 +533,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::NoSpli
     int64_t curkHW = curkH * curkW;
     int64_t curkHWAlign = ops::CeilAlign(curkHW, ubAlignNum);
 
-    CopyInTestCubeV2(inputOffset, curkW, curkHWAlign, curkHW, curkH, curkD);
+    CopyInCube(inputOffset, curkW, curkHWAlign, curkHW, curkH, curkD);
     ComputeSingleBlock<false, false, false, true>(localCurIdx, curkD * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
 }
 
@@ -562,7 +562,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
                 int64_t curdFactor = dLoop == dLoops - 1 ? dTail : dFactor;
                 inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
                 kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
-                CopyInTestCubeV2(inputOffset, curkW, curkHWAlign, curkHW, curkH, curdFactor);
+                CopyInCube(inputOffset, curkW, curkHWAlign, curkHW, curkH, curdFactor);
                 ComputeSingleBlock<false, false, false, true>(localCurIdx, curdFactor * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
             }
         } else {
