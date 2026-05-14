@@ -29,7 +29,7 @@ constexpr int64_t TILING_KEY_BASE = 1; // non-empty (flags read from tiling data
 
 static inline int64_t CeilAlign(int64_t size, int64_t alignment)
 {
-    return (size + alignment - 1) / alignment * alignment;
+    return (alignment == 0) ? size : (size + alignment - 1) / alignment * alignment;
 }
 
 bool UniqueDimTilingHelper::DoTiling()

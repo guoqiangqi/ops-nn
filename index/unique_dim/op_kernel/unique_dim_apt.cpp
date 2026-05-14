@@ -55,18 +55,10 @@ __aicore__ inline void CopyOutEmptyShape(GM_ADDR shapeOut, TPipe *pipe)
         WaitFlag<HardEvent::V_S>(evt);
     }
 
-    shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE0_DIM0_IDX, 0);
-    shapeTensor.SetValue(SHAPE1_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE1_DIM0_IDX, 0);
-    shapeTensor.SetValue(SHAPE2_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE2_DIM0_IDX, 0);
+    FillEmptyShapeValues(shapeTensor);
 
     DataCopyExtParams dataCopyParams;
-    dataCopyParams.blockCount = 1;
-    dataCopyParams.blockLen = SHAPE_LEN * sizeof(uint64_t);
-    dataCopyParams.srcStride = 0;
-    dataCopyParams.dstStride = 0;
+    SetShapeCopyParams(dataCopyParams);
 
     {
         event_t evt = static_cast<event_t>(pipe->FetchEventID(HardEvent::S_MTE3));
