@@ -32,7 +32,10 @@ OP_TYPE_REGISTER(UniqueDim);
 constexpr int64_t OUT_SHAPE_SIZE = 27;
 
 static const std::initializer_list<op::DataType> X_DTYPE_SUPPORT_LIST_ASCEND950 = {
-    op::DataType::DT_BF16, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
+    op::DataType::DT_UINT8,      op::DataType::DT_INT8,  op::DataType::DT_UINT16,  op::DataType::DT_INT16,
+    op::DataType::DT_UINT32,     op::DataType::DT_INT32, op::DataType::DT_UINT64,  op::DataType::DT_INT64,
+    op::DataType::DT_DOUBLE,     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
+    op::DataType::DT_BOOL};
 
 static bool CheckSupport4UniqueDim(const aclTensor* self, int64_t dim)
 {
