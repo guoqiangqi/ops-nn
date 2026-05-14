@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,256 +8,490 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file rms_norm_grad_quant_regbase_big_m_tiling.cpp
- * \brief RmsNormGradQuant regbase tiling file
+/* !
+ * \file rms_norm_grad_regbase_dgamma_big_m.h
+ * \brief
  */
 
-#include "op_common/log/log.h"
-#include "op_common/op_host/util/platform_util.h"
-#include "util/math_util.h"
-#include "rms_norm_grad_quant_tiling.h"
+#ifndef RMS_NORM_GRAD_DGAMMA_BIG_M_
+#define RMS_NORM_GRAD_DGAMMA_BIG_M_
 
-namespace optiling {
+#include "kernel_tiling/kernel_tiling.h"
+#include "kernel_operator.h"
+#include "../inc/kernel_utils.h"
+#include "rms_norm_grad_dgamma_regbase_helper.h"
+#include "rms_norm_grad_regbase_common.h"
 
-constexpr static int64_t CONST_ZERO = 0;
-constexpr static int64_t CONST_ONE = 1;
-constexpr static int64_t CONST_TWO = 2;
-constexpr static int64_t CONST_FOUR = 4;
-constexpr static int64_t CONST_SIXTY_THREE = 63;
+namespace RmsNormGrad {
 
-constexpr static int64_t CONST_THREE = 3;
-constexpr static int64_t CONST_SIX = 6;
-constexpr static int64_t MAX_CORE_NUM = 64;
-constexpr static uint64_t ULONG_BIT_LEN = 64;
-
-constexpr static int64_t MFACTOR_DEFAULT = 64;
-constexpr static uint32_t TILING_KEY_BIG_M = 9000;
-
-bool RmsNormGradBigMTiling::IsCapable()
+template <typename T>
+class RmsNormGradDgammaBigM
 {
-    // 合轴后（m, n）按照n轴分核数超过总核数一半时返回
-    if (cols_ > static_cast<int64_t>(vlFp32_ * aivCoreNum_ / CONST_TWO)) {
-        return false;
+    static constexpr uint32_t VECTOR_LENGTH = platform::GetVRegSize();
+    static constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
+    static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
+    static constexpr int64_t TRIPLE_BUFFER = 3;
+    static constexpr int64_t DOUBLE_BUFFER = 2;
+
+public:
+    __aicore__ inline RmsNormGradDgammaBigM(){};
+    __aicore__ inline void Init(
+        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR pdGamma, GM_ADDR workspace,
+        const RmsNormGradBigMTilingData* tilingData, TPipe* pipeIn)
+    {
+        td_ = tilingData;
+        blockIdx_ = GetBlockIdx();
+        if (blockIdx_ >= td_->dgammaUsedCoreNum) {
+            return;
+        }
+
+        const int64_t startM =
+            (blockIdx_ * td_->dgammaMPerBlock) + (blockIdx_ < td_->dgammaMReminder ? blockIdx_ : td_->dgammaMReminder);
+
+        if (blockIdx_ < td_->dgammaMReminder) {
+            M = td_->dgammaMToProcessMainBlock;
+            Mloop = td_->dgammaMLoopMainBlock;
+            MTotalLoop = td_->dgammaMTotalLoopMainBlock;
+            Mtail = td_->dgammaMTailMainBlock;
+            BasicBlockLoop = td_->dgammaBasicBlockLoopMainBlock;
+            MainFoldCount = td_->dgammaMainFoldCountMainBlock;
+            CacheBufferCount = td_->dgammaCacheBufferCountMainBlock;
+            ResultCacheID = td_->dgammaResultCacheIDMainBlock;
+        } else {
+            M = td_->dgammaMToProcessTailBlock;
+            Mloop = td_->dgammaMLoopTailBlock;
+            MTotalLoop = td_->dgammaMTotalLoopTailBlock;
+            Mtail = td_->dgammaMTailTailBlock;
+            BasicBlockLoop = td_->dgammaBasicBlockLoopTailBlock;
+            MainFoldCount = td_->dgammaMainFoldCountTailBlock;
+            CacheBufferCount = td_->dgammaCacheBufferCountTailBlock;
+            ResultCacheID = td_->dgammaResultCacheIDTailBlock;
+        }
+
+        // Init GM
+        int64_t dyOffset = startM * td_->dxTilingData.cols;
+        dyInGm_.SetGlobalBuffer((__gm__ T*)dy + dyOffset);
+        xInGm_.SetGlobalBuffer((__gm__ T*)x + dyOffset);
+        rstdInGm_.SetGlobalBuffer((__gm__ float*)rstd + startM);
+
+        int64_t colOffset = blockIdx_ * td_->dxTilingData.cols;
+        dgammaTmpGm_.SetGlobalBuffer((__gm__ float*)workspace + colOffset);
+        dgammaGm_.SetGlobalBuffer((__gm__ float*)pdGamma);
+
+        // Init Pipe
+        pipe_ = pipeIn;
+
+        int64_t dyBufLen = td_->dgammaMfactorBlockAligned * td_->dgammaNfactorBlockAligned;
+        pipe_->InitBuffer(inQueueDy_, TRIPLE_BUFFER, dyBufLen * sizeof(T));
+        pipe_->InitBuffer(inQueueX_, TRIPLE_BUFFER, dyBufLen * sizeof(T));
+        pipe_->InitBuffer(dgammaCalcBuf_, dyBufLen * sizeof(float));
+
+        pipe_->InitBuffer(inQueueRstd_, TRIPLE_BUFFER, td_->dgammaMfactorBlockAligned * sizeof(float));
+        int64_t nFactorAlignedBufSize = td_->dgammaNfactorBlockAligned * sizeof(float);
+        pipe_->InitBuffer(dgammaTmpOutQueue_, DOUBLE_BUFFER, nFactorAlignedBufSize);
+        pipe_->InitBuffer(reduceOutTmpBuffer_, nFactorAlignedBufSize);
+
+        int64_t cacheBufSize = CacheBufferCount * nFactorAlignedBufSize;
+        pipe_->InitBuffer(reduceCacheBuffer_, cacheBufSize);
     }
 
-    // m<2*n, 或者按m轴分核数小于总核数一半返回
-    if (rows_ < cols_ * CONST_TWO || rows_ < static_cast<int64_t>(MFACTOR_DEFAULT * aivCoreNum_ / CONST_TWO)) {
-        return false;
+    __aicore__ inline void Process()
+    {
+        // 核内计算
+        if (blockIdx_ < td_->dgammaUsedCoreNum) {
+            ProcessStg0();
+        }
+
+        SyncAll();
+
+        // 0核做核间累加
+        if (blockIdx_ != 0) {
+            return;
+        }
+
+        InitBufferStg1();
+        ProcessStg1();
     }
 
-    return true;
-}
+private:
+    // 核内计算
+    __aicore__ inline void ProcessStg0()
+    {
+        dgammaCalcTensor_ = dgammaCalcBuf_.Get<float>();
 
-ge::graphStatus RmsNormGradBigMTiling::DoOpTiling()
-{
-    tilingKey_ = TILING_KEY_BIG_M;
-    // dgamma 切分
-    ge::graphStatus statusGamma = DgammaDoTiling();
-    OP_CHECK_IF(statusGamma != ge::GRAPH_SUCCESS, , return statusGamma);
+        reduceOutTmpTensor_ = reduceOutTmpBuffer_.Get<float>();
+        reduceCacheTensor_ = reduceCacheBuffer_.Get<float>();
 
-    // dx 切分
-    ge::graphStatus statusDx = CalcTilingDataDx();
-    OP_CHECK_IF(statusDx != ge::GRAPH_SUCCESS, , return statusDx);
+        int64_t totalRounds = td_->dgammaNloop + (td_->dgammaNtail > 0 ? 1 : 0);
 
-    tilingData_.dxTilingData.set_usedCoreNumDx(usedCoreNumDx_);
-    tilingData_.dxTilingData.set_cols(cols_);
-    tilingData_.dxTilingData.set_rows(rows_);
-    tilingData_.dxTilingData.set_blockFactorDx(blockFactorDx_);
-    tilingData_.dxTilingData.set_bodyPart(bodyPart_);
+        int64_t mfactor = BasicBlockLoop ?
+                              td_->dgammaMfactorBlockAligned :
+                              (M == td_->dgammaMfactorBlockAligned ? td_->dgammaMfactorBlockAligned : Mtail);
+        int64_t loopCnt = BasicBlockLoop ? BasicBlockLoop : 1;
 
-    return ge::GRAPH_SUCCESS;
-}
+        for (int64_t round = 0; round < totalRounds; ++round) {
+            int64_t ni = (round < td_->dgammaNloop) ? round : td_->dgammaNloop;
+            int64_t nfactor = (round < td_->dgammaNloop) ? td_->dgammaNfactorBlockAligned : td_->dgammaNtail;
 
-ge::graphStatus RmsNormGradBigMTiling::DgammaDoTiling()
-{
-    OP_TILING_CHECK(
-        DgammaDoTilingStg0() != ge::GRAPH_SUCCESS,
-        OP_LOGI(context_->GetNodeName(), "Big M template dgamma do tiling stage 0 failed."),
-        return ge::GRAPH_PARAM_INVALID);
+            for (int64_t i = 0; i < loopCnt; ++i) {
+                ProcessMainBlock(ni, i, mfactor, nfactor);
+                if (BasicBlockLoop != 0 && ((i < MainFoldCount) || (i == MainFoldCount && Mtail > 0))) {
+                    ProcessFoldBlock(ni, i, (i < MainFoldCount) ? td_->dgammaMfactorBlockAligned : Mtail, nfactor);
+                }
+                ProcessSummation(ni, i, mfactor, td_->dgammaNfactorBlockAligned);
+            }
 
-    OP_TILING_CHECK(
-        DgammaDoTilingStg1() != ge::GRAPH_SUCCESS,
-        OP_LOGI(context_->GetNodeName(), "Big M template dgamma do tiling stage 1 failed."),
-        return ge::GRAPH_PARAM_INVALID);
+            LocalTensor<float> dgammaTmpOutTensor = dgammaTmpOutQueue_.template AllocTensor<float>();
 
-    OP_LOGD(context_->GetNodeName(), "Big M template dgamma tiling success.");
+            CopyUB2UB(dgammaTmpOutTensor, reduceCacheTensor_[ResultCacheID * td_->dgammaNfactorBlockAligned], nfactor);
 
-    return ge::GRAPH_SUCCESS;
-}
+            dgammaTmpOutQueue_.EnQue(dgammaTmpOutTensor);
 
-ge::graphStatus RmsNormGradBigMTiling::DgammaDoTilingStg0()
-{
-    // m 切分，合轴后的shape为（m, n）沿m轴做reduce
-    constexpr static int64_t mFactorBlockAligned = MFACTOR_DEFAULT;
-
-    int64_t blocksNeeded = Ops::Base::CeilDiv(rows_, mFactorBlockAligned);
-    usedCoreNumDgamma_ = blocksNeeded < static_cast<int64_t>(aivCoreNum_) ? blocksNeeded : aivCoreNum_;
-
-    int64_t mPerBlock = Ops::Base::FloorDiv(rows_, usedCoreNumDgamma_);
-    int64_t remainder = rows_ - usedCoreNumDgamma_ * mPerBlock;
-
-    int64_t mToProcessMainBlock = mPerBlock + 1;
-    int64_t mToProcessTailBlock = mPerBlock;
-
-    int64_t mLoopMainBlock = Ops::Base::FloorDiv(mToProcessMainBlock, mFactorBlockAligned);
-    int64_t mTotalLoopMainBlock = Ops::Base::CeilDiv(mToProcessMainBlock, mFactorBlockAligned);
-    int64_t mTailMainBlock = mToProcessMainBlock - mLoopMainBlock * mFactorBlockAligned;
-    int64_t basicBlockLoopMainBlock = FindNearestPower2(mTotalLoopMainBlock);
-    int64_t mainFoldCountMainBlock = mLoopMainBlock - basicBlockLoopMainBlock;
-
-    int64_t cacheBufferCountMainBlock = 1;
-    int64_t resultCacheIDMainBlock = 0;
-    if (basicBlockLoopMainBlock != 0) {
-        cacheBufferCountMainBlock =
-            ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(basicBlockLoopMainBlock)));
-        resultCacheIDMainBlock = GetCacheID(basicBlockLoopMainBlock - 1);
+            int64_t offset = ni * td_->dgammaNfactorBlockAligned;
+            CopyOutDgammaTmpStg0(offset, nfactor);
+        }
     }
 
-    int64_t mLoopTailBlock = Ops::Base::FloorDiv(mToProcessTailBlock, mFactorBlockAligned);
-    int64_t mTotalLoopTailBlock = Ops::Base::CeilDiv(mToProcessTailBlock, mFactorBlockAligned);
-    int64_t mTailTailBlock = mToProcessTailBlock - mLoopTailBlock * mFactorBlockAligned;
-    int64_t basicBlockLoopTailBlock = FindNearestPower2(mTotalLoopTailBlock);
-    int64_t mainFoldCountTailBlock = mLoopTailBlock - basicBlockLoopTailBlock;
+    __aicore__ inline void ProcessMainBlock(
+        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
+    {
+        int64_t dyOffset = ni * td_->dgammaNfactorBlockAligned +
+                           basicBlockIdx * td_->dgammaMfactorBlockAligned * td_->dxTilingData.cols;
 
-    int64_t cacheBufferCountTailBlock = 1;
-    int64_t resultCacheIDTailBlock = 0;
-    if (basicBlockLoopTailBlock != 0) {
-        cacheBufferCountTailBlock =
-            ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(basicBlockLoopTailBlock)));
-        resultCacheIDTailBlock = GetCacheID(basicBlockLoopTailBlock - 1);
+        CopyInDyAndX(dyOffset, mfactor, nfactor, td_->dgammaNfactorBlockAligned, td_->dxTilingData.cols);
+
+        int64_t rstdOffset = basicBlockIdx * td_->dgammaMfactorBlockAligned;
+
+        CopyInRstd(rstdOffset, mfactor);
+
+        LocalTensor<T> dyTensor = inQueueDy_.template DeQue<T>();
+        LocalTensor<T> xTensor = inQueueX_.template DeQue<T>();
+        LocalTensor<float> rstdTensor = inQueueRstd_.template DeQue<float>();
+        ComputeDgammaTmpMain(dgammaCalcTensor_, dyTensor, xTensor, rstdTensor, mfactor, td_->dgammaNfactorBlockAligned);
+        inQueueDy_.FreeTensor(dyTensor);
+        inQueueX_.FreeTensor(xTensor);
+        inQueueRstd_.FreeTensor(rstdTensor);
     }
 
-    // n切分
-    constexpr static int64_t gammaDefaultNfactor = 64;
+    __aicore__ inline void ProcessFoldBlock(
+        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
+    {
+        int64_t dyOffset = ni * td_->dgammaNfactorBlockAligned +
+                           (basicBlockIdx + BasicBlockLoop) * td_->dgammaMfactorBlockAligned * td_->dxTilingData.cols;
 
-    int64_t dyDtypeSize = dyDtype_ == ge::DataType::DT_FLOAT ? CONST_FOUR : CONST_TWO;
+        CopyInDyAndX(dyOffset, mfactor, nfactor, td_->dgammaNfactorBlockAligned, td_->dxTilingData.cols);
+        int64_t rstdOffset = (basicBlockIdx + BasicBlockLoop) * td_->dgammaMfactorBlockAligned;
+        CopyInRstd(rstdOffset, mfactor);
 
-    int64_t nFactorMax = (ubSize_ - mFactorBlockAligned * sizeof(float) * CONST_THREE) /
-                         (mFactorBlockAligned * (CONST_SIX * dyDtypeSize + sizeof(float)) +
-                          sizeof(float) * (CONST_THREE + cacheBufferCountMainBlock));
-    OP_TILING_CHECK(
-        nFactorMax < blockSize_ / gammaDefaultNfactor,
-        OP_LOGI(
-            context_->GetNodeName(),
-            "Big M template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-            "nFactorMax: %ld.",
-            rows_, cols_, ubSize_, nFactorMax),
-        return ge::GRAPH_PARAM_INVALID);
-
-    int64_t dyBlockLen = blockSize_ / dyDtypeSize;
-    int64_t nFactorBlockAligned = Ops::Base::FloorAlign(nFactorMax, dyBlockLen);
-    nFactorBlockAligned = nFactorBlockAligned > cols_ ? cols_ : nFactorBlockAligned;
-    nFactorBlockAligned = Ops::Base::CeilAlign(nFactorBlockAligned, dyBlockLen);
-    int64_t nLoop = Ops::Base::FloorDiv(cols_, nFactorBlockAligned);
-    int64_t nTail = cols_ - nLoop * nFactorBlockAligned;
-
-    // 参数设置
-    tilingData_.set_dgammaUsedCoreNum(usedCoreNumDgamma_);
-    tilingData_.set_dgammaMPerBlock(mPerBlock);
-    tilingData_.set_dgammaMReminder(remainder);
-    tilingData_.set_dgammaNloop(nLoop);
-    tilingData_.set_dgammaNtail(nTail);
-    tilingData_.set_dgammaMfactorBlockAligned(mFactorBlockAligned);
-    tilingData_.set_dgammaNfactorBlockAligned(nFactorBlockAligned);
-
-    tilingData_.set_dgammaMToProcessMainBlock(mToProcessMainBlock);
-    tilingData_.set_dgammaMLoopMainBlock(mLoopMainBlock);
-    tilingData_.set_dgammaMTotalLoopMainBlock(mTotalLoopMainBlock);
-    tilingData_.set_dgammaMTailMainBlock(mTailMainBlock);
-    tilingData_.set_dgammaBasicBlockLoopMainBlock(basicBlockLoopMainBlock);
-    tilingData_.set_dgammaMainFoldCountMainBlock(mainFoldCountMainBlock);
-    tilingData_.set_dgammaCacheBufferCountMainBlock(cacheBufferCountMainBlock);
-    tilingData_.set_dgammaResultCacheIDMainBlock(resultCacheIDMainBlock);
-
-    tilingData_.set_dgammaMToProcessTailBlock(mToProcessTailBlock);
-    tilingData_.set_dgammaMLoopTailBlock(mLoopTailBlock);
-    tilingData_.set_dgammaMTotalLoopTailBlock(mTotalLoopTailBlock);
-    tilingData_.set_dgammaMTailTailBlock(mTailTailBlock);
-    tilingData_.set_dgammaBasicBlockLoopTailBlock(basicBlockLoopTailBlock);
-    tilingData_.set_dgammaMainFoldCountTailBlock(mainFoldCountTailBlock);
-    tilingData_.set_dgammaCacheBufferCountTailBlock(cacheBufferCountTailBlock);
-    tilingData_.set_dgammaResultCacheIDTailBlock(resultCacheIDTailBlock);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus RmsNormGradBigMTiling::DgammaDoTilingStg1()
-{
-    int64_t aInnerMax = ubSize_ / CONST_TWO / sizeof(float) / (usedCoreNumDgamma_ + 1);
-
-    int64_t blockLen = blockSize_ / sizeof(float);
-
-    OP_TILING_CHECK(
-        aInnerMax < blockLen,
-        OP_LOGI(
-            context_->GetNodeName(), "Big M template is not capable for dgamma compute,  aInnerMax in stage1 is %ld .",
-            aInnerMax),
-        return ge::GRAPH_PARAM_INVALID);
-
-    int64_t aInnerMaxAligned = Ops::Base::FloorAlign(aInnerMax, blockLen);
-
-    int64_t aInner = cols_ < aInnerMaxAligned ? cols_ : aInnerMaxAligned;
-    int64_t aInnerAligned = Ops::Base::CeilAlign(aInner, blockLen);
-
-    int64_t aOuter = Ops::Base::CeilDiv(cols_, aInnerAligned);
-    int64_t aTail = cols_ - (aOuter - 1) * aInnerAligned;
-
-    tilingData_.set_dgammaAInnerAlignedStg1(aInnerAligned);
-    tilingData_.set_dgammaAOuterStg1(aOuter);
-    tilingData_.set_dgammaATailStg1(aTail);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-uint64_t RmsNormGradBigMTiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
-
-ge::graphStatus RmsNormGradBigMTiling::GetWorkspaceSize()
-{
-    auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-
-    constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
-    int64_t wsSize = usedCoreNumDgamma_ * cols_ * sizeof(float) + DEFAULT_WORKSPACE_SIZE;
-    size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = static_cast<size_t>(wsSize);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus RmsNormGradBigMTiling::PostTiling()
-{
-    int64_t usedCoreNums = usedCoreNumDx_ > usedCoreNumDgamma_ ? usedCoreNumDx_ : usedCoreNumDgamma_;
-    context_->SetBlockDim(usedCoreNums);
-    context_->SetScheduleMode(1); // Set to batch mode, all cores start simultaneously
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
-    return ge::GRAPH_SUCCESS;
-}
-
-int64_t RmsNormGradBigMTiling::GetCacheID(const int64_t idx)
-{
-    return __builtin_popcountll(idx ^ (idx + CONST_ONE)) - CONST_ONE;
-}
-
-int64_t RmsNormGradBigMTiling::FindNearestPower2(const int64_t value)
-{
-    if (value <= CONST_ONE) {
-        return CONST_ZERO;
-    } else if (value <= CONST_TWO) {
-        return CONST_ONE;
-    } else if (value <= CONST_FOUR) {
-        return CONST_TWO;
-    } else {
-        const int64_t num = value - CONST_ONE;
-        const int64_t pow = CONST_SIXTY_THREE - __builtin_clzl(num);
-        return (CONST_ONE << pow);
+        LocalTensor<T> dyTensor = inQueueDy_.template DeQue<T>();
+        LocalTensor<T> xTensor = inQueueX_.template DeQue<T>();
+        LocalTensor<float> rstdTensor = inQueueRstd_.template DeQue<float>();
+        ComputeDgammaTmpFold(dgammaCalcTensor_, dyTensor, xTensor, rstdTensor, mfactor, td_->dgammaNfactorBlockAligned);
+        inQueueDy_.FreeTensor(dyTensor);
+        inQueueX_.FreeTensor(xTensor);
+        inQueueRstd_.FreeTensor(rstdTensor);
     }
-}
 
-REGISTER_OPS_TILING_TEMPLATE(RmsNormGradQuant, RmsNormGradRegbaseDgammaTilingData, 1000);
+    __aicore__ inline void ProcessSummation(
+        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
+    {
+        int64_t cacheID = GetCacheID(basicBlockIdx);
+        uint32_t srcShape[2] = {static_cast<uint32_t>(mfactor), static_cast<uint32_t>(nfactor)};
 
-} // namespace optiling
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
+            reduceOutTmpTensor_, dgammaCalcTensor_, srcShape, false);
+
+        UpdateCache(reduceCacheTensor_, reduceOutTmpTensor_, cacheID, td_->dgammaNfactorBlockAligned, nfactor);
+    }
+
+    __aicore__ inline void ComputeDgammaTmpMain(
+        const LocalTensor<float>& dstTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor,
+        const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize)
+    {
+        uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
+        uint16_t innerLoopTimes = ops::CeilDiv(colSize, static_cast<int64_t>(VL_FP32));
+        uint32_t outerStride = td_->dgammaNfactorBlockAligned;
+        uint32_t innerStride = VL_FP32;
+
+        __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
+        __local_mem__ T* x = (__local_mem__ T*)xTensor.GetPhyAddr();
+        __local_mem__ T* dy = (__local_mem__ T*)dyTensor.GetPhyAddr();
+        __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+
+        __VEC_SCOPE__
+        {
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                uint32_t count = static_cast<uint32_t>(colSize);
+                AscendC::MicroAPI::RegTensor<float> rstdReg;
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
+                    rstdReg, (__local_mem__ float*)rstd + static_cast<uint32_t>(i));
+
+                AscendC::MicroAPI::RegTensor<float> xReg;
+                AscendC::MicroAPI::RegTensor<float> dyReg;
+                AscendC::MicroAPI::MaskReg pMask;
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                    uint32_t offset = i * outerStride + j * innerStride;
+                    LoadOneTensor<T>(xReg, x, pMask, offset);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    LoadOneTensor<T>(dyReg, dy, pMask, offset);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    DataCopy((__local_mem__ float*)dst + offset, xReg, pMask);
+                }
+            }
+        }
+    }
+
+    __aicore__ inline void ComputeDgammaTmpFold(
+        const LocalTensor<float>& dstTensor, const LocalTensor<T>& dyTensor, const LocalTensor<T>& xTensor,
+        const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize)
+    {
+        uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
+        uint16_t innerLoopTimes = ops::CeilDiv(colSize, static_cast<int64_t>(VL_FP32));
+        uint32_t outerStride = td_->dgammaNfactorBlockAligned;
+        uint32_t innerStride = VL_FP32;
+
+        __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
+        __local_mem__ T* x = (__local_mem__ T*)xTensor.GetPhyAddr();
+        __local_mem__ T* dy = (__local_mem__ T*)dyTensor.GetPhyAddr();
+        __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+
+        __VEC_SCOPE__
+        {
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                uint32_t count = static_cast<uint32_t>(colSize);
+                AscendC::MicroAPI::RegTensor<float> rstdReg;
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
+                    rstdReg, (__local_mem__ float*)rstd + static_cast<uint32_t>(i));
+
+                AscendC::MicroAPI::RegTensor<float> xReg;
+                AscendC::MicroAPI::RegTensor<float> dyReg;
+                AscendC::MicroAPI::MaskReg pMask;
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                    uint32_t offset = i * outerStride + j * innerStride;
+                    LoadOneTensor<T>(xReg, x, pMask, offset);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    LoadOneTensor<T>(dyReg, dy, pMask, offset);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    LoadOneTensor<float>(dyReg, dst, pMask, offset);
+                    Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    DataCopy((__local_mem__ float*)dst + offset, xReg, pMask);
+                }
+            }
+        }
+    }
+
+    template <typename T1>
+    __aicore__ inline void LoadOneTensor(
+        MicroAPI::RegTensor<float>& dst, const __local_mem__ void* input, MicroAPI::MaskReg& preg, uint32_t offset)
+    {
+        if constexpr (!IsSameType<T1, float>::value) {
+            MicroAPI::RegTensor<T1> xFp16;
+            DataCopy<T1, MicroAPI::LoadDist::DIST_UNPACK_B16>(xFp16, (__local_mem__ T1*)(input) + offset);
+            Cast<float, T1, castTraitB162B32>(dst, xFp16, preg);
+        } else {
+            DataCopy(dst, (__local_mem__ float*)(input) + offset);
+        }
+    }
+
+    __aicore__ inline void CopyOutDgammaTmpStg0(int64_t offset, const int64_t curAInnerLen)
+    {
+        DataCopyExtParams copyOutParams;
+        copyOutParams.blockCount = 1;
+        copyOutParams.blockLen = curAInnerLen * sizeof(float);
+        copyOutParams.srcStride = 0;
+        copyOutParams.dstStride = 0;
+
+        LocalTensor<float> dgammaTmp = dgammaTmpOutQueue_.template DeQue<float>();
+        DataCopyPad<float, PaddingMode::Normal>(dgammaTmpGm_[offset], dgammaTmp, copyOutParams);
+        dgammaTmpOutQueue_.FreeTensor(dgammaTmp);
+    }
+
+    __aicore__ inline void CopyInDyAndX(
+        const int64_t gmOffset, const int64_t nburst, const int64_t burstLen, const int64_t dstStride,
+        const int64_t srcStride)
+    {
+        DataCopyExtParams params;
+        params.blockCount = nburst;
+        params.blockLen = burstLen * sizeof(T);
+        params.srcStride = srcStride * sizeof(T) - params.blockLen;
+        params.dstStride = (dstStride - burstLen) * sizeof(T) / BLOCK_SIZE;
+
+        DataCopyPadExtParams<T> padParams;
+        padParams.isPad = false;
+
+        LocalTensor<T> dyTensor = inQueueDy_.AllocTensor<T>();
+        DataCopyPad<T, PaddingMode::Normal>(dyTensor, dyInGm_[gmOffset], params, padParams);
+        inQueueDy_.EnQue(dyTensor);
+
+        LocalTensor<T> xTensor = inQueueX_.AllocTensor<T>();
+        DataCopyPad<T, PaddingMode::Normal>(xTensor, xInGm_[gmOffset], params, padParams);
+        inQueueX_.EnQue(xTensor);
+    }
+
+    __aicore__ inline void CopyInRstd(const int64_t gmOffset, const int64_t burstLen)
+    {
+        DataCopyExtParams params;
+        params.blockCount = 1;
+        params.blockLen = burstLen * sizeof(float);
+
+        DataCopyPadExtParams<float> padParams;
+        padParams.isPad = false;
+
+        LocalTensor<float> rstdTensor = inQueueRstd_.template AllocTensor<float>();
+        DataCopyPad<float, PaddingMode::Normal>(rstdTensor, rstdInGm_[gmOffset], params, padParams);
+        inQueueRstd_.EnQue(rstdTensor);
+    }
+
+    __aicore__ inline void UpdateCache(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheID,
+        const int64_t stride, const int64_t count)
+    {
+        uint16_t outerLoopTimes = ops::CeilDiv(static_cast<uint32_t>(count), VL_FP32);
+        uint16_t innerLoopTimes = cacheID;
+        uint32_t outerLoopStride = VL_FP32;
+        uint32_t innerLoopStride = stride;
+        __VEC_SCOPE__
+        {
+            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
+            __local_mem__ float* cah = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
+            __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
+            uint32_t sreg = static_cast<uint32_t>(count);
+            AscendC::MicroAPI::RegTensor<float> aReg, bReg;
+            AscendC::MicroAPI::MaskReg pMask;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
+                DataCopy(aReg, (__local_mem__ float*)src + static_cast<uint32_t>(i * outerLoopStride));
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    DataCopy(
+                        bReg,
+                        (__local_mem__ float*)dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+                    Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                }
+                DataCopy((__local_mem__ float*)cah + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
+            }
+        }
+    }
+
+    __aicore__ inline void CopyUB2UB(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count)
+    {
+        DataCopy(
+            dstTensor, srcTensor,
+            ops::Aligned(static_cast<int64_t>(count), static_cast<int64_t>(BLOCK_SIZE / sizeof(float))));
+    }
+
+    // 核间累加
+    __aicore__ inline void InitBufferStg1()
+    {
+        pipe_->Reset();
+        int64_t aSizeIn = td_->dgammaAInnerAlignedStg1 * td_->dgammaUsedCoreNum * sizeof(float);
+        pipe_->InitBuffer(dgammaTmpInQue_, DOUBLE_BUFFER, aSizeIn);
+
+        pipe_->InitBuffer(dgammaOutQue_, DOUBLE_BUFFER, td_->dgammaAInnerAlignedStg1 * sizeof(float));
+    }
+
+    __aicore__ inline void ProcessStg1()
+    {
+        for (int64_t i = 0; i < td_->dgammaAOuterStg1; i++) {
+            uint16_t curAInnerLen =
+                i != (td_->dgammaAOuterStg1 - 1) ? td_->dgammaAInnerAlignedStg1 : td_->dgammaATailStg1;
+
+            int64_t offset = i * td_->dgammaAInnerAlignedStg1;
+            CopyInDgammaTmp(offset, curAInnerLen);
+
+            LocalTensor<float> dgammaTmpIn = dgammaTmpInQue_.template DeQue<float>();
+            LocalTensor<float> dgammaOut = dgammaOutQue_.AllocTensor<float>();
+
+            uint32_t srcShape[2] = {
+                static_cast<uint32_t>(td_->dgammaUsedCoreNum), static_cast<uint32_t>(td_->dgammaAInnerAlignedStg1)};
+
+            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(dgammaOut, dgammaTmpIn, srcShape, false);
+            dgammaTmpInQue_.FreeTensor(dgammaTmpIn);
+            dgammaOutQue_.EnQue(dgammaOut);
+            CopyOutDgamma(offset, curAInnerLen);
+        }
+    }
+
+    __aicore__ inline void CopyInDgammaTmp(int64_t offset, int64_t curALen)
+    {
+        DataCopyPadExtParams<float> dataCopyPadExtParams;
+        dataCopyPadExtParams.isPad = false;
+        dataCopyPadExtParams.leftPadding = 0;
+        dataCopyPadExtParams.rightPadding = 0;
+        dataCopyPadExtParams.paddingValue = 0;
+
+        DataCopyExtParams copyInParams;
+        copyInParams.blockCount = td_->dgammaUsedCoreNum;
+        copyInParams.blockLen = curALen * sizeof(float);
+        copyInParams.srcStride = (td_->dxTilingData.cols - curALen) * sizeof(float);
+        copyInParams.dstStride = (td_->dgammaAInnerAlignedStg1 - curALen) * sizeof(float) / BLOCK_SIZE;
+
+        LocalTensor<float> dgammaTmpTensor = dgammaTmpInQue_.AllocTensor<float>();
+        DataCopyPad<float, PaddingMode::Normal>(
+            dgammaTmpTensor, dgammaTmpGm_[offset], copyInParams, dataCopyPadExtParams);
+        dgammaTmpInQue_.EnQue(dgammaTmpTensor);
+    }
+
+    __aicore__ inline void CopyOutDgamma(int64_t offset, uint32_t curAInnerLen)
+    {
+        DataCopyExtParams copyOutParams;
+        copyOutParams.blockCount = 1;
+        copyOutParams.blockLen = curAInnerLen * sizeof(float);
+        copyOutParams.srcStride = 0;
+        copyOutParams.dstStride = 0;
+
+        LocalTensor<float> dgamma = dgammaOutQue_.DeQue<float>();
+        DataCopyPad<float, PaddingMode::Normal>(dgammaGm_[offset], dgamma, copyOutParams);
+        dgammaOutQue_.FreeTensor(dgamma);
+    }
+
+private:
+    const RmsNormGradBigMTilingData* td_;
+    TPipe* pipe_;
+
+    int64_t blockIdx_ = 0;
+
+    int64_t M = 0;
+
+    int64_t Mloop = 0;
+    int64_t Mtail = 0;
+    int64_t MTotalLoop = 0;
+
+    int64_t BasicBlockLoop = 0;
+    int64_t MainFoldCount = 0;
+    int64_t CacheBufferCount = 0;
+    int64_t ResultCacheID = 0;
+
+    // Global Tensor
+    GlobalTensor<T> dyInGm_;
+    GlobalTensor<T> xInGm_;
+    GlobalTensor<float> rstdInGm_;
+    GlobalTensor<float> dgammaTmpGm_;
+    GlobalTensor<float> dgammaGm_;
+
+    // Local Tensor
+    LocalTensor<float> dgammaCalcTensor_;
+    LocalTensor<float> reduceOutTmpTensor_;
+    LocalTensor<float> reduceCacheTensor_;
+
+    LocalTensor<float> dyMain_;
+    LocalTensor<float> xMain_;
+    LocalTensor<float> rstd_;
+
+    // TQue
+    TQue<QuePosition::VECIN, 1> inQueueDy_;
+    TQue<QuePosition::VECIN, 1> inQueueX_;
+    TQue<QuePosition::VECIN, 1> inQueueRstd_;
+    TQue<QuePosition::VECOUT, 1> dgammaTmpOutQueue_;
+    TQue<QuePosition::VECIN, 1> dgammaTmpInQue_;
+    TQue<QuePosition::VECOUT, 1> dgammaOutQue_;
+
+    TBuf<TPosition::VECCALC> dgammaCalcBuf_;
+    TBuf<TPosition::VECCALC> reduceCacheBuffer_;
+    TBuf<TPosition::VECCALC> reduceOutTmpBuffer_;
+}; // RmsNormGradDgammaBigM
+
+} // namespace RmsNormGrad
+#endif // RMS_NORM_GRAD_DGAMMA_BIG_M_
