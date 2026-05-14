@@ -9,10 +9,8 @@
  */
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -28,9 +26,38 @@
 #undef private
 #include "register/register_custom_pass.h"
 #include "../../../op_graph/fusion_pass/quant_batch_matmul_v3_transpose_fusion_pass.h"
+#if __has_include("aclnn/aclnn_base.h")
+#include "aclnn/aclnn_base.h"
+#ifndef ACLNN_SUCCESS
+#define ACLNN_SUCCESS static_cast<aclnnStatus>(0)
+#define QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_SUCCESS
+#endif
+#ifndef ACLNN_ERR_PARAM_INVALID
+#define ACLNN_ERR_PARAM_INVALID static_cast<aclnnStatus>(-1)
+#define QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_ERR_PARAM_INVALID
+#endif
+#ifndef ACLNN_ERR_PARAM_NULLPTR
+#define ACLNN_ERR_PARAM_NULLPTR static_cast<aclnnStatus>(-2)
+#define QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_ERR_PARAM_NULLPTR
+#endif
+#endif
+#include "../../../../../tests/ut/common/ut_string_utils.h"
+#ifdef QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_SUCCESS
+#undef ACLNN_SUCCESS
+#undef QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_SUCCESS
+#endif
+#ifdef QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_ERR_PARAM_INVALID
+#undef ACLNN_ERR_PARAM_INVALID
+#undef QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_ERR_PARAM_INVALID
+#endif
+#ifdef QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_ERR_PARAM_NULLPTR
+#undef ACLNN_ERR_PARAM_NULLPTR
+#undef QUANT_BATCH_MATMUL_V3_UT_DEFINED_ACLNN_ERR_PARAM_NULLPTR
+#endif
 
 using namespace ge;
 using namespace ge::fusion;
+using namespace ut_str;
 
 namespace {
 constexpr char QUANT_BATCH_MATMUL_V3_TRANSPOSE_FUSION_PASS_NAME[] = "QuantBatchMatmulV3TransposeFusionPass";
@@ -45,105 +72,6 @@ constexpr int64_t X1_INDEX = 0;
 constexpr int64_t X2_INDEX = 1;
 constexpr int64_t SCALE_INDEX = 2;
 constexpr int64_t PERTOKEN_SCALE_INDEX = 5;
-
-static std::string Trim(const std::string& input)
-{
-    const auto first = std::find_if_not(input.begin(), input.end(), [](unsigned char ch) {
-        return std::isspace(ch) != 0;
-    });
-    if (first == input.end()) {
-        return "";
-    }
-    const auto last = std::find_if_not(input.rbegin(), input.rend(), [](unsigned char ch) {
-        return std::isspace(ch) != 0;
-    }).base();
-    return std::string(first, last);
-}
-
-static void SplitStr2Vec(const std::string& input, const std::string& delimiter, std::vector<std::string>& output)
-{
-    output.clear();
-    const auto delimiterLen = delimiter.size();
-    std::string::size_type currPos = 0;
-    std::string::size_type nextPos = input.find(delimiter, currPos);
-    while (nextPos != std::string::npos) {
-        output.emplace_back(input.substr(currPos, nextPos - currPos));
-        currPos = nextPos + delimiterLen;
-        nextPos = input.find(delimiter, currPos);
-    }
-    if (currPos <= input.size()) {
-        output.emplace_back(input.substr(currPos));
-    }
-}
-
-static bool ParseBool(const std::string& value)
-{
-    std::string lowered = Trim(value);
-    std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
-    return lowered == "true" || lowered == "1";
-}
-
-static int ParseIntOrDefault(const std::string& value, int defaultValue)
-{
-    const auto trimmed = Trim(value);
-    if (trimmed.empty()) {
-        return defaultValue;
-    }
-    try {
-        return std::stoi(trimmed);
-    } catch (const std::exception&) {
-        return defaultValue;
-    }
-}
-
-static int64_t ParseInt64OrDefault(const std::string& value, int64_t defaultValue)
-{
-    const auto trimmed = Trim(value);
-    if (trimmed.empty()) {
-        return defaultValue;
-    }
-    try {
-        return static_cast<int64_t>(std::stoll(trimmed));
-    } catch (const std::exception&) {
-        return defaultValue;
-    }
-}
-
-static std::vector<int64_t> ParseInt64Vec(const std::string& value)
-{
-    std::vector<int64_t> result;
-    std::vector<std::string> items;
-    SplitStr2Vec(Trim(value), " ", items);
-    for (const auto& item : items) {
-        const auto token = Trim(item);
-        if (!token.empty()) {
-            result.push_back(ParseInt64OrDefault(token, 0));
-        }
-    }
-    return result;
-}
-
-static DataType ParseDtype(const std::string& value, DataType defaultValue)
-{
-    static const std::map<std::string, DataType> kDtypeMap = {
-        {"DT_FLOAT16", DT_FLOAT16},
-        {"DT_FLOAT", DT_FLOAT},
-        {"DT_BF16", DT_BF16},
-        {"DT_INT8", DT_INT8},
-        {"DT_INT32", DT_INT32},
-        {"DT_UINT64", DT_UINT64},
-        {"DT_HIFLOAT8", DT_HIFLOAT8},
-        {"DT_FLOAT8_E5M2", DT_FLOAT8_E5M2},
-        {"DT_FLOAT8_E4M3FN", DT_FLOAT8_E4M3FN},
-        {"DT_FLOAT8_E8M0", DT_FLOAT8_E8M0},
-        {"DT_FLOAT4_E2M1", DT_FLOAT4_E2M1},
-    };
-    const auto dtypeStr = Trim(value);
-    const auto iter = kDtypeMap.find(dtypeStr);
-    return iter == kDtypeMap.end() ? defaultValue : iter->second;
-}
 
 struct QuantBatchMatmulV3TransposeFusionPassParam {
     std::string caseName;
@@ -262,11 +190,6 @@ static void ClearPlatformSupport()
     fe::PlatformInfoManager::Instance().platform_info_map_.clear();
 }
 
-static std::vector<int64_t> ParseShapeValue(const std::string& value)
-{
-    return ParseInt64Vec(value);
-}
-
 static QuantBatchMatmulV3TransposeFusionPassParam ParseParam(const std::vector<std::string>& fields)
 {
     if (fields.size() != CASE_FIELD_NUM) {
@@ -276,22 +199,22 @@ static QuantBatchMatmulV3TransposeFusionPassParam ParseParam(const std::vector<s
     QuantBatchMatmulV3TransposeFusionPassParam param;
     param.caseName = fields[index++];
     param.passName = fields[index++];
-    param.x1Shape = ParseShapeValue(fields[index++]);
+    param.x1Shape = ParseInt64Vec(fields[index++]);
     param.x1Dtype = ParseDtype(fields[index++], DT_UNDEFINED);
-    param.x2Shape = ParseShapeValue(fields[index++]);
+    param.x2Shape = ParseInt64Vec(fields[index++]);
     param.x2Dtype = ParseDtype(fields[index++], DT_UNDEFINED);
-    param.scaleShape = ParseShapeValue(fields[index++]);
+    param.scaleShape = ParseInt64Vec(fields[index++]);
     param.scaleDtype = ParseDtype(fields[index++], DT_UNDEFINED);
-    param.x1ScaleShape = ParseShapeValue(fields[index++]);
+    param.x1ScaleShape = ParseInt64Vec(fields[index++]);
     param.x1ScaleDtype = ParseDtype(fields[index++], DT_UNDEFINED);
-    param.outShape = ParseShapeValue(fields[index++]);
+    param.outShape = ParseInt64Vec(fields[index++]);
     param.outDtype = ParseDtype(fields[index++], DT_UNDEFINED);
     param.transposeX1 = ParseBool(fields[index++]);
     param.transposeX2 = ParseBool(fields[index++]);
     param.bitcastX1 = ParseBool(fields[index++]);
     param.bitcastX2 = ParseBool(fields[index++]);
     param.reshapeScale = ParseBool(fields[index++]);
-    param.reshapeScaleShape = ParseShapeValue(fields[index++]);
+    param.reshapeScaleShape = ParseInt64Vec(fields[index++]);
     param.reshapeScaleFrom = fields[index++];
     param.dtypeAttr = ParseDtype(fields[index++], DT_UNDEFINED);
     param.groupSize = ParseInt64OrDefault(fields[index++], -1);
