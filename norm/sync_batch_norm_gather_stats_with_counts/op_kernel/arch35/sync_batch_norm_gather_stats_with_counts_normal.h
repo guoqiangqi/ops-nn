@@ -1,13 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * Licensed under the CANN Open Software License Agreement Version 2.0.
- */
-
-/*!
- * \file sync_batch_norm_gather_stats_with_counts_normal.h
- * \brief Normal template kernel: A-axis multi-core only, no inter-core dependency.
- *
- * Reference: SyncBatchNormGatherStatsWithCounts_design.md section 4.1
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  */
 
 #ifndef SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_NORMAL_H_
@@ -16,31 +8,39 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "sync_batch_norm_gather_stats_with_counts_tiling_data.h"
-#include "../inc/platform.h"
-#include "../inc/kernel_utils.h"
 
 using namespace AscendC;
 
-// CastTrait: b16 <-> f32 conversion
-static constexpr AscendC::Reg::CastTrait kCastTraitF32 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    RoundMode::CAST_NONE
+namespace {
+
+constexpr int32_t kBufNum2 = 2;
+constexpr int32_t kBufNum1 = 1;
+constexpr int32_t kConst1 = 1;
+constexpr int32_t kConst2 = 2;
+constexpr int32_t kConst4 = 4;
+constexpr int32_t kConst63 = 63;
+constexpr uint32_t kRepF32 = 64;
+constexpr uint32_t kRepF32U = 64U;
+constexpr int32_t kRepF32I = 64;
+
+static constexpr Reg::CastTrait kCastTraitF32 = {
+    Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+    Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE
 };
 
-// =====================================================================
-// 二分累加 utility functions
-// =====================================================================
+} // anonymous namespace
 
+// ====================================================================
+// Device-side utility helpers
+// ====================================================================
 __aicore__ inline uint64_t FindNearestPower2(uint64_t value)
 {
     if (value == 0) { return 0; }
-    if (value <= 2) { return 1; }
-    if (value <= 4) { return 2; }
-    const uint64_t num = value - 1;
-    const uint64_t pow = 63 - AscendC::ScalarCountLeadingZero(num);
-    return static_cast<uint64_t>(1) << pow;
+    if (value <= kConst2) { return kConst1; }
+    if (value <= kConst4) { return kConst2; }
+    const uint64_t num = value - kConst1;
+    const uint64_t pow = kConst63 - ScalarCountLeadingZero(num);
+    return (static_cast<uint64_t>(1) << pow);
 }
 
 __aicore__ inline uint64_t CalLog2(uint64_t value)
@@ -50,768 +50,587 @@ __aicore__ inline uint64_t CalLog2(uint64_t value)
     return res;
 }
 
-__aicore__ inline uint64_t GetCacheID(int64_t idx)
+__aicore__ inline uint64_t GetCacheID(const int64_t idx)
 {
-    return AscendC::ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1;
+    return ScalarGetCountOfValue<kConst1>(idx ^ (idx + kConst1)) - kConst1;
 }
 
+// ====================================================================
+// VF functions (standalone __simd_vf__)
+// ====================================================================
 
-template <typename T>
+template <typename D_T, bool kNeedCast>
+__simd_vf__ inline void VFVarAllSquareEps(
+    __ubuf__ D_T* invPtr, __ubuf__ float* tmpPtr,
+    uint32_t totalElems, float eps)
+{
+    uint32_t rem = totalElems;
+    uint16_t rpt = static_cast<uint16_t>((rem + kRepF32U - 1U) / kRepF32U);
+    for (uint16_t i = 0; i < rpt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * kRepF32I;
+        auto mask = Reg::UpdateMask<float>(rem);
+        Reg::RegTensor<float> val, one;
+        if constexpr (kNeedCast) {
+            Reg::RegTensor<D_T> t;
+            Reg::DataCopy<D_T, Reg::LoadDist::DIST_UNPACK_B16>(t, invPtr + off);
+            Reg::Cast<float, D_T, kCastTraitF32>(val, t, mask);
+        } else {
+            Reg::DataCopy(val, reinterpret_cast<__ubuf__ float*>(invPtr) + off);
+        }
+        Reg::Duplicate(one, 1.0f);
+        Reg::Div(val, one, val, mask);
+        Reg::Mul(val, val, val, mask);
+        Reg::Adds(val, val, -eps, mask);
+        Reg::DataCopy(tmpPtr + off, val, mask);
+    }
+}
+
+template <typename D_T, bool kNeedCast>
+__simd_vf__ inline void VFMeanVarSum(
+    __ubuf__ D_T* mPtr, __ubuf__ D_T* bPtr,
+    __ubuf__ float* tmpPtr, uint32_t totalElems)
+{
+    uint32_t rem = totalElems;
+    uint16_t rpt = static_cast<uint16_t>((rem + kRepF32U - 1U) / kRepF32U);
+    for (uint16_t i = 0; i < rpt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * kRepF32I;
+        auto mask = Reg::UpdateMask<float>(rem);
+        Reg::RegTensor<float> mReg, bReg, acc;
+        if constexpr (kNeedCast) {
+            Reg::RegTensor<D_T> tm, tb;
+            Reg::DataCopy<D_T, Reg::LoadDist::DIST_UNPACK_B16>(tm, mPtr + off);
+            Reg::DataCopy<D_T, Reg::LoadDist::DIST_UNPACK_B16>(tb, bPtr + off);
+            Reg::Cast<float, D_T, kCastTraitF32>(mReg, tm, mask);
+            Reg::Cast<float, D_T, kCastTraitF32>(bReg, tb, mask);
+        } else {
+            Reg::DataCopy(mReg, reinterpret_cast<__ubuf__ float*>(mPtr) + off);
+            Reg::DataCopy(bReg, reinterpret_cast<__ubuf__ float*>(bPtr) + off);
+        }
+        Reg::Sub(mReg, mReg, bReg, mask);
+        Reg::Mul(mReg, mReg, mReg, mask);
+        Reg::DataCopy(acc, tmpPtr + off);
+        Reg::Add(acc, acc, mReg, mask);
+        Reg::DataCopy(tmpPtr + off, acc, mask);
+    }
+}
+
+template <typename D_T, bool kNeedCast>
+__simd_vf__ inline void VFMeanVarCount(
+    __ubuf__ D_T* cntPtr, __ubuf__ float* tmpPtr, uint32_t totalElems)
+{
+    uint32_t rem = totalElems;
+    uint16_t rpt = static_cast<uint16_t>((rem + kRepF32U - 1U) / kRepF32U);
+    for (uint16_t i = 0; i < rpt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * kRepF32I;
+        auto mask = Reg::UpdateMask<float>(rem);
+        Reg::RegTensor<float> cReg, acc;
+        if constexpr (kNeedCast) {
+            Reg::RegTensor<D_T> t;
+            Reg::DataCopy<D_T, Reg::LoadDist::DIST_UNPACK_B16>(t, cntPtr + off);
+            Reg::Cast<float, D_T, kCastTraitF32>(cReg, t, mask);
+        } else {
+            Reg::DataCopy(cReg, reinterpret_cast<__ubuf__ float*>(cntPtr) + off);
+        }
+        Reg::DataCopy(acc, tmpPtr + off);
+        Reg::Mul(acc, acc, cReg, mask);
+        Reg::DataCopy(tmpPtr + off, acc, mask);
+    }
+}
+
+__simd_vf__ inline void VFAddTmp(
+    __ubuf__ float* dst, __ubuf__ float* src, uint32_t totalElems)
+{
+    uint32_t rem = totalElems;
+    uint16_t rpt = static_cast<uint16_t>((rem + kRepF32U - 1U) / kRepF32U);
+    for (uint16_t i = 0; i < rpt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * kRepF32I;
+        auto mask = Reg::UpdateMask<float>(rem);
+        Reg::RegTensor<float> a, b;
+        Reg::DataCopy(a, dst + off);
+        Reg::DataCopy(b, src + off);
+        Reg::Add(a, a, b, mask);
+        Reg::DataCopy(dst + off, a, mask);
+    }
+}
+
+__simd_vf__ inline void VFUpdateCache(
+    __ubuf__ float* src, __ubuf__ float* cache,
+    int32_t dimAlign, uint16_t cacheID)
+{
+    uint32_t rem = static_cast<uint32_t>(dimAlign);
+    uint16_t rpt = static_cast<uint16_t>((rem + kRepF32U - 1U) / kRepF32U);
+    for (uint16_t i = 0; i < rpt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * kRepF32I;
+        auto mask = Reg::UpdateMask<float>(rem);
+        Reg::RegTensor<float> aReg, bReg;
+        Reg::DataCopy(aReg, src + off);
+        for (uint16_t j = 0; j < cacheID; ++j) {
+            int32_t cOff = off + static_cast<int32_t>(j) * dimAlign;
+            Reg::DataCopy(bReg, cache + cOff);
+            Reg::Add(aReg, aReg, bReg, mask);
+        }
+        int32_t dstOff = off + static_cast<int32_t>(cacheID) * dimAlign;
+        Reg::DataCopy(cache + dstOff, aReg, mask);
+    }
+}
+
+// Post-reduce: compute invert_std and also prepare var_sum / (count_sum-1) for running_var
+// outBuf: invert_std
+// tmpBuf[0:a]: var_sum_count (var_sum / count_sum)
+template <typename D_T, bool kNeedCast>
+__simd_vf__ inline void VFPostReduceInvertStd(
+    __ubuf__ float* cacheRoot, __ubuf__ D_T* csPtr,
+    __ubuf__ float* outBuf, __ubuf__ float* vsCountBuf,
+    uint32_t totalElems, float eps)
+{
+    uint32_t rem = totalElems;
+    uint16_t rpt = static_cast<uint16_t>((rem + kRepF32U - 1U) / kRepF32U);
+    for (uint16_t i = 0; i < rpt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * kRepF32I;
+        auto mask = Reg::UpdateMask<float>(rem);
+        Reg::RegTensor<float> varSum, csF32, oneReg;
+
+        Reg::DataCopy(varSum, cacheRoot + off);
+
+        if constexpr (kNeedCast) {
+            Reg::RegTensor<D_T> t;
+            Reg::DataCopy<D_T, Reg::LoadDist::DIST_UNPACK_B16>(t, csPtr + off);
+            Reg::Cast<float, D_T, kCastTraitF32>(csF32, t, mask);
+        } else {
+            Reg::DataCopy(csF32, reinterpret_cast<__ubuf__ float*>(csPtr) + off);
+        }
+
+        // var_sum_count = var_sum / count_sum
+        Reg::Div(varSum, varSum, csF32, mask);
+        Reg::DataCopy(vsCountBuf + off, varSum, mask);
+
+        // invert_std = 1 / sqrt(var_sum_count + eps)
+        Reg::Adds(varSum, varSum, eps, mask);
+        Reg::Sqrt(varSum, varSum, mask);
+        Reg::Duplicate(oneReg, 1.0f);
+        Reg::Div(varSum, oneReg, varSum, mask);
+        Reg::DataCopy(outBuf + off, varSum, mask);
+    }
+}
+
+// Post-reduce: running_var_update = (1-m)*rv + m * var_sum / (count_sum - 1)
+// vsCountBuf: var_sum / count_sum (per-channel, f32)
+// csPtr: count_sum (per-channel, dtype)
+// rvPtr: running_var (per-channel, dtype)
+// Formula: running_var_new = (1-m)*rv + m * (var_sum/count_sum) * count_sum/(count_sum-1)
+//                          = (1-m)*rv + m * (var_sum/count_sum) / (1 - 1/count_sum)
+template <typename D_T, bool kNeedCast>
+__simd_vf__ inline void VFPostReduceRunningVar(
+    __ubuf__ float* vsCountPtr, __ubuf__ D_T* csPtr,
+    __ubuf__ D_T* rvPtr, __ubuf__ float* outPtr,
+    uint32_t totalElems, float mom)
+{
+    float oneM = 1.0f - mom;
+    uint32_t rem = totalElems;
+    uint16_t rpt = static_cast<uint16_t>((rem + kRepF32U - 1U) / kRepF32U);
+    for (uint16_t i = 0; i < rpt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * kRepF32I;
+        auto mask = Reg::UpdateMask<float>(rem);
+        Reg::RegTensor<float> vsF32, csF32, rvF32;
+
+        Reg::DataCopy(vsF32, vsCountPtr + off);
+
+        if constexpr (kNeedCast) {
+            Reg::RegTensor<D_T> t;
+            Reg::DataCopy<D_T, Reg::LoadDist::DIST_UNPACK_B16>(t, csPtr + off);
+            Reg::Cast<float, D_T, kCastTraitF32>(csF32, t, mask);
+        } else {
+            Reg::DataCopy(csF32, reinterpret_cast<__ubuf__ float*>(csPtr) + off);
+        }
+
+        // unbiased = vsF32 * csF32 / (csF32 - 1)
+        Reg::Mul(vsF32, vsF32, csF32, mask);
+        Reg::RegTensor<float> denom;
+        Reg::Duplicate(denom, 1.0f);
+        Reg::Sub(denom, csF32, denom, mask);
+        Reg::Div(vsF32, vsF32, denom, mask);
+
+        if constexpr (kNeedCast) {
+            Reg::RegTensor<D_T> t;
+            Reg::DataCopy<D_T, Reg::LoadDist::DIST_UNPACK_B16>(t, rvPtr + off);
+            Reg::Cast<float, D_T, kCastTraitF32>(rvF32, t, mask);
+        } else {
+            Reg::DataCopy(rvF32, reinterpret_cast<__ubuf__ float*>(rvPtr) + off);
+        }
+
+        Reg::Muls(rvF32, rvF32, oneM, mask);
+        Reg::Muls(vsF32, vsF32, mom, mask);
+        Reg::Add(rvF32, rvF32, vsF32, mask);
+        Reg::DataCopy(outPtr + off, rvF32, mask);
+    }
+}
+
+// ====================================================================
+// Main kernel class
+// ====================================================================
+template <typename D_T, bool isRA>
 class SyncBatchNormGatherStatsWithCountsNormal {
-    using TilingData = SyncBatchNormGatherStatsWithCountsTilingDataNormal;
-    using ComputeT  = float;
-
-    static constexpr bool kNeedCast = !IsSameType<T, ComputeT>::value;
-    static constexpr int32_t kRepF32  = 256 / static_cast<int32_t>(sizeof(ComputeT));
-    static constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
-
 public:
-    __aicore__ inline SyncBatchNormGatherStatsWithCountsNormal() {}
+    using ComputeT = float;
+    static constexpr bool kNeedCast = !(std::is_same_v<D_T, ComputeT>);
+    using TilingData = SyncBatchNormGatherStatsWithCountsTilingData;
 
+    __aicore__ inline SyncBatchNormGatherStatsWithCountsNormal() {}
     __aicore__ inline void Init(
         GM_ADDR meanAll, GM_ADDR invStdAll, GM_ADDR countAll, GM_ADDR meanBc,
         GM_ADDR countSum, GM_ADDR runningVar,
-        GM_ADDR invertStd, GM_ADDR runningVarUpd,
-        SyncBatchNormGatherStatsWithCountsTilingDataNormal *tilingData);
-
+        GM_ADDR invertStd, GM_ADDR runningVarUpdate,
+        const TilingData* td);
     __aicore__ inline void Process();
 
 private:
-    // --- MTE data movement (DataCopyPad) ---
-    __aicore__ inline void CopyInInvertStdAll(
-        int64_t rStart, int64_t rCntCur, int64_t aStart, int64_t aCntCur);
-    __aicore__ inline void CopyInMean(
-        int64_t rStart, int64_t rCntCur, int64_t aStart, int64_t aCntCur);
-    __aicore__ inline void CopyInCountAll(
-        int64_t rStart, int64_t rCntCur, int64_t aStart, int64_t aCntCur);
-    __aicore__ inline void CopyInPostReduce(int64_t aStart, int64_t aCntCur);
-    __aicore__ inline void CopyOutPostReduce(int64_t aBlockIdx, int64_t aCntCur);
+    __aicore__ inline int64_t PreReduceGmOff(int64_t ri, int64_t ai) const
+    {
+        return ri * td_->rUbFactor * td_->a +
+            blockIdx_ * td_->aBlkFactor + ai * td_->aUbFactor;
+    }
+    __aicore__ inline int64_t PostReduceGmOff(int64_t ai) const
+    {
+        return blockIdx_ * td_->aBlkFactor + ai * td_->aUbFactor;
+    }
 
-    // --- Regbase VF computation ---
-    __aicore__ inline void ComputeVarAllSquareEps(
-        int64_t rCntCur, int64_t aCntCur, int64_t bufOffsetElems);
-    __aicore__ inline void ComputeMeanVarSum(
-        int64_t rCntCur, int64_t aCntCur, int64_t bufOffsetElems);
-    __aicore__ inline void ComputeMeanVarCount(
-        int64_t rCntCur, int64_t aCntCur, int64_t bufOffsetElems);
-    __aicore__ inline void MergeTmpBuf(int64_t rCntCur, int64_t tilingOffElems);
-    __aicore__ inline void ReduceSum(int64_t rCntCur, int64_t dstOffElems);
-    __aicore__ inline void UpdateCache(
-        int64_t cacheID, int64_t aUbFactorAlign, int64_t srcOffElems);
-    __aicore__ inline void AccumulateReduce(
-        int64_t aUbFactorAlign, int64_t dstOffElems, bool isFirst);
-    __aicore__ inline void ComputePostReduce(
-        int64_t varSumOffElems, int64_t aCntCur);
+    const TilingData* td_;
 
-private:
-    TPipe pipe;
-    // UB queues (design doc 4.1)
-    TQue<QuePosition::VECIN,  2> inQue1_;   // invert_std_all / count_all (DB=2)
-    TQue<QuePosition::VECIN,  1> inQue2_;   // mean_all / count_sum
-    TQue<QuePosition::VECIN,  1> inQue3_;   // mean_broadcast / running_var
-    TQue<QuePosition::VECOUT, 1> outQue1_;  // invert_std output
-    TQue<QuePosition::VECOUT, 1> outQue2_;  // running_var_update output
-    TBuf<QuePosition::VECCALC> tmpBuf_;     // 2× tmpBufUbSize (head+tail in Phase A)
-    TBuf<QuePosition::VECCALC> cacheBuf_;   // binary cache tree
+    TPipe pipe_;
+    TQue<QuePosition::VECIN, kBufNum2> inQue1_;   // inv_std_all (DB) / count_all
+    TQue<QuePosition::VECIN, kBufNum1> inQue2_;    // mean_all
+    TQue<QuePosition::VECIN, kBufNum1> inQue3_;    // mean_broadcast
+    TQue<QuePosition::VECOUT, kBufNum1> outQue1_;  // invert_std
+    TQue<QuePosition::VECOUT, kBufNum1> outQue2_;  // running_var_update
+    TQue<QuePosition::VECIN, kBufNum1> tmpQue_;    // tmp buf (2 slots)
+    TQue<QuePosition::VECIN, kBufNum1> cacheQue_;  // cache buf
 
-    GlobalTensor<T> preReduceGM_[4];   // meanAll(0), invStdAll(1), countAll(2), meanBc(3)
-    GlobalTensor<T> postReduceGM_[2];  // countSum, runningVar
-    GlobalTensor<T> reduceOutGM_[2];   // invertStd, runningVarUpd
+    GlobalTensor<D_T> gmMeanAll_, gmInvStdAll_, gmCountAll_, gmMeanBc_;
+    GlobalTensor<D_T> gmCountSum_, gmRunningVar_;
+    GlobalTensor<D_T> gmInvertStd_, gmRunningVarUpdate_;
 
-    const TilingData* tilingData_ = nullptr;
-    int64_t blockIdx_ = 0;
-    bool needBisection_ = false;
+    int64_t blockIdx_;
+    int64_t aCnt_;
+    int64_t f32PerSlot_;
 };
 
-// =====================================================================
+// ====================================================================
 // Init
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::Init(
+// ====================================================================
+template <typename D_T, bool isRA>
+__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<D_T, isRA>::Init(
     GM_ADDR meanAll, GM_ADDR invStdAll, GM_ADDR countAll, GM_ADDR meanBc,
     GM_ADDR countSum, GM_ADDR runningVar,
-    GM_ADDR invertStd, GM_ADDR runningVarUpd,
-    SyncBatchNormGatherStatsWithCountsTilingDataNormal *tilingData)
+    GM_ADDR invertStd, GM_ADDR runningVarUpdate,
+    const TilingData* td)
 {
-    // REGISTER_TILING_DEFAULT(TilingData);
-    // GET_TILING_DATA_WITH_STRUCT(TilingData, tilingData, tiling);
-    tilingData_ = tilingData;
-    blockIdx_ = AscendC::GetBlockIdx();
-
-    // GlobalTensors for 4 preReduceIn inputs
-    int64_t preR = tilingData_->r;
-    int64_t preA = tilingData_->a;
-    int64_t preElem = preR * preA;
-    preReduceGM_[0].SetGlobalBuffer((__gm__ T*)meanAll,   preElem);
-    preReduceGM_[1].SetGlobalBuffer((__gm__ T*)invStdAll, preElem);
-    preReduceGM_[2].SetGlobalBuffer((__gm__ T*)countAll,  preElem);
-    preReduceGM_[3].SetGlobalBuffer((__gm__ T*)meanBc,    preElem);
-
-    // GlobalTensors for 2 postReduceIn inputs
-    int64_t postA = tilingData_->a;
-    postReduceGM_[0].SetGlobalBuffer((__gm__ T*)countSum,   postA);
-    postReduceGM_[1].SetGlobalBuffer((__gm__ T*)runningVar, postA);
-
-    // GlobalTensors for 2 outputs
-    reduceOutGM_[0].SetGlobalBuffer((__gm__ T*)invertStd,     postA);
-    reduceOutGM_[1].SetGlobalBuffer((__gm__ T*)runningVarUpd, postA);
-
-    // Init UB buffers (design doc 4.1.1)
-    int64_t preSz  = tilingData_->preReduceUbSize;   // per-block input size (T type)
-    int64_t postSz = tilingData_->postReduceUbSize;   // per-block output size (T type)
-    int64_t tmpSz  = tilingData_->tmpBufUbSize;        // per-block tmpBuf size (f32)
-    int64_t cacheSz = tilingData_->cacheBufUbSize;      // cache tree size (f32), 0 if no bisection
-    needBisection_ = (cacheSz != 0);
-
-    if (needBisection_) {
-        pipe.InitBuffer(cacheBuf_, cacheSz);
-    }
-    pipe.InitBuffer(inQue1_, 2, preSz);   // DB always enabled (MTE/vector pipeline)
-    pipe.InitBuffer(inQue2_,  1, preSz);
-    pipe.InitBuffer(inQue3_,  1, preSz);
-    pipe.InitBuffer(outQue1_, 1, postSz);
-    pipe.InitBuffer(outQue2_, 1, postSz);
-    pipe.InitBuffer(tmpBuf_,  tmpSz * 2);     // 2 blocks for Phase A head+tail
-}
-
-// =====================================================================
-// Process (design doc 4.1.2)
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::Process()
-{
-    int64_t aCnt = 0;
-    int64_t aStartGM = blockIdx_ * tilingData_->aBlkFactor;
-    if (aStartGM < tilingData_->a) {
-        aCnt = min(tilingData_->a - aStartGM, tilingData_->aBlkFactor);
-    }
-
-    int64_t aLoopCnt = ops::CeilDiv(aCnt, tilingData_->aUbFactor);
-    int64_t rLoopCnt = ops::CeilDiv(tilingData_->r, tilingData_->rUbFactor);
-    int64_t rUbFactor = tilingData_->rUbFactor;
-    int64_t aUbFactorAlign = tilingData_->aUbFactorAlign;
-
-    int64_t bisectionPos  = needBisection_ ? FindNearestPower2(rLoopCnt) : rLoopCnt;
-    int64_t bisectionTail = needBisection_ ? (rLoopCnt - bisectionPos) : 0;
-    int64_t treeDepth     = needBisection_ ? (CalLog2(bisectionPos) + 1) : 0;
-
-    // tmpBuf_ block 1 offset in float32 elements
-    int64_t tilingOffElems = tilingData_->tmpBufUbSize / static_cast<int64_t>(sizeof(ComputeT));
-
-    for (int64_t i = 0; i < aLoopCnt; i++) {
-        int64_t aCntCur = (i == aLoopCnt - 1)
-            ? (aCnt - i * tilingData_->aUbFactor)
-            : tilingData_->aUbFactor;
-        int64_t aStart = aStartGM + i * tilingData_->aUbFactor;
-
-        // ================================================================
-        // Phase A: tail pairing (only when bisection enabled)
-        // ================================================================
-        for (int64_t ri = 0; ri < bisectionTail; ri++) {
-            int64_t rStart0 = ri * rUbFactor;
-            int64_t rStart1 = (ri + bisectionPos) * rUbFactor;
-            int64_t rCntCur1 = ((ri + bisectionPos) == rLoopCnt - 1)
-                ? (tilingData_->r - (ri + bisectionPos) * rUbFactor)
-                : rUbFactor;
-
-            // First chunk: ri → tmpBuf_[0]
-            CopyInInvertStdAll(rStart0, rUbFactor, aStart, aCntCur);
-            ComputeVarAllSquareEps(rUbFactor, aCntCur, 0);
-            CopyInMean(rStart0, rUbFactor, aStart, aCntCur);
-            ComputeMeanVarSum(rUbFactor, aCntCur, 0);
-            CopyInCountAll(rStart0, rUbFactor, aStart, aCntCur);
-            ComputeMeanVarCount(rUbFactor, aCntCur, 0);
-
-            // Second chunk: ri+bisectionPos → tmpBuf_[tilingOffElems]
-            CopyInInvertStdAll(rStart1, rCntCur1, aStart, aCntCur);
-            ComputeVarAllSquareEps(rCntCur1, aCntCur, tilingOffElems);
-            CopyInMean(rStart1, rCntCur1, aStart, aCntCur);
-            ComputeMeanVarSum(rCntCur1, aCntCur, tilingOffElems);
-            CopyInCountAll(rStart1, rCntCur1, aStart, aCntCur);
-            ComputeMeanVarCount(rCntCur1, aCntCur, tilingOffElems);
-
-            // Merge + Reduce + Cache
-            MergeTmpBuf(rCntCur1, tilingOffElems);
-            ReduceSum(rUbFactor, tilingOffElems);
-            UpdateCache(GetCacheID(ri), aUbFactorAlign, tilingOffElems);
-        }
-
-        // ================================================================
-        // Phase B: main segment (all iterations when no bisection)
-        // ================================================================
-        int64_t phaseBLimit = needBisection_ ? bisectionPos : rLoopCnt;
-        // Accumulator offset (non-bisection): after ReduceSum dst area
-        int64_t accOffElems = tilingOffElems + aUbFactorAlign;
-        for (int64_t ri = bisectionTail; ri < phaseBLimit; ri++) {
-            int64_t rStart = ri * rUbFactor;
-            int64_t rCntCur = (ri == rLoopCnt - 1)
-                ? (tilingData_->r - ri * rUbFactor)
-                : rUbFactor;
-
-            CopyInInvertStdAll(rStart, rCntCur, aStart, aCntCur);
-            ComputeVarAllSquareEps(rCntCur, aCntCur, 0);
-            CopyInMean(rStart, rCntCur, aStart, aCntCur);
-            ComputeMeanVarSum(rCntCur, aCntCur, 0);
-            CopyInCountAll(rStart, rCntCur, aStart, aCntCur);
-            ComputeMeanVarCount(rCntCur, aCntCur, 0);
-
-            ReduceSum(rCntCur, tilingOffElems);
-            if (needBisection_) {
-                UpdateCache(GetCacheID(ri), aUbFactorAlign, tilingOffElems);
-            } else {
-                AccumulateReduce(aUbFactorAlign, accOffElems, ri == bisectionTail);
-            }
-        }
-
-        // ================================================================
-        // Post-reduce
-        // ================================================================
-        int64_t varSumOff = needBisection_ ? ((treeDepth - 1) * aUbFactorAlign) : accOffElems;
-
-        CopyInPostReduce(aStart, aCntCur);
-        ComputePostReduce(varSumOff, aCntCur);
-        CopyOutPostReduce(i, aCntCur);
-    }
-}
-
-// =====================================================================
-// CopyInInvertStdAll → inQue1_ (invert_std_all, may be reused by count_all)
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::CopyInInvertStdAll(
-    int64_t rStart, int64_t rCntCur, int64_t aStart, int64_t aCntCur)
-{
-    int64_t ubPerInput = tilingData_->aUbFactor * tilingData_->rUbFactor;
-    LocalTensor<T> dst = inQue1_.AllocTensor<T>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = static_cast<uint16_t>(rCntCur);
-    copyParams.blockLen   = static_cast<uint32_t>(aCntCur * sizeof(T));
-    copyParams.srcStride  = static_cast<uint32_t>(tilingData_->a * sizeof(T));
-    copyParams.dstStride  = static_cast<uint32_t>(tilingData_->aUbFactor * sizeof(T));
-
-    int64_t gmOffset = rStart * tilingData_->a + aStart;
-    DataCopyPad(dst, preReduceGM_[1][gmOffset], copyParams, {false, 0, 0, 0});
-    inQue1_.EnQue(dst);
-}
-
-// =====================================================================
-// CopyInMean → inQue2_ (mean_all) + inQue3_ (mean_broadcast)
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::CopyInMean(
-    int64_t rStart, int64_t rCntCur, int64_t aStart, int64_t aCntCur)
-{
-    int64_t ubPerInput = tilingData_->aUbFactor * tilingData_->rUbFactor;
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = static_cast<uint16_t>(rCntCur);
-    copyParams.blockLen   = static_cast<uint32_t>(aCntCur * sizeof(T));
-    copyParams.srcStride  = static_cast<uint32_t>(tilingData_->a * sizeof(T));
-    copyParams.dstStride  = static_cast<uint32_t>(tilingData_->aUbFactor * sizeof(T));
-    int64_t gmOffset = rStart * tilingData_->a + aStart;
-
-    LocalTensor<T> dst2 = inQue2_.AllocTensor<T>();
-    DataCopyPad(dst2, preReduceGM_[0][gmOffset], copyParams, {false, 0, 0, 0});
-    inQue2_.EnQue(dst2);
-
-    LocalTensor<T> dst3 = inQue3_.AllocTensor<T>();
-    DataCopyPad(dst3, preReduceGM_[3][gmOffset], copyParams, {false, 0, 0, 0});
-    inQue3_.EnQue(dst3);
-}
-
-// =====================================================================
-// CopyInCountAll → inQue1_ (reuse invert_std_all slot)
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::CopyInCountAll(
-    int64_t rStart, int64_t rCntCur, int64_t aStart, int64_t aCntCur)
-{
-    int64_t ubPerInput = tilingData_->aUbFactor * tilingData_->rUbFactor;
-    LocalTensor<T> dst = inQue1_.AllocTensor<T>();
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = static_cast<uint16_t>(rCntCur);
-    copyParams.blockLen   = static_cast<uint32_t>(aCntCur * sizeof(T));
-    copyParams.srcStride  = static_cast<uint32_t>(tilingData_->a * sizeof(T));
-    copyParams.dstStride  = static_cast<uint32_t>(tilingData_->aUbFactor * sizeof(T));
-
-    int64_t gmOffset = rStart * tilingData_->a + aStart;
-    DataCopyPad(dst, preReduceGM_[2][gmOffset], copyParams, {false, 0, 0, 0});
-    inQue1_.EnQue(dst);
-}
-
-// =====================================================================
-// ComputeVarAllSquareEps — var_all = (1/inv_std)² - ε → tmpBuf_[bufOff]
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ComputeVarAllSquareEps(
-    int64_t rCntCur, int64_t aCntCur, int64_t bufOff)
-{
-    int32_t totalElems = static_cast<int32_t>(rCntCur * aCntCur);
-    int64_t aUbFactorAlign = tilingData_->aUbFactorAlign;
-
-    LocalTensor<T> inData = inQue1_.DeQue<T>();
-    LocalTensor<ComputeT> buf = tmpBuf_.Get<ComputeT>(
-        static_cast<int32_t>(rCntCur * aUbFactorAlign));
-
-    ComputeT eps = static_cast<ComputeT>(tilingData_->epsilon);
-
-    __ubuf__ T* inPtr = (__ubuf__ T*)inData.GetPhyAddr();
-    __ubuf__ ComputeT* bufPtr = (__ubuf__ ComputeT*)buf.GetPhyAddr() + bufOff;
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T> tReg;
-        AscendC::Reg::RegTensor<ComputeT> invStdReg, onesReg;
-        AscendC::Reg::RegTensor<ComputeT> varReg, varSqReg, varSqEpsReg;
-        AscendC::Reg::MaskReg maskReg;
-        uint32_t remaining = static_cast<uint32_t>(totalElems);
-        uint16_t repeatTime = static_cast<uint16_t>(
-            (static_cast<uint32_t>(totalElems) + kRepF32U - 1) / kRepF32U);
-
-        for (uint16_t i = 0; i < repeatTime; ++i) {
-            int32_t offset = static_cast<int32_t>(i) * kRepF32;
-            maskReg = AscendC::Reg::UpdateMask<ComputeT>(remaining);
-
-            if constexpr (kNeedCast) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    tReg, inPtr + offset);
-                AscendC::Reg::Cast<ComputeT, T, kCastTraitF32>(
-                    invStdReg, tReg, maskReg);
-            } else {
-                AscendC::Reg::DataCopy(invStdReg, inPtr + offset);
-            }
-            AscendC::Reg::Duplicate(onesReg, 1.0f);
-            AscendC::Reg::Div(varReg, onesReg, invStdReg, maskReg);
-            AscendC::Reg::Mul(varSqReg, varReg, varReg, maskReg);
-            AscendC::Reg::Adds(varSqEpsReg, varSqReg, -eps, maskReg);
-
-            AscendC::Reg::DataCopy(bufPtr + offset, varSqEpsReg, maskReg);
-        }
-    }
-
-    inQue1_.FreeTensor(inData);
-}
-
-// =====================================================================
-// ComputeMeanVarSum — diff² = (mean - mean_bc)², add to tmpBuf_[bufOff]
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ComputeMeanVarSum(
-    int64_t rCntCur, int64_t aCntCur, int64_t bufOff)
-{
-    int32_t totalElems = static_cast<int32_t>(rCntCur * aCntCur);
-    int64_t aUbFactorAlign = tilingData_->aUbFactorAlign;
-
-    LocalTensor<T> meanIn  = inQue2_.DeQue<T>();
-    LocalTensor<T> meanBIn = inQue3_.DeQue<T>();
-    LocalTensor<ComputeT> buf = tmpBuf_.Get<ComputeT>(
-        static_cast<int32_t>(rCntCur * aUbFactorAlign));
-
-    __ubuf__ T* meanPtr  = (__ubuf__ T*)meanIn.GetPhyAddr();
-    __ubuf__ T* meanBPtr = (__ubuf__ T*)meanBIn.GetPhyAddr();
-    __ubuf__ ComputeT* bufPtr = (__ubuf__ ComputeT*)buf.GetPhyAddr() + bufOff;
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T> tReg;
-        AscendC::Reg::RegTensor<ComputeT> meanReg, meanBReg, diffReg, diffSqReg;
-        AscendC::Reg::RegTensor<ComputeT> existReg;
-        AscendC::Reg::MaskReg maskReg;
-        uint32_t remaining = static_cast<uint32_t>(totalElems);
-        uint16_t repeatTime = static_cast<uint16_t>(
-            (static_cast<uint32_t>(totalElems) + kRepF32U - 1) / kRepF32U);
-
-        for (uint16_t i = 0; i < repeatTime; ++i) {
-            int32_t offset = static_cast<int32_t>(i) * kRepF32;
-            maskReg = AscendC::Reg::UpdateMask<ComputeT>(remaining);
-
-            // Load mean, mean_bc
-            if constexpr (kNeedCast) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    tReg, meanPtr + offset);
-                AscendC::Reg::Cast<ComputeT, T, kCastTraitF32>(
-                    meanReg, tReg, maskReg);
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    tReg, meanBPtr + offset);
-                AscendC::Reg::Cast<ComputeT, T, kCastTraitF32>(
-                    meanBReg, tReg, maskReg);
-            } else {
-                AscendC::Reg::DataCopy(meanReg, meanPtr + offset);
-                AscendC::Reg::DataCopy(meanBReg, meanBPtr + offset);
-            }
-
-            // diff² = (mean - mean_bc)²
-            AscendC::Reg::Sub(diffReg, meanReg, meanBReg, maskReg);
-            AscendC::Reg::Mul(diffSqReg, diffReg, diffReg, maskReg);
-
-            // Add to existing tmpBuf_ data
-            AscendC::Reg::DataCopy(existReg, bufPtr + offset);
-            AscendC::Reg::Add(existReg, existReg, diffSqReg, maskReg);
-            AscendC::Reg::DataCopy(bufPtr + offset, existReg, maskReg);
-        }
-    }
-
-    inQue2_.FreeTensor(meanIn);
-    inQue3_.FreeTensor(meanBIn);
-}
-
-// =====================================================================
-// ComputeMeanVarCount — × count_all, add to tmpBuf_[bufOff]
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ComputeMeanVarCount(
-    int64_t rCntCur, int64_t aCntCur, int64_t bufOff)
-{
-    int32_t totalElems = static_cast<int32_t>(rCntCur * aCntCur);
-    int64_t aUbFactorAlign = tilingData_->aUbFactorAlign;
-
-    LocalTensor<T> cntIn = inQue1_.DeQue<T>();
-    LocalTensor<ComputeT> buf = tmpBuf_.Get<ComputeT>(
-        static_cast<int32_t>(rCntCur * aUbFactorAlign));
-
-    __ubuf__ T* cntPtr = (__ubuf__ T*)cntIn.GetPhyAddr();
-    __ubuf__ ComputeT* bufPtr = (__ubuf__ ComputeT*)buf.GetPhyAddr() + bufOff;
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T> tReg;
-        AscendC::Reg::RegTensor<ComputeT> cntReg, existReg;
-        AscendC::Reg::MaskReg maskReg;
-        uint32_t remaining = static_cast<uint32_t>(totalElems);
-        uint16_t repeatTime = static_cast<uint16_t>(
-            (static_cast<uint32_t>(totalElems) + kRepF32U - 1) / kRepF32U);
-
-        for (uint16_t i = 0; i < repeatTime; ++i) {
-            int32_t offset = static_cast<int32_t>(i) * kRepF32;
-            maskReg = AscendC::Reg::UpdateMask<ComputeT>(remaining);
-
-            // Load count
-            if constexpr (kNeedCast) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    tReg, cntPtr + offset);
-                AscendC::Reg::Cast<ComputeT, T, kCastTraitF32>(
-                    cntReg, tReg, maskReg);
-            } else {
-                AscendC::Reg::DataCopy(cntReg, cntPtr + offset);
-            }
-
-            // Multiply existing data by count
-            AscendC::Reg::DataCopy(existReg, bufPtr + offset);
-            AscendC::Reg::Mul(existReg, existReg, cntReg, maskReg);
-            AscendC::Reg::DataCopy(bufPtr + offset, existReg, maskReg);
-        }
-    }
-
-    inQue1_.FreeTensor(cntIn);
-}
-
-// =====================================================================
-// MergeTmpBuf — tmpBuf_[0] += tmpBuf_[tilingOffElems] (Phase A merge)
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::MergeTmpBuf(
-    int64_t rCntCur, int64_t tilingOffElems)
-{
-    int32_t totalElems = static_cast<int32_t>(rCntCur * tilingData_->aUbFactorAlign);
-
-    LocalTensor<ComputeT> buf = tmpBuf_.Get<ComputeT>(
-        static_cast<int32_t>(rCntCur * tilingData_->aUbFactorAlign));
-    __ubuf__ ComputeT* ptr0   = (__ubuf__ ComputeT*)buf.GetPhyAddr();
-    __ubuf__ ComputeT* ptrOff = ptr0 + tilingOffElems;
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<ComputeT> val0, valOff;
-        AscendC::Reg::MaskReg maskReg;
-        uint32_t remaining = static_cast<uint32_t>(totalElems);
-        uint16_t repeatTime = static_cast<uint16_t>(
-            (static_cast<uint32_t>(totalElems) + kRepF32U - 1) / kRepF32U);
-
-        for (uint16_t i = 0; i < repeatTime; ++i) {
-            int32_t offset = static_cast<int32_t>(i) * kRepF32;
-            maskReg = AscendC::Reg::UpdateMask<ComputeT>(remaining);
-
-            AscendC::Reg::DataCopy(val0,  ptr0 + offset);
-            AscendC::Reg::DataCopy(valOff, ptrOff + offset);
-            AscendC::Reg::Add(val0, val0, valOff, maskReg);
-            AscendC::Reg::DataCopy(ptr0 + offset, val0, maskReg);
-        }
-    }
-}
-
-// =====================================================================
-// ReduceSum — RA模式沿R轴归约: src=tmpBuf_[0], dst=tmpBuf_[dstOff]
-//   isReuseSource=true: src数据不被后续依赖, API可复用src内存做临时空间
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ReduceSum(
-    int64_t rCntCur, int64_t dstOffElems)
-{
-    int32_t aUFA = static_cast<int32_t>(tilingData_->aUbFactorAlign);
-    int32_t totalBufElems = static_cast<int32_t>(
-        2 * tilingData_->tmpBufUbSize / sizeof(ComputeT));
-    LocalTensor<ComputeT> fullBuf = tmpBuf_.Get<ComputeT>(totalBufElems);
-
-    uint32_t srcShape[] = {
-        static_cast<uint32_t>(rCntCur),
-        static_cast<uint32_t>(aUFA)};
-    AscendC::ReduceSum<ComputeT, Pattern::Reduce::RA, true>(
-        fullBuf[dstOffElems], fullBuf, srcShape, true);
-}
-
-// =====================================================================
-// UpdateCache — 从 tmpBuf_[srcOffElems] 读取 reduce 结果合并到缓存树 (regbase VF)
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::UpdateCache(
-    int64_t cacheID, int64_t aUbFactorAlign, int64_t srcOffElems)
-{
-    int32_t totalElems = static_cast<int32_t>(aUbFactorAlign);
-    int32_t totalBufElems = static_cast<int32_t>(
-        2 * tilingData_->tmpBufUbSize / sizeof(ComputeT));
-    LocalTensor<ComputeT> fullBuf = tmpBuf_.Get<ComputeT>(totalBufElems);
-    int32_t cacheBufElems = static_cast<int32_t>(
-        tilingData_->cacheBufUbSize / sizeof(ComputeT));
-    LocalTensor<ComputeT> cacheBuf = cacheBuf_.Get<ComputeT>(cacheBufElems);
-
-    __ubuf__ ComputeT* srcPtr   = (__ubuf__ ComputeT*)fullBuf.GetPhyAddr() + srcOffElems;
-    __ubuf__ ComputeT* cachePtr = (__ubuf__ ComputeT*)cacheBuf.GetPhyAddr();
-
-    int32_t dimAlign  = static_cast<int32_t>(aUbFactorAlign);
-    int32_t cacheIdI32 = static_cast<int32_t>(cacheID);
-    uint16_t cacheIdU16 = static_cast<uint16_t>(cacheID);
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<ComputeT> aReg, bReg;
-        AscendC::Reg::MaskReg maskReg;
-        uint32_t remaining = static_cast<uint32_t>(totalElems);
-        uint16_t repeatTime = static_cast<uint16_t>(
-            (static_cast<uint32_t>(totalElems) + kRepF32U - 1) / kRepF32U);
-
-        for (uint16_t i = 0; i < repeatTime; ++i) {
-            int32_t offset = static_cast<int32_t>(i) * kRepF32;
-            maskReg = AscendC::Reg::UpdateMask<ComputeT>(remaining);
-
-            AscendC::Reg::DataCopy(aReg, srcPtr + offset);
-            for (uint16_t j = 0; j < cacheIdU16; ++j) {
-                int32_t jOff = offset + static_cast<int32_t>(j) * dimAlign;
-                AscendC::Reg::DataCopy(bReg, cachePtr + jOff);
-                AscendC::Reg::Add<ComputeT, AscendC::Reg::MaskMergeMode::ZEROING>(
-                    aReg, aReg, bReg, maskReg);
-            }
-            int32_t dstOff = offset + cacheIdI32 * dimAlign;
-            AscendC::Reg::DataCopy(cachePtr + dstOff, aReg, maskReg);
-        }
-    }
-}
-
-// =====================================================================
-// AccumulateReduce — 非二分路径累加跨R迭代的Reduce结果 (regbase VF)
-//   src = tmpBuf_[srcOffElems] (ReduceSum输出), acc = tmpBuf_[accOffElems]
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::AccumulateReduce(
-    int64_t aUbFactorAlign, int64_t accOffElems, bool isFirst)
-{
-    int32_t totalElems = static_cast<int32_t>(aUbFactorAlign);
-    int32_t totalBufElems = static_cast<int32_t>(
-        2 * tilingData_->tmpBufUbSize / sizeof(ComputeT));
-    LocalTensor<ComputeT> fullBuf = tmpBuf_.Get<ComputeT>(totalBufElems);
-
-    __ubuf__ ComputeT* bufPtr = (__ubuf__ ComputeT*)fullBuf.GetPhyAddr();
-    // src: ReduceSum output is at bufPtr (offset 0 of the allocated tensor)
-    //   but we need to point into fullBuf at the correct offset
-    //   Actually, src data was written by ReduceSum to fullBuf[dstOffElems]
-    //   dstOffElems = accOffElems - aUbFactorAlign (since accOffElems = tilingOff + aUFA)
-    //   and ReduceSum dst = tilingOffElems
-    // But the caller passes accOffElems = tilingOffElems + aUFA
-    // So src (ReduceSum output) = tilingOffElems = accOffElems - aUFA
-    int64_t srcOff = accOffElems - aUbFactorAlign;
-
-    __ubuf__ ComputeT* srcPtr = bufPtr + srcOff;
-    __ubuf__ ComputeT* accPtr = bufPtr + accOffElems;
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<ComputeT> srcReg, accReg;
-        AscendC::Reg::MaskReg maskReg;
-        uint32_t remaining = static_cast<uint32_t>(totalElems);
-        uint16_t repeatTime = static_cast<uint16_t>(
-            (static_cast<uint32_t>(totalElems) + kRepF32U - 1) / kRepF32U);
-
-        for (uint16_t i = 0; i < repeatTime; ++i) {
-            int32_t offset = static_cast<int32_t>(i) * kRepF32;
-            maskReg = AscendC::Reg::UpdateMask<ComputeT>(remaining);
-
-            if (isFirst) {
-                AscendC::Reg::DataCopy(srcReg, srcPtr + offset);
-                AscendC::Reg::DataCopy(accPtr + offset, srcReg, maskReg);
-            } else {
-                AscendC::Reg::DataCopy(srcReg, srcPtr + offset);
-                AscendC::Reg::DataCopy(accReg, accPtr + offset);
-                AscendC::Reg::Add(accReg, accReg, srcReg, maskReg);
-                AscendC::Reg::DataCopy(accPtr + offset, accReg, maskReg);
-            }
-        }
-    }
-}
-
-// =====================================================================
-// CopyInPostReduce → inQue2_ (count_sum) + inQue3_ (running_var)
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::CopyInPostReduce(
-    int64_t aStart, int64_t aCntCur)
-{
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen   = static_cast<uint32_t>(aCntCur * sizeof(T));
-    copyParams.srcStride  = 0;
-    copyParams.dstStride  = 0;
-
-    LocalTensor<T> dst2 = inQue2_.AllocTensor<T>();
-    DataCopyPad(dst2, postReduceGM_[0][aStart], copyParams, {false, 0, 0, 0});
-    inQue2_.EnQue(dst2);
-
-    LocalTensor<T> dst3 = inQue3_.AllocTensor<T>();
-    DataCopyPad(dst3, postReduceGM_[1][aStart], copyParams, {false, 0, 0, 0});
-    inQue3_.EnQue(dst3);
-}
-
-// =====================================================================
-// ComputePostReduce — 读取 var_sum，计算两个输出
-//   varSumOffElems: 二分时=cacheBuf_树根偏移, 非二分时=tmpBuf_累加器偏移
-//   invert_std = 1 / sqrt(var_sum / count_sum + ε)           → outQue1_
-//   running_var_new = rv×(1-m) + var_sum/(count_sum-1)×m    → outQue2_
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::ComputePostReduce(
-    int64_t varSumOffElems, int64_t aCntCur)
-{
-    ComputeT m   = static_cast<ComputeT>(tilingData_->momentum);
-    ComputeT eps = static_cast<ComputeT>(tilingData_->epsilon);
-    ComputeT one = static_cast<ComputeT>(1.0f);
-    int32_t cnt  = static_cast<int32_t>(aCntCur);
-
-    LocalTensor<T> cntSumT = inQue2_.DeQue<T>();
-    LocalTensor<T> runVarT = inQue3_.DeQue<T>();
-
-    // var_sum source: cacheBuf_ (bisection) or tmpBuf_ (non-bisection)
-    __ubuf__ ComputeT* varSumPtr;
-    if (needBisection_) {
-        int32_t cacheBufElems = static_cast<int32_t>(
-            tilingData_->cacheBufUbSize / sizeof(ComputeT));
-        LocalTensor<ComputeT> cacheFull = cacheBuf_.Get<ComputeT>(cacheBufElems);
-        varSumPtr = (__ubuf__ ComputeT*)cacheFull.GetPhyAddr() + varSumOffElems;
+    td_ = td;
+    blockIdx_ = GetBlockIdx();
+
+    if (blockIdx_ * td_->aBlkFactor < td_->a) {
+        aCnt_ = td_->a - blockIdx_ * td_->aBlkFactor;
+        if (aCnt_ > td_->aBlkFactor) { aCnt_ = td_->aBlkFactor; }
     } else {
-        int32_t tmpBufElems = static_cast<int32_t>(
-            2 * tilingData_->tmpBufUbSize / sizeof(ComputeT));
-        LocalTensor<ComputeT> tmpFull = tmpBuf_.Get<ComputeT>(tmpBufElems);
-        varSumPtr = (__ubuf__ ComputeT*)tmpFull.GetPhyAddr() + varSumOffElems;
+        aCnt_ = 0;
     }
-    int32_t tmpBufElems = static_cast<int32_t>(
-        tilingData_->tmpBufUbSize * 2 / sizeof(ComputeT));
-    LocalTensor<ComputeT> tmpFull = tmpBuf_.Get<ComputeT>(tmpBufElems);
+    f32PerSlot_ = td_->tmpBufUbSize / static_cast<int64_t>(sizeof(float));
 
-    __ubuf__ T* cntSumPtr  = (__ubuf__ T*)cntSumT.GetPhyAddr();
-    __ubuf__ T* runVarPtr  = (__ubuf__ T*)runVarT.GetPhyAddr();
-    __ubuf__ ComputeT* tmpPtr = (__ubuf__ ComputeT*)tmpFull.GetPhyAddr();
+    int64_t fullSize = td_->r * td_->a;
+    gmMeanAll_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(meanAll), fullSize);
+    gmInvStdAll_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(invStdAll), fullSize);
+    gmCountAll_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(countAll), fullSize);
+    gmMeanBc_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(meanBc), fullSize);
+    gmCountSum_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(countSum), td_->a);
+    gmRunningVar_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(runningVar), td_->a);
+    gmInvertStd_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(invertStd), td_->a);
+    gmRunningVarUpdate_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(runningVarUpdate), td_->a);
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T> tReg;
-        AscendC::Reg::RegTensor<ComputeT> varSumReg, cntSumReg, runVarReg;
-        AscendC::Reg::RegTensor<ComputeT> invStdReg, onesReg, sqrtReg;
-        AscendC::Reg::RegTensor<ComputeT> unbiasedReg, runVarUpdReg;
-        AscendC::Reg::MaskReg maskReg;
-        uint32_t remaining = static_cast<uint32_t>(cnt);
-        uint16_t repeatTime = static_cast<uint16_t>(
-            (static_cast<uint32_t>(cnt) + kRepF32U - 1) / kRepF32U);
+    pipe_.InitBuffer(inQue1_, kBufNum2, static_cast<uint32_t>(td_->preReduceUbSize));
+    pipe_.InitBuffer(inQue2_, kBufNum1, static_cast<uint32_t>(td_->preReduceUbSize));
+    pipe_.InitBuffer(inQue3_, kBufNum1, static_cast<uint32_t>(td_->preReduceUbSize));
+    pipe_.InitBuffer(outQue1_, kBufNum1, static_cast<uint32_t>(td_->postReduceUbSize));
+    pipe_.InitBuffer(outQue2_, kBufNum1, static_cast<uint32_t>(td_->postReduceUbSize));
+    pipe_.InitBuffer(tmpQue_, kBufNum1, static_cast<uint32_t>(td_->tmpBufUbSize * kBufNum2));
+    pipe_.InitBuffer(cacheQue_, kBufNum1, static_cast<uint32_t>(td_->cacheBufUbSize));
+}
 
-        for (uint16_t i = 0; i < repeatTime; ++i) {
-            int32_t offset = static_cast<int32_t>(i) * kRepF32;
-            maskReg = AscendC::Reg::UpdateMask<ComputeT>(remaining);
+// ====================================================================
+// Process
+// ====================================================================
+template <typename D_T, bool isRA>
+__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<D_T, isRA>::Process()
+{
+    if (aCnt_ <= 0) return;
 
-            // Load var_sum from cache
-            AscendC::Reg::DataCopy(varSumReg, varSumPtr + offset);
+    int64_t aLoopCnt = (aCnt_ + td_->aUbFactor - 1) / td_->aUbFactor;
+    int64_t rLoopCnt = (td_->r + td_->rUbFactor - 1) / td_->rUbFactor;
+    uint64_t bisectionPos64 = FindNearestPower2(static_cast<uint64_t>(rLoopCnt));
+    int64_t bisectionPos = static_cast<int64_t>(bisectionPos64);
+    int64_t bisectionTail = rLoopCnt - bisectionPos;
+    float eps = td_->epsilon;
+    float mom = td_->momentum;
 
-            // Load count_sum
-            if constexpr (kNeedCast) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    tReg, cntSumPtr + offset);
-                AscendC::Reg::Cast<ComputeT, T, kCastTraitF32>(
-                    cntSumReg, tReg, maskReg);
-            } else {
-                AscendC::Reg::DataCopy(cntSumReg, cntSumPtr + offset);
+    LocalTensor<float> tmpBuf = tmpQue_.AllocTensor<float>();
+    LocalTensor<float> cacheBuf = cacheQue_.AllocTensor<float>();
+    __ubuf__ float* tmpBase = reinterpret_cast<__ubuf__ float*>(tmpBuf.GetPhyAddr());
+    __ubuf__ float* cacheBase = reinterpret_cast<__ubuf__ float*>(cacheBuf.GetPhyAddr());
+
+    for (int64_t ai = 0; ai < aLoopCnt; ++ai) {
+        int64_t aCntCur = (ai == aLoopCnt - 1)
+            ? (aCnt_ - ai * td_->aUbFactor) : td_->aUbFactor;
+        int64_t aUFA = td_->aUbFactorAlign;
+        int64_t gmAiOff = ai; // logical A offset for GM
+
+        // Phase A: head + tail pair
+        for (int64_t ri = 0; ri < bisectionTail; ++ri) {
+            int64_t rCntCur = td_->rUbFactor;
+            if (ri == rLoopCnt - 1 && td_->r % td_->rUbFactor != 0) {
+                rCntCur = td_->r - ri * td_->rUbFactor;
             }
 
-            // Load running_var
-            if constexpr (kNeedCast) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                    tReg, runVarPtr + offset);
-                AscendC::Reg::Cast<ComputeT, T, kCastTraitF32>(
-                    runVarReg, tReg, maskReg);
-            } else {
-                AscendC::Reg::DataCopy(runVarReg, runVarPtr + offset);
+            // -- Head (tmpSlot 0) --
+            {
+                LocalTensor<D_T> invLocal = inQue1_.AllocTensor<D_T>();
+                DataCopyParams cp;
+                cp.blockCount = static_cast<uint16_t>(rCntCur);
+                cp.blockLen = static_cast<uint16_t>(aCntCur * static_cast<int64_t>(sizeof(D_T)));
+                cp.srcStride = 0; cp.dstStride = 0;
+                DataCopyPad(invLocal, gmInvStdAll_[PreReduceGmOff(ri, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue1_.EnQue(invLocal);
+                invLocal = inQue1_.DeQue<D_T>();
+                asc_vf_call<VFVarAllSquareEps<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(invLocal.GetPhyAddr()),
+                    tmpBase, static_cast<uint32_t>(rCntCur) * static_cast<uint32_t>(aUFA), eps);
+                inQue1_.FreeTensor(invLocal);
+
+                LocalTensor<D_T> mLocal = inQue2_.AllocTensor<D_T>();
+                LocalTensor<D_T> bLocal = inQue3_.AllocTensor<D_T>();
+                DataCopyPad(mLocal, gmMeanAll_[PreReduceGmOff(ri, gmAiOff)], cp, {false, 0, 0, 0});
+                DataCopyPad(bLocal, gmMeanBc_[PreReduceGmOff(ri, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue2_.EnQue(mLocal); inQue3_.EnQue(bLocal);
+                mLocal = inQue2_.DeQue<D_T>(); bLocal = inQue3_.DeQue<D_T>();
+                asc_vf_call<VFMeanVarSum<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(mLocal.GetPhyAddr()),
+                    reinterpret_cast<__ubuf__ D_T*>(bLocal.GetPhyAddr()),
+                    tmpBase, static_cast<uint32_t>(rCntCur) * static_cast<uint32_t>(aUFA));
+                inQue2_.FreeTensor(mLocal); inQue3_.FreeTensor(bLocal);
+
+                LocalTensor<D_T> cLocal = inQue1_.AllocTensor<D_T>();
+                DataCopyPad(cLocal, gmCountAll_[PreReduceGmOff(ri, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue1_.EnQue(cLocal);
+                cLocal = inQue1_.DeQue<D_T>();
+                asc_vf_call<VFMeanVarCount<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(cLocal.GetPhyAddr()),
+                    tmpBase, static_cast<uint32_t>(rCntCur) * static_cast<uint32_t>(aUFA));
+                inQue1_.FreeTensor(cLocal);
             }
 
-            // --- invert_std = 1 / sqrt(var_sum / count_sum + ε) ---
-            AscendC::Reg::Div(invStdReg, varSumReg, cntSumReg, maskReg);
-            AscendC::Reg::Adds(invStdReg, invStdReg, eps, maskReg);
-            AscendC::Reg::Sqrt(sqrtReg, invStdReg, maskReg);
-            AscendC::Reg::Duplicate(onesReg, 1.0f);
-            AscendC::Reg::Div(invStdReg, onesReg, sqrtReg, maskReg);
-            AscendC::Reg::DataCopy(tmpPtr + offset, invStdReg, maskReg);  // invStd → tmp[0]
+            // -- Tail (tmpSlot 1) --
+            int64_t riTail = ri + bisectionPos;
+            int64_t rCntTail = td_->rUbFactor;
+            if (riTail >= rLoopCnt) { rCntTail = 0; }
+            else if (riTail == rLoopCnt - 1 && td_->r % td_->rUbFactor != 0) {
+                rCntTail = td_->r - riTail * td_->rUbFactor;
+            }
+            {
+                LocalTensor<D_T> invLocal = inQue1_.AllocTensor<D_T>();
+                DataCopyParams cp;
+                cp.blockCount = static_cast<uint16_t>(rCntTail);
+                cp.blockLen = static_cast<uint16_t>(aCntCur * static_cast<int64_t>(sizeof(D_T)));
+                cp.srcStride = 0; cp.dstStride = 0;
+                DataCopyPad(invLocal, gmInvStdAll_[PreReduceGmOff(riTail, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue1_.EnQue(invLocal);
+                invLocal = inQue1_.DeQue<D_T>();
+                asc_vf_call<VFVarAllSquareEps<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(invLocal.GetPhyAddr()),
+                    tmpBase + f32PerSlot_,
+                    static_cast<uint32_t>(rCntTail) * static_cast<uint32_t>(aUFA), eps);
+                inQue1_.FreeTensor(invLocal);
 
-            // --- unbiased_var = var_sum / (count_sum - 1) ---
-            AscendC::Reg::Adds(cntSumReg, cntSumReg, -one, maskReg);
-            AscendC::Reg::Div(unbiasedReg, varSumReg, cntSumReg, maskReg);
+                LocalTensor<D_T> mLocal = inQue2_.AllocTensor<D_T>();
+                LocalTensor<D_T> bLocal = inQue3_.AllocTensor<D_T>();
+                DataCopyPad(mLocal, gmMeanAll_[PreReduceGmOff(riTail, gmAiOff)], cp, {false, 0, 0, 0});
+                DataCopyPad(bLocal, gmMeanBc_[PreReduceGmOff(riTail, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue2_.EnQue(mLocal); inQue3_.EnQue(bLocal);
+                mLocal = inQue2_.DeQue<D_T>(); bLocal = inQue3_.DeQue<D_T>();
+                asc_vf_call<VFMeanVarSum<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(mLocal.GetPhyAddr()),
+                    reinterpret_cast<__ubuf__ D_T*>(bLocal.GetPhyAddr()),
+                    tmpBase + f32PerSlot_,
+                    static_cast<uint32_t>(rCntTail) * static_cast<uint32_t>(aUFA));
+                inQue2_.FreeTensor(mLocal); inQue3_.FreeTensor(bLocal);
 
-            // --- running_var_new = rv×(1-m) + unbiased_var×m ---
-            AscendC::Reg::Muls(runVarReg, runVarReg, one - m, maskReg);
-            AscendC::Reg::Muls(unbiasedReg, unbiasedReg, m, maskReg);
-            AscendC::Reg::Add(runVarUpdReg, runVarReg, unbiasedReg, maskReg);
-            AscendC::Reg::DataCopy(tmpPtr + cnt + offset, runVarUpdReg, maskReg);  // rvUpd → tmp[cnt]
+                LocalTensor<D_T> cLocal = inQue1_.AllocTensor<D_T>();
+                DataCopyPad(cLocal, gmCountAll_[PreReduceGmOff(riTail, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue1_.EnQue(cLocal);
+                cLocal = inQue1_.DeQue<D_T>();
+                asc_vf_call<VFMeanVarCount<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(cLocal.GetPhyAddr()),
+                    tmpBase + f32PerSlot_,
+                    static_cast<uint32_t>(rCntTail) * static_cast<uint32_t>(aUFA));
+                inQue1_.FreeTensor(cLocal);
+            }
+
+            // Merge + ReduceSum + UpdateCache
+            {
+                uint32_t mergeElems = static_cast<uint32_t>(rCntCur) * static_cast<uint32_t>(aUFA);
+                asc_vf_call<VFAddTmp>(tmpBase, tmpBase + f32PerSlot_, mergeElems);
+
+                LocalTensor<float> src = tmpBuf;
+                LocalTensor<float> dst = tmpBuf[f32PerSlot_];
+                uint32_t shape[] = {
+                    static_cast<uint32_t>(rCntCur),
+                    static_cast<uint32_t>(aUFA)};
+                ReduceSum<ComputeT, Pattern::Reduce::RA, true>(dst, src, shape, true);
+
+                int64_t cacheID = static_cast<int64_t>(GetCacheID(ri));
+                asc_vf_call<VFUpdateCache>(
+                    tmpBase + f32PerSlot_, cacheBase,
+                    static_cast<int32_t>(aUFA), static_cast<uint16_t>(cacheID));
+            }
+        }
+
+        // Phase B: independent
+        for (int64_t ri = bisectionTail; ri < bisectionPos; ++ri) {
+            int64_t rCntCur = td_->rUbFactor;
+            if (ri == rLoopCnt - 1 && td_->r % td_->rUbFactor != 0) {
+                rCntCur = td_->r - ri * td_->rUbFactor;
+            }
+
+            {
+                LocalTensor<D_T> invLocal = inQue1_.AllocTensor<D_T>();
+                DataCopyParams cp;
+                cp.blockCount = static_cast<uint16_t>(rCntCur);
+                cp.blockLen = static_cast<uint16_t>(aCntCur * static_cast<int64_t>(sizeof(D_T)));
+                cp.srcStride = 0; cp.dstStride = 0;
+                DataCopyPad(invLocal, gmInvStdAll_[PreReduceGmOff(ri, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue1_.EnQue(invLocal);
+                invLocal = inQue1_.DeQue<D_T>();
+                asc_vf_call<VFVarAllSquareEps<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(invLocal.GetPhyAddr()),
+                    tmpBase, static_cast<uint32_t>(rCntCur) * static_cast<uint32_t>(aUFA), eps);
+                inQue1_.FreeTensor(invLocal);
+
+                LocalTensor<D_T> mLocal = inQue2_.AllocTensor<D_T>();
+                LocalTensor<D_T> bLocal = inQue3_.AllocTensor<D_T>();
+                DataCopyPad(mLocal, gmMeanAll_[PreReduceGmOff(ri, gmAiOff)], cp, {false, 0, 0, 0});
+                DataCopyPad(bLocal, gmMeanBc_[PreReduceGmOff(ri, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue2_.EnQue(mLocal); inQue3_.EnQue(bLocal);
+                mLocal = inQue2_.DeQue<D_T>(); bLocal = inQue3_.DeQue<D_T>();
+                asc_vf_call<VFMeanVarSum<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(mLocal.GetPhyAddr()),
+                    reinterpret_cast<__ubuf__ D_T*>(bLocal.GetPhyAddr()),
+                    tmpBase, static_cast<uint32_t>(rCntCur) * static_cast<uint32_t>(aUFA));
+                inQue2_.FreeTensor(mLocal); inQue3_.FreeTensor(bLocal);
+
+                LocalTensor<D_T> cLocal = inQue1_.AllocTensor<D_T>();
+                DataCopyPad(cLocal, gmCountAll_[PreReduceGmOff(ri, gmAiOff)], cp, {false, 0, 0, 0});
+                inQue1_.EnQue(cLocal);
+                cLocal = inQue1_.DeQue<D_T>();
+                asc_vf_call<VFMeanVarCount<D_T, kNeedCast>>(
+                    reinterpret_cast<__ubuf__ D_T*>(cLocal.GetPhyAddr()),
+                    tmpBase, static_cast<uint32_t>(rCntCur) * static_cast<uint32_t>(aUFA));
+                inQue1_.FreeTensor(cLocal);
+            }
+
+            // ReduceSum + UpdateCache
+            {
+                LocalTensor<float> src = tmpBuf;
+                LocalTensor<float> dst = tmpBuf[f32PerSlot_];
+                uint32_t shape[] = {
+                    static_cast<uint32_t>(rCntCur),
+                    static_cast<uint32_t>(aUFA)};
+                ReduceSum<ComputeT, Pattern::Reduce::RA, true>(dst, src, shape, true);
+
+                int64_t cacheID = static_cast<int64_t>(GetCacheID(ri));
+                asc_vf_call<VFUpdateCache>(
+                    tmpBase + f32PerSlot_, cacheBase,
+                    static_cast<int32_t>(aUFA), static_cast<uint16_t>(cacheID));
+            }
+        }
+
+        // ============================================================
+        // Post-reduce: compute outputs
+        // ============================================================
+        int64_t treeDepth = static_cast<int64_t>(CalLog2(bisectionPos64)) + 1;
+        int64_t cacheRootOff = (treeDepth - 1) * td_->aUbFactorAlign;
+        int64_t gmPostOff = PostReduceGmOff(ai);
+        int64_t postBytes = aCntCur * static_cast<int64_t>(sizeof(D_T));
+
+        // Load count_sum (via inQue2_)
+        LocalTensor<D_T> csLocal = inQue2_.AllocTensor<D_T>();
+        {
+            DataCopyParams cp;
+            cp.blockCount = 1;
+            cp.blockLen = static_cast<uint16_t>(postBytes);
+            cp.srcStride = 0; cp.dstStride = 0;
+            DataCopyPad(csLocal, gmCountSum_[gmPostOff], cp, {false, 0, 0, 0});
+        }
+        inQue2_.EnQue(csLocal);
+        csLocal = inQue2_.DeQue<D_T>();
+
+        // Compute invert_std + save var_sum_count to tmpBuf
+        LocalTensor<D_T> outInvLocal = outQue1_.AllocTensor<D_T>();
+        {
+            asc_vf_call<VFPostReduceInvertStd<D_T, kNeedCast>>(
+                cacheBase + cacheRootOff,
+                reinterpret_cast<__ubuf__ D_T*>(csLocal.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(outInvLocal.GetPhyAddr()),
+                tmpBase,
+                static_cast<uint32_t>(aCntCur), eps);
+        }
+
+        // Load running_var (via inQue3_)
+        LocalTensor<D_T> rvLocal = inQue3_.AllocTensor<D_T>();
+        {
+            DataCopyParams cp;
+            cp.blockCount = 1;
+            cp.blockLen = static_cast<uint16_t>(postBytes);
+            cp.srcStride = 0; cp.dstStride = 0;
+            DataCopyPad(rvLocal, gmRunningVar_[gmPostOff], cp, {false, 0, 0, 0});
+        }
+        inQue3_.EnQue(rvLocal);
+        rvLocal = inQue3_.DeQue<D_T>();
+
+        // Compute running_var_update
+        LocalTensor<D_T> outRVLocal = outQue2_.AllocTensor<D_T>();
+        {
+            asc_vf_call<VFPostReduceRunningVar<D_T, kNeedCast>>(
+                tmpBase,
+                reinterpret_cast<__ubuf__ D_T*>(csLocal.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ D_T*>(rvLocal.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(outRVLocal.GetPhyAddr()),
+                static_cast<uint32_t>(aCntCur), mom);
+        }
+
+        inQue3_.FreeTensor(rvLocal);
+        inQue2_.FreeTensor(csLocal);
+
+        // Copy out
+        outQue1_.EnQue(outInvLocal);
+        outQue2_.EnQue(outRVLocal);
+        {
+            LocalTensor<D_T> oi = outQue1_.DeQue<D_T>();
+            DataCopyParams cp;
+            cp.blockCount = 1;
+            cp.blockLen = static_cast<uint16_t>(postBytes);
+            cp.srcStride = 0; cp.dstStride = 0;
+            DataCopyPad(gmInvertStd_[gmPostOff], oi, cp);
+            outQue1_.FreeTensor(oi);
+        }
+        {
+            LocalTensor<D_T> orv = outQue2_.DeQue<D_T>();
+            DataCopyParams cp;
+            cp.blockCount = 1;
+            cp.blockLen = static_cast<uint16_t>(postBytes);
+            cp.srcStride = 0; cp.dstStride = 0;
+            DataCopyPad(gmRunningVarUpdate_[gmPostOff], orv, cp);
+            outQue2_.FreeTensor(orv);
         }
     }
 
-    // Membase cast f32 → T, write to output queues
-    LocalTensor<T> outInvStd = outQue1_.AllocTensor<T>();
-    LocalTensor<T> outRunVar = outQue2_.AllocTensor<T>();
-    AscendC::Cast(outInvStd, tmpFull[0], RoundMode::CAST_NONE, cnt);
-    AscendC::Cast(outRunVar, tmpFull[cnt], RoundMode::CAST_NONE, cnt);
-
-    outQue1_.EnQue<T>(outInvStd);
-    outQue2_.EnQue<T>(outRunVar);
-    inQue2_.FreeTensor(cntSumT);
-    inQue3_.FreeTensor(runVarT);
+    tmpQue_.FreeTensor(tmpBuf);
+    cacheQue_.FreeTensor(cacheBuf);
 }
 
-// =====================================================================
-// CopyOutPostReduce — DeQue + MTE3 DataCopyPad for both outputs
-// =====================================================================
-template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsWithCountsNormal<T>::CopyOutPostReduce(
-    int64_t aBlockIdx, int64_t aCntCur)
-{
-    int64_t aStart = tilingData_->aBlkFactor * aBlockIdx;
-
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen   = static_cast<uint32_t>(aCntCur * sizeof(T));
-    copyParams.srcStride  = 0;
-    copyParams.dstStride  = 0;
-
-    LocalTensor<T> src0 = outQue1_.DeQue<T>();
-    DataCopyPad(reduceOutGM_[0][aStart], src0, copyParams);
-    outQue1_.FreeTensor(src0);
-
-    LocalTensor<T> src1 = outQue2_.DeQue<T>();
-    DataCopyPad(reduceOutGM_[1][aStart], src1, copyParams);
-    outQue2_.FreeTensor(src1);
-}
-
-#endif  // SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_NORMAL_H_
+#endif // SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_NORMAL_H_
