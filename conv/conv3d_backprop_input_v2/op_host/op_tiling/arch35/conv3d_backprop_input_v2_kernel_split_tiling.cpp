@@ -147,6 +147,10 @@ void Conv3DDXV2KernelSplitTiling::SetParamForKernelSplit(bool isKernelSplitOnlyH
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHW11Enable()
 {
+    // 有 bias 场景暂不支持 1*1 kernel 拆分
+    if (hasBiasFlag_) {
+        return false;
+    }
     uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
     uint64_t kValueForCheck = runInfo_.dedy_cout1_g * BASIC_BLOCK_SIZE_32 / dtypeByteL0b_;
@@ -323,7 +327,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
 
     size_t filterIndex = FILTER_INDEX;
     size_t outputBackpropIndex = OUTPUT_BP_INDEX;
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
         outputBackpropIndex = FILTER_INDEX;
         filterIndex = OUTPUT_BP_INDEX;
     }
@@ -418,6 +422,11 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
         return false;
     }
 
+    // kernel拆分不支持offsetX
+    if (runInfo_.offsetX != 0) {
+        return false;
+    }
+
     constexpr uint32_t bestBaseMN = 256;
 
     if (TryKernelSplitHW(bestBaseMN)) {
@@ -501,7 +510,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    InitL1Params(l1Params);
+    InitL1Params(l1Params, l0Params);
 
     // 设置MN和循环轴的核间切分策略, 允许重写BaseMNK
     CoreTilingParams coreParams;

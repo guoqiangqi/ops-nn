@@ -54,25 +54,22 @@ template <class Intf>
 static __aicore__ inline void MmadLocal(Intf *self, const LocalTensor<typename Intf::SrcAT> &l0a,
     const LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c)
 {
-#if (__NPU_ARCH__ == 5102)
     // eType is bias Class
-    if constexpr (Intf::Config::eType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        if (self->ctx.mmad_.cmatrixInitVal) {
+    if (self->ctx.hasBias_) {
+        if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce_) {
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
             self->ctx.mmad_.cmatrixInitVal = 0; //不初始化，使用bias的值
             self->ctx.mmad_.cmatrixSource = 1; // 第一次mmad，cmatrix值从BT buffer获取
             uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) : 0;
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
             self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
+            self->ctx.computeBiasOnce_ = true;
         } else {
             Mmad(l0c, l0a, l0b, self->ctx.mmad_);
         }
     } else {
         Mmad(l0c, l0a, l0b, self->ctx.mmad_);
     }
-#else
-    Mmad(l0c, l0a, l0b, self->ctx.mmad_);
-#endif
 }
 
 // 计算Load2A2的指令参数
@@ -123,6 +120,9 @@ static __aicore__ inline void InitLoadToA2Params(Intf *self)
     self->ctx.load3d_.fMatrixCtrl = 0;
     // l1 only cut cout in k
     self->ctx.load3d_.channelSize = self->ctx.channelSize_;
+    if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
+        self->ctx.load3d_.padValue = self->ctx.tiling_->offsetX;
+    }
 }
 
 template <class Intf>
@@ -382,6 +382,64 @@ static __aicore__ inline void LoadToA2(Intf *self, const LocalTensor<typename In
 }
 
 template <class Intf>
+static __aicore__ inline void LoadL0Zero(
+    Intf *self,
+    const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
+    const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
+{
+    LocalTensor<typename Intf::SrcAT> dummyL1A(TPosition::A1, 0, 0);
+    LocalTensor<typename Intf::SrcBT> dummyL1B(TPosition::B1, 0, 0);
+    constexpr uint8_t k0A = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcAT);
+    constexpr uint8_t k0B = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
+    LoadData3DParamsV2<typename Intf::SrcAT> load3dA;
+    LoadData3DParamsV2<typename Intf::SrcBT> load3dB;
+    load3dA.filterW = 1;
+    load3dA.filterH = 1;
+
+    //清零10240*255区域
+    load3dA.padList[0] = 0;
+    load3dA.padList[1] = 0;
+    load3dA.padList[2] = 255;
+    load3dA.padList[3] = 0;
+
+    load3dA.l1H = 1;
+    load3dA.l1W = 32;
+
+    load3dA.channelSize = k0A;
+    load3dA.kStartPt = 0;
+    load3dA.mStartPt = 0;
+    load3dA.kExtension = k0A;
+
+    load3dB.filterW = 1;
+    load3dB.filterH = 1;
+
+    //清零10240*255区域
+    load3dB.padList[0] = 0;
+    load3dB.padList[1] = 0;
+    load3dB.padList[2] = 255;
+    load3dB.padList[3] = 0;
+
+    load3dB.l1H = 1;
+    load3dB.l1W = 32;
+
+    load3dB.channelSize = k0B;
+    load3dB.kStartPt = 0;
+    load3dB.mStartPt = 0;
+    load3dB.kExtension = k0B;
+
+    LoadDataRepeatParamWithStride repeat = {};
+    repeat.repeatTime = 1;
+    //重置repeat参数
+    SetLoadDataRepeatWithStride(repeat);
+
+    load3dA.mExtension = AlignUp(baseM, BLOCK_CUBE);
+    LoadDataWithStride(l0a, dummyL1A, load3dA);
+
+    load3dB.mExtension = AlignUp(baseN, BLOCK_CUBE);
+    LoadDataWithStride(l0b, dummyL1B, load3dB);
+}
+
+template <class Intf>
 static __aicore__ inline uint64_t ComputeDstOffset(Intf *self, FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &fixPipeParams)
 {
     uint64_t dstOffset = 0;
@@ -402,10 +460,10 @@ static __aicore__ inline uint64_t ComputeDstOffset(Intf *self, FixpipeParamsC310
         fixPipeParams.dstStride = self->ctx.baseUseM_;
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
         uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
-        uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->di;
+        uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->singleCoreDin;
         uint64_t realOffset = (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM +
-                              self->ctx.curNIdx_ * self->ctx.tiling_->baseN * singleCoreMAlignBaseM +
-                              self->ctx.curMIdx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM;
+                              self->ctx.curNIdx_ * self->ctx.baseUseN_ * singleCoreMAlignBaseM +
+                              self->ctx.curMIdx_ * self->ctx.baseUseN_ * self->ctx.tiling_->baseM;
         dstOffset = GetBlockIdx() * singleCoreWorkspaceSize + realOffset;
     } else {
         // loop2_dst_stride, element, c
@@ -434,8 +492,8 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf *self, const GlobalTensor<
     fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
     // loop1_src_stride, c0_size, cin1
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
-#if (__NPU_ARCH__ == 5102)
     fixPipeParams.reluEn = self->ctx.tiling_->enRelu;
+#if (__NPU_ARCH__ == 5102)
     fixPipeParams.preReluMode = static_cast<ReluMode>(self->ctx.tiling_->enRelu);
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
@@ -485,10 +543,10 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf *self, const GlobalTensor<
         // 计算workspace内存起始地址
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
         uint64_t singleCoreMAlignBaseM = AlignUp(self->ctx.tiling_->singleCoreM, self->ctx.tiling_->baseM);
-        uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->di;
+        uint64_t singleCoreWorkspaceSize = singleCoreCinAlignBaseN * singleCoreMAlignBaseM * self->ctx.tiling_->singleCoreDin;
         uint64_t realOffset = (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM +
-                              self->ctx.curNIdx_ * self->ctx.tiling_->baseN * singleCoreMAlignBaseM +
-                              self->ctx.curMIdx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM;
+                              self->ctx.curNIdx_ * self->ctx.baseUseN_ * singleCoreMAlignBaseM +
+                              self->ctx.curMIdx_ * self->ctx.baseUseN_ * self->ctx.tiling_->baseM;
         dstOffset = GetBlockIdx() * singleCoreWorkspaceSize + realOffset;
     } else {
         dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
@@ -583,8 +641,8 @@ static __aicore__ inline void LoadL0c2GmForKernelSplitH(Intf *self, const Global
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
     // loop2_dst_stride, element, c
     fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
-#if (__NPU_ARCH__ == 5102)
     fixPipeParams.reluEn = self->ctx.tiling_->enRelu;
+#if (__NPU_ARCH__ == 5102)
     fixPipeParams.preReluMode = static_cast<ReluMode>(self->ctx.tiling_->enRelu);
 #endif
     int64_t srcOffset = 0;
