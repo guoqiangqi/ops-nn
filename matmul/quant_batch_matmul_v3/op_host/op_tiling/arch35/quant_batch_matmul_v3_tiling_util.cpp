@@ -23,14 +23,14 @@
 
 namespace optiling {
 namespace {
-using CheckDtypeFunc = bool (*)(gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams);
+using CheckDtypeFunc = bool (*)(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams);
 using CheckShapeFunc = bool (*)(
-    gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams,
-    const std::vector<gert::Shape *> &mandatoryShape, const gert::StorageShape *biasShape,
-    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN);
+    gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+    const std::vector<gert::Shape *>& mandatoryShape, const gert::StorageShape *biasShape,
+    const gert::StorageShape *pertokenShape, const std::vector<int64_t>& dimValueOfMKN);
 
 template <typename Checker>
-bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams)
+bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
 {
     auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
     OP_TILING_CHECK(
@@ -44,9 +44,9 @@ bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulI
 
 template <typename Checker>
 bool CheckShapeWithChecker(
-    gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams,
-    const std::vector<gert::Shape *> &mandatoryShape, const gert::StorageShape *biasShape,
-    const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN)
+    gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+    const std::vector<gert::Shape *>& mandatoryShape, const gert::StorageShape *biasShape,
+    const gert::StorageShape *pertokenShape, const std::vector<int64_t>& dimValueOfMKN)
 {
     auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
     OP_TILING_CHECK(
@@ -69,40 +69,21 @@ const std::map<NpuArch, CheckShapeFunc> CheckShapeFuncMap = {
 };
 } // namespace
 
-void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo &inputParams,
-                                                             const BasicRunInfoTiling &basicTiling,
-                                                             DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData)
+void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
+    const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
-    tilingData.params.batchA = inputParams.batchA;
-    tilingData.params.batchB = inputParams.batchB;
-    tilingData.params.batchC = inputParams.batchC;
-    tilingData.params.batchA1 = inputParams.batchA1;
-    tilingData.params.batchA2 = inputParams.batchA2;
-    tilingData.params.batchA3 = inputParams.batchA3;
-    tilingData.params.batchA4 = inputParams.batchA4;
-    tilingData.params.batchB1 = inputParams.batchB1;
-    tilingData.params.batchB2 = inputParams.batchB2;
-    tilingData.params.batchB3 = inputParams.batchB3;
-    tilingData.params.batchB4 = inputParams.batchB4;
-    tilingData.params.batchC1 = inputParams.batchC1;
-    tilingData.params.batchC2 = inputParams.batchC2;
-    tilingData.params.batchC3 = inputParams.batchC3;
-    tilingData.params.batchC4 = inputParams.batchC4;
+    SetCommonTilingData(inputParams, tilingData);
     tilingData.params.ubCalcN = basicTiling.ubCalcN;
     tilingData.params.ubCalcM = basicTiling.ubCalcM;
-    tilingData.params.biasDtype = static_cast<uint32_t>(inputParams.biasDtype);
     tilingData.params.isPerTensor = static_cast<uint32_t>(inputParams.isPerTensor);
     tilingData.params.isPertoken = static_cast<uint32_t>(inputParams.isPertoken);
     tilingData.params.isDoubleScale = static_cast<uint32_t>(inputParams.isDoubleScale);
-    tilingData.params.biasThreeDim = static_cast<uint32_t>(inputParams.batchBias > 1UL);
-    tilingData.params.groupSizeM = static_cast<uint32_t>(inputParams.groupSizeM);
-    tilingData.params.groupSizeN = static_cast<uint32_t>(inputParams.groupSizeN);
-    tilingData.params.groupSizeK = static_cast<uint32_t>(inputParams.groupSizeK);
 }
 
-void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulInfo &inputParams,
-                                                        const BasicRunInfoTiling &basicTiling,
-                                                        DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData)
+void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulInfo& inputParams,
+                                                        const BasicRunInfoTiling& basicTiling,
+                                                        DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
     tilingData.matmulTiling.M = inputParams.mSize;
     tilingData.matmulTiling.N = inputParams.nSize;
@@ -129,8 +110,8 @@ void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulIn
 }
 
 bool QuantBatchMatMulV3TilingUtil::CheckDtype(
-    gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams,
-    const QuantBatchMatmulV3CompileInfo &compileInfo)
+    gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+    const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
     const auto it = CheckDtypeFuncMap.find(compileInfo.npuArch);
     OP_TILING_CHECK(
@@ -141,10 +122,10 @@ bool QuantBatchMatMulV3TilingUtil::CheckDtype(
 }
 
 bool QuantBatchMatMulV3TilingUtil::CheckShape(
-    gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams,
-    const QuantBatchMatmulV3CompileInfo &compileInfo, const std::vector<gert::Shape *> &mandatoryShape,
+    gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+    const QuantBatchMatmulV3CompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
     const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
-    const std::vector<int64_t> &dimValueOfMKN)
+    const std::vector<int64_t>& dimValueOfMKN)
 {
     const auto it = CheckShapeFuncMap.find(compileInfo.npuArch);
     OP_TILING_CHECK(
@@ -154,7 +135,7 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(
     return it->second(context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo &inputParams)
+uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& inputParams)
 {
     uint64_t biasMode = 0UL;
     if (!inputParams.hasBias) {
@@ -173,8 +154,8 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo &i
     return biasMode;
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo &inputParams,
-                                                    const BasicRunInfoTiling &basicTiling,  bool isBf16Mix,
+uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo& inputParams,
+                                                    const BasicRunInfoTiling& basicTiling,  bool isBf16Mix,
                                                     bool isAFullLoad, bool isBFullLoad, bool isABFullLoad)
 {
     uint64_t kernelType = 0UL;
