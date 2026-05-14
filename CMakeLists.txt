@@ -10,6 +10,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
+set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/build/third_party CACHE STRING "cann third party lib path")
 include(cmake/fetch_cann_cmake.cmake)
 
 project(${PKG_NAME} VERSION 1.0.0)
@@ -59,9 +60,9 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 option(ENABLE_GEN_ACLNN "Enable gen aclnn" OFF)
+option(DOWNLOAD_OPS_TEST_KIT "Download ops-test-kit repository" OFF)
 
 set(BISHENG_FLAGS "" CACHE STRING "bisheng compiler flags")
-set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/build/third_party CACHE STRING "cann third party lib path")
 
 if(ENABLE_TEST)
     set(DEFAULT_BUILD_TYPE "Debug")
@@ -80,7 +81,7 @@ set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
 set(ASCEND_ALL_COMPUTE_UNIT
-    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90;kirin9030"
+    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90;kirin9030"
     CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"
@@ -102,6 +103,9 @@ set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
+if(DOWNLOAD_OPS_TEST_KIT)
+  include(cmake/third_party/ops_test_kit.cmake)
+endif()
 include(cmake/dependencies.cmake)
 include(cmake/third_party/nlohmann_json.cmake)
 include(cmake/third_party/abseil-cpp.cmake)
