@@ -18,6 +18,7 @@
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_matmul_mix_fixpipe_opti.h"
 #include "cmct/epilogue/block_epilogue_fixpipe.h"
+#include "cmct/epilogue/block_epilogue_fixpipe_fusion.h"
 #include "cmct/epilogue/fusion/fusion_add.h"
 #include "cmct/epilogue/fusion/fusion_mul.h"
 #include "cmct/epilogue/fusion/default_fusion_op.h"
@@ -41,6 +42,22 @@ struct FusionOpSelector<OP_TYPE_ADD, OutType> {
 template<class OutType>
 struct FusionOpSelector<OP_TYPE_MUL, OutType> {
     using type = Block::FusionMul<OutType, OutType>;
+};
+
+// BlockEpilogueSelector: ADD/MUL use BlockEpilogueFixpipeFusion, others use BlockEpilogueFixpipe
+template<uint64_t OpType, class L0TileShape, class OutType, class DispatchPolicy, class FusionOp>
+struct BlockEpilogueSelector {
+    using type = Block::BlockEpilogueFixpipe<L0TileShape, OutType, OutType, DispatchPolicy>;
+};
+
+template<class L0TileShape, class OutType, class DispatchPolicy, class FusionOp>
+struct BlockEpilogueSelector<OP_TYPE_ADD, L0TileShape, OutType, DispatchPolicy, FusionOp> {
+    using type = Block::BlockEpilogueFixpipeFusion<L0TileShape, OutType, OutType, DispatchPolicy, FusionOp>;
+};
+
+template<class L0TileShape, class OutType, class DispatchPolicy, class FusionOp>
+struct BlockEpilogueSelector<OP_TYPE_MUL, L0TileShape, OutType, DispatchPolicy, FusionOp> {
+    using type = Block::BlockEpilogueFixpipeFusion<L0TileShape, OutType, OutType, DispatchPolicy, FusionOp>;
 };
 } // namespace FixpipeInternal
 
@@ -78,21 +95,30 @@ __aicore__ inline void MatMulFixpipeOptiActKernel(
         AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC, L1TileShape, L0TileShape, BlockScheduler,
         DispatchPolicy>;
 
-    // 定义BlockEpilogue类型
-    using BlockEpilogue = Block::BlockEpilogueFixpipe<L0TileShape, OutType, OutType, DispatchPolicy>;
+    // 定义BlockEpilogue类型: ADD/MUL用BlockEpilogueFixpipeFusion, 其他用BlockEpilogueFixpipe
+    using FusionOp = typename FixpipeInternal::FusionOpSelector<FUSED_OP_TYPE, OutType>::type;
+    using BlockEpilogue = typename FixpipeInternal::BlockEpilogueSelector<
+        FUSED_OP_TYPE, L0TileShape, OutType, DispatchPolicy, FusionOp>::type;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;
 
     // 定义Kernel类型
-    using FusionOp = typename FixpipeInternal::FusionOpSelector<FUSED_OP_TYPE, OutType>::type;
     using MatmulKernel = Kernel::KernelMatmulMixFixpipeOpti<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler,
                                                             FUSED_OP_TYPE, OutType, FusionOp>;
     using Params = typename MatmulKernel::Params;
+    using EpilogueParams = typename BlockEpilogue::Params;
+
+    EpilogueParams epilogueParams;
+    epilogueParams.outGmAddr = cGM;
+    if constexpr (FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL) {
+        epilogueParams.fusionParams.inputGmAddr = x3GM;
+    }
+
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, cGM, biasGM},                           // gm addr
-        {cGM},                                             // epilogue args
+        epilogueParams,                                    // epilogue params
         {&tilingData},
         x3GM};                                             // x3GM for fusion
     MatmulKernel mm;
