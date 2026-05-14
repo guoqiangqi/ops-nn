@@ -9,13 +9,12 @@
  */
 
 /*!
- * \file adaptive_avg_pool2d_grad_nchw_small_kernel_tiling.h
- * \brief
- * ATTENTION: MAKE SURE 'BEGIN_TILING_DATA_DEF' STAY IN THE SAME LINE (27) USING BLANK LINES.
+ * \file adaptive_avg_pool2d_grad_nchw_tiling.h
+ * \brief Unified tiling for both small kernel and big kernel
  */
+#ifndef ADAPTIVE_AVG_POOL2D_GRAD_NCHW_TILING_H_
+#define ADAPTIVE_AVG_POOL2D_GRAD_NCHW_TILING_H_
 
-#ifndef ADAPTIVE_AVG_POOL2D_GRAD_Small_KERNEL_TILING_H_
-#define ADAPTIVE_AVG_POOL2D_GRAD_Small_KERNEL_TILING_H_
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -26,37 +25,28 @@ namespace optiling {
 
 constexpr int64_t FLOAT16_SIZE = 2;
 constexpr int64_t FLOAT32_SIZE = 4;
-constexpr int64_t INT32_SIZE = 4;
-constexpr int64_t INT64_SIZE = 8;
-constexpr int64_t UB_RESVERVED_SIZE = 2048;
+constexpr int64_t UB_RESERVED_SIZE = 2048;
 constexpr int64_t UB_TEMP_BUFF_SIZE = 256 * 10;
-constexpr int64_t T3_INT64 = 10;
 constexpr int64_t DOUBLE_BUFFER = 2;
-constexpr int64_t THRESHOLD = 2;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
 constexpr int64_t MAX_INT32 = 2147483647;
+
+constexpr int64_t KERNEL_SIZE_THRESHOLD = 256;
 
 struct AdaptiveAvgPool2dGradNCHWBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
     int64_t inputBytes{0};
-    int64_t indexBytes{0};
     int64_t availableUb{0};
     int64_t totalCoreNum{0};
     int64_t coreUsedForBestPerformance{0};
-    int64_t hProBatchSize{0};
-    int64_t wProBatchSize{0};
     int64_t inputNCSize{0};
     int64_t maxDataNumInOneBlock{0};
     int64_t proDataNumInOneBeatT2{0};
-    int64_t isPad{0};
-    int64_t isOverlap{0};
 };
 
 struct AdaptiveAvgPool2dGradNCHWSplitInfo {
-    int64_t isCheckRange{0};
-
     int64_t highAxisInner{0};
     int64_t highAxisTail{0};
     int64_t highAxisOuter{0};
@@ -74,27 +64,24 @@ struct AdaptiveAvgPool2dGradNCHWSplitInfo {
     int64_t usedCoreNum{0};
     int64_t totalBaseBlockNum{0};
 
-    int64_t inputQueBufferSize{0};
-    int64_t transOutQueBufferSize{0};
-    int64_t transQueBufferSize{0};
+    int64_t gradInputBufferSize{0};
+    int64_t outputBufferSize{0};
     int64_t totalBufferSize{0};
 };
 
-class AdaptiveAvgPool2dGradTilingSmallKernel : public AdaptiveAvgPool2dGradTilingBaseV35 {
+class AdaptiveAvgPool2dGradTilingNCHW : public AdaptiveAvgPool2dGradTilingBaseV35 {
 public:
-    explicit AdaptiveAvgPool2dGradTilingSmallKernel(gert::TilingContext* context)
-        : AdaptiveAvgPool2dGradTilingBaseV35(context)
+    explicit AdaptiveAvgPool2dGradTilingNCHW(gert::TilingContext* context) : AdaptiveAvgPool2dGradTilingBaseV35(context)
     {}
 
-    ~AdaptiveAvgPool2dGradTilingSmallKernel() override {}
+    ~AdaptiveAvgPool2dGradTilingNCHW() override {}
 
-    AdaptiveAvgPool2dGradOp::AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool2dGradOp::AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35>();
+    AdaptiveAvgPool2dGradOp::AdaptiveAvgPool2dNCHWGradTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool2dGradOp::AdaptiveAvgPool2dNCHWGradTilingDataV35>();
 
 protected:
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
-
     bool IsCapable() override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
@@ -104,16 +91,15 @@ protected:
     void DoBufferCalculate();
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
-    bool TrySplitNC();
-    void SplitAlignHW();
-    void SearchBestTiling();
     void DoUBTiling();
-    void DynamicAdjustmentAlignHW();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
+
+    bool TrySplitNC();
+    void SplitAlignHW();
     void SplitUnalignHW();
-    void DynamicAdjustmentHW();
+    void SearchBestTiling();
 
 public:
     int64_t gradInputN;
@@ -135,4 +121,4 @@ public:
 
 } // namespace optiling
 
-#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_ADAPTIVE_AVG_POOL2D_GRAD_H_
+#endif // ADAPTIVE_AVG_POOL2D_GRAD_NCHW_TILING_H_
