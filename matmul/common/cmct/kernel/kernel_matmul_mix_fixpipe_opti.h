@@ -174,6 +174,9 @@ public:
         int64_t realBlockNum = bs.GetBlockNum(params.problemShape, blockNum);
         bool isHf32 = bs.Gethf32Flag();
         bool enableUbDB = bs.GetUbDB();
+        if constexpr (FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL) {
+            enableUbDB = false;
+        }
         if (curBlockIdx >= realBlockNum) {
             return;
         }
