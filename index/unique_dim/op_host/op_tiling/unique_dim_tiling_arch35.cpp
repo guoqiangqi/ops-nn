@@ -150,17 +150,7 @@ bool UniqueDimTilingHelper::ComputeWorkspaces()
 
     indicesOffset_ = 0;
     sortBufOffset_ = CeilAlign(N * IDX_SIZE, ALIGNMENT);
-
-    int64_t nextOffset;
-    if (returnInverse_) {
-        sortedIdxBackupOffset_ = CeilAlign(sortBufOffset_ + N * IDX_SIZE, ALIGNMENT);
-        nextOffset = sortedIdxBackupOffset_ + N * IDX_SIZE;
-    } else {
-        sortedIdxBackupOffset_ = 0;
-        nextOffset = sortBufOffset_ + N * IDX_SIZE;
-    }
-
-    flagsOffset_ = CeilAlign(nextOffset, ALIGNMENT);
+    flagsOffset_ = CeilAlign(sortBufOffset_ + N * IDX_SIZE, ALIGNMENT);
 
     if (returnCounts_) {
         positionsOffset_ = CeilAlign(flagsOffset_ + N * IDX_SIZE, ALIGNMENT);
@@ -200,7 +190,6 @@ void UniqueDimTilingHelper::SetTilingData(UniqueDimTilingData *tiling)
 
     tiling->set_indicesOffset(indicesOffset_);
     tiling->set_sortBufOffset(sortBufOffset_);
-    tiling->set_sortedIdxBackupOffset(sortedIdxBackupOffset_);
     tiling->set_flagsOffset(flagsOffset_);
     tiling->set_positionsOffset(positionsOffset_);
     tiling->set_partialSumOffset(partialSumOffset_);

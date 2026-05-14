@@ -31,7 +31,6 @@ TILING_DATA_FIELD_DEF(int64_t, numTiles);
 // workspace offsets (relative to user workspace start)
 TILING_DATA_FIELD_DEF(int64_t, indicesOffset);
 TILING_DATA_FIELD_DEF(int64_t, sortBufOffset);
-TILING_DATA_FIELD_DEF(int64_t, sortedIdxBackupOffset);
 TILING_DATA_FIELD_DEF(int64_t, flagsOffset);
 TILING_DATA_FIELD_DEF(int64_t, positionsOffset);
 TILING_DATA_FIELD_DEF(int64_t, partialSumOffset);
@@ -107,7 +106,6 @@ private:
     // workspace layout
     int64_t indicesOffset_ = 0;
     int64_t sortBufOffset_ = 0;
-    int64_t sortedIdxBackupOffset_ = 0;
     int64_t flagsOffset_ = 0;
     int64_t positionsOffset_ = 0;
     int64_t partialSumOffset_ = 0;

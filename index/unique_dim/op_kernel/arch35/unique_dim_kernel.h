@@ -711,7 +711,6 @@ public:
         ws_ = workspace;
         indicesGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->indicesOffset));
         sortBufGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->sortBufOffset));
-        sortedBackupGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->sortedIdxBackupOffset));
         flagsGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->flagsOffset));
         positionsGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->positionsOffset));
         partialSumGm_.SetGlobalBuffer((__gm__ uint32_t *)(ws_ + tiling->partialSumOffset));
@@ -752,13 +751,6 @@ public:
         SyncAll();
 
         Phase2_CrossCoreMerge();
-
-        if constexpr (RETURN_INVERSE) {
-            Phase2b_BackupSortedIndices();
-            SyncEvent<HardEvent::MTE3_S>();
-            PipeBarrier<PIPE_ALL>();
-            SyncAll();
-        }
 
         Phase3_AdjacentDiff();
         SyncEvent<HardEvent::MTE3_S>();
@@ -978,18 +970,6 @@ private:
     }
 
     // ============================================================
-    // Phase 2b: Backup sorted indices
-    // ============================================================
-    __aicore__ inline void Phase2b_BackupSortedIndices()
-    {
-        Simt::VF_CALL<SimtCopyRange>(
-            Simt::Dim3(blockDimX_),
-            coreStart_, coreStart_ + coreLen_,
-            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
-            (__gm__ uint32_t *)sortedBackupGm_.GetPhyAddr());
-    }
-
-    // ============================================================
     // Phase 3: Adjacent diff
     // ============================================================
     __aicore__ inline void Phase3_AdjacentDiff()
@@ -1054,7 +1034,7 @@ private:
         Simt::VF_CALL<SimtScatterInverse>(
             Simt::Dim3(blockDimX_),
             coreStart_, coreLen_,
-            (__gm__ uint32_t *)sortedBackupGm_.GetPhyAddr(),
+            (__gm__ uint32_t *)indicesGm_.GetPhyAddr(),
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
             (__gm__ int64_t *)inverseOutGm_.GetPhyAddr());
     }
@@ -1238,7 +1218,6 @@ private:
     GlobalTensor<T> inputFlatGm_;
     GlobalTensor<uint32_t> indicesGm_;
     GlobalTensor<uint32_t> sortBufGm_;
-    GlobalTensor<uint32_t> sortedBackupGm_;
     GlobalTensor<uint32_t> flagsGm_;
     GlobalTensor<uint32_t> positionsGm_;
     GlobalTensor<uint32_t> partialSumGm_;
