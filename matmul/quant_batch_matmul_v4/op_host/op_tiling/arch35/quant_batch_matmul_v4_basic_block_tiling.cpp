@@ -441,6 +441,8 @@ void QuantBatchMatmulV4BasicBlockTiling::AddOptionalSolution()
     double minMte2Cost = numeric_limits<double>::max();
     // 选取其中mte2Cost最小的一组tiling，放入可选解集
     if (GetL1TilingResult(finalL1TilingParam, minMte2DataSize, minMte2Cost)) {
+        std::cout << "[my DEBUG] In AddOptionalSolution, find optionalResult: " << std::endl;
+        PrintFinalResult(basciBlockParam_, true);
         basicBlockParam_.cycleVF = GetCycleVF(basicBlockParam_);
         basicBlockParam_.cycleBMte2 = GetCycleBMte2(basicBlockParam_);
         basicBlockParam_.cycleAMte2 = GetCycleAMte2(basicBlockParam_);
@@ -455,6 +457,7 @@ void QuantBatchMatmulV4BasicBlockTiling::AddOptionalSolution()
 void QuantBatchMatmulV4BasicBlockTiling::GetNdBasicBlockBaseKSolution(const int64_t baseM, const int64_t baseN)
 {
     // baseK选取能开启L0 DB的最大值，另外满足32对齐，方便MTE2 cache line对齐
+    std::cout <<"[my DEBUG] In GetNdBasicBlockBaseKSolution, baseM, baseN: " << baseM << baseN << std::endl;
     int64_t baseK = max((BASE_MK_LIMIT / max(baseM, baseN)) / BLOCK_CUBE * BLOCK_CUBE, BLOCK_CUBE);
     baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), ops::CeilAlign(baseK, VF_PROCESS_ELEM));
     if ((baseM * baseK * BUFF_NUM_2 > platformParam_.l0aSize) ||
@@ -692,9 +695,11 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
 */
 bool QuantBatchMatmulV4BasicBlockTiling::GetBasicBlockTiling()
 {
+    std::cout << "[my DEBUG] In GetBasicBlockTiling" << std::endl;
     OP_TILING_CHECK(!ValidateInputParam(), VECTOR_INNER_ERR_REPORT_TILIING(opName_, "Invalid input param"),
                     return false);
 
+    std::cout << "[my DEBUG] In GetBasicBlockTiling, after ValidateUnputParam()" << std::endl;
     Reset();
     int64_t mDimMax = min(CeilDiv(basicBlockParam_.mSize, BLOCK_CUBE), platformParam_.blockNum);
     for (int64_t mDim = mDimMax; mDim >= 1; mDim--) {
@@ -727,7 +732,7 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetBasicBlockTiling()
             GetBasicBlockSolution();
         }
     }
-
+    std::cout << "[my DEBUG] In GetBasicBlockTiling, after mDim/nDim iteration" << std::endl;
     return GetFinalResult();
 }
 }  // namespace optiling
