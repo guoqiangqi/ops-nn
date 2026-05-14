@@ -205,7 +205,7 @@ struct ConvPreProcess {
                     self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
                     uint64_t biasLoadNum = self->ctx.singleCoreCo;
                     if constexpr (Intf::groupOptPreloadFlag) {
-                        biasLoadNum = self->ctx.convTilingData->convApiTiling.orgCo;
+                        biasLoadNum *= self->ctx.singleGroupOpt;
                     }
                     self->ctx.loadBiasL1Ins.LoadChannelWiseL1FullLoad(self->ctx.biasL1, self->ctx.biasgm,
                         biasLoadNum, 0);
