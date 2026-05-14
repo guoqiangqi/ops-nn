@@ -129,6 +129,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, 
     curIndexSize_ = 0;
 
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(T));
+    pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(indicesBuf_, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));  //分配固定大小索引缓冲区
 
     InitMask(tilingData_.n);
@@ -219,6 +220,11 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
     SetFlag<HardEvent::S_V>(eventIdStoV);
     WaitFlag<HardEvent::S_V>(eventIdStoV);
 
+    LocalTensor<T> valLocal = valueQueue_.AllocTensor<T>();
+    Duplicate(valLocal, valScalar, tilingData_.blockFactorUbFactorQ);
+    valueQueue_.EnQue<T>(valLocal);
+    valLocal = valueQueue_.DeQue<T>();
+
     if (tilingData_.splitQ) {
         uint64_t qCoreId = blockIdx_ % tilingData_.usedCoreNumQ;
         uint64_t pnIdx = Div(blockIdx_, tilingData_.usedCoreNumQ);
@@ -234,12 +240,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             ubFactorQ = tilingData_.blockTailUbFactorQ;
             ubFactorTailQ = tilingData_.blockTailUbTailQ;
         }
-
-        pipe_.InitBuffer(valueQueue_, 1, ubFactorQ * sizeof(T));
-        LocalTensor<T> valLocal = valueQueue_.AllocTensor<T>();
-        Duplicate(valLocal, valScalar, ubFactorQ);
-        valueQueue_.EnQue<T>(valLocal);
-        valLocal = valueQueue_.DeQue<T>();
 
         if (maskGm_.GetValue(nIdx) == 1) {
             for (uint64_t i = 0; i < tileNumQ - 1; i++) {
@@ -269,12 +269,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             xQueue_.FreeTensor(xLocal);
         }
     } else {
-        pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(T));
-        LocalTensor<T> valLocal = valueQueue_.AllocTensor<T>();
-        Duplicate(valLocal, valScalar, tilingData_.blockFactorUbFactorQ);
-        valueQueue_.EnQue<T>(valLocal);
-        valLocal = valueQueue_.DeQue<T>();
-
         uint64_t endIdx = 0;
         uint64_t startIdx = 0;
         if (blockIdx_ < tilingData_.tailBlockNumPN) {
