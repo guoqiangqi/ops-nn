@@ -204,7 +204,7 @@ bool ConvTilingBase::CheckLoad3DLimits()
 
     if (static_cast<uint32_t>(attrInfo.strideH) > LOAD3D_MAX_STRIDE_H_W ||
         static_cast<uint32_t>(attrInfo.strideW) > LOAD3D_MAX_STRIDE_H_W) {
-        std::string message = "Attrs not satisfying load3d's limits: strideH=" + std::to_string(attrInfo.strideH) +
+        std::string message = "Attrs does not satisfy Load3D's limits: strideH=" + std::to_string(attrInfo.strideH) +
                              ", strideW=" + std::to_string(attrInfo.strideW) + ", which must <= " +
                              std::to_string(LOAD3D_MAX_STRIDE_H_W);
         LogHelper(message);
@@ -212,7 +212,7 @@ bool ConvTilingBase::CheckLoad3DLimits()
     }
     if (static_cast<uint32_t>(attrInfo.dilationH) > LOAD3D_MAX_DILATION_H_W ||
         static_cast<uint32_t>(attrInfo.dilationW) > LOAD3D_MAX_DILATION_H_W) {
-        std::string message = "Attrs not satisfying load3d's limits: dilationH=" + std::to_string(attrInfo.dilationH) +
+        std::string message = "Attrs does not satisfy Load3D's limits: dilationH=" + std::to_string(attrInfo.dilationH) +
                              ", dilationW=" + std::to_string(attrInfo.dilationW) + ", which must <= " +
                              std::to_string(LOAD3D_MAX_DILATION_H_W);
         LogHelper(message);
@@ -222,7 +222,7 @@ bool ConvTilingBase::CheckLoad3DLimits()
         static_cast<uint32_t>(attrInfo.padRight) > LOAD3D_MAX_PAD ||
         static_cast<uint32_t>(attrInfo.padTop) > LOAD3D_MAX_PAD ||
         static_cast<uint32_t>(attrInfo.padBottom) > LOAD3D_MAX_PAD) {
-        std::string message = "Attrs not satisfying load3d's limits: padTop=" + std::to_string(attrInfo.padTop) +
+        std::string message = "Attrs does not satisfy Load3D's limits: padTop=" + std::to_string(attrInfo.padTop) +
                              ", padBottom=" + std::to_string(attrInfo.padBottom) +
                              ", padLeft=" + std::to_string(attrInfo.padLeft) +
                              ", padRight=" + std::to_string(attrInfo.padRight) + ", which must <= " +
@@ -241,7 +241,7 @@ bool ConvTilingBase::CheckLoad3DLimits()
     auto k0 = CUBE_MKN_TAB.GetMKN(descInfo.weightType.dtype, MKN_K_INDEX);
     uint64_t tmpkHWSize = static_cast<uint64_t>(shapeInfo.orgkH) * static_cast<uint64_t>(shapeInfo.orgkW) * k0;
     if (tmpkHWSize > LOAD3D_MAX_DDR2L1_SIZE) {
-        std::string message = "Weight shape not satisfying load3d's limits: kH*kW*k0=" + std::to_string(tmpkHWSize) +
+        std::string message = "Weight shape does not satisfy Load3D's limits: kH*kW*k0=" + std::to_string(tmpkHWSize) +
                              ", which must <= " + std::to_string(LOAD3D_MAX_DDR2L1_SIZE);
         LogHelper(message);
         return false;
