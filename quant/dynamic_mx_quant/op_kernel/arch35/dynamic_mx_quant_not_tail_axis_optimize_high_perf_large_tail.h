@@ -395,157 +395,11 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::Duplicate(invMax, INV_DTYPE_MAX);
         AscendC::MicroAPI::Duplicate(dstTypeMaxReg, invDstTypeMax_);
         AscendC::MicroAPI::Duplicate(maxRegTensor, 0);
-        AscendC::MicroAPI::Duplicate(maxEleRegTensor, MAX_EXP_FOR_BF16);
-        AscendC::MicroAPI::Duplicate(biasRegTensor, BF16_EXP_BIAS);
-        AscendC::MicroAPI::Duplicate(zeroRegTensor, 0);
-        AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
-        AscendC::MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
-
-        for (uint16_t j = 0; j <= loopNum; j++) {
-            DataCopy(xRegTensor0, xAddr + j * dataLen16Align_);
-            DataCopy(xRegTensor1, xAddr + (blockCount - j - 1) * dataLen16Align_);
-            AscendC::MicroAPI::And(
-                absRegTensor0, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor0, absForX, pregAll16);
-            AscendC::MicroAPI::And(
-                absRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor1, absForX, pregAll16);
-            AscendC::MicroAPI::Max(absRegTensor0, absRegTensor1, absRegTensor0, pregAll16);
-            AscendC::MicroAPI::Max(maxRegTensor, maxRegTensor, absRegTensor0, pregAll16);
-        }
-
-        AscendC::MicroAPI::Cast<float, xDtype, castTraitZero>(
-            (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor0,
-            (AscendC::MicroAPI::RegTensor<xDtype>&)maxRegTensor, pregAll16);
-        if constexpr (calcMode == ModeOne) {
-            AscendC::MicroAPI::Mul(
-                (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor0,
-                (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor0,
-                (AscendC::MicroAPI::RegTensor<float>&)invMax, pregAll32);
-        } else {
-            AscendC::MicroAPI::Mul(
-                (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor0,
-                (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor0, dstTypeMaxReg, pregAll32);
-        }
-
-        AscendC::MicroAPI::ShiftRights(mxScaleFP32RegTensor0, manAbsFP32RegTensor0, SHR_NUM_FOR_FP32, pregAll32);
-        AscendC::MicroAPI::And(manAbsFP32RegTensor0, manAbsFP32RegTensor0, manForFP32,
-                               pregAll32); // 提取尾数
-
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, mxScaleFP32RegTensor0, NUMBER_ZERO, pregAll32);
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, mxScaleFP32RegTensor0, NUMBER_TWO_FIVE_FOUR, p0);
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, manAbsFP32RegTensor0, NUMBER_ZERO, p0);
-
-        if constexpr (calcMode == ModeOne) {
-            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, mxScaleFP32RegTensor0, NUMBER_ZERO, pregAll32);
-            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, manAbsFP32RegTensor0, NUMBER_HALF, p1);
-            AscendC::MicroAPI::MaskXor(p0, p0, p1, pregAll32);
-        }
-
-        AscendC::MicroAPI::Adds(manAbsFP32RegTensor0, mxScaleFP32RegTensor0, 1, p0);
-        AscendC::MicroAPI::Select(mxScaleFP32RegTensor0, manAbsFP32RegTensor0, mxScaleFP32RegTensor0, p0);
-
-        AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
-            (AscendC::MicroAPI::RegTensor<uint16_t>&)mxScale16RegTensor0, mxScaleFP32RegTensor0);
-
-        AscendC::MicroAPI::Cast<float, xDtype, castTraitOne>(
-            (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor1,
-            (AscendC::MicroAPI::RegTensor<xDtype>&)maxRegTensor, pregAll16);
-
-        if constexpr (calcMode == ModeOne) {
-            AscendC::MicroAPI::Mul(
-                (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor1,
-                (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor1,
-                (AscendC::MicroAPI::RegTensor<float>&)invMax, pregAll32);
-        } else {
-            AscendC::MicroAPI::Mul(
-                (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor1,
-                (AscendC::MicroAPI::RegTensor<float>&)manAbsFP32RegTensor1, dstTypeMaxReg, pregAll32);
-        }
-
-        AscendC::MicroAPI::ShiftRights(mxScaleFP32RegTensor1, manAbsFP32RegTensor1, SHR_NUM_FOR_FP32, pregAll32);
-        AscendC::MicroAPI::And(manAbsFP32RegTensor1, manAbsFP32RegTensor1, manForFP32,
-                               pregAll32); // 提取尾数
-
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p2, mxScaleFP32RegTensor1, NUMBER_ZERO, pregAll32);
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p2, mxScaleFP32RegTensor1, NUMBER_TWO_FIVE_FOUR, p2);
-        AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p2, manAbsFP32RegTensor1, NUMBER_ZERO, p2);
-
-        if constexpr (calcMode == ModeOne) {
-            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p3, mxScaleFP32RegTensor1, NUMBER_ZERO, pregAll32);
-            AscendC::MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p3, manAbsFP32RegTensor1, NUMBER_HALF, p3);
-            AscendC::MicroAPI::MaskXor(p2, p3, p2, pregAll32);
-        }
-
-        AscendC::MicroAPI::Adds(manAbsFP32RegTensor1, mxScaleFP32RegTensor1, 1, p2);
-        AscendC::MicroAPI::Select(mxScaleFP32RegTensor1, manAbsFP32RegTensor1, mxScaleFP32RegTensor1, p2);
-
-        AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
-            (AscendC::MicroAPI::RegTensor<uint16_t>&)mxScale16RegTensor1, mxScaleFP32RegTensor1);
-
-        AscendC::MicroAPI::Interleave(
-            mxScale16RegTensor0, mxScale16RegTensor1, mxScale16RegTensor0, mxScale16RegTensor1);
-        AscendC::MicroAPI::ShiftLefts(mxScale16RegTensor, mxScale16RegTensor0, SHR_NUM_FOR_BF16, pregAll16);
-        AscendC::MicroAPI::Pack<uint8_t, uint16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
-            (AscendC::MicroAPI::RegTensor<uint8_t>&)mxScale, mxScale16RegTensor0);
-
-        DataCopy(mxScaleAddr, mxScale, pregAll8);
-
-        // 求1/scale
-        AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(p0, mxScale16RegTensor, maxEleRegTensor, pregAll16);
-        AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(p1, mxScale16RegTensor, biasRegTensor, pregAll16);
-        AscendC::MicroAPI::Sub(reversedShareExpRegTensor, biasRegTensor, mxScale16RegTensor, pregAll16);
-        AscendC::MicroAPI::Select<uint16_t>(reversedShareExpRegTensor, reversedShareExpRegTensor, nanRegTensor, p0);
-        AscendC::MicroAPI::Select<uint16_t>(
-            reversedShareExpRegTensor, specialExpRegTensor, reversedShareExpRegTensor, p1);
-        DataCopy(tmpAddr, reversedShareExpRegTensor, pregAll16);
-    }
-}
-
-template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCuBlasOptimize(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleAddr,
-    __ubuf__ uint16_t* tmpAddr)
-{
-    uint16_t loopNum = blockCount / 2;
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor0;
-        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor1;
-        AscendC::MicroAPI::RegTensor<uint16_t> expMaxRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> mxScaleRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> reversedShareExpRegTensor;
-        AscendC::MicroAPI::RegTensor<uint8_t> mxScale;
-        AscendC::MicroAPI::RegTensor<uint16_t> absRegTensor0; // x绝对值
-        AscendC::MicroAPI::RegTensor<uint16_t> absRegTensor1; // x绝对值
-        AscendC::MicroAPI::RegTensor<uint16_t> maxRegTensor;  // 绝对值最大值
-
-        AscendC::MicroAPI::RegTensor<uint16_t> specialExpRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> biasRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> zeroRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> nanRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> maxEleRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> dtypeYMaxExp;
-        AscendC::MicroAPI::RegTensor<uint16_t> subNumForScale;
-        AscendC::MicroAPI::RegTensor<uint16_t> fp8NanRegTensor;
-        AscendC::MicroAPI::RegTensor<uint16_t> absForX;
-
-        AscendC::MicroAPI::MaskReg infMask;
-        AscendC::MicroAPI::MaskReg zeroMask;
-        AscendC::MicroAPI::MaskReg invalidDataMask;
-        AscendC::MicroAPI::MaskReg pregAll8 =
-            AscendC::MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg pregAll16 =
-            AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
-
-        static constexpr AscendC::MicroAPI::CastTrait castTraitCublsHalf2Bf16 = {
-            AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-
-        AscendC::MicroAPI::Duplicate(maxEleRegTensor, MAX_EXP_FOR_BF16);
-        AscendC::MicroAPI::Duplicate(subNumForScale, subNumForScale_);
-        AscendC::MicroAPI::Duplicate(absForX, ABS_FOR_UINT16);
+AscendC::MicroAPI::Duplicate(maxEleRegTensor, MAX_EXP_FOR_BF16);
+        AscendC::MicroAPI::Duplicate(maxEleRegTensorFP16, HALF_INF);
         AscendC::MicroAPI::Duplicate(dtypeYMaxExp, DTYPE_Y_MAX_EXP);
         AscendC::MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
-        AscendC::MicroAPI::Duplicate(biasRegTensor, BF16_EXP_BIAS);
+        AscendC::MicroAPI::Duplicate(biasRegTensor, EXP_BF16_BIAS);
         AscendC::MicroAPI::Duplicate(zeroRegTensor, 0);
         AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
         AscendC::MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
@@ -647,7 +501,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::Duplicate(maxEleRegTensorFP16, HALF_INF);
         AscendC::MicroAPI::Duplicate(dtypeYMaxExp, DTYPE_Y_MAX_EXP);
         AscendC::MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
-        AscendC::MicroAPI::Duplicate(biasRegTensor, BF16_EXP_BIAS);
+        AscendC::MicroAPI::Duplicate(biasRegTensor, EXP_BF16_BIAS);
         AscendC::MicroAPI::Duplicate(zeroRegTensor, 0);
         AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
         AscendC::MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
