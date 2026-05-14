@@ -19,7 +19,7 @@
 #include "cmct/epilogue/block_epilogue_elementwise.h"
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"
 #include "cmct/tile/tile_copy.h"
-#include "block_scheduler_aswt.h"
+#include "../../mat_mul_v3/arch35/block_scheduler_aswt.h"
 
 namespace MatmulV3Advanced {
 using namespace Cmct;
