@@ -38,10 +38,11 @@ REGISTER_TILING_TEMPLATE("DualLevelQuantBatchMatmul", DualLevelQuantBatchMatmulT
 static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD("DualLevelQuantBatchMatmul TilingFunc called");
-    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "DualLevelQuantBatchMatmul", "tilingContext is null");
+    OP_CHECK_IF(context == nullptr,
+        OP_LOGE("DualLevelQuantBatchMatmul", "tilingContext is null"), return ge::GRAPH_FAILED);
 
     auto* compileInfoPtr = reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context->GetCompileInfo());
-    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfoPtr is null");
+    OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     NpuArch npuArch = compileInfoPtr->npuArch;
     OP_LOGE_IF(npuArch != NpuArch::DAV_3510, ge::GRAPH_FAILED, context->GetNodeName(), "Platform not supported");
     return TilingRegistry::GetInstance().DoTilingImpl(context);
@@ -49,13 +50,14 @@ static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* 
 
 static ge::graphStatus TilingParseForDualLevelQuantBatchMatmul(gert::TilingParseContext* context)
 {
-    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "DualLevelQuantBatchMatmul", "tilingParseContext is null");
+    OP_CHECK_IF(context == nullptr,
+        OP_LOGE("DualLevelQuantBatchMatmul", "tilingParseContext is null"), return ge::GRAPH_FAILED);
     auto platformInfoPtr = context->GetPlatformInfo();
     // 在tilingParse获取不到GetPlatformInfo时，返回成功。会在之后的InitCompileInfo阶段设置compileInfo信息。
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_SUCCESS, context->GetNodeName(), "platformInfoPtr is null");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto compileInfoPtr = context->GetCompiledInfo<DualLevelQuantBatchMatmulCompileInfo>();
-    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfoPtr is null");
+    OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
 
     compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();

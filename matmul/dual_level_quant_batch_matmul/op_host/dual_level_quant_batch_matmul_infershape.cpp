@@ -66,7 +66,8 @@ static ge::graphStatus ShapeCheckAndInfer(
 
 static ge::graphStatus InferShapeForDualLevelQuantBatchMatmul(gert::InferShapeContext* context)
 {
-    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr,
+        OP_LOGE("DualLevelQuantBatchMatmul", "Get context failed"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "InferShapeForDualLevelQuantBatchMatmul begin");
     auto x1Shape = context->GetInputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
