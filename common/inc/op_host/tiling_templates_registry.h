@@ -131,7 +131,7 @@ public:
 
     ge::graphStatus DoTilingImpl(gert::TilingContext* context, const std::vector<int32_t>& priorities)
     {
-        int32_t arch = static_cast<int32_t>(NpuArch::DAV_3510);
+        int32_t arch = static_cast<int32_t>(NpuArch::DAV_RESV);
         const char* opType = context->GetNodeType();
         if (opType == nullptr) {
             opType = "Unknown op";
@@ -147,7 +147,7 @@ public:
             bool supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
             arch = static_cast<int32_t>(supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch());
             OP_LOGD(context, "NpuArch is %d", arch);
-            if (!supportMmadS8S4 && arch == (int32_t)NpuArch::DAV_RESV) {
+            if (!supportMmadS8S4 && arch == static_cast<int32_t>(NpuArch::DAV_RESV)) {
                 OP_LOGE(opType, "Do op tiling failed, cannot find npu arch.");
                 return ge::GRAPH_FAILED;
             }
