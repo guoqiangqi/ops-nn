@@ -28,7 +28,7 @@ public:
         : MatMulV3BaseTiling(context, cfg) {};
 
     ~BatchMatMulV3AswTiling() override {};
-    // void CheckTensorApiSupport();
+    void CheckTensorApiSupport();
 
 protected:
     bool IsCapable() override
