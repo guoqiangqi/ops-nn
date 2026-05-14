@@ -368,6 +368,7 @@ static const aclTensor* BuildTransposeQuantBatchMatMulImplGraph(
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input x2 perprocess failed, reformat return nullptr."),
             return nullptr);
     } else {
+        x2->SetOriginalFormat(op::Format::FORMAT_ND);
         reformX2->SetStorageShape(x2->GetStorageShape());
     }
 
