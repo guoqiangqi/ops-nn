@@ -56,7 +56,7 @@
       <td>input</td>
       <td>输入</td>
       <td>公式中的输入input。</td>
-      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>BFLOAT16、FLOAT16、FLOAT、INT16、INT8、UINT8</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -70,7 +70,7 @@
       <td>out</td>
       <td>输出</td>
       <td>公式中的y。</td>
-      <td>BFLOAT16、FLOAT16、FLOAT</td>
+      <td>BFLOAT16、FLOAT16、FLOAT、INT16、INT8、UINT8</td>
       <td>ND</td>
     </tr>
   </tbody></table>
