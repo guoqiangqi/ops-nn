@@ -42,7 +42,7 @@ static constexpr int64_t CACHE_LINE_SIZE = 128;
 static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 static constexpr int64_t BYTE_SIZE_TWO = 2;
-static constexpr int64_t UINT16_INDEX_MAX_HALF = 32767;
+static constexpr int64_t INT16_INDEX_MAX_HALF = 32767;
 
 static constexpr int64_t NCDHW_DIMS = 5;
 static constexpr int64_t NUM_64 = 64;
@@ -397,8 +397,7 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
     DoBufferCalculate();
     if (baseData_.inputBytes == BYTE_SIZE_TWO) {
         int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
-        // 防止 uint16_t 溢出，超过 65535 则不支持当前 tiling 策略
-        if (inputElementCount > UINT16_INDEX_MAX_HALF) {
+        if (inputElementCount > INT16_INDEX_MAX_HALF) {
             return false;
         }
     }
