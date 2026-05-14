@@ -30,6 +30,7 @@
 namespace MaxPool3DWithArgmaxV2WithSimt{
     using namespace AscendC;
 
+    constexpr uint32_t DEFAULT_THREAD_NUM = 256;
     constexpr uint32_t DIM_0 = 0;
     constexpr uint32_t DIM_1 = 1;
     constexpr uint32_t DIM_2 = 2;
@@ -81,7 +82,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2Simt<VALUE_T, INDICES_T, Format_T, u
 }
 
 template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(tilingData_->threadNums) inline void MaxPool3DNcdhw(const int64_t count, const __gm__ VAL_T* bottomData, const int64_t dSize,
+__simt_vf__ __aicore__ LAUNCH_BOUND(DEFAULT_THREAD_NUM) inline void MaxPool3DNcdhw(const int64_t count, const __gm__ VAL_T* bottomData, const int64_t dSize,
                                                                                const int64_t height, const int64_t width, const int32_t outputDi, const int32_t outputHeight, const int32_t outputWidth, 
                                                                                const int32_t kernelD, const int32_t kernelH, const int32_t kernelW, const int32_t strideD, const int32_t strideH, const int32_t strideW, 
                                                                                const int32_t padD, const int32_t padH, const int32_t padW, const int32_t dilationD, const int32_t dilationH, const int32_t dilationW,
@@ -130,7 +131,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(tilingData_->threadNums) inline void MaxPool
 }
 
 template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(tilingData_->threadNums) inline void MaxPool3DNdhwc(const int64_t count, const __gm__ VAL_T* bottomData, const int64_t channels, const int64_t dSize,
+__simt_vf__ __aicore__ LAUNCH_BOUND(DEFAULT_THREAD_NUM) inline void MaxPool3DNdhwc(const int64_t count, const __gm__ VAL_T* bottomData, const int64_t channels, const int64_t dSize,
                                                                                const int64_t height, const int64_t width, const int32_t outputDi, const int32_t outputHeight, const int32_t outputWidth, 
                                                                                const int32_t kernelD, const int32_t kernelH, const int32_t kernelW, const int32_t strideD, const int32_t strideH, const int32_t strideW, 
                                                                                const int32_t padD, const int32_t padH, const int32_t padW, const int32_t dilationD, const int32_t dilationH, const int32_t dilationW,
