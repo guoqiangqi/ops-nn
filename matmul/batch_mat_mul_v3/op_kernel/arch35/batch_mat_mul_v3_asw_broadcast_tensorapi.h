@@ -97,7 +97,8 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
          tilingData.cBatchDim2,
          tilingData.aBatchDim3,
          tilingData.bBatchDim3,
-         tilingData.cBatchDim3}};
+         tilingData.cBatchDim3,
+         tilingData.batchBias}};
     MatmulKernel mm;
     mm(params);
 }
