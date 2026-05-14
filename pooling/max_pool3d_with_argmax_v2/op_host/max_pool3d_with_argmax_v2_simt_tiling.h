@@ -44,7 +44,11 @@ constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT32 = 600001;
 constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT32 = 600002;
 constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT64 = 600011;
 constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT64 = 600012;
-constexpr int64_t MAX_THREAD_NUM = 256;
+constexpr int64_t MAX_THREAD_NUM = 512;
+constexpr int64_t DEFAULT_THREAD_NUM = 256;
+constexpr int64_t KERNEL_SIZE_THRESHOLD = 64;
+
+
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 struct InputSIMTInfo {
