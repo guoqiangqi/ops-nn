@@ -94,7 +94,8 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "max_pool3d_grad_with_argmax")
-            .ExtendCfgInfo("opInterface.value", "max_pool3d_grad_with_argmax");
+            .ExtendCfgInfo("opInterface.value", "max_pool3d_grad_with_argmax")
+            .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend950", aicoreConfig950);
     }
 };

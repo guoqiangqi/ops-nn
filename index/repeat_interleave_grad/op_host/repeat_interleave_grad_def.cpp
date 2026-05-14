@@ -42,6 +42,7 @@ public:
                 {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend950");
         this->AICore().AddConfig("ascend910_93");
 
         OpAICoreConfig config_91095;
@@ -52,7 +53,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "repeat_interleave_grad_apt");
-        this->AICore().AddConfig("ascend950", config_91095);
+        // this->AICore().AddConfig("ascend950", config_91095);
     }
 };
 OP_ADD(RepeatInterleaveGrad);

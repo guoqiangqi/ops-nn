@@ -18,7 +18,7 @@
 #include "conv3d_backprop_input_v2_tiling_data.h"
 
 namespace AscendC {
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 using FixpipeParamsNZ = AscendC::FixpipeParamsV220;
 using FixpipeParamsRowMajor = AscendC::FixpipeParamsV220;
 #elif __CCE_AICORE__ == 310
@@ -218,7 +218,7 @@ public:
 
     __aicore__ inline void SyncAllCores()
     {
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         if constexpr (initOutputFlag == InitOutputFlag::L1_INIT) {
             CrossCoreSetFlag<0, PIPE_MTE3>(SYNC_AIC_FLAG);
         } else if constexpr (initOutputFlag == InitOutputFlag::L0_INIT) {

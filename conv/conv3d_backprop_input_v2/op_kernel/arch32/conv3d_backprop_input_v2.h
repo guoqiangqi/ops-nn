@@ -56,7 +56,7 @@ public:
         dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType*)y);
         dedx_.Init(&(tilingData->conv3DDxTiling));
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         InitMixCoreBuffer(workSpace);
 #endif
     }
@@ -451,7 +451,7 @@ protected:
         singleShapeNInGroup_ = Min(nTail, singleCoreCin1_ * c0_);
     }
 
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)
     {
         l0cOutGm_.SetGlobalBuffer((__gm__ yType*)workSpace);
@@ -643,7 +643,7 @@ protected:
 
     __aicore__ inline void DedxIterateAll()
     {
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         if constexpr (yFormat == FORMAT_NDC1HWC0) {
             dedx_.IterateAll(yGm_[offsetC_], 0); // 1 means atomic add
         } else if constexpr (yFormat == FORMAT_NCDHW) {
