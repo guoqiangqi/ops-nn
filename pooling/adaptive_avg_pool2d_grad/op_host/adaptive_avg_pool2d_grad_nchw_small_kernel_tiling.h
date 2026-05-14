@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file adaptive_avg_pool2d_grad_nchw_tiling.h
- * \brief Unified tiling for both small kernel and big kernel
+ * \file adaptive_avg_pool2d_grad_nchw_small_kernel_tiling.h
+ * \brief Small kernel tiling for adaptive_avg_pool2d_grad
  */
-#ifndef ADAPTIVE_AVG_POOL2D_GRAD_NCHW_TILING_H_
-#define ADAPTIVE_AVG_POOL2D_GRAD_NCHW_TILING_H_
+#ifndef ADAPTIVE_AVG_POOL2D_GRAD_SMALL_KERNEL_TILING_H_
+#define ADAPTIVE_AVG_POOL2D_GRAD_SMALL_KERNEL_TILING_H_
 
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -31,10 +31,14 @@ constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
 constexpr int64_t MAX_INT32 = 2147483647;
+constexpr int64_t TRANS_ADDR_LEN = 16;
+constexpr int64_t KERNEL_SIZE_MAX = 256;
+constexpr int64_t HIGH_THRESHOLD = 128;
+constexpr int64_t WINSIZE_THRESHOLD = 16;
+constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
+constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
 
-constexpr int64_t KERNEL_SIZE_THRESHOLD = 256;
-
-struct AdaptiveAvgPool2dGradNCHWBaseInfo {
+struct AdaptiveAvgPool2dGradNCHWSmallKernelBaseInfo {
     int64_t vRegSize{0};
     int64_t ubBlockSize{0};
     int64_t inputBytes{0};
@@ -46,7 +50,7 @@ struct AdaptiveAvgPool2dGradNCHWBaseInfo {
     int64_t proDataNumInOneBeatT2{0};
 };
 
-struct AdaptiveAvgPool2dGradNCHWSplitInfo {
+struct AdaptiveAvgPool2dGradNCHWSmallKernelSplitInfo {
     int64_t highAxisInner{0};
     int64_t highAxisTail{0};
     int64_t highAxisOuter{0};
@@ -64,20 +68,22 @@ struct AdaptiveAvgPool2dGradNCHWSplitInfo {
     int64_t usedCoreNum{0};
     int64_t totalBaseBlockNum{0};
 
-    int64_t gradInputBufferSize{0};
-    int64_t outputBufferSize{0};
+    int64_t inputQueBufferSize{0};
+    int64_t transQueBufferSize{0};
+    int64_t transOutQueBufferSize{0};
     int64_t totalBufferSize{0};
 };
 
-class AdaptiveAvgPool2dGradTilingNCHW : public AdaptiveAvgPool2dGradTilingBaseV35 {
+class AdaptiveAvgPool2dGradTilingSmallKernel : public AdaptiveAvgPool2dGradTilingBaseV35 {
 public:
-    explicit AdaptiveAvgPool2dGradTilingNCHW(gert::TilingContext* context) : AdaptiveAvgPool2dGradTilingBaseV35(context)
+    explicit AdaptiveAvgPool2dGradTilingSmallKernel(gert::TilingContext* context)
+        : AdaptiveAvgPool2dGradTilingBaseV35(context)
     {}
 
-    ~AdaptiveAvgPool2dGradTilingNCHW() override {}
+    ~AdaptiveAvgPool2dGradTilingSmallKernel() override {}
 
-    AdaptiveAvgPool2dGradOp::AdaptiveAvgPool2dNCHWGradTilingDataV35* tilingData =
-        context_->GetTilingData<AdaptiveAvgPool2dGradOp::AdaptiveAvgPool2dNCHWGradTilingDataV35>();
+    AdaptiveAvgPool2dGradOp::AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35* tilingData =
+        context_->GetTilingData<AdaptiveAvgPool2dGradOp::AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35>();
 
 protected:
     ge::graphStatus DoOpTiling() override;
@@ -91,15 +97,19 @@ protected:
     void DoBufferCalculate();
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
+    bool TrySplitNC();
+    void SplitAlignHW();
+    void SplitUnalignHW();
+    void SearchBestTiling();
     void DoUBTiling();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
 
-    bool TrySplitNC();
-    void SplitAlignHW();
-    void SplitUnalignHW();
-    void SearchBestTiling();
+private:
+    static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner);
+    void DynamicAdjustmentAlignHW();
+    void DynamicAdjustmentHW();
 
 public:
     int64_t gradInputN;
@@ -115,10 +125,10 @@ public:
     int64_t kernelH;
     int64_t kernelW;
 
-    AdaptiveAvgPool2dGradNCHWBaseInfo baseData;
-    AdaptiveAvgPool2dGradNCHWSplitInfo splitData;
+    AdaptiveAvgPool2dGradNCHWSmallKernelBaseInfo baseData;
+    AdaptiveAvgPool2dGradNCHWSmallKernelSplitInfo splitData;
 };
 
 } // namespace optiling
 
-#endif // ADAPTIVE_AVG_POOL2D_GRAD_NCHW_TILING_H_
+#endif // ADAPTIVE_AVG_POOL2D_GRAD_SMALL_KERNEL_TILING_H_

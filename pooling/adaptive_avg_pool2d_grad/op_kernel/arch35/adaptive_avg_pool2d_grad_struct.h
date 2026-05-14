@@ -10,7 +10,7 @@
 
 /*!
  * \file adaptive_avg_pool2d_grad_struct.h
- * \brief adaptive_avg_pool2d_grad unified tiling struct
+ * \brief adaptive_avg_pool2d_grad small kernel tiling struct
  */
 #ifndef ADAPTIVE_AVG_POOL2D_GRAD_STRUCT_H_
 #define ADAPTIVE_AVG_POOL2D_GRAD_STRUCT_H_
@@ -35,9 +35,9 @@ ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
     ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
     ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_SMALL_KERNEL),
     ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64), ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0),
-    ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool2dNCHWGradTilingDataV35)));
+    ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35)));
 
-struct AdaptiveAvgPool2dNCHWGradTilingDataV35 {
+struct AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35 {
     int64_t hInput = 0;
     int64_t wInput = 0;
     int64_t hOutput = 0;
@@ -54,8 +54,9 @@ struct AdaptiveAvgPool2dNCHWGradTilingDataV35 {
     int64_t normalCoreProcessNum = 0;
     int64_t tailCoreProcessNum = 0;
     int64_t usedCoreNum = 0;
-    int64_t gradInputBufferSize = 0;
-    int64_t outputBufferSize = 0;
+    int64_t inputQueBufferSize = 0;
+    int64_t transQueBufferSize = 0;
+    int64_t transOutQueBufferSize = 0;
 };
 
 } // namespace AdaptiveAvgPool2dGradOp
