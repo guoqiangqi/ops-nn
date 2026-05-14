@@ -684,7 +684,7 @@ static ge::graphStatus TilingPrepare4AvgPool3DVec(gert::TilingParseContext* cont
     compileInfo->ub_size = static_cast<int64_t>(ubSizePlatForm);
     OP_CHECK_IF((compileInfo->ub_size <= 0), OP_LOGE(nodeName, "Failed to get ub size."), return ge::GRAPH_FAILED);
     compileInfo->is_ascend_c = true;
-    compileInfo->is_regbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    compileInfo->is_regbase = false;
     OP_LOGD(nodeName, "TilingPrepare4AvgPool3D Vector end.");
 
     return ge::GRAPH_SUCCESS;

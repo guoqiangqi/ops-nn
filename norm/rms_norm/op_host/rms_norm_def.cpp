@@ -72,7 +72,7 @@ public:
         config_regbase.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "rms_norm_apt");
+            .ExtendCfgInfo("opFile.value", "rms_norm");
         this->AICore().AddConfig("ascend950", config_regbase);
         this->AICore().AddConfig("mc62cm12a", config_regbase);
  

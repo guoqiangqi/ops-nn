@@ -84,7 +84,7 @@ __aicore__ inline void SwigluVectorBF16<inType, calcType, outType, bufferNum>::C
     Mul(cLocal, cLocal, bLocal, curTileLen);
     PipeBarrier<PIPE_V>();
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     Cast(cLocal_, cLocal, RoundMode::CAST_RINT, curTileLen);
 #else
     Cast(cLocal_, cLocal, RoundMode::CAST_NONE, curTileLen);

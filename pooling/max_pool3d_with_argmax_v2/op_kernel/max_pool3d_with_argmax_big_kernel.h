@@ -50,7 +50,7 @@ public:
             Duplicate(xLocal[dataCount], T(0), dataCountAlign - dataCount);
             PipeBarrier<PIPE_V>();
         }
-        Compare(mask, xLocal, xLocal, CMPMODE::EQ, dataCountAlign);
+        AscendC::Compare(mask.template ReinterpretCast<int8_t>(), xLocal, xLocal, CMPMODE::EQ, dataCountAlign);
         PipeBarrier<PIPE_V>();
         Not(mask, mask, dataCountAlign / sizeof(MaskType));
         PipeBarrier<PIPE_V>();
@@ -81,7 +81,7 @@ public:
             Duplicate(castToFP32[dataCount], float(0), dataCountAlign - dataCount);
             PipeBarrier<PIPE_V>();
         }
-        Compare(mask, castToFP32, castToFP32, CMPMODE::EQ, dataCountAlign);
+        AscendC::Compare(mask.template ReinterpretCast<int8_t>(), castToFP32, castToFP32, CMPMODE::EQ, dataCountAlign);
         PipeBarrier<PIPE_V>();
         Not(mask, mask, dataCountAlign / sizeof(MaskType));
         PipeBarrier<PIPE_V>();

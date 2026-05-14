@@ -347,7 +347,7 @@ public:
     __aicore__ inline void CopyRstdIn(uint32_t iOuter, uint32_t calcRow)
     {
         LocalTensor<float> rstdLocal = inQueRstd_.AllocTensor<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParamsRstd{1, (uint32_t)(calcRow * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{true, 0, 0, 0};
         DataCopyPad(rstdLocal, rstdGm_[iOuter * rowFactor_], dataCopyParamsRstd, padParams);
@@ -437,7 +437,7 @@ public:
     {
         LocalTensor<T_DY> dx = outQueDX_.DeQue<T_DY>();
         uint32_t gmOffset = nIdx * colVal_ + chunkStart + dIdx * ubFactor_;
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParams{1, (uint32_t)(calcLen * sizeof(T_DY)), 0, 0, 0};
         DataCopyPad(dxGm_[gmOffset], dx, dataCopyParams);
 #else
@@ -461,7 +461,7 @@ public:
         DataCopyPadExtParams<float> padParams{true, 0, 0, 0};
         for (uint32_t blockidx = 0; blockidx < blockDim_; blockidx++) {
             LocalTensor<float> dgammaPart = inQueGamma_.AllocTensor<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
             DataCopyPad(dgammaPart, workspaceGm_[blockidx * colVal_ + j * ubFactor_], dataCopyParams, padParams);
 #else
             DataCopy(dgammaPart, workspaceGm_[blockidx * colVal_ + j * ubFactor_], calcCol_align);
@@ -474,7 +474,7 @@ public:
         }
         outQueDgamma_.EnQue(dgamma);
         LocalTensor<float> dgammaOut = outQueDgamma_.DeQue<float>();
-#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
         DataCopyExtParams dataCopyParamsOut{1, (uint32_t)(calcCol * sizeof(float)), 0, 0, 0};
         DataCopyPad(dgammaGm_[j * ubFactor_], dgammaOut, dataCopyParamsOut);
 #else

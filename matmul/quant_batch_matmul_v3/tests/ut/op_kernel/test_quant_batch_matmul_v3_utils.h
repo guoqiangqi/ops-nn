@@ -203,7 +203,7 @@ public:
 
         return params;
     }
-    #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+    #if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     static void TestOneParamCase(const QuantBatchMatmulV3TestParam &param)
     {
         int64_t batchA = param.batchA > 0 ? param.batchA : 1L;

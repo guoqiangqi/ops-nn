@@ -62,7 +62,7 @@ ASCENDC_TPL_ARGS_DECL(
 ASCENDC_TPL_SEL(
 #if defined(__CCE_AICORE__)
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
 
 #if (ORIG_DTYPE_Y == DT_FLOAT16)  // fp16
 
