@@ -31,14 +31,19 @@ template <typename T>
 __simt_callee__ __aicore__ inline int SimtScalarCompare(T lhs, T rhs)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value) {
-        uint16_t lu = *reinterpret_cast<const uint16_t *>(&lhs) ^ 0x8000U;
-        uint16_t ru = *reinterpret_cast<const uint16_t *>(&rhs) ^ 0x8000U;
+        uint16_t lu = *reinterpret_cast<const uint16_t *>(&lhs);
+        uint16_t ru = *reinterpret_cast<const uint16_t *>(&rhs);
+        // totalOrder: negative → invert all bits, positive → flip sign bit only
+        if (lu & 0x8000U) { lu = ~lu; } else { lu ^= 0x8000U; }
+        if (ru & 0x8000U) { ru = ~ru; } else { ru ^= 0x8000U; }
         if (lu < ru) return -1;
         if (lu > ru) return 1;
         return 0;
     } else if constexpr (IsSameType<T, double>::value) {
-        uint64_t lu = *reinterpret_cast<const uint64_t *>(&lhs) ^ 0x8000000000000000ULL;
-        uint64_t ru = *reinterpret_cast<const uint64_t *>(&rhs) ^ 0x8000000000000000ULL;
+        uint64_t lu = *reinterpret_cast<const uint64_t *>(&lhs);
+        uint64_t ru = *reinterpret_cast<const uint64_t *>(&rhs);
+        if (lu & 0x8000000000000000ULL) { lu = ~lu; } else { lu ^= 0x8000000000000000ULL; }
+        if (ru & 0x8000000000000000ULL) { ru = ~ru; } else { ru ^= 0x8000000000000000ULL; }
         if (lu < ru) return -1;
         if (lu > ru) return 1;
         return 0;
