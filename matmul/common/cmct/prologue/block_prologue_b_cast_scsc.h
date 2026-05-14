@@ -390,6 +390,14 @@ private:
             intriParams.srcStride = intriParams.srcStride >> INT4_DTYPE_PARAM;
             intriParams.dstStride = intriParams.dstStride >> INT4_DTYPE_PARAM;
         }
+        if (kUbLen_ % ONE_BLOCK_SIZE > 0) {
+            padParams.isPad = true;
+            padParams.leftPadding = 0;
+            padParams.rightPadding = ONE_BLOCK_SIZE - (kUbLen_ % ONE_BLOCK_SIZE);
+            padParams.paddingValue = 0;
+        }
+        
+
         uint64_t weightInOffset = ubBufIdx_ * (vecWeightInLen_ << INT4_DTYPE_PARAM) / l1BufNum_;
         AscendC::GlobalTensor<ElementIn> srcTensor;
         srcTensor.SetGlobalBuffer(bGlobal.address_);
