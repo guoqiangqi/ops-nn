@@ -129,10 +129,6 @@ private:
         }
     }
 
-    __aicore__ inline void CheckUpperBound(LocalTensor<float>& floatLocal,
-        LocalTensor<float>& workLocal, LocalTensor<int32_t>& workingLocal,
-        LocalTensor<int32_t>& boundsLocal, uint64_t tensorIdx, uint32_t count);
-
     __aicore__ inline void ProcessBatch(uint64_t tensorIdx, uint32_t count, uint64_t offset)
     {
         LocalTensor<T> indexLocal = indicesQue_.AllocTensor<T>();
