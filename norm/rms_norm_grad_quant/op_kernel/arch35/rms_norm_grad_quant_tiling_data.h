@@ -16,7 +16,7 @@
 #ifndef RMS_NORM_GRAD_QUANT_TILING_DATA_H
 #define RMS_NORM_GRAD_QUANT_TILING_DATA_H
 
-struct RmsNormGradRegbaseDxTilingData {
+struct RmsNormGradQuantRegbaseDxTilingData {
     uint64_t rows;
     uint64_t cols;
     uint64_t blockFactorDx;
@@ -24,7 +24,7 @@ struct RmsNormGradRegbaseDxTilingData {
     uint64_t usedCoreNumDx;
 };
 
-struct RmsNormGradRegbaseTilingData {
+struct RmsNormGradQuantRegbaseTilingData {
     uint64_t tailCoreNumDG;
     uint64_t colsPerCoreDG;
     uint64_t colsLastCoreDG;
@@ -44,10 +44,10 @@ struct RmsNormGradRegbaseTilingData {
     uint64_t isFullLoad;
     uint64_t isMultiColset;
 
-    RmsNormGradRegbaseDxTilingData dxTilingData;
+    RmsNormGradQuantRegbaseDxTilingData dxTilingData;
 };
 
-struct RmsNormGradRegbaseBigMTilingData{
+struct RmsNormGradQuantRegbaseBigMTilingData{
     uint64_t dgammaUsedCoreNum;
     uint64_t dgammaMPerBlock;
     uint64_t dgammaMReminder;
@@ -75,7 +75,7 @@ struct RmsNormGradRegbaseBigMTilingData{
     uint64_t dgammaAOuterStg1;
     uint64_t dgammaATailStg1;
 
-    RmsNormGradRegbaseDxTilingData dxTilingData;
+    RmsNormGradQuantRegbaseDxTilingData dxTilingData;
 };
 
 struct RmsNormGradQuantRegbaseEmptyTilingData {

@@ -171,7 +171,7 @@ protected:
 
     ge::DataType dyDtype_{ge::DataType::DT_FLOAT};
     uint32_t tilingKey_{0};
-    RmsNormGradRegbaseTilingData tilingData_;
+    RmsNormGradQuantRegbaseTilingData tilingData_;
     ge::graphStatus CheckShapeBeSameWithOne(gert::Shape& shape);
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
     ge::graphStatus CheckInputsShape();
@@ -250,7 +250,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    RmsNormGradRegbaseBigMTilingData tilingData_;
+    RmsNormGradQuantRegbaseBigMTilingData tilingData_;
 
     ge::graphStatus DgammaDoTiling();
     ge::graphStatus DgammaDoTilingStg0();
