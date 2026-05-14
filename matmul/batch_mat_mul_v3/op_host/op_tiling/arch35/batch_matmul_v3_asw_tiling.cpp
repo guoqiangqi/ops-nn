@@ -91,7 +91,7 @@ void BatchMatMulV3AswTiling::CheckTensorApiSupport()
         isSplitK = true;
     }
     // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (!isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
+    apiLevel_ = (!isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::HIGH_LEVEL;
 }
 
 // bool BatchMatMulV3AswTiling::IsTransposeNonContiguous(uint64_t idx) const

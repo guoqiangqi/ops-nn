@@ -46,7 +46,8 @@ protected:
 
     // bool IsTransposeNonContiguous(uint64_t idx) const;
     // bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
-    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::BASIC_LEVEL};
+    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::HIGH_LEVEL};
+    MatMulV3FullLoad fullLoad_ {MatMulV3FullLoad::NONE_FULL_LOAD};
 };
 }
 }
