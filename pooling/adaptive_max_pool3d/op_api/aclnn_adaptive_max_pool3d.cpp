@@ -334,20 +334,17 @@ static aclnnStatus DoMaxPool3D(
     kernelSizeArr.push_back(kernelDSize);
     kernelSizeArr.push_back(kernelHSize);
     kernelSizeArr.push_back(kernelWSize);
-    const aclIntArray* kernelSizeRaw = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
-    CHECK_RET(kernelSizeRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    std::unique_ptr<aclIntArray*, void (*)(const aclIntArray*)> kernelSize(kernelSizeRaw, aclDestroyIntArray);
-    const aclIntArray* strideRaw = aclCreateIntArray(kernelSizeArr.data(), kernelSizeArr.size());
-    CHECK_RET(strideRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    std::unique_ptr<aclIntArray*, void (*)(const aclIntArray*)> stride(strideRaw, aclDestroyIntArray);
+    const aclIntArray* kernelSize = executor->AllocIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    CHECK_RET(kernelSize != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclIntArray* stride = executor->AllocIntArray(kernelSizeArr.data(), kernelSizeArr.size());
+    CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
     std::vector<int64_t> paddingArr = {0, 0, 0};
-    const aclIntArray* paddingRaw = aclCreateIntArray(paddingArr.data(), paddingArr.size());
-    CHECK_RET(paddingRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    std::unique_ptr<aclIntArray*, void (*)(const aclIntArray*)> padding(paddingRaw, aclDestroyIntArray);
+    const aclIntArray* padding = executor->AllocIntArray(paddingArr.data(), paddingArr.size());
+    CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
     std::vector<int64_t> dilationArr = {1, 1, 1};
-    const aclIntArray* dilationRaw = aclCreateIntArray(dilationArr.data(), dilationArr.size());
-    CHECK_RET(dilationRaw != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    std::unique_ptr<aclIntArray*, void (*)(const aclIntArray*)> dilation(dilationRaw, aclDestroyIntArray);
+    const aclIntArray* dilation = executor->AllocIntArray(dilationArr.data(), dilationArr.size());
+    CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     bool ceilMode = false;
     std::string dataFormat = "NCDHW";
     const aclTensor* outResult = nullptr;
@@ -355,10 +352,10 @@ static aclnnStatus DoMaxPool3D(
     if (Ops::NN::AclnnUtil::IsRegbase()){
         auto indicesDtype = indices->GetDataType();
         std::tie(outResult, indicesResult) =
-            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize.get(), stride.get(), padding.get(), dilation.get(), ceilMode, dataFormat, executor, indicesDtype);
+            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize, stride, padding, dilation, ceilMode, dataFormat, executor, indicesDtype);
     } else {
         std::tie(outResult, indicesResult) =
-            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize.get(), stride.get(), padding.get(), dilation.get(), ceilMode, dataFormat, executor);
+            l0op::MaxPool3DWithArgmaxV2Ncdhw(self, kernelSize, stride, padding, dilation, ceilMode, dataFormat, executor);
     }
     CHECK_RET(outResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(indicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
