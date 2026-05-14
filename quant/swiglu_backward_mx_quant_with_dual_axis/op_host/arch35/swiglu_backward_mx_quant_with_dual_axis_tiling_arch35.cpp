@@ -261,14 +261,15 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::CheckYShape(const gert:
         dimM *= xShape.GetDim(i);
     }
     tilingParams_.dimM = dimM;
-    tilingParams_.dimN = lastDim; // 反向: 量化输入是 concat(gradA, gradB) = [dimM, 2N]，dimN = lastDim
+    tilingParams_.dimN = lastDim / DIGIT_TWO; // kernel 按 N 切列（和正向一致），输出 concat 到 [dimM, 2N]
     printf("[DEBUG] CheckYShape: dimM=%ld, dimN=%ld, y1.GetDim(0)=%ld, y1.GetDim(1)=%ld\n",
         tilingParams_.dimM, tilingParams_.dimN, y1Shape.GetDim(0), y1Shape.GetDim(1));
-    // 校验 y1 展平后 shape = [dimM, dimN]
+    // 校验 y1 展平后 shape = [dimM, 2*dimN]（输出是 concat(gradA, gradB)）
+    int64_t outputLastDim = tilingParams_.dimN * DIGIT_TWO; // 2N
     std::string reasonMsg = "x shape is " + Ops::Base::ToString(xShape) +
-        ". y1 must be 2D [dimM, dimN] where dimM=" + std::to_string(dimM) + ", dimN=" + std::to_string(lastDim);
+        ". y1 must be 2D [dimM, 2N] where dimM=" + std::to_string(dimM) + ", 2N=" + std::to_string(outputLastDim);
     OP_CHECK_IF(
-        y1Shape.GetDim(0) != tilingParams_.dimM || y1Shape.GetDim(1) != tilingParams_.dimN,
+        y1Shape.GetDim(0) != tilingParams_.dimM || y1Shape.GetDim(1) != outputLastDim,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y1", Ops::Base::ToString(y1Shape).c_str(),
         reasonMsg.c_str()),
         return ge::GRAPH_FAILED);
@@ -490,7 +491,7 @@ ge::graphStatus SwigluBackwardMxQuantWithDualAxisTiling::SetTilingData()
     tilingData_->splitBlockH = tilingParams_.splitBlockH;
     tilingData_->dimNBlockNum = tilingParams_.dimNBlockNum;
     tilingData_->dimNTail = tilingParams_.dimNTail;
-    tilingData_->yGradRowStride = tilingParams_.dimN / DIGIT_TWO; // yGrad 行步长 = N = dimN/2
+    tilingData_->yGradRowStride = tilingParams_.dimN; // yGrad 行步长 = N = dimN
     return ge::GRAPH_SUCCESS;
 }
 
