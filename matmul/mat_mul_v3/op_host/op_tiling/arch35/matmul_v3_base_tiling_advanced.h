@@ -87,12 +87,12 @@ protected:
 
     bool CheckBasicApiTilingKey(uint64_t tilingkey) const
     {
-        return MatMulV3TilingKey().GetApiLevel(tilingkey) == MatMulV3ApiLevel::BASIC_LEVEL;
+        return MatMulV3TilingKey().GetApiLevel(tilingkey) != MatMulV3ApiLevel::HIGH_LEVEL;
     }
 
     bool CheckIterBatchBasicApi(uint64_t tilingkey) const
     {
-        return (MatMulV3TilingKey().GetApiLevel(tilingkey) == MatMulV3ApiLevel::BASIC_LEVEL &&
+        return (MatMulV3TilingKey().GetApiLevel(tilingkey) != MatMulV3ApiLevel::HIGH_LEVEL &&
                 MatMulV3TilingKey().GetBatchModel(tilingkey) == MatMulV3BatchModel::SINGLE_BIAS_MODEL);
     }
 
@@ -375,17 +375,16 @@ protected:
         auto mat2Shape = context_->GetInputShape(1)->GetOriginShape();
         auto selfStorageShape = context_->GetInputShape(0)->GetStorageShape();
         // 非连续Slice校验
-        if (args_.isSlice) {
+        // TensorV2 & 3d && storageShape 1d
+        if (context_->InputIsView(0) && selfViewShape.GetDimNum() == 3 && mat2Shape.GetDimNum() == 2 &&
+            selfStorageShape.GetDimNum() == 1) {
             auto selfViewStride = context_->GetInputStride(0);
             tilingData.sliceM = selfViewShape[1];                  // sliceM=self[1], ndNum = baseM/sliceM
             tilingData.srcNdStride = selfViewStride->GetStride(0); // oriM * srcK
-            tilingData.isSlice = true;
         } else {
             tilingData.sliceM = runInfo_.baseM;
             tilingData.srcNdStride = 1;
         }
-        // 切K判断条件
-        tilingData.isSplitK = args_.isSplitK;
         tilingData.innerBatch = runInfo_.innerBatch;
         return ge::GRAPH_SUCCESS;
     };
