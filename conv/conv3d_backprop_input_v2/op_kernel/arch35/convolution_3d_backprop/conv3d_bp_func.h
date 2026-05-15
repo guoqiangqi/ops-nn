@@ -969,9 +969,31 @@ static __aicore__ inline bool AdvanceIterIndices(Intf *self)
 
 template <class Intf, bool sync>
 struct Iterate {
+    // 一次iterate计算(baseM, baseN, baseD)，当前baseD=1
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline bool call(Intf *self, bool enPartialSum, bool hasBias)
     {
+        /*
+        |   <---------singleShapeM------->        |
+        |  <---L1A_ping--->  |  <---L1A_pong--->  |
+        |_L0A1_|_L0A2_|_L0A3_|_L0A4_|_L0A5_|_L0A6_|
+        ↑  <--curStepM_-->    |                    ↑
+        curML0Idx_            ↑                  mIter_
+        curML1Idx_        next_curML1Idx
+
+        |   <---------singleShapeN------->        |
+        |  <---L1B_ping--->  |  <---L1B_pong--->  |
+        |_L0B1_|_L0B2_|_L0B3_|_L0B4_|_L0B5_|_L0B6_|
+        ↑  <--curStepN_-->    |                    ↑
+        curNL0Idx_            ↑                   nIter_
+        curNL1Idx_       next_curNL1Idx
+
+        order_N表示L1上驻留B循环A，顺序为L1A_ping * L1B_ping, L1A_pong * L1B_ping，L1A_ping * L1B_pong，L1A_pong *
+        L1B_pong L0上也是驻留B，循环A order_N: L0A1*L0B1, L0A2*L0B1, L0A3*L0B1, L0A1*L0B2 …………
+        L0A3*L0B3，L0A4*L0B1，L0A5*L0B1 …… L0A6*L0B6 order_M: L0A1*L0B1, L0A1*L0B2, L0A1*L0B3, L0A2*L0B1 …………
+        L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
+        */
+        // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
         if (!self->ctx.enableSplitK_) {
             self->ctx.computeBiasOnce_ = false;
         }
