@@ -340,7 +340,7 @@ public:
         } else {
             RegTensor<T_IN> xIn; // 数据类型转化存疑
             DataCopy<T_IN, LoadDist::DIST_BRC_B16>(xIn, src);
-            Cast<float, T_IN, castTraitF162F32>(dst, xIn, preg);
+            Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
         }
     }
 

@@ -512,7 +512,7 @@ private:
     uint32_t curCols_;
     TPipe* Ppipe_ = nullptr;
 
-    const RmsNormGradRegbaseTilingData* tiling_;
+    const RmsNormGradQuantRegbaseTilingData* tiling_;
 };
 } // namespace RmsNormGrad
 #endif // RMS_NORM_GRAD_REGBASE_DGAMMA_H
