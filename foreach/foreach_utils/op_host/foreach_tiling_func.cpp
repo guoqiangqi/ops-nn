@@ -106,7 +106,6 @@ constexpr uint8_t FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE = 22;
 constexpr uint8_t FOREACH_SIN_OP_CODE = 23;
 constexpr uint8_t FOREACH_ABS_OP_CODE = 24;
 constexpr uint8_t FOREACH_MUL_SCALAR_OP_CODE = 25;
-constexpr uint8_t FOREACH_EXP_OP_CODE = 26;
 constexpr uint8_t FOREACH_MAXIMUM_LIST_OP_CODE = 27;
 constexpr uint8_t FOREACH_ADD_LIST_OP_CODE = 28;
 constexpr uint8_t FOREACH_ROUND_OFF_NUM_OP_CODE = 29;
@@ -1081,17 +1080,7 @@ private:
      */
     void DivideUbMemory8(uint64_t ubSizePlatForm)
     {
-        if (opCode == FOREACH_EXP_OP_CODE) {
-            // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
-            // foreach_exp
-            uint32_t totalSize = uint32_t(ubSizePlatForm - 1024 - tilingData.GetDataSize());
-            if (dataType == ge::DT_BF16) {
-                totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
-            }
-            uint32_t canUseUbSize = static_cast<uint32_t>(totalSize / 2U);
-            inputsTensorUbSize = (dataType == ge::DT_BF16) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                                             canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
-        } else if (opCode == FOREACH_MAXIMUM_LIST_OP_CODE) {
+        if (opCode == FOREACH_MAXIMUM_LIST_OP_CODE) {
             // The remaining UB size is split in six, double buffer enabled, and rounded down 32 bytes.
             // foreach_maximum_list
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
@@ -1397,28 +1386,10 @@ static ge::graphStatus Tiling4ForeachDivScalarListTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachErfTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ERF_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachErfcTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(FOREACH_ERFC_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachExpTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_EXP_OP_CODE) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();
@@ -1864,16 +1835,8 @@ IMPL_OP_OPTILING(ForeachDivScalarList)
     .Tiling(Tiling4ForeachDivScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachErf)
-    .Tiling(Tiling4ForeachErfTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 IMPL_OP_OPTILING(ForeachErfc)
     .Tiling(Tiling4ForeachErfcTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachExp)
-    .Tiling(Tiling4ForeachExpTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachExpm1)
