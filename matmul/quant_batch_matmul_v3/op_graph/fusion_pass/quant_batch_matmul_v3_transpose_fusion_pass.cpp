@@ -23,27 +23,27 @@ using namespace ge::fusion;
 
 namespace ops {
 namespace {
-constexpr char kPassName[] = "QuantBatchMatmulV3TransposeFusionPass";
-constexpr char kLimitPassName[] = "QuantBatchMatmulV3TransposeLimitFusionPass";
-constexpr char kQuantBatchMatmulV3[] = "QuantBatchMatmulV3";
-constexpr char kTranspose[] = "Transpose";
-constexpr char kTransposeD[] = "TransposeD";
-constexpr char kReshape[] = "Reshape";
-constexpr char kBitcast[] = "Bitcast";
+constexpr char PASS_NAME[] = "QuantBatchMatmulV3TransposeFusionPass";
+constexpr char LIMIT_PASS_NAME[] = "QuantBatchMatmulV3TransposeLimitFusionPass";
+constexpr char OP_TYPE_QUANTBMMV3[] = "QuantBatchMatmulV3";
+constexpr char OP_TYPE_TRANSPOSE[] = "Transpose";
+constexpr char OP_TYPE_TRANSPOSED[] = "TransposeD";
+constexpr char OP_TYPE_RESHAPE[] = "Reshape";
+constexpr char OP_TYPE_BITCAST[] = "Bitcast";
 
-constexpr int64_t kX1Index = 0;
-constexpr int64_t kX2Index = 1;
-constexpr int64_t kX2ScaleIndex = 2;
-constexpr int64_t kX1ScaleIndex = 5;
-constexpr int64_t kMinShapeLen = 2;
-constexpr int64_t kMxScaleShapeLen = 3;
-constexpr int64_t kInnerShapeLimit = 65535;
-constexpr size_t kLastDimOffset = 1;
-constexpr size_t kSecondLastDimOffset = 2;
+constexpr int X1_INDEX = 0;
+constexpr int X2_INDEX = 1;
+constexpr int X2_SCALE_INDEX = 2;
+constexpr int X1_SCALE_INDEX = 5;
+constexpr int MINI_SHAPE_LEN = 2;
+constexpr int MX_SCALE_LEN = 3;
+constexpr int INNER_SHAPE_LIMIT = 65535;
+constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 
 struct PlatformSupport {
-    bool l12btBf16 = false;
-    bool mmadS8S4 = false;
+    bool supportL12btBf16 = false;
+    bool supportMmadS8S4 = false;
 };
 
 bool IsType(const GNodePtr& node, const char* type)
@@ -57,16 +57,16 @@ bool IsType(const GNodePtr& node, const char* type)
 
 bool IsTransposeType(const GNodePtr& node)
 {
-    return IsType(node, kTranspose) || IsType(node, kTransposeD);
+    return IsType(node, OP_TYPE_TRANSPOSE) || IsType(node, OP_TYPE_TRANSPOSED);
 }
 
 GNodePtr GetInputNode(const GNode& node, int64_t inputIndex, int64_t* outputIndex = nullptr)
 {
-    auto [inputNode, inputPort] = node.GetInDataNodesAndPortIndexs(inputIndex);
+    auto [nodeInput, inputPort] = node.GetInDataNodesAndPortIndexs(inputIndex);
     if (outputIndex != nullptr) {
         *outputIndex = inputPort;
     }
-    return inputNode;
+    return nodeInput;
 }
 
 bool IsLegalDataType(DataType dtype, const std::vector<DataType>& legalDtypes)
@@ -86,73 +86,73 @@ bool HasDynamicDim(const ge::Shape& shape)
 
 PlatformSupport GetPlatformSupport()
 {
-    PlatformSupport support;
+    PlatformSupport platformSupport;
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
         GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to get platform info.");
-        return support;
+        OP_LOGW(PASS_NAME, "Failed to get platform info.");
+        return platformSupport;
     }
 
     auto l12btIter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_l12bt");
     if (l12btIter != platformInfo.ai_core_intrinsic_dtype_map.end()) {
-        support.l12btBf16 = std::find(l12btIter->second.begin(), l12btIter->second.end(), "bf16") !=
-                            l12btIter->second.end();
+        platformSupport.supportL12btBf16 = std::find(l12btIter->second.begin(), l12btIter->second.end(), "bf16") !=
+                                           l12btIter->second.end();
     }
     auto mmadIter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_mmad");
     if (mmadIter != platformInfo.ai_core_intrinsic_dtype_map.end()) {
-        support.mmadS8S4 = std::find(mmadIter->second.begin(), mmadIter->second.end(), "s8s4") !=
-                           mmadIter->second.end();
+        platformSupport.supportMmadS8S4 = std::find(mmadIter->second.begin(), mmadIter->second.end(), "s8s4") !=
+                                          mmadIter->second.end();
     }
-    return support;
+    return platformSupport;
 }
 
-bool CheckNodeDtype(const GNode& node)
+bool CheckNodeDtype(const GNode& nodeQuantBmmv3)
 {
-    static const std::vector<DataType> kLegalInputDtypes = {
+    static const std::vector<DataType> legalInputDtypes = {
         DT_INT8, DT_INT4, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8, DT_FLOAT4_E2M1};
-    static const std::vector<DataType> kLegalOutputDtypes = {DT_INT8, DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT};
+    static const std::vector<DataType> legalOutDtypes = {DT_INT8, DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT};
 
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc outputDesc;
-    if (node.GetInputDesc(kX1Index, x1Desc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(kX2Index, x2Desc) != GRAPH_SUCCESS ||
-        node.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to get QuantBatchMatmulV3 input or output desc.");
+    if (nodeQuantBmmv3.GetInputDesc(X1_INDEX, x1Desc) != GRAPH_SUCCESS ||
+        nodeQuantBmmv3.GetInputDesc(X2_INDEX, x2Desc) != GRAPH_SUCCESS ||
+        nodeQuantBmmv3.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OP_LOGW(PASS_NAME, "Failed to get QuantBatchMatmulV3 input or output desc.");
         return false;
     }
-    if (!IsLegalDataType(x1Desc.GetDataType(), kLegalInputDtypes)) {
-        OP_LOGW(kPassName, "X1 dtype does not support QuantBatchMatmulV3 transpose fusion.");
+    if (!IsLegalDataType(x1Desc.GetDataType(), legalInputDtypes)) {
+        OP_LOGW(PASS_NAME, "X1 dtype does not support QuantBatchMatmulV3 transpose fusion.");
         return false;
     }
-    if (!IsLegalDataType(x2Desc.GetDataType(), kLegalInputDtypes)) {
-        OP_LOGW(kPassName, "X2 dtype does not support QuantBatchMatmulV3 transpose fusion.");
+    if (!IsLegalDataType(x2Desc.GetDataType(), legalInputDtypes)) {
+        OP_LOGW(PASS_NAME, "X2 dtype does not support QuantBatchMatmulV3 transpose fusion.");
         return false;
     }
-    if (!IsLegalDataType(outputDesc.GetDataType(), kLegalOutputDtypes)) {
-        OP_LOGW(kPassName, "Output dtype does not support QuantBatchMatmulV3 transpose fusion.");
+    if (!IsLegalDataType(outputDesc.GetDataType(), legalOutDtypes)) {
+        OP_LOGW(PASS_NAME, "Output dtype does not support QuantBatchMatmulV3 transpose fusion.");
         return false;
     }
     return true;
 }
 
-bool CheckNodeShape(const GNode& node)
+bool CheckNodeShape(const GNode& nodeQuantBmmv3)
 {
     TensorDesc x1Desc;
     TensorDesc x2Desc;
-    if (node.GetInputDesc(kX1Index, x1Desc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(kX2Index, x2Desc) != GRAPH_SUCCESS) {
+    if (nodeQuantBmmv3.GetInputDesc(X1_INDEX, x1Desc) != GRAPH_SUCCESS ||
+        nodeQuantBmmv3.GetInputDesc(X2_INDEX, x2Desc) != GRAPH_SUCCESS) {
         return false;
     }
-    return x1Desc.GetOriginShape().GetDimNum() >= kMinShapeLen &&
-           x2Desc.GetOriginShape().GetDimNum() >= kMinShapeLen;
+    return x1Desc.GetOriginShape().GetDimNum() >= MINI_SHAPE_LEN &&
+           x2Desc.GetOriginShape().GetDimNum() >= MINI_SHAPE_LEN;
 }
 
-bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& inputNode, bool isDynamic)
+bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput, bool isDynamic)
 {
-    if (!IsType(inputNode, kReshape)) {
+    if (!IsType(nodePerInput, OP_TYPE_RESHAPE)) {
         return false;
     }
     if (isDynamic) {
@@ -160,160 +160,161 @@ bool IsReshapeTrans(const TensorDesc& inputDesc, const GNodePtr& inputNode, bool
     }
 
     auto shape = inputDesc.GetShape();
-    if (shape.GetDimNum() < kMinShapeLen) {
+    if (shape.GetDimNum() < MINI_SHAPE_LEN) {
         return false;
     }
 
     TensorDesc reshapeInputDesc;
     TensorDesc reshapeOutputDesc;
-    if (inputNode->GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS ||
-        inputNode->GetOutputDesc(0, reshapeOutputDesc) != GRAPH_SUCCESS) {
+    if (nodePerInput->GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS ||
+        nodePerInput->GetOutputDesc(0, reshapeOutputDesc) != GRAPH_SUCCESS) {
         return false;
     }
-    auto inputShape = reshapeInputDesc.GetShape();
-    auto outputShape = reshapeOutputDesc.GetShape();
-    if (inputDesc.GetDataType() == DT_FLOAT8_E8M0 && inputShape.GetDimNum() == kMxScaleShapeLen &&
-        outputShape.GetDimNum() == kMxScaleShapeLen && inputShape.GetDim(0) == outputShape.GetDim(1) &&
-        inputShape.GetDim(1) == outputShape.GetDim(0) &&
-        (inputShape.GetDim(0) == 1 || inputShape.GetDim(1) == 1)) {
+    auto shapeInput = reshapeInputDesc.GetShape();
+    auto shapeOut = reshapeOutputDesc.GetShape();
+    if (inputDesc.GetDataType() == DT_FLOAT8_E8M0 && shapeInput.GetDimNum() == MX_SCALE_LEN &&
+        shapeOut.GetDimNum() == MX_SCALE_LEN && shapeInput.GetDim(0) == shapeOut.GetDim(1) &&
+        shapeInput.GetDim(1) == shapeOut.GetDim(0) &&
+        (shapeInput.GetDim(0) == 1 || shapeInput.GetDim(1) == 1)) {
         return true;
     }
 
-    return shape.GetDim(shape.GetDimNum() - kLastDimOffset) == 1 ||
-           shape.GetDim(shape.GetDimNum() - kSecondLastDimOffset) == 1;
+    return shape.GetDim(shape.GetDimNum() - LAST_FIRST_DIM_INDEX) == 1 ||
+           shape.GetDim(shape.GetDimNum() - LAST_SECOND_DIM_INDEX) == 1;
 }
 
-bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& inputNode, bool isDynamic)
+bool IsNodeEqualTrans(const TensorDesc& inputDesc, const GNodePtr& nodePerInput, bool isDynamic)
 {
-    return IsTransposeType(inputNode) || IsReshapeTrans(inputDesc, inputNode, isDynamic);
+    return IsTransposeType(nodePerInput) || IsReshapeTrans(inputDesc, nodePerInput, isDynamic);
 }
 
 GNodePtr GetInputBeforeBitcast(const GNode& node, int64_t inputIndex, bool isBitcastPattern)
 {
-    auto inputNode = GetInputNode(node, inputIndex);
-    if (isBitcastPattern && IsType(inputNode, kBitcast)) {
-        return GetInputNode(*inputNode, 0);
+    auto nodeBeforeInput = GetInputNode(node, inputIndex);
+    if (isBitcastPattern && IsType(nodeBeforeInput, OP_TYPE_BITCAST)) {
+        return GetInputNode(*nodeBeforeInput, 0);
     }
-    return inputNode;
+    return nodeBeforeInput;
 }
 
-bool IsBitcastPattern(const GNode& node, bool isDynamic)
+bool IsBitcastPattern(const GNode& nodeQuantBmmv3, bool isDynamic)
 {
-    static const std::array<int64_t, 4> kIndicesToCheck = {kX1Index, kX2Index, kX1ScaleIndex, kX2ScaleIndex};
-    for (auto index : kIndicesToCheck) {
-        auto inputNode = GetInputNode(node, index);
-        if (!IsType(inputNode, kBitcast)) {
+    static const std::array<int64_t, 4> indicesToCheck = {X1_INDEX, X2_INDEX, X1_SCALE_INDEX, X2_SCALE_INDEX};
+    for (auto index : indicesToCheck) {
+        auto nodeBeforeInput = GetInputNode(nodeQuantBmmv3, index);
+        if (!IsType(nodeBeforeInput, OP_TYPE_BITCAST)) {
             continue;
         }
-        auto preNode = GetInputNode(*inputNode, 0);
-        if (index == kX1ScaleIndex || index == kX2ScaleIndex) {
+        auto nodeBefore = GetInputNode(*nodeBeforeInput, 0);
+        if (index == X1_SCALE_INDEX || index == X2_SCALE_INDEX) {
             TensorDesc inputDesc;
-            if (node.GetInputDesc(index, inputDesc) == GRAPH_SUCCESS &&
-                IsNodeEqualTrans(inputDesc, preNode, isDynamic)) {
+            if (nodeQuantBmmv3.GetInputDesc(index, inputDesc) == GRAPH_SUCCESS &&
+                IsNodeEqualTrans(inputDesc, nodeBefore, isDynamic)) {
                 return true;
             }
-        } else if (IsTransposeType(preNode)) {
+        } else if (IsTransposeType(nodeBefore)) {
             return true;
         }
     }
     return false;
 }
 
-bool CheckQuantBatchMatmulV3(const GNode& node)
+bool CheckQuantBatchMatmulV3(const GNode& nodeQuantBmmv3)
 {
     AscendString nodeType;
-    return node.GetType(nodeType) == GRAPH_SUCCESS && nodeType == kQuantBatchMatmulV3;
+    return nodeQuantBmmv3.GetType(nodeType) == GRAPH_SUCCESS && nodeType == OP_TYPE_QUANTBMMV3;
 }
 
-bool IsDynamicNode(const GNode& node)
+bool IsDynamicNode(const GNode& nodeQuantBmmv3)
 {
     TensorDesc x1Desc;
     TensorDesc x2Desc;
-    if (node.GetInputDesc(kX1Index, x1Desc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(kX2Index, x2Desc) != GRAPH_SUCCESS) {
+    if (nodeQuantBmmv3.GetInputDesc(X1_INDEX, x1Desc) != GRAPH_SUCCESS ||
+        nodeQuantBmmv3.GetInputDesc(X2_INDEX, x2Desc) != GRAPH_SUCCESS) {
         return false;
     }
     return HasDynamicDim(x1Desc.GetShape()) || HasDynamicDim(x2Desc.GetShape());
 }
 
-bool CheckTranspose(const GNode& node, bool isBitcastPattern)
+bool CheckTranspose(const GNode& nodeQuantBmmv3, bool isBitcastPattern)
 {
-    auto x1Node = GetInputBeforeBitcast(node, kX1Index, isBitcastPattern);
-    auto x2Node = GetInputBeforeBitcast(node, kX2Index, isBitcastPattern);
-    if (x1Node == nullptr || x2Node == nullptr) {
+    auto nodeX1 = GetInputBeforeBitcast(nodeQuantBmmv3, X1_INDEX, isBitcastPattern);
+    auto nodeX2 = GetInputBeforeBitcast(nodeQuantBmmv3, X2_INDEX, isBitcastPattern);
+    if (nodeX1 == nullptr || nodeX2 == nullptr) {
         return false;
     }
-    return IsTransposeType(x1Node) || IsTransposeType(x2Node);
+    return IsTransposeType(nodeX1) || IsTransposeType(nodeX2);
 }
 
-bool GetIntrinsicsLimit(const GNode& node, const PlatformSupport& support, bool limitPass, bool& delTransX1,
-    bool& delTransX2)
+bool GetIntrinsicsLimit(const GNode& nodeQuantBmmv3, const PlatformSupport& platformSupport, bool limitPass,
+    bool& isDelTransx1, bool& isDelTransx2)
 {
     TensorDesc x1Desc;
     TensorDesc x2Desc;
-    if (node.GetInputDesc(kX1Index, x1Desc) != GRAPH_SUCCESS ||
-        node.GetInputDesc(kX2Index, x2Desc) != GRAPH_SUCCESS) {
+    if (nodeQuantBmmv3.GetInputDesc(X1_INDEX, x1Desc) != GRAPH_SUCCESS ||
+        nodeQuantBmmv3.GetInputDesc(X2_INDEX, x2Desc) != GRAPH_SUCCESS) {
         return false;
     }
     auto x1Shape = x1Desc.GetOriginShape();
     auto x2Shape = x2Desc.GetOriginShape();
-    if (x1Shape.GetDimNum() < kMinShapeLen || x2Shape.GetDimNum() < kMinShapeLen) {
+    if (x1Shape.GetDimNum() < MINI_SHAPE_LEN || x2Shape.GetDimNum() < MINI_SHAPE_LEN) {
         return false;
     }
 
-    const auto x1Inner = x1Shape.GetDim(x1Shape.GetDimNum() - kLastDimOffset);
-    const auto x1Outer = x1Shape.GetDim(x1Shape.GetDimNum() - kSecondLastDimOffset);
-    const auto x2Inner = x2Shape.GetDim(x2Shape.GetDimNum() - kLastDimOffset);
-    const auto x2Outer = x2Shape.GetDim(x2Shape.GetDimNum() - kSecondLastDimOffset);
+    const auto x1Inner = x1Shape.GetDim(x1Shape.GetDimNum() - LAST_FIRST_DIM_INDEX);
+    const auto x1Outer = x1Shape.GetDim(x1Shape.GetDimNum() - LAST_SECOND_DIM_INDEX);
+    const auto x2Inner = x2Shape.GetDim(x2Shape.GetDimNum() - LAST_FIRST_DIM_INDEX);
+    const auto x2Outer = x2Shape.GetDim(x2Shape.GetDimNum() - LAST_SECOND_DIM_INDEX);
     if (limitPass) {
-        if (support.l12btBf16) {
+        if (platformSupport.supportL12btBf16) {
             return true;
         }
-        delTransX1 = x1Outer > 0 && x1Outer <= kInnerShapeLimit && x1Inner > kInnerShapeLimit;
-        delTransX2 = x2Outer > 0 && x2Outer <= kInnerShapeLimit && x2Inner > kInnerShapeLimit;
+        isDelTransx1 = x1Outer > 0 && x1Outer <= INNER_SHAPE_LIMIT && x1Inner > INNER_SHAPE_LIMIT;
+        isDelTransx2 = x2Outer > 0 && x2Outer <= INNER_SHAPE_LIMIT && x2Inner > INNER_SHAPE_LIMIT;
         return true;
     }
 
-    delTransX1 = x1Outer <= kInnerShapeLimit || support.l12btBf16;
-    delTransX2 = x2Outer <= kInnerShapeLimit || support.l12btBf16 || x2Desc.GetFormat() == FORMAT_FRACTAL_NZ;
+    isDelTransx1 = x1Outer <= INNER_SHAPE_LIMIT || platformSupport.supportL12btBf16;
+    isDelTransx2 = x2Outer <= INNER_SHAPE_LIMIT || platformSupport.supportL12btBf16 ||
+                   x2Desc.GetFormat() == FORMAT_FRACTAL_NZ;
     return true;
 }
 
-void GetTransposeNode(const GNode& node, bool isBitcastPattern, bool delTransX1, bool delTransX2,
-    GNodePtr& transX1, GNodePtr& transX2)
+void GetTransposeNode(const GNode& nodeQuantBmmv3, bool isBitcastPattern, bool isDelTransx1, bool isDelTransx2,
+    GNodePtr& nodeTransX1, GNodePtr& nodeTransX2)
 {
-    auto x1Node = GetInputBeforeBitcast(node, kX1Index, isBitcastPattern);
-    auto x2Node = GetInputBeforeBitcast(node, kX2Index, isBitcastPattern);
-    if (delTransX1 && IsTransposeType(x1Node)) {
-        transX1 = x1Node;
+    auto nodeX1 = GetInputBeforeBitcast(nodeQuantBmmv3, X1_INDEX, isBitcastPattern);
+    auto nodeX2 = GetInputBeforeBitcast(nodeQuantBmmv3, X2_INDEX, isBitcastPattern);
+    if (isDelTransx1 && IsTransposeType(nodeX1)) {
+        nodeTransX1 = nodeX1;
     }
-    if (delTransX2 && IsTransposeType(x2Node)) {
-        transX2 = x2Node;
+    if (isDelTransx2 && IsTransposeType(nodeX2)) {
+        nodeTransX2 = nodeX2;
     }
 }
 
-bool GetScaleTransNode(const GNode& node, const GNodePtr& transX1, const GNodePtr& transX2, bool isBitcastPattern,
-    bool isDynamic, GNodePtr& transX1Scale, GNodePtr& transX2Scale)
+bool GetScaleTransNode(const GNode& nodeQuantBmmv3, const GNodePtr& nodeTransX1, const GNodePtr& nodeTransX2,
+    bool isBitcastPattern, bool isDynamic, GNodePtr& nodeTransX1Scale, GNodePtr& nodeTransX2Scale)
 {
-    if (transX1 == nullptr && transX2 == nullptr) {
+    if (nodeTransX1 == nullptr && nodeTransX2 == nullptr) {
         return true;
     }
 
-    auto x1ScaleNode = GetInputBeforeBitcast(node, kX1ScaleIndex, isBitcastPattern);
-    auto x2ScaleNode = GetInputBeforeBitcast(node, kX2ScaleIndex, isBitcastPattern);
+    auto nodeX1Scale = GetInputBeforeBitcast(nodeQuantBmmv3, X1_SCALE_INDEX, isBitcastPattern);
+    auto nodeX2Scale = GetInputBeforeBitcast(nodeQuantBmmv3, X2_SCALE_INDEX, isBitcastPattern);
 
     TensorDesc x1ScaleDesc;
-    if (transX1 != nullptr && x1ScaleNode != nullptr &&
-        node.GetInputDesc(kX1ScaleIndex, x1ScaleDesc) == GRAPH_SUCCESS &&
-        IsNodeEqualTrans(x1ScaleDesc, x1ScaleNode, isDynamic)) {
-        transX1Scale = x1ScaleNode;
+    if (nodeTransX1 != nullptr && nodeX1Scale != nullptr &&
+        nodeQuantBmmv3.GetInputDesc(X1_SCALE_INDEX, x1ScaleDesc) == GRAPH_SUCCESS &&
+        IsNodeEqualTrans(x1ScaleDesc, nodeX1Scale, isDynamic)) {
+        nodeTransX1Scale = nodeX1Scale;
     }
 
     TensorDesc x2ScaleDesc;
-    if (transX2 != nullptr && x2ScaleNode != nullptr &&
-        node.GetInputDesc(kX2ScaleIndex, x2ScaleDesc) == GRAPH_SUCCESS &&
-        IsNodeEqualTrans(x2ScaleDesc, x2ScaleNode, isDynamic)) {
-        transX2Scale = x2ScaleNode;
+    if (nodeTransX2 != nullptr && nodeX2Scale != nullptr &&
+        nodeQuantBmmv3.GetInputDesc(X2_SCALE_INDEX, x2ScaleDesc) == GRAPH_SUCCESS &&
+        IsNodeEqualTrans(x2ScaleDesc, nodeX2Scale, isDynamic)) {
+        nodeTransX2Scale = nodeX2Scale;
     }
     return true;
 }
@@ -327,73 +328,74 @@ bool RemoveNode(const GraphPtr& graph, const GNodePtr& node)
     const auto inputSize = node->GetInputsSize();
     for (size_t i = 0; i < inputSize; ++i) {
         int64_t inputPort = 0;
-        auto inputNode = GetInputNode(*node, static_cast<int64_t>(i), &inputPort);
-        if (inputNode == nullptr) {
+        auto nodeInput = GetInputNode(*node, static_cast<int64_t>(i), &inputPort);
+        if (nodeInput == nullptr) {
             continue;
         }
-        if (graph->RemoveEdge(*inputNode, inputPort, *node, i) != GRAPH_SUCCESS) {
-            OP_LOGW(kPassName, "Failed to remove input edge before removing transpose-like node.");
+        if (graph->RemoveEdge(*nodeInput, inputPort, *node, i) != GRAPH_SUCCESS) {
+            OP_LOGW(PASS_NAME, "Failed to remove input edge before removing transpose-like node.");
             return false;
         }
     }
     if (graph->RemoveNode(*node) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to remove unused transpose-like node.");
+        OP_LOGW(PASS_NAME, "Failed to remove unused transpose-like node.");
         return false;
     }
     return true;
 }
 
-bool RelinkNode(const GraphPtr& graph, GNode& quantNode, const GNodePtr& transNode, int64_t inputIndex,
+bool RelinkNode(const GraphPtr& graph, GNode& nodeQuantBmmv3, const GNodePtr& nodeTrans, int64_t inputIndex,
     bool isBitcastPattern)
 {
-    if (transNode == nullptr) {
+    if (nodeTrans == nullptr) {
         return true;
     }
 
     int64_t dataOutputIndex = 0;
-    auto dataNode = GetInputNode(*transNode, 0, &dataOutputIndex);
-    if (dataNode == nullptr) {
-        OP_LOGW(kPassName, "Failed to get input node of transpose-like node.");
+    auto nodeBeforeInput = GetInputNode(*nodeTrans, 0, &dataOutputIndex);
+    if (nodeBeforeInput == nullptr) {
+        OP_LOGW(PASS_NAME, "Failed to get input node of transpose-like node.");
         return false;
     }
 
-    TensorDesc dataDesc;
-    if (dataNode->GetOutputDesc(dataOutputIndex, dataDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to get source output desc.");
+    TensorDesc inputDesc;
+    if (nodeBeforeInput->GetOutputDesc(dataOutputIndex, inputDesc) != GRAPH_SUCCESS) {
+        OP_LOGW(PASS_NAME, "Failed to get source output desc.");
         return false;
     }
 
-    auto dstNode = GetInputNode(quantNode, inputIndex);
-    const bool relinkToBitcast = isBitcastPattern && IsType(dstNode, kBitcast);
-    auto& realDstNode = relinkToBitcast ? *dstNode : quantNode;
-    const int64_t realDstIndex = relinkToBitcast ? 0 : inputIndex;
+    auto nodeBeforeQuant = GetInputNode(nodeQuantBmmv3, inputIndex);
+    const bool relinkToBitcast = isBitcastPattern && IsType(nodeBeforeQuant, OP_TYPE_BITCAST);
+    auto& nodeAfterRelink = relinkToBitcast ? *nodeBeforeQuant : nodeQuantBmmv3;
+    const int64_t inputIndexAfterRelink = relinkToBitcast ? 0 : inputIndex;
 
-    if (graph->RemoveEdge(*transNode, 0, realDstNode, realDstIndex) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to remove edge from transpose-like node.");
+    if (graph->RemoveEdge(*nodeTrans, 0, nodeAfterRelink, inputIndexAfterRelink) != GRAPH_SUCCESS) {
+        OP_LOGW(PASS_NAME, "Failed to remove edge from transpose-like node.");
         return false;
     }
-    if (graph->AddDataEdge(*dataNode, dataOutputIndex, realDstNode, realDstIndex) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to add edge from source node.");
+    if (graph->AddDataEdge(*nodeBeforeInput, dataOutputIndex, nodeAfterRelink, inputIndexAfterRelink) !=
+        GRAPH_SUCCESS) {
+        OP_LOGW(PASS_NAME, "Failed to add edge from source node.");
         return false;
     }
 
     if (relinkToBitcast) {
         TensorDesc quantInputDesc;
-        if (quantNode.GetInputDesc(inputIndex, quantInputDesc) != GRAPH_SUCCESS) {
-            OP_LOGW(kPassName, "Failed to get QuantBatchMatmulV3 input desc.");
+        if (nodeQuantBmmv3.GetInputDesc(inputIndex, quantInputDesc) != GRAPH_SUCCESS) {
+            OP_LOGW(PASS_NAME, "Failed to get QuantBatchMatmulV3 input desc.");
             return false;
         }
-        if (realDstNode.UpdateInputDesc(realDstIndex, dataDesc) != GRAPH_SUCCESS) {
-            OP_LOGW(kPassName, "Failed to update Bitcast input desc.");
+        if (nodeAfterRelink.UpdateInputDesc(inputIndexAfterRelink, inputDesc) != GRAPH_SUCCESS) {
+            OP_LOGW(PASS_NAME, "Failed to update Bitcast input desc.");
             return false;
         }
-        dataDesc.SetDataType(quantInputDesc.GetDataType());
+        inputDesc.SetDataType(quantInputDesc.GetDataType());
     }
-    if (quantNode.UpdateInputDesc(inputIndex, dataDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to update QuantBatchMatmulV3 input desc.");
+    if (nodeQuantBmmv3.UpdateInputDesc(inputIndex, inputDesc) != GRAPH_SUCCESS) {
+        OP_LOGW(PASS_NAME, "Failed to update QuantBatchMatmulV3 input desc.");
         return false;
     }
-    return RemoveNode(graph, transNode);
+    return RemoveNode(graph, nodeTrans);
 }
 
 bool FlipTransposeAttr(GNode& node, const char* attrName)
@@ -404,59 +406,62 @@ bool FlipTransposeAttr(GNode& node, const char* attrName)
     }
     bool newAttrValue = !attrValue;
     if (node.SetAttr(attrName, newAttrValue) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to set transpose attr.");
+        OP_LOGW(PASS_NAME, "Failed to set transpose attr.");
         return false;
     }
     return true;
 }
 
-Status Fusion(const GraphPtr& graph, GNode& node, const PlatformSupport& support, bool limitPass, bool& changed)
+Status Fusion(const GraphPtr& graph, GNode& nodeQuantBmmv3, const PlatformSupport& platformSupport, bool limitPass,
+    bool& changed)
 {
-    if (!CheckQuantBatchMatmulV3(node) || !CheckNodeDtype(node) || !CheckNodeShape(node)) {
+    if (!CheckQuantBatchMatmulV3(nodeQuantBmmv3) || !CheckNodeDtype(nodeQuantBmmv3) ||
+        !CheckNodeShape(nodeQuantBmmv3)) {
         return SUCCESS;
     }
 
-    const bool isDynamic = IsDynamicNode(node);
-    const bool isBitcastPattern = IsBitcastPattern(node, isDynamic);
-    if (support.mmadS8S4 && isBitcastPattern) {
-        OP_LOGW(kPassName, "Bitcast transpose fusion is not supported on MMAD S8S4 platform.");
+    const bool isDynamic = IsDynamicNode(nodeQuantBmmv3);
+    const bool isBitcastPattern = IsBitcastPattern(nodeQuantBmmv3, isDynamic);
+    if (platformSupport.supportMmadS8S4 && isBitcastPattern) {
+        OP_LOGW(PASS_NAME, "Bitcast transpose fusion is not supported on MMAD S8S4 platform.");
         return SUCCESS;
     }
-    if (!CheckTranspose(node, isBitcastPattern)) {
-        return SUCCESS;
-    }
-
-    bool delTransX1 = false;
-    bool delTransX2 = false;
-    if (!GetIntrinsicsLimit(node, support, limitPass, delTransX1, delTransX2)) {
-        return SUCCESS;
-    }
-    if (!delTransX1 && !delTransX2) {
+    if (!CheckTranspose(nodeQuantBmmv3, isBitcastPattern)) {
         return SUCCESS;
     }
 
-    GNodePtr transX1 = nullptr;
-    GNodePtr transX2 = nullptr;
-    GNodePtr transX1Scale = nullptr;
-    GNodePtr transX2Scale = nullptr;
-    GetTransposeNode(node, isBitcastPattern, delTransX1, delTransX2, transX1, transX2);
-    if (transX1 == nullptr && transX2 == nullptr) {
+    bool isDelTransx1 = false;
+    bool isDelTransx2 = false;
+    if (!GetIntrinsicsLimit(nodeQuantBmmv3, platformSupport, limitPass, isDelTransx1, isDelTransx2)) {
         return SUCCESS;
     }
-    if (!GetScaleTransNode(node, transX1, transX2, isBitcastPattern, isDynamic, transX1Scale, transX2Scale)) {
+    if (!isDelTransx1 && !isDelTransx2) {
+        return SUCCESS;
+    }
+
+    GNodePtr nodeTransX1 = nullptr;
+    GNodePtr nodeTransX2 = nullptr;
+    GNodePtr nodeTransX1Scale = nullptr;
+    GNodePtr nodeTransX2Scale = nullptr;
+    GetTransposeNode(nodeQuantBmmv3, isBitcastPattern, isDelTransx1, isDelTransx2, nodeTransX1, nodeTransX2);
+    if (nodeTransX1 == nullptr && nodeTransX2 == nullptr) {
+        return SUCCESS;
+    }
+    if (!GetScaleTransNode(nodeQuantBmmv3, nodeTransX1, nodeTransX2, isBitcastPattern, isDynamic, nodeTransX1Scale,
+            nodeTransX2Scale)) {
         return FAILED;
     }
 
-    if (transX1 != nullptr && !FlipTransposeAttr(node, "transpose_x1")) {
+    if (nodeTransX1 != nullptr && !FlipTransposeAttr(nodeQuantBmmv3, "transpose_x1")) {
         return FAILED;
     }
-    if (transX2 != nullptr && !FlipTransposeAttr(node, "transpose_x2")) {
+    if (nodeTransX2 != nullptr && !FlipTransposeAttr(nodeQuantBmmv3, "transpose_x2")) {
         return FAILED;
     }
-    if (!RelinkNode(graph, node, transX1, kX1Index, isBitcastPattern) ||
-        !RelinkNode(graph, node, transX2, kX2Index, isBitcastPattern) ||
-        !RelinkNode(graph, node, transX1Scale, kX1ScaleIndex, isBitcastPattern) ||
-        !RelinkNode(graph, node, transX2Scale, kX2ScaleIndex, isBitcastPattern)) {
+    if (!RelinkNode(graph, nodeQuantBmmv3, nodeTransX1, X1_INDEX, isBitcastPattern) ||
+        !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2, X2_INDEX, isBitcastPattern) ||
+        !RelinkNode(graph, nodeQuantBmmv3, nodeTransX1Scale, X1_SCALE_INDEX, isBitcastPattern) ||
+        !RelinkNode(graph, nodeQuantBmmv3, nodeTransX2Scale, X2_SCALE_INDEX, isBitcastPattern)) {
         return FAILED;
     }
 
@@ -466,20 +471,20 @@ Status Fusion(const GraphPtr& graph, GNode& node, const PlatformSupport& support
 
 Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPass)
 {
-    OP_LOGD(limitPass ? kLimitPassName : kPassName, "Enter QuantBatchMatmulV3 transpose fusion pass.");
+    OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Enter QuantBatchMatmulV3 transpose fusion pass.");
     Graph originGraph = *graph;
-    auto support = GetPlatformSupport();
+    auto platformSupport = GetPlatformSupport();
 
     bool changed = false;
     std::vector<GNode> nodes = graph->GetDirectNode();
-    for (auto& node : nodes) {
-        auto status = Fusion(graph, node, support, limitPass, changed);
+    for (auto& nodeQuantBmmv3 : nodes) {
+        auto status = Fusion(graph, nodeQuantBmmv3, platformSupport, limitPass, changed);
         if (status != SUCCESS) {
             *graph = originGraph;
             return status;
         }
     }
-    OP_LOGD(limitPass ? kLimitPassName : kPassName, "Exit QuantBatchMatmulV3 transpose fusion pass.");
+    OP_LOGD(limitPass ? LIMIT_PASS_NAME : PASS_NAME, "Exit QuantBatchMatmulV3 transpose fusion pass.");
     return SUCCESS;
 }
 } // namespace
