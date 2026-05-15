@@ -199,8 +199,8 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
     tilingData_->ceilMode = inputData.ceilMode;
     outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;
     int64_t threads = std::min(outputDataCount, DEFAULT_THREAD_NUM);
-    if(tilingData_->kSizeD * tilingData_->kSizeH * tilingData_->kSizeW >= KERNEL_SIZE_THRESHOLD && 
-    outputDataCount > MAX_THREAD_NUM * coreNum) {
+    isThreadNum512 = tilingData_->kSizeD * tilingData_->kSizeH * tilingData_->kSizeW >= KERNEL_SIZE_THRESHOLD && outputDataCount > MAX_THREAD_NUM * coreNum;
+    if(isThreadNum512) {
         threads = MAX_THREAD_NUM;
     }
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
@@ -213,16 +213,24 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
 
 uint64_t MaxPool3DWithArgmaxV2TilingSIMT::GetTilingKey() const
 {
-    if (inputData.data_format == "ncdhw" && outputDataCount <= MAX_INT32) {
-        return SIMT_NCDHW_TILING_KEY_INT32;
-    } else if (inputData.data_format == "ndhwc" && outputDataCount <= MAX_INT32) {
-        return SIMT_NDHWC_TILING_KEY_INT32;
-    } else if (inputData.data_format == "ncdhw" && outputDataCount > MAX_INT32) {
-        return SIMT_NCDHW_TILING_KEY_INT64;
-    } else if (inputData.data_format == "ndhwc" && outputDataCount > MAX_INT32) {
-        return SIMT_NDHWC_TILING_KEY_INT64;
+    if (inputData.data_format == "ncdhw" && outputDataCount <= MAX_INT32 && !isThreadNum512) {
+        return SIMT_NCDHW_TILING_KEY_INT32_T256;
+    } else if (inputData.data_format == "ndhwc" && outputDataCount <= MAX_INT32 && !isThreadNum512) {
+        return SIMT_NDHWC_TILING_KEY_INT32_T256;
+    } else if (inputData.data_format == "ncdhw" && outputDataCount > MAX_INT32 && !isThreadNum512) {
+        return SIMT_NCDHW_TILING_KEY_INT64_T256;
+    } else if (inputData.data_format == "ndhwc" && outputDataCount > MAX_INT32 && !isThreadNum512) {
+        return SIMT_NDHWC_TILING_KEY_INT64_T256;
+    } else if (inputData.data_format == "ndhwc" && outputDataCount <= MAX_INT32 && isThreadNum512) {
+        return SIMT_NDHWC_TILING_KEY_INT32_T512;
+    } else if (inputData.data_format == "ncdhw" && outputDataCount <= MAX_INT32 && isThreadNum512) {
+        return SIMT_NCDHW_TILING_KEY_INT32_T512;
+    } else if (inputData.data_format == "ndhwc" && outputDataCount > MAX_INT32 && isThreadNum512) {
+        return SIMT_NDHWC_TILING_KEY_INT64_T512;
+    } else if (inputData.data_format == "ncdhw" && outputDataCount > MAX_INT32 && isThreadNum512) {
+        return SIMT_NCDHW_TILING_KEY_INT64_T512;
     }
-    return SIMT_NCDHW_TILING_KEY_INT32;
+    return SIMT_NCDHW_TILING_KEY_INT32_T256;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetWorkspaceSize()
