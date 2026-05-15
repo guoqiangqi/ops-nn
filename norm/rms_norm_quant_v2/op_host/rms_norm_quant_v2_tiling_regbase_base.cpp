@@ -312,6 +312,72 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckAllDimsAreOne(const gert::StorageShap
     return true;
 }
 
+bool RmsNormQuantV2RegbaseTilingBase::CheckRstdShape()
+{
+    OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckRstdShape.");
+    const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
+    const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
+    const gert::StorageShape* rstdShapePtr = context_->GetOutputShape(RSTD_INDEX);
+    OP_CHECK_IF(rstdShapePtr == nullptr, OP_LOGE(context_->GetNodeName(), "Output rstd shape is null."), return false);
+
+    auto xShapeVal = EnsureNotScalar(xShape->GetStorageShape());
+    auto gammaShapeVal = EnsureNotScalar(gammaShape->GetStorageShape());
+    auto rstdShapeVal = EnsureNotScalar(rstdShapePtr->GetStorageShape());
+
+    size_t xDimNum = xShapeVal.GetDimNum();
+    size_t gammaDimNum = gammaShapeVal.GetDimNum();
+    size_t rstdDimNum = rstdShapeVal.GetDimNum();
+
+    if (rstdDimNum != xDimNum) {
+        std::string paramMsg = "rstd and x";
+        std::string shapeMsg = ToString(rstdShapeVal) + " and " + ToString(xShapeVal);
+        std::string reasonMsg = "The shape dims of parameter rstd and parameter x must be the same";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), paramMsg.c_str(), shapeMsg.c_str(), reasonMsg.c_str());
+        return false;
+    }
+
+    for (size_t i = 0; i < xDimNum; i++) {
+        uint64_t xDimValue = xShapeVal.GetDim(i);
+        uint64_t rstdDimValue = rstdShapeVal.GetDim(i);
+        if (i >= xDimNum - gammaDimNum) {
+            if (rstdDimValue != 1) {
+                std::string paramMsg = "rstd";
+                std::string shapeMsg = ToString(rstdShapeVal);
+                std::string reasonMsg = "norm dims should be 1";
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), paramMsg.c_str(), shapeMsg.c_str(), reasonMsg.c_str());
+                return false;
+            }
+        } else {
+            if (rstdDimValue != xDimValue) {
+                std::string paramMsg = "rstd and x";
+                std::string shapeMsg = ToString(rstdShapeVal) + " and " + ToString(xShapeVal);
+                std::string reasonMsg = "batch dims should match x";
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), paramMsg.c_str(), shapeMsg.c_str(), reasonMsg.c_str());
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool RmsNormQuantV2RegbaseTilingBase::CheckRstdDtype()
+{
+    OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckRstdDtype.");
+    auto rstdDesc = context_->GetOutputDesc(RSTD_INDEX);
+    OP_CHECK_IF(rstdDesc == nullptr, OP_LOGE(context_->GetNodeName(), "Output rstd desc is null."), return false);
+    ge::DataType rstdDtype = rstdDesc->GetDataType();
+    if (rstdDtype != ge::DT_FLOAT) {
+        std::string dtypeMsg = ToString(rstdDtype);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context_->GetNodeName(), "rstd", dtypeMsg.c_str(), "The dtype of output rstd must be float");
+        return false;
+    }
+    return true;
+}
+
 bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
 {
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckOutputDtype.");
@@ -584,6 +650,11 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
          (static_cast<uint64_t>(tilingParams.q == 1 ? 1 : 0) << 4));
     const bool* divModePtr = attrs->GetBool(DIV_MODE_ATTR_INDEX); // 添加类型判断
     tilingParams.divMode = (divModePtr == nullptr) ? DEFAULT_DIVMODE : *divModePtr;
+
+    // 读取 output_rstd 属性（V2 无此属性返回 nullptr，rstdFlag=0；V3 有此属性）
+    const bool* outputRstdPtr = attrs->GetBool(OUTPUT_RSTD_ATTR_INDEX);
+    tilingParams.rstdFlag = (outputRstdPtr != nullptr && *outputRstdPtr) ? 1 : 0;
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -609,6 +680,12 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(
         ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
         return ge::GRAPH_FAILED);
+    if (tilingParams.rstdFlag) {
+        OP_CHECK_IF(
+            !CheckRstdShape(), OP_LOGE(context_->GetNodeName(), "Set Rstd shape failed."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            !CheckRstdDtype(), OP_LOGE(context_->GetNodeName(), "Set Rstd Dtype failed."), return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
