@@ -17,10 +17,6 @@ import sys
 
 
 def find_commit(repo_path: str, public_commit_id: str) -> str:
-    if not os.path.isdir(repo_path):
-        print(f"Error: Repository path does not exist: {repo_path}", file=sys.stderr)
-        return ""
-    
     if not os.path.isdir(os.path.join(repo_path, ".git")):
         print(f"Error: Not a git repository: {repo_path}", file=sys.stderr)
         return ""
