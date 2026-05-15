@@ -118,7 +118,7 @@ public:
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             // 计算二分累加前的乘法计算
             for (uint16_t k = 0; k < static_cast<uint16_t>(curRowsNum); k++) {
-                CalcMulRes<DY_TYPE, X_TYPE, RSTD_TYPE, IS_FULL_LOAD>(
+                CalcMulRes<DY_TYPE, X_TYPE, RSTD_TYPE>(
                     dyAddr, xAddr, rstdAddr, dgammaOutAddr, pregMain, (k * colsRegLoopCount) * vlFp32_, k);
             }
         }
