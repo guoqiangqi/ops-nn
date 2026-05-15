@@ -1094,7 +1094,7 @@ bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
     if (biasSize > BT_BUFFER_SIZE) {
         l1Params.isBiasFullLoad = 0U;
         OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: false", biasSize, BT_BUFFER_SIZE);
-        if (hasBiasFlag_) {
+        if (hasBiasFlag_ && context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
             OP_LOGE(opName_, "bias size exceeds BT buffer limit, not support");
             return false;
         }

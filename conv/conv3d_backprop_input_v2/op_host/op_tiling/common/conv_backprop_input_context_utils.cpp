@@ -1935,7 +1935,7 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
 
 static bool CheckBiasParams(gert::TilingContext *context, const OtherParams& otherParams,
                             optiling::OpTypeV2 opType) {
-    if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
+    if (!IsArchAfter35(context)) {
         return true;
     }
 
