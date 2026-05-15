@@ -53,15 +53,9 @@ public:
         pipe_.InitBuffer(inQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueDX_, BUFFER_NUM, tileLength_ * sizeof(T));
 
-        // 中间计算缓冲区 - 9个
-        pipe_.InitBuffer(negXBuf_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(expNegXBuf_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(onePlusExpBuf_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(sigmoidXBuf_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(oneMinusSigmoidBuf_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(xMulOneMinusBuf_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(onePlusXMulBuf_, tileLength_ * sizeof(float));
-        pipe_.InitBuffer(sigmoidMulBuf_, tileLength_ * sizeof(float));
+        // 中间计算缓冲区 - 优化后仅需3个
+        pipe_.InitBuffer(tmpBuf1_, tileLength_ * sizeof(float));
+        pipe_.InitBuffer(tmpBuf2_, tileLength_ * sizeof(float));
         pipe_.InitBuffer(constBuf_, tileLength_ * sizeof(float));
 
         // 类型转换缓冲区 - 3个
@@ -164,43 +158,41 @@ private:
         LocalTensor<float> xLocal = PreDeQueCastX(length);
         LocalTensor<float> dxLocal = PreAllocateDX();
 
-        LocalTensor<float> negX = negXBuf_.Get<float>();
-        LocalTensor<float> expNegX = expNegXBuf_.Get<float>();
-        LocalTensor<float> onePlusExp = onePlusExpBuf_.Get<float>();
-        LocalTensor<float> sigmoidX = sigmoidXBuf_.Get<float>();
-        LocalTensor<float> oneMinusSigmoid = oneMinusSigmoidBuf_.Get<float>();
-        LocalTensor<float> xMulOneMinus = xMulOneMinusBuf_.Get<float>();
-        LocalTensor<float> onePlusXMul = onePlusXMulBuf_.Get<float>();
-        LocalTensor<float> sigmoidMul = sigmoidMulBuf_.Get<float>();
+        LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
+        LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
         LocalTensor<float> constBuf = constBuf_.Get<float>();
 
-        const float one = 1.0f;
-        const float negOne = -1.0f;
+        // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
+        // 步骤1: tmp1 = 1 + exp(-x)
+        Muls(tmp1, xLocal, -1.0f, length);
+        Exp(tmp1, tmp1, length);
+        Adds(tmp1, tmp1, 1.0f, length);
 
-        Duplicate(constBuf, negOne, length);
-        Mul(negX, xLocal, constBuf, length);
+        // 步骤2: tmp2 = sigmoid(x) = 1 / tmp1
+        Duplicate(constBuf, 1.0f, length);
+        Div(tmp2, constBuf, tmp1, length);
 
-        Exp(expNegX, negX, length);
+        // 步骤3: tmp1 = 1 - sigmoid(x) → x * (1 - sigmoid(x)) → 1 + x * (1 - sigmoid(x)) → sigmoid * (1 + x * (1 - sigmoid(x)))
+        // 复用 tmp1: 1 - sigmoid
+        Duplicate(constBuf, 1.0f, length);
+        Sub(tmp1, constBuf, tmp2, length);
+        // tmp1 = x * (1 - sigmoid)
+        Mul(tmp1, xLocal, tmp1, length);
+        // tmp1 = 1 + x * (1 - sigmoid)
+        Adds(tmp1, tmp1, 1.0f, length);
+        // tmp1 = sigmoid * (1 + x * (1 - sigmoid))
+        Mul(tmp1, tmp2, tmp1, length);
 
-        Duplicate(constBuf, one, length);
-        Add(onePlusExp, constBuf, expNegX, length);
-
-        Duplicate(constBuf, one, length);
-        Div(sigmoidX, constBuf, onePlusExp, length);
-
-        Duplicate(constBuf, one, length);
-        Sub(oneMinusSigmoid, constBuf, sigmoidX, length);
-
-        Mul(xMulOneMinus, xLocal, oneMinusSigmoid, length);
-
-        Duplicate(constBuf, one, length);
-        Add(onePlusXMul, constBuf, xMulOneMinus, length);
-
-        Mul(sigmoidMul, sigmoidX, onePlusXMul, length);
-
-        Mul(dxLocal, dyLocal, sigmoidMul, length);
+        // 步骤4: dx = dy * tmp1
+        Mul(dxLocal, dyLocal, tmp1, length);
 
         PostReleaseCastEnQue(dxLocal, length);
+
+        // FP32 路径下 DeQue 后必须释放 inQueue 槽位，否则 BUFFER_NUM=2 的队列第 3 次循环会耗尽
+        if constexpr (std::is_same_v<T, float>) {
+            inQueueDY_.FreeTensor(dyLocal);
+            inQueueX_.FreeTensor(xLocal);
+        }
     }
 
     __aicore__ inline void CopyOut(uint32_t offset, uint32_t length)
@@ -225,15 +217,9 @@ private:
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueDX_;
 
-    // 中间计算缓冲区 - 9个
-    TBuf<QuePosition::VECCALC> negXBuf_;
-    TBuf<QuePosition::VECCALC> expNegXBuf_;
-    TBuf<QuePosition::VECCALC> onePlusExpBuf_;
-    TBuf<QuePosition::VECCALC> sigmoidXBuf_;
-    TBuf<QuePosition::VECCALC> oneMinusSigmoidBuf_;
-    TBuf<QuePosition::VECCALC> xMulOneMinusBuf_;
-    TBuf<QuePosition::VECCALC> onePlusXMulBuf_;
-    TBuf<QuePosition::VECCALC> sigmoidMulBuf_;
+    // 中间计算缓冲区 - 优化后仅需3个
+    TBuf<QuePosition::VECCALC> tmpBuf1_;
+    TBuf<QuePosition::VECCALC> tmpBuf2_;
     TBuf<QuePosition::VECCALC> constBuf_;
 
     // 类型转换缓冲区 - 3个（仅非float32路径）
