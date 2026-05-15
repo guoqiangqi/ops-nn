@@ -7,5 +7,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-message(STATUS "=== Debug: target_sources add test_softshrink")
+message(STATUS "=== Debug: target_sources add test_soft_shrink (aclnn API 表层 token 仍为 aclnnSoftshrink)")
 add_modules_llt_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})

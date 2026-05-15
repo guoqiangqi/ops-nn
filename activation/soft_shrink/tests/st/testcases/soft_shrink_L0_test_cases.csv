@@ -1,0 +1,7 @@
+"testcase_name","api_name","tensor_view_shapes","tensor_dtypes","scalar_dtypes","scalar_data_ranges","input_data_ranges","precision_tolerances","absolute_precision"
+"aclnnSoftshrink_L0_000","aclnnSoftshrink","((8,),(8,))","('float32','float32')","('float32',)","((0.5,0.5),)","((-1.0,1.0),)","((1e-4,1e-4),)","0"
+"aclnnSoftshrink_L0_001","aclnnSoftshrink","((4,8),(4,8))","('float32','float32')","('float32',)","((0.5,0.5),)","((-2.0,2.0),)","((1e-4,1e-4),)","0"
+"aclnnSoftshrink_L0_002","aclnnSoftshrink","((8,),(8,))","('float16','float16')","('float32',)","((0.5,0.5),)","((-1.0,1.0),)","((1e-3,1e-3),)","0"
+"aclnnSoftshrink_L0_003","aclnnSoftshrink","((4,8),(4,8))","('float16','float16')","('float32',)","((0.5,0.5),)","((-2.0,2.0),)","((1e-3,1e-3),)","0"
+"aclnnSoftshrink_L0_004","aclnnSoftshrink","((8,),(8,))","('bfloat16','bfloat16')","('float32',)","((0.5,0.5),)","((-1.0,1.0),)","((4e-3,4e-3),)","0"
+"aclnnSoftshrink_L0_005","aclnnSoftshrink","((4,8),(4,8))","('bfloat16','bfloat16')","('float32',)","((0.5,0.5),)","((-2.0,2.0),)","((4e-3,4e-3),)","0"
