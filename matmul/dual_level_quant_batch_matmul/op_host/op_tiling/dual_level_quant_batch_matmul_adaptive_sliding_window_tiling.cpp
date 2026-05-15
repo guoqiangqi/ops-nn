@@ -395,8 +395,8 @@ bool DualLevelQuantBatchMatmulTilingASW::GetOuterMAxisTailCnt(uint64_t& baseTail
         OP_TILING_CHECK(
             mainWindowNum + 1UL < mergeWindowNum,
             OP_LOGE(
-                matmulInfo_.opName, "Subtraction underflow: mainWindowNum(%lu) + 1UL - mergeWindowNum(%lu).", mainWindowNum,
-                mergeWindowNum),
+                matmulInfo_.opName, "Subtraction underflow: mainWindowNum(%lu) + 1UL - mergeWindowNum(%lu).",
+                mainWindowNum, mergeWindowNum),
             return false);
         uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * adaptiveWin_.baseM + mergeWindowNum * newTailMain;
         if (curPerf <= perfRes) {
@@ -437,7 +437,8 @@ the divisor is zero: WINDOW_LEN %% nCnt.",
     OP_TILING_CHECK(
         totalWindows < mainWindows,
         OP_LOGE(
-            matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - mainWindows(%lu).", totalWindows, mainWindows),
+            matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - mainWindows(%lu).", totalWindows,
+            mainWindows),
         return false);
     uint64_t tailWindows = totalWindows - mainWindows;
     uint64_t perfRes = mainWindows * baseN + tailWindows * nTail;
@@ -465,8 +466,8 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::CalculateCurrentPerf(
     OP_TILING_CHECK(
         adaptiveWin_.baseN < newTailMain,
         OP_LOGE(
-            matmulInfo_.opName, "Subtraction underflow: adaptiveWin_.baseN(%lu) - newTailMain(%lu).", adaptiveWin_.baseN,
-            newTailMain),
+            matmulInfo_.opName, "Subtraction underflow: adaptiveWin_.baseN(%lu) - newTailMain(%lu).",
+            adaptiveWin_.baseN, newTailMain),
         return static_cast<uint64_t>(-1));
     uint64_t newTailLast = mergeLen * (adaptiveWin_.baseN - newTailMain) + nTail;
     uint64_t newMainRound = 0UL;
@@ -479,8 +480,8 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::CalculateCurrentPerf(
     if (mergeLen > 0UL) {
         OP_TILING_CHECK(
             totalWindows < newMainRound,
-            OP_LOGE(
-                matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu).", totalWindows, newMainRound),
+            OP_LOGE(matmulInfo_.opName,
+                "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu).", totalWindows, newMainRound),
             return static_cast<uint64_t>(-1));
         newTailRound = std::min(
             ops::CeilDiv<uint64_t>(mergeLen * mCnt + mCnt % compileInfo_.aicNum, compileInfo_.aicNum),
@@ -489,8 +490,8 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::CalculateCurrentPerf(
 
     OP_TILING_CHECK(
         totalWindows < newMainRound + newTailRound,
-        OP_LOGE(
-            matmulInfo_.opName, "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu) - newTailRound(%lu).", totalWindows,
+        OP_LOGE(matmulInfo_.opName,
+            "Subtraction underflow: totalWindows(%lu) - newMainRound(%lu) - newTailRound(%lu).", totalWindows,
             newMainRound, newTailRound),
         return static_cast<uint64_t>(-1));
     return newMainRound * adaptiveWin_.baseN + newTailRound * newTailMain +
