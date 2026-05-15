@@ -36,6 +36,17 @@ struct RotateQuantAptCompileInfo {
     uint64_t cubeFreq{0};
 };
 
+enum class RoundModeList
+{
+    MODE_ROUND = 0,
+    MODE_FLOOR = 1,
+    MODE_CEIL = 2,
+    MODE_TRUNC = 3,
+    MODE_RINT = 4,
+    MODE_HYBRID = 5,
+    MODE_UNDEFINED = -1,
+};
+
 struct RotateQuantAptInfo {
 public:
     int64_t M = 0;

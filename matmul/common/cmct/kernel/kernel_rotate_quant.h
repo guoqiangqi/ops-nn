@@ -125,7 +125,7 @@ public:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
         rotGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr));
         alphaGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.cGmAddr));
-        alpha_ = alphaGlobal_.GetValue(0);
+        alpha_ = alphaGlobal_.GetValue(0);// alpha是一维的可选输入，且只有一个值
     }
 
     __aicore__ inline void Run(const Params& params)
@@ -142,9 +142,6 @@ public:
 
         BlockSchedulerOp bs(params.problemShape, blockNum, params.schParams);
         int64_t tileNum = bs.GetTileNum();
-        float dstTypeMax = bs.GetDstTypeMax();
-        float invDstTypeMax = bs.GetInvDstTypeMax();
-
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
         int64_t realBlockNum = bs.GetBlockNum(blockNum);
@@ -156,7 +153,13 @@ public:
             blockMmadOp.Init(problemShape_, tileL1, tileL0);
         }
         if ASCEND_IS_AIV {
-            epilogueOp.Init(params.epilogueParams, problemShape_, dstTypeMax, invDstTypeMax, alpha_);
+            int64_t axis = bs.GetAxis();
+            int64_t round_mode = bs.GetRoundMode();
+            int64_t scale_alg = bs.GetScaleAlg();
+            float dstTypeMax = bs.GetDstTypeMax();
+            float invDstTypeMax = bs.GetInvDstTypeMax();
+            epilogueOp.Init(
+                params.epilogueParams, problemShape_, alpha_, axis, round_mode, scale_alg, dstTypeMax, invDstTypeMax);
         }
 
         auto ubLocal = epilogueOp.GetTensor();
@@ -165,8 +168,6 @@ public:
             uint64_t roundIdx = tileIdx / blockNum;
             int64_t offset = bs.GetOffset(tileIdx);
             int64_t blkM = Get<MNK_M>(blockShape);
-            // int64_t baseM = Get<MNK_M0>(blockShape);
-            // int64_t numBaseM = CeilDiv(blkM, baseM);
             if ASCEND_IS_AIC {
                 if (roundIdx > 0) {
                     if ((roundIdx & 1) == 1) {
@@ -187,7 +188,7 @@ public:
             if ASCEND_IS_AIV {
                 if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {
                     CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
-                    epilogueOp(offset, blkM, k_);
+                    epilogueOp(offset, blkM, k_);// 给ub的是blkM * k的数据量
                     if (tileIdx + blockNum < tileNum) {
                         CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
                     }
