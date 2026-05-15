@@ -16,6 +16,8 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 
 #include <cstdint>
 
@@ -39,11 +41,8 @@ class hard_swish_grad_v2_test : public testing::Test {
 
 TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data ./");
-    system("chmod -R 755 ./hard_swish_grad_v2_data/");
-    system("cd ./hard_swish_grad_v2_data/ && python3 gen_data.py '(2, 4)' 'float32'");
+    kernel_ut::SetupTestEnvironment("activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data", "hard_swish_grad_v2_data");
+    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'float32'"});
     size_t M = 2;
     size_t N = 4;
     size_t inputShapeSize = M * N * sizeof(float);
@@ -81,16 +80,13 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
     AscendC::GmFree((void *)out);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./hard_swish_grad_v2_data/ && python3 compare_data.py 'float32'");
+    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float32'"});
 }
 
 TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data ./");
-    system("chmod -R 755 ./hard_swish_grad_v2_data/");
-    system("cd ./hard_swish_grad_v2_data/ && python3 gen_data.py '(2, 4)' 'float16'");
+    kernel_ut::SetupTestEnvironment("activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data", "hard_swish_grad_v2_data");
+    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'float16'"});
     size_t M = 2;
     size_t N = 4;
     size_t inputShapeSize = M * N * sizeof(float);
@@ -128,16 +124,13 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
     AscendC::GmFree((void *)out);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./hard_swish_grad_v2_data/ && python3 compare_data.py 'float16'");
+    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float16'"});
 }
 
 TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data ./");
-    system("chmod -R 755 ./hard_swish_grad_v2_data/");
-    system("cd ./hard_swish_grad_v2_data/ && python3 gen_data.py '(2, 4)' 'bfloat16_t'");
+    kernel_ut::SetupTestEnvironment("activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data", "hard_swish_grad_v2_data");
+    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'bfloat16_t'"});
     size_t M = 2;
     size_t N = 4;
     size_t inputShapeSize = M * N * sizeof(float);
@@ -175,5 +168,5 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
     AscendC::GmFree((void *)out);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./hard_swish_grad_v2_data/ && python3 compare_data.py 'bfloat16_t'");
+    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'bfloat16_t'"});
 }

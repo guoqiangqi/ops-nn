@@ -16,6 +16,8 @@
 #include "tikicpulib.h"
 #include "squared_relu_tiling_def.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 
 #include <cstdint>
 
@@ -38,11 +40,8 @@ class squared_relu_test : public testing::Test {
 
 TEST_F(squared_relu_test, test_squared_relu_float_0)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
-    system("chmod -R 755 ./squared_relu_data/");
-    system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
+    kernel_ut::SetupTestEnvironment("activation/squared_relu/tests/ut/op_kernel/squared_relu_data", "squared_relu_data");
+    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'float32'"});
     size_t M = 2;
     size_t N = 4;
 
@@ -77,16 +76,13 @@ TEST_F(squared_relu_test, test_squared_relu_float_0)
     AscendC::GmFree((void *)y);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./squared_relu_data/ && python3 compare_data.py 'float32'");
+    kernel_ut::RunCompareData("./squared_relu_data", {"'float32'"});
 }
 
 TEST_F(squared_relu_test, test_squared_relu_float16_1)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
-    system("chmod -R 755 ./squared_relu_data/");
-    system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
+    kernel_ut::SetupTestEnvironment("activation/squared_relu/tests/ut/op_kernel/squared_relu_data", "squared_relu_data");
+    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'float16'"});
     size_t M = 2;
     size_t N = 4;
 
@@ -121,16 +117,13 @@ TEST_F(squared_relu_test, test_squared_relu_float16_1)
     AscendC::GmFree((void *)y);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./squared_relu_data/ && python3 compare_data.py 'float16'");
+    kernel_ut::RunCompareData("./squared_relu_data", {"'float16'"});
 }
 
 TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/squared_relu/tests/ut/op_kernel/squared_relu_data ./");
-    system("chmod -R 755 ./squared_relu_data/");
-    system("cd ./squared_relu_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
+    kernel_ut::SetupTestEnvironment("activation/squared_relu/tests/ut/op_kernel/squared_relu_data", "squared_relu_data");
+    kernel_ut::RunGenData("./squared_relu_data", {"'(2, 4)'", "'(2, 4)'", "'bfloat16_t'"});
     size_t M = 2;
     size_t N = 4;
 
@@ -165,5 +158,5 @@ TEST_F(squared_relu_test, test_squared_relu_bfloat16_2)
     AscendC::GmFree((void *)y);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./squared_relu_data/ && python3 compare_data.py 'bfloat16_t'");
+    kernel_ut::RunCompareData("./squared_relu_data", {"'bfloat16_t'"});
 }

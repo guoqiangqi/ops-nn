@@ -15,6 +15,8 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 
 #include "../../../op_kernel/swish_grad_apt.cpp"
 #include <cstdint>
@@ -52,13 +54,10 @@ TEST_F(swish_grad_test, test_case_fp32_1)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16*1024*1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
-    system("cp -r ../../../../activation/swish_grad/tests/ut/op_kernel/swish_grad_data ./");
-    system("chmod -R 755 ./swish_grad_data/");
-    system("cd ./swish_grad_data/ && rm -rf ./*bin");
-    system("cd ./swish_grad_data/ && python3 gen_data.py '(256)' float32");
+    kernel_ut::SetupTestEnvironment("activation/swish_grad/tests/ut/op_kernel/swish_grad_data", "swish_grad_data");
+    kernel_ut::RunGenData("./swish_grad_data", {"'(256)'", "float32"});
 
-    char* path_ = get_current_dir_name();
-    string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     SwishGradTilingData* tilingDatafromBin = reinterpret_cast<SwishGradTilingData*>(tiling);
 
@@ -90,5 +89,4 @@ TEST_F(swish_grad_test, test_case_fp32_1)
     AscendC::GmFree(grad_x);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }

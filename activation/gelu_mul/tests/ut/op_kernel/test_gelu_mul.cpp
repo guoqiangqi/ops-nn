@@ -16,6 +16,8 @@
 #include "tikicpulib.h"
 #include "gelu_mul_tiling_def.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 
 #include <cstdint>
 
@@ -36,11 +38,8 @@ class gelu_mul_test : public testing::Test {
 
 TEST_F(gelu_mul_test, test_gelu_mul_float_0)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
-    system("chmod -R 755 ./gelu_mul_data/");
-    system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float32'");
+    kernel_ut::SetupTestEnvironment("activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data", "gelu_mul_data");
+    kernel_ut::RunGenData("./gelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'float32'"});
     size_t M = 2;
     size_t N = 4;
     size_t D = N / 2;
@@ -77,16 +76,13 @@ TEST_F(gelu_mul_test, test_gelu_mul_float_0)
     AscendC::GmFree((void *)y);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./gelu_mul_data/ && python3 compare_data.py 'float32'");
+    kernel_ut::RunCompareData("./gelu_mul_data", {"'float32'"});
 }
 
 TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
-    system("chmod -R 755 ./gelu_mul_data/");
-    system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'float16'");
+    kernel_ut::SetupTestEnvironment("activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data", "gelu_mul_data");
+    kernel_ut::RunGenData("./gelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'float16'"});
     size_t M = 2;
     size_t N = 4;
     size_t D = N / 2;
@@ -123,16 +119,13 @@ TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
     AscendC::GmFree((void *)y);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./gelu_mul_data/ && python3 compare_data.py 'float16'");
+    kernel_ut::RunCompareData("./gelu_mul_data", {"'float16'"});
 }
 
 TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
 {
-    system(
-        "cp -rf "
-        "../../../../activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data ./");
-    system("chmod -R 755 ./gelu_mul_data/");
-    system("cd ./gelu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' 'bfloat16_t'");
+    kernel_ut::SetupTestEnvironment("activation/gelu_mul/tests/ut/op_kernel/gelu_mul_data", "gelu_mul_data");
+    kernel_ut::RunGenData("./gelu_mul_data", {"'(2, 4)'", "'(2, 2)'", "'bfloat16_t'"});
     size_t M = 2;
     size_t N = 4;
     size_t D = N / 2;
@@ -170,5 +163,5 @@ TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
     AscendC::GmFree((void *)y);
     AscendC::GmFree((void *)workspace);
     AscendC::GmFree((void *)tiling);
-    system("cd ./gelu_mul_data/ && python3 compare_data.py 'bfloat16_t'");
+    kernel_ut::RunCompareData("./gelu_mul_data", {"'bfloat16_t'"});
 }
