@@ -172,31 +172,31 @@ ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
     // 检查context必要参数是否存在，避免重复判断
     OP_TILING_CHECK(
         Ops::NN::DLQBMMChecker::CheckContext(context_, tilingDataSize_) != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_, "Invalid context."), return ge::GRAPH_FAILED);
+        OP_LOGE(context_, "Invalid context."), return ge::GRAPH_FAILED);
 
     // 获取并检查参数信息
     OPS_LOG_I(context_, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
 
     OP_TILING_CHECK(
-        !GetAttrs(matmulInfo_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetAttrs"),
+        !GetAttrs(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetAttrs"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         !Ops::NN::DLQBMMChecker::CheckAttrs(context_, compileInfo_.npuArch, matmulInfo_),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check attrs."), return ge::GRAPH_FAILED);
+        OP_LOGE(context_, "Failed to check attrs."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
-        !GetDtype(matmulInfo_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetDtype"),
+        !GetDtype(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetDtype"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         !Ops::NN::DLQBMMChecker::CheckDtypes(context_, compileInfo_.npuArch, matmulInfo_),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check dtypes."), return ge::GRAPH_FAILED);
+        OP_LOGE(context_, "Failed to check dtypes."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
-        !GetInputs(matmulInfo_, context_), VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to GetInputs"),
+        !GetInputs(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetInputs"),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         !Ops::NN::DLQBMMChecker::CheckInputs(context_, compileInfo_.npuArch, matmulInfo_),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_, "Failed to check inputs."), return ge::GRAPH_FAILED);
+        OP_LOGE(context_, "Failed to check inputs."), return ge::GRAPH_FAILED);
     LogDebugMatmulInfo(context_, matmulInfo_);
     return ge::GRAPH_SUCCESS;
 }
