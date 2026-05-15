@@ -753,7 +753,7 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
 {
     // calRound多轮场景重置标志位
     self->ctx.isLastKSegment_ = false;
-    //bias 仅计算一次
+    //bias 需计算singlecoreM部分
     int32_t computeBiasTimes = (self->ctx.tiling_->singleCoreM - 1) / self->ctx.tiling_->baseM;
     self->ctx.computeBiasOnce_ = false;
     for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
