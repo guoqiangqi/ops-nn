@@ -22,7 +22,6 @@ namespace {
 constexpr uint32_t FLOAT32_SIZE = 4U;
 constexpr uint32_t FLOAT16_SIZE = 2U;
 constexpr uint32_t MAX_VECTOR_CORE_NUM = 64U;
-constexpr uint32_t UB_BUFFER_COUNT = 12U;      // 9个计算缓冲 + 3个类型转换缓冲
 constexpr uint32_t WORKSPACE_SLOTS = 1U;
 constexpr uint32_t BLOCK_SIZE = 32U;
 
@@ -34,7 +33,17 @@ uint32_t GetTypeSize(ge::DataType dt)
     if (dt == ge::DT_FLOAT) {
         return FLOAT32_SIZE;
     }
+    if (dt == ge::DT_BF16) {
+        return FLOAT16_SIZE;
+    }
     return FLOAT16_SIZE;
+}
+
+uint32_t GetUbBufferCount(uint32_t typeSize)
+{
+    // FP32:  3个队列(各2buf×4B) + 3个计算buf(×4B) = 24+12 = 36字节 → 36/4 = 9
+    // FP16/BF16: 3个队列(各2buf×2B) + 3个计算buf(×4B) + 3个castbuf(×4B) = 12+12+12 = 36字节 → 36/2 = 18
+    return 36U / typeSize;
 }
 
 uint32_t AlignDown(uint32_t value, uint32_t factor)
@@ -80,7 +89,7 @@ static ge::graphStatus TilingFuncSiluGrad(gert::TilingContext* context)
     uint32_t alignNum = BLOCK_SIZE / typeSize;
 
     // 计算 tile 大小
-    uint32_t tileBlockNum = (ubSize / BLOCK_SIZE) / UB_BUFFER_COUNT;
+    uint32_t tileBlockNum = (ubSize / BLOCK_SIZE) / GetUbBufferCount(typeSize);
     uint32_t tilingSize = tileBlockNum * alignNum;
     tilingSize = tilingSize >= 1 ? tilingSize : 1;
 
