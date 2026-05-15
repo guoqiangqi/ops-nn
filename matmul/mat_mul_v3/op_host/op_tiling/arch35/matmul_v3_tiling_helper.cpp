@@ -169,54 +169,8 @@ const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
     {NpuArch::DAV_3510, GetL0C2OutDav3510},
 };
 
-<<<<<<< Updated upstream
-
-// ------------------------------ GetStepSmallK -------------------------------------------//
-uint64_t GetStepSmallKDefault(const MatMulV3Args& /* args */, const MatMulV3RunInfo& runInfo, bool isBL1FullLoad)
-{
-    return isBL1FullLoad ? runInfo.stepKa : runInfo.stepKb;
-}
-
-uint64_t GetStepSmallKDav3510(const MatMulV3Args& args, const MatMulV3RunInfo& runInfo, bool isBL1FullLoad)
-{
-    uint64_t stepBigK = runInfo.stepKa;
-    uint64_t stepSmallK = runInfo.stepKb;
-    uint64_t dtypeSize = args.aDtypeSize;
-    ge::DataType inputType = args.aType;
-    bool isTrans = args.isBTrans;
-    if (isBL1FullLoad) {
-        stepBigK = runInfo.stepKb;
-        stepSmallK = runInfo.stepKa;
-        dtypeSize = args.bDtypeSize;
-        inputType = args.bType;
-        isTrans = args.isATrans;
-    }
-
-    static const double SMALL_TAIL = 0.25;
-    bool isSmallTail = static_cast<double>(stepBigK % stepSmallK) / stepSmallK <= SMALL_TAIL;
-    isSmallTail = (isSmallTail && !isTrans) || runInfo.baseK * dtypeSize >= BASIC_BLOCK_SIZE_256;
-    // A/B全载场景，stepK big为全载矩阵的stepK, 调整stepK small为2, 减少mte2耗时, 提高搬运带宽
-    if ((inputType == ge::DT_FLOAT && !args.isHf32)) {
-        stepSmallK = 1UL;
-    } else if (isSmallTail) {
-        stepSmallK = 2UL;
-    }
-    return stepSmallK;
-}
-
-using GetStepSmallKFunc = uint64_t (*)(const MatMulV3Args&, const MatMulV3RunInfo&, bool);
-
-// 全载模板修改stepK
-const static std::map<NpuArch, GetStepSmallKFunc> GetStepSmallKFuncMap = {
-    {NpuArch::DAV_3510, GetStepSmallKDav3510},
-};
-
-static uint64_t GetMaxBaseWithLimit(
-    const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-=======
 uint64_t GetMaxBaseWithLimit(
     const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, const MatMulV3RunInfo& runInfo,
->>>>>>> Stashed changes
     uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix, bool isMemoryBound)
 {
     uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
