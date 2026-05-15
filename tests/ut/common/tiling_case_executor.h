@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OPS_NN_DEV_TESTS_UT_COMMON_TILING_CASE_EXECUTOR_H
-#define OPS_NN_DEV_TESTS_UT_COMMON_TILING_CASE_EXECUTOR_H
+#ifndef OPS_NN_TESTS_UT_COMMON_TILING_CASE_EXECUTOR_H
+#define OPS_NN_TESTS_UT_COMMON_TILING_CASE_EXECUTOR_H
 
 #include "kernel_run_context_facker.h"
 #include "platform/platform_infos_def.h"
@@ -44,4 +44,4 @@ void ExecuteTestCaseForEle(
 
 bool ExecuteTiling(const gert::TilingContextPara& tilingContextPara, TilingInfo& tilingInfo);
 
-#endif // OPS_NN_DEV_TESTS_UT_COMMON_TILING_CASE_EXECUTOR_H
+#endif // OPS_NN_TESTS_UT_COMMON_TILING_CASE_EXECUTOR_H
