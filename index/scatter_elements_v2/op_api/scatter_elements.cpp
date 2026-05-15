@@ -670,7 +670,7 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
 
 const aclTensor* ScatterElements(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
-    const std::string& reduction, aclOpExecutor* executor)
+    const std::string& reduction, aclOpExecutor* executor, bool includeSelf)
 {
     L0_DFX(ScatterElements, data, indices, updates, axis, reduction);
     auto dataDimSize = static_cast<int64_t>(data->GetViewShape().GetDimNum());
@@ -690,7 +690,8 @@ const aclTensor* ScatterElements(
         OP_LOGD("Use AICORE for ScatterElementsV2.");
         auto selfOut = const_cast<aclTensor*>(data);
         auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-            ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut), OP_ATTR(axis, reduction));
+            ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut),
+            OP_ATTR(axis, reduction, includeSelf));
         OP_CHECK(
             ret == ACLNN_SUCCESS,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
@@ -718,13 +719,13 @@ const aclTensor* ScatterElements(
 
 const aclTensor* ScatterElementsNoTranspose(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
-    const std::string& reduction, aclOpExecutor* executor)
+    const std::string& reduction, aclOpExecutor* executor, bool includeSelf)
 {
     OP_LOGD("Use AICORE for ScatterElementsV2 with No Transpose.");
     L0_DFX(ScatterElementsNoTranspose, data, indices, updates, axis, reduction);
     auto selfOut = const_cast<aclTensor*>(data);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut), OP_ATTR(axis, reduction));
+        ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut), OP_ATTR(axis, reduction, includeSelf));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
