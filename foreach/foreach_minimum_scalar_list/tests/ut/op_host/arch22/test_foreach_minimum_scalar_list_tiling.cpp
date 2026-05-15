@@ -19,7 +19,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_def.h"
+#include "../../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
 class ForeachCommonTiling : public testing::Test
 {
@@ -49,9 +49,9 @@ static string to_string(const std::stringstream& tiling_data)
     return result;
 }
 
-TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_float16_1)
+TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float16_1)
 {
-    std::string op_type("ForeachMaximumScalarList");
+    std::string op_type("ForeachMinimumScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -85,7 +85,7 @@ TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_float16_1)
     struct ForeachCompileInfo {
     } compile_info;
 
-    // tilingParseFunc simaximumate
+    // tilingParseFunc siminimumate
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -102,7 +102,7 @@ TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_float16_1)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simaximumate
+    // tilingFunc siminimumate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -138,9 +138,9 @@ TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_float16_1)
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_float32_2)
+TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float32_2)
 {
-    std::string op_type("ForeachMaximumScalarList");
+    std::string op_type("ForeachMinimumScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -174,7 +174,7 @@ TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_float32_2)
     struct ForeachCompileInfo {
     } compile_info;
 
-    // tilingParseFunc simaximumate
+    // tilingParseFunc siminimumate
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -191,7 +191,7 @@ TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_float32_2)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simaximumate
+    // tilingFunc siminimumate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -227,9 +227,9 @@ TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_float32_2)
     ASSERT_EQ(tiling_key, 2);
 }
 
-TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_int32_3)
+TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_int32_3)
 {
-    std::string op_type("ForeachMaximumScalarList");
+    std::string op_type("ForeachMinimumScalarList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -263,7 +263,7 @@ TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_int32_3)
     struct ForeachCompileInfo {
     } compile_info;
 
-    // tilingParseFunc simaximumate
+    // tilingParseFunc siminimumate
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -280,7 +280,7 @@ TEST_F(ForeachCommonTiling, foreach_maximum_scalarlist_test_tiling_int32_3)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simaximumate
+    // tilingFunc siminimumate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
