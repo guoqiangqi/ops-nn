@@ -343,6 +343,7 @@ function(gen_aicpu_op_def_symbol)
     OPS_SRC ${ALL_AICPU_OPDEF_FILES}
     OUT_DIR ${ASCEND_AUTOGEN_PATH}
   )
+  set(AICPU_OPDEF_INI ${OPBUILD_AICPU_INI} PARENT_SCOPE)
 endfunction()
 
 function(gen_aicpu_json_symbol enable_built_in)
@@ -361,6 +362,7 @@ function(gen_aicpu_json_symbol enable_built_in)
 
   if(ALL_AICPU_OP_DEF_FILES)
     gen_aicpu_op_def_symbol()
+    set(OPDEF_INI ${AICPU_OPDEF_INI})
     set(OPDEF_JSON ${CMAKE_BINARY_DIR}/aicpu_opdef_kernel.json)
     if(enable_built_in)
       set(OPDEF_JSON ${CMAKE_BINARY_DIR}/aicpu_nn_opdef_kernel.json)
@@ -368,8 +370,8 @@ function(gen_aicpu_json_symbol enable_built_in)
     add_custom_command(
       OUTPUT ${OPDEF_JSON}
       COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/kernel/binary_script/aicpu_parser_ini_to_json.py
-              ${ASCEND_AUTOGEN_PATH}/aicpu_kernel.ini ${OPDEF_JSON}
-      DEPENDS ${ALL_AICPU_OP_DEF_FILES}
+              ${OPDEF_INI} ${OPDEF_JSON}
+      DEPENDS ${ALL_AICPU_OP_DEF_FILES} ${OPDEF_INI}
       COMMENT "Generating ${OPDEF_JSON} from aicpu_kernel.ini"
       VERBATIM
     )

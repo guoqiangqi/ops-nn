@@ -147,20 +147,44 @@ function(gen_aicpu_ini_from_opdef)
 
   file(MAKE_DIRECTORY ${OPBUILD_OUT_DIR})
 
-  execute_process(
-    COMMAND
-      ${CMAKE_CXX_COMPILER} -g -fPIC -shared -std=c++17 ${OPBUILD_OPS_SRC} -D_GLIBCXX_USE_CXX11_ABI=0
-      -I ${ASCEND_CANN_PACKAGE_PATH}/include -L ${ASCEND_CANN_PACKAGE_PATH}/lib64 -lexe_graph -lregister -ltiling_api
-      -o ${OPBUILD_OUT_DIR}/libaicpu_ops.so
-    RESULT_VARIABLE EXEC_RESULT
-    OUTPUT_VARIABLE EXEC_INFO
-    ERROR_VARIABLE EXEC_ERROR
-  )
-  if(${EXEC_RESULT})
-    message("build aicpu opdef so info: ${EXEC_INFO}")
-    message("build aicpu opdef so error: ${EXEC_ERROR}")
-    message(FATAL_ERROR "build libaicpu_ops.so failed")
+  if(NOT TARGET intf_pub)
+    message(FATAL_ERROR "intf_pub target is required for AICPU OpDef build")
   endif()
+
+  get_target_property(aicpu_opdef_compile_options intf_pub INTERFACE_COMPILE_OPTIONS)
+  get_target_property(aicpu_opdef_compile_definitions intf_pub INTERFACE_COMPILE_DEFINITIONS)
+  get_target_property(aicpu_opdef_link_options intf_pub INTERFACE_LINK_OPTIONS)
+  get_target_property(aicpu_opdef_link_libraries intf_pub INTERFACE_LINK_LIBRARIES)
+
+  string(GENEX_STRIP "${aicpu_opdef_compile_options}" aicpu_opdef_compile_options)
+  string(GENEX_STRIP "${aicpu_opdef_compile_definitions}" aicpu_opdef_compile_definitions)
+  string(GENEX_STRIP "${aicpu_opdef_link_options}" aicpu_opdef_link_options)
+  string(GENEX_STRIP "${aicpu_opdef_link_libraries}" aicpu_opdef_link_libraries)
+
+  separate_arguments(aicpu_opdef_compile_options UNIX_COMMAND "${aicpu_opdef_compile_options}")
+  separate_arguments(aicpu_opdef_compile_definitions UNIX_COMMAND "${aicpu_opdef_compile_definitions}")
+  separate_arguments(aicpu_opdef_link_options UNIX_COMMAND "${aicpu_opdef_link_options}")
+  separate_arguments(aicpu_opdef_link_libraries UNIX_COMMAND "${aicpu_opdef_link_libraries}")
+
+  set(aicpu_opdef_definition_flags "")
+  foreach(definition IN LISTS aicpu_opdef_compile_definitions)
+    list(APPEND aicpu_opdef_definition_flags "-D${definition}")
+  endforeach()
+
+  set(aicpu_opdef_so ${OPBUILD_OUT_DIR}/libaicpu_ops.so)
+  set(aicpu_opdef_ini ${OPBUILD_OUT_DIR}/aicpu_kernel.ini)
+
+  add_custom_command(
+    OUTPUT ${aicpu_opdef_so}
+    COMMAND
+      ${CMAKE_CXX_COMPILER} ${aicpu_opdef_compile_options} -shared ${OPBUILD_OPS_SRC} ${aicpu_opdef_definition_flags}
+      -I ${ASCEND_CANN_PACKAGE_PATH}/include ${aicpu_opdef_link_options} -L ${ASCEND_CANN_PACKAGE_PATH}/lib64
+      ${aicpu_opdef_link_libraries} -lexe_graph -lregister -ltiling_api
+      -o ${aicpu_opdef_so}
+    DEPENDS ${OPBUILD_OPS_SRC}
+    COMMENT "Building ${aicpu_opdef_so} from AICPU OpDef sources"
+    VERBATIM
+  )
 
   set(opbuild_env "")
   if(NOT "${OPBUILD_PROJECT_NAME}x" STREQUAL "x")
@@ -170,21 +194,16 @@ function(gen_aicpu_ini_from_opdef)
     list(APPEND opbuild_env "OPS_DIRECT_ACCESS_PREFIX=${OPBUILD_ACCESS_PREFIX}")
   endif()
 
-  set(ENV{ENABLE_SOURCE_PACKAGE} ${OPBUILD_ENABLE_SOURCE})
-  execute_process(
+  add_custom_command(
+    OUTPUT ${aicpu_opdef_ini}
     COMMAND
-      ${CMAKE_COMMAND} -E env ${opbuild_env} ${ASCEND_CANN_PACKAGE_PATH}/toolkit/tools/opbuild/op_build
-      ${OPBUILD_OUT_DIR}/libaicpu_ops.so ${OPBUILD_OUT_DIR} --aicpu
-    RESULT_VARIABLE EXEC_RESULT
-    OUTPUT_VARIABLE EXEC_INFO
-    ERROR_VARIABLE EXEC_ERROR
+      ${CMAKE_COMMAND} -E env ENABLE_SOURCE_PACKAGE=${OPBUILD_ENABLE_SOURCE} ${opbuild_env}
+      ${ASCEND_CANN_PACKAGE_PATH}/toolkit/tools/opbuild/op_build ${aicpu_opdef_so} ${OPBUILD_OUT_DIR} --aicpu
+    DEPENDS ${aicpu_opdef_so}
+    COMMENT "Generating ${aicpu_opdef_ini} from ${aicpu_opdef_so}"
+    VERBATIM
   )
-  unset(ENV{ENABLE_SOURCE_PACKAGE})
-  if(${EXEC_RESULT})
-    message("opbuild aicpu info: ${EXEC_INFO}")
-    message("opbuild aicpu error: ${EXEC_ERROR}")
-    message(FATAL_ERROR "op_build --aicpu failed")
-  endif()
 
   message(STATUS "Opbuild generating AICPU ini/json from OpDef - done")
+  set(OPBUILD_AICPU_INI ${aicpu_opdef_ini} PARENT_SCOPE)
 endfunction()
