@@ -23,18 +23,6 @@
 namespace Conv2DV2Key {
 using namespace ConvKey;
 
-#if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
-#define CONV2D_SCALAR_OPT_SEL(...)                                                                                   \
-,                                                                                                                    \
-ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST,                                                                  \
-    CONV_MULTI_BATCH, CONV_ONE_BATCH),                                                                               \
-ASCENDC_TPL_UINT_SEL(NoPad, ASCENDC_TPL_UI_LIST,                                                                     \
-    CONV_HAS_PAD, CONV_NO_PAD),                                                                                      \
-ASCENDC_TPL_UINT_SEL(SmallWeight, ASCENDC_TPL_UI_LIST, __VA_ARGS__)
-#else
-#define CONV2D_SCALAR_OPT_SEL(...)
-#endif
-
 // Weight Ub Trans Mode TilingKey SEL
 #if (!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) ||                                                   \
      (defined(FORMAT_X) && FORMAT_X == FORMAT_NCHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NCHW &&       \
@@ -68,8 +56,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
-CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()                                                                            \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()
 
 #define CONV2D_INNER_BATCH_WEIGHT_UB_ONLY_AL1_FULLLOAD_SEL()                                                         \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -85,8 +72,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),                                                            \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_NITER_FIRST),                                                                                    \
-CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()                                                                            \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()
 
 #define CONV2D_INNER_BATCH_WEIGHT_UB_NO_FULLLOAD_AL0_OPEN_SEL()                                                      \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -102,8 +88,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),                                                            \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST),                                                                                    \
-CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()                                                                            \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()
 
 #define CONV2D_INNER_BATCH_WEIGHT_UB_NO_FULLLOAD_BL0_OPEN_SEL()                                                      \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -119,8 +104,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),                                                            \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_NITER_FIRST),                                                                                    \
-CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()                                                                            \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()
 
 #define CONV2D_INNER_BATCH_WEIGHT_UB_NO_FULLLOAD_ALL_OPEN_SEL()                                                      \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -136,8 +120,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_HW_MODE, CONV_OUTPUT_ORDER_M_MODE),                                                            \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
-CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()                                                                            \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+CONV2D_COMMON_INNER_BATCH_WEIGHT_UB_SEL()
 
 #else
 #define CONV2D_INNER_BATCH_WEIGHT_UB_ONLY_MN_FULLLOAD_SEL()
@@ -174,8 +157,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
-CONV_COMMON_INNER_BATCH_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+CONV_COMMON_INNER_BATCH_SEL()
 
 #define CONV_INNER_BATCH_NO_FULLLOAD_AL0_OPEN_SEL()                                                                  \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
@@ -190,8 +172,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST),                                                                                    \
-CONV_COMMON_INNER_BATCH_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+CONV_COMMON_INNER_BATCH_SEL()
 
 #define CONV_INNER_BATCH_NO_FULLLOAD_BL0_OPEN_SEL()                                                                  \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
@@ -206,8 +187,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_NITER_FIRST),                                                                                    \
-CONV_COMMON_INNER_BATCH_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+CONV_COMMON_INNER_BATCH_SEL()
 
 #define CONV_INNER_BATCH_NO_FULLLOAD_ALL_OPEN_SEL()                                                                  \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
@@ -222,8 +202,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
-CONV_COMMON_INNER_BATCH_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+CONV_COMMON_INNER_BATCH_SEL()
 
 #define CONV_INNER_BATCH_ONLY_AL1_FULLLOAD_SEL()                                                                     \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
@@ -238,8 +217,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_NITER_FIRST),                                                                                    \
-CONV_COMMON_INNER_BATCH_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0)
+CONV_COMMON_INNER_BATCH_SEL()
 
 #define CONV_INNER_BATCH_ONLY_BL1_FULLLOAD_SEL()                                                                     \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
@@ -254,8 +232,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST),                                                                                    \
-CONV_COMMON_INNER_BATCH_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+CONV_COMMON_INNER_BATCH_SEL()
 
 #define CONV_INNER_BATCH_ABL1_FULLLOAD_M_FIRST_SEL()                                                                 \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
@@ -270,8 +247,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST),                                                                                    \
-CONV_COMMON_INNER_BATCH_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+CONV_COMMON_INNER_BATCH_SEL()
 
 #define CONV_INNER_BATCH_ABL1_FULLLOAD_N_FIRST_SEL()                                                                 \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
@@ -286,8 +262,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
     CONV_OUTPUT_ORDER_M_MODE),                                                                                       \
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_NITER_FIRST),                                                                                    \
-CONV_COMMON_INNER_BATCH_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+CONV_COMMON_INNER_BATCH_SEL()
 
 // C04 with innerbatch
 #if (!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) ||                                                   \
@@ -318,8 +293,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV_INNER_BATCH_ONLY_MN_FULLLOAD_ENABLE_C04_SEL()                                                           \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -346,8 +320,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV_INNER_BATCH_NO_FULLLOAD_AL0_OPEN_ENABLE_C04_SEL()                                                       \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -374,8 +347,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV_INNER_BATCH_NO_FULLLOAD_BL0_OPEN_ENABLE_C04_SEL()                                                       \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -402,8 +374,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV_INNER_BATCH_NO_FULLLOAD_ALL_OPEN_ENABLE_C04_SEL()                                                       \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -430,8 +401,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV_INNER_BATCH_ONLY_AL1_FULLLOAD_ENABLE_C04_SEL()                                                          \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -458,8 +428,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV_INNER_BATCH_ONLY_BL1_FULLLOAD_ENABLE_C04_SEL()                                                          \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -486,8 +455,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV_INNER_BATCH_ABL1_FULLLOAD_M_FIRST_ENABLE_C04_SEL()                                                      \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -514,8 +482,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #define CONV_INNER_BATCH_ABL1_FULLLOAD_N_FIRST_ENABLE_C04_SEL()                                                      \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -542,8 +509,7 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),                                                      \
 ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
-    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+    CONV_DIS_CONTINUOUS_CLOSE)
 
 #else
 #define CONV_INNER_BATCH_ONLY_WEIGHT_FULLLOAD_L0_ALLCLOSE_ENABLE_C04_SEL()
