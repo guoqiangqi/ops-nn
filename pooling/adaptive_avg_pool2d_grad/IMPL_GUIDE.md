@@ -92,6 +92,35 @@ pooling/adaptive_avg_pool2d_grad/
     └── adaptive_avg_pool2d_grad.cpp               # Kernel主文件
 ```
 
+### Step 2: 【重要】注册全局Binary配置
+
+**必须在全局配置文件中注册算子，否则无法编译生成binary！**
+
+```bash
+# 编辑全局配置文件
+vim scripts/kernel/binary_config/ascendc_config.json
+```
+
+**添加配置**（在AdaptiveAvgPool2d之后）：
+```json
+{"name":"AdaptiveAvgPool2d", "compute_units": ["ascend950"], "auto_sync" : false},
+{"name":"AdaptiveAvgPool2dGrad", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : true},
+{"name":"AddLora", "compute_units": ["ascend310p", "ascend910b"], "auto_sync":true},
+```
+
+**配置说明**：
+- `name`：算子名称（必须与def.cpp中定义一致）
+- `compute_units`：支持的平台列表
+  - `ascend910b`：Atlas A2训练服务器
+  - `ascend910_93`：Atlas A3训练服务器  
+  - `ascend950`：Atlas 推理服务器
+- `auto_sync`：是否自动同步binary（通常设置为true）
+
+**参照**：
+```json
+{"name":"AdaptiveAvgPool3dGrad", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync" : true},
+```
+
 ---
 
 ## 关键技术详解
