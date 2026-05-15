@@ -140,6 +140,11 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t batchX3 = 1;
     bool needNdDma = false; // x3是否需要broadCast
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+    uint32_t BatchDim0 = 1;
+    uint32_t BatchDim1 = 1;
+    uint32_t BatchDim2 = 1;
+    uint32_t BatchDim3 = 1;
+
 };
 #pragma pack(pop)
 

@@ -252,6 +252,30 @@ __aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t> GetOffsetIterBatch(
     return {offsetA, offsetB, offsetC};
 }
 
+template <class ProblemShape, class ATensorType, class BTensorType, class CTensorType>
+__aicore__ inline AscendC::Coord<int64_t, int64_t, int64_t> GetOffsetIterBatchV2(
+    int64_t batchIdx, int64_t batch1Idx, int64_t batch3Idx, int64_t mainIterBatchL1, ProblemShape problemShape, ATensorType aTensor, BTensorType bTensor, CTensorType cTensor,
+    int64_t innerBatch = 0, bool transB = false)
+{
+    int64_t m = Get<MNK_M>(problemShape);
+    int64_t n = Get<MNK_N>(problemShape);
+    int64_t k = Get<MNK_K>(problemShape);
+    int64_t offsetA = (batchIdx * mainIterBatchL1) * m * k;
+    int64_t offsetB;
+    if (innerBatch > 0) {
+        if (transB) {
+            offsetB = (batch1Idx * mainIterBatchL1 * 2 + batch3Idx * mainIterBatchL1) * k;
+        } else {
+            offsetB = (batch1Idx * mainIterBatchL1 * 2 + batch3Idx * mainIterBatchL1) * n;
+        }
+    } else {
+        offsetB = (batch1Idx * mainIterBatchL1 * 2 + batch3Idx * mainIterBatchL1) * k * n;
+    }
+
+    int64_t offsetC = (batchIdx * mainIterBatchL1) * m * n;
+    return {offsetA, offsetB, offsetC};
+}
+
 template <bool isTransA_, bool isTransB_, CubeFormat layoutA_, CubeFormat layoutB_, CubeFormat layoutC_>
 class Coordinate {
 public:

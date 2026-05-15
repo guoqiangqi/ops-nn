@@ -396,7 +396,10 @@ public:
                                       uint64_t baseN,
                                       uint64_t baseK,
                                       bool isPreLoadRound,
-                                      bool isFinalRound)
+                                      bool isFinalRound,
+                                      uint64_t batchIdx,
+                                      uint64_t batch2,
+                                      uint64_t singleCoreTileNum)
     {
         AscendC::LocalTensor<Bias_T> biasL1Local = l1Local_.template ReinterpretCast<Bias_T>();
         AscendC::LocalTensor<A_T> al1Local = l1Local_[biasL1Offset_]; // start of l1
@@ -407,32 +410,34 @@ public:
             CopyInA1(aGlobal, al1Local[alignedM_ * alignedK_ * mainIterBatchL1 * (abL1EventID_ & 0x1)],
                      curIterBatchL1, m_, k_, alignedM_, alignedK_);
             CopyInC1(biasGlobal, biasL1Local[alignedN_ * (abL1EventID_ & 0x1)], alignedN_, isBias_);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(abL1EventID_ & 0x1); // set current loop mte1 to wait
 
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
+            // AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
             CopyInB1(bGlobal, bl1Local[alignedN_ * alignedK_ * mainIterBatchL1 * (abL1EventID_ & 0x1)],
-                     curIterBatchL1, k_, n_, alignedK_, alignedN_);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
+                    curIterBatchL1, k_, n_, alignedK_, alignedN_);
+            // AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(abL1EventID_ & 0x1); // set current loop mte1 to wait
         }
         if (!isFinalRound) { // before last round need to precopy next loop of data
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>((abL1EventID_ + 1) & 0x1); // wait last loop mte1 to finish
-            CopyInA1(aGlobal[m_ * k_ * mainIterBatchL1 * blockNum], al1Local[alignedM_ * alignedK_ *
+            CopyInA1(aGlobal[m_ * k_ * mainIterBatchL1], al1Local[alignedM_ * alignedK_ *
                      mainIterBatchL1 * ((abL1EventID_ + 1) & 0x1)], nextIterBatchL1, m_, k_, alignedM_, alignedK_);
             CopyInC1(biasGlobal, biasL1Local[alignedN_ * ((abL1EventID_ + 1) & 0x1)], alignedN_, isBias_);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>((abL1EventID_ + 1) & 0x1); // set current loop mte1 to wait
-
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(((abL1EventID_ + 1) & 0x1) + L1_EVENT_ID_OFFSET);
-            int64_t offsetB = k_ * n_ * mainIterBatchL1 * blockNum;
-            if (innerBatch_ > 0) {
-                if (BType::isTrans) {
-                    offsetB = k_ * mainIterBatchL1 * blockNum;
-                } else {
-                    offsetB = n_ * mainIterBatchL1 * blockNum;
+            
+            if (batchIdx % singleCoreTileNum == 0 || (batchIdx % (batch2 * 2) == (batch2 * 2 - 1) && batchIdx >= (batch2 * 2 - 1)) || (batchIdx % (batch2 * 2) == 0 && batchIdx >= (batch2 * 2 - 1))){
+                // AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(((abL1EventID_ + 1) & 0x1) + L1_EVENT_ID_OFFSET);
+                int64_t offsetB = k_ * n_ * mainIterBatchL1;
+                if (innerBatch_ > 0) {
+                    if (BType::isTrans) {
+                        offsetB = k_ * mainIterBatchL1;
+                    } else {
+                        offsetB = n_ * mainIterBatchL1;
+                    }
                 }
+                CopyInB1(bGlobal[offsetB], bl1Local[alignedN_ * alignedK_ *
+                        mainIterBatchL1 * ((abL1EventID_ + 1) & 0x1)], nextIterBatchL1, k_, n_, alignedK_, alignedN_);
+                // AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(((abL1EventID_ + 1) & 0x1) + L1_EVENT_ID_OFFSET);
             }
-            CopyInB1(bGlobal[offsetB], bl1Local[alignedN_ * alignedK_ *
-                     mainIterBatchL1 * ((abL1EventID_ + 1) & 0x1)], nextIterBatchL1, k_, n_, alignedK_, alignedN_);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(((abL1EventID_ + 1) & 0x1) + L1_EVENT_ID_OFFSET);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>((abL1EventID_ + 1) & 0x1); // set current loop mte1 to wait
         }
         uint64_t mL0Cnt = CeilDiv(m_, baseM);
         uint64_t nL0Cnt = CeilDiv(n_, baseN);
@@ -471,9 +476,9 @@ public:
                             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(abL1EventID_ & 0x1);
                         }
 
-                        if (iter1 == 0 && iterNL0 == 0 && iterML0 == 0 && iterKL0 == 0) {
-                            AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
-                        }
+                        // if (iter1 == 0 && iterNL0 == 0 && iterML0 == 0 && iterKL0 == 0 && batch2Idx % singleCoreTileNum == 0 || batch2Idx % singleCoreTileNum == 1) {
+                        //     AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
+                        // }
                         uint64_t offsetL1BOfCopyInB2 = alignedN_ * alignedK_ * mainIterBatchL1 * (abL1EventID_ & 0x1) +
                                                        iter1 * mainIterBatchL0 * alignedK_ * alignedN_ +
                                                        (BType::isTrans ?
@@ -484,10 +489,10 @@ public:
                         CopyInB2(l0b_[l0BOffset_ * (l0EventID_ & 0x1)], bl1Local[offsetL1BOfCopyInB2], curKL0, curNL0,
                                  alignedK_, alignedN_, curIterBatchL0);
                         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0EventID_ & 0x1);
-                        if ((iter1 == stepIterBatchL1L0 - 1) && (iterNL0 == nL0Cnt - 1) && (iterML0 == mL0Cnt - 1) &&
-                            (iterKL0 == kL0Cnt - 1)) {
-                            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
-                        }
+                        // if ((iter1 == stepIterBatchL1L0 - 1) && (iterNL0 == nL0Cnt - 1) && (iterML0 == mL0Cnt - 1) &&
+                        //     (iterKL0 == kL0Cnt - 1) && batch2Idx % singleCoreTileNum == 0 || batch2Idx % singleCoreTileNum == 1) {
+                        //     AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
+                        // }
 
                         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0EventID_ & 0x1);
                         if (iterKL0 == 0) {

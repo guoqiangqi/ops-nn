@@ -406,6 +406,10 @@ protected:
         iterbatchTilingBasicData.needNdDma = runInfo_.needNdDma;
         iterbatchTilingBasicData.l2CacheDisable =
             SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue, args_.nValue);
+        iterbatchTilingBasicData.BatchDim0 = batchInfo_->batchC0;
+        iterbatchTilingBasicData.BatchDim1 = batchInfo_->batchC1;
+        iterbatchTilingBasicData.BatchDim2 = batchInfo_->batchC2;
+        iterbatchTilingBasicData.BatchDim3 = batchInfo_->batchC3;
         return ge::GRAPH_SUCCESS;
     };
 

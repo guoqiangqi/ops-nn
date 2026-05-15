@@ -34,6 +34,10 @@ public:
     int64_t n_{0};
     int64_t b_{0};
     int64_t k_{0};
+    int64_t batch0_{1};
+    int64_t batch1_{1};
+    int64_t batch2_{1};
+    int64_t batch3_{1};
     int64_t iterBatchL1_{1};
     int64_t iterBatchL0_{1};
     int64_t baseM_{16};
@@ -71,6 +75,12 @@ public:
         l2CacheDisable_ = params.tilingData->l2CacheDisable;
         needNdDma_ = params.tilingData->needNdDma;
         batchX3_ = params.tilingData->batchX3;
+
+        batch0_ = params.tilingData->BatchDim0;
+        batch1_ = params.tilingData->BatchDim1;
+        batch2_ = params.tilingData->BatchDim2;
+        batch3_ = params.tilingData->BatchDim3;
+
     }
 
     __aicore__ inline int64_t GetTileNum()
@@ -112,6 +122,11 @@ public:
     __aicore__ inline BlockShape GetBlockShape(int64_t tileIdx)
     {
         return {m_, n_, k_, b_};
+    }
+
+    __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetBatchTuple()
+    {
+        return {batch0_, batch1_, batch2_, batch3_};
     }
 
     __aicore__ inline BlockCoord GetBlockCoord(int64_t tileIdx)
