@@ -1933,7 +1933,7 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context) {
     return true;
 }
 
-static bool CheckBiasParams(gert::TilingContext *context, const Conv3dBpInputV2RunInfo &runInfoV2,
+static bool CheckBiasParams(gert::TilingContext *context, const OtherParams& otherParams,
                             optiling::OpTypeV2 opType) {
     if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
         return true;
@@ -1951,13 +1951,13 @@ static bool CheckBiasParams(gert::TilingContext *context, const Conv3dBpInputV2R
 
     const auto& storageShape = biasShape->GetStorageShape();
     OP_CHECK_IF(storageShape.GetDimNum() != 1,
-                OP_LOGE(op_name, "bias dim num[%zu] is invalid, should be 1D tensor with shape [cin]",
+                OP_LOGE(op_name, "bias dim num[%zu] is invalid, should be 1D tensor",
                         storageShape.GetDimNum()), return false);
 
     int64_t biasCin = storageShape.GetDim(0);
-    OP_CHECK_IF(biasCin != runInfoV2.dedx_cin,
+    OP_CHECK_IF(biasCin != otherParams.c_shape.c,
                 OP_LOGE(op_name, "bias shape[0]=[%ld] should equal to dedx_cin=[%d]",
-                        biasCin, runInfoV2.dedx_cin), return false);
+                        biasCin, otherParams.c_shape.c), return false);
 
     ge::DataType biasDtype = biasDesc->GetDataType();
     OP_CHECK_IF(biasDtype != ge::DT_FLOAT,
@@ -2017,12 +2017,13 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
 
     if (!CheckCalPads(context, runInfoV2, opType, otherParams) || !CheckParams(runInfoV2, context, otherParams) ||
         !CheckAttrs(context, runInfoV2, context->GetNodeName(), otherParams) ||
-        !CheckPadRange(context, runInfoV2, context->GetNodeName()) || !CheckBiasParams(context, runInfoV2, opType)) {
+        !CheckPadRange(context, runInfoV2, context->GetNodeName())) {
         OP_LOGE(context, "params is invalid");
         return false;
     }
 
-    if ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) && !CheckTranspose(context->GetNodeName(), context)) {
+    if ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) 
+        && (!CheckTranspose(context->GetNodeName(), context) || !CheckBiasParams(context, otherParams, opType))) {
         OP_LOGE(context, "params is invalid");
         return false;
     }
