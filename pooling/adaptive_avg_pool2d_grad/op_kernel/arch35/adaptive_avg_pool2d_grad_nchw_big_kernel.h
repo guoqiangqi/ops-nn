@@ -9,18 +9,36 @@
  */
 
 /*!
- * \file platform.h
- * \brief platform adaptor
+ * \file adaptive_avg_pool2d_grad_nchw_big_kernel.h
+ * \brief Helper functions for adaptive_avg_pool2d_grad kernels
  */
-#ifndef ADAPTIVE_AVG_POOL2D_GRAD_PLATFORM_H_
-#define ADAPTIVE_AVG_POOL2D_GRAD_PLATFORM_H_
+
+#ifndef ADAPTIVE_AVG_POOL2D_GRAD_NCHW_BIG_KERNEL_IMPL_H_
+#define ADAPTIVE_AVG_POOL2D_GRAD_NCHW_BIG_KERNEL_IMPL_H_
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "../../../../../common/inc/op_kernel/kernel_utils.h"
+#include "../inc/platform.h"
+#include "adaptive_avg_pool2d_grad_struct.h"
 
 namespace AdaptiveAvgPool2dGradOp {
 using namespace AscendC;
+
+constexpr uint32_t BUFFER_NUM = 2;
+
+using COMPUTE_TYPE = float;
+
+template <typename T>
+__aicore__ inline T GetStartFromOutputInputSize(T idx, T sizeA, T sizeB)
+{
+    return (idx * sizeA) / sizeB;
+}
+
+template <typename T>
+__aicore__ inline T GetEndFromOutputInputSize(T idx, T sizeA, T sizeB)
+{
+    return ((idx + 1) * sizeA + sizeB - 1) / sizeB;
+}
 
 __aicore__ inline void PIPE_S_V()
 {
@@ -35,16 +53,6 @@ __aicore__ inline void PIPE_V_S()
     SetFlag<HardEvent::V_S>(eventIDVToS);
     WaitFlag<HardEvent::V_S>(eventIDVToS);
 }
-
-constexpr uint32_t BUFFER_NUM = 2;
-
-namespace platform {
-
-__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
-
-__aicore__ inline constexpr uint32_t GetVRegSize() { return 256U; }
-
-} // namespace platform
 
 } // namespace AdaptiveAvgPool2dGradOp
 

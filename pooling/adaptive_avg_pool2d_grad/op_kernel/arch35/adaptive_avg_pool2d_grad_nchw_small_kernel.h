@@ -17,12 +17,14 @@
 #define ADAPTIVE_AVG_POOL2D_GRAD_NCHW_SMALL_KERNEL_IMPL_H_
 
 #include "kernel_operator.h"
-#include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool2d_grad_struct.h"
+#include "adaptive_avg_pool2d_grad_nchw_big_kernel.h"
 
 namespace AdaptiveAvgPool2dGradOp {
+using namespace AscendC;
+using namespace ops;
 
 constexpr uint64_t TRANS_ADDR_LEN = 16;
 constexpr uint64_t TRANS_LEN_B32 = 8;
