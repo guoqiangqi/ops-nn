@@ -1000,17 +1000,18 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag_, bool freeBiasFlag_)
     {
-        if (unlikely(freeBiasFlag_)) {
-            if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias_) {
+        if (unlikely(self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias_)) {
+            if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
                     self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
                     self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
                 }
-            } 
+            }
+            if (fullLoadBiasFlag_) {
+                Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
+            }
         }
-        if (unlikely(self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias_ && fullLoadBiasFlag_)) {
-            Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
-        }
+
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
