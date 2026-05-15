@@ -356,7 +356,7 @@ static bool CheckShape(
         OP_CHECK(
             ((dilationH > 0) && (dilationW > 0)),
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "dilation should be greater than 0, but got dilationH:%ld, dilationW:%ld",
+                ACLNN_ERR_PARAM_INVALID, "dilation should be greater than 0, but got dilationH:%ld, and dilationW:%ld",
                 dilationH, dilationW),
             return false);
     } else {
