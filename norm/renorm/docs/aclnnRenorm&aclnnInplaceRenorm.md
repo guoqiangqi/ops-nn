@@ -204,7 +204,6 @@
   </table>
 
   - <term>Atlas 训练系列产品</term>：参数`self`、`out`的数据类型不支持BFLOAT16。
-  - <term>Ascend 950PR/Ascend 950DT</term>：入参`p`的取值大于0。
 
 - **返回值**
 
@@ -480,6 +479,7 @@
 - 确定性计算：
   - aclnnRenorm默认确定性实现。
   - aclnnInplaceRenorm默认确定性实现。
+- 入参`p`的取值为0时，计算公式请参见[aclnnEmbeddingRenorm](aclnnEmbeddingRenorm.md#功能说明)中的“计算公式”。
 
 ## 调用示例
 
