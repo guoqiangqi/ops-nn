@@ -215,6 +215,7 @@ static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTenso
     op::Shape mat2Shape = mat2->GetViewShape();
     op::Shape outShape = {selfShape.GetDim(0), mat2Shape.GetDim(1)};
     auto out = executor->AllocTensor(outShape, self->GetDataType());
+    OP_CHECK_NULL(out, return nullptr);
     if (out->IsEmpty()) {
         OP_LOGI("Returning an empty tensor without actually doing calculation");
         return out;
@@ -238,6 +239,7 @@ static const aclTensor* ProcessEmptyTensorWithTrans(
     auto nDim = (transMat2 != 0LL) ? mat2Shape.GetDim(0) : mat2Shape.GetDim(1);
     op::Shape outShape = {mDim, nDim};
     auto out = executor->AllocTensor(outShape, self->GetDataType());
+    OP_CHECK_NULL(out, return nullptr);
     if (out->IsEmpty()) {
         OP_LOGI("Returning an empty tensor without actually doing calculation");
         return out;
@@ -2447,7 +2449,7 @@ bool DefaultMatMulRule::CheckInput(const aclTensor* matA, const aclTensor* matB,
 
 aclnnStatus DefaultMatMulRule::PromoteDtype(
     const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
-    struct MmOpInfo& mmOpInfo, bool isFusion) {
+    struct MmOpInfo& mmOpInfo, [[maybe_unused]] bool isFusion) {
         // 输入数据类型
         mmOpInfo.ori_info.self_dtype = matA->GetDataType();
         mmOpInfo.ori_info.mat2_dtype = matB->GetDataType();
