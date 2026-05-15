@@ -160,22 +160,17 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
         inputParams_.axis = static_cast<int32_t>(*axisPtr);
     }
     
-    const char* roundModePtr = attrs->GetAttrPointer<char>(2);
-    if (roundModePtr != nullptr) {
-        if (strcmp(roundModePtr, "rint") == 0) {
-            inputParams_.roundMode = 0;
-        } else if (strcmp(roundModePtr, "round_down") == 0 || strcmp(roundModePtr, "rd") == 0) {
-            inputParams_.roundMode = 1;
-        } else if (strcmp(roundModePtr, "round_up") == 0 || strcmp(roundModePtr, "ru") == 0) {
-            inputParams_.roundMode = 2;
-        } else if (strcmp(roundModePtr, "floor") == 0 || strcmp(roundModePtr, "f") == 0) {
-            inputParams_.roundMode = 3;
-        } else if (strcmp(roundModePtr, "ceil") == 0 || strcmp(roundModePtr, "c") == 0) {
-            inputParams_.roundMode = 4;
-        } else {
-            inputParams_.roundMode = 0;
-        }
-    }
+    auto* roundModePtr = attrs->GetAttrPointer<char>(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrRoundMode);
+    std::string roundModeStr = roundModePtr;
+    RoundModeList roundMode = GetRoundMode(roundModeStr);
+    OP_CHECK_IF(
+        (roundMode == RoundModeList::MODE_UNDEFINED),
+        OP_LOGE(
+            context->GetNodeName(), "invalid round_mode:%s; round_mode should be one of {rint, floor, round}",
+            attrRoundMode),
+        return ge::GRAPH_FAILED);
+    inputParams_.roundMode = static_cast<int64_t>(roundMode);
     
     const int64_t* scaleAlgPtr = attrs->GetAttrPointer<int64_t>(3);
     if (scaleAlgPtr != nullptr) {
@@ -365,6 +360,18 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "=== End Tiling Data ===");
 }
 
+static RoundModeList GetRoundMode(const std::string& roundMode)
+{
+    if (roundMode == "rint") {
+        return RoundModeList::MODE_RINT;
+    } else if (roundMode == "round") {
+        return RoundModeList::MODE_ROUND;
+    } else if (roundMode == "floor") {
+        return RoundModeList::MODE_FLOOR;
+    }
+    return RoundModeList::MODE_UNDEFINED;
+}
+
 ge::graphStatus RotateQuantAptTiling::CalcTilingData()
 {
     tilingData_.M = static_cast<uint32_t>(inputParams_.M);
@@ -456,21 +463,5 @@ ge::graphStatus RotateQuantAptTiling::PostTiling()
 // 注册tiling类（使用arch特定的注册宏）
 REGISTER_TILING_TEMPLATE_WITH_ARCH(RotateQuant, RotateQuantAptTiling, 
                                     static_cast<int32_t>(NpuArch::DAV_3510), 0);
-
-static ge::graphStatus RotateQuantAptTilingFunc(gert::TilingContext* context)
-{
-    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingContext is null!");
-    return Ops::NN::Optiling::TilingRegistryArch::GetInstance().DoTilingImpl(context);
-}
-
-static ge::graphStatus TilingParseForRotateQuantApt(gert::TilingParseContext* context)
-{
-    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingParseContext is null!");
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_OPTILING(RotateQuant)
-    .Tiling(RotateQuantAptTilingFunc)
-    .TilingParse<RotateQuantAptCompileInfo>(TilingParseForRotateQuantApt);
 
 } // namespace optiling

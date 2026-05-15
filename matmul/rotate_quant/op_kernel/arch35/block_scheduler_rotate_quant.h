@@ -105,6 +105,22 @@ public:
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() { return {mL1_, nL1_, kL1_, 1}; }
 
     __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL0Shape() { return {baseM_, baseN_, baseK_, 1}; }
+
+    __aicore__ inline int64_t GetAxis()
+    {
+        return axis_;
+    }
+
+    __aicore__ inline int64_t GetRoundMode()
+    {
+        return roundMode_;
+    }
+
+    __aicore__ inline int64_t GetScaleAlg()
+    {
+        return scaleAlg_;
+    }
+
     __aicore__ inline float GetDstTypeMax()
     {
         return dstTypeMax_;
