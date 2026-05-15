@@ -19,19 +19,19 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_def.h"
+#include "../../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
-class ForeachCommonTiling : public testing::Test
+class ForeachSubListTiling : public testing::Test
 {
 protected:
     static void SetUpTestCase()
     {
-        std::cout << "ForeachCommonTiling SetUp" << std::endl;
+        std::cout << "ForeachSubListTiling SetUp" << std::endl;
     }
 
     static void TearDownTestCase()
     {
-        std::cout << "ForeachCommonTiling TearDown" << std::endl;
+        std::cout << "ForeachSubListTiling TearDown" << std::endl;
     }
 };
 
@@ -49,9 +49,9 @@ static string to_string(const std::stringstream& tiling_data)
     return result;
 }
 
-TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_float16_1)
+TEST_F(ForeachSubListTiling, test_tiling_float16_1)
 {
-    std::string op_type("ForeachMinimumList");
+    std::string op_type("ForeachSubList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -82,8 +82,7 @@ TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_float16_1)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ForeachCompileInfo {
-    } compile_info;
+    optiling::ForeachCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -107,18 +106,20 @@ TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_float16_1)
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape inputs1 = {{3, 6, 5}, {3, 6, 5}};
-    gert::StorageShape inputs2 = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs_x = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs_y = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape outputs = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape scalar = {{1}, {1}};
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputs1, &inputs2})
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputs_x, &inputs_y, &scalar})
                       .OutputShapes({&outputs})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -138,9 +139,9 @@ TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_float16_1)
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_float32_2)
+TEST_F(ForeachSubListTiling, test_tiling_float32_2)
 {
-    std::string op_type("ForeachMinimumList");
+    std::string op_type("ForeachSubList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -171,8 +172,7 @@ TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_float32_2)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ForeachCompileInfo {
-    } compile_info;
+    optiling::ForeachCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -196,18 +196,20 @@ TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_float32_2)
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape inputs1 = {{3, 6, 5}, {3, 6, 5}};
-    gert::StorageShape inputs2 = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs_x = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs_y = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape outputs = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape scalar = {{1}, {1}};
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputs1, &inputs2})
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputs_x, &inputs_y, &scalar})
                       .OutputShapes({&outputs})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -227,9 +229,9 @@ TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_float32_2)
     ASSERT_EQ(tiling_key, 2);
 }
 
-TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_int32_3)
+TEST_F(ForeachSubListTiling, test_tiling_int32_3)
 {
-    std::string op_type("ForeachMinimumList");
+    std::string op_type("ForeachSubList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -260,8 +262,7 @@ TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_int32_3)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    struct ForeachCompileInfo {
-    } compile_info;
+    optiling::ForeachCompileInfo compile_info;
 
     // tilingParseFunc simulate
     auto kernel_holder =
@@ -285,18 +286,20 @@ TEST_F(ForeachCommonTiling, foreach_minimum_list_test_tiling_int32_3)
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape inputs1 = {{3, 6, 5}, {3, 6, 5}};
-    gert::StorageShape inputs2 = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs_x = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs_y = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape outputs = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape scalar = {{1}, {1}};
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputs1, &inputs2})
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputs_x, &inputs_y, &scalar})
                       .OutputShapes({&outputs})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)

@@ -19,7 +19,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_def.h"
+#include "../../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
 class ForeachCommonTiling : public testing::Test
 {
@@ -49,9 +49,9 @@ static string to_string(const std::stringstream& tiling_data)
     return result;
 }
 
-TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float16_1)
+TEST_F(ForeachCommonTiling, foreach_maximum_list_test_tiling_float16_1)
 {
-    std::string op_type("ForeachMinimumScalarList");
+    std::string op_type("ForeachMaximumList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -85,7 +85,7 @@ TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float16_1)
     struct ForeachCompileInfo {
     } compile_info;
 
-    // tilingParseFunc siminimumate
+    // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -102,18 +102,18 @@ TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float16_1)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc siminimumate
+    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
-    gert::StorageShape scalar = {{1}, {1}};
+    gert::StorageShape inputs1 = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs2 = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape outputs = {{3, 6, 5}, {3, 6, 5}};
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
-                      .InputShapes({&inputs, &scalar})
+                      .InputShapes({&inputs1, &inputs2})
                       .OutputShapes({&outputs})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -138,9 +138,9 @@ TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float16_1)
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float32_2)
+TEST_F(ForeachCommonTiling, foreach_maximum_list_test_tiling_float32_2)
 {
-    std::string op_type("ForeachMinimumScalarList");
+    std::string op_type("ForeachMaximumList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -174,7 +174,7 @@ TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float32_2)
     struct ForeachCompileInfo {
     } compile_info;
 
-    // tilingParseFunc siminimumate
+    // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -191,18 +191,18 @@ TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float32_2)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc siminimumate
+    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
-    gert::StorageShape scalar = {{1}, {1}};
+    gert::StorageShape inputs1 = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs2 = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape outputs = {{3, 6, 5}, {3, 6, 5}};
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
-                      .InputShapes({&inputs, &scalar})
+                      .InputShapes({&inputs1, &inputs2})
                       .OutputShapes({&outputs})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -227,9 +227,9 @@ TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_float32_2)
     ASSERT_EQ(tiling_key, 2);
 }
 
-TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_int32_3)
+TEST_F(ForeachCommonTiling, foreach_maximum_list_test_tiling_int32_3)
 {
-    std::string op_type("ForeachMinimumScalarList");
+    std::string op_type("ForeachMaximumList");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -263,7 +263,7 @@ TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_int32_3)
     struct ForeachCompileInfo {
     } compile_info;
 
-    // tilingParseFunc siminimumate
+    // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -280,18 +280,18 @@ TEST_F(ForeachCommonTiling, foreach_minimum_scalarlist_test_tiling_int32_3)
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc siminimumate
+    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape inputs = {{3, 6, 5}, {3, 6, 5}};
-    gert::StorageShape scalar = {{1}, {1}};
+    gert::StorageShape inputs1 = {{3, 6, 5}, {3, 6, 5}};
+    gert::StorageShape inputs2 = {{3, 6, 5}, {3, 6, 5}};
     gert::StorageShape outputs = {{3, 6, 5}, {3, 6, 5}};
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
-                      .InputShapes({&inputs, &scalar})
+                      .InputShapes({&inputs1, &inputs2})
                       .OutputShapes({&outputs})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
