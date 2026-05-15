@@ -64,7 +64,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
                                          ge::DataType& dataType,
                                          float& lambd)
 {
-    // 获取输入 shape 信息 (self_grad)
+    // 获取输入 shape 信息 (gradients)
     auto inputGrad = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
     auto inputShapeGrad = EnsureNotScalar(inputGrad->GetStorageShape());
@@ -81,7 +81,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
     OP_CHECK_IF(
         inputShapeGrad.GetShapeSize() != inputShapeSelf.GetShapeSize() ||
             inputShapeGrad.GetShapeSize() != outShape.GetShapeSize(),
-        OP_LOGE(context, "HardShrinkGrad: shape size mismatch: grad=%ld, self=%ld, out=%ld",
+        OP_LOGE(context, "HardShrinkGrad: shape size mismatch: gradients=%ld, features=%ld, backprops=%ld",
                 inputShapeGrad.GetShapeSize(), inputShapeSelf.GetShapeSize(), outShape.GetShapeSize()),
         return ge::GRAPH_FAILED);
 
