@@ -1,0 +1,170 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <iostream>
+#include <sstream>
+#include <gtest/gtest.h>
+#include "tiling_context_faker.h"
+#include "tiling_case_executor.h"
+#include "../../../../op_kernel/arch35/foreach_pow_scalar_tiling_data.h"
+
+using namespace std;
+using namespace ge;
+
+class ForeachPowScalarTiling : public testing::Test {
+protected:
+    static void SetUpTestCase()
+    {
+        std::cout << "ForeachPowScalarTiling SetUp" << std::endl;
+    }
+
+    static void TearDownTestCase()
+    {
+        std::cout << "ForeachPowScalarTiling TearDown" << std::endl;
+    }
+};
+
+std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+
+/**
+ * \brief Build expected tiling data string for ForeachPowScalarTilingData.
+ * The struct is: int32 needCoreNum, int32 tensorCount, int64 totalElements, int64 tensorElements[256]
+ * When dumped as int64 values by the executor:
+ *   int64[0] = (needCoreNum | tensorCount << 32)
+ *   int64[1] = totalElements
+ *   int64[2] = tensorElements[0]
+ *   int64[3..257] = tensorElements[1..255] = 0
+ */
+static std::string BuildExpectedTilingData(int32_t needCoreNum, int32_t tensorCount,
+                                            int64_t totalElements, const std::vector<int64_t>& elements)
+{
+    std::ostringstream oss;
+    // needCoreNum (int32) + tensorCount (int32) packed as one int64
+    int64_t packed = static_cast<int64_t>(needCoreNum) |
+                     (static_cast<int64_t>(tensorCount) << 32);
+    oss << packed << " " << totalElements << " ";
+    for (size_t i = 0; i < 256; i++) {
+        if (i < elements.size()) {
+            oss << elements[i] << " ";
+        } else {
+            oss << "0 ";
+        }
+    }
+    return oss.str();
+}
+
+TEST_F(ForeachPowScalarTiling, foreach_pow_scalar_float32)
+{
+    struct ForeachPowScalarCompileInfo {
+    } compileInfo;
+    // ForeachPowScalar with 1 dynamic input tensor (float32), shape {4,4}=16 elements
+    // and 1 scalar input (float32), shape {1}
+    gert::TilingContextPara tilingContextPara(
+        "ForeachPowScalar",
+        {
+            {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {{{4, 4}, {4, 4}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            /* no attrs */
+        },
+        &compileInfo,
+        64,     // number of cores
+        262144, // ubsize
+        4096);  // max tiling data size
+    // TilingKey for float32 = 0
+    uint64_t expectTilingKey = 0;
+    // needCoreNum=1, tensorCount=1, totalElements=16, tensorElements[0]=16
+    string expectTilingData = BuildExpectedTilingData(1, 1, 16, {16});
+    std::vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
+}
+
+TEST_F(ForeachPowScalarTiling, foreach_pow_scalar_float16)
+{
+    struct ForeachPowScalarCompileInfo {
+    } compileInfo;
+    gert::TilingContextPara tilingContextPara(
+        "ForeachPowScalar",
+        {
+            {{{4, 4}, {4, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+            {{{1}, {1}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            {{{4, 4}, {4, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        },
+        {
+            /* no attrs */
+        },
+        &compileInfo,
+        64,
+        262144,
+        4096);
+    uint64_t expectTilingKey = 1;
+    string expectTilingData = BuildExpectedTilingData(1, 1, 16, {16});
+    std::vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
+}
+
+TEST_F(ForeachPowScalarTiling, foreach_pow_scalar_int32)
+{
+    struct ForeachPowScalarCompileInfo {
+    } compileInfo;
+    gert::TilingContextPara tilingContextPara(
+        "ForeachPowScalar",
+        {
+            {{{4, 4}, {4, 4}}, ge::DT_INT32, ge::FORMAT_ND},
+            {{{1}, {1}}, ge::DT_INT32, ge::FORMAT_ND},
+        },
+        {
+            {{{4, 4}, {4, 4}}, ge::DT_INT32, ge::FORMAT_ND},
+        },
+        {
+            /* no attrs */
+        },
+        &compileInfo,
+        64,
+        262144,
+        4096);
+    uint64_t expectTilingKey = 2;
+    string expectTilingData = BuildExpectedTilingData(1, 1, 16, {16});
+    std::vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
+}
+
+TEST_F(ForeachPowScalarTiling, foreach_pow_scalar_bfloat16)
+{
+    struct ForeachPowScalarCompileInfo {
+    } compileInfo;
+    // ForeachPowScalar with bfloat16 input and float32 scalar (mixed precision)
+    gert::TilingContextPara tilingContextPara(
+        "ForeachPowScalar",
+        {
+            {{{4, 4}, {4, 4}}, ge::DT_BF16, ge::FORMAT_ND},
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        },
+        {
+            {{{4, 4}, {4, 4}}, ge::DT_BF16, ge::FORMAT_ND},
+        },
+        {
+            /* no attrs */
+        },
+        &compileInfo,
+        64,
+        262144,
+        4096);
+    uint64_t expectTilingKey = 3;
+    string expectTilingData = BuildExpectedTilingData(1, 1, 16, {16});
+    std::vector<size_t> expectWorkspaces = {0};
+    ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
+}
