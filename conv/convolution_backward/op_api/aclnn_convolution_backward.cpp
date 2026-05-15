@@ -1323,7 +1323,7 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
 
       int64_t deterministicValue = GetDeterministicValue();
 
-      if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) {
+      if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params) && (curArch == NpuArch::DAV_2201)) {
           FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
           FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
           FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
@@ -1348,7 +1348,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
           gradWeightFZ3D = CallConv3DBackpropFilter(newInput, newWeight, newGradOutput, stride3d, padding3d,
                                                     dilation3d, params.groups, useHf32, inputDtype, executor);
           gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
-      } else {
+      }
+      if (gradWeightFZ == nullptr) {
           gradWeightFZ = CallConv2DBackpropFilter(inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
                                                   params.stride, params.padding, params.dilation, params.groups,
                                                   useHf32, inputDtype, executor);
@@ -1435,7 +1436,7 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
       const aclTensor *gradWeightFZ = nullptr;
       
       int64_t deterministicValue = GetDeterministicValue();
-      if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) {
+      if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params) && (curArch == NpuArch::DAV_2201)) {
           FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
           FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
           FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
@@ -2666,13 +2667,6 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
     return true;
   }
   if (curArch == NpuArch::DAV_2201) {
-      int64_t deterministicValue = GetDeterministicValue();
-      if (deterministicValue && (*params.outputMask)[1] && (!(*params.outputMask)[0])) {
-          if (!IsPaddingValidFor3D(inputTensor.weight, params)) {
-              return false;
-          }
-          return true;
-      }
       // 满足白名单时2D->3D
       l0op::ConvBackpropParams conv2DBackpropParams = {inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
           params.stride, params.padding, params.dilation, params.groups};
