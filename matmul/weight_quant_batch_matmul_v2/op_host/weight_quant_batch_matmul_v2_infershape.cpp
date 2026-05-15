@@ -132,7 +132,7 @@ static ge::graphStatus ShapeCheckAndInfer(
 
 static ge::graphStatus InferShapeForWeightQuantBatchMatmulV2(gert::InferShapeContext* context)
 {
-    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("", "Get %s failed", "context"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "InferShapeForWeightQuantBatchMatmulV2 begin");
     auto xShape = context->GetInputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context, xShape);
