@@ -28,6 +28,7 @@ constexpr int64_t FLOAT32_SIZE = 4;
 constexpr int64_t UB_RESERVED_SIZE = 2048;
 constexpr int64_t UB_TEMP_BUFF_SIZE = 256 * 10;
 constexpr int64_t DOUBLE_BUFFER = 2;
+constexpr int64_t BUFFER_NUM = 2;
 constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int64_t ALIGN_NUM = 32;
 constexpr int64_t MAX_INT32 = 2147483647;
@@ -107,7 +108,6 @@ protected:
     void PrintSplitData() const;
 
 private:
-    static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner);
     void DynamicAdjustmentAlignHW();
     void DynamicAdjustmentHW();
 
