@@ -903,7 +903,7 @@ template <class Intf, bool sync>
 struct Iterate {
     // 一次iterate计算(baseM, baseN, baseD)，当前baseD=1
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline bool call(Intf *self, bool enPartialSum, bool hasBias)
+    static __aicore__ inline bool call(Intf *self, bool enPartialSum, bool bHasBias)
     {
         /*
         |   <---------singleShapeM------->        |
@@ -965,7 +965,7 @@ struct Iterate {
                     if (unlikely(self->ctx.tiling_->hk == 1)) {
                         return true;
                     }
-                    Compute<Intf, hasBias>(self);
+                    Compute<Intf, bHasBias>(self);
                     return true;
                 }
             }
@@ -981,7 +981,7 @@ struct Iterate {
         }
 
         UpdateL1ComputeInfo<Intf>(self);
-        Compute<Intf, hasBias>(self);
+        Compute<Intf, bHasBias>(self);
         return true;
     }
 };
@@ -1017,7 +1017,7 @@ struct IterateAll {
                     // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
                     enAtomic = (kIdx == 0) ? 0 : 1;
                     uint32_t iterCnt = 0;
-                    while (self->template Iterate<sync>(hasBias = hasBias)) {
+                    while (self->template Iterate<sync>(bHasBias = hasBias)) {
                         self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
                         self->template GetTensorC<sync>(output, enAtomic);
                     }
@@ -1026,7 +1026,7 @@ struct IterateAll {
                 }
                 CalcInWorkspace<Intf>(self, output);
             } else {
-                while (self->template Iterate<sync>(hasBias = hasBias)) {
+                while (self->template Iterate<sync>(bHasBias = hasBias)) {
                     self->template VecPreProcess<sync>(output, enAtomic);
                     self->template GetTensorC<sync>(output, enAtomic);
                     self->template VecPostProcess<sync>(output, enAtomic);
