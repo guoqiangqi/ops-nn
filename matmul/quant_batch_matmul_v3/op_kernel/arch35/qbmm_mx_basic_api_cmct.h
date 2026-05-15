@@ -78,10 +78,11 @@ __aicore__ inline void QbmmMxBasicApiKernel(
          dataParams.batchC2,
          dataParams.batchC3,
          dataParams.batchC4,
-         dataParams.biasThreeDim,
          matmulTiling.baseM,
          matmulTiling.baseN,
          matmulTiling.baseK,
-         static_cast<uint32_t>(matmulTiling.isBias),
-         static_cast<uint32_t>(matmulTiling.dbL0C)}});
+         matmulTiling.scaleKL1,
+         dataParams.biasThreeDim,
+         matmulTiling.isBias,
+         matmulTiling.dbL0C}});
 }
