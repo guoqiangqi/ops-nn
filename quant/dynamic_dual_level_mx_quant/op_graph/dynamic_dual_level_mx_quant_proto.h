@@ -13,8 +13,8 @@
  * \brief
  */
  
-#ifndef OPS_NN_DEV_DYNAMIC_DUAL_LEVEL_MX_QUANT_PROTO_H
-#define OPS_NN_DEV_DYNAMIC_DUAL_LEVEL_MX_QUANT_PROTO_H
+#ifndef OPS_NN_DYNAMIC_DUAL_LEVEL_MX_QUANT_PROTO_H
+#define OPS_NN_DYNAMIC_DUAL_LEVEL_MX_QUANT_PROTO_H
 
 #include "graph/operator_reg.h"
 
@@ -60,4 +60,4 @@ REG_OP(DynamicDualLevelMxQuant)
     .OP_END_FACTORY_REG(DynamicDualLevelMxQuant)
 } // namespace ge
 
-#endif // OPS_NN_DEV_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_PROTO_H
+#endif // OPS_NN_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_PROTO_H

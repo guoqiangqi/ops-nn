@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef OPS_NN_DEV_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_H
-#define OPS_NN_DEV_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_H
+#ifndef OPS_NN_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_H
+#define OPS_NN_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_H
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -1983,4 +1983,4 @@ __aicore__ inline void DynamicMxQuantWithDualAxisBase<xDtype, y1Dtype, y2Dtype, 
 }
 
 } // namespace DynamicMxQuantWithDualAxis
-#endif // OPS_NN_DEV_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_H
+#endif // OPS_NN_DYNAMIC_MX_QUANT_WITH_DUAL_AXIS_H

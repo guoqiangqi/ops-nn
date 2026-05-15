@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OPS_NN_DEV_TESTS_UT_COMMON_TILING_CONTEXT_FAKER_H
-#define OPS_NN_DEV_TESTS_UT_COMMON_TILING_CONTEXT_FAKER_H
+#ifndef OPS_NN_TESTS_UT_COMMON_TILING_CONTEXT_FAKER_H
+#define OPS_NN_TESTS_UT_COMMON_TILING_CONTEXT_FAKER_H
 
 #include <vector>
 #include <string>
@@ -207,4 +207,4 @@ public:
     bool inputTensorFlag_ = false;
 };
 } // namespace gert
-#endif // OPS_NN_DEV_TESTS_UT_COMMON_INFERSHAPE_CONTEXT_FAKER_H
+#endif // OPS_NN_TESTS_UT_COMMON_INFERSHAPE_CONTEXT_FAKER_H

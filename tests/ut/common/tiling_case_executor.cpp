@@ -24,7 +24,9 @@
     if (tilingContextPara.inputInstanceNum_.size() != 0 || tilingContextPara.outputInstanceNum_.size() != 0) {         \
         contextFaker.IrInstanceNum(tilingContextPara.inputInstanceNum_, tilingContextPara.outputInstanceNum_);         \
     } else {                                                                                                           \
-        contextFaker.NodeIoNum(inputNum, outputNum);                                                                   \
+        std::vector<uint32_t> inputInstanceNum(inputNum, 1);                                                           \
+        std::vector<uint32_t> outputInstanceNum(outputNum, 1);                                                         \
+        contextFaker.IrInstanceNum(inputInstanceNum, outputInstanceNum);                                               \
     }                                                                                                                  \
     std::vector<gert::Tensor *> inputTensors = {};                                                                     \
     std::vector<gert::Tensor *> outputTensors = {};                                                                    \
@@ -304,21 +306,6 @@ bool ExecuteTiling(const gert::TilingContextPara& tilingContextPara, TilingInfo&
     return true;
 }
 
-/* EleBaseTilingData struct format
-    {
-        int64_t dim0;
-        int32_t coreNum;
-        int32_t ubFormer;
-        int64_t blockFormer;
-        int64_t blockNum;
-        int64_t ubLoopOfFormerBlock;
-        int64_t ubLoopOfTailBlock;
-        int64_t ubTailOfFormerBlock;
-        int64_t ubTailOfTailBlock;
-        int64_t elemNum;
-        uint64_t scheMode;
-    };
-*/
 static string eleToString(void* buf) {
     string result;
     const int64_t* dataInt64 = reinterpret_cast<const int64_t*>(buf);

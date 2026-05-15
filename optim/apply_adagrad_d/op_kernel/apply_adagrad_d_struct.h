@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OPS_NN_DEV_APPLYADAGRAD_STRUCT_H
-#define OPS_NN_DEV_APPLYADAGRAD_STRUCT_H
+#ifndef OPS_NN_APPLYADAGRAD_STRUCT_H
+#define OPS_NN_APPLYADAGRAD_STRUCT_H
 #include "atvoss/elewise/elewise_base_struct.h"
 using namespace Ops::Base;
 namespace ApplyAdagradDTilingData {
@@ -17,4 +17,4 @@ struct ApplyAdagradDTilingDataStruct {
     EleBaseTilingData baseTiling;
 };
 }
-#endif // OPS_NN_DEV_APPLYADAGRAD_STRUCT_H
+#endif // OPS_NN_APPLYADAGRAD_STRUCT_H
