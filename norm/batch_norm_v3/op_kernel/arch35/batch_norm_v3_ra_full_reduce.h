@@ -16,19 +16,20 @@
 #define BATCH_NORM_V3_RA_FULL_REDUCE_REGBASE_H
 
 #include "kernel_tiling/kernel_tiling.h"
+#include "batch_norm_v3_regbase_common.h"
 #include "kernel_operator.h"
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
 using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
 using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
+using AscendC::MicroAPI::LoadDist;
 using AscendC::MicroAPI::UpdateMask;
+using AscendC::MicroAPI::MaskReg;
+using AscendC::MicroAPI::LocalMemBar;
+using AscendC::MicroAPI::StoreDist;
+using AscendC::MicroAPI::MaskPattern;
+using AscendC::MicroAPI::RegTensor;
 
 template <typename T, typename T_BETA, typename T_RUNNING_MEAN>
 class BatchNormV3RAFullReduce {
@@ -97,18 +98,18 @@ public:
         }
         pipe.InitBuffer(yQueue, DOUBLE_BUFFER, this->r1 * aFactorAlign * sizeof(T));
 
-        pipe.InitBuffer(betaQueue, DOUBLE_BUFFER, aFactorAlign * sizeof(T_BETA));
         pipe.InitBuffer(gammaQueue, DOUBLE_BUFFER, aFactorAlign * sizeof(T_BETA));
+        pipe.InitBuffer(betaQueue, DOUBLE_BUFFER, aFactorAlign * sizeof(T_BETA));
 
         int64_t aFactorAlignF32 =
             (((this->aFactor * FLOAT_BYTES + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) / FLOAT_BYTES;
-        pipe.InitBuffer(batchMeanQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
         pipe.InitBuffer(batchRstdQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
+        pipe.InitBuffer(batchMeanQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
 
-        pipe.InitBuffer(runningMeanInQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
         pipe.InitBuffer(runningVarInQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
-        pipe.InitBuffer(runningMeanOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
+        pipe.InitBuffer(runningMeanInQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
         pipe.InitBuffer(runningVarOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
+        pipe.InitBuffer(runningMeanOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -241,17 +242,17 @@ private:
 
     __aicore__ inline void CopyInGammaBeta(int64_t offset, int64_t currentANum)
     {
-        LocalTensor<T_BETA> betaInUb = betaQueue.AllocTensor<T_BETA>();
         LocalTensor<T_BETA> gammaInUb = gammaQueue.AllocTensor<T_BETA>();
+        LocalTensor<T_BETA> betaInUb = betaQueue.AllocTensor<T_BETA>();
         DataCopyPadExtParams<T_BETA> dataCopyPadExtParams;
         dataCopyPadExtParams.isPad = false;
-        dataCopyPadExtParams.leftPadding = 0;
         dataCopyPadExtParams.rightPadding = 0;
+        dataCopyPadExtParams.leftPadding = 0;
         dataCopyPadExtParams.paddingValue = 0;
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = 1;
-        copyInParams.blockLen = currentANum * sizeof(T_BETA);
         copyInParams.srcStride = 0;
+        copyInParams.blockLen = currentANum * sizeof(T_BETA);
         copyInParams.dstStride = 0;
         DataCopyPad(betaInUb, betaGm[offset], copyInParams, dataCopyPadExtParams);
         DataCopyPad(gammaInUb, gammaGm[offset], copyInParams, dataCopyPadExtParams);
@@ -265,13 +266,13 @@ private:
         LocalTensor<T_RUNNING_MEAN> runningVarInUb = runningVarInQueue.AllocTensor<T_RUNNING_MEAN>();
         DataCopyPadExtParams<T_RUNNING_MEAN> dataCopyPadExtParams;
         dataCopyPadExtParams.isPad = false;
-        dataCopyPadExtParams.leftPadding = 0;
         dataCopyPadExtParams.rightPadding = 0;
+        dataCopyPadExtParams.leftPadding = 0;
         dataCopyPadExtParams.paddingValue = 0;
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = 1;
-        copyInParams.blockLen = currentANum * sizeof(T_RUNNING_MEAN);
         copyInParams.srcStride = 0;
+        copyInParams.blockLen = currentANum * sizeof(T_RUNNING_MEAN);
         copyInParams.dstStride = 0;
         DataCopyPad(runningMeanInUb, runningMeanGm[offset], copyInParams, dataCopyPadExtParams);
         DataCopyPad(runningVarInUb, runningVarGm[offset], copyInParams, dataCopyPadExtParams);
@@ -320,117 +321,6 @@ private:
         DataCopyPad(runningVarOutGm[offset], runningVarOutUb, copyInParams);
         runningMeanOutQueue.FreeTensor(runningMeanOutUb);
         runningVarOutQueue.FreeTensor(runningVarOutUb);
-    }
-
-    template <typename T_SRC>
-    __aicore__ inline void LoadTwoTensorForDtypeT(
-        __local_mem__ T_SRC* src1, __local_mem__ T_SRC* src2, RegTensor<float>& dst1, RegTensor<float>& dst2, MaskReg& dst1Preg,
-        MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
-    {
-        if constexpr (IsSameType<T_SRC, half>::value) {
-            RegTensor<half> xFp16Q;
-            RegTensor<half> xFp16R;
-            DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__local_mem__ half*)(src1) + (src1Offset)));
-            DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__local_mem__ half*)(src2) + (src2Offset)));
-            Cast<float, half, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
-            Cast<float, half, castTraitB162B32>(dst2, xFp16R, dst2Preg);
-        } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
-            RegTensor<bfloat16_t> xFp16Q;
-            RegTensor<bfloat16_t> xFp16R;
-            DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__local_mem__ bfloat16_t*)(src1) + (src1Offset)));
-            DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__local_mem__ bfloat16_t*)(src2) + (src2Offset)));
-            Cast<float, bfloat16_t, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
-            Cast<float, bfloat16_t, castTraitB162B32>(dst2, xFp16R, dst2Preg);
-        } else {
-            DataCopy(dst1, ((__local_mem__ float*)(src1) + (src1Offset)));
-            DataCopy(dst2, ((__local_mem__ float*)(src2) + (src2Offset)));
-        }
-    }
-
-    __aicore__ inline void LoadOneTensorForDtypeT(
-        __local_mem__ T* input, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
-    {
-        if constexpr (IsSameType<T, half>::value) {
-            RegTensor<half> xFp16;
-            DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ half*)(input) + (offset)));
-            Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
-        } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-            RegTensor<bfloat16_t> xBf16;
-            DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__local_mem__ bfloat16_t*)(input) + (offset)));
-            Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
-        } else {
-            DataCopy(dst, ((__local_mem__ float*)(input) + (offset)));
-        }
-    }
-
-    __aicore__ inline void TwoRowAddForMeanWithTail(
-        RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
-        uint32_t offset3, uint32_t offset4, RegTensor<float>& rem, RegTensor<float>& nextRow,
-        RegTensor<float>& remNextRow, float n)
-    {
-        DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
-        DataCopy(rem, ((__local_mem__ float*)(input) + (offset2)));
-        Muls(dst, dst, n, preg);
-        Muls(rem, rem, n, preg);
-        Add(dst, dst, rem, preg);
-        DataCopy(nextRow, ((__local_mem__ float*)(input) + (offset3)));
-        DataCopy(remNextRow, ((__local_mem__ float*)(input) + (offset4)));
-        Muls(nextRow, nextRow, n, preg);
-        Muls(remNextRow, remNextRow, n, preg);
-        Add(nextRow, nextRow, remNextRow, preg);
-        Add(dst, dst, nextRow, preg);
-    }
-
-    __aicore__ inline void TwoRowAddForMean(
-        RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
-        RegTensor<float>& nextRow, float n)
-    {
-        DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
-        DataCopy(nextRow, ((__local_mem__ float*)(input) + (offset2)));
-        Muls(dst, dst, n, preg);
-        Muls(nextRow, nextRow, n, preg);
-        Add(dst, dst, nextRow, preg);
-    }
-
-    __aicore__ inline void TwoRowAddForVarWithTail(
-        RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
-        uint32_t offset3, uint32_t offset4, RegTensor<float>& mean, RegTensor<float>& rem, RegTensor<float>& nextRow,
-        RegTensor<float>& remNextRow, float n)
-    {
-        DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
-        DataCopy(rem, ((__local_mem__ float*)(input) + (offset2)));
-        Sub(dst, dst, mean, preg);
-        Sub(rem, rem, mean, preg);
-        Mul(dst, dst, dst, preg);
-        Mul(rem, rem, rem, preg);
-        Muls(dst, dst, n, preg);
-        Muls(rem, rem, n, preg);
-        Add(dst, dst, rem, preg);
-        DataCopy(nextRow, ((__local_mem__ float*)(input) + (offset3)));
-        DataCopy(remNextRow, ((__local_mem__ float*)(input) + (offset4)));
-        Sub(nextRow, nextRow, mean, preg);
-        Sub(remNextRow, remNextRow, mean, preg);
-        Mul(nextRow, nextRow, nextRow, preg);
-        Mul(remNextRow, remNextRow, remNextRow, preg);
-        Muls(nextRow, nextRow, n, preg);
-        Muls(remNextRow, remNextRow, n, preg);
-        Add(nextRow, nextRow, remNextRow, preg);
-        Add(dst, dst, nextRow, preg);
-    }
-
-    __aicore__ inline void TwoRowAddForVar(
-        RegTensor<float>& dst, __local_mem__ float* input, MaskReg& preg, uint32_t offset1, uint32_t offset2,
-        RegTensor<float>& mean, RegTensor<float>& nextRow, float n)
-    {
-        DataCopy(dst, ((__local_mem__ float*)(input) + (offset1)));
-        DataCopy(nextRow, ((__local_mem__ float*)(input) + (offset2)));
-        Sub(dst, dst, mean, preg);
-        Sub(nextRow, nextRow, mean, preg);
-        Mul(dst, dst, dst, preg);
-        Mul(nextRow, nextRow, nextRow, preg);
-        Muls(dst, dst, n, preg);
-        Muls(nextRow, nextRow, n, preg);
-        Add(dst, dst, nextRow, preg);
     }
 
     __aicore__ inline void CastToFp32(__local_mem__ T* xInUb, __local_mem__ float* castInUb, int64_t currentA)
@@ -497,95 +387,15 @@ private:
     __aicore__ inline void CalculateMeanRLessThan4(
         __local_mem__ float* xInUb, __local_mem__ float* batchMeanInUbAddr, int64_t currentA)
     {
-        uint32_t remainderOffset = SCALE_COEF_TWO * currentANumAlign;
-        uint32_t aLength = currentANumAlign;
-        uint32_t validNumInXUb = this->r1 * currentANumAlign;
-
-        float n = this->nFactor;
-        float nCorrection = this->nCorrectionFactor;
-
-        uint16_t remainderTailCount = this->r1 - SCALE_COEF_TWO;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = currentA;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_F32;
-                DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddForMeanWithTail(
-                    x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset, aLength + aLoopOffset,
-                    remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow, n);
-                Muls(x1, x1, nCorrection, pregLoop);
-                DataCopy(((__local_mem__ float*)batchMeanInUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
+        CalculateRLessThanVF<false, SCALE_COEF_TWO>(xInUb, batchMeanInUbAddr, batchMeanInUbAddr, currentA,
+            currentANumAlign, this->r1, VL_F32, this->nFactor, this->nCorrectionFactor);
     }
 
     __aicore__ inline void CalculateMeanRLessThan8(
         __local_mem__ float* xInUb, __local_mem__ float* batchMeanInUbAddr, int64_t currentA)
     {
-        uint32_t remainderOffset = SCALE_COEF_FOUR * currentANumAlign;
-        uint32_t aLength = currentANumAlign;
-        uint32_t validNumInXUb = this->r1 * currentANumAlign;
-
-        float n = this->nFactor;
-        float nCorrection = this->nCorrectionFactor;
-
-        uint16_t remainderTailCount = this->r1 - SCALE_COEF_FOUR;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-        uint32_t remainderTailOffset2 =
-            (ROW_TWO > remainderTailCount) ? validNumInXUb : remainderOffset + ROW_TWO_OFFSET * aLength;
-        uint32_t remainderTailOffset3 =
-            (ROW_THREE > remainderTailCount) ? validNumInXUb : remainderOffset + ROW_THREE_OFFSET * aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = currentA;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_F32;
-                DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddForMeanWithTail(
-                    x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset, aLength + aLoopOffset,
-                    remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow, n);
-                TwoRowAddForMeanWithTail(
-                    x2, xInUb, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset, remainderTailOffset2 + aLoopOffset,
-                    ROW_THREE_OFFSET * aLength + aLoopOffset, remainderTailOffset3 + aLoopOffset, rem, nextRow,
-                    remNextRow, n);
-                Add(x1, x1, x2, pregLoop);
-                Muls(x1, x1, nCorrection, pregLoop);
-                DataCopy(((__local_mem__ float*)batchMeanInUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
+        CalculateRLessThanVF<false, SCALE_COEF_FOUR>(xInUb, batchMeanInUbAddr, batchMeanInUbAddr, currentA,
+            currentANumAlign, this->r1, VL_F32, this->nFactor, this->nCorrectionFactor);
     }
 
     __aicore__ inline void CalculateMeanRMoreThan8(
@@ -652,19 +462,19 @@ private:
                 for (uint16_t i = 0; i < static_cast<uint16_t>(remainderLoopCount - 1); i++) {
                     uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
                     uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-                    TwoRowAddForMeanWithTail(
+                    TwoRowAddMeanNoCountWithTail(
                         x1, xInUb, pregLoop, quotOffset, remOffset, quotOffset + aLength, remOffset + aLength, rem,
                         nextRow, remNextRow, n);
-                    TwoRowAddForMeanWithTail(
+                    TwoRowAddMeanNoCountWithTail(
                         x2, xInUb, pregLoop, quotOffset + ROW_TWO_OFFSET * aLength,
                         remOffset + ROW_TWO_OFFSET * aLength, quotOffset + ROW_THREE_OFFSET * aLength,
                         remOffset + ROW_THREE_OFFSET * aLength, rem, nextRow, remNextRow, n);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForMeanWithTail(
+                    TwoRowAddMeanNoCountWithTail(
                         x3, xInUb, pregLoop, quotOffset + ROW_FOUR_OFFSET * aLength,
                         remOffset + ROW_FOUR_OFFSET * aLength, quotOffset + ROW_FIVE_OFFSET * aLength,
                         remOffset + ROW_FIVE_OFFSET * aLength, rem, nextRow, remNextRow, n);
-                    TwoRowAddForMeanWithTail(
+                    TwoRowAddMeanNoCountWithTail(
                         x4, xInUb, pregLoop, quotOffset + ROW_SIX_OFFSET * aLength,
                         remOffset + ROW_SIX_OFFSET * aLength, quotOffset + ROW_SEVEN_OFFSET * aLength,
                         remOffset + ROW_SEVEN_OFFSET * aLength, rem, nextRow, remNextRow, n);
@@ -674,22 +484,22 @@ private:
                 }
                 // 前半部分为8行，后半部分可能不足8行
                 {
-                    TwoRowAddForMeanWithTail(
+                    TwoRowAddMeanNoCountWithTail(
                         x1, xInUb, pregLoop, quotientTailOffset + aLoopOffset, remainderTailOffset0 + aLoopOffset,
                         quotientTailOffset + aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow,
                         remNextRow, n);
-                    TwoRowAddForMeanWithTail(
+                    TwoRowAddMeanNoCountWithTail(
                         x2, xInUb, pregLoop, quotientTailOffset + ROW_TWO_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset2 + aLoopOffset,
                         quotientTailOffset + ROW_THREE_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow, n);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForMeanWithTail(
+                    TwoRowAddMeanNoCountWithTail(
                         x3, xInUb, pregLoop, quotientTailOffset + ROW_FOUR_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset4 + aLoopOffset,
                         quotientTailOffset + ROW_FIVE_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow, n);
-                    TwoRowAddForMeanWithTail(
+                    TwoRowAddMeanNoCountWithTail(
                         x4, xInUb, pregLoop, quotientTailOffset + ROW_SIX_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset6 + aLoopOffset,
                         quotientTailOffset + ROW_SEVEN_OFFSET * aLength + aLoopOffset,
@@ -702,15 +512,15 @@ private:
                 // 剩余的前半部分，一次for循环，处理8行
                 for (uint16_t i = 0; i < quotientLoopCount; i++) {
                     uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
-                    TwoRowAddForMean(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, nextRow, n);
-                    TwoRowAddForMean(
+                    TwoRowAddMeanNoCount(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, nextRow, n);
+                    TwoRowAddMeanNoCount(
                         x2, xInUb, pregLoop, baseOffset + ROW_TWO_OFFSET * aLength,
                         baseOffset + ROW_THREE_OFFSET * aLength, nextRow, n);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForMean(
+                    TwoRowAddMeanNoCount(
                         x3, xInUb, pregLoop, baseOffset + ROW_FOUR_OFFSET * aLength,
                         baseOffset + ROW_FIVE_OFFSET * aLength, nextRow, n);
-                    TwoRowAddForMean(
+                    TwoRowAddMeanNoCount(
                         x4, xInUb, pregLoop, baseOffset + ROW_SIX_OFFSET * aLength,
                         baseOffset + ROW_SEVEN_OFFSET * aLength, nextRow, n);
                     Add(x3, x3, x4, pregLoop);
@@ -784,92 +594,16 @@ private:
         __local_mem__ float* xInUb, __local_mem__ float* batchMeanInUbAddr, __local_mem__ float* batchRstdOutUbAddr,
         int64_t currentA)
     {
-        uint32_t remainderOffset = SCALE_COEF_TWO * currentANumAlign;
-        uint32_t aLength = currentANumAlign;
-        uint32_t validNumInXUb = this->r1 * currentANumAlign;
-
-        float n = this->nFactor;
-        float nCorrection = this->nCorrectionFactor;
-
-        uint16_t remainderTailCount = this->r1 - SCALE_COEF_TWO;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-            RegTensor<float> mean;
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = currentA;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_F32;
-                DataCopy(mean, ((__local_mem__ float*)batchMeanInUbAddr + aLoopOffset));
-                DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddForVarWithTail(
-                    x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset, aLength + aLoopOffset,
-                    remainderTailOffset1 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
-                Muls(x1, x1, nCorrection, pregLoop);
-                DataCopy(((__local_mem__ float*)batchRstdOutUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
+        CalculateRLessThanVF<true, SCALE_COEF_TWO>(xInUb, batchMeanInUbAddr, batchRstdOutUbAddr, currentA,
+            currentANumAlign, this->r1, VL_F32, this->nFactor, this->nCorrectionFactor);
     }
 
     __aicore__ inline void CalculateVarRLessThan8(
         __local_mem__ float* xInUb, __local_mem__ float* batchMeanInUbAddr, __local_mem__ float* batchRstdOutUbAddr,
         int64_t currentA)
     {
-        uint32_t remainderOffset = SCALE_COEF_FOUR * currentANumAlign;
-        uint32_t aLength = currentANumAlign;
-        uint32_t validNumInXUb = this->r1 * currentANumAlign;
-
-        float n = this->nFactor;
-        float nCorrection = this->nCorrectionFactor;
-
-        uint16_t remainderTailCount = this->r1 - SCALE_COEF_FOUR;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-        uint32_t remainderTailOffset2 =
-            (ROW_TWO > remainderTailCount) ? validNumInXUb : remainderOffset + ROW_TWO_OFFSET * aLength;
-        uint32_t remainderTailOffset3 =
-            (ROW_THREE > remainderTailCount) ? validNumInXUb : remainderOffset + ROW_THREE_OFFSET * aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-            RegTensor<float> mean;
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = currentA;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_F32;
-                DataCopy(mean, ((__local_mem__ float*)batchMeanInUbAddr + aLoopOffset));
-                DataCopy(((__local_mem__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddForVarWithTail(
-                    x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset, aLength + aLoopOffset,
-                    remainderTailOffset1 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
-                TwoRowAddForVarWithTail(
-                    x2, xInUb, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset, remainderTailOffset2 + aLoopOffset,
-                    ROW_THREE_OFFSET * aLength + aLoopOffset, remainderTailOffset3 + aLoopOffset, mean, rem, nextRow,
-                    remNextRow, n);
-                Add(x1, x1, x2, pregLoop);
-                Muls(x1, x1, nCorrection, pregLoop);
-                DataCopy(((__local_mem__ float*)batchRstdOutUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
+        CalculateRLessThanVF<true, SCALE_COEF_FOUR>(xInUb, batchMeanInUbAddr, batchRstdOutUbAddr, currentA,
+            currentANumAlign, this->r1, VL_F32, this->nFactor, this->nCorrectionFactor);
     }
 
     __aicore__ inline void CalculateVarRMoreThan8(
@@ -935,19 +669,19 @@ private:
                 for (uint16_t i = 0; i < static_cast<uint16_t>(remainderLoopCount - 1); i++) {
                     uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
                     uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-                    TwoRowAddForVarWithTail(
+                    TwoRowAddVarNoCountWithTail(
                         x1, xInUb, pregLoop, quotOffset, remOffset, quotOffset + aLength, remOffset + aLength, mean,
                         rem, nextRow, remNextRow, n);
-                    TwoRowAddForVarWithTail(
+                    TwoRowAddVarNoCountWithTail(
                         x2, xInUb, pregLoop, quotOffset + ROW_TWO_OFFSET * aLength,
                         remOffset + ROW_TWO_OFFSET * aLength, quotOffset + ROW_THREE_OFFSET * aLength,
                         remOffset + ROW_THREE_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForVarWithTail(
+                    TwoRowAddVarNoCountWithTail(
                         x3, xInUb, pregLoop, quotOffset + ROW_FOUR_OFFSET * aLength,
                         remOffset + ROW_FOUR_OFFSET * aLength, quotOffset + ROW_FIVE_OFFSET * aLength,
                         remOffset + ROW_FIVE_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
-                    TwoRowAddForVarWithTail(
+                    TwoRowAddVarNoCountWithTail(
                         x4, xInUb, pregLoop, quotOffset + ROW_SIX_OFFSET * aLength,
                         remOffset + ROW_SIX_OFFSET * aLength, quotOffset + ROW_SEVEN_OFFSET * aLength,
                         remOffset + ROW_SEVEN_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
@@ -957,22 +691,22 @@ private:
                 }
                 // 前半部分为8行，后半部分可能不足8行
                 {
-                    TwoRowAddForVarWithTail(
+                    TwoRowAddVarNoCountWithTail(
                         x1, xInUb, pregLoop, quotientTailOffset + aLoopOffset, remainderTailOffset0 + aLoopOffset,
                         quotientTailOffset + aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, mean, rem,
                         nextRow, remNextRow, n);
-                    TwoRowAddForVarWithTail(
+                    TwoRowAddVarNoCountWithTail(
                         x2, xInUb, pregLoop, quotientTailOffset + ROW_TWO_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset2 + aLoopOffset,
                         quotientTailOffset + ROW_THREE_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset3 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForVarWithTail(
+                    TwoRowAddVarNoCountWithTail(
                         x3, xInUb, pregLoop, quotientTailOffset + ROW_FOUR_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset4 + aLoopOffset,
                         quotientTailOffset + ROW_FIVE_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset5 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
-                    TwoRowAddForVarWithTail(
+                    TwoRowAddVarNoCountWithTail(
                         x4, xInUb, pregLoop, quotientTailOffset + ROW_SIX_OFFSET * aLength + aLoopOffset,
                         remainderTailOffset6 + aLoopOffset,
                         quotientTailOffset + ROW_SEVEN_OFFSET * aLength + aLoopOffset,
@@ -985,15 +719,15 @@ private:
                 // 剩余的前半部分，一次for循环，处理8行
                 for (uint16_t i = 0; i < quotientLoopCount; i++) {
                     uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
-                    TwoRowAddForVar(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, mean, nextRow, n);
-                    TwoRowAddForVar(
+                    TwoRowAddVarNoCount(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, mean, nextRow, n);
+                    TwoRowAddVarNoCount(
                         x2, xInUb, pregLoop, baseOffset + ROW_TWO_OFFSET * aLength,
                         baseOffset + ROW_THREE_OFFSET * aLength, mean, nextRow, n);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForVar(
+                    TwoRowAddVarNoCount(
                         x3, xInUb, pregLoop, baseOffset + ROW_FOUR_OFFSET * aLength,
                         baseOffset + ROW_FIVE_OFFSET * aLength, mean, nextRow, n);
-                    TwoRowAddForVar(
+                    TwoRowAddVarNoCount(
                         x4, xInUb, pregLoop, baseOffset + ROW_SIX_OFFSET * aLength,
                         baseOffset + ROW_SEVEN_OFFSET * aLength, mean, nextRow, n);
                     Add(x3, x3, x4, pregLoop);
@@ -1012,40 +746,6 @@ private:
         }
     }
 
-    __aicore__ inline void BinaryAddVF(
-        __local_mem__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint32_t offset, uint16_t binaryAddKLoop,
-        uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, MaskReg& pregLoop, RegTensor<float>& x1,
-        RegTensor<float>& x2, RegTensor<float>& x3, RegTensor<float>& x4)
-    {
-        uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
-        for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-            curBinaryAddInnerLoop = curBinaryAddInnerLoop / ROW_FOUR_OFFSET;
-            for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
-                DataCopy(x1, ((__local_mem__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET) * rLoopStride + offset));
-                DataCopy(
-                    x2, ((__local_mem__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
-                Add(x1, x1, x2, pregLoop);
-                DataCopy(
-                    x3, ((__local_mem__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride +
-                         offset));
-                DataCopy(
-                    x4, ((__local_mem__ float*)binaryAddTmpAddr +
-                         (j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset));
-                Add(x3, x3, x4, pregLoop);
-                Add(x1, x1, x3, pregLoop);
-                DataCopy(((__local_mem__ float*)binaryAddTmpAddr + j * rLoopStride + offset), x1, pregLoop);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        }
-        for (uint16_t i = 0; i < binaryAddLastLoop; i++) {
-            DataCopy(x1, ((__local_mem__ float*)binaryAddTmpAddr + offset));
-            DataCopy(x2, ((__local_mem__ float*)binaryAddTmpAddr + rLoopStride + offset));
-            Add(x1, x1, x2, pregLoop);
-            DataCopy(((__local_mem__ float*)binaryAddTmpAddr + offset), x1, pregLoop);
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        }
-    }
-
     __aicore__ inline void CalculateRuningMeanVarVF(
         __local_mem__ float* batchMeanInUb, __local_mem__ float* batchRstdInUb,
         __local_mem__ T_RUNNING_MEAN* runningMeanInUbAddr, __local_mem__ T_RUNNING_MEAN* runningVarInUbAddr,
@@ -1053,123 +753,9 @@ private:
         uint16_t currentANum)
     {
         uint16_t aLoop = CEIL_DIV(currentANum, VL_F32);
-        float besselCorrection = this->besselCorrectionFactor;
-        float m = this->momentum;
-        float oneSubM = this->oneSubMomentum;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> mean;
-            RegTensor<float> var;
-
-            RegTensor<float> one;
-
-            RegTensor<float> runningMean;
-            RegTensor<float> saveMean;
-            RegTensor<float> runningVar;
-            RegTensor<float> saveVar;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> scalar1;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            RegTensor<float> t1;
-            RegTensor<float> t3;
-            RegTensor<float> t4;
-            RegTensor<float> rstd;
-
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
-            MaskReg pregLoop;
-
-            Duplicate(one, 1.0, pregMain);
-            uint32_t sreg2 = currentANum;
-            for (uint16_t k = 0; k < aLoop; k++) {
-                pregLoop = UpdateMask<float>(sreg2);
-                Duplicate(scalar1, float(0.5), pregLoop);
-                Duplicate(scalarInf, POS_INF, pregLoop);
-                Duplicate(scalarZero, float(0.0), pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
-                // running var
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把T_RUNNING_MEAN的输入cast到float
-                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> runningVarTmp;
-                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                        runningVarTmp, ((__local_mem__ T_RUNNING_MEAN*)runningVarInUbAddr + k * VL_F32));
-                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(
-                        runningVar, runningVarTmp, pregLoop);
-                } else {
-                    AscendC::MicroAPI::DataCopy(runningVar, ((__local_mem__ float*)runningVarInUbAddr + k * VL_F32));
-                }
-                DataCopy(var, ((__local_mem__ float*)batchRstdInUb + k * VL_F32));
-                Muls(saveVar, var, besselCorrection, pregLoop);
-                Muls(saveVar, saveVar, m, pregLoop);
-                Muls(runningVar, runningVar, oneSubM, pregLoop);
-                Add(saveVar, saveVar, runningVar, pregLoop);
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把float的结果cast回T_RUNNING_MEAN
-                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> saveVarTmp;
-                    AscendC::MicroAPI::Cast<T_RUNNING_MEAN, float, castTraitB322B16>(saveVarTmp, saveVar, pregLoop);
-                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-                        ((__local_mem__ T_RUNNING_MEAN*)runningVarOutUbAddr + k * VL_F32), saveVarTmp, pregLoop);
-                } else {
-                    AscendC::MicroAPI::DataCopy(
-                        ((__local_mem__ float*)runningVarOutUbAddr + k * VL_F32), saveVar, pregLoop);
-                }
-
-                // rstd
-                Adds(var, var, epsilon, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, float(-0.5), pregLoop);
-                Mul(t, t, y, pregLoop);                // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
-                Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
-                Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);             // s + x * t
-                Mul(s, s, rstd, pregLoop);             // e * y
-                Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-                CompareScalar(cmpRegZero, var, POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                CompareScalar(cmpRegInf, var, float(0.0), pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                DataCopy(((__local_mem__ float*)batchRstdInUb + k * VL_F32), rstd, pregLoop);
-
-                // running mean
-                DataCopy(mean, ((__local_mem__ float*)batchMeanInUb + k * VL_F32));
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把T_RUNNING_MEAN的输入cast到float
-                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
-                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                        runningMeanTmp, ((__local_mem__ T_RUNNING_MEAN*)runningMeanInUbAddr + k * VL_F32));
-                    AscendC::MicroAPI::Cast<float, T_RUNNING_MEAN, castTraitB162B32>(
-                        runningMean, runningMeanTmp, pregLoop);
-                } else {
-                    AscendC::MicroAPI::DataCopy(runningMean, ((__local_mem__ float*)runningMeanInUbAddr + k * VL_F32));
-                }
-                Muls(saveMean, mean, m, pregLoop);
-                Muls(runningMean, runningMean, oneSubM, pregLoop);
-                Add(saveMean, saveMean, runningMean, pregLoop);
-                if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
-                    // 需要把float的结果cast回T_RUNNING_MEAN
-                    AscendC::MicroAPI::RegTensor<T_RUNNING_MEAN> saveMeanTmp;
-                    AscendC::MicroAPI::Cast<T_RUNNING_MEAN, float, castTraitB322B16>(saveMeanTmp, saveMean, pregLoop);
-                    AscendC::MicroAPI::DataCopy<T_RUNNING_MEAN, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-                        ((__local_mem__ T_RUNNING_MEAN*)runningMeanOutUbAddr + k * VL_F32), saveMeanTmp, pregLoop);
-                } else {
-                    AscendC::MicroAPI::DataCopy(
-                        ((__local_mem__ float*)runningMeanOutUbAddr + k * VL_F32), saveMean, pregLoop);
-                }
-            }
-        }
+        CalculateRunningMeanVarWithRstdVF<T_RUNNING_MEAN>(batchMeanInUb, batchRstdInUb, runningMeanInUbAddr,
+            runningVarInUbAddr, runningMeanOutUbAddr, runningVarOutUbAddr, currentANum, aLoop, VL_F32,
+            this->besselCorrectionFactor, this->momentum, this->oneSubMomentum, this->epsilon);
     }
 
     __aicore__ inline void CalculateNormalizeVF(
@@ -1205,12 +791,12 @@ private:
                     Add(y2, y2, gamma, pregLoop);
                     if constexpr (IsSameType<T, half>::value) {
                         RegTensor<half> yFp16;
-                        Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
+                        Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y2, pregLoop);
                         DataCopy<half, StoreDist::DIST_PACK_B32>(
                             ((__local_mem__ half*)yInUb + r * rStride + k * VL_F32), yFp16, pregLoop);
                     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                         RegTensor<bfloat16_t> xBf16;
-                        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
+                        Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y2, pregLoop);
                         DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(
                             ((__local_mem__ bfloat16_t*)yInUb + r * rStride + k * VL_F32), xBf16, pregLoop);
                     } else {
@@ -1276,21 +862,6 @@ private:
     static constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 
     static constexpr float POS_INF = 3.40282366920938E+38;
-
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::UNKNOWN,
-    };
-
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT,
-    };
-
     float epsilon = 1e-5;
     float momentum = 0.1;
     float besselCorrectionFactor;

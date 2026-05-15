@@ -23,11 +23,11 @@ constexpr int64_t TILINGKEY_INFER = 910000;
 constexpr int64_t DIM_NUM_4 = 4;
 constexpr int64_t DIM_NUM_5 = 5;
 constexpr int64_t WEIGHT_BIAS_NUM = 2;
-constexpr int64_t MEAN_VAR_NUM = 2;
 constexpr int64_t INPUT_OUTPUT_NUM = 2;
+constexpr int64_t MEAN_VAR_NUM = 2;
 
-constexpr int64_t FLOAT32_BYTES = 4;
 constexpr int64_t FLOAT16_BYTES = 2;
+constexpr int64_t FLOAT32_BYTES = 4;
 constexpr int64_t DOUBLE_BUFFER = 2;
 
 constexpr int64_t DIM_0 = 0;
