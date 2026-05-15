@@ -46,6 +46,10 @@ inline ge::graphStatus GenSimplifiedKey(gert::TilingContext *context, ge::char_t
     if (context->GetOptionalInputDesc(BIAS_INDEX) != nullptr) {
         biasDataType = context->GetOptionalInputDesc(BIAS_INDEX)->GetDataType();
     }
+    if (input0Format != ge::Format::FORMAT_ND) {
+        OP_LOGW(context->GetNodeName(), "input0Format is not ND!");
+        input0Format = ge::Format::FORMAT_ND;
+    }
 
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, DEST_MAX, "diy,");
