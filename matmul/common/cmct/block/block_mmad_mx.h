@@ -32,10 +32,8 @@ struct TileL1L0Param {
     uint64_t curN = 0;
     uint64_t curAlignM = 0;
     uint64_t curAlignN = 0;
-    uint64_t curGmAKL1 = 0; 
-    uint64_t curGmBKL1 = 0;
-    uint64_t curPadAKL1 = 0;  // pad to 64 align
-    uint64_t curPadBKL1 = 0;  // pad to 64 align
+    uint64_t curGmKL1 = 0;
+    uint64_t curPadKL1 = 0;  // pad to 64 align
     uint64_t curKL0 = 0;
 };
 
@@ -81,6 +79,7 @@ public:
     uint64_t baseK_{16};
     bool isBias_{false};
     static constexpr uint64_t MIN_STEP = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ? B4_MIN_STEP : B8_MIN_STEP;
+    static constexpr uint64_t MIN_STEP_MASK = MIN_STEP - 1;
     static constexpr bool IS_FP4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
     static constexpr CubeFormat formatB = TagToFormat<LayoutB>::format;
     static constexpr bool transA = TagToTrans<LayoutA>::value;
@@ -239,8 +238,8 @@ public:
     {
         AscendC::Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
-        uint64_t nDim = transA ? tileL1L0Param.curGmAKL1 : tileL1L0Param.curM;
-        uint64_t dDim = transA ? tileL1L0Param.curM : tileL1L0Param.curGmAKL1;
+        uint64_t nDim = transA ? tileL1L0Param.curGmKL1 : tileL1L0Param.curM;
+        uint64_t dDim = transA ? tileL1L0Param.curM : tileL1L0Param.curGmKL1;
 
         nd2nzParams.nValue = nDim;
         nd2nzParams.dValue = dDim;
@@ -252,7 +251,7 @@ public:
         if constexpr (IS_FP4) {
             nd2nzParams.srcDValue = nd2nzParams.srcDValue >> 1;
         }
-        nd2nzParams.dstNzC0Stride = transA ? tileL1L0Param.curPadAKL1 : tileL1L0Param.curAlignM;
+        nd2nzParams.dstNzC0Stride = transA ? tileL1L0Param.curPadKL1 : tileL1L0Param.curAlignM;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
         AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
@@ -263,8 +262,8 @@ public:
     {
         AscendC::Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
-        uint64_t nDim = transB ? tileL1L0Param.curN : tileL1L0Param.curGmBKL1;
-        uint64_t dDim = transB ? tileL1L0Param.curGmBKL1 : tileL1L0Param.curN;
+        uint64_t nDim = transB ? tileL1L0Param.curN : tileL1L0Param.curGmKL1;
+        uint64_t dDim = transB ? tileL1L0Param.curGmKL1 : tileL1L0Param.curN;
 
         nd2nzParams.nValue = nDim;
         nd2nzParams.dValue = dDim;
@@ -276,7 +275,7 @@ public:
         if constexpr (IS_FP4) {
             nd2nzParams.srcDValue = nd2nzParams.srcDValue >> 1;
         }
-        nd2nzParams.dstNzC0Stride = transB ? tileL1L0Param.curAlignN : tileL1L0Param.curPadBKL1;
+        nd2nzParams.dstNzC0Stride = transB ? tileL1L0Param.curAlignN : tileL1L0Param.curPadKL1;
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
         AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
@@ -289,7 +288,7 @@ public:
         AscendC::DataCopyExtParams dataCopyParams;
         AscendC::DataCopyPadExtParams<uint8_t> padParams;
         if constexpr (transB) {
-            dataCopyParams.blockCount = CeilDivC0(tileL1L0Param.curGmBKL1);
+            dataCopyParams.blockCount = CeilDivC0(tileL1L0Param.curGmKL1);
             dataCopyParams.blockLen = tileL1L0Param.curAlignN * C0_SIZE;
             if constexpr (IS_FP4) {
                 dataCopyParams.blockLen = dataCopyParams.blockLen >> 1;
@@ -300,17 +299,17 @@ public:
             }
             dataCopyParams.dstStride = 0;
         } else {
-            int64_t curGmBKL1NZ = Align16(tileL1L0Param.curGmBKL1);
+            int64_t curGmKL1NZ = Align16(tileL1L0Param.curGmKL1);
             dataCopyParams.blockCount = IS_FP4 ? (tileL1L0Param.curAlignN >> 6) : (tileL1L0Param.curAlignN >> 5);
-            dataCopyParams.blockLen = curGmBKL1NZ * C0_SIZE;
+            dataCopyParams.blockLen = curGmKL1NZ * C0_SIZE;
             if constexpr (IS_FP4) {
                 dataCopyParams.blockLen = dataCopyParams.blockLen >> 1;
             }
-            dataCopyParams.srcStride = (Align16(k_) - curGmBKL1NZ) * C0_SIZE;
+            dataCopyParams.srcStride = (Align16(k_) - curGmKL1NZ) * C0_SIZE;
             if constexpr (IS_FP4) {
                 dataCopyParams.srcStride = dataCopyParams.srcStride >> 1;
             }
-            dataCopyParams.dstStride = tileL1L0Param.curPadBKL1 - curGmBKL1NZ;
+            dataCopyParams.dstStride = tileL1L0Param.curPadKL1 - curGmKL1NZ;
         }
         AscendC::DataCopyPad(bl1Local.template ReinterpretCast<uint8_t>(),
                               bGlobal.template ReinterpretCast<uint8_t>(), dataCopyParams, padParams);
@@ -318,12 +317,11 @@ public:
 
     __aicore__ inline void InitA1(const AscendC::LocalTensor<AType> &al1Local, TileL1L0Param &tileL1L0Param)
     {
-        AscendC::LocalTensor<half> al1LocalHalf = al1Local.template ReinterpretCast<half>();
         AscendC::InitConstValueParams<half> initConstValueParams;
         uint64_t offset = 0;
         if constexpr (!transA) {
             // nd2nz pading to 64 align
-            if (tileL1L0Param.curPadAKL1 - tileL1L0Param.curGmAKL1 < BLOCK_REDUCE_CUBE) {
+            if (tileL1L0Param.curPadKL1 - tileL1L0Param.curGmKL1 < BLOCK_REDUCE_CUBE) {
                 return;
             }
             // pad m1, m0, 16 for half
@@ -331,31 +329,30 @@ public:
             initConstValueParams.blockNum = tileL1L0Param.curAlignM;
             initConstValueParams.dstGap = 0;
             initConstValueParams.initValue = 0;
-            uint64_t kAlign = CeilDivC0(tileL1L0Param.curGmAKL1) << 4;
+            uint64_t kAlign = CeilDivC0(tileL1L0Param.curGmKL1) << 4;
             offset = tileL1L0Param.curAlignM * kAlign;
         } else {
-            if (tileL1L0Param.curPadAKL1 == tileL1L0Param.curGmAKL1) {
+            if (tileL1L0Param.curPadKL1 == tileL1L0Param.curGmKL1) {
                 return;
             }
             uint64_t m1 = CeilDivC0(tileL1L0Param.curAlignM);
-            offset = tileL1L0Param.curGmAKL1 * AscendC::BLOCK_CUBE;
+            offset = tileL1L0Param.curGmKL1 * AscendC::BLOCK_CUBE;
             initConstValueParams.repeatTimes = m1;
-            initConstValueParams.blockNum = tileL1L0Param.curPadAKL1 - tileL1L0Param.curGmAKL1;
-            initConstValueParams.dstGap = tileL1L0Param.curGmAKL1;
+            initConstValueParams.blockNum = tileL1L0Param.curPadKL1 - tileL1L0Param.curGmKL1;
+            initConstValueParams.dstGap = tileL1L0Param.curGmKL1;
             initConstValueParams.initValue = 0;
         }
-        AscendC::InitConstValue(al1LocalHalf[offset], initConstValueParams);
+        AscendC::InitConstValue(al1Local.template ReinterpretCast<half>()[offset], initConstValueParams);
     }
 
     __aicore__ inline void InitB1(const AscendC::LocalTensor<BType> &bl1Local, TileL1L0Param &tileL1L0Param)
     {
         // Equivalent to curKL1 % MXFP_DIVISOR_SIZE
-        AscendC::LocalTensor<half> bl1LocalHalf = bl1Local.template ReinterpretCast<half>();
         AscendC::InitConstValueParams<half> initConstValueParams;
         uint64_t offset = 0;
         if constexpr (transB) {
             // nd2nz pading to 64 align
-            if (tileL1L0Param.curPadBKL1 - tileL1L0Param.curGmBKL1 < BLOCK_REDUCE_CUBE) {
+            if (tileL1L0Param.curPadKL1 - tileL1L0Param.curGmKL1 < BLOCK_REDUCE_CUBE) {
                 return;
             }
             // pad n1, n0, 16 for half
@@ -363,27 +360,27 @@ public:
             initConstValueParams.blockNum = tileL1L0Param.curAlignN;
             initConstValueParams.dstGap = 0;
             initConstValueParams.initValue = 0;
-            uint64_t kAlign = CeilDivC0(tileL1L0Param.curGmBKL1) << 4;
+            uint64_t kAlign = CeilDivC0(tileL1L0Param.curGmKL1) << 4;
             offset = tileL1L0Param.curAlignN * kAlign;
         } else {
             if constexpr (formatB == CubeFormat::NZ) {
-                if (tileL1L0Param.curPadBKL1 == Align16(tileL1L0Param.curGmBKL1)) {
+                if (tileL1L0Param.curPadKL1 == Align16(tileL1L0Param.curGmKL1)) {
                     return;
                 }
             } else {
-                if (tileL1L0Param.curPadBKL1 == tileL1L0Param.curGmBKL1) {
+                if (tileL1L0Param.curPadKL1 == tileL1L0Param.curGmKL1) {
                     return;
                 }
             }
             // when format of B is NZ, we reuse code for ND even though we initialize unnecessary extra space
             uint64_t n1 = CeilDivC0(tileL1L0Param.curAlignN);
-            offset = tileL1L0Param.curGmBKL1 * AscendC::BLOCK_CUBE;
+            offset = tileL1L0Param.curGmKL1 * AscendC::BLOCK_CUBE;
             initConstValueParams.repeatTimes = n1;
-            initConstValueParams.blockNum = tileL1L0Param.curPadBKL1 - tileL1L0Param.curGmBKL1;
-            initConstValueParams.dstGap = tileL1L0Param.curGmBKL1;
+            initConstValueParams.blockNum = tileL1L0Param.curPadKL1 - tileL1L0Param.curGmKL1;
+            initConstValueParams.dstGap = tileL1L0Param.curGmKL1;
             initConstValueParams.initValue = 0;
         }
-        AscendC::InitConstValue(bl1LocalHalf[offset], initConstValueParams);
+        AscendC::InitConstValue(bl1Local.template ReinterpretCast<half>()[offset], initConstValueParams);
     }
 
     __aicore__ inline void CopyInBias(const AscendC::GlobalTensor<BiasType> &biasGlobal,
@@ -400,15 +397,18 @@ public:
                                         const LocalTensor<fp8_e8m0_t> &aScaleL1Local, uint64_t curML1, uint64_t curKL1,
                                         uint64_t kL1Offset)
     {
-        if (DispatchPolicy::fullLoadMode != 0 && kL1Offset != 0) {
-            return;
+        if constexpr (DispatchPolicy::fullLoadMode != 0) {
+            if (kL1Offset != 0) {
+                return;
+            }
         }
         uint64_t curScaleKL1 = curKL1;
         if (kL1Offset + curScaleKL1 > k_) {
             curScaleKL1 = k_ - kL1Offset;
         }
-        uint64_t nDim = transA ? (Align64(curScaleKL1) >> 6) : curML1;
-        uint64_t dDim = transA ? curML1 : (Align64(curScaleKL1) >> 6);
+        uint64_t curScaleBlock = Align64(curScaleKL1) >> 6;
+        uint64_t nDim = transA ? curScaleBlock : curML1;
+        uint64_t dDim = transA ? curML1 : curScaleBlock;
 
         uint64_t offsetScaleAGM = !transA ? (kL1Offset >> 6) : (kL1Offset >> 6) * m_;
 
@@ -447,12 +447,9 @@ public:
         if (kL1Offset + curScaleKL1 > k_) {
             curScaleKL1 = k_ - kL1Offset;
         }
-        uint64_t nDim = transB ? curNL1 : (Align64(curScaleKL1) >> 6);
-        uint64_t dDim = transB ? (Align64(curScaleKL1) >> 6) : curNL1;
-
-        GlobalTensor<half> bScaleGlobalB16;
-        bScaleGlobalB16.SetGlobalBuffer(((__gm__ half*)(bScaleGlobal.GetPhyAddr())));
-        auto bScaleL1LocalImpl = bScaleL1Local.template ReinterpretCast<half>();
+        uint64_t curScaleBlock = Align64(curScaleKL1) >> 6;
+        uint64_t nDim = transB ? curNL1 : curScaleBlock;
+        uint64_t dDim = transB ? curScaleBlock : curNL1;
 
         uint64_t offsetScaleBGM = transB ? (kL1Offset >> 6) : (kL1Offset >> 6) * n_;
 
@@ -464,8 +461,8 @@ public:
         //     dataCopyParams.blockLen = curScaleGroupKL1 * BLOCK_CUBE;
         //     dataCopyParams.srcStride = (Cmct::Gemm::CeilDiv(k_, MXFP_DIVISOR_SIZE) - curScaleGroupKL1) * BLOCK_CUBE;
         //     dataCopyParams.dstStride = 0;
-        //     AscendC::DataCopyPad(bScaleL1LocalImpl,
-        //                          bScaleGlobalB16[kL1Offset / MXFP_DIVISOR_SIZE * BLOCK_CUBE],
+        //     AscendC::DataCopyPad(bScaleL1Local.template ReinterpretCast<half>(),
+        //                          bScaleGlobal.template ReinterpretCast<half>()[kL1Offset / MXFP_DIVISOR_SIZE * BLOCK_CUBE],
         //                          dataCopyParams, padParams);
         //     return;
         // }
@@ -480,7 +477,8 @@ public:
             dn2nzParams.dstNzC0Stride = Align64(scaleKL1_) >> 6;
             dn2nzParams.dstNzNStride = 1;
             dn2nzParams.dstNzMatrixStride = 0;
-            AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], dn2nzParams);
+            AscendC::DataCopy(bScaleL1Local.template ReinterpretCast<half>(),
+                              bScaleGlobal.template ReinterpretCast<half>()[offsetScaleBGM], dn2nzParams);
         } else {
             AscendC::Nd2NzParams nd2nzParams;
             nd2nzParams.ndNum = 1;
@@ -491,16 +489,14 @@ public:
             nd2nzParams.dstNzC0Stride = Align64(scaleKL1_) >> 6;
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = 0;
-            AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], nd2nzParams);
+            AscendC::DataCopy(bScaleL1Local.template ReinterpretCast<half>(),
+                              bScaleGlobal.template ReinterpretCast<half>()[offsetScaleBGM], nd2nzParams);
         }
     }
 
     __aicore__ inline void CopyInC2(const AscendC::LocalTensor<BiasType> &biasL1Local,
-                                    const AscendC::LocalTensor<float> &biasBt, uint64_t nl1Align, bool needBias)
+                                    const AscendC::LocalTensor<float> &biasBt, uint64_t nl1Align)
     {
-        if (!needBias) {
-            return;
-        }
         // s32场景要对齐到2 因此是align(nl1Align / 8, 2)
         constexpr uint64_t biasC0Shift = BIAS_C0 == 8 ? 3 : 4;
         uint64_t biasBlockNum = nl1Align >> biasC0Shift;
@@ -529,14 +525,13 @@ public:
         } else {
             loadDataParams.mStartPosition = Align16(iter * baseK_) >> 4;
             loadDataParams.kStartPosition = 0;
-            if (((m1 & 1) == 0 && !(IS_FP4)) || \
-                (IS_FP4 && (m1 & (B4_MIN_STEP - 1)) == 0)) {
+            if ((m1 & MIN_STEP_MASK) == 0) {
                 loadDataParams.mStep = ((Align16(tileL1L0Param.curKL0) >> 4) + 1) & ~1UL;
             } else {
                 loadDataParams.mStep = MIN_STEP;
             }
             loadDataParams.kStep = CeilDivC0(tileL1L0Param.curM);
-            loadDataParams.srcStride = Align16(tileL1L0Param.curPadAKL1) >> 4;
+            loadDataParams.srcStride = Align16(tileL1L0Param.curPadKL1) >> 4;
             loadDataParams.dstStride = m1;
             loadDataParams.ifTranspose = true;
         }
@@ -548,8 +543,7 @@ public:
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
         AscendC::LoadData(l0aLocal, al1Local, scaleAl1Local, loadDataParams, loadData2DMxParams);
         if constexpr (transA) {
-            if (((m1 & 1) != 0 && !(IS_FP4)) || \
-                (IS_FP4 && (m1 & (B4_MIN_STEP - 1)) != 0)) {
+            if ((m1 & MIN_STEP_MASK) != 0) {
                 PipeBarrier<PIPE_MTE1>();
                 LocalTensor<AType> l0a = l0aLocal.template ReinterpretCast<AType>();
                 uint64_t loadTimes =
@@ -582,14 +576,13 @@ public:
         } else {
             loadDataParams.mStartPosition = Align16(iter * baseK_) >> 4;
             loadDataParams.kStartPosition = 0;
-            if (((n1 & 1) == 0 && !(IS_FP4)) || \
-                (IS_FP4 && (n1 & (B4_MIN_STEP - 1)) == 0)) {
+            if ((n1 & MIN_STEP_MASK) == 0) {
                 loadDataParams.mStep = ((Align16(tileL1L0Param.curKL0) >> 4) + 1) & ~1UL;
             } else {
                 loadDataParams.mStep = MIN_STEP;
             }
             loadDataParams.kStep = CeilDivC0(tileL1L0Param.curN);
-            loadDataParams.srcStride = Align16(tileL1L0Param.curPadBKL1) >> 4;
+            loadDataParams.srcStride = Align16(tileL1L0Param.curPadKL1) >> 4;
             loadDataParams.dstStride = n1;
             loadDataParams.ifTranspose = true;
         }
@@ -601,8 +594,7 @@ public:
         loadData2DMxParams.dstStride = loadData2DMxParams.yStep;
         AscendC::LoadData(l0bLocal, bl1Local, scaleBl1Local, loadDataParams, loadData2DMxParams);
         if constexpr (!transB) {
-            if (((n1 & 1) != 0 && !(IS_FP4)) || \
-                (IS_FP4 && (n1 & (B4_MIN_STEP - 1)) != 0)) {
+            if ((n1 & MIN_STEP_MASK) != 0) {
                 PipeBarrier<PIPE_MTE1>();
                 LocalTensor<BType> l0b = l0bLocal.template ReinterpretCast<BType>();
                 uint64_t loadTimes =
@@ -640,16 +632,14 @@ public:
 
     __aicore__ inline void UpdateKL1(TileL1L0Param &tileL1L0Param, uint64_t iter0)
     {
-        tileL1L0Param.curGmBKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
-        tileL1L0Param.curPadBKL1 = Align64(tileL1L0Param.curGmBKL1);
-        tileL1L0Param.curGmAKL1 = tileL1L0Param.curGmBKL1;
-        tileL1L0Param.curPadAKL1 = tileL1L0Param.curPadBKL1;  // pad to 64 align
+        tileL1L0Param.curGmKL1 = (iter0 + 1 == kL1Iter_) ? (k_ - iter0 * kL1_) : kL1_;
+        tileL1L0Param.curPadKL1 = Align64(tileL1L0Param.curGmKL1);
     }
 
     __aicore__ inline void UpdateKL0(TileL1L0Param &tileL1L0Param, uint64_t iter1)
     {
-        if (iter1 * baseK_ + baseK_> tileL1L0Param.curPadBKL1) {
-            tileL1L0Param.curKL0 = tileL1L0Param.curPadBKL1 - iter1 * baseK_;
+        if (iter1 * baseK_ + baseK_ > tileL1L0Param.curPadKL1) {
+            tileL1L0Param.curKL0 = tileL1L0Param.curPadKL1 - iter1 * baseK_;
         } else {
             tileL1L0Param.curKL0 = baseK_;
         }
@@ -669,13 +659,14 @@ public:
         }
     }
 
-    __aicore__ inline void CopyScalesInL1(AscendC::GlobalTensor<fp8_e8m0_t> &scaleAGlobal,
-                                          AscendC::GlobalTensor<fp8_e8m0_t> &scaleBGlobal, TileL1L0Param &tileL1L0Param,
-                                          uint64_t l1Iter, uint64_t scaleL1BufId)
+    __aicore__ inline void CopyScalesInL1(const AscendC::GlobalTensor<fp8_e8m0_t>& scaleAGlobal,
+                                          const AscendC::GlobalTensor<fp8_e8m0_t>& scaleBGlobal,
+                                          TileL1L0Param& tileL1L0Param, uint64_t l1Iter, uint64_t scaleL1BufId,
+                                          bool needCopyScale)
     {
         uint64_t kL1Offset = l1Iter * kL1_;
         if constexpr (DispatchPolicy::fullLoadMode == 0) {
-            if (l1Iter % (scaleKL1_ / kL1_) == 0) {
+            if (needCopyScale) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
                 CopyInScaleA(scaleAGlobal, scaleAL1Local_[l1BufferScaleAOffset_[scaleL1BufId]], tileL1L0Param.curM,
                              scaleKL1_, kL1Offset);
@@ -683,7 +674,7 @@ public:
                              kL1Offset);
             }
         } else {
-            if (l1Iter % (scaleKL1_ / kL1_) == 0) {
+            if (needCopyScale) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
                 CopyInScaleB(scaleBGlobal, scaleBL1Local_[l1BufferScaleBOffset_[scaleL1BufId]], tileL1L0Param.curN,
                              kL1Offset);
@@ -694,8 +685,8 @@ public:
         }
     }
 
-    __aicore__ inline void CopyAInL1(AscendC::GlobalTensor<AType> aGlobal, TileL1L0Param tileL1L0Param, uint64_t offsetA,
-                                     uint64_t offsetAL1, uint64_t l1Iter)
+    __aicore__ inline void CopyAInL1(const AscendC::GlobalTensor<AType>& aGlobal, TileL1L0Param& tileL1L0Param,
+                                     uint64_t offsetA, uint64_t offsetAL1)
     {
         if constexpr (DispatchPolicy::fullLoadMode == 0) {
             if constexpr (!(IS_FP4 && !transA)) {
@@ -703,7 +694,6 @@ public:
             }
             CopyInA1(aGlobal[offsetA], aL1Local_[offsetAL1], tileL1L0Param);
         } else {
-            offsetAL1 = l1BufferAOffset_[0] + l1Iter * kL1_ * tileL1L0Param.curAlignM;
             if (abL1LoopCnt_ < kL1Iter_) {
                 if constexpr (!(IS_FP4 && !transA)) {
                     InitA1(aL1Local_[offsetAL1], tileL1L0Param);
@@ -713,56 +703,54 @@ public:
         }
     }
 
-    __aicore__ inline void CopyBInL1(AscendC::GlobalTensor<BType> bGlobal, TileL1L0Param tileL1L0Param, uint64_t l1BufId,
-                                     uint64_t l1Iter)
+    __aicore__ inline void CopyBInL1(const AscendC::GlobalTensor<BType>& bGlobal, TileL1L0Param& tileL1L0Param,
+                                     uint64_t bL1Offset, uint64_t l1Iter)
     {
         if constexpr (!(IS_FP4 && transB)) {
-            InitB1(bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
+            InitB1(bL1Local_[bL1Offset], tileL1L0Param);
         }
         if constexpr (formatB == CubeFormat::NZ) {
             uint64_t offsetB = transB ? l1Iter * kL1_ * Align16(n_) : l1Iter * kL1_ * C0_SIZE;
-            CopyInB1WeightNz(bGlobal[offsetB], bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
+            CopyInB1WeightNz(bGlobal[offsetB], bL1Local_[bL1Offset], tileL1L0Param);
         } else {
             uint64_t offsetB = transB ? l1Iter * kL1_ : l1Iter * kL1_ * n_;
-            CopyInB1(bGlobal[offsetB], bL1Local_[l1BufferBOffset_[l1BufId]], tileL1L0Param);
+            CopyInB1(bGlobal[offsetB], bL1Local_[bL1Offset], tileL1L0Param);
         }
     }
 
-    __aicore__ inline void Iterate(TileL1L0Param &tileL1L0Param, MmadParams &mmadParams, uint64_t l1Iter, uint64_t l1BufId,
-                                   uint64_t scaleL1BufId, uint64_t offsetAl1, uint64_t l0cOffset)
+    __aicore__ inline void Iterate(TileL1L0Param &tileL1L0Param, MmadParams &mmadParams, uint64_t l1Iter,
+                                   uint64_t offsetAl1, uint64_t l0cOffset, uint64_t bL1Offset,
+                                   uint64_t scaleAL1Offset, uint64_t scaleBL1Offset, uint64_t biasL1Offset,
+                                   uint64_t biasBtOffset, uint64_t scaleKOffset, uint64_t scaleAKOffset)
     {
-        uint64_t kL0Iter = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, baseK_);
+        uint64_t kL0Iter = Cmct::Gemm::CeilDiv(tileL1L0Param.curGmKL1, baseK_);
         for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
             UpdateKL0(tileL1L0Param, iter1);
             // Load data to L0 and open DB
-            uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
-            if constexpr (IS_FP4) {
- 	            l0Offset = (HALF_L0_SIZE << 1) * (l0PingPong_ & 0x1);
- 	        }
+            constexpr uint64_t l0PingPongSize = IS_FP4 ? (HALF_L0_SIZE << 1) : HALF_L0_SIZE;
+            uint64_t l0Offset = l0PingPongSize * (l0PingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
-            uint64_t offsetScaleL1 = BLOCK_CUBE * (l1Iter % (scaleKL1_ / kL1_)) * (kL1_ >> 5);
             if constexpr (DispatchPolicy::fullLoadMode == 0) {
                 CopyInL0A(l0aLocal_[l0Offset], aL1Local_[offsetAl1],
-                          scaleAL1Local_[l1BufferScaleAOffset_[scaleL1BufId] + offsetScaleL1], iter1, tileL1L0Param,
-                          scaleKL1_);
+                          scaleAL1Local_[scaleAL1Offset + scaleKOffset], iter1, tileL1L0Param, scaleKL1_);
             } else {
-                offsetAl1 = l1BufferAOffset_[0] + l1Iter * kL1_ * tileL1L0Param.curAlignM;
-                uint64_t offsetScaleAL1 = BLOCK_CUBE * l1Iter * (kL1_ >> 5);
                 CopyInL0A(l0aLocal_[l0Offset], aL1Local_[offsetAl1],
-                          scaleAL1Local_[l1BufferScaleAOffset_[0] + offsetScaleAL1], iter1, tileL1L0Param, k_);
+                          scaleAL1Local_[scaleAL1Offset + scaleAKOffset], iter1, tileL1L0Param, k_);
             }
             // copy bias to bt
-            CopyInC2(biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)], biasBt_[baseN_ * biasBufId_],
-                     Align16(mmadParams.n), NeedBias(l1Iter, iter1));
-            CopyInL0B(l0bLocal_[l0Offset], bL1Local_[l1BufferBOffset_[l1BufId]],
-                      scaleBL1Local_[l1BufferScaleBOffset_[scaleL1BufId] + offsetScaleL1], iter1, tileL1L0Param);
+            bool needBias = NeedBias(l1Iter, iter1);
+            if (needBias) {
+                CopyInC2(biasL1Local_[biasL1Offset], biasBt_[biasBtOffset], Align16(mmadParams.n));
+            }
+            CopyInL0B(l0bLocal_[l0Offset], bL1Local_[bL1Offset],
+                      scaleBL1Local_[scaleBL1Offset + scaleKOffset], iter1, tileL1L0Param);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
             mmadParams.k = Align64(tileL1L0Param.curKL0);
             mmadParams.unitFlag =
                 (l1Iter + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
             mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0 && !isBias_);
-            Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * biasBufId_, NeedBias(l1Iter, iter1));
+            Mmad(mmadParams, l0cOffset, l0Offset, biasBtOffset, needBias);
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
             l0PingPong_++;
         }
@@ -785,30 +773,51 @@ public:
         mmadParams.n = tileL1L0Param.curN;
         mmadParams.disableGemv = true;
         uint64_t l0cOffset = (l0cPingPong_ & 1) * HALF_L0C_SIZE;
+        uint64_t scaleKIter = scaleKL1_ / kL1_;
+        uint64_t scaleKIterIdx = 0;
+        uint64_t scaleKOffsetStride = BLOCK_CUBE * (kL1_ >> 5);
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             // Load data to L1 and open DB
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
             uint64_t scaleL1BufId = scaleLoopCnt_ & 1;
             uint64_t offsetA = transA ? iter0 * kL1_ * m_ : iter0 * kL1_;
             uint64_t offsetAl1 = l1BufferAOffset_[l1BufId];
-            CopyScalesInL1(scaleAGlobal, scaleBGlobal, tileL1L0Param, iter0, scaleL1BufId);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
-            biasBufId_ = scaleL1BufId;
-            UpdateKL1(tileL1L0Param, iter0);
-            CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
-            if (isBias_ && iter0 == 0) {
-                CopyInBias(biasGlobal, biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)],
-                           tileL1L0Param.curN);
+            if constexpr (DispatchPolicy::fullLoadMode != 0) {
+                offsetAl1 = l1BufferAOffset_[0] + iter0 * kL1_ * tileL1L0Param.curAlignM;
             }
-            CopyBInL1(bGlobal, tileL1L0Param, l1BufId, iter0);
+            uint64_t bL1Offset = l1BufferBOffset_[l1BufId];
+            uint64_t scaleAL1Offset = l1BufferScaleAOffset_[scaleL1BufId];
+            if constexpr (DispatchPolicy::fullLoadMode != 0) {
+                scaleAL1Offset = l1BufferScaleAOffset_[0];
+            }
+            uint64_t scaleBL1Offset = l1BufferScaleBOffset_[scaleL1BufId];
+            uint64_t biasL1Offset = l1BufferBiasOffset_[scaleL1BufId] / sizeof(BiasType);
+            uint64_t biasBtOffset = baseN_ * scaleL1BufId;
+            uint64_t scaleKOffset = scaleKIterIdx * scaleKOffsetStride;
+            uint64_t scaleAKOffset = scaleKOffset;
+            if constexpr (DispatchPolicy::fullLoadMode != 0) {
+                scaleAKOffset = iter0 * scaleKOffsetStride;
+            }
+            CopyScalesInL1(scaleAGlobal, scaleBGlobal, tileL1L0Param, iter0, scaleL1BufId, scaleKIterIdx == 0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
+            UpdateKL1(tileL1L0Param, iter0);
+            CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1);
+            if (isBias_ && iter0 == 0) {
+                CopyInBias(biasGlobal, biasL1Local_[biasL1Offset], tileL1L0Param.curN);
+            }
+            CopyBInL1(bGlobal, tileL1L0Param, bL1Offset, iter0);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
 
-            Iterate(tileL1L0Param, mmadParams, iter0, l1BufId, scaleL1BufId, offsetAl1, l0cOffset);
+            Iterate(tileL1L0Param, mmadParams, iter0, offsetAl1, l0cOffset, bL1Offset, scaleAL1Offset,
+                    scaleBL1Offset, biasL1Offset, biasBtOffset, scaleKOffset, scaleAKOffset);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
-            if ((iter0 + 1) % (scaleKL1_ / kL1_) == 0 || iter0 == kL1Iter_ - 1) {
+            if (scaleKIterIdx + 1 == scaleKIter || iter0 + 1 == kL1Iter_) {
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(SCALE_BUFFER_FLAG_0 + (scaleL1BufId));
                 scaleLoopCnt_++;
+                scaleKIterIdx = 0;
+            } else {
+                scaleKIterIdx++;
             }
             abL1LoopCnt_++;
         }
@@ -843,7 +852,6 @@ private:
 private:
     constexpr static uint16_t SCALE_BUFFER_FLAG_0 = 4;
     constexpr static uint16_t SCALE_BUFFER_FLAG_1 = 5;
-    uint16_t biasBufId_ = 0;
     uint64_t biasL1OneBuffer_ = 0UL;
     uint64_t aL1OneBuffer_ = 0UL;
     uint64_t bL1OneBuffer_ = 0UL;
@@ -867,4 +875,3 @@ private:
 }  // namespace Block
 }  // namespace Gemm
 }  // namespace Cmct
-
