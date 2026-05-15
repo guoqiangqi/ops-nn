@@ -748,8 +748,8 @@ static __aicore__ inline void SetDequantScale(Intf *self)
     }
 }
 
-template <class Intf>
-static __aicore__ inline void CalcSplitK_(Intf *self)
+template <class Intf, bool sync>
+static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output)
 {
     // calRound多轮场景重置标志位
     self->ctx.isLastKSegment_ = false;
@@ -1030,7 +1030,7 @@ struct IterateAll {
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.enableSplitK_) {
-                CalcSplitK_<Inf>(self);
+                CalcSplitK_<Intf, sync>(self, enAtomic, output);
             } else {
                 while (self->template Iterate<sync>()) {
                     self->template VecPreProcess<sync>(output, enAtomic);
