@@ -36,7 +36,7 @@ typedef struct {
     uint64_t channelSize    : 16;      // bits 48-64
 } BitFieldXtData;
 #pragma pack(pop)
- 
+
 #pragma pack(push, 1)  // 确保无填充，严格按位排列
 typedef struct {
     uint64_t currentKL0        : 16;       // bits 0-15
@@ -45,13 +45,13 @@ typedef struct {
     uint64_t mStartPt_        : 16;       // bits 48-63
 } BitFieldXmData;
 #pragma pack(pop)
- 
+
 union UnionDataXt {
     uint64_t n;
     BitFieldXtData bf;
     __aicore__ inline UnionDataXt() : n(0) {}
 };
- 
+
 union UnionDataXm {
     uint64_t n;
     BitFieldXmData bf;
@@ -90,6 +90,7 @@ const static uint8_t ROUND_MODE_ROUND = 2;
 const static uint8_t ROUND_MODE_HYBRID = 3;
 const static uint8_t DOUBLE_BUF = 2;
 const static uint8_t BIT_OFFSET_8 = 8;
+const static uint8_t ADDR_ALIGN_SIZE = 32;
 
 // Vec DeQuant
 const static uint32_t DTYPE_SIZE_B32 = 4;
@@ -134,7 +135,7 @@ const static uint8_t DST_STRIDE_OFFSET = 16;
 const static uint8_t K_START_OFFSET = 16;
 const static uint8_t M_STEP_OFFSET = 32;
 const static uint8_t K_STEP_OFFSET = 40;
- 
+
 // parameters mask value
 const static uint64_t MASK_16 = 0xffff;
 const static uint64_t MASK_8 = 0xff;
