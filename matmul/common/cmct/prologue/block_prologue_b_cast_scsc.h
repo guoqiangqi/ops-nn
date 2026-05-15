@@ -376,7 +376,7 @@ private:
         if constexpr (weightNz) {
             int64_t nAlignSize = CeilAlign(nSize_, static_cast<uint64_t>(BLOCK_CUBE));
             int64_t nUbAlignSize = CeilAlign(nUbLen_, BLOCK_CUBE);
-            intriParams.blockCount = kUbLen_ / C0_SIZE_B8;
+            intriParams.blockCount = CeilDiv(kUbLen_, C0_SIZE_B8);
             intriParams.blockLen = nUbAlignSize * C0_SIZE_B8;
             intriParams.srcStride = (nAlignSize - nUbAlignSize) * C0_SIZE_B8;
         } else {
@@ -390,14 +390,6 @@ private:
             intriParams.srcStride = intriParams.srcStride >> INT4_DTYPE_PARAM;
             intriParams.dstStride = intriParams.dstStride >> INT4_DTYPE_PARAM;
         }
-        // if (kUbLen_ % ONE_BLOCK_SIZE > 0) {
-        //     padParams.isPad = true;
-        //     padParams.leftPadding = 0;
-        //     padParams.rightPadding = ONE_BLOCK_SIZE - (kUbLen_ % ONE_BLOCK_SIZE);
-        //     padParams.paddingValue = 0;
-        // }
-        
-
         uint64_t weightInOffset = ubBufIdx_ * (vecWeightInLen_ << INT4_DTYPE_PARAM) / l1BufNum_;
         AscendC::GlobalTensor<ElementIn> srcTensor;
         srcTensor.SetGlobalBuffer(bGlobal.address_);
@@ -430,7 +422,9 @@ private:
         AscendC::DataCopyParams params;
         if constexpr (weightNz) {
             params.blockLen = BLOCK_NUM_REG;
-            params.blockCount = CeilAlign(nUbLen_, BLOCK_CUBE) * kUbLen_ * sizeof(ElementOut) / VECTOR_REG_WIDTH;
+            params.blockCount = CeilAlign(nUbLen_, BLOCK_CUBE) * 
+                                CeilAlign(kUbLen_, static_cast<int32_t>(ONE_BLK_SIZE)) *  
+                                sizeof(ElementOut) / VECTOR_REG_WIDTH;
             params.srcStride = (l1BufNum_ - 1) * BLOCK_NUM_REG;
             params.dstStride = 0;
             DataCopy(l1Local_[l1Offset], ubLocal, params);
