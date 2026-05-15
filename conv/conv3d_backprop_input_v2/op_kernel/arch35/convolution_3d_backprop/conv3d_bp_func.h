@@ -480,7 +480,7 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf *self) {
     }
 }
 
-template <class Intf, bool HAS_BIAS>
+template <class Intf, bool hasBias>
 static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
 {
@@ -494,12 +494,12 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx)) {
             continue;
         }
-        ComputeForKIter<Intf, HAS_BIAS>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
+        ComputeForKIter<Intf, hasBias>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
-    if constexpr (HAS_BIAS) {
+    if constexpr (hasBias) {
         if (!self->ctx.computeBiasOnce_) {
-            ComputeForBias<Intf, HAS_BIAS>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
+            ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
         }
     }
 }
@@ -536,10 +536,10 @@ static __aicore__ inline void ComputeEnd(Intf *self, LocalTensor<typename Intf::
     CrossCoreWaitTail<Intf>(self);
 }
 
-template <class Intf>
+template <class Intf, bool hasBias>
 static __aicore__ inline void Compute(Intf *self)
 {
-    if (!self->ctx.needComputeFlag_ && !self->ctx.hasBias_) {
+    if (!self->ctx.needComputeFlag_ && !hasBias) {
         FreeFullLoadL1Tensor<Intf>(self);
         return;
     }
@@ -551,24 +551,14 @@ static __aicore__ inline void Compute(Intf *self)
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     //有bias场景 加bias再退出
     if (!self->ctx.needComputeFlag_) {
-        if (self->ctx.hasBias_) {
-            ComputeForBias<Intf, true>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
-        }
+        ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
         self->ctx.needComputeFlag_ = true;
         FreeFullLoadL1Tensor<Intf>(self);
     } else {
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
-            if (self->ctx.hasBias_) {
-                ComputeForNoTilingHWk<Intf, true>(self, l0a, l0b, l0c, l0PingPongFlag);
-            } else {
-                ComputeForNoTilingHWk<Intf, false>(self, l0a, l0b, l0c, l0PingPongFlag);
-            }
+            ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
         } else {
-            if (self->ctx.hasBias_) {
-                ComputeForTilingHkWk<Intf, true>(self, l0a, l0b, l0c, l0PingPongFlag);
-            } else {
-                ComputeForTilingHkWk<Intf, false>(self, l0a, l0b, l0c, l0PingPongFlag);
-            }
+            ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
         }
     }
     ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
@@ -909,7 +899,7 @@ struct SetBatchCoreIdx {
     }
 };
 
-template <class Intf, bool sync>
+template <class Intf, bool sync, bool hasBias>
 struct Iterate {
     // 一次iterate计算(baseM, baseN, baseD)，当前baseD=1
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -975,7 +965,7 @@ struct Iterate {
                     if (unlikely(self->ctx.tiling_->hk == 1)) {
                         return true;
                     }
-                    Compute<Intf>(self);
+                    Compute<Intf, hasBias>(self);
                     return true;
                 }
             }
@@ -991,7 +981,7 @@ struct Iterate {
         }
 
         UpdateL1ComputeInfo<Intf>(self);
-        Compute<Intf>(self);
+        Compute<Intf, hasBias>(self);
         return true;
     }
 };
@@ -1001,16 +991,17 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag_, bool freeBiasFlag_)
     {
-        //free bias
+        bool hasBias = self->ctx.hasBias_;
+        //freebias
         if (freeBiasFlag_) {
-            if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias_) {
+            if (self->ctx.tiling_->isBiasFullLoad && hasBias) {
                 if ASCEND_IS_AIC_SCALAR {
                     self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
                     self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
                 }
             } 
         }
-        if (self->ctx.tiling_->isBiasFullLoad && self->ctx.hasBias_ && fullLoadBiasFlag_) {
+        if (self->ctx.tiling_->isBiasFullLoad && hasBias && fullLoadBiasFlag_) {
             Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
         SetDequantScale<Intf>(self);
@@ -1026,7 +1017,7 @@ struct IterateAll {
                     // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
                     enAtomic = (kIdx == 0) ? 0 : 1;
                     uint32_t iterCnt = 0;
-                    while (self->template Iterate<sync>()) {
+                    while (self->template Iterate<sync, hasBias>()) {
                         self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
                         self->template GetTensorC<sync>(output, enAtomic);
                     }
@@ -1035,7 +1026,7 @@ struct IterateAll {
                 }
                 CalcInWorkspace<Intf>(self, output);
             } else {
-                while (self->template Iterate<sync>()) {
+                while (self->template Iterate<sync, hasBias>()) {
                     self->template VecPreProcess<sync>(output, enAtomic);
                     self->template GetTensorC<sync>(output, enAtomic);
                     self->template VecPostProcess<sync>(output, enAtomic);
