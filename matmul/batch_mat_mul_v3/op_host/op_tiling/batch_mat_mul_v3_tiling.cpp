@@ -49,6 +49,7 @@ static ge::graphStatus BatchMatMulV3TilingFunc(gert::TilingContext* context)
 static ge::graphStatus TilingPrepareForBatchMatMulV3(gert::TilingParseContext *context) {
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("BatchMatMulV3", "context is null"),
                     return ge::GRAPH_FAILED);
+    OP_LOGI(context->GetNodeName(), "Entering TilingPrepareForBatchMatMulV3");
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "platformInfoPtr is null"),
                     return ge::GRAPH_FAILED);
