@@ -1080,7 +1080,17 @@ private:
      */
     void DivideUbMemory8(uint64_t ubSizePlatForm)
     {
-        if (opCode == FOREACH_MAXIMUM_LIST_OP_CODE) {
+        if (opCode == FOREACH_EXP_OP_CODE) {
+            // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
+            // foreach_exp
+            uint32_t totalSize = uint32_t(ubSizePlatForm - 1024 - tilingData.GetDataSize());
+            if (dataType == ge::DT_BF16) {
+                totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
+            }
+            uint32_t canUseUbSize = static_cast<uint32_t>(totalSize / 2U);
+            inputsTensorUbSize = (dataType == ge::DT_BF16) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                                             canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+        } else if (opCode == FOREACH_MAXIMUM_LIST_OP_CODE) {
             // The remaining UB size is split in six, double buffer enabled, and rounded down 32 bytes.
             // foreach_maximum_list
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());

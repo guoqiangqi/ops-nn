@@ -196,6 +196,15 @@ static ge::graphStatus Tiling4ForeachErfcTiling(gert::TilingContext* context)
     return tilingObject.RunBigKernelTiling();
 }
 
+static ge::graphStatus Tiling4ForeachExpTiling(gert::TilingContext* context)
+{
+    ForeachCommonTiling tilingObject(context);
+    if (tilingObject.Init(FOREACH_EXP_OP_CODE) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return tilingObject.RunBigKernelTiling();
+}
+
 static ge::graphStatus Tiling4ForeachExpm1Tiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
@@ -552,6 +561,10 @@ IMPL_OP_OPTILING(ForeachDivScalarList)
 
 IMPL_OP_OPTILING(ForeachErfc)
     .Tiling(Tiling4ForeachErfcTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachExp)
+    .Tiling(Tiling4ForeachExpTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachExpm1)
