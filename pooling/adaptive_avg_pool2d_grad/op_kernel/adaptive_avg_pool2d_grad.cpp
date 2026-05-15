@@ -12,6 +12,9 @@
  * \file adaptive_avg_pool2d_grad.cpp
  * \brief
  */
+
+#include "kernel_operator.h"
+
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 #include "arch35/adaptive_avg_pool2d_grad_struct.h"
 #include "arch35/adaptive_avg_pool2d_grad_nchw_small_kernel.h"
@@ -27,6 +30,7 @@ __global__ __aicore__ void adaptive_avg_pool2d_grad(
         return;
     }
     TPipe pipe;
+    REGISTER_TILING_DEFAULT(AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35);
     GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35, tilingData, tiling);
     if constexpr (TEMPLATE_MODE == TPL_SMALL_KERNEL && IS_CHANNEL_LAST == 0) {
         if constexpr (INDEX_DTYPE == TPL_INT32) {
@@ -40,4 +44,8 @@ __global__ __aicore__ void adaptive_avg_pool2d_grad(
         }
     }
 }
+#else
+extern "C" __global__ __aicore__ void adaptive_avg_pool2d_grad(
+    GM_ADDR y_grad, GM_ADDR x, GM_ADDR x_grad, GM_ADDR workspace, GM_ADDR tiling)
+{}
 #endif
