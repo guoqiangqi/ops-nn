@@ -92,17 +92,17 @@ install_python() {
     echo "Installing Python..."
     case "$OS" in
         debian)
-            run_command sudo $PKG_MANAGER update
-            run_command sudo $PKG_MANAGER install -y python3 python3-pip python3-dev
+            run_command  $PKG_MANAGER update
+            run_command  $PKG_MANAGER install -y python3 python3-pip python3-dev
             ;;
         rhel)
             if grep -q "release 7" /etc/redhat-release; then
-                run_command sudo $PKG_MANAGER install -y centos-release-scl
-                run_command sudo $PKG_MANAGER install -y rh-python38 rh-python38-python-devel
+                run_command  $PKG_MANAGER install -y centos-release-scl
+                run_command  $PKG_MANAGER install -y rh-python38 rh-python38-python-devel
                 run_command source /opt/rh/rh-python38/enable
                 echo "Need to execute 'source /opt/rh/rh-python38/enable' to activate python3.8"
             else
-                run_command sudo $PKG_MANAGER install -y python3 python3-pip python3-devel
+                run_command  $PKG_MANAGER install -y python3 python3-pip python3-devel
             fi
             ;;
         macos)
@@ -111,7 +111,7 @@ install_python() {
             run_command source ~/.zshrc
             ;;
         euler)
-            run_command sudo $PKG_MANAGER install -y python3 python3-pip python3-devel
+            run_command  $PKG_MANAGER install -y python3 python3-pip python3-devel
             ;;
     esac
 
@@ -151,19 +151,19 @@ install_gcc() {
     echo "Installing GCC..."
     case "$OS" in
         debian)
-            run_command sudo $PKG_MANAGER update
-            run_command sudo $PKG_MANAGER install -y gcc-9 g++-9
-            run_command sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-9 90 \
+            run_command  $PKG_MANAGER update
+            run_command  $PKG_MANAGER install -y gcc-9 g++-9
+            run_command  update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-9 90 \
                 --slave /usr/bin/g++ g++ /usr/bin/g++-9
             ;;
         rhel)
             if grep -q "release 7" /etc/redhat-release; then
-                run_command sudo $PKG_MANAGER install -y centos-release-scl
-                run_command sudo $PKG_MANAGER install -y devtoolset-9-gcc devtoolset-9-gcc-c++
+                run_command  $PKG_MANAGER install -y centos-release-scl
+                run_command  $PKG_MANAGER install -y devtoolset-9-gcc devtoolset-9-gcc-c++
                 run_command source /opt/rh/devtoolset-9/enable
                 echo "Need to execute 'source /opt/rh/devtoolset-9/enable' to activate GCC9"
             else
-                run_command sudo $PKG_MANAGER install -y gcc gcc-c++
+                run_command  $PKG_MANAGER install -y gcc gcc-c++
             fi
             ;;
         macos)
@@ -176,7 +176,7 @@ install_gcc() {
             run_command source ~/.zshrc
             ;;
         euler)
-            run_command sudo $PKG_MANAGER install -y gcc gcc-c++
+            run_command  $PKG_MANAGER install -y gcc gcc-c++
             ;;
     esac
 
@@ -213,29 +213,29 @@ install_cmake() {
     case "$OS" in
         debian)
             if grep -q "Ubuntu 18.04" /etc/os-release; then
-                run_command wget -O - https://apt.kitware.com/keys/kitware-archive-latest.asc 2>/dev/null | gpg --dearmor - | sudo tee /usr/share/keyrings/kitware-archive-keyring.gpg >/dev/null
-                run_command echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ bionic main' | sudo tee /etc/apt/sources.list.d/kitware.list >/dev/null
-                run_command sudo apt update
-                run_command sudo apt install -y cmake make
+                run_command wget -O - https://apt.kitware.com/keys/kitware-archive-latest.asc 2>/dev/null | gpg --dearmor - |  tee /usr/share/keyrings/kitware-archive-keyring.gpg >/dev/null
+                run_command echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ bionic main' |  tee /etc/apt/sources.list.d/kitware.list >/dev/null
+                run_command  apt update
+                run_command  apt install -y cmake make
             else
-                run_command sudo $PKG_MANAGER update
-                run_command sudo $PKG_MANAGER install -y cmake make
+                run_command  $PKG_MANAGER update
+                run_command  $PKG_MANAGER install -y cmake make
             fi
             ;;
         rhel)
             if grep -q "release 7" /etc/redhat-release; then
-                run_command sudo $PKG_MANAGER install -y epel-release
-                run_command sudo $PKG_MANAGER install -y cmake3 make
-                run_command sudo ln -s /usr/bin/cmake3 /usr/bin/cmake
+                run_command  $PKG_MANAGER install -y epel-release
+                run_command  $PKG_MANAGER install -y cmake3 make
+                run_command  ln -s /usr/bin/cmake3 /usr/bin/cmake
             else
-                run_command sudo $PKG_MANAGER install -y cmake make
+                run_command  $PKG_MANAGER install -y cmake make
             fi
             ;;
         macos)
             run_command brew install cmake
             ;;
         euler)
-            run_command sudo $PKG_MANAGER install -y cmake make
+            run_command  $PKG_MANAGER install -y cmake make
             ;;
     esac
 
@@ -278,7 +278,7 @@ install_pigz() {
     echo "Installing pigz..."
     case "$OS" in
         debian|rhel|euler)
-            run_command sudo $PKG_MANAGER install -y pigz
+            run_command  $PKG_MANAGER install -y pigz
             ;;
         macos)
             run_command brew install pigz
@@ -304,7 +304,7 @@ install_dos2unix() {
     echo "Installing dos2unix..."
     case "$OS" in
         debian|rhel|euler)
-            run_command sudo $PKG_MANAGER install -y dos2unix
+            run_command  $PKG_MANAGER install -y dos2unix
             ;;
         macos)
             run_command brew install dos2unix
@@ -330,7 +330,7 @@ install_patch() {
     echo "Installing patch..."
     case "$OS" in
         debian|rhel)
-            run_command sudo $PKG_MANAGER install -y patch
+            run_command  $PKG_MANAGER install -y patch
             ;;
         macos)
             run_command brew install patch

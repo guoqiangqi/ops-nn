@@ -9,12 +9,15 @@
  */
 
 /*!
- * \file rms_norm_grad_quant_apt.cpp
+ * \file rms_norm_grad_quant.cpp
  * \brief RmsNormGradQuant Kernel File
  */
 
 #include "kernel_operator.h"
-
+#include "arch35/rms_norm_grad_quant_dx_full_load.h"
+#include "arch35/rms_norm_grad_quant_dgamma.h"
+#include "arch35/rms_norm_grad_quant_tiling_key.h"
+#include "arch35/rms_norm_grad_quant_tiling_data.h"
 using namespace AscendC;
 using namespace RmsNormGradQuant;
 
@@ -43,10 +46,9 @@ extern "C" __global__ __aicore__ void rms_norm_grad_quant(
         COMPUTE_DX_MODE == COMPUTE_MODE_DX_FULL_LOAD && 
         COMPUTE_DGAMMA_MODE == COMPUTE_MODE_DGAMMA_FULL_LOAD &&
         COMPUTE_SCALES_X_MODE == COMPUTE_MODE_WITHOUT_SCALES_X && 
-        COMPUTE_ZERO_POINT_X_MODE = COMPUTE_MODE_WITHOUT_ZERO_POINT_X && 
-        COMPUTE_DIV_MODE = COMPUTE_MODE_DIV_MODE){
+        COMPUTE_ZERO_POINT_X_MODE == COMPUTE_MODE_WITHOUT_ZERO_POINT_X && 
+        COMPUTE_DIV_MODE == COMPUTE_MODE_DIV_MODE){
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradQuantRegbaseTilingData, tilingData, tiling);
-        AscendC::TPipe pipe;
         const RmsNormGradQuantRegbaseDxTilingData* __restrict tilingDataDx = &tilingData.dxTilingData;
         RmsNormGradQuant::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X, DTYPE_ZERO_POINT_X, false, false, true> opDX(
             &pipe, tilingDataDx);
@@ -55,8 +57,8 @@ extern "C" __global__ __aicore__ void rms_norm_grad_quant(
         AscendC::PipeBarrier<PIPE_ALL>();
         pipe.Reset();
         const RmsNormGradQuantRegbaseTilingData* __restrict tilingDataDgamma = &tilingData;
-        RmsNormGradQuant::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, true, 2> opDgamma;
-        opDgamma.Init(dy, x, rstd, dgamma, workspace, tilingDataDgamma, &pipe);
+        RmsNormGradQuant::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, true, 2> opDgamma(&pipe, tilingDataDgamma);
+        opDgamma.Init(dy, x, rstd, gamma, dx, dgamma);
         opDgamma.Process();
         }
 #if (__NPU_ARCH__ == 3510)

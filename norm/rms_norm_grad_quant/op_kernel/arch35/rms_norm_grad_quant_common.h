@@ -16,8 +16,8 @@
 #define OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_GRAD_QUANT_COMMON_H
 
 #include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
+#include "rms_norm_grad_quant_tiling_data.h"
 
 namespace RmsNormGradQuant {
 using namespace AscendC;
@@ -63,6 +63,20 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
 
 constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitFp322Hifp8 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::CAST_ROUND,
+};
+
+constexpr AscendC::MicroAPI::CastTrait castTraitInt322Fp32 = {
+    AscendC::MicroAPI::RegLayout::UNKNOWN,
     AscendC::MicroAPI::SatMode::NO_SAT,
     AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,

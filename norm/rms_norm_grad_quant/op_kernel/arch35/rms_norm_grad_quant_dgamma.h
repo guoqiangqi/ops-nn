@@ -25,7 +25,7 @@ using namespace AscendC;
 template <typename DY_TYPE, typename X_TYPE, typename RSTD_TYPE, bool IS_FULL_LOAD, int32_t BUFFER_NUM = 2>
 class RegbaseDgamma {
 public:
-    __aicore__ inline RegbaseDgamma(TPipe* pipe, const RmsNormGradRegbaseTilingData* tilingData)
+    __aicore__ inline RegbaseDgamma(TPipe* pipe, const RmsNormGradQuantRegbaseTilingData* tilingData)
         : Ppipe_(pipe), tiling_(tilingData)
     {}
 

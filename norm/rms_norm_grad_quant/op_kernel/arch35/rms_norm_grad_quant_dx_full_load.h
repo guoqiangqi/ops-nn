@@ -55,7 +55,7 @@ public:
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + coreIdx * blockFactor_ * cols_);
         rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + coreIdx * blockFactor_);
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
-        dxGm_.SetGlobalBuffer((__gm__ T_X*)dx + coreIdx * blockFactor_ * cols_);
+        dxGm_.SetGlobalBuffer((__gm__ T_DX*)dx + coreIdx * blockFactor_ * cols_);
 
         Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactor_ * sizeof(float));
         Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactor_ * sizeof(float));
@@ -65,12 +65,12 @@ public:
         Ppipe_->InitBuffer(reduceBuf_, ubFactorN_ * colsAlign2VL_ * sizeof(float));
         Ppipe_->InitBuffer(tmpSumBuf_, AlignUp(ubFactorN_, V_LENGTH) * sizeof(float));
         if constexpr (HAS_SCALES_X) {
-            scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X)scales_x);
-            Ppipe_->InitBuffer(inQueueScaleX_, 1, sizeof(T_SCALES_X));
+            scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X*)scales_x);
+            Ppipe_->InitBuffer(scalesXBuf_, sizeof(T_SCALES_X));
         }
         if constexpr (HAS_ZERO_POINT_X) {
-            zeroPointXGm_.SetGlobalBuffer((__gm__ T_ZERO_POINT_X)zero_point_x);
-            Ppipe_->InitBuffer(inQueueZeroPointX_, 1, sizeof(T_ZERO_POINT_X));
+            zeroPointXGm_.SetGlobalBuffer((__gm__ T_ZERO_POINT_X*)zero_point_x);
+            Ppipe_->InitBuffer(zeroPointXBuf_, sizeof(T_ZERO_POINT_X));
         }
     }
     __aicore__ inline void Process()
@@ -140,16 +140,21 @@ public:
         }
 
         MultiReduceSum(tmpSumLocal, reduceLocal, calcRowNumSub);
-        LocalTensor<float> dxLocal = outQueueDx_.AllocTensor<float>();
+        LocalTensor<T_DX> dxLocal = outQueueDx_.AllocTensor<T_DX>();
+        LocalTensor<T_SCALES_X> scalesXLocal;
+        LocalTensor<T_ZERO_POINT_X> zeroPointXLocal;
         __local_mem__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
-        __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
+        __local_mem__ T_DX* dxAddr = (__ubuf__ T_DX*)dxLocal.GetPhyAddr();
+        __local_mem__ T_SCALES_X* scalesXAddr;
+        __local_mem__ T_ZERO_POINT_X* zeroPointXAddr;
+
         if constexpr (HAS_SCALES_X) {
-            LocalTensor<T_SCALES_X> scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
-            __local_mem__ T_SCALES_X* scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
+            scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
+            scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
         }
         if constexpr (HAS_ZERO_POINT_X) {
-            LocalTensor<T_ZERO_POINT_X> zeroPointXLocal = zeroPointXBuf_.Get<T_ZERO_POINT_X>();
-            __local_mem__ T_ZERO_POINT_X* zeroPointXAddr = (__ubuf__ T_ZERO_POINT_X*)zeroPointXLocal.GetPhyAddr();
+            zeroPointXLocal = zeroPointXBuf_.Get<T_ZERO_POINT_X>();
+            zeroPointXAddr = (__ubuf__ T_ZERO_POINT_X*)zeroPointXLocal.GetPhyAddr();
         }
 
         __VEC_SCOPE__
@@ -183,17 +188,17 @@ public:
                         } else {
                             Mul(scalesXResultReg, dxReg, scalesXReg, maskReg); 
                         }
-                        if(HAS_ZERO_POINT_X){
+                        if constexpr (HAS_ZERO_POINT_X){
                             LoadTensorForDtypeTIn(zeroPointXAddr, zeroPointXReg, maskReg);
                             Add(scalesXResultReg, scalesXResultReg, zeroPointXReg, maskReg); 
                         }
                     }
                     if constexpr (IsSameType<T_DX, float>::value) {
                         DataCopy(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
-                    } else if constexpr(IsSameType<T_DX, float>::hifloat8_t){
+                    } else if constexpr(HAS_SCALES_X && IsSameType<T_DX, hifloat8_t>::value){
                         RegTensor<T_DX> dxRegHif8;
-                        Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, preg);
-                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegHif8, preg);
+                        Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
+                        DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegHif8, maskReg);
                     } else {
                         RegTensor<T_DX> dxRegB16;
                         Cast<T_DX, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
@@ -254,7 +259,7 @@ public:
 
     __aicore__ inline void CopyInZeroPointX()
     {
-        LocalTensor<T_ZERO_POINT_X> zeroPointXLocal = zeroPointXBuf_.Get<T_GAMMA>();
+        LocalTensor<T_ZERO_POINT_X> zeroPointXLocal = zeroPointXBuf_.Get<T_ZERO_POINT_X>();
         DataCopyExtParams copyParams{
             1,                                                 // blockCount
             static_cast<uint32_t>(1 * sizeof(T_ZERO_POINT_X)), // blockLen
@@ -341,10 +346,10 @@ public:
 
     __aicore__ inline void CopyOutDx(int64_t rowIdx, int64_t calcRow)
     {
-        LocalTensor<T_X> dxLocal = outQueueDx_.DeQue<T_X>();
+        LocalTensor<T_DX> dxLocal = outQueueDx_.DeQue<T_DX>();
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(calcRow),             // blockCount
-            static_cast<uint32_t>(cols_ * sizeof(T_X)), // blockLen
+            static_cast<uint32_t>(cols_ * sizeof(T_DX)), // blockLen
             0,                                          // srcStride
             0,                                          // dstStride
             0                                           // rsv
@@ -360,7 +365,7 @@ private:
     GlobalTensor<T_X> xGm_;
     GlobalTensor<T_GAMMA> gammaGm_;
     GlobalTensor<float> rstdGm_;
-    GlobalTensor<T_X> dxGm_;
+    GlobalTensor<T_DX> dxGm_;
     GlobalTensor<T_SCALES_X> scalesXGm_;
     GlobalTensor<T_ZERO_POINT_X> zeroPointXGm_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;
@@ -370,8 +375,8 @@ private:
     TBuf<TPosition::VECCALC> gammaBuf_;
     TBuf<TPosition::VECCALC> reduceBuf_;
     TBuf<TPosition::VECCALC> tmpSumBuf_;
-    TQue<TPosition::VECCALC> inQueueScaleX_;
-    TQue<TPosition::VECCALC> inQueueZeroPointX_;
+    TBuf<TPosition::VECCALC> scalesXBuf_;
+    TBuf<TPosition::VECCALC> zeroPointXBuf_;
 
     uint32_t usedCoreNum_;
     int64_t rows_;
@@ -384,5 +389,5 @@ private:
     int64_t ubFactorD_;
     float avgFactor1_;
 };
-} // namespace RmsNormGrad
+} // namespace RmsNormGradQuant
 #endif // RMS_NORM_GRAD_REGBASE_DX_FULL_LOAD_H

@@ -75,7 +75,7 @@ public:
             .Format(format950)
             .UnknownShapeFormat(format950)
             .AutoContiguous();
-        this->Input("zero_points_x")
+        this->Input("zero_point_x")
             .ParamType(OPTIONAL)
             .DataType(zeroPointsXDataType950)
             .Format(format950)
