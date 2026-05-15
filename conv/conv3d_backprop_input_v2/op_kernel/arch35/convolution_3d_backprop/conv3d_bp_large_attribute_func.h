@@ -99,10 +99,8 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
         }
         self->ctx.curHoIdx_ = curHoIdx;
     }
-    if constexpr (hasBias) {
-        if (!self->ctx.computeBiasOnce_) {
-            ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, isFirstDHWk, l0PingPongFlag);
-        }
+    if (hasBias && !self->ctx.computeBiasOnce_) {
+        ComputeForBias<Intf, true>(self, l0a, l0b, l0c, isFirstDHWk, l0PingPongFlag);
     }
 }
 
