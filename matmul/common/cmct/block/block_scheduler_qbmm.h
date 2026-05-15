@@ -28,7 +28,6 @@ class BlockSchedulerQuantBatchMatmulV3 {
 public:
     int64_t m_{0};
     int64_t n_{0};
-    int64_t k_{0};
     int64_t baseM_{0};
     int64_t baseN_{0};
     int64_t mCnt_{0};
@@ -51,8 +50,6 @@ public:
     int64_t mTailTile_{1}; // init value must be 1
     int64_t nTailTile_{1}; // init value must be 1
     int64_t totalTailTile_{1}; // init value must be 1
-    int64_t mSplitAddrOffset_{0};
-    int64_t nSplitAddrOffset_{0};
     int64_t mainRow_{0};
 
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -81,7 +78,6 @@ public:
     {
         m_ = shape.m;
         n_ = shape.n;
-        k_ = shape.k;
         baseM_ = static_cast<int64_t>(params.baseM);
         baseN_ = static_cast<int64_t>(params.baseN);
         mCnt_ = Cmct::Gemm::CeilDiv(m_, baseM_);
@@ -200,10 +196,8 @@ public:
 
         int64_t singleCoreMSplit = Cmct::Gemm::CeilDiv(singleCoreM, mTailTile_);
         int64_t singleCoreNSplit = Cmct::Gemm::CeilDiv(singleCoreN, nTailTile_);
-        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+        if constexpr (IS_FP4) {
             singleCoreMSplit = (singleCoreMSplit + 1) & ~1;
-        }
-        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
             singleCoreNSplit = (singleCoreNSplit + 1) & ~1;
         }
         if constexpr (
@@ -237,14 +231,14 @@ public:
         } else {
             nSplitIdx = (blockIdx_ % totalTailTile_) / mTailTile_;
         }
-        mSplitAddrOffset_ = mSplitIdx * singleCoreMSplit;
-        nSplitAddrOffset_ = nSplitIdx * singleCoreNSplit;
-        if (mSplitAddrOffset_ >= singleCoreM || nSplitAddrOffset_ >= singleCoreN) {
+        int64_t mSplitAddrOffset = mSplitIdx * singleCoreMSplit;
+        int64_t nSplitAddrOffset = nSplitIdx * singleCoreNSplit;
+        if (mSplitAddrOffset >= singleCoreM || nSplitAddrOffset >= singleCoreN) {
             return {0, 0, 0, 0};
         }
-        singleCoreM = Cmct::Gemm::Min(singleCoreM - mSplitAddrOffset_, singleCoreMSplit);
-        singleCoreN = Cmct::Gemm::Min(singleCoreN - nSplitAddrOffset_, singleCoreNSplit);
-        return {singleCoreM, singleCoreN, mSplitAddrOffset_, nSplitAddrOffset_};
+        singleCoreM = Cmct::Gemm::Min(singleCoreM - mSplitAddrOffset, singleCoreMSplit);
+        singleCoreN = Cmct::Gemm::Min(singleCoreN - nSplitAddrOffset, singleCoreNSplit);
+        return {singleCoreM, singleCoreN, mSplitAddrOffset, nSplitAddrOffset};
     }
 
     __aicore__ inline AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> GetLoadBalanceInfo()

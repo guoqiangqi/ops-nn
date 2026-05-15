@@ -73,8 +73,9 @@ __aicore__ inline void QbmmiaMxBasicApiKernel(
                           quantBmmInplaceAddTilingData_->params.batchC4,
                           quantBmmInplaceAddTilingData_->params.biasThreeDim,
                           matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-                          static_cast<uint32_t>(matmulTiling.isBias),
-                          static_cast<uint32_t>(matmulTiling.dbL0C)};
+                          matmulTiling.scaleKL1,
+                          matmulTiling.isBias,
+                          matmulTiling.dbL0C};
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmInplaceAddTilingData_->params.batchC},
         {aGM, bGM, cGM, nullptr, perTokenScale, scale}, // gm addr
