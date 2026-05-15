@@ -39,7 +39,7 @@
             "shape": [-2]
           },
           {
-            "name": "quant_scale",
+            "name": "scale",
             "index": 1,
             "dtype": "float8_e8m0",
             "format": "ND",
@@ -118,7 +118,7 @@
             "shape": [-2]
           },
           {
-            "name": "quant_scale",
+            "name": "scale",
             "index": 1,
             "dtype": "float8_e8m0",
             "format": "ND",
@@ -197,7 +197,7 @@
             "shape": [-2]
           },
           {
-            "name": "quant_scale",
+            "name": "scale",
             "index": 1,
             "dtype": "float8_e8m0",
             "format": "ND",
@@ -276,7 +276,7 @@
             "shape": [-2]
           },
           {
-            "name": "quant_scale",
+            "name": "scale",
             "index": 1,
             "dtype": "float8_e8m0",
             "format": "ND",
@@ -355,7 +355,7 @@
             "shape": [-2]
           },
           {
-            "name": "quant_scale",
+            "name": "scale",
             "index": 1,
             "dtype": "float8_e8m0",
             "format": "ND",
@@ -434,7 +434,7 @@
             "shape": [-2]
           },
           {
-            "name": "quant_scale",
+            "name": "scale",
             "index": 1,
             "dtype": "float8_e8m0",
             "format": "ND",
