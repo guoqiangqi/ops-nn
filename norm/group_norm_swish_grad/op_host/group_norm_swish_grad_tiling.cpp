@@ -60,6 +60,7 @@ constexpr uint64_t FLOAT16_DTYPE_BYTES = 2;
 constexpr uint64_t EIGHT_BLOCK = 8;
 constexpr uint64_t SPLIT_COUNT = 2;
 constexpr uint64_t STEP_SIZE = 64;
+constexpr uint32_t BATCH_MODE = 1;
 } // namespace
 
 namespace optiling {
@@ -492,6 +493,10 @@ ge::graphStatus GroupNormSwishGradTiling::Init()
         !(isDeterministicKey == 0 || isDeterministicKey == 1),
         VECTOR_INNER_ERR_REPORT_TILIING(tilingContext->GetNodeName(), "Error: isDeterministicKey must be 0 or 1!"),
         return ge::GRAPH_FAILED);
+    // Set schedule mode to BATCH_MODE when isDeterministicKey is true.
+    if(isDeterministicKey){
+        tilingContext->SetScheduleMode(BATCH_MODE);
+    }
     // Set TilingKey mode
     OP_CHECK_IF(
         SetTilingKeyMode(this->dtypeStr, isDeterministicKey) != ge::GRAPH_SUCCESS,
