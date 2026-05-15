@@ -7,15 +7,28 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID_blue   66186294b92970f9f1a044619b15637d65edf8cb)
-set(OPTENSOR_TAG_ID_yellow 0630c1eabee08de3749eb04b40aa392c5a349e5e)
+set(OPTENSOR_TAG_ID 66186294b92970f9f1a044619b15637d65edf8cb)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
+  
   execute_process(
-    COMMAND git checkout ${OPTENSOR_TAG_ID_yellow}
+    COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/util/find_commit.py 
+                    --repo-path "${OPTENSOR_SOURCE_PATH}" 
+                    --commit "${OPTENSOR_TAG_ID}"
+    OUTPUT_VARIABLE COMMIT_ID
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_VARIABLE SCRIPT_ERROR
+    RESULT_VARIABLE SCRIPT_RESULT
+  )
+  if(NOT SCRIPT_RESULT EQUAL 0)
+    message(FATAL_ERROR "Failed to find internal commit id: ${SCRIPT_ERROR}")
+  endif()
+
+  execute_process(
+    COMMAND git checkout ${COMMIT_ID}
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
     RESULT_VARIABLE EXEC_RESULT
     OUTPUT_VARIABLE EXEC_INFO
@@ -30,17 +43,31 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
 
   execute_process(
-    COMMAND git -c pull.ff=only pull origin master --depth=1
+    COMMAND git fetch origin ${OPTENSOR_TAG_ID} --depth=1
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    TIMEOUT 10
-    RESULT_VARIABLE EXEC_RESULT
-    OUTPUT_VARIABLE EXEC_INFO
-    ERROR_VARIABLE EXEC_ERROR
+    TIMEOUT 20
+    RESULT_VARIABLE FETCH_RESULT
+    ERROR_VARIABLE FETCH_ERROR
+    OUTPUT_QUIET
   )
-  if("${EXEC_RESULT}" STREQUAL "0")
-    message(STATUS "ops-tensor updated")
+  
+  if(FETCH_RESULT EQUAL 0)
+    set(CHECKOUT_REF "FETCH_HEAD")
+    message(STATUS "ops-tensor fetched ${OPTENSOR_TAG_ID}")
   else()
-    message(WARNING "Git pull failed (network unavailable?), using cached ops-tensor code. ${EXEC_ERROR}")
+    set(CHECKOUT_REF "${OPTENSOR_TAG_ID}")
+    message(WARNING "Git fetch failed (network unavailable?), checkout to cached ${OPTENSOR_TAG_ID}")
+  endif()
+  
+  execute_process(
+    COMMAND git checkout ${CHECKOUT_REF}
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    RESULT_VARIABLE CHECKOUT_RESULT
+    ERROR_VARIABLE CHECKOUT_ERROR
+    OUTPUT_QUIET
+  )
+  if(NOT CHECKOUT_RESULT EQUAL 0)
+    message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
   endif()
 else()
   execute_process(
