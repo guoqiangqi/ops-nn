@@ -30,7 +30,7 @@
 namespace MaxPool3DWithArgmaxV2WithSimt{
     using namespace AscendC;
 
-    constexpr uint32_t BOUND_THREAD_NUM = 1024;
+    constexpr uint32_t DEFAULT_THREAD_DIM = 256;
     constexpr uint32_t DIM_0 = 0;
     constexpr uint32_t DIM_1 = 1;
     constexpr uint32_t DIM_2 = 2;
@@ -45,7 +45,7 @@ namespace MaxPool3DWithArgmaxV2WithSimt{
         }
     }
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index>
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, uint32_t threadDim = DEFAULT_THREAD_DIM>
 class MaxPool3DWithArgmaxV2Simt
 {
 public:
@@ -67,7 +67,7 @@ private:
     uint32_t blockNum_ = 1;    
 };
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index>
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, uint32_t threadDim>
 __aicore__ inline void MaxPool3DWithArgmaxV2Simt<VALUE_T, INDICES_T, Format_T, useINT64Index>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR indices)
 {
     x_.SetGlobalBuffer((__gm__ VALUE_T*)(x));
@@ -75,13 +75,13 @@ __aicore__ inline void MaxPool3DWithArgmaxV2Simt<VALUE_T, INDICES_T, Format_T, u
     indices_.SetGlobalBuffer((__gm__ INDICES_T*)(indices));
 }
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index>
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, uint32_t threadDim>
 __aicore__ inline void MaxPool3DWithArgmaxV2Simt<VALUE_T, INDICES_T, Format_T, useINT64Index>::Process()
 {
     Compute();
 }
 
-template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T>
+template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T, uint32_t threadDim>
 __simt_vf__ __aicore__ LAUNCH_BOUND(BOUND_THREAD_NUM) inline void MaxPool3DNcdhw(const int64_t count, const __gm__ VAL_T* bottomData, const int64_t dSize,
                                                                                const int64_t height, const int64_t width, const int32_t outputDi, const int32_t outputHeight, const int32_t outputWidth, 
                                                                                const int32_t kernelD, const int32_t kernelH, const int32_t kernelW, const int32_t strideD, const int32_t strideH, const int32_t strideW, 
@@ -130,7 +130,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(BOUND_THREAD_NUM) inline void MaxPool3DNcdhw
     }
 }
 
-template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T>
+template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T, uint32_t threadDim>
 __simt_vf__ __aicore__ LAUNCH_BOUND(BOUND_THREAD_NUM) inline void MaxPool3DNdhwc(const int64_t count, const __gm__ VAL_T* bottomData, const int64_t channels, const int64_t dSize,
                                                                                const int64_t height, const int64_t width, const int32_t outputDi, const int32_t outputHeight, const int32_t outputWidth, 
                                                                                const int32_t kernelD, const int32_t kernelH, const int32_t kernelW, const int32_t strideD, const int32_t strideH, const int32_t strideW, 
@@ -180,7 +180,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(BOUND_THREAD_NUM) inline void MaxPool3DNdhwc
     }
 }
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index>
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, uint32_t threadDim>
 __aicore__ inline void MaxPool3DWithArgmaxV2Simt<VALUE_T, INDICES_T, Format_T, useINT64Index>::Compute() const
 {
     const int32_t kD = tilingData_->kSizeD;
