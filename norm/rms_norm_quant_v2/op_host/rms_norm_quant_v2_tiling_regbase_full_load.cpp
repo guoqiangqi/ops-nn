@@ -100,6 +100,7 @@ void RmsNormQuantV2RegbaseTilingFullLoad::SetTilingData()
     tilingData.set_dstDtype(tilingParams.dstDtype);
     tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
+    tilingData.set_rstdFlag(tilingParams.rstdFlag);
 }
 
 void RmsNormQuantV2RegbaseTilingFullLoad::PrintTilingData()
@@ -137,4 +138,5 @@ uint64_t RmsNormQuantV2RegbaseTilingFullLoad::GetTilingKey() const
 }
 
 REGISTER_OPS_TILING_TEMPLATE(RmsNormQuantV2, RmsNormQuantV2RegbaseTilingFullLoad, 100);
+REGISTER_OPS_TILING_TEMPLATE(RmsNormQuantV3, RmsNormQuantV2RegbaseTilingFullLoad, 100);
 } // namespace optiling

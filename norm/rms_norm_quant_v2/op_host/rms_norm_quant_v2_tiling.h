@@ -44,6 +44,7 @@ TILING_DATA_FIELD_DEF(int64_t, divMode);     //量化参数
 TILING_DATA_FIELD_DEF(int64_t, dstDtype);    //输出类型
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor); // avg_value  1/R
+TILING_DATA_FIELD_DEF(uint32_t, rstdFlag); // 0=不输出rstd，1=输出rstd
 END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(RmsNormQuantV2RegbaseRecomputeTilingData)
@@ -63,6 +64,7 @@ TILING_DATA_FIELD_DEF(uint64_t, divMode);  // 量化模式
 TILING_DATA_FIELD_DEF(uint64_t, dstDtype); // 输出类型
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);   // 1 / R
+TILING_DATA_FIELD_DEF(uint32_t, rstdFlag); // 0=不输出rstd，1=输出rstd
 END_TILING_DATA_DEF;
 
 constexpr uint32_t RMSNORMQUANTV2_REGBASE_NORMAL = 5000;
@@ -71,6 +73,9 @@ constexpr uint32_t RMSNORMQUANTV2_REGBASE_RECOMPUTE = 6000;
 REGISTER_TILING_DATA_CLASS(RmsNormQuantV2, RmsNormQuantV2TilingData)
 REGISTER_TILING_DATA_CLASS(RmsNormQuantV2_5000, RmsNormQuantV2RegbaseFullLoadTilingData)
 REGISTER_TILING_DATA_CLASS(RmsNormQuantV2_6000, RmsNormQuantV2RegbaseRecomputeTilingData)
+REGISTER_TILING_DATA_CLASS(RmsNormQuantV3, RmsNormQuantV2TilingData)
+REGISTER_TILING_DATA_CLASS(RmsNormQuantV3_5000, RmsNormQuantV2RegbaseFullLoadTilingData)
+REGISTER_TILING_DATA_CLASS(RmsNormQuantV3_6000, RmsNormQuantV2RegbaseRecomputeTilingData)
 
 constexpr int64_t X_INDEX = 0;
 constexpr int64_t GAMMA_INDEX = 1;
@@ -81,9 +86,12 @@ constexpr int64_t ZERO_POINTS2_INDEX = 5;
 constexpr int64_t BETA_INDEX = 6;
 constexpr int64_t Y1_INDEX = 0;
 constexpr int64_t Y2_INDEX = 1;
+constexpr int64_t RSTD_INDEX = 2;
 
 constexpr int64_t EPS_ATTR_INDEX = 0;
 constexpr int64_t DIV_MODE_ATTR_INDEX = 1;
+constexpr int64_t DST_TYPE_ATTR_INDEX = 2;
+constexpr int64_t OUTPUT_RSTD_ATTR_INDEX = 3;
 
 struct RmsNormQuantV2CompileInfo {
     NpuArch curSocVersion = NpuArch::DAV_3510;
@@ -137,6 +145,7 @@ struct RmsNormQuantV2RegbaseTilingParams {
     bool hasBeta{false};
     bool hasY2{false};
     bool needGetCompileInfo{false};
+    uint32_t rstdFlag{0};
 };
 
 class RmsNormQuantV2RegbaseTilingBase : public Ops::NN::Optiling::TilingBaseClass {
@@ -154,6 +163,8 @@ public:
     bool CheckInputShapeValue();
     bool CheckInputDtype();
     bool CheckOutputDtype();
+    bool CheckRstdShape();
+    bool CheckRstdDtype();
     bool CheckShapeSame(const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape,
         string inNodeName, string inSrc1Name, string inSrc2Name);
     bool CheckShapeBC(const gert::StorageShape* srcBcShape, const gert::StorageShape* srcShape,
