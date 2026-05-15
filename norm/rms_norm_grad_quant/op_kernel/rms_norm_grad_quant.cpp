@@ -18,6 +18,7 @@
 #include "arch35/rms_norm_grad_quant_dgamma.h"
 #include "arch35/rms_norm_grad_quant_tiling_key.h"
 #include "arch35/rms_norm_grad_quant_tiling_data.h"
+#include "arch35/rms_norm_grad_quant_empty_dgamma.h"
 using namespace AscendC;
 using namespace RmsNormGradQuant;
 
@@ -28,7 +29,7 @@ __global__ __aicore__ void rms_norm_grad_quant(
     GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x, GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_TILING_DEFAULT(RmsNormGradQuantTilingData);
+    REGISTER_TILING_DEFAULT(RmsNormGradQuantRegbaseTilingData);
     if (workspace == nullptr) {
         return;
     }

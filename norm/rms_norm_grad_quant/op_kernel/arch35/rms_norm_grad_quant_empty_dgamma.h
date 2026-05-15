@@ -9,22 +9,22 @@
  */
 
 /*!
- * \file rms_norm_grad_EMPTY_DGAMMA.h
- * \brief RmsNorm EMPTY dgamma
+ * \file rms_norm_grad_quant_empty_dgamma.h
+ * \brief RmsNormGradQuant empty dgamma
  */
  
-#ifndef RMS_NORM_GRAD_EMPTY_DGAMMA_H
-#define RMS_NORM_GRAD_EMPTY_DGAMMA_H
+#ifndef RMS_NORM_GRAD_QUANT_EMPTY_DGAMMA_H
+#define RMS_NORM_GRAD_QUANT_EMPTY_DGAMMA_H
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 
-namespace RmsNormGrad {
+namespace RmsNormGradQuant {
 using namespace AscendC;
 template <int32_t BUFFER_NUM = 2>
 class EmptyDgamma {
 public:
-    __aicore__ inline EmptyDgamma(TPipe *pipe, const RmsNormGradEmptyTilingData *tilingData) : Ppipe_(pipe), tiling_(tilingData)
+    __aicore__ inline EmptyDgamma(TPipe *pipe, const RmsNormGradQuantRegbaseEmptyTilingData *tilingData) : Ppipe_(pipe), tiling_(tilingData)
     {
     }
     __aicore__ inline void Init(__gm__ uint8_t *dgamma)
@@ -120,7 +120,7 @@ uint64_t lastUbLoopCount_;
 uint64_t lastCoreTailUbCols_;
 TPipe *Ppipe_ = nullptr;
 
-const RmsNormGradEmptyTilingData *tiling_;
+const RmsNormGradQuantRegbaseEmptyTilingData *tiling_;
 };
 } // namespace RmsNormGrad
 #endif //RMS_NORM_GRAD_EMPTY_DGAMMA_H
