@@ -29,7 +29,12 @@ __aicore__ inline T GetEndFromOutputInputSize(T idx, T sizeA, T sizeB)
     return ((idx + 1) * sizeA + sizeB - 1) / sizeB;
 }
 
-using namespace ops;
+template <typename T>
+__aicore__ inline T CeilAlign(T a, T b)
+{
+    return (a + b - 1) / b * b;
+}
+
 using COMPUTE_TYPE = float;
 
 } // namespace AdaptiveAvgPool2dGradOp
