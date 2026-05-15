@@ -37,7 +37,7 @@ Sig组将指派Committer对您提交的Issue进行评审并反馈修改意见。
 
 生态最简算子交付件如下：
 
-```
+```text
 ${op_class}                                          # 算子分类
 ├── ${op_name}                                       # 算子名
 │   ├── ${op_name}.cpp                               # 算子Kernel实现文件
@@ -51,6 +51,7 @@ PR上库要求：
 
 - 代码交付件：需提供算子Kernel实现、算子测试文件，开发过程参考[fast_kernel_launch_example](examples/fast_kernel_launch_example/README.md)。
 - 文档交付件：算子README文档为必选，其余文档可视情况提供。文档写作模板和规范参考[文档贡献指南](docs/CONTRIBUTING_DOCS.md)。
+- 精度要求：新贡献算子需满足精度标准，具体请参见[生态算子开源精度标准](https://gitcode.com/cann/opbase/blob/master/docs/zh/ops_precision_standard/experimental_standard.md)。
 - 合规检查：
   - 代码是否符合《[C++ 编程规范](https://gitcode.com/cann/community/blob/master/contributor/coding-standards/C++%20Coding%20standards.md)》
   - 代码是否编译通过
@@ -107,7 +108,7 @@ Committer检视通过后，标注 `/lgtm`标签。Maintainer将在1天内进行�
 
 项目标准算子交付件如下：
 
-```
+```text
 ${op_class}                                          # 算子分类
 ├── ${op_name}                                       # 算子名
 │   ├── op_host                                      # 算子定义、Tiling相关实现

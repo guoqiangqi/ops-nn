@@ -818,11 +818,12 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     }
     auto biasFirstDim = bias_->GetViewShape().GetDim(0);
     if (biasDimNum == 1) {
-        OP_CHECK(biasFirstDim == x2NDim_,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of bias's 1st dimension should be equal to the size of \
-    x2's n dimension %ld, but it is %ld.",
-                         x2NDim_, biasFirstDim),
-                 return false);
+        OP_CHECK(
+            biasFirstDim == x2NDim_,
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID, "The size of bias's 1st dimension should be equal to the size of x2's n dimension %ld, but it is %ld.",
+                x2NDim_, biasFirstDim),
+            return false);
         return true;
     }
     auto biasSecondDim = bias_->GetViewShape().GetDim(1);
@@ -830,26 +831,33 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t> &batchRecord,
     auto biasThirdDim = bias_->GetViewShape().GetDim(2);
     // output batch need to be only 1 dim when bias dim is 3
     if (batchRecord.size() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When bias's dimension is 3, infered out batch dimension should be 1, but infered out batch \
-dimension is %zu.",
-                batchRecord.size());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "When bias's dimension is 3, inferred out batch dimension should be 1, but inferred out batch dimension is %zu.",
+            batchRecord.size());
         return false;
     }
-    OP_CHECK(biasSecondDim == 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of bias's 2nd dimension should be equal to 1, \
-but it is %ld.",
-                     biasSecondDim),
-             return false);
-    OP_CHECK(biasThirdDim == x2NDim_,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The size of bias's last dimension should be equal to the size of x2's \
-n dimension %ld, but actually is %ld.",
-                     x2NDim_, biasThirdDim), return false);
-    OP_CHECK(biasFirstDim == inferedOutbatchValue,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The size of bias's 1st dimension should be equal to the size of out batch dimension, \
-but it is %ld and infered out batch dimension's size is %ld.",
-                biasFirstDim, inferedOutbatchValue), return false);
+    OP_CHECK(
+        biasSecondDim == 1,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "The size of bias's 2nd dimension should be equal to 1, but it is %ld.",
+            biasSecondDim),
+        return false);
+    OP_CHECK(
+        biasThirdDim == x2NDim_,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The size of bias's last dimension should be equal to the size of x2's n dimension %ld, but actually is %ld.",
+            x2NDim_, biasThirdDim),
+        return false);
+    OP_CHECK(
+        biasFirstDim == inferedOutbatchValue,
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "The size of bias's 1st dimension should be equal to the size of out batch dimension, but it is %ld and "
+            "infered out batch dimension's size is %ld.",
+            biasFirstDim, inferedOutbatchValue),
+        return false);
     return true;
 }
 
@@ -1059,13 +1067,14 @@ bool QuantMatmulChecker::CheckFormatInt4() const
 bool QuantMatmulChecker::CheckDtype4WeightNz() const
 {
     if (!(x1_->GetDataType() == op::DataType::DT_INT8 ||
+          IsHif8Input(x1_, x2_) ||
           (x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
            x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ||
           (x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1))) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "When format of x2 is FRACTAL_NZ, input dtype must be INT8/FLOAT8_E4M3FN/FLOAT4_E2M1FN, actual x1 is %s, "
-            "x2 is %s.",
+            "When format of x2 is FRACTAL_NZ, input dtype must be "
+            "INT8/HIFLOAT8/FLOAT8_E4M3FN/FLOAT4_E2M1, actual x1 is %s, x2 is %s.",
             op::ToString(x1_->GetDataType()).GetString(), op::ToString(x2_->GetDataType()).GetString());
         return false;
     }
@@ -1090,6 +1099,16 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
             "When format of x2 is FRACTAL_NZ and input dtype is FLOAT4_E2M1, x1Scale and x2Scale are FLOAT8_E8M0, "
             "actual x1Scale is %s, x2Scale is %s.",
             op::ToString(x1Scale_->GetDataType()).GetString(), op::ToString(x2Scale_->GetDataType()).GetString());
+        return false;
+    }
+
+    if (IsHif8Input(x1_, x2_) &&
+        !(x2Scale_->GetDataType() == op::DataType::DT_UINT64 ||
+          x2Scale_->GetDataType() == op::DataType::DT_INT64)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, x2Scale must be UINT64/INT64, "
+                "actual x2Scale is %s.",
+                op::ToString(x2Scale_->GetDataType()).GetString());
         return false;
     }
     return true;

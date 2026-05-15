@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef DUAL_LEVEL_QUANT_BATCH_MATMUL_BASIC_BLOCK_CONTROLLER_H
-#define DUAL_LEVEL_QUANT_BATCH_MATMUL_BASIC_BLOCK_CONTROLLER_H
+#pragma once
 
 #include "../dual_level_quant_batch_matmul_tiling_data.h"
 #include "dual_level_quant_batch_matmul_basic_block.h"
@@ -80,7 +79,7 @@ __aicore__ inline void DualLevelQuantBatchMatmulBasicBlockController<LOCAL_TEMPL
     for (uint64_t roundIdx = 0; roundIdx < block_.params_.round; ++roundIdx) {
         block_.UpdateBasicIndex(roundIdx);
         block_.UpdateBlockParams(roundIdx);
-        if (block_.offset_.singleCoreM <= 0 || block_.offset_.singleCoreN <= 0) {
+        if (block_.offset_.singleCoreM == 0 || block_.offset_.singleCoreN == 0) {
             continue;
         }
         block_.CalcGMOffset();
@@ -97,4 +96,4 @@ __aicore__ inline void DualLevelQuantBatchMatmulBasicBlockController<LOCAL_TEMPL
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-#endif // DUAL_LEVEL_QUANT_BATCH_MATMUL_BASIC_BLOCK_CONTROLLER_H
+

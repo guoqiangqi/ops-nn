@@ -237,7 +237,9 @@ aclnnStatus aclnnBatchMatMul(
 
 - 确定性计算
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBatchMatMul默认确定性实现。
-  - <term>Ascend 950PR/Ascend 950DT</term>: aclnnBatchMatMul默认确定性实现。
+  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnBatchMatMul默认确定性实现。
+
+- 当输入self、mat2的数据类型都为FLOAT16或BFLOAT16，并且指定out数据类型为FLOAT32时，输出y的数据类型为FLOAT32。
 
 ## 调用示例
 

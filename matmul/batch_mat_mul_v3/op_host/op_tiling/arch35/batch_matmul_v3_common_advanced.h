@@ -12,8 +12,7 @@
  * \file batch_matmul_v3_common_advanced.h
  * \brief
  */
-#ifndef __OP_HOST_BATCH_MATMUL_V3_COMMON_ADVANCED_H__
-#define __OP_HOST_BATCH_MATMUL_V3_COMMON_ADVANCED_H__
+#pragma once
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_common_advanced.h"
 
@@ -29,6 +28,7 @@ constexpr uint64_t THREE_BATCH_SHAPE_DIM = 5;
 constexpr uint64_t FOUR_BATCH_SHAPE_DIM = 6;
 constexpr uint64_t ND_NZ_DIM_DIFF = 2;
 constexpr uint64_t BATCH_DIM_MAX = 6;
+constexpr uint64_t NUM_EIGHT = 8UL;
 }
 }
-#endif // __OP_HOST_BATCH_MATMUL_V3_COMMON_ADVANCED_H__
+

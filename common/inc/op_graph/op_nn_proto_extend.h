@@ -12,28 +12,6 @@
 #define OPS_NN_PROTO_H_
 
 namespace ge {
-
-/**
- * @brief Applies a 2D adaptive average pooling over
- * an input signal composed of several input planes.
- * @par Inputs:
- * One input, including:
- * @li x: A Tensor. Must be one of the following data types:
- *     float16, float32. \n
- * @par Attributes:
- * @li output_size: A required list of 2 ints
- *    specifying the size (H,W) of the output tensor. \n
- * @par Outputs:
- * @li y: A Tensor. Has the same data type as "x" \n
- * @par Third-party framework compatibility
- * Compatible with the Pytorch operator AdaptiveAvgPool2d.
- */
-REG_OP(AdaptiveAvgPool2d)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .REQUIRED_ATTR(output_size, ListInt)
-    .OP_END_FACTORY_REG(AdaptiveAvgPool2d)
-
 /**
  * @brief Applies a 2D adaptive max pooling over an input signal conposed of several input planes.
  * The output is of size H x W, for any input size.
@@ -2298,5 +2276,101 @@ REG_OP(Resize)
     .ATTR(mode, String, "nearest")
     .ATTR(nearest_mode, String, "round_prefer_floor")
     .OP_END_FACTORY_REG(Resize)
+
+/**
+* @brief According to the indices and indices_mask, return the value.
+
+* @par Inputs:
+* Four inputs, including:
+* @li x: A ND tensor. Must be one of the following types:
+*     float, float16, int64, int32, bool, uint8, int8.
+* @li indices: Dynamic input. A ND tensor of int64. return the value according to the indices.
+
+* @par Attributes:
+*
+* @li indices_mask: A list int. Indicates which dimensions of input needs to be indexed.
+
+* @par Outputs:
+* @li y: The indexed output tensor. Has the same type and format as input "x".
+*/
+REG_OP(IndexByTensor)
+    .INPUT(x, TensorType({TensorType::BasicType(), DT_BOOL}))
+    .DYNAMIC_INPUT(indices, TensorType({DT_INT64}))
+    .OUTPUT(y, TensorType({TensorType::BasicType(), DT_BOOL}))
+    .ATTR(indices_mask, ListInt, {})
+    .OP_END_FACTORY_REG(IndexByTensor)
+
+/**
+* @brief Gather slices from "params" according to "indices"."indices" must be
+    an integer tensor of any dimension(usually 0-D or 1-D).
+    Produces an output tensor with shape "indices.shape + params.shape[1:]" .
+
+* @par Inputs:
+* Two inputs, including:
+* @li x: A Tensor. Must be one of the following types: complex128, complex64, float64, float32, float16,
+*     int16, int32, int64, int8, qint16, qint32, qint8, quint16, quint8, uint16, uint32, uint64, uint8,
+*     bool, bfloat16.
+* @li indices: A Tensor of type int32 or int64 .
+
+* @par Attributes:
+* @li validate_indices: Whether to verify the values of indices, not enabled currently.
+* @li batch_dims: An optional int. Defaults to 0.
+* @li is_preprocessed: An optional bool. Whether to preprocess. Defaults to false.
+* @li negative_index_support: An optional bool. Defaults to false.
+
+* @par Outputs:
+* y: A Tensor. Has the same type as "x" .
+
+* @attention Constraints:
+* "indices" is in the range [0, x.shape[0]) .
+
+* @par Third-party framework compatibility
+* Compatible with the TensorFlow operator Gather .
+
+*/
+REG_OP(Gather)
+    .INPUT(x, TensorType({DT_COMPLEX128, DT_COMPLEX64, DT_DOUBLE, DT_FLOAT, DT_FLOAT16, DT_INT16, DT_INT32, DT_INT64,
+                          DT_INT8, DT_QINT16, DT_QINT32, DT_QINT8, DT_QUINT16, DT_QUINT8, DT_UINT16, DT_UINT32,
+                          DT_UINT64, DT_UINT8, DT_BOOL, DT_BF16}))
+    .INPUT(indices, TensorType::IndexNumberType())
+    .OUTPUT(y, TensorType({DT_COMPLEX128, DT_COMPLEX64, DT_DOUBLE, DT_FLOAT, DT_FLOAT16, DT_INT16, DT_INT32, DT_INT64,
+                          DT_INT8, DT_QINT16, DT_QINT32, DT_QINT8, DT_QUINT16, DT_QUINT8, DT_UINT16, DT_UINT32,
+                          DT_UINT64, DT_UINT8, DT_BOOL, DT_BF16}))
+    .ATTR(validate_indices, Bool, true)
+    .ATTR(batch_dims, Int, 0)
+    .ATTR(is_preprocessed, Bool, false)
+    .ATTR(negative_index_support, Bool, false)
+    .OP_END_FACTORY_REG(Gather)
+
+/**
+* @brief Applies sparse addition to individual values or slices in a Variable .
+
+* @par Inputs:
+* Three inputs, including:
+* @li x: An ND Tensor. \n
+
+* Must be one of the following types: float16, float32, int32, int8, uint8
+* @li indices: An ND Tensor. \n
+
+* Must be one of the following types: int32
+* @li updates: An ND Tensor. \n
+
+* Must be one of the following types: float16, float32, int32, int8, uint8
+
+* @par Outputs:
+* y: A Tensor. Has the same type and format as input "x" . \n
+
+* @par Third-party framework compatibility
+* Compatible with the TensorFlow operator TensorScatterAdd.
+
+* @par Restrictions:
+* Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+*/
+REG_OP(TensorScatterAdd)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT,DT_INT32,DT_INT8,DT_UINT8}))
+    .INPUT(indices, TensorType::IndexNumberType())
+    .INPUT(updates, TensorType({DT_FLOAT16, DT_FLOAT,DT_INT32,DT_INT8,DT_UINT8}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT,DT_INT32,DT_INT8,DT_UINT8}))
+    .OP_END_FACTORY_REG(TensorScatterAdd)
 } // namespace ge
 #endif

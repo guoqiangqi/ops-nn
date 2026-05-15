@@ -30,7 +30,7 @@
 
     <details>
     
-    <summary><term><strong>K-G量化模式</strong></term></summary>
+    <summary><strong>K-G量化模式</strong></summary>
     
       - x1为INT8，x2为INT32，x1Scale为FLOAT32，x2Scale为UINT64/INT64，yOffset为FLOAT32：
 
@@ -41,14 +41,14 @@
       - x1，x2为INT4，x1Scale，x2Scale为FLOAT32，x2Offset为FLOAT16，out为FLOAT16/BFLOAT16（pertoken-pergroup非对称量化）：
 
         $$
-        out = x1Scale * x2Scale @ (x1 @ x2 - x1 @ x2Offset)
+        out = x1Scale * x2Scale * (x1 @ x2 - x1 @ x2Offset)
         $$
 
     </details>
 
     <details>
 
-    <summary><term><strong>K-C && K-T量化模式</strong></term></summary>
+    <summary><strong>K-C && K-T量化模式</strong></summary>
 
       - x1Scale、无bias：
 
@@ -72,7 +72,7 @@
 
     <details>
 
-    <summary><term><strong>T-C && T-T量化模式</strong></term></summary>
+    <summary><strong>T-C && T-T量化模式</strong></summary>
 
       - 无x1Scale、无bias：
 
@@ -96,7 +96,7 @@
 
     <details>
 
-    <summary><term><strong>G-B量化模式</strong></term></summary>
+    <summary><strong>G-B量化模式</strong></summary>
 
       - x1，x2为INT8，x1Scale，x2Scale为FLOAT32，bias为FLOAT32，out为FLOAT16/BFLOAT16（pergroup-perblock量化）：
 
@@ -112,7 +112,7 @@
 
     <details>
 
-    <summary><term><strong>K-C量化模式</strong></term></summary>
+    <summary><strong>K-C量化模式</strong></summary>
 
       - x1Scale、无bias：
 
@@ -134,19 +134,19 @@
 
     <details>
     
-    <summary><term><strong>K-G量化模式</strong></term></summary>
+    <summary><strong>K-G量化模式</strong></summary>
         
       - x1，x2为INT4，x1Scale，x2Scale为FLOAT32，x2Offset为FLOAT16，out为FLOAT16/BFLOAT16 (pertoken-pergroup非对称量化)：
 
         $$
-        out = x1Scale * x2Scale @ (x1 @ x2 - x1 @ x2Offset)
+        out = x1Scale * x2Scale * (x1 @ x2 - x1 @ x2Offset)
         $$
 
     </details>
 
     <details>
 
-    <summary><term><strong>T-C && T-T量化模式</strong></term></summary>
+    <summary><strong>T-C && T-T量化模式</strong></summary>
 
       - x1，x2为INT8，无x1Scale，x2Scale为INT64/UINT64，可选参数x2Offset为FLOAT32，可选参数bias为INT32：
 
@@ -178,7 +178,7 @@
 
     <details>
 
-    <summary><term><strong>K-C && K-T量化模式</strong></term></summary>
+    <summary><strong>K-C && K-T量化模式</strong></summary>
 
       - x1，x2为INT8，x1Scale为FLOAT32，x2Scale为BFLOAT16/FLOAT32，可选参数bias为INT32；
       或x1，x2为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8，x1Scale为FLOAT32，x2Scale为FLOAT32，可选参数bias为FLOAT32；
@@ -201,7 +201,7 @@
 
     <details>
 
-    <summary><term><strong>G-B && B-B && mx量化模式</strong></term></summary>
+    <summary><strong>G-B && B-B && mx量化模式</strong></summary>
 
       $$
       out[m,n] = \sum_{j=0}^{kLoops-1} ((\sum_{k=0}^{gsK-1} (x1Slice * x2Slice))* (x1Scale[m/gsM, j] * x2Scale[j, n/gsN]))+bias[n]
@@ -213,7 +213,7 @@
 
     <details>
 
-    <summary><term><strong>T-CG量化模式</strong></term></summary>
+    <summary><strong>T-CG量化模式</strong></summary>
 
       $$
       out = (x1@(x2 * x2Scale)) * yScale
@@ -479,7 +479,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型。
     - 输入参数x1、x2均不支持INT32类型。
-    - x2为ND格式时，当输入参数x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor；x2为FRACTAL_NZ格式时，当输入参数x1中m=0的空tensor时，输出为空tensor。
+    - x2仅支持ND格式，当输入参数x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor。
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
@@ -512,12 +512,12 @@ aclnnStatus aclnnQuantMatmulV5(
       <tr>
         <td>ACLNN_ERR_PARAM_NULLPTR</td>
         <td>161001</td>
-        <td>传入的x1、x2、x1Scale、x2Scale、yOffset或out是空指针。</td>
+        <td>传入的x1、x2、x2Scale或out是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="5">161002</td>
-        <td>x1、x2、bias、x2Scale、x2Offset或out是空tensor。</td>
+        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="4">161002</td>
+        <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out是空tensor。</td>
       </tr>
       <tr>
         <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</td>
@@ -587,7 +587,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>K-C 量化场景约束：</strong></term></summary>
+  <summary><strong>K-C 量化场景约束：</strong></summary>
   <a id="K-C 量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -642,7 +642,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>G-B量化场景约束：</strong></term></summary>
+  <summary><strong>G-B量化场景约束：</strong></summary>
   <a id="G-B量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -666,7 +666,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>T-C && T-T && K-C && K-T量化场景约束：</strong></term></summary>
+  <summary><strong>T-C && T-T && K-C && K-T量化场景约束：</strong></summary>
   <a id="T-C && T-T && K-C && K-T量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -684,7 +684,6 @@ aclnnStatus aclnnQuantMatmulV5(
     | INT8                      | INT8                      | FLOAT32     | FLOAT32         | null        | null     | FLOAT32      | null       | BFLOAT16                               |
     | INT4/INT32                | INT4/INT32                | FLOAT32     | FLOAT32/BFLOAT16| null        | null     | null/INT32/BFLOAT16/FLOAT32   | null       | BFLOAT16              |
     | INT4/INT32                | INT4/INT32                | FLOAT32     | FLOAT32         | null        | null     | null/INT32/FLOAT16/FLOAT32    | null       | FLOAT16               |
-    | INT4                      | INT4                      | FLOAT32     | FLOAT32         | FLOAT16     | null     | null         | null       | BFLOAT16                               |
 
   - x1的约束：
     - 当数据类型为INT4时，transposeX1为false。维度为：（m，k），要求k为偶数。
@@ -713,7 +712,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>K-G量化场景约束：</strong></term></summary>
+  <summary><strong>K-G量化场景约束：</strong></summary>
   <a id="K-G量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -761,7 +760,8 @@ aclnnStatus aclnnQuantMatmulV5(
   - yOffset为预留参数，当前版本不支持，需要传入nullptr或空tensor。
   - bias相关约束：
     - 可选参数，支持传入nullptr。
-    - 当out的shape为2、4、5、6维时，bias的shape支持1维(n,)或2维(1, n)。
+    - 当out的shape为2维时，bias的shape支持1维(n,)或2维(1, n)。
+    - 当out的shape为4、5、6维时，bias的shape支持1维(n,)。
     - 当out的shape为3维时，bias的shape支持1维(n,)或3维(batch, 1, n)。
   - groupSize相关约束：
     - 仅在mx、G-B、B-B、K-G、T-CG[量化模式](../../../docs/zh/context/量化介绍.md)中生效。
@@ -788,7 +788,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>T-C量化 && T-T量化场景约束：</strong></term></summary>
+  <summary><strong>T-C量化 && T-T量化场景约束：</strong></summary>
   <a id="T-C量化 && T-T量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -804,19 +804,32 @@ aclnnStatus aclnnQuantMatmulV5(
       | HIFLOAT8                  | HIFLOAT8                  | null        | UINT64/INT64      | null     | null     | null/FLOAT32 | FLOAT16/BFLOAT16/FLOAT32      |
       | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT8_E4M3FN/FLOAT8_E5M2 | FLOAT32     | FLOAT32           | null     | null     | null/FLOAT32 | FLOAT16/BFLOAT16/FLOAT32               |
       | HIFLOAT8                  | HIFLOAT8                  | FLOAT32     | FLOAT32           | null     | null     | null/FLOAT32 | FLOAT16/BFLOAT16/FLOAT32               |
-      | INT4                  | INT4                  | null     | UINT64/INT64           | null     | null     | null/INT32 | FLOAT16               |
+      | INT4/INT32                  | INT4/INT32                  | null     | UINT64/INT64           | null     | null     | null/INT32 | FLOAT16               |
 
-    - T-T量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(1,)。
-    - T-C量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(n,)，其中n与x2的n一致。
-    - x1/x2的数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8时，区分静态量化和动态量化。静态量化时x2Scale数据类型为UINT64/INT64，动态量化时x2Scale数据类型为FLOAT32；x1/x2数据类型为INT8或INT4时，不支持动态T-C或动态T-T量化。
-    - 静态量化场景下，当x1/x2为INT4或INT32时，x1支持2-6维，x2仅支持2维。
-    - 动态T-C量化场景下，不支持bias。
+  - x1的约束：
+    - 当数据类型为INT4时，transposeX1为false。维度为：（m，k），要求k为偶数。
+    - 当数据类型为INT32时，transposeX1为false。每个INT32数据存放8个INT4数据，对应维度表示：（m，ceil(k / 8)），要求k为8的倍数。
+    - 当数据类型为INT8时，且x2的数据类型为INT32时，transposeX1为false。维度为：（m，k），要求k为偶数。
+  - x2的约束：
+    - 数据类型为INT4时：
+      - 当前仅支持2维ND格式。
+      - transposeX2为true时维度为：（n，k），要求k为偶数。
+      - transposeX2为false时维度为：（k，n），要求n为偶数。
+    - 数据类型为INT32时，每个INT32数据存放8个INT4数据，
+       - 当前仅支持2维ND格式。
+       - transposeX2为true时维度为：（n，ceil(k / 8)），要求k为8的倍数。
+       - transposeX2为false时维度为：（k，ceil(n / 8)），要求n为8的倍数。
+  - T-T量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(1,)。
+  - T-C量化场景下，x1Scale的shape为(1,)或nullptr，x2Scale的shape为(n,)，其中n与x2的n一致。
+  - x1/x2的数据类型为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8时，区分静态量化和动态量化。静态量化时x2Scale数据类型为UINT64/INT64，动态量化时x2Scale数据类型为FLOAT32；x1/x2数据类型为INT8、INT4或INT32时，不支持动态T-C或动态T-T量化。
+  - 静态量化场景下，当x1/x2为INT4或INT32时，x1支持2-6维，x2仅支持2维。
+  - 动态T-C量化场景下，不支持bias。
 
   </details>
 
   <details>
 
-  <summary><term><strong>K-C量化 && K-T量化场景约束：</strong></term></summary>
+  <summary><strong>K-C量化 && K-T量化场景约束：</strong></summary>
   <a id="K-C量化 && K-T量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -838,7 +851,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>G-B量化 && B-B量化场景约束：</strong></term></summary>
+  <summary><strong>G-B量化 && B-B量化场景约束：</strong></summary>
   <a id="G-B量化 && B-B量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -866,7 +879,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>mx量化场景约束：</strong></term></summary>
+  <summary><strong>mx量化场景约束：</strong></summary>
   <a id="mx量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -896,7 +909,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>T-CG量化场景约束：</strong></term></summary>
+  <summary><strong>T-CG量化场景约束：</strong></summary>
   <a id="T-CG量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -922,7 +935,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
   <details>
 
-  <summary><term><strong>K-G量化场景约束：</strong></term></summary>
+  <summary><strong>K-G量化场景约束：</strong></summary>
   <a id="K-G量化"></a>
 
   - 输入和输出支持以下数据类型组合：
@@ -934,9 +947,9 @@ aclnnStatus aclnnQuantMatmulV5(
 
   - x1、x2、x1Scale、x2Scale和groupSize的取值关系：
 
-    |量化类型| x1数据类型                 | x2数据类型                 | x1Scale数据类型| x2Scale数据类型| x1 shape | x2 shape| x1Scale shape| x2Scale shape| yOffset shape| [gsM，gsN，gsK]|
-    | ----- | ------------------------- | ------------------------- | -------------- | ------------- | -------- | ------- | ------------ | ------------ | ------------ | ------------ |
-    | K-G量化 | INT4                    |INT4                    |FLOAT32              |FLOAT32             |(m, k)|(n, k)|(m, 1)|(ceil(k / 256), n)| null | [0, 0, 256]|
+    |量化类型| x1数据类型                 | x2数据类型                 | x1Scale数据类型| x2Scale数据类型| x1 shape | x2 shape| x1Scale shape| x2Scale shape| x2offset| yOffset shape| [gsM，gsN，gsK]|
+    | ----- | ------------------------- | ------------------------- | -------------- | ------------- | -------- | ------- | ------------ | ------------ | ------------| ------------ | ------------ |
+    | K-G量化 | INT4                    |INT4                    |FLOAT32              |FLOAT32             |(m, k)|(n, k)|(m, 1)|(ceil(k / 256), n)|(ceil(k / 256), n)| null | [0, 0, 256]|
 
   - x1的约束：
     - 当数据类型为INT4时，k需与1024对齐。transposeX1为false。

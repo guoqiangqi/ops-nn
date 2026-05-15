@@ -17,10 +17,15 @@
 #include "layer_norm_v3_tiling_arch35.h"
 #include "norm/layer_norm/op_host/arch35/layer_norm_tiling_arch35.h"
 
+using namespace Ops::Base;
+
 namespace optiling {
 constexpr size_t INPUT_IDX_X = 0;
 constexpr size_t INPUT_IDX_GAMMA = 1;
 constexpr size_t INPUT_IDX_BETA = 2;
+constexpr size_t OUTPUT_IDX_Y = 0;
+constexpr size_t OUTPUT_IDX_MEAN = 1;
+constexpr size_t OUTPUT_IDX_RSTD = 2;
 constexpr float DEFAULT_EPSILON_V3 = 1e-5;
 constexpr uint64_t BASE_WSP_SIZE = 32;
 constexpr uint64_t BLOCK_SIZE = 32;
@@ -70,51 +75,72 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
     const gert::Shape& xShape, const gert::Shape& gammaShape, const gert::Shape& betaShape, int64_t& beginNormAxis,
     int64_t& beginParamsAxis)
 {
-    OP_CHECK_IF(
-        xShape.GetDimNum() < gammaShape.GetDimNum(),
-        OP_LOGE(
-            context_->GetNodeName(), "gamma dim num must be less than x dim num, x dim num: %u, gamma dim num: %u",
-            static_cast<uint32_t>(xShape.GetDimNum()), static_cast<uint32_t>(gammaShape.GetDimNum())),
-        return ge::GRAPH_FAILED);
+    if(xShape.GetDimNum() < gammaShape.GetDimNum()){
+        std::string dimsMsg = std::to_string(gammaShape.GetDimNum()) + " and " +
+            std::to_string(xShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "gamma and x", dimsMsg.c_str(),
+            "The shape dim of input gamma must be less than or equal to that of input x");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(
-        gammaShape != betaShape, OP_LOGE(context_->GetNodeName(), "gamma shape must be equal to beta shape."),
-        return ge::GRAPH_FAILED);
+    if(gammaShape != betaShape){
+        std::string shapeMsg = ToString(betaShape) + " and " + ToString(gammaShape);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "beta and gamma", shapeMsg.c_str(),
+            "The shapes of input beta and input gamma must be the same");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(
-        !isIndexValid(xShape, beginNormAxis), OP_LOGE(context_->GetNodeName(), "begin_norm_axis is invalid."),
-        return ge::GRAPH_FAILED);
+    if (!isIndexValid(xShape, beginNormAxis)) {
+        
+        std::string reasonMsg = 
+            "The value of attribute begin_norm_axis depends on the number of shape axes of input x";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",
+            std::to_string(beginNormAxis).c_str(), reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+        
 
-    OP_CHECK_IF(
-        !isIndexValid(xShape, beginParamsAxis), OP_LOGE(context_->GetNodeName(), "begin_params_axis is invalid."),
-        return ge::GRAPH_FAILED);
+    if (!isIndexValid(xShape, beginParamsAxis)) {
+        std::string reasonMsg = 
+            "The value of attribute begin_params_axis depends on the number of shape axes of input x";
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_params_axis",
+            std::to_string(beginParamsAxis).c_str(), reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     beginNormAxis = beginNormAxis < 0 ? beginNormAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginNormAxis;
 
     beginParamsAxis =
         beginParamsAxis < 0 ? beginParamsAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginParamsAxis;
 
-    OP_CHECK_IF(
-        beginNormAxis != beginParamsAxis,
-        OP_LOGE(
-            context_->GetNodeName(), "begin_norm_axis: %ld must be same as begin_params_axis: %ld.", beginNormAxis,
-            beginParamsAxis),
-        return ge::GRAPH_FAILED);
+    if (beginNormAxis != beginParamsAxis) {
+        std::string valueMsg = std::to_string(beginNormAxis) + " and " + std::to_string(beginParamsAxis);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "begin_norm_axis and begin_params_axis",
+            valueMsg.c_str(), "The values of attr begin_norm_axis and begin_params_axis must be the same");
+        return ge::GRAPH_FAILED;
+    }
 
     for (size_t index = 0; index < gammaShape.GetDimNum(); index++) {
         int64_t reduceAxis = index + beginNormAxis;
-        OP_CHECK_IF(
-            !isIndexValid(xShape, reduceAxis), OP_LOGE(context_->GetNodeName(), "begin_norm_axis is invalid."),
-            return ge::GRAPH_FAILED);
+        if (!isIndexValid(xShape, reduceAxis)) {
+            std::string reasonMsg = 
+                "The value of attribute begin_norm_axis depends on the number of shape axes of input x";
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",
+                std::to_string(beginNormAxis).c_str(), reasonMsg.c_str());
+            return ge::GRAPH_FAILED;
+        }
         int64_t inputDim = xShape.GetDim(reduceAxis);
         int64_t normDim = gammaShape.GetDim(index);
-        OP_CHECK_IF(
-            normDim != inputDim,
-            OP_LOGE(
-                context_->GetNodeName(),
-                "expected gamma index [%zu] shape [%ld] be equal to x index [%ld] shape [%ld], but failed.", index,
-                normDim, reduceAxis, inputDim),
-            return ge::GRAPH_FAILED);
+        if (normDim != inputDim) {
+            std::string shapeMsg = ToString(gammaShape) + " and " + ToString(xShape);
+            std::string reasonMsg =
+                "The shape of input gamma must be the same as the shape consisting of " +
+                std::to_string(gammaShape.GetDimNum()) + " axes starting from the begin_norm_axis of input x, "
+                "where begin_norm_axis refers to the attribute begin_norm_axis";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "gamma and x",
+                shapeMsg.c_str(), reasonMsg.c_str());
+            return ge::GRAPH_FAILED;
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -123,18 +149,25 @@ ge::graphStatus LayerNormV3TilingBase::InputDtypeCheck(
     ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType betaDtype)
 {
     OP_CHECK_IF(
-        !isFloatDtype(xDtype), OP_LOGE(context_->GetNodeName(), "x dtype must be in float32, float16, bfloat16."),
+        !isFloatDtype(xDtype),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ToString(xDtype).c_str(), "FLOAT, FLOAT16 or BF16"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        gammaDtype != betaDtype, OP_LOGE(context_->GetNodeName(), "gamma dtype must be the same as beta dtype."),
-        return ge::GRAPH_FAILED);
+    if (gammaDtype != betaDtype) {
+        std::string dtypeMsg = ToString(gammaDtype) + " and " + ToString(betaDtype);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "gamma and beta", dtypeMsg.c_str(),
+            "The dtypes of input gamma and input beta must be the same");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(
-        (gammaDtype != xDtype) && (gammaDtype != ge::DataType::DT_FLOAT),
-        OP_LOGE(context_->GetNodeName(), "when gamma dtype is not same as x dtype, gamma dtype must be float32."),
-        return ge::GRAPH_FAILED);
-
+    if((gammaDtype != xDtype) && (gammaDtype != ge::DataType::DT_FLOAT)){
+        std::string dtypeMsg = ToString(gammaDtype);
+        std::string reasonMsg = "The dtype of input gamma must be FLOAT or the same as the dtype {" +
+            ToString(xDtype) + "} of input x";
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "gamma", dtypeMsg.c_str(),
+            reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -144,6 +177,55 @@ static inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
         return g_vec_1_shape;
     }
     return in_shape;
+}
+
+ge::graphStatus LayerNormV3TilingBase::OutputShapeCheck(const gert::Shape& xShape, int64_t beginNormAxis)
+{
+    beginNormAxis = beginNormAxis < 0 ? beginNormAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginNormAxis;
+    auto yShapePtr = context_->GetOutputShape(OUTPUT_IDX_Y);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
+    const gert::Shape& yShape = EnsureNotScalar(yShapePtr->GetStorageShape());
+    if (yShape != xShape) {
+        std::string shapeMsg = ToString(yShape) + " and " + ToString(xShape);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "y and x", shapeMsg.c_str(),
+            "The shapes of output y and input x must be the same");
+        return ge::GRAPH_FAILED;
+    }
+
+    gert::Shape expectedShape;
+    expectedShape.SetDimNum(xShape.GetDimNum());
+    for (size_t i = 0; i < xShape.GetDimNum(); i++) {
+        expectedShape.SetDim(i, static_cast<int64_t>(i) < beginNormAxis ? xShape.GetDim(i) : 1);
+    }
+
+    auto meanShapePtr = context_->GetOutputShape(OUTPUT_IDX_MEAN);
+    if (meanShapePtr != nullptr && EnsureNotScalar(meanShapePtr->GetStorageShape()) != expectedShape) {
+        std::string shapeMsg = ToString(EnsureNotScalar(meanShapePtr->GetStorageShape())) + " and " +
+            ToString(xShape);
+        std::string reasonMsg = "The shape dims of output mean and input x must be the same, "
+            "and the first " + std::to_string(beginNormAxis) + " axes of output mean must be the equal to"
+            " the first " + std::to_string(beginNormAxis) + " axes of input x, "
+            "and each axis from " + std::to_string(beginNormAxis) + "th axis to the last of output mean must be 1, "
+            "where " + std::to_string(beginNormAxis) + " depends on the value of attribute begin_norm_axis";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mean and x", shapeMsg.c_str(),
+            reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    auto rstdShapePtr = context_->GetOutputShape(OUTPUT_IDX_RSTD);
+    if (rstdShapePtr != nullptr && EnsureNotScalar(rstdShapePtr->GetStorageShape()) != expectedShape) {
+        std::string shapeMsg = ToString(EnsureNotScalar(rstdShapePtr->GetStorageShape())) + " and " +
+            ToString(xShape);
+        std::string reasonMsg = "The shape dims of output rstd and input x must be the same, "
+            "and the first " + std::to_string(beginNormAxis) + " axes of output rstd must be the equal to"
+            " the first " + std::to_string(beginNormAxis) + " axes of input x, "
+            "and each axis from " + std::to_string(beginNormAxis) + "th axis to the last of output rstd must be 1, "
+            "where " + std::to_string(beginNormAxis) + " depends on the value of attribute begin_norm_axis";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "rstd and x", shapeMsg.c_str(),
+            reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
@@ -190,6 +272,10 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
         InputShapeAndAxisCheck(xShape, gammaShape, betaShape, beginNormAxis, beginParamsAxis) == ge::GRAPH_FAILED,
         OP_LOGE(context_->GetNodeName(), "input shape or normlize axis check failed."), return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF(
+        OutputShapeCheck(xShape, beginNormAxis) == ge::GRAPH_FAILED,
+        OP_LOGE(context_->GetNodeName(), "output shape check failed."), return ge::GRAPH_FAILED);
+
     // fuse axis
     uint64_t colSize = 1;
     uint64_t rowSize = 1;
@@ -217,7 +303,8 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     if (LN_DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != LN_DTYPE_SIZE_MAP.end()) {
         alignment = BLOCK_SIZE / LN_DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
     } else {
-        OP_LOGE(context_->GetNodeName(), "x dtype must be in float32, float16, bfloat16.");
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
+            ToString(commonParams.tensorDtype).c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
     commonParams.rowAlign = (commonParams.rowSize + alignment - 1) / alignment * alignment;

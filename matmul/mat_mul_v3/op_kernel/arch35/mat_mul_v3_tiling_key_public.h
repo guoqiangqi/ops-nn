@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MAT_MUL_TILING_KEY_PUBLIC_H
-#define MAT_MUL_TILING_KEY_PUBLIC_H
+#pragma once
 
 #define MAT_MUL_BASIC_LEVEL 1 // 数据类型定义
 #define MAT_MUL_HIGH_LEVEL 0
@@ -26,6 +25,7 @@
 #define MAT_MUL_ITER_BATCH_SINGLE_BIAS 1
 #define MAT_MUL_BATCH_MATMUL_TO_MUL 2
 #define MAT_MUL_MERGE_BATCH 3
+#define MAT_MUL_FOR_FUSED_BATCH 4
 
 #define MAT_MUL_BASIC 0
 #define MAT_MUL_STREAM_K 1
@@ -64,7 +64,8 @@ enum class MatMulV3BatchModel : std::uint8_t
     BATCH_MODEL = MAT_MUL_FOR_BATCH,
     SINGLE_BIAS_MODEL = MAT_MUL_ITER_BATCH_SINGLE_BIAS,
     BATCH_MATMUL_TO_MUL = MAT_MUL_BATCH_MATMUL_TO_MUL,
-    MERGE_BATCH_MODEL = MAT_MUL_MERGE_BATCH
+    MERGE_BATCH_MODEL = MAT_MUL_MERGE_BATCH,
+    FUSED_BATCH_MODEL = MAT_MUL_FOR_FUSED_BATCH //只用于FusedMatMul的Bmm场景
 };
 
 enum class MatMulV3Model : std::uint8_t
@@ -89,4 +90,4 @@ enum class MatMulV3L0C2Out : std::uint8_t
     ND_FIXPIPE_1_1 = MAT_MUL_1V1_ND_ALIG_FIXPIPE,
     ND_FIXPIPE_1_2 = MAT_MUL_1V2_ND_ALIG_FIXPIPE
 };
-#endif
+

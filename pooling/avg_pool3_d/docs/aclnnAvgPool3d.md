@@ -29,6 +29,14 @@
   W_{out}=\lfloor \frac{W_{in}+2*padding[2]-kernelSize[2]}{stride[2]}+1 \rfloor
   $$
 
+  若ceilMode为true，且满足
+
+  $$
+  (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
+  $$
+  
+  则D_{out}的shape需减1。H_{out},W_{out}同理。
+
   $$
   out(N_i,C_i,d,h,w)=\frac{1}{kD*kH*kW}\sum_{k=0}^{kD-1}\sum_{m=0}^{kH-1}\sum_{n=0}^{kW-1}input(N_i,C_i,stride[0]*d+k,stride[1]*h+m,stride[2]*w+n)
   $$
@@ -106,7 +114,7 @@ aclnnStatus aclnnAvgPool3d(
       <td>-</td>
     </tr>
     <tr>
-      <td>stride</td>
+      <td>strides</td>
       <td>输入</td>
       <td>池化操作的步长，公式中的strides。</td>
       <td>长度为0（数值与kernelSize数值保持一致）或者1(SD = SH = SW)或者3(SD, SH, SW)，长度为1或3时数值必须大于0。</td>

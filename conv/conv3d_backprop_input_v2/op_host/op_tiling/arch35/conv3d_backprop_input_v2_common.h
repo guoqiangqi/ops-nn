@@ -32,11 +32,17 @@ constexpr uint32_t ONE_U32 = 1;
 constexpr int32_t ONE_S32 = 1;
 constexpr uint64_t BYTE_64 = 64;
 constexpr uint32_t MAX_BASE_MN = 1024;
+constexpr uint32_t MAX_BASE_MN_A16W8 = 512;
 constexpr uint32_t BASIC_BLOCK_SIZE_512 = 512;
 constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
 constexpr uint32_t BASIC_BLOCK_SIZE_32 = 32;
+
+constexpr uint32_t BASIC_BLOCK_SIZE_16 = 16;
+constexpr uint32_t TOTAL_CNT_LOWER_RATIO = 10;
+constexpr uint32_t TOTAL_CNT_UPPER_RATIO = 45;
+
 
 constexpr uint32_t B2_TRANSPOSE_AND_REVERSE = 1;
 constexpr uint32_t B2_TRANSPOSE_ONLY = 3;
@@ -50,13 +56,12 @@ struct L0TilingParams {
     uint32_t baseM = 16;
     uint32_t baseK = 16;
     uint32_t baseN = 16;
+    uint32_t singleCoreCin = 16;  // 每个核实际处理的 Cin 数量，不会随 baseN shrink 改变
 };
 
 struct L1TilingParams {
     uint8_t al1Pbuffer = 1;
     uint8_t bl1Pbuffer = 1;
-    uint32_t stepM = 1;
-    uint32_t stepN = 1;
     uint32_t stepKa = 1;
     uint32_t stepKb = 1;
     uint8_t iterateOrder = 1;
@@ -83,6 +88,11 @@ struct TilingRunInfo {
     bool enableVecTransFlag = false;
     bool enableSplitKernelFlag = false;
     uint8_t tilingHkWkMode = 0;
+    uint64_t kSegment = 0;
+    uint64_t kSegmentTail = 0;
+    uint64_t kValueSegment = 0;
+    bool enableSplitK = false;
+    bool useUbAccumForSplitK = false;
 };
 
 struct PlatformInfo {

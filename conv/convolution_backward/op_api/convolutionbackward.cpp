@@ -58,8 +58,11 @@ constexpr int64_t W_IN_TRANSPOSE_N2H_RULE_MAX = 64;
 constexpr int64_t W_K_TRANSPOSE_N2H_RULE_MAX = 10;
 constexpr int64_t N2H_W_IN_SIXTY = 60;
 constexpr int64_t N2H_W_IN_FORTY = 40;
+constexpr int64_t STRIDEH_TRANSPOSE_LIMIT = 2;
+constexpr int64_t BASEM_TRANSPOSE_LIMIT = 256;
+constexpr int64_t BATCH_TRANSPOSE_LIMIT = 2;
 constexpr int64_t C_IN_TRANSPOSE_LIMIT_MIN = 16;
-constexpr int64_t C_IN_TRANSPOSE_LIMIT_MAX = 32;
+constexpr int64_t C_IN_TRANSPOSE_LIMIT_MAX = 256;
 constexpr float MAX_CIN_MULTIPLIER = 1.5f;
 
 static void AddAclIntArrayToCaseInfo(const aclIntArray &seg, vector<int64_t> &caseInfo)
@@ -129,6 +132,53 @@ static bool IsConv2DV2WhiteListCase(const vector<int64_t> &caseInfo, const vecto
     }
   }
   return false;
+}
+
+// Construct case info for D-H swap white list from ConvolutionBackwardInputTensor and ConvolutionBackwardParams
+static void ConstructDHSwapCaseInfo(const ConvolutionBackwardInputTensor &inputTensor,
+                                    const ConvolutionBackwardParams &params,
+                                    vector<int64_t> &caseInfo)
+{
+  caseInfo.reserve(CONV3D_BACKPROP_WHITE_LIST_CASE_SIZE);
+  auto inputDataType = inputTensor.input->GetDataType();
+  caseInfo.push_back(static_cast<int64_t>(inputDataType));
+  AddTensorShapeToCaseInfo(*(inputTensor.input), caseInfo);
+  AddTensorShapeToCaseInfo(*(inputTensor.weight), caseInfo);
+  AddTensorShapeToCaseInfo(*(inputTensor.gradOutput), caseInfo);
+  AddAclIntArrayToCaseInfo(*(params.stride), caseInfo);
+  AddAclIntArrayToCaseInfo(*(params.padding), caseInfo);
+  AddAclIntArrayToCaseInfo(*(params.dilation), caseInfo);
+  caseInfo.push_back(params.groups);
+}
+
+// Check if need to swap D and H dimensions for Conv3D backward
+bool NeedSwapDHForConv3DBackward(const ConvolutionBackwardInputTensor &inputTensor,
+                                 const ConvolutionBackwardParams &params)
+{
+  NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (npuArch != NpuArch::DAV_2201) {
+    return false;
+  }
+  
+  // Check format - all tensors must be NCDHW
+  if (inputTensor.input->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+    OP_LOGD("Conv3DBackward: NeedSwapDH skip: input format is not NCDHW");
+    return false;
+  }
+  if (inputTensor.weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+    OP_LOGD("Conv3DBackward: NeedSwapDH skip: weight format is not NCDHW");
+    return false;
+  }
+  if (inputTensor.gradOutput->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+    OP_LOGD("Conv3DBackward: NeedSwapDH skip: gradOutput format is not NCDHW");
+    return false;
+  }
+  
+  vector<int64_t> caseInfo;
+  ConstructDHSwapCaseInfo(inputTensor, params, caseInfo);
+  
+  // Use IsConv2DV2WhiteListCase for exact match
+  return IsConv2DV2WhiteListCase(caseInfo, CONV3D_BACKPROP_DH_SWAP_WHITE_LIST);
 }
 
 static bool CheckV2Stride(const ConvBackpropParams &params)
@@ -1019,12 +1069,13 @@ bool CheckN2HEnable(const aclTensor *weight, const aclTensor *&output,
     return CheckN2HNativeAttrAvailable(weight, output);
 }
 
-bool CheckWeightPreTransposeEnable(const aclTensor *weight, int groups) {
+bool CheckWeightPreTransposeEnable(const aclTensor *weight, const aclTensor *input, 
+                                          aclIntArray *stride5, int groups) {
     OP_LOGD("Enter CheckWeightPreTransposeEnable.");
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         return false;
     }
-    if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
+    if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW || input->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
         return false;
     }
 
@@ -1039,17 +1090,33 @@ bool CheckWeightPreTransposeEnable(const aclTensor *weight, int groups) {
             return false;
         }
     }
-
     uint64_t cout = weightShape[N_DIM_NCDHW_INDEX];
     uint64_t cin = weightShape[C_DIM_NCDHW_INDEX];
     uint64_t dk = weightShape[D_DIM_NCDHW_INDEX];
     uint64_t hk = weightShape[H_DIM_NCDHW_INDEX];
     uint64_t wk = weightShape[W_DIM_NCDHW_INDEX];
+
+    auto inputShape = input->GetOriginalShape();
+    uint64_t batch = inputShape[N_DIM_NCDHW_INDEX];
+    uint64_t di = inputShape[D_DIM_NCDHW_INDEX];
+    uint64_t hi = inputShape[H_DIM_NCDHW_INDEX];
+    uint64_t wi = inputShape[W_DIM_NCDHW_INDEX];
+
+    auto strideData = stride5->GetData();
+    auto strideH = strideData[H_DIM_NCDHW_INDEX];
+    if (strideH < STRIDEH_TRANSPOSE_LIMIT) {
+        // 16bit只支持dk>1且di>1
+        bool isTrans16bit = dataType != op::DataType::DT_FLOAT && (dk <= 1 || di <= 1);
+        bool isMmadCoverMte2 = hi * wi >= BASEM_TRANSPOSE_LIMIT && batch <= BATCH_TRANSPOSE_LIMIT;
+        if (isTrans16bit || isMmadCoverMte2) {
+            return false;
+        }
+    }
+
     if (dk * hk * wk <= 1) {
         return false;
     }
-
-    if ((cin != C_IN_TRANSPOSE_LIMIT_MIN && cin < C_IN_TRANSPOSE_LIMIT_MAX) || cin <= dk * hk * wk) {
+    if ((cin != C_IN_TRANSPOSE_LIMIT_MIN && cin < C_IN_TRANSPOSE_LIMIT_MAX) || cin <= hk * wk) {
         return false;
     }
     return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);

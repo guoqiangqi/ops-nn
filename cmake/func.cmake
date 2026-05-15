@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# 为target link依赖库 useage: add_modules(MODE SUB_LIBS EXTERNAL_LIBS) SUB_LIBS 为内部创建的target, EXTERNAL_LIBS为外部依赖的target
+# 为target link依赖库 usage: add_modules(MODE SUB_LIBS EXTERNAL_LIBS) SUB_LIBS 为内部创建的target, EXTERNAL_LIBS为外部依赖的target
 function(add_modules)
   set(oneValueArgs MODE)
   set(multiValueArgs TARGETS SUB_LIBS EXTERNAL_LIBS)
@@ -278,6 +278,45 @@ function(add_aicpu_cust_kernel_modules target_name)
   endif()
 endfunction()
 
+# Compiles aicpu source as OBJECT for host side (x86).
+# Collects into AICPU_HOST_OBJ_TARGETS; linking into libnn_constant_folding_ops.so
+# is done in symbol.cmake gen_aicpu_const_symbol().
+function(add_aicpu_host_kernel_modules host_target_name)
+  message(STATUS "add_aicpu_host_kernel_modules for ${host_target_name}")
+  if(NOT TARGET ${host_target_name})
+    add_library(${host_target_name} OBJECT)
+    target_include_directories(${host_target_name} PRIVATE
+        ${AICPU_INCLUDE}
+        ${CANN_3RD_LIB_PATH}/eigen
+    )
+    target_compile_definitions(
+      ${host_target_name} PRIVATE
+                    _FORTIFY_SOURCE=2
+                    google=ascend_private
+    )
+    target_compile_options(
+      ${host_target_name} PRIVATE
+                    -Dgoogle=ascend_private
+                    -fvisibility=hidden ${AICPU_DEFINITIONS}
+    )
+    target_link_libraries(
+      ${host_target_name}
+      PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx14,intf_pub_cxx14>>
+              $<BUILD_INTERFACE:dlog_headers>
+              Eigen3::EigenNn
+    )
+    
+    get_property(_host_targets GLOBAL PROPERTY AICPU_HOST_OBJ_TARGETS)
+    if (NOT host_target_name IN_LIST _host_targets)
+      set_property(GLOBAL APPEND PROPERTY
+        AICPU_HOST_OBJ_TARGETS ${host_target_name})
+      message(STATUS "Aicpu regist host target: ${host_target_name}")
+    else()
+      message(STATUS "Skip duplicate target: ${host_target_name}")
+    endif()
+  endif()
+endfunction()
+
 function(add_graph_plugin_modules)
   if(NOT TARGET ${GRAPH_PLUGIN_NAME}_obj)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -294,6 +333,7 @@ function(add_graph_plugin_modules)
       ${ASCEND_DIR}/include/exe_graph
       ${ASCEND_DIR}/include/base/context_builder
       ${ASCEND_DIR}/include/ge
+      ${ASCEND_DIR}/include/aclnn
     )
     target_compile_definitions(${GRAPH_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -353,7 +393,7 @@ macro(add_op_subdirectory)
   endforeach()
 endmacro()
 
-# useage: add_category_subdirectory 根据ASCEND_OP_NAME和ASCEND_COMPILE_OPS添加指定算子工程
+# usage: add_category_subdirectory 根据ASCEND_OP_NAME和ASCEND_COMPILE_OPS添加指定算子工程
 # ASCEND_OP_NAME 指定的算子 ASCEND_COMPILE_OPS  编译需要的算子
 macro(add_category_subdirectory)
   foreach(op_category ${OP_CATEGORY_LIST})
@@ -376,7 +416,10 @@ macro(add_category_subdirectory)
           continue()
         endif()
         if(EXISTS "${OP_DIR}/CMakeLists.txt")
-            add_op_subdirectory()
+            file(READ "${OP_DIR}/CMakeLists.txt" OP_CMAKE_CONTENT)
+            if(NOT OP_CMAKE_CONTENT MATCHES "add_sources\\s*\\(")
+                add_op_subdirectory()
+            endif()
         else()
             if (EXISTS "${OP_DIR}/op_host/CMakeLists.txt")
                 add_subdirectory(${OP_DIR}/op_host)
@@ -431,18 +474,22 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   endif()
 endfunction()
 
-# useage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
 # COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
 # TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch32 arch35
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # 需一一对应
 function(add_modules_sources)
-  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
-  set(oneValueArgs DIR DISABLE_IN_OPP)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DIR)
+  set(oneValueArgs DISABLE_IN_OPP)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-  set(SOURCE_DIR ${MODULE_DIR})
+  if(MODULE_DIR)
+    set(SOURCE_DIR ${MODULE_DIR})
+  else()
+    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
 
   add_opbase_modules()
 
@@ -481,6 +528,8 @@ function(add_modules_sources)
   endif()
 
   add_tf_plugin_sources()
+  add_graph_plugin_sources()
+  add_onnx_plugin_sources()
 
   file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
   if(OPINFER_SRCS)
@@ -539,9 +588,147 @@ function(add_modules_sources)
   endif()
 endfunction()
 
-# useage: add_graph_plugin_sources()
-macro(add_graph_plugin_sources)
+# ######################################################################################################################
+# get op_type from *_def.cpp
+# ######################################################################################################################
+function(get_op_type_from_op_name OP_NAME OP_TYPE)
+  execute_process(
+    COMMAND
+      find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep OP_ADD {} \;
+    OUTPUT_VARIABLE op_type
+    )
+  if(NOT op_type)
+    set(op_type "")
+  else()
+    string(REGEX REPLACE "[\t ]*OP_ADD\\([\t ]*" "" op_type ${op_type})
+    string(REGEX REPLACE "[\t ]*\\).*$" "" op_type ${op_type})
+  endif()
+  set(${OP_TYPE}
+      ${op_type}
+      PARENT_SCOPE
+    )
+endfunction()
+
+# usage: add_kernel_sources(OPTYPE)
+# 1.调用asc_opc 工具 编译二进制kernel时， --simplified_key_mode/--impl_mode 选项中填写的值。
+# 2.调用asc_opc工具 算子名.py 中auto_sync与compile_option中的配置项。
+# 格式如下所示：
+# [KERNEL_SRC op_name.cpp]          算子入口文件，缺省为算子名.cpp
+# [COMPUTE_UNITS ascendxx]          soc版本，支持配置多个unit，缺省为配置所有的soc（支持单独配置soc，单独配置优先级更高）
+# [SIMPLIFIED_KEY 0/None]           缺省为0，最终的编译参数则是--simplified_key_mode=0，若设置为None，则不会携带该参数
+# [AUTO_SYNC false]                 同步选项，缺省为true
+# [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的 
+# [OPTIONS "option1" "option2"]     其他编译选项
+function(add_kernel_sources)
+  if(PREPROCESS_ONLY)
+    return()
+  endif()
+
+  set(oneValueArgs KERNEL_SRC SIMPLIFIED_KEY AUTO_SYNC IMPL_MODE)
+  set(multiValueArgs COMPUTE_UNITS OPTIONS)
+  cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
   set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  get_filename_component(OP_DIR ${SOURCE_DIR} DIRECTORY)
+  get_filename_component(op_name ${OP_DIR} NAME)
+
+  if(MODULE_COMPUTE_UNITS)
+    if(NOT "${ASCEND_COMPUTE_UNIT}" IN_LIST MODULE_COMPUTE_UNITS)
+      return()
+    endif()
+  else()
+    set(MODULE_COMPUTE_UNITS "ALL")
+  endif()
+
+  set(cache_key "kernel_src_${op_name}_${ASCEND_COMPUTE_UNIT}")
+  set(op_type "")
+
+  # 检查是否已缓存
+  if(DEFINED ${cache_key})
+    set(op_type "${${cache_key}}")
+  endif()
+  if(NOT op_type)
+    set(binary_json ${OP_DIR}/op_host/config/${ASCEND_COMPUTE_UNIT}/${op_name}_binary.json)
+    if(EXISTS ${binary_json})
+      get_op_type_from_binary_json("${binary_json}" op_type)
+      if(NOT op_type)
+        return()
+      endif()
+    else()
+      get_op_type_from_op_name("${op_name}" op_type)
+      if(NOT op_type)
+        return()
+      endif()
+    endif()
+  endif()
+  set(${cache_key} "${op_type}" CACHE INTERNAL "Cached op_type for ${op_name} on ${compute_unit}")
+
+  if(NOT MODULE_KERNEL_SRC)
+    set(MODULE_KERNEL_SRC "${OP_NAME}")
+  else()
+    string(REGEX REPLACE "\\.cpp$" "" MODULE_KERNEL_SRC "${MODULE_KERNEL_SRC}")
+  endif()
+
+  set(simplified_key ${MODULE_SIMPLIFIED_KEY})
+  set(auto_sync ${MODULE_AUTO_SYNC})
+  set(impl_mode ${MODULE_IMPL_MODE})
+  set(options ${MODULE_OPTIONS})
+
+  if(NOT simplified_key)
+    set(simplified_key "0")
+  else()
+    string(TOLOWER "${simplified_key}" simplified_key_lower)
+    if(simplified_key_lower STREQUAL "none")
+      set(simplified_key "None")
+    endif()
+  endif()
+
+  if(NOT impl_mode)
+    set(impl_mode "high_performance,optional")
+  endif()
+
+  set(auto_sync_option "")
+  string(TOLOWER "${auto_sync}" auto_sync)
+  if(auto_sync STREQUAL "false")
+    set(auto_sync_option ${auto_sync})
+  endif()
+
+  string(JOIN "," unit_options ${options})
+
+  if(MODULE_COMPUTE_UNITS STREQUAL "ALL")
+    set(target_compute_units "ALL")
+  else()
+    set(target_compute_units "${ASCEND_COMPUTE_UNIT}")
+  endif()
+
+  list(APPEND kernel_src_list "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
+  list(APPEND simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
+  list(APPEND impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
+  set(kernel_src_list ${kernel_src_list} CACHE INTERNAL "kernel_src")
+  set(simplified_key_list ${simplified_key_list} CACHE INTERNAL "simplified_key")
+  set(impl_mode_list ${impl_mode_list} CACHE INTERNAL "impl_mode")
+  
+  if(auto_sync_option STREQUAL "false")
+    list(APPEND auto_sync_list "${op_type} ${target_compute_units} ${auto_sync_option}")
+    set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
+  endif()
+  if(unit_options)
+    list(APPEND option_list "${op_type} ${target_compute_units} ${unit_options}")
+    set(option_list ${option_list} CACHE INTERNAL "options")
+  endif()
+
+
+  # 标记此算子已处理完成
+  set(${cache_key} "${op_type}" CACHE INTERNAL "Cached op_type for ${op_name} on ${ASCEND_COMPUTE_UNIT}")
+endfunction()
+
+# usage: add_graph_plugin_sources()
+function(add_graph_plugin_sources)
+  if(NOT "${OP_DIR}x" STREQUAL "x")
+    set(SOURCE_DIR ${OP_DIR}/op_graph)
+  else()
+    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
 
   # 获取算子层级目录名称，判断是否编译该算子
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
@@ -561,7 +748,7 @@ macro(add_graph_plugin_sources)
   if(GRAPH_PLUGIN_PROTO_HEADERS)
     target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE ${GRAPH_PLUGIN_PROTO_HEADERS})
   endif()
-endmacro()
+endfunction()
 
 # ######################################################################################################################
 # get operating system info
@@ -621,8 +808,8 @@ endfunction()
 # convert short socVersion to long socVersion
 ###################################################################################################
 function(map_compute_unit compute_unit compute_unit_long)
-    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "mc62cm12a")
-    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "mc62cm12aa")
+    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "ascend350" "mc62cm12a")
+    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
     list(FIND compute_unit_keys ${compute_unit} index)
     if(NOT index EQUAL -1)
         list(GET compute_unit_values ${index} mapped_value)
@@ -636,8 +823,8 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "mc62cm12aa")
-  set(target_dir_values "arch22" "" "" "arch35" "arch35")
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
+  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
         list(GET target_dir_values ${index} mapped_value)
@@ -813,17 +1000,19 @@ function(add_cube_utils_plugin_modules)
   endif()
 endfunction()
 
-macro(add_onnx_plugin_sources)
-  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+function(add_onnx_plugin_sources)
+  if(NOT "${OP_DIR}x" STREQUAL "x")
+    set(SOURCE_DIR ${OP_DIR}/framework)
+  else()
+    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
 
   file(GLOB ONNX_PLUGIN_SRCS ${SOURCE_DIR}/*_onnx_plugin.cpp)
   if(ONNX_PLUGIN_SRCS)
     add_onnx_plugin_modules()
     target_sources(${ONNX_PLUGIN_NAME}_obj PRIVATE ${ONNX_PLUGIN_SRCS})
-  else()
-    message(STATUS "ONNX_PLUGIN_SRCS is empty")
   endif()
-endmacro()
+endfunction()
 
 # TF plugin 初始化函数（顶层调用一次，内部条件检查）
 function(init_tf_plugin_modules)
@@ -981,16 +1170,16 @@ function(add_version_info_targets)
 endfunction()
 
 # PyTorch extension
-# usage: add_sources("--npu-arch=dav-3510")
-# usage: add_sources("--npu-arch=dav-3510" "file1.cpp;file2.cpp;file3.cpp")
-macro(add_sources ARGS)
+# usage: add_sources()
+# usage: add_sources("file1.cpp;file2.cpp;file3.cpp")
+# 通过环境变量PE_COMPILE_ARGS获取编译参数
+macro(add_sources)
     # 解析参数
-    set(COMPILE_ARGS "${ARGS}")  # 第一个参数为编译参数
-    set(CUSTOM_SOURCES "")       # 第二个参数为自定义源文件列表（可选）
+    set(CUSTOM_SOURCES "")  # 第一个参数为自定义源文件列表（可选）
     
-    # 检查是否有第二个参数
-    if(${ARGC} GREATER 1)
-        set(CUSTOM_SOURCES "${ARGV1}")
+    # 检查是否有第一个参数
+    if(${ARGC} GREATER 0)
+        set(CUSTOM_SOURCES "${ARGV0}")
     endif()
 
     message(STATUS "CMAKE_CURRENT_SOURCE_DIR = ${CMAKE_CURRENT_SOURCE_DIR}")
@@ -998,6 +1187,15 @@ macro(add_sources ARGS)
     # get parent dir name as OP_NAME
     get_filename_component(OP_NAME ${CMAKE_CURRENT_SOURCE_DIR} NAME)
     message(STATUS "OP_NAME: ${OP_NAME}")
+
+    # 从环境变量PE_COMPILE_ARGS获取编译参数
+    if(DEFINED ENV{PE_COMPILE_ARGS})
+        set(COMPILE_ARGS $ENV{PE_COMPILE_ARGS})
+        message(STATUS "PE_COMPILE_ARGS from environment: ${COMPILE_ARGS}")
+    else()
+        set(COMPILE_ARGS "--npu-arch=dav-2201")
+        message(STATUS "PE_COMPILE_ARGS environment variable not set, use default: dav-2201")
+    endif()
 
     # get compile flags for current op
     set(COMPILE_FLAGS "${COMPILE_ARGS} -xasc ")

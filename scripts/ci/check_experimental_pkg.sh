@@ -13,7 +13,7 @@ export BUILD_PATH="${BASE_PATH}/build"
 pr_file=$(realpath "${1:-pr_filelist.txt}")
 
 mkdir -p "${BUILD_PATH}"
-cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=TRUE -DPREPROCESS_ONLY=ON .. &>/dev/null
+cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=TRUE -DPREPROCESS_ONLY=ON .. >/dev/null
 
 cd "${BASE_PATH}"
 {
@@ -27,4 +27,35 @@ ops=${result[0]}
 if [[ "${ops}" != "" ]]; then
     cd "${BASE_PATH}"
     bash build.sh --pkg --experimental --ops=${ops} --vendor_name=ci_test --no_force
+    status=$?
+    if [ $status -ne 0 ]; then
+        echo "build experimental failed"
+        exit 1
+    fi
+fi
+
+# 检测镜像文件更新，执行experimental构建
+mirror_updated=0
+mapfile -t lines < ${pr_file}
+for file_path in "${lines[@]}"
+do
+    file_path=$(echo "$file_path" | xargs)
+    if [[ -z "$file_path" ]]; then
+        continue
+    fi
+    if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then
+        mirror_updated=1
+        break
+    fi
+done
+
+if [[ "${mirror_updated}" -eq 1 ]]; then
+    cd "${BASE_PATH}"
+    echo "[EXECUTE_COMMAND] bash scripts/torch_extension/build_torch_extension.sh --soc=ascend910b"
+    bash scripts/torch_extension/build_torch_extension.sh --soc=ascend910b
+    status=$?
+    if [ $status -ne 0 ]; then
+        echo "build_torch_extension.sh --soc=ascend910b failed"
+        exit 1
+    fi
 fi

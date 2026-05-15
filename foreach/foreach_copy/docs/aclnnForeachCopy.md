@@ -88,7 +88,7 @@ aclnnStatus aclnnForeachCopy(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行内容复制的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据格式与入参`x`的数据格式一致，shape size大于等于入参`x`的shape size。</li><li>数据类型与入参`x`的数据类型存在一定的对应关系：<ul><li>当入参`x`的数据类型为FLOAT32时，输出的数据类型支持FLOAT16或者BFLOAT16。</li><li>当入参`x`的数据类型为FLOAT16时，输出的数据类型支持FLOAT32。</li><li>当输入`x`的数据类型不为FLOAT32或者FLOAT16时，输出的数据类型与输入`x`的数据类型保持一致。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT8、UINT8、INT16、UINT16、INT32、UINT32、INT64、DOUBLE、BOOL</td>
       <td>ND</td>
       <td>0-8</td>
@@ -357,7 +357,7 @@ int main()
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("out2 result[%ld] is: %f\n", i, out2Data[i]);
     }
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensorList(tensorListInput);
     aclDestroyTensorList(tensorListOutput);
     // 7.释放device资源，需要根据具体API的接口定义修改

@@ -12,8 +12,7 @@
  * \file batch_mat_mul_v3_iterbatch_basicapi_cmct.h
  * \brief
  */
-#ifndef BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_CMCT_H
-#define BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_CMCT_H
+#pragma once
 
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
@@ -63,9 +62,10 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(
     using BlockScheduler = BuiltInIterBatchScheduler;
 
     // 定义MMAD类型
+    using DispatchPolicy = MatmulIterBatch<FIXPIPE_OPT, AscendC::Shape<_0, _0, _0, _0>, FUSED_OPTYPE>;
     using BlockMmad = Block::BlockMmadBuilder<
             AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
-            L1TileShape, L0TileShape, BlockScheduler, MatmulIterBatch<FIXPIPE_OPT>>;
+            L1TileShape, L0TileShape, BlockScheduler, DispatchPolicy>;
 
     // 定义BlockEpilogue类型
     using BlockEpilogue = typename BlockEpilogueSelector<FIXPIPE_OPT, OutType, OutType, FUSED_OPTYPE>::type;
@@ -94,4 +94,4 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(
     MatmulKernel mm;
     mm(params);
 }
-#endif
+

@@ -2437,9 +2437,14 @@ static void UpdateInputDtype(
     if (bias != nullptr) {
         SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
         bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
-        if (transposed && (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-                           isDAV3510)) {
-            upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
+        if (transposed) {
+            if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
+                upperDtype = GetUpperFloatDataType(opInfo.outputDtype, bias->GetDataType());
+            } else if (isDAV3510) {
+                // Ascend950 force convert bias to float
+                // L0C [conv3dBpInput(xDtype) + bias(float)] --> CAST [out(xDtype)]
+                upperDtype = op::DataType::DT_FLOAT;
+            }
         }
         opInfo.biasDtype = upperDtype;
         // 因为bias二进制不支持为BF16，所以得转成FP32
@@ -2450,7 +2455,7 @@ static void UpdateInputDtype(
         }
         if ((upperDtype == op::DataType::DT_HIFLOAT8 || upperDtype == op::DataType::DT_FLOAT8_E4M3FN) &&
             (!transposed) && op::IsSupportND()) {
-            OP_LOGD("Bias dtype must be fp32 in hif8 or fp8_e4m3fn scene for conv forward.");
+            OP_LOGD("Bias dtype must be fp32 in hifloat8 or float8_e4m3fn scene for conv forward.");
             opInfo.biasDtype = op::DataType::DT_FLOAT;
         }
     }
@@ -4417,7 +4422,7 @@ public:
             auto input2dND = l0op::ReFormat(input2d, op::Format::FORMAT_ND);
             auto permutWeightND = l0op::ReFormat(permutWeight, op::Format::FORMAT_ND);
             // matmul (x,weight) to shape n*w/s Cout
-            auto mmOut = ExecMmOp(input2dND, permutWeightND, 0, executor);
+            auto mmOut = ExecMmOp(input2dND, permutWeightND, nullptr, 0, executor);
             CHECK_RET(mmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
             // matmul output reshape to shape n w/s Cout
@@ -4967,18 +4972,19 @@ public:
             CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
-        if (bias) {
-            op::Shape biasShape = bias->GetViewShape();
-            int64_t biasLength = biasShape.GetDim(0);
-            if (dstFormat == op::Format::FORMAT_NDHWC) {
-                bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor);
-            } else {
-                bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor);
-            }
-            CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
+        if (bias && !isDAV3510) { 
+            op::Shape biasShape = bias->GetViewShape(); 
+            int64_t biasLength = biasShape.GetDim(0); 
+            if (dstFormat == op::Format::FORMAT_NDHWC) { 
+                bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor); 
+            } else { 
+                bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor); 
+            } 
+            CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR); 
 
-            convOut = l0op::Add(convOut, bias, executor);
-            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = l0op::Add(convOut, bias, executor); 
+            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR); 
         }
 
         if (!op::IsSupportND()) {
@@ -5395,7 +5401,7 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
             return ret;
         }
     } else if ((self->IsEmpty() || weight->IsEmpty()) && !output->IsEmpty()) {
-        OP_LOGD("Input is zero tensor, and output is non-zero tenosr.");
+        OP_LOGD("Input is zero tensor, and output is non-zero tensor.");
         auto biasContiguous = l0op::Contiguous(bias, uniqueExecutor.get());
         op::FVector<int64_t, op::MAX_DIM_NUM> broadcastDims = op::ToShapeVector(output->GetViewShape());
         auto shapes = (uniqueExecutor.get())->AllocIntArray(broadcastDims.data(), output->GetViewShape().GetDimNum());

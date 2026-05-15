@@ -77,6 +77,7 @@
       $$
   
   其中：
+  
   - row_max代表每行求最大值。
   - row_min代表每行求最小值。
   - 当输出y类型为INT8时，scale_opt为255.0，offset_opt为127.0。
@@ -145,7 +146,7 @@
     <tr>
       <td>dst_type_max</td>
       <td>可选属性</td>
-      <td><ul><li>指定量化输出的范围，仅在Hifloat8场景生效。支持0，15，56，224，32768。</li><li>默认值为0。</li></ul></td>
+      <td><ul><li>指定量化输出的范围，仅在Hifloat8场景生效。支持取值0~32768。</li><li>默认值为0。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>

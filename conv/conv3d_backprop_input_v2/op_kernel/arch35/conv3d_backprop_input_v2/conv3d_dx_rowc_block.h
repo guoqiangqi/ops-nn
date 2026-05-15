@@ -41,36 +41,54 @@ public:
                                 const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData,
                                 GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
-        if constexpr (!enableC04Flag && !groupMode) {
+        InitTilingData(tilingData);
+
+        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
         }
 
-        InitTilingData(tilingData);
+        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+            return;
+        }
+
         if (!this->enableVecTrans_) {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         } else {
             this->filterGm_.SetGlobalBuffer((__gm__ filterType *)workSpace);
+            // 开启前置transpose同时使用累加轴特性需要分段使用
+            if (this->useUbAccumForSplitK_) {
+                workSpace += static_cast<uint64_t>(this->tiling_->coutG) *
+                             this->tiling_->dk * this->tiling_->hk * this->tiling_->wk *
+                             (((this->tiling_->cinG + BLOCK_CUBE - 1) >> 4) << 4) * sizeof(filterType); // 4 : 2的4次方
+            }
         }
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
         if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
-#if (__NPU_ARCH__ == 5102)
-        if constexpr (biasFormat != FORMAT_MAX) {
+
+        if (bias != nullptr) {
+            this->hasBias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+        InitMixCoreBuffer(workSpace);
 #endif
-        this->dedx_.Init(&(tilingData->conv3DDxTiling));
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
     }
 
     __aicore__ inline void Process() {
-        if constexpr (!enableC04Flag && !groupMode) {
+        if (!enableC04Flag && !groupMode && !this->useUbAccumForSplitK_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
+        }
+
+        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+            return;
         }
 
         if (GetAicBlockIdx() >= this->usedCoreNum_) {
@@ -99,6 +117,7 @@ protected:
     uint64_t usedCoreNum_ = 0;
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
+    uint8_t useUbAccumForSplitK_ = 0;
 
      __aicore__ inline void CrossCoreWaitVecTrans()
     {
@@ -234,9 +253,20 @@ protected:
                 this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->cout);
             }
         }
+        // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
+        if (this->tiling_->enableSplitK) {
+            if constexpr (b1Condition == TPL_GM_TO_L1) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment) * this->tiling_->hk * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment) * this->tiling_->wk;
+            } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->kSegment);
+            }
+        }
         this->singleShapeN_ = this->tiling_->singleCoreCin;
         this->singleShapeDin_ = this->tiling_->singleCoreDin;
         this->enableVecTrans_ = this->tiling_->enableVecTrans;
+        this->useUbAccumForSplitK_ = this->tiling_->useUbAccumForSplitK;
         this->CalBasicBlockCnt();
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();
@@ -264,6 +294,7 @@ protected:
      }
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum) {
+        bool firstloadbias = false;
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(j * blockNum + blockIdx);
             uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
@@ -280,6 +311,7 @@ protected:
                     }
                 }
             }
+            this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
             this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
             this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * this->tiling_->singleCoreM,
                 this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
@@ -289,18 +321,24 @@ protected:
 
             this->CheckFullLoadEnable();
             this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-#if (__NPU_ARCH__ == 5102)
-            if constexpr (biasFormat != FORMAT_MAX) {
+
+            if (this->hasBias_) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
             }
-#endif
+
             if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                 this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
             }
             if (j == 0) {
                 this->CrossCoreWaitVecTrans();
             }
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0);  // 1 means atomic
+            this->CalcBiasFullLoadFlag();
+            this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);  // 1 means atomic add
+            if (this->fullLoadBiasFlag_) {
+                firstloadbias = true;
+            }
+            this->fullLoadBiasFlag_ = false;
         }
     }
 
@@ -317,7 +355,15 @@ protected:
         if ASCEND_IS_AIC_SCALAR {
             // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放
             this->dedx_.FreeB1Tensor();
+            // Release bias after full load.
+            // Note: Currently only the bias full-load scenario exists.
+            this->dedx_.FreeBiasTensor();
         }
+    }
+
+    __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)
+    {
+        this->dedx_.ctx.l0cOutGm_.SetGlobalBuffer((__gm__ float *)workSpace);
     }
 };
 }

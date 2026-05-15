@@ -184,11 +184,11 @@ void Conv3DDWV2BasicBlockTiling::UpdateSingleCoreInfo()
 
 uint64_t Conv3DDWV2BasicBlockTiling::GetSingleShapeKByStreamK()
 {
-    uint64_t shapeK = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
+    uint64_t oriHoWo = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
     uint64_t minSingleShapeK = static_cast<uint64_t>(runInfo_.wo);
     minSingleShapeK = std::max(minSingleShapeK, static_cast<uint64_t>(blockTiling_.blockBaseK));
     
-    uint32_t maxStreamKDim = static_cast<uint32_t>(Ops::Base::CeilDiv(shapeK, minSingleShapeK));
+    uint32_t maxStreamKDim = static_cast<uint32_t>(Ops::Base::CeilDiv(oriHoWo, minSingleShapeK));
     uint32_t actualStreamKDim = std::min(static_cast<uint32_t>(blockTiling_.coreStreamK), maxStreamKDim);
     actualStreamKDim = std::max(actualStreamKDim, static_cast<uint32_t>(1));
 
@@ -209,13 +209,13 @@ bool Conv3DDWV2BasicBlockTiling::IsSplitBatchDoutBetter()
         static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout, singleShapeBatchDout);
     uint64_t singleShapeK = GetSingleShapeKByStreamK();
 
-    uint64_t shapeK = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
-    uint64_t streamkHWoutDim = Ops::Base::CeilDiv(shapeK, singleShapeK);
+    uint64_t oriHoWo = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
+    uint64_t streamkHWoutDim = Ops::Base::CeilDiv(oriHoWo, singleShapeK);
     if (streamkBatchDim < streamkHWoutDim) {
         return false;
     }
 
-    uint64_t singleShapeKTail = shapeK % singleShapeK;
+    uint64_t singleShapeKTail = oriHoWo % singleShapeK;
     double batchDoutTailRatio = static_cast<double>(batchDoutTail) / static_cast<double>(singleShapeBatchDout);
     double kTailTailRatio = static_cast<double>(singleShapeKTail) / static_cast<double>(singleShapeK);
     if (batchDoutTail > 0 && batchDoutTailRatio < kTailTailRatio) {
@@ -416,7 +416,7 @@ void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
         blockTiling_.blockBaseK = bL0Max / std::max(blockTiling_.blockBaseM, blockTiling_.blockBaseN);
         blockTiling_.blockBaseK = std::max(blockTiling_.blockBaseK / BLOCK_CUBE, 1U) * BLOCK_CUBE;
 
-        while(blockTiling_.blockBaseK > BLOCK_CUBE && IsCurBlockL1Invalid()) {
+        while (blockTiling_.blockBaseK > BLOCK_CUBE && IsCurBlockL1Invalid()) {
             blockTiling_.blockBaseK -= BLOCK_CUBE;
         }
         if (IsCurBlockL1Invalid()) {
@@ -647,8 +647,8 @@ void Conv3DDWV2BasicBlockTiling::MultiCoreSplitMN()
 
 uint64_t Conv3DDWV2BasicBlockTiling::CalculateL1SizeGap()
 {
-    uint32_t al1LoadSize = blockTiling_.blockBaseK * blockTiling_.blockBaseM * dtypeByte_;
-    uint32_t bl1LoadSize = CalBL1Bound() * dtypeByte_;
+    uint64_t al1LoadSize = static_cast<uint64_t>(blockTiling_.blockBaseK) * blockTiling_.blockBaseM * dtypeByte_;
+    uint64_t bl1LoadSize = CalBL1Bound() * dtypeByte_;
     uint64_t deltaL1LoadSize = (al1LoadSize + bl1LoadSize > tilingData_.params.totalL1Size) ?
                                 al1LoadSize + bl1LoadSize - tilingData_.params.totalL1Size : 0;
     return deltaL1LoadSize;
@@ -688,7 +688,7 @@ bool Conv3DDWV2BasicBlockTiling::ShrinkBlockBaseK()
     }
     if (newBaseK >= BLOCK_CUBE) {
         blockTiling_.blockBaseK = newBaseK;
-        while(blockTiling_.blockBaseK > BLOCK_CUBE && IsCurBlockL1Invalid()) {
+        while (blockTiling_.blockBaseK > BLOCK_CUBE && IsCurBlockL1Invalid()) {
             blockTiling_.blockBaseK -= BLOCK_CUBE;
             int32_t woModBlockBaseK = runInfo_.wo % std::max(static_cast<int32_t>(blockTiling_.blockBaseK), int32_t(1));
             int32_t woModFractalSize0 = runInfo_.wo % std::max(static_cast<int32_t>(BLOCK_CUBE), int32_t(1));
@@ -764,9 +764,9 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBaseBlock()
     ShrinkBlockBaseMN();
 
     // M方向回调
-    uint32_t al1LoadSize = blockTiling_.stepKa * blockTiling_.blockBaseK * blockTiling_.stepM *
+    uint64_t al1LoadSize = blockTiling_.stepKa * blockTiling_.blockBaseK * blockTiling_.stepM *
                            blockTiling_.blockBaseM * dtypeByte_ * blockTiling_.dbL1A;
-    uint32_t bl1LoadSize = CalBL1Bound() * dtypeByte_ * blockTiling_.dbL1B;
+    uint64_t bl1LoadSize = CalBL1Bound() * dtypeByte_ * blockTiling_.dbL1B;
     uint64_t deltaL1LoadSize = tilingData_.params.totalL1Size - al1LoadSize - bl1LoadSize;
     uint64_t deltaAl1PerC0M = blockTiling_.blockBaseK * BLOCK_CUBE * dtypeByte_;
     uint64_t c0CompensateCountM = deltaL1LoadSize / std::max(deltaAl1PerC0M, uint64_t(1));
@@ -807,9 +807,9 @@ void Conv3DDWV2BasicBlockTiling::ShrinkBaseBlock()
 
 uint64_t Conv3DDWV2BasicBlockTiling::IsCurBlockL1Invalid()
 {
-    uint32_t al1LoadSize = blockTiling_.stepKa * blockTiling_.blockBaseK * blockTiling_.stepM *
+    uint64_t al1LoadSize = blockTiling_.stepKa * blockTiling_.blockBaseK * blockTiling_.stepM *
                            blockTiling_.blockBaseM * dtypeByte_ * blockTiling_.dbL1A;
-    uint32_t bl1LoadSize = CalBL1Bound() * dtypeByte_ * blockTiling_.dbL1B;
+    uint64_t bl1LoadSize = CalBL1Bound() * dtypeByte_ * blockTiling_.dbL1B;
     bool invalidL1LoadSize = al1LoadSize + bl1LoadSize > tilingData_.params.totalL1Size;
     return invalidL1LoadSize;
 }
@@ -880,7 +880,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTiling::DoLibApiTiling()
     dwt.al1Pbuffer = blockTiling_.dbL1A;
     dwt.bl1Pbuffer = blockTiling_.dbL1B;
     dwt.cl0Pbuffer = blockTiling_.dbL0C;
-    tilingData_.dwTiling.bl1Bound = CalBL1Bound();
+    tilingData_.dwTiling.bl1Bound = static_cast<uint32_t>(CalBL1Bound()); // bl1Bound不超过L1Size，不会超过uint32_t最大值
     dwt.singleCoreCout = blockTiling_.singleCoreM;
 
     uint64_t l1Cin1 = std::max(blockTiling_.singleCoreN /

@@ -30,8 +30,7 @@ constexpr float INT8_MAX_VALUE = 127.0f;
 
 // dynamic quant 基础模板  ub内单个尾轴或者多个尾轴
 template <typename T1, typename T2>
-class GeluDynamicQuant : public GeluQuantBase
-{
+class GeluDynamicQuant : public GeluQuantBase {
 public:
     __aicore__ inline GeluDynamicQuant(){};
     __aicore__ inline void Init(
@@ -70,6 +69,9 @@ private:
 
     TBuf<TPosition::VECCALC> scaleQueue_; // smooth scale buffer
     TBuf<TPosition::VECCALC> geluQueue_;  // gelu result
+    TBuf<TPosition::VECCALC> castInputFp32Queue_;
+    TBuf<TPosition::VECCALC> efrQueue_;
+
     /* global memory address */
     GlobalTensor<T1> xGm_;
     GlobalTensor<T2> inputScaleGm_;
@@ -84,21 +86,6 @@ private:
     uint32_t endAxisActualAlignLen_;
 
     float maxValue_ = 0.0;
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToF16 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ODD};
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF16ToI8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToF8 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToH8Round = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
-    constexpr static AscendC::MicroAPI::CastTrait castTraitF32ToH8Hybrid = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_HYBRID};
 };
 
 template <typename T1, typename T2>
@@ -138,6 +125,8 @@ __aicore__ inline void GeluDynamicQuant<T1, T2>::Init(
     pipe.InitBuffer(inQueue_, DOUBLE_BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(geluQueue_, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(scaleQueue_, coexistentNodeElementNum_ * sizeof(float));
+    pipe.InitBuffer(castInputFp32Queue_, coexistentNodeElementNum_ * sizeof(float));
+    pipe.InitBuffer(efrQueue_, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(outQueue_, DOUBLE_BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
     pipe.InitBuffer(scaleOutQueue_, DOUBLE_BUFFER_NUM, coexistentNodeElementNum_ * sizeof(float));
 
@@ -261,8 +250,19 @@ template <typename T1, typename T2>
 __aicore__ inline void GeluDynamicQuant<T1, T2>::ComputeGelu(LocalTensor<float>& geluRes, int32_t rowCount)
 {
     LocalTensor<T1> xLocal = inQueue_.DeQue<T1>();
+    LocalTensor<float> erfFp32 = efrQueue_.Get<float>();
     if (approximate_ == APPROXIMATE_NONE) {
-        ComputeGeluErf<T1>(xLocal, geluRes, endAxisActualAlignLen_ * rowCount);
+        if constexpr (IsSameType<T1, float>::value) {
+            Muls(erfFp32, xLocal, ONE_OVER_SQRT_TWO, endAxisActualAlignLen_ * rowCount);
+            Vec::Erf(geluRes, erfFp32, endAxisActualAlignLen_ * rowCount);
+            GeluV2ErfPost(geluRes, xLocal, geluRes, endAxisActualAlignLen_ * rowCount);
+        } else {
+            LocalTensor<float> castInputFp32 = castInputFp32Queue_.Get<float>();
+            Cast(castInputFp32, xLocal, RoundMode::CAST_NONE, endAxisActualAlignLen_ * rowCount);
+            Muls(erfFp32, castInputFp32, ONE_OVER_SQRT_TWO, endAxisActualAlignLen_ * rowCount);
+            Vec::Erf(geluRes, erfFp32, endAxisActualAlignLen_ * rowCount);
+            GeluV2ErfPost(geluRes, castInputFp32, geluRes, endAxisActualAlignLen_ * rowCount);
+        }
     } else {
         ComputeGeluTanh<T1>(xLocal, geluRes, endAxisActualAlignLen_ * rowCount);
     }
@@ -274,6 +274,7 @@ template <typename dstType, AscendC::RoundMode roundMode>
 __aicore__ inline void GeluDynamicQuant<T1, T2>::ComputeDynamicQuantRegbase(
     LocalTensor<float>& geluRes, LocalTensor<float>& scaleLocalFp32, int32_t rowCount)
 {
+    this->SetFloatOverflowModeForRegbase<dstType>();
     uint32_t dtypeSize = sizeof(float);
     uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
     uint16_t rowCountLocal = static_cast<uint16_t>(rowCount);
@@ -332,7 +333,7 @@ __aicore__ inline void GeluDynamicQuant<T1, T2>::ComputeDynamicQuantRegbase(
 
                 if constexpr (IsSameType<dstType, int8_t>::value) {
                     AscendC::MicroAPI::Cast<half, float, castTraitF32ToF16>(vregHalf, vregQuantRes, preg2);
-                    AscendC::MicroAPI::Cast<dstType, half, castTraitF16ToI8>(vregY, vregHalf, preg2);
+                    AscendC::MicroAPI::Cast<dstType, half, castTraitF16ToI8Rint>(vregY, vregHalf, preg2);
                 } else if constexpr (
                     IsSameType<dstType, fp8_e4m3fn_t>::value || IsSameType<dstType, fp8_e5m2_t>::value) {
                     AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToF8>(vregY, vregQuantRes, preg2);

@@ -154,13 +154,16 @@ endfunction()
 function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
     # set variables
     set(UT_COMMON_INC ${CMAKE_CURRENT_SOURCE_DIR}/../common CACHE STRING "ut common include path" FORCE)
+    set(UT_KERNEL_INC ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel CACHE STRING "ut kernel include path" FORCE)
 
     ## add opkernel ut common object: nn_op_kernel_ut_common_obj
     add_library(${OP_KERNEL_MODULE_NAME}_common_obj OBJECT)
     add_dependencies(${OP_KERNEL_MODULE_NAME}_common_obj json)
     file(GLOB OP_KERNEL_UT_COMMON_SRC
         ${UT_COMMON_INC}/test_cube_util.cpp
-        ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel/data_utils.cpp
+        ${UT_KERNEL_INC}/data_utils.cpp
+        ${UT_KERNEL_INC}/kernel_ut_data_helper.cpp
+        ${UT_KERNEL_INC}/kernel_ut_data_executor.cpp
     )
     target_sources(${OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         ${OP_KERNEL_UT_COMMON_SRC}
@@ -169,6 +172,7 @@ function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${ASCEND_DIR}/include/base/context_builder
+        ${UT_KERNEL_INC}
     )
     target_link_libraries(${OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -200,8 +204,12 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
 
     # add op graph ut test cases obj
     add_library(${OP_GRAPH_MODULE_NAME}_cases_obj OBJECT)
+    target_sources(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_PATH}/op_api/stub/opdev/platform.cpp
+    )
     
     target_include_directories(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+        ${UT_PATH}/op_api/stub
         ${UT_COMMON_INC}
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
@@ -213,6 +221,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
         ${ASCEND_DIR}/include/exe_graph
         ${ASCEND_DIR}/include/base/context_builder
         ${ASCEND_DIR}/include/ge/
+        ${ASCEND_DIR}/include/aclnn
         ${CMAKE_BINARY_DIR}/es_packages/include/es_math/
         ${CMAKE_BINARY_DIR}/es_packages/include/es_nn/
     )
@@ -353,7 +362,7 @@ function(add_modules_ut_sources)
 
     string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_api" OPAPI_FOUND_INDEX)
     if(${OPAPI_FOUND_INDEX} GREATER_EQUAL 0)
-        if(${target_dir} STREQUAL "")
+        if("${target_dir}" STREQUAL "")
             file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp)
         else()
             file(GLOB OPHOST_OPAPI_SRCS ${MODULE_DIR}/test_aclnn_*.cpp ${MODULE_DIR}/${target_dir}/test_aclnn_*.cpp)
@@ -380,7 +389,7 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
     set(fastOpTestSocVersions "" CACHE STRING "fastOp Test SocVersions")
 endif()
 
-# supportedSocVersion: ascend310p ascend910B1 ascend950pr_9599
+# supportedSocVersion: ascend310p ascend910B1 ascend950pr_9599 ascend350_355e
 function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
     set(DEPENDENCY_OPS "")
     set(temp_ops "")
@@ -597,7 +606,33 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
             set(kernel_cpp_name ${opName})
         endif()
 
-        set(kernelFile ${ASCEND_KERNEL_SRC_DST}/${opName}/${kernel_cpp_name}.cpp)
+        # 从 CMakeCache.txt 中获取 kernel_src_list，查找对应算子和 socVersion 的 KERNEL_SRC
+        set(kernel_src_from_cmake "")
+        set(cmake_cache_file "${CMAKE_BINARY_DIR}/CMakeCache.txt")
+        if(EXISTS ${cmake_cache_file})
+            file(STRINGS ${cmake_cache_file} kernel_src_line REGEX "^kernel_src_list:INTERNAL=")
+            if(kernel_src_line)
+                # 格式：OpType socVersion kernel_src;...
+                string(REGEX REPLACE "^kernel_src_list:INTERNAL=" "" kernel_src_values "${kernel_src_line}")
+                string(REPLACE "\\;" ";" kernel_src_values "${kernel_src_values}")
+                foreach(item IN LISTS kernel_src_values)
+                    string(REGEX MATCH "^${opType} ${ASCEND_COMPUTE_UNIT} (.+)" matched "${item}")
+                    if(matched AND CMAKE_MATCH_1)
+                        set(kernel_src_from_cmake "${CMAKE_MATCH_1}")
+                        message(STATUS "Found kernel_src from CMakeCache for ${opType} ${ASCEND_COMPUTE_UNIT}: ${kernel_src_from_cmake}")
+                        break()
+                    endif()
+                endforeach()
+            endif()
+        endif()
+
+        # 设置 kernel 文件路径
+        if(kernel_src_from_cmake AND NOT kernel_src_from_cmake STREQUAL "")
+            string(REGEX REPLACE "\\.cpp$" "" kernel_src_base "${kernel_src_from_cmake}")
+            set(kernelFile ${ASCEND_KERNEL_SRC_DST}/${opName}/${kernel_src_base}.cpp)
+        else()
+            set(kernelFile ${ASCEND_KERNEL_SRC_DST}/${opName}/${kernel_cpp_name}.cpp)
+        endif()
         set_source_files_properties(${kernelFile} PROPERTIES GENERATED TRUE)
 
         set(testCaseFileName "test_${kernel_cpp_name}")
@@ -607,7 +642,11 @@ function(AddOpTestCase opName supportedSocVersion otherCompileOptions)
         if(target_dir STREQUAL "")
             file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/${testCaseFileName}*.cpp)
         else()
-            file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/${testCaseFileName}*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/${target_dir}/${testCaseFileName}*.cpp)
+            if(NOT DEFINED multi_kernel_target)
+                file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/${testCaseFileName}*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/${target_dir}/${testCaseFileName}*.cpp)
+            else()
+                file(GLOB OPKERNEL_CASES_SRC ${CMAKE_CURRENT_SOURCE_DIR}/${target_dir}/${testCaseFileName}*.cpp)
+            endif()
         endif()
 
         get_property(LIBSEXIST GLOBAL PROPERTY OPKERNEL_OBJECT_LIBS)

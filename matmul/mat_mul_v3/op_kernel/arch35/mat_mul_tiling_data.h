@@ -12,8 +12,7 @@
  * \file mat_mul_tiling_data.h
  * \brief
  */
-#ifndef __OP_KERNEL_MATMUL_TILING_DATA_H__
-#define __OP_KERNEL_MATMUL_TILING_DATA_H__
+#pragma once
 
 #include "kernel_tiling/kernel_tiling.h"
 
@@ -194,8 +193,8 @@ struct MatMulToMulBasicTilingData{
     uint32_t baseK = 0;
     uint32_t tailK = 0;
     uint32_t loopK = 1;
+    uint32_t loopM = 1;
     bool dataCopyMode = false;
 };
 #pragma pack(pop)
 
-#endif // __OP_KERNEL_MATMUL_TILING_DATA_H__

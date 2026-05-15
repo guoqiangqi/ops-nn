@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef MATMUL_BLOCK_MMAD_MX_QUANT_H
-#define MATMUL_BLOCK_MMAD_MX_QUANT_H
+#pragma once
 #include "../utils/layout_utils.h"
 #include "../utils/common_utils.h"
 #include "../utils/quant_batch_matmul_constant.h"
@@ -777,7 +776,7 @@ public:
             uint64_t offsetAl1 = l1BufferAOffset_[l1BufId];
             CopyScalesInL1(scaleAGlobal, scaleBGlobal, tileL1L0Param, iter0, scaleL1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
-            biasBufId_ = abL1LoopCnt_ & 1;
+            biasBufId_ = scaleL1BufId;
             UpdateKL1(tileL1L0Param, iter0);
             CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
             if (isBias_ && iter0 == 0) {
@@ -851,4 +850,4 @@ private:
 }  // namespace Block
 }  // namespace Gemm
 }  // namespace Cmct
-#endif
+

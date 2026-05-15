@@ -13,8 +13,7 @@
  * \file matmul_v3_tiling_helper.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_V3_TILING_HELPER_H__
-#define __OP_HOST_MATMUL_V3_TILING_HELPER_H__
+#pragma once
 
 #include "matmul_v3_common_advanced.h"
 #include "matmul_v3_compile_info_advanced.h"
@@ -40,8 +39,15 @@ public:
         MatMulV3RunInfo& runInfo);
     static void ResetFullLoadLoadBalance(MatMulV3RunInfo& runInfo);
     static bool IsSelfNonContiguous(const gert::TilingContext *context);
+    static void GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                  MatMulV3RunInfo& runInfo, const gert::TilingContext* context);
+    static double GetHbmBW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                           fe::PlatFormInfos* platformInfo);
+    static double GetL2BW(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                          fe::PlatFormInfos* platformInfo);
+    static double GetCoreFreq(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                              fe::PlatFormInfos* platformInfo);
 };
 }
 }
 
-#endif // __OP_HOST_MATMUL_V3_TILING_HELPER_H__

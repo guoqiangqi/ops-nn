@@ -34,10 +34,10 @@ namespace conv_ops_tiling {
 using conv_tiling::IterateMNOrder;
 using conv_tiling::TPosition;
 using conv_tiling::BoundType;
-class Conv2dTilingCache : public ConvTilingCache<Conv2dCacheTilingData>
-{
+class Conv2dTilingCache : public ConvTilingCache<Conv2dCacheTilingData> {
 public:
-    static Conv2dTilingCache& GetInstance() {
+    static Conv2dTilingCache& GetInstance()
+    {
         static Conv2dTilingCache instance;
         return instance;
     }
@@ -153,10 +153,10 @@ private:
     ge::graphStatus CheckOutputShape();
     ge::graphStatus CheckInputDesc();
     ge::graphStatus CheckParamsDtype();
+    ge::graphStatus CheckParamsDtypeWithBias(std::vector<std::vector<ge::DataType>> supportedTypesList);
+    ge::graphStatus CheckParamsDtypeWithoutBias(std::vector<std::vector<ge::DataType>> supportedTypesList);
     ge::graphStatus CheckLoad3DLimits();
-    ge::graphStatus CheckDmaLimits();
     ge::graphStatus CheckL1SizeLimitsKernelFullLoad(bool isC04);
-    ge::graphStatus CheckL1SizeLimitsKernelSplit();
     ge::graphStatus CheckInstructionLimits();
     ge::graphStatus CheckDisContinuousInstrLimits();
     ge::graphStatus CheckQuantDescLegal();
@@ -209,6 +209,8 @@ private:
     uint64_t GetFmapCopyMode();
     uint64_t GetEnableInnerBatch();
     void ReSetTilingKeyPara();
+    uint64_t GetNoPad() const;
+    uint64_t GetSmallWeightVal();
 
     int32_t BasicBlockSortFWDimScores(vector<tuple<uint64_t, float, uint32_t, double>>& scores);
     ge::graphStatus GetConv2DAxisPosInfo();
@@ -221,6 +223,7 @@ private:
     ge::graphStatus GetDisContinuousFlag();
     ge::graphStatus ParseFmapShape();
     ge::graphStatus ParseWeightShape();
+    ge::graphStatus CheckBiasShapeLegal(size_t idxC, uint32_t biasDimNum);
     ge::graphStatus ParseBiasShape();
     ge::graphStatus ParseOutputShape();
     ge::graphStatus GetNodeType();
@@ -242,6 +245,8 @@ private:
     bool CheckScaleLegal(uint32_t scaleIndex, uint8_t& quantMode, const std::string& scaleType);
     ge::Format GetWeightFormat() const;
     gert::Shape GetWeightShape(const gert::StorageShape* weightShapePtr) const;
+    void SetUnionDataXt(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling);
+    void PrintInputArgs(shared_ptr<tuningtiling::Conv2DV2InputArgs> conv2DInput);
 };
 }
 }

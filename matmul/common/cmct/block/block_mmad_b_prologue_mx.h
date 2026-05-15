@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef CMCT_BLOCK_BLOCK_MMAD_B_PROLOGUE_MX_H
-#define CMCT_BLOCK_BLOCK_MMAD_B_PROLOGUE_MX_H
+#pragma once
 
 #include "../utils/common_utils.h"
 #include "../utils/gemm_type.h"
@@ -555,7 +554,7 @@ private:
         dn2NzParams.dValue = height;
         dn2NzParams.nValue = CeilDiv(static_cast<uint64_t>(width), static_cast<uint64_t>(SCALE_COPY_GROUP_SIZE));
         dn2NzParams.srcDnMatrixStride = SCALE_COPY_DEFAULT_STRIDE;
-        dn2NzParams.srcDValue = CeilDiv(gScaleCol, SCALE_COPY_GROUP_SIZE);
+        dn2NzParams.srcDValue = CeilDiv(static_cast<uint64_t>(gScaleCol), static_cast<uint64_t>(SCALE_COPY_GROUP_SIZE));
         dn2NzParams.dstNzC0Stride = CeilDiv(static_cast<uint64_t>(col), static_cast<uint64_t>(SCALE_COPY_GROUP_SIZE));
         dn2NzParams.dstNzNStride = SCALE_COPY_DEFAULT_NS_STRIDE;
         dn2NzParams.dstNzMatrixStride = SCALE_COPY_DEFAULT_STRIDE;
@@ -699,4 +698,4 @@ private:
     static constexpr TEventID eventIdsFixToM_[2] = {0, 1};
 };
 } // namespace Cmct::Gemm::Block
-#endif
+
