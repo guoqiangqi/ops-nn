@@ -73,7 +73,10 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
     isUbQuant_ = true;
     InitCompileInfo();
     SetTransAttr(trans_);
-    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
+    if (!SetPlatformInfoForTiling()) {
+        OP_LOGE(inputParams_.opName, "SetPlatformInfoForTiling fail");
+        return ge::GRAPH_FAILED;
+    }
 
     auto* platformInfoPtr = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
@@ -84,7 +87,10 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
     inputParams_.aDtype = ge::DT_INT8;
     inputParams_.bDtype = ge::DT_INT8;
 
-    OP_LOGE_IF(!DoBasicTiling(), ge::GRAPH_FAILED, inputParams_.opName, "DoBasicTiling failed.");
+    if (!DoBasicTiling()) {
+        OP_LOGE(inputParams_.opName, "DoBasicTiling failed.");
+        return ge::GRAPH_FAILED;
+    }
 
     constexpr uint32_t BASE_M = 128;
     constexpr uint32_t BASE_N = 256;
@@ -146,7 +152,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::CheckContext()
     auto attrs = context_->GetAttrs();
 
     OP_TILING_CHECK(
-        attrs == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Function context_.GetAttrs() failed!"),
+        attrs == nullptr, OP_LOGE(inputParams_.opName, "Function context_.GetAttrs() failed!"),
         return ge::GRAPH_FAILED);
 
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
@@ -159,7 +165,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::CheckContext()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
     OP_TILING_CHECK(
         context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
-        CUBE_INNER_ERR_REPORT(
+        OP_LOGE(
             inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
             context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
         return ge::GRAPH_FAILED);
@@ -177,7 +183,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::GetShapeAttrsInfo()
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
 
     if (CheckContext() != ge::GRAPH_SUCCESS) {
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid context.");
+        OP_LOGE(inputParams_.opName, "Invalid context.");
         return ge::GRAPH_FAILED;
     }
 
@@ -289,9 +295,15 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::SetPlatformInfoForTiling()
     if (!compileInfoInit_) {
         InitCompileInfo();
     }
-    OP_LOGE_IF(compileInfo_.aicNum <= 0, false, inputParams_.opName, "coreNum <= 0");
+    if (compileInfo_.aicNum <= 0) {
+        OP_LOGE(inputParams_.opName, "coreNum <= 0");
+        return false;
+    }
     aicoreParams_.aicNum = compileInfo_.aicNum;
-    OP_LOGE_IF(compileInfo_.l2Size <= 0, false, inputParams_.opName, "l2Size <= 0");
+    if (compileInfo_.l2Size <= 0) {
+        OP_LOGE(inputParams_.opName, "l2Size <= 0");
+        return false;
+    }
     compileInfo_.l2Size = compileInfo_.l2Size == L2_FAKE_SIZE * MB_SIZE ? L2_REAL_SIZE * MB_SIZE : compileInfo_.l2Size;
     inputParams_.libApiWorkSpaceSize = compileInfo_.workspaceNum;
     aicoreParams_.ubSize = compileInfo_.ubSize;
