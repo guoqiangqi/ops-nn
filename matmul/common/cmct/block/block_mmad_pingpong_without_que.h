@@ -560,13 +560,6 @@ public:
         fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
         fixpipeParams.dstStride = fixpipeParams.nSize;
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
-        if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-            fixpipeParams.quantPre = QuantMode_t::F322BF16;
-        } else if (AscendC::IsSameType<C_T, half>::value) {
-            fixpipeParams.quantPre = QuantMode_t::F322F16;
-        } else if (AscendC::IsSameType<C_T, float>::value) {
-            fixpipeParams.quantPre = QuantMode_t::NoQuant;
-        }
         fixpipeParams.dualDstCtl = static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
         fixpipeParams.unitFlag = 0;
         fixpipeParams.params.ndNum = 1;
@@ -576,14 +569,15 @@ public:
     }
 
     // Fixpipe: copy L0C to UB of two aiv
-    // 偶数baseM走DUAL_DST_SPLIT_M单指令(性能优), 奇数baseM走两条Fixpipe兼容
+    // 非随路quantPre走DUAL_DST_SPLIT_M单指令(性能优), 需要Quant走两条Fixpipe兼容
     __aicore__ inline void DoubleCopyOut(
         const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
     {
-        if (baseM % 2 != 0) {
-            DoubleCopyOutTwoFixpipe(dstLocal, l0cOffset, baseM, baseN);
-        } else {
+        if (AscendC::IsSameType<C_T, float>::value) {
+            // splitM不支持quantPre
             DoubleCopyOutDualSplitM(dstLocal, l0cOffset, baseM, baseN);
+        } else {
+            DoubleCopyOutTwoFixpipe(dstLocal, l0cOffset, baseM, baseN);
         }
     }
 
