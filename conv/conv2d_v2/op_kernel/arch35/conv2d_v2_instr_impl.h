@@ -489,6 +489,7 @@ private:
         uint64_t aL1Mi = this->hiLoadL1 * self_->ctx.convTilingData->convApiTiling.orgWi;
         if (aL1Mi > N_VALUE_MAX) {
             uint64_t hiLoadPerStep = N_VALUE_MAX / self_->ctx.convTilingData->convApiTiling.orgWi;
+            hiLoadPerStep = hiLoadPerStep / ADDR_ALIGN_SIZE * ADDR_ALIGN_SIZE;
             uint64_t step = CeilDiv(this->hiLoadL1, hiLoadPerStep);
             uint64_t hiLoadTail = this->hiLoadL1 % hiLoadPerStep;
             if (hiLoadTail == 0) {
