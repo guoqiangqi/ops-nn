@@ -169,7 +169,7 @@ def {}({}, kernel_name="{}", impl_mode=""):
     bisheng = os.environ.get('BISHENG_REAL_PATH')
     if bisheng is None:
         bisheng = shutil.which("bisheng")
-    if bisheng != None:
+    if bisheng is not None:
         bisheng_path = os.path.dirname(bisheng)
         tikcpp_path = os.path.realpath(os.path.join(bisheng_path, "..", "..", "tikcpp"))
     else:
@@ -357,7 +357,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
             else:
                 src_file = os.path.join(impl_path, self.op_file, self.kernel_src + ".cpp")
             if not os.path.exists(src_file):
-                print(f"[ERROR]: operator: {self.op_file} source file: {src_file} does not found, please check.")
+                print(f"[WARNING]: operator: {self.op_file} source file: {src_file} does not found, please check.")
                 return
         out_path = os.path.abspath(path)
         if self.dynamic_shape and not out_path.endswith('dynamic'):

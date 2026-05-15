@@ -31,6 +31,7 @@ constexpr uint32_t NUM_FIVE = 5;
 constexpr uint32_t MAX_K_VALUE_SPLIT_K = 32768;
 // 暂定切HkWk准入为8192
 constexpr uint32_t MAX_K_VALUE_TILING_KERNEL = 8192;
+constexpr uint32_t MAX_K_VALUE_FP32_DN = 2048;
 
 class Conv3DDXV2InnerProductTiling : public Conv3DBackpropInputV2TilingArch35 {
 public:
@@ -60,13 +61,13 @@ protected:
         L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t curHiWiSize,
         bool isNeedShrinkStepKa = false);
     bool IsHkWkAligned(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
-    void UpdateIsBiasFullLoad(L1TilingParams& l1Params);
+    void UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CalcBL1Size(const L1TilingParams& l1Params, const L0TilingParams& l0Params, uint64_t& bL1Size);
     void SetSingleCoreInfoCore(
         CoreTilingParams& coreParams, L0TilingParams& l0Params, uint64_t hwI, uint32_t kernelDHW, uint64_t kSCnt);
 
     virtual void InitBaseMNK(L0TilingParams& l0Params);
-    virtual void InitL1Params(L1TilingParams& l1Params);
+    virtual void InitL1Params(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     virtual void SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     virtual void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params);
 
@@ -87,7 +88,6 @@ protected:
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
     void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CloseL0PingPong(L0TilingParams& l0Params);
-    void AdjustBaseKForSplitK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
     uint64_t GetCVRation();
 
     bool GetTilingFromRepo();
@@ -110,6 +110,8 @@ private:
     uint32_t CalculateMaxBaseM(uint32_t baseN);
     void AdjustBaseMWhenSmallN(uint32_t& baseM, uint32_t baseN, const L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo);
     void AdjustBaseNWhenSmallM(uint32_t& baseN, uint32_t baseM, const L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo);
+    void AdjustBaseMNCommon(L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo, uint32_t& baseM, uint32_t& baseN, uint32_t& baseK);
+    void AdjustBaseKForSplitK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
     uint32_t CalculateOptimalBaseK(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo);
     void UpdateL0CBufferMode(L0TilingParams& l0Params);
     uint32_t GetLoadB1Condition();

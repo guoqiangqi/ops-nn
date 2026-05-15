@@ -214,11 +214,10 @@ using GetStepSmallKFunc = uint64_t (*)(const MatMulV3Args&, const MatMulV3RunInf
 const static std::map<NpuArch, GetStepSmallKFunc> GetStepSmallKFuncMap = {
     {NpuArch::DAV_3510, GetStepSmallKDav3510},
 };
-} // namespace
 
 static uint64_t GetMaxBaseWithLimit(
-    const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, uint64_t baseMNBufferLimit,
-    uint64_t baseAlignUnit, bool isRightMatrix, bool isMemoryBound)
+    const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+    uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix, bool isMemoryBound)
 {
     uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
     // baseK限制，cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束
@@ -289,6 +288,7 @@ static void GetBaseK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
         }
     }
 }
+}  // namespace
 
 namespace optiling {
 namespace matmul_v3_advanced {
@@ -435,8 +435,10 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
                                   (args.isBTrans ? BASIC_BLOCK_SIZE_16 : innerAlignUnit / args.bDtypeSize);
 
     // 计算候选解集的上界
-    uint64_t maxBaseM = GetMaxBaseWithLimit(compileInfo, args, baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
-    uint64_t maxBaseN = GetMaxBaseWithLimit(compileInfo, args, baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
+    uint64_t maxBaseM =
+        GetMaxBaseWithLimit(compileInfo, args, baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
+    uint64_t maxBaseN =
+        GetMaxBaseWithLimit(compileInfo, args, baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
 
     runInfo.baseM = std::max(BASIC_BLOCK_SIZE_16, std::min(maxBaseM, BASIC_BLOCK_SIZE_256));
     runInfo.baseN = std::max(
@@ -460,10 +462,9 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
             // 当前解满足cubebound并且负载均衡率更高
             bool cubeBoundCond = curCubeBoundParam <= runInfo.cubeBoundEdge && curBalanceRate > balanceRate;
             // 综合评选负载均衡和计算访存能力
-            bool balanceCond =
-                ((curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundParam / balanceRate)) ||
-                ((std::abs(curCubeBoundParam / curBalanceRate - runInfo.cubeBoundParam / balanceRate) < EPSILON) &&
-                 curBalanceRate > balanceRate);
+            bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (runInfo.cubeBoundParam / balanceRate)) ||
+                               ((std::abs(curCubeBoundParam / curBalanceRate - runInfo.cubeBoundParam / balanceRate) < EPSILON) &&
+                                curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
                 runInfo.baseM = curBaseM;
                 runInfo.baseN = curBaseN;
@@ -484,8 +485,8 @@ void MatMulV3TilingHelper::GetRebalanceBlock(
 
 double MatMulV3TilingHelper::GetHbmBW(fe::PlatFormInfos* platformInfo)
 {
-    std::string coreCntStr = "";
-    std::string ddrRateStr = "";
+    std::string coreCntStr = "32";
+    std::string ddrRateStr = "31";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
     return GetCoreFreq(platformInfo) * std::atoi(coreCntStr.c_str()) * std::atoi(ddrRateStr.c_str()) / KB_SIZE;
@@ -493,8 +494,8 @@ double MatMulV3TilingHelper::GetHbmBW(fe::PlatFormInfos* platformInfo)
 
 double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
 {
-    std::string coreCntStr = "";
-    std::string l2RateStr = "";
+    std::string coreCntStr = "32";
+    std::string l2RateStr = "100";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
     return GetCoreFreq(platformInfo) * std::atoi(coreCntStr.c_str()) * std::atoi(l2RateStr.c_str()) / KB_SIZE;
@@ -502,7 +503,7 @@ double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
 
 double MatMulV3TilingHelper::GetCoreFreq(fe::PlatFormInfos* platformInfo)
 {
-    std::string freqStr = "";
+    std::string freqStr = "1650";
     platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
     return std::atoi(freqStr.c_str()) / static_cast<double>(THOUSAND_NUM);
 }

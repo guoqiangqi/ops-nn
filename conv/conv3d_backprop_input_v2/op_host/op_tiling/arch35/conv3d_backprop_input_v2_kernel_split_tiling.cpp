@@ -30,6 +30,7 @@ using Ops::NN::Optiling::RecursiveSum;
 namespace {
 constexpr uint32_t KERNEL_SPLIT_HW = 1;
 constexpr uint32_t KERNEL_SPLIT_H = 2;
+constexpr uint32_t CV_FUSE_COUT1_LIMIT = 2;
 } // namespace
 
 namespace Ops {
@@ -146,6 +147,10 @@ void Conv3DDXV2KernelSplitTiling::SetParamForKernelSplit(bool isKernelSplitOnlyH
 
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHW11Enable()
 {
+    // 有 bias 场景暂不支持 1*1 kernel 拆分
+    if (hasBiasFlag_) {
+        return false;
+    }
     uint64_t mValueForCheck = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t nValueForCheck = static_cast<uint64_t>(runInfo_.dedx_cin1_g) * BLOCK_CUBE;
     uint64_t kValueForCheck = runInfo_.dedy_cout1_g * BASIC_BLOCK_SIZE_32 / dtypeByteL0b_;
@@ -203,7 +208,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckShapeConditions()
     }
 
     // 经验值，耦合架构下，K轴小场景kernel拆分没有明显收益，会引入更多scaler
-    if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= 2) {
+    if (IsSocVersionFuse(context_) && runInfo_.dedy_cout1 <= CV_FUSE_COUT1_LIMIT) {
         return false;
     }
 
@@ -322,7 +327,7 @@ bool Conv3DDXV2KernelSplitTiling::CheckDtypeCompatibility()
 
     size_t filterIndex = FILTER_INDEX;
     size_t outputBackpropIndex = OUTPUT_BP_INDEX;
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
         outputBackpropIndex = FILTER_INDEX;
         filterIndex = OUTPUT_BP_INDEX;
     }
@@ -347,9 +352,8 @@ bool Conv3DDXV2KernelSplitTiling::CheckBasicConstraints()
         return false;
     }
 
-    if (runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW ||
-        (runInfo_.filterFormat != ge::FORMAT_NCDHW && runInfo_.filterFormat != ge::FORMAT_NDHWC)) {
-        return false; // kernelsplit only support fmap_format and output_format NCDHW
+    if (runInfo_.filterFormat != ge::FORMAT_NCDHW && runInfo_.filterFormat != ge::FORMAT_NDHWC) {
+        return false;
     }
 
     bool isPadAlign = (runInfo_.pad_u == runInfo_.pad_d && runInfo_.pad_l == runInfo_.pad_r);
@@ -378,6 +382,10 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSizeStrideMatch(
 
 bool Conv3DDXV2KernelSplitTiling::TryKernelSplitHW(uint32_t bestBaseMN)
 {
+    // 因为ub重排后搬出GM（NCDHW->NDHWC），数据必须32B对齐，无法实现
+    if (runInfo_.outBackpropFormat != ge::FORMAT_NCDHW || runInfo_.yFormat != ge::FORMAT_NCDHW) {
+        return false;
+    }
     constexpr int32_t kernelSplitStrideVal = 2; // 2:当前仅stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize1 = 1;    // 1:当前支持kernel等于1, stride等于2的kernel拆分
     constexpr uint32_t splitKernelSize2 = 2;    // 2:当前支持kernel等于2, stride等于2的kernel拆分
@@ -414,6 +422,11 @@ bool Conv3DDXV2KernelSplitTiling::TryKernelSplitH(uint32_t bestBaseMN)
 bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
 {
     if (!CheckDtypeCompatibility() || !CheckBasicConstraints() || !CheckShapeValue()) {
+        return false;
+    }
+
+    // kernel拆分不支持offsetX
+    if (runInfo_.offsetX != 0) {
         return false;
     }
 
@@ -500,7 +513,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    InitL1Params(l1Params);
+    InitL1Params(l1Params, l0Params);
 
     // 设置MN和循环轴的核间切分策略, 允许重写BaseMNK
     CoreTilingParams coreParams;

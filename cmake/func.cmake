@@ -278,6 +278,45 @@ function(add_aicpu_cust_kernel_modules target_name)
   endif()
 endfunction()
 
+# Compiles aicpu source as OBJECT for host side (x86).
+# Collects into AICPU_HOST_OBJ_TARGETS; linking into libnn_constant_folding_ops.so
+# is done in symbol.cmake gen_aicpu_const_symbol().
+function(add_aicpu_host_kernel_modules host_target_name)
+  message(STATUS "add_aicpu_host_kernel_modules for ${host_target_name}")
+  if(NOT TARGET ${host_target_name})
+    add_library(${host_target_name} OBJECT)
+    target_include_directories(${host_target_name} PRIVATE
+        ${AICPU_INCLUDE}
+        ${CANN_3RD_LIB_PATH}/eigen
+    )
+    target_compile_definitions(
+      ${host_target_name} PRIVATE
+                    _FORTIFY_SOURCE=2
+                    google=ascend_private
+    )
+    target_compile_options(
+      ${host_target_name} PRIVATE
+                    -Dgoogle=ascend_private
+                    -fvisibility=hidden ${AICPU_DEFINITIONS}
+    )
+    target_link_libraries(
+      ${host_target_name}
+      PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx14,intf_pub_cxx14>>
+              $<BUILD_INTERFACE:dlog_headers>
+              Eigen3::EigenNn
+    )
+    
+    get_property(_host_targets GLOBAL PROPERTY AICPU_HOST_OBJ_TARGETS)
+    if (NOT host_target_name IN_LIST _host_targets)
+      set_property(GLOBAL APPEND PROPERTY
+        AICPU_HOST_OBJ_TARGETS ${host_target_name})
+      message(STATUS "Aicpu regist host target: ${host_target_name}")
+    else()
+      message(STATUS "Skip duplicate target: ${host_target_name}")
+    endif()
+  endif()
+endfunction()
+
 function(add_graph_plugin_modules)
   if(NOT TARGET ${GRAPH_PLUGIN_NAME}_obj)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -294,6 +333,7 @@ function(add_graph_plugin_modules)
       ${ASCEND_DIR}/include/exe_graph
       ${ASCEND_DIR}/include/base/context_builder
       ${ASCEND_DIR}/include/ge
+      ${ASCEND_DIR}/include/aclnn
     )
     target_compile_definitions(${GRAPH_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -441,11 +481,15 @@ endfunction()
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # 需一一对应
 function(add_modules_sources)
-  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
-  set(oneValueArgs DIR DISABLE_IN_OPP)
+  set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DIR)
+  set(oneValueArgs DISABLE_IN_OPP)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-  set(SOURCE_DIR ${MODULE_DIR})
+  if(MODULE_DIR)
+    set(SOURCE_DIR ${MODULE_DIR})
+  else()
+    set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
 
   add_opbase_modules()
 
@@ -632,6 +676,11 @@ function(add_kernel_sources)
 
   if(NOT simplified_key)
     set(simplified_key "0")
+  else()
+    string(TOLOWER "${simplified_key}" simplified_key_lower)
+    if(simplified_key_lower STREQUAL "none")
+      set(simplified_key "None")
+    endif()
   endif()
 
   if(NOT impl_mode)
@@ -639,6 +688,7 @@ function(add_kernel_sources)
   endif()
 
   set(auto_sync_option "")
+  string(TOLOWER "${auto_sync}" auto_sync)
   if(auto_sync STREQUAL "false")
     set(auto_sync_option ${auto_sync})
   endif()
@@ -651,23 +701,22 @@ function(add_kernel_sources)
     set(target_compute_units "${ASCEND_COMPUTE_UNIT}")
   endif()
 
-  set(current_kernel_src_list "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
-  set(current_simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
-  set(current_impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
-  set(current_auto_sync_list "${op_type} ${target_compute_units} ${auto_sync_option}")
-  set(current_option_list "${op_type} ${target_compute_units} ${unit_options}")
-
-  list(APPEND kernel_src_list ${current_kernel_src_list})
-  list(APPEND simplified_key_list ${current_simplified_key_list})
-  list(APPEND impl_mode_list ${current_impl_mode_list})
-  list(APPEND auto_sync_list ${current_auto_sync_list})
-  list(APPEND option_list ${current_option_list})
-
+  list(APPEND kernel_src_list "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
+  list(APPEND simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
+  list(APPEND impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
   set(kernel_src_list ${kernel_src_list} CACHE INTERNAL "kernel_src")
   set(simplified_key_list ${simplified_key_list} CACHE INTERNAL "simplified_key")
   set(impl_mode_list ${impl_mode_list} CACHE INTERNAL "impl_mode")
-  set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
-  set(option_list ${option_list} CACHE INTERNAL "options")
+  
+  if(auto_sync_option STREQUAL "false")
+    list(APPEND auto_sync_list "${op_type} ${target_compute_units} ${auto_sync_option}")
+    set(auto_sync_list ${auto_sync_list} CACHE INTERNAL "auto_sync")
+  endif()
+  if(unit_options)
+    list(APPEND option_list "${op_type} ${target_compute_units} ${unit_options}")
+    set(option_list ${option_list} CACHE INTERNAL "options")
+  endif()
+
 
   # 标记此算子已处理完成
   set(${cache_key} "${op_type}" CACHE INTERNAL "Cached op_type for ${op_name} on ${ASCEND_COMPUTE_UNIT}")
@@ -759,8 +808,8 @@ endfunction()
 # convert short socVersion to long socVersion
 ###################################################################################################
 function(map_compute_unit compute_unit compute_unit_long)
-    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "mc62cm12a")
-    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "mc62cm12aa")
+    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "ascend350" "mc62cm12a")
+    set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
     list(FIND compute_unit_keys ${compute_unit} index)
     if(NOT index EQUAL -1)
         list(GET compute_unit_values ${index} mapped_value)
@@ -774,7 +823,7 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "mc62cm12aa")
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
   set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
