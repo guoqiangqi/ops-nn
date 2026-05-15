@@ -480,7 +480,7 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf *self) {
     }
 }
 
-template <class Intf>
+template <class Intf, bool HAS_BIAS>
 static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<typename Intf::SrcAT> &l0a,
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c, uint8_t &l0PingPongFlag)
 {
@@ -494,11 +494,13 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf *self, LocalTensor<type
         if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx)) {
             continue;
         }
-        ComputeForKIter<Intf>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
+        ComputeForKIter<Intf, HAS_BIAS>(self,l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag);
         isFirstDk = false;
     }
-    if (!self->ctx.computeBiasOnce_ && self->ctx.hasBias_) {
-        ComputeForBias<Intf>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
+    if constexpr (HAS_BIAS) {
+        if (!self->ctx.computeBiasOnce_) {
+            ComputeForBias<Intf, HAS_BIAS>(self, l0a, l0b, l0c, isFirstDk, l0PingPongFlag);
+        }
     }
 }
 
@@ -549,14 +551,24 @@ static __aicore__ inline void Compute(Intf *self)
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     //有bias场景 加bias再退出
     if (!self->ctx.needComputeFlag_) {
-        ComputeForBias<Intf>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
+        if (self->ctx.hasBias_) {
+            ComputeForBias<Intf, true>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
+        }
         self->ctx.needComputeFlag_ = true;
         FreeFullLoadL1Tensor<Intf>(self);
     } else {
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
-            ComputeForNoTilingHWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
+            if (self->ctx.hasBias_) {
+                ComputeForNoTilingHWk<Intf, true>(self, l0a, l0b, l0c, l0PingPongFlag);
+            } else {
+                ComputeForNoTilingHWk<Intf, false>(self, l0a, l0b, l0c, l0PingPongFlag);
+            }
         } else {
-            ComputeForTilingHkWk<Intf>(self, l0a, l0b, l0c, l0PingPongFlag);
+            if (self->ctx.hasBias_) {
+                ComputeForTilingHkWk<Intf, true>(self, l0a, l0b, l0c, l0PingPongFlag);
+            } else {
+                ComputeForTilingHkWk<Intf, false>(self, l0a, l0b, l0c, l0PingPongFlag);
+            }
         }
     }
     ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
