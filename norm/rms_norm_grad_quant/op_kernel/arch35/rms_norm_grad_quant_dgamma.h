@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,20 +9,20 @@
  */
 
 /*!
- * \file rms_norm_grad_regbase_dgamma.h
- * \brief RmsNorm regbase dgamma
+ * \file rms_norm_grad_quant_regbase_dgamma.h
+ * \brief RmsNormGradQuant regbase dgamma
  */
 
-#ifndef RMS_NORM_GRAD_REGBASE_DGAMMA_H
-#define RMS_NORM_GRAD_REGBASE_DGAMMA_H
+#ifndef RMS_NORM_GRAD_QUANT_DGAMMA_H
+#define RMS_NORM_GRAD_QUANT_DGAMMA_H
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
-#include "rms_norm_grad_dgamma_regbase_helper.h"
+#include "rms_norm_grad_quant_dgamma_helper.h"
 
-namespace RmsNormGrad {
+namespace RmsNormGradQuant {
 using namespace AscendC;
-template <typename DY_TYPE, typename X_TYPE, typename RSTD_TYPE, int32_t TILING_KEY, int32_t BUFFER_NUM = 2>
+template <typename DY_TYPE, typename X_TYPE, typename RSTD_TYPE, bool IS_FULL_LOAD, int32_t BUFFER_NUM = 2>
 class RegbaseDgamma {
 public:
     __aicore__ inline RegbaseDgamma(TPipe* pipe, const RmsNormGradRegbaseTilingData* tilingData)
@@ -59,7 +59,7 @@ public:
         Ppipe_->InitBuffer(xQueue_, BUFFER_NUM, (rowsPerUB_ * colsPerLoopAlign_ * sizeof(float)));
         Ppipe_->InitBuffer(dgammaQueue_, BUFFER_NUM, ((rowsPerUB_ + 1) * colsPerLoopAlign_ * sizeof(float)));
 
-        if (TILING_KEY == 7001) {
+        if (!IS_FULL_LOAD) {
             Ppipe_->InitBuffer(
                 binaryAddCacheQueue_, BUFFER_NUM,
                 ((tiling_->binaryAddKDG + RESERVESIZE) * colsPerLoopAlign_ * sizeof(float)));
@@ -118,7 +118,7 @@ public:
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             // 计算二分累加前的乘法计算
             for (uint16_t k = 0; k < static_cast<uint16_t>(curRowsNum); k++) {
-                CalcMulRes<DY_TYPE, X_TYPE, RSTD_TYPE, TILING_KEY>(
+                CalcMulRes<DY_TYPE, X_TYPE, RSTD_TYPE, IS_FULL_LOAD>(
                     dyAddr, xAddr, rstdAddr, dgammaOutAddr, pregMain, (k * colsRegLoopCount) * vlFp32_, k);
             }
         }

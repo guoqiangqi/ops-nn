@@ -48,14 +48,14 @@ extern "C" __global__ __aicore__ void rms_norm_grad_quant(
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradQuantRegbaseTilingData, tilingData, tiling);
         AscendC::TPipe pipe;
         const RmsNormGradQuantRegbaseDxTilingData* __restrict tilingDataDx = &tilingData.dxTilingData;
-        RmsNormGradQuant::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DGAMMA, DTYPE_SCALES_X, DTYPE_ZERO_POINT_X, false, false, true> opDX(
+        RmsNormGradQuant::RegbaseDxFullLoad<DTYPE_DY, DTYPE_X, DTYPE_GAMMA, DTYPE_DX, DTYPE_DGAMMA, DTYPE_SCALES_X, DTYPE_ZERO_POINT_X, false, false, true> opDX(
             &pipe, tilingDataDx);
         opDX.Init(dy, x, rstd, gamma, scales_x, zero_point_x, dx, dgamma);
         opDX.Process();
         AscendC::PipeBarrier<PIPE_ALL>();
         pipe.Reset();
         const RmsNormGradQuantRegbaseTilingData* __restrict tilingDataDgamma = &tilingData;
-        RmsNormGradQuant::RegbaseDgamma<DTYPE_DY> opDgamma;
+        RmsNormGradQuant::RegbaseDgamma<DTYPE_DY, DTYPE_X, DTYPE_RSTD, true, 2> opDgamma;
         opDgamma.Init(dy, x, rstd, dgamma, workspace, tilingDataDgamma, &pipe);
         opDgamma.Process();
         }
