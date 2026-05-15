@@ -1348,7 +1348,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
           gradWeightFZ3D = CallConv3DBackpropFilter(newInput, newWeight, newGradOutput, stride3d, padding3d,
                                                     dilation3d, params.groups, useHf32, inputDtype, executor);
           gradWeightFZ = ViewFZ3DasFZ(gradWeightFZ3D, executor);
-      } else {
+      }
+      if (gradWeightFZ == nullptr) {
           gradWeightFZ = CallConv2DBackpropFilter(inputTensor.input, inputTensor.weight, inputTensor.gradOutput,
                                                   params.stride, params.padding, params.dilation, params.groups,
                                                   useHf32, inputDtype, executor);
