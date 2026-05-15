@@ -35,7 +35,8 @@ bool IndexFillSimtTiling::IsCapable()
 
 int64_t IndexFillSimtTiling::CalcSimtUsedCoreNum()
 {
-    simtComputeMode_ = (inputData.indicesNum * 5 <= inputData.N) ? SIMT_COMPUTE_MODE_BY_INDICES : SIMT_COMPUTE_MODE_BY_N;
+    // 如果输入x大小很小(此时很容易被全量cache)或者indicesNum远远小于n时，才使用p * indicesNum * q做simt遍历; 否则走p * n * q simt遍历
+    simtComputeMode_ = (inputData.numel * inputData.dtypeSize < 256 || inputData.indicesNum * 5 <= inputData.N) ? SIMT_COMPUTE_MODE_BY_INDICES : SIMT_COMPUTE_MODE_BY_N;
 
     int64_t threadNum = MAX_THREAD_NUM;
     int64_t numelByIndices = static_cast<int64_t>(inputData.P * inputData.Q * inputData.indicesNum);
