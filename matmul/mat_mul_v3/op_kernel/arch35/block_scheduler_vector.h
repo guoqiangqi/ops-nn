@@ -34,8 +34,12 @@ public:
     int64_t n_{0};
     int64_t k_{0};
     int64_t baseM_{0};
+    int64_t tailM_{0};
     int64_t baseN_{0};
+    int64_t tailN_{0};
     int64_t baseK_{0};
+    int64_t tailK_{0};
+    int64_t loopK_{0};
     int64_t mTileNum_{0};
     int64_t nTileNum_{0};
 
@@ -56,6 +60,10 @@ public:
         m_ = shape.m;
         n_ = shape.n;
         k_ = shape.k;
+        tailM_ = m_ % baseM_ == 0 ? baseM_ : m_ % baseM_;
+        tailN_ = n_ % baseN_ == 0 ? baseN_ : n_ % baseN_;
+        tailK_ = k_ % baseK_ == 0 ? baseK_ : k_ % baseK_;
+        loopK_ = CeilDiv(k_, baseK_);
         mTileNum_ = CeilDiv(m_, baseM_);
         nTileNum_ = CeilDiv(n_, baseN_);
     }
@@ -71,6 +79,11 @@ public:
     __aicore__ inline TupleShape GetBlockInfo()
     {
         return {baseM_, baseN_, mTileNum_, nTileNum_};
+    }
+
+    __aicore__ inline TupleShape GetTailInfo()
+    {
+        return {tailM_, tailN_, tailK_, loopK_};
     }
 };
 
