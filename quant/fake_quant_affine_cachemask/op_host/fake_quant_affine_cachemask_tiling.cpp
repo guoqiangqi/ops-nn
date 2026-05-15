@@ -14,6 +14,13 @@
  */
 
 #include "fake_quant_affine_cachemask_tiling.h"
+#include "op_host/tiling_util.h"
+
+namespace optiling {
+namespace fakequantaffinecachemaskregbase {
+ge::graphStatus FakeQuantAffineCachemaskTilingFunc(gert::TilingContext* context);
+}  // namespace fakequantaffinecachemaskregbase
+}  // namespace optiling
 
 namespace optiling {
 constexpr uint64_t FP32_MODE = 1;
@@ -179,6 +186,9 @@ void FakeQuantAffineCachemaskTiling::TilingDataPrint() const
 
 static ge::graphStatus TilingFakeQuantAffineCachemask(gert::TilingContext* context)
 {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return fakequantaffinecachemaskregbase::FakeQuantAffineCachemaskTilingFunc(context);
+    }
     FakeQuantAffineCachemaskTiling tilingObject(context);
     tilingObject.Init();
     return tilingObject.RunKernelTiling();
