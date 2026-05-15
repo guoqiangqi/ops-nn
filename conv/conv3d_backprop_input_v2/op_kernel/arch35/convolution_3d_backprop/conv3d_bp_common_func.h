@@ -261,6 +261,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
                 l0b = l0b[self->ctx.l0bPingPongAddr_];
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
+            // kernel拆分后，A1全载处理
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
             } else {
