@@ -158,12 +158,13 @@ static inline int64_t PoolingOutShape(const int64_t inputSize, const int64_t ker
                                             const bool ceilMode) {
   int64_t outputSize =
       divRtn(inputSize + padL + padR - dilation * (kernelSize - 1) - 1 + (ceilMode ? stride - 1 : 0), stride) + 1;
-
+  OP_LOGW("dxl : outputSize1 :%ld", outputSize);
   if (ceilMode) {
     if ((outputSize - 1) * stride >= inputSize + padL) {
       --outputSize;
     }
   }
+  OP_LOGW("dxl : outputSize2 :%ld", outputSize);
   return outputSize;
 }
 
@@ -290,9 +291,11 @@ static bool CheckOutputShape(const aclTensor* self, const int64_t kH, const int6
                      but got nInputPlane:%ld, height:%ld, width:%ld",
                    nInputPlane, height, width),
            return false);
-
+  OP_LOGW("dxl : dilationHW :%ld, ceilMode :%ld", dilationHW, ceilMode);
   const int64_t outHeight = PoolingOutShape(height, kH, padHL, padHR, dH, dilationHW, ceilMode);
+  OP_LOGW("dxl : height :%ld, kH :%ld, padHL :%ld, padHR :%ld, dH :%ld", height, kH, padHL, padHR, dH);
   const int64_t outWidth = PoolingOutShape(width, kW, padWL, padWR, dW, dilationHW, ceilMode);
+  OP_LOGW("dxl : width :%ld, kW :%ld, padWL :%ld, padWR :%ld, dW :%ld", width, kW, padWL, padWR, dW);
   OP_CHECK((outHeight > 0 && outWidth > 0),
            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Given input size %ldx%ldx%ld, calc out size %ldx%ldx%ld", nInputPlane,
                    height, width, nInputPlane, outHeight, outWidth),
