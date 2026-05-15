@@ -47,10 +47,6 @@ bool MatMulV3ToMulTiling::IsCapable()
 ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
 {
     uint64_t m = args_.mValue;
-    if (args_.mValue != 1 && args_.nValue != 1) {
-        runInfo_.mmToMulInfo.loopM = args_.mValue;
-        m = 1;
-    }
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
     uint64_t shapeMN = n * m;

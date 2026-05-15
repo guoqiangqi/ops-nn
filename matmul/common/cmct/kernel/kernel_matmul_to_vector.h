@@ -38,16 +38,17 @@ namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 
-template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_,
-          typename Enable_ = void>
+template <
+    class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_, typename Enable_ = void>
 class KernelMatmulToVector {
-    static_assert(AscendC::Std::always_false_v<BlockEpilogue_>,
-                  "KernelMatmulToVector is not implemented for this BlockEpilogue");
+    static_assert(
+        AscendC::Std::always_false_v<BlockEpilogue_>, "KernelMatmulToVector is not implemented for this BlockEpilogue");
 };
 
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
-class KernelMatmulToVector<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
-                             std::enable_if_t<std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
+class KernelMatmulToVector<
+    ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_,
+    std::enable_if_t<std::is_same_v<BlockEpilogue_, Block::BlockEpilogueEmpty>>> {
 public:
     __aicore__ inline KernelMatmulToVector() {}
     __aicore__ inline ~KernelMatmulToVector() {}
@@ -61,10 +62,9 @@ public:
     static constexpr bool transB = BlockMmadBuilder::transB;
 
     // schedulerOp
-    using BlockSchedulerOp =
-        typename Block::BlockSchedulerSelector<ProblemShape, typename BlockMmadBuilder::L1TileShape,
-                                               typename BlockMmadBuilder::L0TileShape, BlockScheduler, transA,
-                                               transB>::SchedulerOp;
+    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
+        ProblemShape, typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler,
+        transA, transB>::SchedulerOp;
     // mmadOp
     using BlockMmadOp = typename BlockMmadBuilder::BlockMmadOp;
     using BlockMmadArguments = typename BlockMmadBuilder::Arguments;
@@ -112,8 +112,7 @@ public:
         Params() = default;
     };
 
-    __aicore__ inline static TupleShape
-    ToShapeTuple(const ProblemShape& shape)
+    __aicore__ inline static TupleShape ToShapeTuple(const ProblemShape& shape)
     {
         return {shape.m, shape.n, shape.k, shape.b};
     }
@@ -154,16 +153,19 @@ public:
         BlockSchedulerOp bs(params.problemShape, params.schParams);
         int64_t realBlockNum = bs.GetRealBlockNum();
         TupleShape blockInfo = bs.GetBlockInfo();
+        TupleShape tailInfo = bs.GetTailInfo();
         uint64_t baseM = Get<0>(blockInfo);
         uint64_t baseN = Get<1>(blockInfo);
-        uint64_t mTileNum = Get<2>(blockInfo);
-        uint64_t nTileNum = Get<3>(blockInfo);
-        uint64_t tailM = m_ % baseM == 0 ? baseM : m_ % baseM;
-        uint64_t tailN = n_ % baseN == 0 ? baseN : n_ % baseN;
+        uint64_t mTileNum = Get<NUM_TWO>(blockInfo);
+        uint64_t nTileNum = Get<NUM_THREE>(blockInfo);
+        uint64_t tailM = Get<0>(tailInfo);
+        uint64_t tailN = Get<1>(tailInfo);
+        uint64_t tailK = Get<NUM_TWO>(tailInfo);
+        uint64_t loopK = Get<NUM_THREE>(tailInfo);
         if (curBlockIdx >= realBlockNum) {
             return;
         }
-        blockMmadOp.Init(problemShape_, blockInfo, hasBias_);
+        blockMmadOp.Init(problemShape_, blockInfo, tailK, loopK, hasBias_);
         int64_t tileNum = bs.GetTileNum();
         // todo: 尾块逻辑 bias
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
@@ -182,60 +184,6 @@ public:
         }
     }
 
-    __host_aicore__ static Status CheckShape(const ProblemShape& shape)
-    {
-        int64_t m = shape.m;
-        int64_t n = shape.n;
-        int64_t k = shape.k;
-        int64_t b = shape.b;
-        if (b > INT32_MAX) {
-            return Status::batchErrorExcceedsLimit;
-        }
-        // Check m,n,k overlimit data type
-        if (m > INT32_MAX || n > INT32_MAX || k > INT32_MAX) {
-            return Status::mnkErrorExceedsLimit;
-        }
-        // Check matrix size exceeds limit
-        if (!transA && k > MATRIX_INNER_DIM_LIMIT_SIZE) { // mk matrix k limit
-            return Status::mkErrorMatrixExceedsLimit;
-        }
-        if (transA && m > MATRIX_INNER_DIM_LIMIT_SIZE) { // km matrix m limit
-            return Status::kmErrorMatrixExceedsLimit;
-        }
-        if (!transB && n > MATRIX_INNER_DIM_LIMIT_SIZE) { // kn matrix n limit
-            return Status::knErrorMatrixExceedsLimit;
-        }
-        if (transB && k > MATRIX_INNER_DIM_LIMIT_SIZE) { // nk matrix k limit
-            return Status::nkErrorMatrixExceedsLimit;
-        }
-        return Status::success;
-    }
-
-    __host_aicore__ static Status CheckArgs(const Arguments& args)
-    {
-        // Check shape in kernel
-        CHECK_AND_RETURN(CheckShape(args.problemShape));
-        // Check mmad args
-        CHECK_AND_RETURN(BlockMmadBuilder::CheckArgs(args.mmadArgs));
-        return Status::success;
-    }
-
-    __host_aicore__ static size_t GetWorkSpaceSize(ProblemShape shape, int64_t blockNum)
-    {
-        size_t workSpaceSize = 0;
-        // Calculate extra workspace size for mmad
-        workSpaceSize += BlockMmadBuilder::GetWorkSpaceSize();
-        return workSpaceSize;
-    }
-
-    __host_aicore__ static Params InitParams(const Arguments& args, GM_ADDR workspace)
-    {
-        BlockMmadParams mmadParams = BlockMmadBuilder::InitParams(args.mmadArgs);
-        // mmad params with epiligue takes workspaceGm as output
-        Params params = {args.problemShape, mmadParams, {}};
-        return params;
-    }
-
     __aicore__ inline void operator()(const Params& params)
     {
         Run(params);
@@ -245,4 +193,3 @@ public:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-
