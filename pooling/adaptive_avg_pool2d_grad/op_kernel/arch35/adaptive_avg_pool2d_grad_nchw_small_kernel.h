@@ -450,7 +450,7 @@ template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Compute()
 {
     LocalTensor<T> srcLocalT = transQue_.DeQue<T>();
-    LocalTensor<float> srcLocal = srcLocalT.ReinterpretCast<float>();
+    LocalTensor<float> srcLocal = srcLocalT.template ReinterpretCast<float>();
     LocalTensor<float> dstLocal = transOutQue_.AllocTensor<float>();
 
     const uint32_t srcElemCount = static_cast<uint32_t>(highAxisAligned_ * inputColNum_);
@@ -500,7 +500,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Compute()
         }
     }
 
-    LocalTensor<T> dstLocalT = dstLocal.ReinterpretCast<T>();
+    LocalTensor<T> dstLocalT = dstLocal.template ReinterpretCast<T>();
     Cast(dstLocalT, dstLocal, RoundMode::CAST_RINT, dstElemCount);
     PIPE_V_S();
 
