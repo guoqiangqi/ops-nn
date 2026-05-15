@@ -899,94 +899,95 @@ struct SetBatchCoreIdx {
     }
 };
 
+template <class Intf>
+static __aicore__ inline void InitFirstIterState(Intf *self)
+{
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        self->ctx.groupIterIdx_ = 0;
+    }
+    self->ctx.needComputeFlag_ = true;
+    self->ctx.curMIdx_ = 0;
+    self->ctx.curNIdx_ = 0;
+    self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
+    self->ctx.curDkIdx_ = 0;
+    self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
+    self->ctx.isFirstIter_ = false;
+    self->ctx.isLoadA1_ = true;
+    self->ctx.isFreeA1_ = false;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        self->ctx.rearrangeHIndex_ = 0;
+        self->ctx.rearrangeWIndex_ = 0;
+        self->ctx.splitHIndex_ = self->ctx.splitHStartIndex_;
+        self->ctx.splitWIndex_ = self->ctx.splitWStartIndex_;
+        if (self->ctx.tiling_->dk > 1) {    // dk等于1时，全载时无需重复加载B矩阵
+            self->ctx.isLoadB1_ = true;
+            self->ctx.isFreeB1_ = false;
+        }
+    } else {
+        if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 ||
+            Intf::conv3dConfig.enableC04Flag || !self->ctx.enableFullLoad_ || self->ctx.tiling_->group != 1) {
+            self->ctx.isLoadB1_ = true;
+            self->ctx.isFreeB1_ = false;
+        }
+    }
+}
+
+template <class Intf>
+static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self, bool hasBias)
+{
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        if (IterateForKernelSplit<Intf>(self)) {
+            UpdateFullLoadL1Status<Intf>(self);
+            if (unlikely(self->ctx.tiling_->hk == 1)) {
+                return true;
+            }
+            if (hasBias) {
+                Compute<Intf, true>(self);
+            } else {
+                Compute<Intf, false>(self);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+template <class Intf>
+static __aicore__ inline bool AdvanceIterIndices(Intf *self)
+{
+    if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
+        self->ctx.curMIdx_ = 0;
+        if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
+            self->ctx.curNIdx_ = 0;
+            if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 template <class Intf, bool sync>
 struct Iterate {
-    // 一次iterate计算(baseM, baseN, baseD)，当前baseD=1
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline bool call(Intf *self, bool enPartialSum, bool hasBias)
     {
-        /*
-        |   <---------singleShapeM------->        |
-        |  <---L1A_ping--->  |  <---L1A_pong--->  |
-        |_L0A1_|_L0A2_|_L0A3_|_L0A4_|_L0A5_|_L0A6_|
-        ↑  <--curStepM_-->    |                    ↑
-        curML0Idx_            ↑                  mIter_
-        curML1Idx_        next_curML1Idx
-
-        |   <---------singleShapeN------->        |
-        |  <---L1B_ping--->  |  <---L1B_pong--->  |
-        |_L0B1_|_L0B2_|_L0B3_|_L0B4_|_L0B5_|_L0B6_|
-        ↑  <--curStepN_-->    |                    ↑
-        curNL0Idx_            ↑                   nIter_
-        curNL1Idx_       next_curNL1Idx
-
-        order_N表示L1上驻留B循环A，顺序为L1A_ping * L1B_ping, L1A_pong * L1B_ping，L1A_ping * L1B_pong，L1A_pong *
-        L1B_pong L0上也是驻留B，循环A order_N: L0A1*L0B1, L0A2*L0B1, L0A3*L0B1, L0A1*L0B2 …………
-        L0A3*L0B3，L0A4*L0B1，L0A5*L0B1 …… L0A6*L0B6 order_M: L0A1*L0B1, L0A1*L0B2, L0A1*L0B3, L0A2*L0B1 …………
-        L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
-        */
-        // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
         if (!self->ctx.enableSplitK_) {
             self->ctx.computeBiasOnce_ = false;
         }
         if (unlikely(self->ctx.isFirstIter_)) {
-            if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
-                self->ctx.groupIterIdx_ = 0;
-            }
-            self->ctx.needComputeFlag_ = true;
-            self->ctx.curMIdx_ = 0;
-            self->ctx.curNIdx_ = 0;
-            self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
-            self->ctx.curDkIdx_ = 0;
-            self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
-            self->ctx.isFirstIter_ = false;
-            self->ctx.isLoadA1_ = true;
-            self->ctx.isFreeA1_ = false;
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                self->ctx.rearrangeHIndex_ = 0;
-                self->ctx.rearrangeWIndex_ = 0;
-                self->ctx.splitHIndex_ = self->ctx.splitHStartIndex_;
-                self->ctx.splitWIndex_ = self->ctx.splitWStartIndex_;
-                if (self->ctx.tiling_->dk > 1) {    // dk等于1时，全载时无需重复加载B矩阵
-                    self->ctx.isLoadB1_ = true;
-                    self->ctx.isFreeB1_ = false;
-                }
-            } else {
-                if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 ||
-                Intf::conv3dConfig.enableC04Flag || !self->ctx.enableFullLoad_ || self->ctx.tiling_->group != 1) {
-                    self->ctx.isLoadB1_ = true;
-                    self->ctx.isFreeB1_ = false;
-                }
-            }
+            InitFirstIterState<Intf>(self);
         } else {
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                if (IterateForKernelSplit<Intf>(self)) {
-                    UpdateFullLoadL1Status<Intf>(self);
-                    if (unlikely(self->ctx.tiling_->hk == 1)) {
-                        return true;
-                    }
-                    if(hasBias) {
-                        Compute<Intf, true>(self);
-                    } else {
-                        Compute<Intf, false>(self);
-                    }
-                    
-                    return true;
-                }
+            if (ProcessKernelSplitIteration<Intf>(self, hasBias)) {
+                return true;
             }
-            if (++self->ctx.curMIdx_ >= self->ctx.mIter_) {
-                self->ctx.curMIdx_ = 0;
-                if (++self->ctx.curNIdx_ >= self->ctx.nIter_) {
-                    self->ctx.curNIdx_ = 0;
-                    if (++self->ctx.curDinIdx_ >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) {
-                        return false;
-                    }
-                }
+            if (!AdvanceIterIndices<Intf>(self)) {
+                return false;
             }
         }
 
         UpdateL1ComputeInfo<Intf>(self);
-        if(hasBias) {
+        if (hasBias) {
             Compute<Intf, true>(self);
         } else {
             Compute<Intf, false>(self);
