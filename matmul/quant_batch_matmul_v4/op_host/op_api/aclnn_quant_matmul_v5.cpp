@@ -28,8 +28,6 @@
 #include "aclnn_quant_matmul_v5.h"
 #include "quant_matmul_common_check.h"
 
-#include "runtime/mem.h"
-
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
 using Ops::NN::IsTransposeLastTwoDims;
@@ -917,33 +915,6 @@ static inline bool A8W4InferGroupSize(int64_t& groupSize) {
     return true;
 }
 
-static void PringAclTensor(const aclTensor* tensorIn)
-{
-    auto storageShape = tensorIn->GetStorageShape();
-    auto storageShapeDim = storageShape.GetDimNum();
-    int eleNum = 1;
-    for (int i = 0; i < storageShapeDim ; ++i) {
-        eleNum = eleNum * storageShape.GetDim(i);
-    }
-    auto dataType = static_cast<int>(tensorIn->GetDataType());
-    std::cout << "shape: " << op::ToString(storageShape).GetString() << std::endl;
-    std::cout << "dType: " << op::ToString(tensorIn->GetDataType()).GetString() << std::endl;
-    if (dataType == static_cast<int>(op::DataType::DT_FLOAT4_E2M1)){
-        eleNum = eleNum >> 1;
-    }
-    // 从device拷贝数据到host
-    std::vector<uint8_t> hostData(eleNum, 0);
-    auto ret = rtMemcpy(
-        hostData.data(), hostData.size(), tensorIn->GetTensor()->GetAddr(),
-        hostData.size(), RT_MEMCPY_DEVICE_TO_HOST);
-    OP_CHECK(
-        ret == RT_ERROR_NONE, std::cout<<"copy from device to host fail !"<<std::endl, return);
-    for (int i = 0; i < hostData.size(); ++i){
-        std::cout << hostData[i] << ", " <<std::endl;
-    }
-    std::cout << std::endl;
-}
-
 static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inputTensors, TupleQuant &quantTensors,
                                                                  TupleAttr &boolsTrans, const aclTensor *out,
                                                                  aclOpExecutor *executor) {
@@ -1039,22 +1010,6 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     const aclTensor *matmulRet = nullptr;
     if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {
         // 调用l0算子QuantBatchMatmulV4进行计算
-        std::cout << "[my DEBUG] x1: " << std::endl;
-        PringAclTensor(reformatedX1);
-        std::cout << std::endl;
-
-        std::cout << "[my DEBUG] x2: " << std::endl;
-        PringAclTensor(reformatedX2); 
-        std::cout << std::endl;    
-
-        std::cout << "[my DEBUG] x1Scale: " << std::endl;
-        PringAclTensor(reformatedX1Scale);
-        std::cout << std::endl;
-
-        std::cout << "[my DEBUG] x2Scale: " << std::endl;
-        PringAclTensor(reformatedX2Scale); 
-        std::cout << std::endl;
-
         matmulRet = l0op::QuantBatchMatmulV4(reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale,
                                              castedScale, reformatedYScale, x1Offset, x2Offset, yOffset,
                                              nullptr, dtype, -1, transposeX1, transposeX2, groupSize, executor);
