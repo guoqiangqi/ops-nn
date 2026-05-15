@@ -76,6 +76,10 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingRecompute::DoOpTiling()
     // binaryAddBuf_:                   Aligned(binAddQuotient_ * sizeof(float), BLOCK_SIZE)
     // xFp32TmpBuf_:                    Aligned(baseN_ * sizeof(float), BLOCK_SIZE)
     int64_t rstdBufSize = CeilDiv(static_cast<int64_t>(baseM * sizeof(float)), tilingParams.ubBlockSize) * tilingParams.ubBlockSize;
+    // 当 rstdFlag=1 时，rstd 使用 outQueue(Double Buffer) 而非 TBuf，需要额外一倍空间
+    if (tilingParams.rstdFlag != 0) {
+        rstdBufSize = rstdBufSize * DOUBLE_BUFFER;
+    }
     int64_t binaryAddBufSize = tilingParams.vecLength * CONST_TWO * sizeof(float);
 
     auto GetMaxBaseN = [=](int64_t initialN) -> int64_t {
@@ -87,7 +91,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingRecompute::DoOpTiling()
                 static_cast<uint64_t>(tilingParams.maxUbSize - RETAINED_SIZE_256 - (rstdBufSize + cacheBuffSize + binaryAddBufSize))) {
             initialN = 2 * initialN;
             powerSplit = GetPowerSplit(initialN);
-            cacheBuffSize = powerSplit * tilingParams.ubBlockSize;
+            cacheBuffSize = (GetCacheID(powerSplit - 1) + 1) * tilingParams.ubBlockSize;
         }
         return initialN;
     };
@@ -124,6 +128,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingRecompute::DoOpTiling()
     tilingData.set_dstDtype(tilingParams.dstDtype);
     tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
+    tilingData.set_rstdFlag(tilingParams.rstdFlag);
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -166,4 +171,5 @@ uint64_t RmsNormQuantV2RegbaseTilingRecompute::GetTilingKey() const
 }
 
 REGISTER_OPS_TILING_TEMPLATE(RmsNormQuantV2, RmsNormQuantV2RegbaseTilingRecompute, 200);
+REGISTER_OPS_TILING_TEMPLATE(RmsNormQuantV3, RmsNormQuantV2RegbaseTilingRecompute, 200);
 } // namespace optiling
