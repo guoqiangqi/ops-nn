@@ -478,7 +478,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
     }
 
     DataCopyPadExtParams<T1> padExtParams;
-    padExtParams.isPad = false;
+    padExtParams.isPad = true;
     padExtParams.leftPadding = 0;
     padExtParams.rightPadding = curkHWAlign - curkHW;
     padExtParams.paddingValue = minValue.f;
@@ -563,7 +563,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
                 inputOffset = curInOffset + dLoop * tilingData_->hInDim * tilingData_->wInDim;
                 kernelOffset = curOriginIndex_ + dLoop * tilingData_->hInDim * tilingData_->wInDim;
                 CopyInCube(inputOffset, curkW, curkHWAlign, curkHW, curkH, curdFactor);
-                ComputeSingleBlock<false, false, false, true>(localCurIdx, curdFactor * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
+                ComputeSingleBlock<true, false, false, true>(localCurIdx, curdFactor * curkHWAlign, kernelOffset, curkW, curkH, curkHWAlign);
             }
         } else {
             for (int64_t dLoop = 0; dLoop < curkD; dLoop++) {
