@@ -1,0 +1,75 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#include <array>
+#include <vector>
+#include "gtest/gtest.h"
+
+#ifdef __CCE_KT_TEST__
+#include "tikicpulib.h"
+#include "data_utils.h"
+#include "string.h"
+#include <iostream>
+#include <string>
+#endif
+#include "../../../op_kernel/softshrink.cpp"
+#include "../../../op_kernel/arch35/softshrink_tiling_data.h"
+#include <cstdint>
+
+using namespace std;
+
+class softshrink_test : public testing::Test {
+protected:
+    static void SetUpTestCase()
+    {
+        cout << "softshrink_test SetUp\n" << endl;
+    }
+    static void TearDownTestCase()
+    {
+        cout << "softshrink_test TearDown\n" << endl;
+    }
+};
+
+TEST_F(softshrink_test, test_case_fp32)
+{
+    constexpr int64_t totalElem = 32 * 4 * 4 * 4;  // 2048
+    size_t xByteSize = totalElem * sizeof(float);
+    size_t yByteSize = totalElem * sizeof(float);
+    size_t tiling_data_size = sizeof(SoftshrinkTilingData);
+    uint32_t blockDim = 1;
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1024 * 1024 * 16);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+
+    char* path_ = get_current_dir_name();
+    string path(path_);
+
+    SoftshrinkTilingData* tilingDatafromBin = reinterpret_cast<SoftshrinkTilingData*>(tiling);
+    tilingDatafromBin->totalNum = totalElem;
+    tilingDatafromBin->blockFactor = totalElem;
+    tilingDatafromBin->ubFactor = 256;
+    tilingDatafromBin->lambd = 0.5f;
+
+    auto SoftshrinkKernel = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        ::softshrink<0>(x, y, workspace, tiling);
+    };
+
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(SoftshrinkKernel, blockDim, x, y, workspace, (uint8_t *)(tilingDatafromBin));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+    free(path_);
+}
