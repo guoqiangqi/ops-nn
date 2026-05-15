@@ -666,5 +666,6 @@
     {"name": "ScatterUpdate", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name": "SortedSparseSegmentMeanGrad", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"QuantMax", "compute_units": ["ascend950"], "auto_sync": false},
-    {"name": "GLU", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}}
+    {"name": "GLU", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
+    {"name":"LayerNormGrad", "compute_units": ["ascend910b"], "auto_sync": true}
 ]
