@@ -455,13 +455,10 @@ static aclnnStatus HandleGeneralCase(
     if (self->GetViewShape().GetDimNum() != NCHW_DIM_NUM) {
         auto outputNewShape = l0op::SqueezeNd(outputRst, AXIS_DIM, executor);
         CHECK_RET(outputNewShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
         auto indicesNewShape = l0op::SqueezeNd(indicesRst, AXIS_DIM, executor);
         CHECK_RET(indicesNewShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
         outputNewFormat = l0op::ReFormat(outputNewShape, outputOut->GetViewFormat());
         CHECK_RET(outputNewFormat != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
         indicesNewFormat = l0op::ReFormat(indicesNewShape, indicesOut->GetViewFormat());
         CHECK_RET(indicesNewFormat != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
