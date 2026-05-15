@@ -170,7 +170,7 @@ const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
 };
 
 uint64_t GetMaxBaseWithLimit(
-    const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, const MatMulV3RunInfo& runInfo,
+    const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
     uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix, bool isMemoryBound)
 {
     uint64_t shapeValue = isRightMatrix ? args.nValue : args.mValue;
