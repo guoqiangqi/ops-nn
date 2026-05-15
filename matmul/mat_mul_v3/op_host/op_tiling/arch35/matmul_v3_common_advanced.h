@@ -137,10 +137,11 @@ struct MatMulV3ToMulInfo {
     uint64_t tileNum = 1UL;
     uint64_t baseMN = 1UL;
     uint64_t tailMN = 1UL;
+    uint64_t tailM = 1UL;
+    uint64_t tailN = 1UL;
     uint64_t baseK = 1UL;
     uint64_t tailK = 1UL;
     uint64_t loopK = 1UL;
-    uint64_t loopM = 1UL;
     bool dataCopyMode = false;
 };
 

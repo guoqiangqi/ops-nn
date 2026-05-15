@@ -94,84 +94,22 @@ public:
         uint8_t rightPadding = static_cast<uint8_t>(alignK - currentK_);
         AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
         uint32_t srcStride = static_cast<uint32_t>((k_ - currentK_) * sizeof(float));
+        uint32_t dstStride = static_cast<uint32_t>((baseK_ - alignK) / ALIGN_NUM);
         AscendC::DataCopyExtParams copyParams{
-            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(currentK_ * sizeof(float)), srcStride, 0, 0};
+            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(currentK_ * sizeof(float)), srcStride, dstStride, 0};
         AscendC::DataCopyPad(dstLocal, srcGlobal, copyParams, copyPadParams);
     }
 
-    // static __simd_vf__ inline void MulsVf(
-    //     __ubuf__ float* dstPtr, __ubuf__ float* bubPtr, __ubuf__ float* aubPtr, uint32_t count, uint64_t nBub, uint64_t baseK)
-    // {
-    //     AscendC::MicroAPI::RegTensor<float> vSrcAReg;
-    //     AscendC::MicroAPI::RegTensor<float> vSrcBReg0;
-    //     AscendC::MicroAPI::RegTensor<float> vSrcBReg1;
-    //     AscendC::MicroAPI::RegTensor<float> vSrcBReg2;
-    //     AscendC::MicroAPI::RegTensor<float> vSrcBReg3;
-    //     AscendC::MicroAPI::RegTensor<float> vDstReg0;
-    //     AscendC::MicroAPI::RegTensor<float> vDstReg1;
-    //     AscendC::MicroAPI::RegTensor<float> vDstReg2;
-    //     AscendC::MicroAPI::RegTensor<float> vDstReg3;
-    //     // AscendC::MicroAPI::UnalignRegForStore unReg;
-    //     AscendC::MicroAPI::MaskReg maskReg;
-    //     uint32_t tmpCount = count;
-    //     maskReg = AscendC::MicroAPI::UpdateMask<float>(tmpCount);
-    //     // 搬入A矩阵一行
-    //     AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vSrcAReg, aubPtr);
-    //     // B矩阵baseN行去乘A矩阵同一行
-    //     for (uint16_t nIdx = 0; nIdx < static_cast<uint16_t>(nBub); nIdx += 4) {
-    //         auto addrReg0 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx, baseK);
-    //         auto addrReg1 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx + 1, baseK);
-    //         auto addrReg2 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx + 2, baseK);
-    //         auto addrReg3 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx + 3, baseK);
-    //         // auto storeReg0 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx, baseK);
-    //         // auto storeReg1 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx + 1, baseK);
-    //         // auto storeReg2 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx + 2, baseK);
-    //         // auto storeReg3 = AscendC::MicroAPI::CreateAddrReg<float>(nIdx + 3, baseK);
-    //         AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vSrcBReg0, bubPtr, addrReg0);
-    //         AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vSrcBReg1, bubPtr, addrReg1);
-    //         AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vSrcBReg2, bubPtr, addrReg2);
-    //         AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vSrcBReg3, bubPtr, addrReg3);
-    //         AscendC::MicroAPI::Mul(vDstReg0, vSrcAReg, vSrcBReg0, maskReg);
-    //         AscendC::MicroAPI::Mul(vDstReg1, vSrcAReg, vSrcBReg1, maskReg);
-    //         AscendC::MicroAPI::Mul(vDstReg2, vSrcAReg, vSrcBReg2, maskReg);
-    //         AscendC::MicroAPI::Mul(vDstReg3, vSrcAReg, vSrcBReg3, maskReg);
-    //         AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(dstPtr + nIdx * baseK, vDstReg0, maskReg);
-    //         AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(dstPtr + (nIdx + 1) * baseK, vDstReg1, maskReg);
-    //         AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(dstPtr + (nIdx + 2) * baseK, vDstReg2, maskReg);
-    //         AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(dstPtr + (nIdx + 3) * baseK, vDstReg3, maskReg);
-    //         // AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(dstPtr, vDstReg0, storeReg0, maskReg);
-    //         // AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(dstPtr, vDstReg1, storeReg1, maskReg);
-    //         // AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(dstPtr, vDstReg2, storeReg2, maskReg);
-    //         // AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(dstPtr, vDstReg3, storeReg3, maskReg);
-    //         // 乘出来的64个数直接做reduce成1个数
-    //         // AscendC::MicroAPI::Reduce<AscendC::MicroAPI::ReduceType::SUM>(vDstReg1, vDstReg0, maskReg0);
-    //         // AscendC::MicroAPI::StoreUnAlign(dstPtr, vDstReg1, unReg, 1);
-    //     }
-    //     // AscendC::MicroAPI::StoreUnAlignPost(dstPtr, unReg, 0);
-    // }
-
-    // __aicore__ inline void AivProcess(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
-    // {
-    //     AscendC::LocalTensor<float> aubLocal = ubLocal_[ubOffsetA];
-    //     AscendC::LocalTensor<float> bubLocal = ubLocal_[ubOffsetB];
-    //     AscendC::LocalTensor<float> cubLocal = ubLocal_[ubOffsetC];
-    //     uint32_t count = static_cast<uint32_t>(currentK_);
-    //     __ubuf__ float* dstPtr = (__ubuf__ float*)cubLocal.GetPhyAddr();
-    //     __ubuf__ float* bubPtr = (__ubuf__ float*)bubLocal.GetPhyAddr();
-    //     __ubuf__ float* aubPtr = (__ubuf__ float*)aubLocal.GetPhyAddr();
-    //     AscendC::VF_CALL<MulsVf>(dstPtr, bubPtr, aubPtr, count, tailN_, baseK_);
-    // }
-
     static __simd_vf__ inline void MulsVf(
-        __ubuf__ float* dstPtr, __ubuf__ float* bubPtr, __ubuf__ float* aubPtr, uint32_t count, uint64_t mAub, uint64_t nBub, uint64_t baseK)
+        __ubuf__ float* dstPtr, __ubuf__ float* bubPtr, __ubuf__ float* aubPtr, uint64_t mAub, uint64_t nBub, uint64_t baseK)
     {
         AscendC::MicroAPI::RegTensor<float> vSrcAReg0;
         AscendC::MicroAPI::RegTensor<float> vSrcBReg0;
         AscendC::MicroAPI::RegTensor<float> vDstReg0;
         AscendC::MicroAPI::RegTensor<float> vDstReg1;
-        AscendC::MicroAPI::UnalignRegForStore unReg;
+        AscendC::MicroAPI::UnalignRegForStore unReg0;
         AscendC::MicroAPI::MaskReg maskReg0;
-        uint32_t tmpCount0 = count;
+        uint32_t tmpCount0 = static_cast<uint32_t>(baseK);
         maskReg0 = AscendC::MicroAPI::UpdateMask<float>(tmpCount0);
         for (uint16_t mIdx = 0; mIdx < static_cast<uint16_t>(mAub); ++mIdx) {
             // 搬入A矩阵一行
@@ -184,11 +122,10 @@ public:
                 AscendC::MicroAPI::Mul(vDstReg0, vSrcAReg0, vSrcBReg0, maskReg0);
                 // 乘出来的64个数直接做reduce成1个数
                 AscendC::MicroAPI::Reduce<AscendC::MicroAPI::ReduceType::SUM>(vDstReg1, vDstReg0, maskReg0);
-                AscendC::MicroAPI::StoreUnAlign(dstPtr, vDstReg1, unReg, 1);
+                AscendC::MicroAPI::StoreUnAlign(dstPtr, vDstReg1, unReg0, 1);
             }
-            // AscendC::MicroAPI::StoreUnAlignPost(dstPtr, unReg, 0);
         }
-        AscendC::MicroAPI::StoreUnAlignPost(dstPtr, unReg, 0);
+        AscendC::MicroAPI::StoreUnAlignPost(dstPtr, unReg0, 0);
     }
 
     __aicore__ inline void AivProcess(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
@@ -196,21 +133,17 @@ public:
         AscendC::LocalTensor<float> aubLocal = ubLocal_[ubOffsetA];
         AscendC::LocalTensor<float> bubLocal = ubLocal_[ubOffsetB];
         AscendC::LocalTensor<float> cubLocal = ubLocal_[ubOffsetC];
-        uint32_t count = static_cast<uint32_t>(currentK_);
         __ubuf__ float* dstPtr = (__ubuf__ float*)cubLocal.GetPhyAddr();
         __ubuf__ float* bubPtr = (__ubuf__ float*)bubLocal.GetPhyAddr();
         __ubuf__ float* aubPtr = (__ubuf__ float*)aubLocal.GetPhyAddr();
-        AscendC::VF_CALL<MulsVf>(dstPtr, bubPtr, aubPtr, count, baseM_, baseN_, baseK_);
+        AscendC::VF_CALL<MulsVf>(dstPtr, bubPtr, aubPtr, tailM_, tailN_, baseK_);
     }
 
     __aicore__ inline void CopyOut(
         const AscendC::GlobalTensor<float>& cGlobal, const AscendC::LocalTensor<float>& outubLocal)
     {
-        uint16_t blockCount = static_cast<uint16_t>(tailM_);
-        uint32_t blockLen = static_cast<uint32_t>(tailN_ * sizeof(float));
-        uint32_t srcStride = static_cast<uint32_t>((baseN_ - tailN_) * sizeof(float));
-        uint32_t dstStride = static_cast<uint32_t>((n_ - tailN_) * sizeof(float));
-        AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstStride, 0};
+        uint32_t blockLen = static_cast<uint32_t>(tailM_ * tailN_ * sizeof(float));
+        AscendC::DataCopyExtParams copyParams{1, blockLen, 0, 0, 0};
         AscendC::DataCopyPad(cGlobal, outubLocal, copyParams);
     }
 
@@ -218,26 +151,6 @@ public:
         const AscendC::GlobalTensor<float>& cGlobal, const AscendC::GlobalTensor<float>& aGlobal,
         const AscendC::GlobalTensor<float>& bGlobal)
     {
-        // uint64_t ubOffsetAPing = 0;
-        // uint64_t ubOffsetBPing = baseM_ * baseK_ + ubOffsetAPing;
-        // // for mul ping
-        // uint64_t ubOffsetCPing = baseN_ * baseK_ + ubOffsetBPing;
-        // // for reduceSum ping
-        // uint64_t ubOffsetDPing = baseN_ * baseK_ + ubOffsetCPing;
-        // // for add ping
-        // uint64_t ubOffsetEPing = baseM_ * baseN_ + ubOffsetDPing;
-
-        // uint64_t ubOffsetAPong = baseM_ * baseN_ + ubOffsetEPing;
-        // uint64_t ubOffsetBPong = baseM_ * baseK_ + ubOffsetAPong;
-        // // for mul pong
-        // uint64_t ubOffsetCPong = baseN_ * baseK_ + ubOffsetBPong;
-        // // for add pong
-        // uint64_t ubOffsetDPong = baseN_ * baseK_ + ubOffsetCPong;
-        // uint64_t ubOffsetEPong = baseM_ * baseN_ + ubOffsetDPong;
-
-        // // for add out ping + pong
-        // uint64_t ubOffsetOut = baseM_ * baseN_ + ubOffsetEPong;
-
         uint64_t ubOffsetAPing = 0;
         uint64_t ubOffsetBPing = baseM_ * baseK_ + ubOffsetAPing;
         // for mul and reduceSum ping
@@ -261,69 +174,49 @@ public:
         uint64_t ubOffsetD[] = {ubOffsetDPing, ubOffsetDPong};
         constexpr bool isReuse = true;
 
-        //reduceSum结果累加地址ubOffsetD需要清0
-        // AscendC::Duplicate<float>(ubLocal_[ubOffsetEPing], 0, static_cast<int32_t>(baseM_ * baseN_));
-        // AscendC::Duplicate<float>(ubLocal_[ubOffsetEPong], 0, static_cast<int32_t>(baseM_ * baseN_));
+        // reduceSum结果累加地址ubOffsetD需要清0
+        AscendC::Duplicate<float>(ubLocal_[ubOffsetDPing], 0, static_cast<int32_t>(baseM_ * baseN_));
+        AscendC::Duplicate<float>(ubLocal_[ubOffsetDPong], 0, static_cast<int32_t>(baseM_ * baseN_));
         for (uint64_t j = 0; j < loopK_; ++j) {
-            // currentK_ = (j + 1 == loopK_) ? tailK_ : baseK_;
-            // if (j == loopK_ - 1) {
-            //     // 尾轮不允许脏数据污染
-            //     AscendC::Duplicate<float>(ubLocal_[ubOffsetC[j & 0x1]], 0, static_cast<int32_t>(baseN_ * baseK_));
-            //     AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG1);
-            //     AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG1);
-            // }
-            // AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
+            currentK_ = (j + 1 == loopK_) ? tailK_ : baseK_;
+            if (j == loopK_ - 1 && currentK_ != baseK_) {
+                // 尾轮不允许脏数据污染
+                AscendC::Duplicate<float>(ubLocal_[ubOffsetA[j & 0x1]], 0, static_cast<int32_t>(baseM_ * baseK_));
+                AscendC::Duplicate<float>(ubLocal_[ubOffsetB[j & 0x1]], 0, static_cast<int32_t>(baseN_ * baseK_));
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG);
+            }
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
             CopyIn(aGlobal[j * baseK_], ubLocal_[ubOffsetA[j & 0x1]], tailM_);
             CopyIn(bGlobal[j * baseK_], ubLocal_[ubOffsetB[j & 0x1]], tailN_);
 
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
-            // 取一行与B完成Mul
-            // for (uint64_t i = 0; i < tailM_; ++i) {
-                // 微指令完成(1,baseK) * (baseN, baseK)
-                // AivProcess(ubOffsetA[j & 0x1] + i * baseK_, ubOffsetB[j & 0x1], ubOffsetC[j & 0x1]);
+            // 微指令完成(1,baseK) * (baseN, baseK) -> reduceSum -> baseN
             AivProcess(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC[j & 0x1]);
-                // 尝试是否需要该同步
-                // AscendC::PipeBarrier<PIPE_V>();
-                // (baseN, baseK) reduceSum -> baseN
-            //     uint32_t shape[] = {static_cast<uint32_t>(tailN_), static_cast<uint32_t>(currentK_)};
-            //     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(
-            //         ubLocal_[ubOffsetD[j & 0x1] + i * baseN_], ubLocal_[ubOffsetC[j & 0x1]], shape, true);
-            // }
-            // // A矩阵和B矩阵使用完毕，可以搬新的进来了
-            // AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
-            // // 把算好的(baseM, baseN)加到out
-            // // todo: 保序
-            // AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
-            // AscendC::PipeBarrier<PIPE_V>();
-            // AscendC::Add(
-            //     ubLocal_[ubOffsetE[j & 0x1]], ubLocal_[ubOffsetE[j & 0x1]], ubLocal_[ubOffsetD[j & 0x1]],
-            //     static_cast<int32_t>(baseM_ * baseN_));
+            // A矩阵和B矩阵使用完毕，可以搬新的进来了
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
+            // 把算好的(baseM, baseN)加到对应的out
             AscendC::Add(
                 ubLocal_[ubOffsetD[j & 0x1]], ubLocal_[ubOffsetD[j & 0x1]], ubLocal_[ubOffsetC[j & 0x1]],
                 static_cast<int32_t>(baseM_ * baseN_));
         }
-        // AscendC::Add(
-        //         ubLocal_[ubOffsetOut], ubLocal_[ubOffsetEPing], ubLocal_[ubOffsetEPong],
-        //         static_cast<int32_t>(baseM_ * baseN_));
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
         AscendC::Add(
                 ubLocal_[ubOffsetOut], ubLocal_[ubOffsetDPing], ubLocal_[ubOffsetDPong],
                 static_cast<int32_t>(baseM_ * baseN_));
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0x0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0x0);
         CopyOut(cGlobal, ubLocal_[ubOffsetOut]);
-        // AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x0);
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0x0);
     }
 
 private:
     constexpr static uint16_t DIMENSION_M = 0;
     constexpr static uint16_t DIMENSION_N = 1;
     constexpr static uint16_t DIMENSION_K = 2;
-    constexpr static uint16_t DOUBLE_BUFFER_NUM = 2;
     constexpr static uint64_t ALIGN_NUM = 8;
-    constexpr static uint16_t SYNC_FLAG1 = 2;
-    constexpr static uint16_t SYNC_FLAG2 = 3;
-    constexpr static uint8_t DIMENSION = 2;
+    constexpr static uint16_t SYNC_FLAG = 2;
     AscendC::LocalTensor<float> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
 };
 } // namespace Block
