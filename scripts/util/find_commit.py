@@ -17,10 +17,6 @@ import sys
 
 
 def find_commit(repo_path: str, public_commit_id: str) -> str:
-    if not os.path.isdir(os.path.join(repo_path, ".git")):
-        print(f"Error: Not a git repository: {repo_path}", file=sys.stderr)
-        return ""
-    
     try:
         result = subprocess.run(
             ["git", "log", "--all", "--oneline", "--grep=" + public_commit_id],
