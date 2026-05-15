@@ -163,10 +163,10 @@ public:
         }
     }
 
-    template <bool sync = true>
+    template <bool sync = true, bool hasBias>
     __aicore__ inline bool Iterate(bool enPartialSum = false)
     {
-        using Local = typename Ext::template Iterate<sync>;
+        using Local = typename Ext::template Iterate<sync, hasBias>;
         if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, enPartialSum)) {
             return Local::call(this, enPartialSum);
         }
