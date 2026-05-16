@@ -4361,12 +4361,12 @@ public:
         if (strideFlag && input->GetViewOffset() == 0 && isSupportInputHWNC(input, opInfo, groups)) {
             op::Shape viewShape2d =
                 op::Shape({viewShape[N_DIM_NCL_INDEX], viewShape[C_DIM_NCL_INDEX], 1, viewShape[L_DIM_NCL_INDEX]});
-            op::Shape storageShape2d = 
+            op::Shape storageShape2d =
                 op::Shape({1, viewShape[L_DIM_NCL_INDEX], viewShape[N_DIM_NCL_INDEX], viewShape[C_DIM_NCL_INDEX]});
             op::Strides newStridesOp({viewShape[C_DIM_NCL_INDEX], 1,
                 viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX] * viewShape[L_DIM_NCL_INDEX],
                 viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX]});
-            
+
             auto inputView = executor->CreateView(input, viewShape2d, input->GetViewShape(), newStridesOp, 0);
             if (isNotDMA(inputView, weight, bias, output, stride, padding, dilation, &opInfo)) {
                 const_cast<aclTensor*>(inputView)->SetStorageShape(storageShape2d);
@@ -4941,18 +4941,18 @@ public:
         }
 
         bool isDAV3510 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
-        if (bias && !isDAV3510) { 
-            op::Shape biasShape = bias->GetViewShape(); 
-            int64_t biasLength = biasShape.GetDim(0); 
-            if (dstFormat == op::Format::FORMAT_NDHWC) { 
-                bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor); 
-            } else { 
-                bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor); 
-            } 
-            CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR); 
+        if (bias && !isDAV3510) {
+            op::Shape biasShape = bias->GetViewShape();
+            int64_t biasLength = biasShape.GetDim(0);
+            if (dstFormat == op::Format::FORMAT_NDHWC) {
+                bias = l0op::Reshape(bias, {1, 1, 1, 1, biasLength}, executor);
+            } else {
+                bias = l0op::Reshape(bias, {1, biasLength, 1, 1, 1}, executor);
+            }
+            CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-            convOut = l0op::Add(convOut, bias, executor); 
-            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR); 
+            convOut = l0op::Add(convOut, bias, executor);
+            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
         if (!op::IsSupportND()) {
@@ -5325,6 +5325,12 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
     auto ret = CheckParamsNullptrTbc(self, weight, bias, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "aclnnConvTbcGetWorkspaceSize: bias format only supports ND, but got [%s].",
+                     op::ToString(bias->GetStorageFormat()).GetString()),
+             return ACLNN_ERR_PARAM_INVALID);
+
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         ret = CheckParamsEmpty(output, bias);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -5416,6 +5422,14 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
     CHECK_RET_CODE(ret, "Check kernelSize failed");
     ret = CheckConvDepthwise2dParams(convEngine);
     CHECK_RET_CODE(ret, "Check Param failed");
+
+    if (bias != nullptr) {
+        OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "aclnnConvDepthwise2dGetWorkspaceSize: bias format only supports ND, but got [%s].",
+                         op::ToString(bias->GetStorageFormat()).GetString()),
+                 return ACLNN_ERR_PARAM_INVALID);
+    }
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     // 创建OpExecutor

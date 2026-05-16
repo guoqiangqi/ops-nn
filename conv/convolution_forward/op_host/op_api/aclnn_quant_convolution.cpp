@@ -1330,6 +1330,15 @@ aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor *input, const 
     QuantConvParams params = {input, weight, bias, scale, offset, stride, padding, dilation,
                               transposed, outputPadding, groups, offsetx, roundMode, output, false};
     QuantConvEngine quantConvEngine(params);
+
+    if (bias != nullptr) {
+        OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "aclnnQuantConvolutionGetWorkspaceSize: bias format only supports ND, but got [%s].",
+                         op::ToString(bias->GetStorageFormat()).GetString()),
+                 return ACLNN_ERR_PARAM_INVALID);
+    }
+
     aclnnStatus ret = CheckQuantConvParams(quantConvEngine);
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ret, "check quant params failed");

@@ -2036,3 +2036,71 @@ TEST_F(quant_convolution_test, ascend910B2_test_quantConv3d_input_nullptr_fp16) 
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
   }
 }
+
+TEST_F(quant_convolution_test, test_bias_format_nd_success) {
+    const int64_t groups = 1;
+    vector<int64_t> input_dims = {1, 1, 1, 1};
+    vector<int64_t> weight_dims = {1, 1, 1, 1};
+    vector<int64_t> scale_dims = {1};
+    vector<int64_t> bias_dims = {1};
+    vector<int64_t> output_dims = {1, 1, 1, 1};
+    vector<int64_t> strides_dims = {1, 1};
+    vector<int64_t> padding_dims = {0, 0, 0, 0};
+    vector<int64_t> dilation_dims = {1, 1};
+    vector<int64_t> output_padding_dims = {0, 0};
+    auto strides_desc = IntArrayDesc(strides_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+    int32_t offsetx = 0;
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(output_padding_dims);
+    auto offset_desc = nullptr;
+    auto input_desc = TensorDesc(input_dims, ACL_INT8, ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto weight_desc = TensorDesc(weight_dims, ACL_INT8, ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto scale_desc = TensorDesc(scale_dims, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).Precision(0, 2);
+    string roundMode = "rint";
+    auto ut = OP_API_UT(aclnnQuantConvolution,
+                        INPUT(input_desc, weight_desc, bias_desc, scale_desc, offset_desc,
+                              strides_desc, padding_desc, dilation_desc, transposed,
+                              output_padding_desc, groups, offsetx, roundMode.c_str()),
+                        OUTPUT(output_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(quant_convolution_test, test_bias_format_nchw_error) {
+    const int64_t groups = 1;
+    vector<int64_t> input_dims = {1, 1, 1, 1};
+    vector<int64_t> weight_dims = {1, 1, 1, 1};
+    vector<int64_t> scale_dims = {1};
+    vector<int64_t> bias_dims = {1};
+    vector<int64_t> output_dims = {1, 1, 1, 1};
+    vector<int64_t> strides_dims = {1, 1};
+    vector<int64_t> padding_dims = {0, 0, 0, 0};
+    vector<int64_t> dilation_dims = {1, 1};
+    vector<int64_t> output_padding_dims = {0, 0};
+    auto strides_desc = IntArrayDesc(strides_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+    int32_t offsetx = 0;
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(output_padding_dims);
+    auto offset_desc = nullptr;
+    auto input_desc = TensorDesc(input_dims, ACL_INT8, ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto weight_desc = TensorDesc(weight_dims, ACL_INT8, ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto scale_desc = TensorDesc(scale_dims, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).Precision(0, 2);
+    string roundMode = "rint";
+    auto ut = OP_API_UT(aclnnQuantConvolution,
+                        INPUT(input_desc, weight_desc, bias_desc, scale_desc, offset_desc,
+                              strides_desc, padding_desc, dilation_desc, transposed,
+                              output_padding_desc, groups, offsetx, roundMode.c_str()),
+                        OUTPUT(output_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}

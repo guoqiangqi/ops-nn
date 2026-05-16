@@ -57,7 +57,7 @@ TEST_F(conv_depthwise2d_test, test_input_FP16_weight_FP16_output_FP32) {
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
   auto output_desc = TensorDesc(output_dims, ACL_FLOAT, ACL_FORMAT_NCHW).Precision(0.01, 0.01);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto ut = OP_API_UT(aclnnConvDepthwise2d,  // host api第二段接口名称
                       INPUT(inp_desc, weight_desc, kernelSize_desc, bias_desc, strides_desc, padding_desc,
                             dilation_desc),  // host api输入
@@ -84,7 +84,7 @@ TEST_F(conv_depthwise2d_test, test_input_FP32_weight_FP32_output_FP16) {
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
   auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).Precision(0.01, 0.01);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
   auto ut = OP_API_UT(aclnnConvDepthwise2d,  // host api第二段接口名称
                       INPUT(inp_desc, weight_desc, kernelSize_desc, bias_desc, strides_desc, padding_desc,
                             dilation_desc),
@@ -112,7 +112,7 @@ TEST_F(conv_depthwise2d_test, test_input_FP32_weight_FP16_output_FP16) {
   auto dilation_desc = IntArrayDesc(dilation_dims);
   auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).Precision(0.01, 0.01);
 
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
   auto ut = OP_API_UT(aclnnConvDepthwise2d,  // host api第二段接口名称
                       INPUT(inp_desc, weight_desc, kernelSize_desc, bias_desc, strides_desc, padding_desc,
                             dilation_desc),  // host api输入
@@ -140,7 +140,7 @@ TEST_F(conv_depthwise2d_test, test_input_FP32_weight_FP16_output_FP32) {
   auto dilation_desc = IntArrayDesc(dilation_dims);
   auto output_desc = TensorDesc(output_dims, ACL_FLOAT, ACL_FORMAT_NCHW).Precision(0.01, 0.01);
 
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
   auto ut = OP_API_UT(aclnnConvDepthwise2d,  // host api第二段接口名称
                       INPUT(inp_desc, weight_desc, kernelSize_desc, bias_desc, strides_desc, padding_desc,
                             dilation_desc),  // host api输入
@@ -167,7 +167,7 @@ TEST_F(conv_depthwise2d_test, test_NCHW) {
     auto inp_desc = TensorDesc(inp_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
     auto weight_desc = TensorDesc(weight_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
     auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_ND).ValueRange(0, 2);
     auto strides_desc = IntArrayDesc(strides_dims);
     auto padding_desc = IntArrayDesc(padding_dims);
     auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -202,7 +202,7 @@ TEST_F(conv_depthwise2d_test, test_NHWC) {
     auto inp_desc = TensorDesc(inp_dims, ValidList[i], ACL_FORMAT_NHWC).ValueRange(0, 2);
     auto weight_desc = TensorDesc(weight_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
     auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_ND).ValueRange(0, 2);
     auto strides_desc = IntArrayDesc(strides_dims);
     auto padding_desc = IntArrayDesc(padding_dims);
     auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -237,7 +237,7 @@ TEST_F(conv_depthwise2d_test, test_NCL) {
     auto inp_desc = TensorDesc(inp_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
     auto weight_desc = TensorDesc(weight_dims, ValidList[i], ACL_FORMAT_NCL).ValueRange(0, 2);
     auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_ND).ValueRange(0, 2);
     auto strides_desc = IntArrayDesc(strides_dims);
     auto padding_desc = IntArrayDesc(padding_dims);
     auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -272,7 +272,7 @@ TEST_F(conv_depthwise2d_test, test_kernelSize_err) {
     auto inp_desc = TensorDesc(inp_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
     auto weight_desc = TensorDesc(weight_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
     auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_ND).ValueRange(0, 2);
     auto strides_desc = IntArrayDesc(strides_dims);
     auto padding_desc = IntArrayDesc(padding_dims);
     auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -303,7 +303,7 @@ TEST_F(conv_depthwise2d_test, test_infershape_error) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -332,7 +332,7 @@ TEST_F(conv_depthwise2d_test, test_input_weight_dim_error_1) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -361,7 +361,7 @@ TEST_F(conv_depthwise2d_test, test_attr_dim_error) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -390,7 +390,7 @@ TEST_F(conv_depthwise2d_test, test_input_weight_dim_error_2) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -419,7 +419,7 @@ TEST_F(conv_depthwise2d_test, test_nullptr_error) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -449,7 +449,7 @@ TEST_F(conv_depthwise2d_test, test_bias_nullptr) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -480,7 +480,7 @@ TEST_F(conv_depthwise2d_test, test_bias_nullptr) {
 //   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
 //   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
 //   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-//   auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+//   auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
 //   auto strides_desc = IntArrayDesc(strides_dims);
 //   auto padding_desc = IntArrayDesc(padding_dims);
 //   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -510,7 +510,7 @@ TEST_F(conv_depthwise2d_test, test_shape_error_2) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -540,7 +540,7 @@ TEST_F(conv_depthwise2d_test, test_shape_error_3) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -569,7 +569,7 @@ TEST_F(conv_depthwise2d_test, test_bias_shape) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -598,7 +598,7 @@ TEST_F(conv_depthwise2d_test, test_bias_equal_outChannel) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -627,7 +627,7 @@ TEST_F(conv_depthwise2d_test, test_weight_1stDim) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -657,7 +657,7 @@ TEST_F(conv_depthwise2d_test, test_channel_group) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -685,7 +685,7 @@ TEST_F(conv_depthwise2d_test, test_empty_tensor_Batch) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -713,7 +713,7 @@ TEST_F(conv_depthwise2d_test, test_empty_tensor_Channel) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -743,7 +743,7 @@ TEST_F(conv_depthwise2d_test, test_FP16_no_contiguous) {
   auto weight_desc =
       TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW, {1, 1, 1, 3}, 0, {2, 1, 3, 3}).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -774,7 +774,7 @@ TEST_F(conv_depthwise2d_test, test_weight_spatial_dim) {
   auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
   auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
   auto strides_desc = IntArrayDesc(strides_dims);
   auto padding_desc = IntArrayDesc(padding_dims);
   auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -806,7 +806,7 @@ TEST_F(conv_depthwise2d_test, ascend910B2_test_1971) {
     auto inp_desc = TensorDesc(inp_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
     auto weight_desc = TensorDesc(weight_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
     auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
-    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_NCHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ValidList[i], ACL_FORMAT_ND).ValueRange(0, 2);
     auto strides_desc = IntArrayDesc(strides_dims);
     auto padding_desc = IntArrayDesc(padding_dims);
     auto dilation_desc = IntArrayDesc(dilation_dims);
@@ -822,4 +822,60 @@ TEST_F(conv_depthwise2d_test, ascend910B2_test_1971) {
 
     // ut.TestPrecision();
   }
+}
+
+TEST_F(conv_depthwise2d_test, test_bias_format_nd_success) {
+  vector<int64_t> inp_dims = {2, 16, 32, 16};
+  vector<int64_t> weight_dims = {16, 1, 3, 3};
+  vector<int64_t> kernelSize_dims = {3, 3};
+  vector<int64_t> bias_dims = {16};
+  vector<int64_t> output_dims = {2, 16, 32, 16};
+  vector<int64_t> strides_dims = {1, 1};
+  vector<int64_t> padding_dims = {1, 1};
+  vector<int64_t> dilation_dims = {1, 1};
+
+  auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+  auto strides_desc = IntArrayDesc(strides_dims);
+  auto padding_desc = IntArrayDesc(padding_dims);
+  auto dilation_desc = IntArrayDesc(dilation_dims);
+  auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).Precision(0.01, 0.01);
+
+  auto ut = OP_API_UT(aclnnConvDepthwise2d,
+                      INPUT(inp_desc, weight_desc, kernelSize_desc, bias_desc, strides_desc, padding_desc,
+                            dilation_desc),
+                      OUTPUT(output_desc), cubeMathType);
+  uint64_t workspace_size = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+  EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(conv_depthwise2d_test, test_bias_format_nchw_error) {
+  vector<int64_t> inp_dims = {2, 16, 32, 16};
+  vector<int64_t> weight_dims = {16, 1, 3, 3};
+  vector<int64_t> kernelSize_dims = {3, 3};
+  vector<int64_t> bias_dims = {16};
+  vector<int64_t> output_dims = {2, 16, 32, 16};
+  vector<int64_t> strides_dims = {1, 1};
+  vector<int64_t> padding_dims = {1, 1};
+  vector<int64_t> dilation_dims = {1, 1};
+
+  auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto kernelSize_desc = IntArrayDesc(kernelSize_dims);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(0, 2);
+  auto strides_desc = IntArrayDesc(strides_dims);
+  auto padding_desc = IntArrayDesc(padding_dims);
+  auto dilation_desc = IntArrayDesc(dilation_dims);
+  auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_NCHW).Precision(0.01, 0.01);
+
+  auto ut = OP_API_UT(aclnnConvDepthwise2d,
+                      INPUT(inp_desc, weight_desc, kernelSize_desc, bias_desc, strides_desc, padding_desc,
+                            dilation_desc),
+                      OUTPUT(output_desc), cubeMathType);
+  uint64_t workspace_size = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }

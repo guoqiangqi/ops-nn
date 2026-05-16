@@ -320,3 +320,39 @@ TEST_F(conv_tbc_test, test_convTbc_nullptr_error) {
 //     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 //   }
 // }
+
+TEST_F(conv_tbc_test, test_convTbc_bias_format_nd_success) {
+  vector<int64_t> inp_dims = {16, 16, 8};
+  vector<int64_t> weight_dims = {3, 8, 16};
+  vector<int64_t> bias_dims = {16};
+  vector<int64_t> output_dims = {16, 16, 16};
+  int64_t pad = 1;
+  auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+  auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+  auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.01, 0.01);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+  auto ut = OP_API_UT(aclnnConvTbc,
+                      INPUT(inp_desc, weight_desc, bias_desc, pad),
+                      OUTPUT(output_desc), cubeMathType);
+  uint64_t workspace_size = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+  EXPECT_NE(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(conv_tbc_test, test_convTbc_bias_format_ncl_error) {
+  vector<int64_t> inp_dims = {16, 16, 8};
+  vector<int64_t> weight_dims = {3, 8, 16};
+  vector<int64_t> bias_dims = {16};
+  vector<int64_t> output_dims = {16, 16, 16};
+  int64_t pad = 1;
+  auto inp_desc = TensorDesc(inp_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+  auto weight_desc = TensorDesc(weight_dims, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+  auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_ND).Precision(0.01, 0.01);
+  auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT16, ACL_FORMAT_NCL).ValueRange(0, 2);
+  auto ut = OP_API_UT(aclnnConvTbc,
+                      INPUT(inp_desc, weight_desc, bias_desc, pad),
+                      OUTPUT(output_desc), cubeMathType);
+  uint64_t workspace_size = 0;
+  aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+  EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
