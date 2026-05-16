@@ -173,9 +173,13 @@ public:
             int64_t tileIdxM = tileIdx / nTileNum;
             if (tileIdxM == mTileNum - 1) {
                 blockMmadOp.SetTailM(tailM);
+            } else {
+                blockMmadOp.SetTailM(baseM);
             }
             if (tileIdxN == nTileNum - 1) {
                 blockMmadOp.SetTailN(tailN);
+            } else {
+                blockMmadOp.SetTailN(baseN);
             }
             int64_t offsetA = tileIdxM * baseM * k_;
             int64_t offsetB = tileIdxN * baseN * k_;
