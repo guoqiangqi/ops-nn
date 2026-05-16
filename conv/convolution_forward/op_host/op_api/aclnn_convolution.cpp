@@ -5320,14 +5320,13 @@ static aclnnStatus ProcessConvTbc(
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckConvDepthwise2dInputs(ConvEngine& convEngine, const aclIntArray* kernelSize,
-    const aclTensor* bias)
+static aclnnStatus CheckConvDepthwise2dInputs(ConvEngine& convEngine, const aclIntArray* kernelSize)
 {
     auto ret = CheckConvDepthwise2dKernelSize(convEngine, kernelSize);
     CHECK_RET_CODE(ret, "Check kernelSize failed");
     ret = CheckConvDepthwise2dParams(convEngine);
     CHECK_RET_CODE(ret, "Check Param failed");
-    return CheckBiasStorageFormatNd(bias, "aclnnConvDepthwise2dGetWorkspaceSize");
+    return ACLNN_SUCCESS;
 }
 
 static int64_t GetConvDepthwise2dGroups(const aclTensor* self)
@@ -5486,7 +5485,7 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
                          nullptr, groups, out,  cubeMathType, workspaceSize, executor};
     ConvEngine convEngine(params);
     // check param
-    auto ret = CheckConvDepthwise2dInputs(convEngine, kernelSize, bias);
+    auto ret = CheckConvDepthwise2dInputs(convEngine, kernelSize);
     if (ret != ACLNN_SUCCESS) {
         return ret;
     }
