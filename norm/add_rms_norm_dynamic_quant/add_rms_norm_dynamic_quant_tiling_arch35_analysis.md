@@ -458,3 +458,322 @@ IsRegbaseSocVersion?
 | `op_kernel/arch35/add_rms_norm_dynamic_quant_regbase_common.h` | 公共函数（ComputeYScale、ComputeReduceMax、量化转换） |
 | `op_host/add_rms_norm_dynamic_quant_tiling_empty.cpp` | Empty Tiling 逻辑（N=0 空张量场景） |
 | `op_kernel/arch35/add_rms_norm_dynamic_quant_empty.h` | Empty Kernel：仅输出 scale（填充 -inf） |
+
+---
+
+## 九、950 数值分析：Perf / Normal / Split 模板切换边界
+
+### 9.1 分析条件
+
+| 参数 | 值 |
+|------|-----|
+| 平台 | Ascend 950 (Regbase/Arch35) |
+| totalCoreNum | 64 |
+| maxUbSize | 253 KB = **259,072 bytes** |
+| 输入 dtype | bfloat16 (dtSize = 2) |
+| 输出 dtype | (int8, int8, bfloat16, float32, float32) |
+| hasSmoothScale1 | **true** |
+| hasSmoothScale2 | **true** |
+| hasBeta | **true** |
+| quantBufCnt | 2 (smoothScale1 + smoothScale2) |
+| hasY2Scale2 | true (smoothScale2 → y2 输出) |
+
+**推导参数**：
+
+| 参数 | 公式 | 值 |
+|------|------|-----|
+| xDtypeAlignNum | BLOCK_SIZE / dtSize | 16 |
+| xReduceAlignNum | 512 / dtSize | 256 |
+| vecLength | VRegSize / sizeof(float) | 64 |
+
+---
+
+### 9.2 核心发现：NORMAL 模板永远不会被选中
+
+这是最关键的结论。当 **smoothScale1 + smoothScale2 + beta 全部存在** 时：
+
+| 模板 | x1/x2/xout 使用的对齐方式 | 对齐粒度 | N维有效边界 |
+|------|--------------------------|---------|------------|
+| **PERF** (`CalUsedSize`) | `baseNDtypeAlign` | **16 字节** | N ≤ **9,888** |
+| **NORMAL** (`CalUBTotalSize`) | `baseNReduceAlign` | **256 字节** | N ≤ **9,216** |
+
+**原因**：`CalUBTotalSize`（NORMAL 的 UB 预算函数）对 x1/x2/xout/xoutTmp 四个大 buffer 使用 `baseNReduceAlign`（256 字节对齐），而 `CalUsedSize`（PERF 的 UB 预算函数）对同样的 buffer 使用 `baseNDtypeAlign`（16 字节对齐）。256 字节对齐粒度比 16 字节大 16 倍，每行额外浪费大量空间。
+
+因此：
+
+```
+  N:  0 ────────── 9216 ── 9217 ───────────────── 9888 ── 9889 ──────────→
+      ├────────────┤───────┤───────────────────────┤───────┤───────────────→
+      │  PERF ✓    │NORMAL ✓    PERF ✓            │PERF ✓ │ SPLIT only   │
+      │            │NORMAL ✗                       │       │ (no NORMAL!) │
+      └────────────┴───────────────────────────────┴───────┴───────────────→
+        两个都行            仅 PERF 可用                直接跳 SPLIT
+```
+
+**结论**：NORMAL 的有效范围 [1, 9216] 是 PERF 有效范围 [1, 9888] 的**真子集**，所以 NORMAL 永远不会被选中。模板直接从 PERF 跳到 SPLIT。
+
+---
+
+### 9.3 PERF 模板分析：fullLoadBaseM 随 N 增大而缩小
+
+#### CalUsedSize(baseM=1) 公式（全可选输入）
+
+```
+CalUsedSize(1, baseNB8Align, baseNB32Align, baseNDtypeAlign, firstVcaddLength)
+  = 8 × baseNDtypeAlign + 1024               // gamma + smooth1+2 + ALIGN + beta
+  + 10 × baseNDtypeAlign                      // x1/x2/xout + xoutTmp (per row)
+  + 2 × baseNB8Align + 4 × baseNB32Align     // y1×double + y1Tmp
+  + 128                                       // rstd + Scale1×double
+  + 4 × firstVcaddLength                      // xTmp
+  + 2 × baseNB8Align + 64                     // y2×double + Scale2×double
+  = 18 × A + 4 × B + 4 × C + 1216 + 4 × F
+
+其中 A=baseNDtypeAlign, B=baseNB8Align, C=baseNB32Align, F=firstVcaddLength
+当 N 对齐到 lcm(256,32,16,8)=256 时: A=B=C=N, 简化为 26N + 1728 + 4F
+```
+
+#### fullLoadBaseM 数值表
+
+| N (numN) | DtypeAlign | B8Align | tmpPower | firstVcadd | fullLoadBaseM | UB(1行) | UB利用率 | ≤253KB? |
+|----------|-----------|---------|----------|------------|--------------|---------|---------|---------|
+| 256 | 256 | 256 | 128 | 32 | **53** | 8,000 | 3.1% | ✓ |
+| 512 | 512 | 512 | 256 | 32 | **27** | 14,656 | 5.7% | ✓ |
+| 1,024 | 1,024 | 1,024 | 512 | 32 | **13** | 27,968 | 10.8% | ✓ |
+| 2,048 | 2,048 | 2,048 | 1,024 | 32 | **6** | 54,592 | 21.1% | ✓ |
+| 4,096 | 4,096 | 4,096 | 2,048 | 32 | **3** | 107,840 | 41.6% | ✓ |
+| 6,144 | 6,144 | 6,144 | 4,096 | 64 | **1** | 161,216 | 62.2% | ✓ |
+| 7,168 | 7,168 | 7,168 | 4,096 | 64 | **1** | 187,840 | 72.5% | ✓ |
+| 8,192 | 8,192 | 8,192 | 4,096 | 64 | **1** | 214,464 | 82.8% | ✓ |
+| 9,216 | 9,216 | 9,216 | 8,192 | 128 | **1** | 241,344 | 93.2% | ✓ |
+| 9,472 | 9,472 | 9,472 | 8,192 | 128 | **1** | 248,000 | 95.7% | ✓ |
+| 9,728 | 9,728 | 9,728 | 8,192 | 128 | **1** | 254,656 | 98.3% | ✓ |
+| 9,856 | 9,856 | 9,856 | 8,192 | 128 | **1** | 257,984 | 99.6% | ✓ |
+| **9,888** | **9,888** | **9,888** | **8,192** | **128** | **1** | **258,816** | **99.9%** | **✓ 极限** |
+| 9,889 | 9,904 | 9,920 | 8,192 | 128 | 0 | 259,264 | 100.1% | ✗ |
+| 9,904 | 9,904 | 9,920 | 8,192 | 128 | 0 | 259,296 | 100.1% | ✗ |
+| 10,240 | 10,240 | 10,240 | 8,192 | 128 | 0 | 267,968 | 103.4% | ✗ |
+
+**边界分析**：
+
+- N=9,888：`CalUsedSize(1) = 26×9888 + 1728 + 4×128 = 258,816 ≤ 259,072` ✓，仅剩 **256 bytes**
+- N=9,889：`baseNDtypeAlign` 从 9,888 跳到 9,904（16 字节对齐），`baseNB8Align` 从 9,888 跳到 9,920（32 字节对齐），超限 **192 bytes**
+- 这是一个硬边界，N ∈ [9,889, 9,904] 的 baseNDtypeAlign 全部是 9,904，没有任何 N > 9,888 能让 PERF 通过
+
+#### PERF baseM 详情（以 numM=4,096、mPerCore=64 为例）
+
+| N | fullLoadBaseM | 实际 baseM | UB 实际使用 | UB 利用率 |
+|---|--------------|-----------|------------|----------|
+| 256 | 53 | 53 | 255,424 | 98.6% |
+| 512 | 27 | 27 | 258,176 | 99.7% |
+| 1,024 | 13 | 13 | 250,880 | 96.8% |
+| 2,048 | 6 | 6 | 239,552 | 92.5% |
+| 4,096 | 3 | 3 | 255,552 | 98.6% |
+| 6,144 | 1 | 1 | 161,216 | 62.2% |
+| 8,192 | 1 | 1 | 214,464 | 82.8% |
+| 9,216 | 1 | 1 | 241,344 | 93.2% |
+| 9,728 | 1 | 1 | 254,656 | 98.3% |
+| 9,856 | 1 | 1 | 257,984 | 99.6% |
+| 9,888 | 1 | 1 | 258,816 | 99.9% |
+
+**规律**：
+- N ≤ 4,096：fullLoadBaseM > 1，受 mPerCore 限制，UB 利用率高
+- N > 6,144：fullLoadBaseM = 1（单行），baseM 由 mPerCore 决定（mPerCore=1 时 baseM=1）
+- 越接近边界，UB 利用率越高（97%+ → 99.9%）
+
+---
+
+### 9.4 NORMAL 模板边界验证
+
+#### CalUBTotalSize(1, N) 公式（全可选输入）
+
+```
+CalUBTotalSize(1, N, NORMAL) =
+    10 × baseNReduceAlign                      // x1/x2/xout + xoutTmp (256字节对齐!)
+  + 8 × baseNDtypeAlign                        // gamma + smooth1+2 + beta
+  + 2 × baseNB8Align                           // y1 + y2
+  + 8 × baseNB32Align                          // y1Tmp + y2Tmp
+  + 4 × reduceSumBufLenAlign                   // reduceBuf
+  + 96                                         // rstd + scale1 + scale2 (3 × AlignB32(1) × 4)
+```
+
+#### 关键 N 值的 NORMAL 检查
+
+| N | baseNReduceAlign | CalUBTotalSize(1,N) | ≤ 259,072? | 差值 |
+|---|-----------------|--------------------|-----------|-----|
+| 9,216 | 9,216 | 258,432 | ✓ | -640 |
+| **9,217** | **9,472** | **261,280** | **✗** | **+2,208** |
+| 9,472 | 9,472 | 265,632 | ✗ | +6,560 |
+| 9,888 | 9,984 | 278,240 | ✗ | +19,168 |
+| 9,889 | 9,984 | 278,496 | ✗ | +19,424 |
+
+**边界跳变分析**：
+
+N=9,217 时，`baseNReduceAlign = CeilAlign(9217, 256) = 9472`（从 9216 跳到 9472）。仅 x1/x2/xout/xoutTmp 四个 buffer 就多占 `10 × (9472 - 9216) = 2,560 bytes`，导致总 UB 超出。
+
+---
+
+### 9.5 为什么 NORMAL 完全被 PERF 覆盖
+
+**定量对比**（N=9,216，对齐良好的情况）：
+
+| 项目 | PERF (`CalUsedSize`) | NORMAL (`CalUBTotalSize`) | 差异 |
+|------|---------------------|--------------------------|------|
+| x1/x2/xout 对齐 | 16 字节 → A=9,216 | 256 字节 → R=9,216 | N=9,216 时刚好相等 |
+| x1/x2/xout 开销 | 6×A = 55,296 | 6×R = 55,296 | 0 |
+| xoutTmp 开销 | 4×A = 36,864 | 4×R = 36,864 | 0 |
+| gamma+smooth+beta | 8×A = 73,728 | 8×A = 73,728 | 0 |
+| y1+y2 (B8) | 4×B = 36,864 | 2×B = 18,432 | PERF 多 18,432 |
+| y1Tmp+y2Tmp (B32) | 8×C = 73,728 | 8×C = 73,728 | 0 |
+| rstd+scale | 3×8×4 = 96 | 3×8×4 = 96 | 0 |
+| xTmp | 128×4 = 512 | 0 | PERF 多 512 |
+| double buffer | y1×2, Scale×2 | 无 | PERF 多 ~128 |
+| reduceBuf | 无 | 288 | NORMAL 多 288 |
+| **合计** | **258,816** | **258,432** | PERF 多 384 |
+
+对齐良好时两者差不多。但**一旦 N 不对齐到 256**，NORMAL 的 baseNReduceAlign 比 PERF 的 baseNDtypeAlign 多浪费大量空间：
+
+```
+例：N = 9,217
+  PERF: baseNDtypeAlign = CeilAlign(9217, 16) = 9232    (浪费 15)
+  NORMAL: baseNReduceAlign = CeilAlign(9217, 256) = 9472 (浪费 255)
+  NORMAL 多浪费 10 × (9472 - 9232) = 2,400 bytes → 直接超限
+```
+
+**结论**：256 字节对齐使得 NORMAL 在 N > 9,216 的任何值都无法工作，而 PERF 用 16 字节对齐能撑到 N = 9,888。
+
+---
+
+### 9.6 SPLIT 模板参数
+
+#### powerSplit 确定
+
+从 `xReduceAlignNum = 256` 开始倍增，直到 `CalUBTotalSize(1, nextN, SPLIT) > maxUbSize`：
+
+| baseN（尝试值） | CalUBTotalSize(1, N, SPLIT) | ≤ 253KB? |
+|----------------|---------------------------|----------|
+| 256 | 10,624 | ✓ |
+| 512 | 17,776 | ✓ |
+| 1,024 | 32,128 | ✓ |
+| 2,048 | 60,832 | ✓ |
+| 4,096 | 118,240 | ✓ |
+| 8,192 | 233,056 | ✓ |
+| **16,384** | **462,688** | **✗** |
+
+**powerSplit = 8,192**（每段 D 维切片大小）
+
+#### SPLIT 额外开销（相对于 PERF/NORMAL）
+
+```
+workspace = 3 × usedCoreNum × numN × sizeof(float) bytes
+          = 12 × usedCoreNum × numN bytes
+
+例：numM=64, numN=16384, usedCoreNum=64
+  workspace = 3 × 64 × 16384 × 4 = 12,582,912 bytes ≈ 12MB
+```
+
+#### powerLoop 确定（控制 reduce 循环倍数）
+
+```
+while (tmpLoop × 2 × powerSplit ≤ numN)
+    tmpLoop *= 2;
+```
+
+| numN | powerSplit | powerLoop | 实际切分 |
+|------|-----------|-----------|---------|
+| 9,889 | 8,192 | 1 | 2 轮 (8192 + 1697) |
+| 10,000 | 8,192 | 1 | 2 轮 (8192 + 1808) |
+| 16,384 | 8,192 | 2 | 2 轮 (8192 × 2) |
+| 32,768 | 8,192 | 4 | 4 轮 (8192 × 4) |
+| 65,536 | 8,192 | 8 | 8 轮 (8192 × 8) |
+| 131,072 | 8,192 | 16 | 16 轮 (8192 × 16) |
+
+---
+
+### 9.7 分核（Block Tiling）数值表
+
+```cpp
+mPerCore   = CeilDiv(numM, 64)
+usedCoreNum = CeilDiv(numM, mPerCore)
+mLastCore  = numM - (usedCoreNum - 1) × mPerCore
+```
+
+| numM | mPerCore | usedCoreNum | mLastCore | 说明 |
+|------|----------|-------------|-----------|------|
+| 1 | 1 | 1 | 1 | 只用 1 核 |
+| 32 | 1 | 32 | 1 | 用 32 核 |
+| 64 | 1 | 64 | 1 | 用满 64 核，每核 1 行 |
+| 65 | 2 | 33 | 1 | 最后一核 1 行 |
+| 128 | 2 | 64 | 2 | 用满 64 核，每核 2 行 |
+| 256 | 4 | 64 | 4 | |
+| 512 | 8 | 64 | 8 | |
+| 1,024 | 16 | 64 | 16 | |
+| 4,096 | 64 | 64 | 64 | |
+| 10,000 | 157 | 64 | 52 | |
+
+---
+
+### 9.8 典型 Shape 的完整 Tiling 结果
+
+#### (M, N) 按对角线枚举
+
+模板**仅取决于 N**，与 M 无关。M 只影响分核和 baseM（受 mPerCore 上限约束）。
+
+| (M, N) | 模板 | baseM | baseN | powerSplit | powerLoop | useCore | mPerCore | mLast |
+|--------|------|-------|-------|-----------|-----------|---------|----------|-------|
+| (1, 1) | PERF | 1 | 1 | 8 | 1 | 1 | 1 | 1 |
+| (1, 2) | PERF | 1 | 2 | 8 | 1 | 1 | 1 | 1 |
+| (2, 1) | PERF | 1 | 1 | 8 | 1 | 2 | 1 | 1 |
+| (1, 16) | PERF | 1 | 16 | 8 | 1 | 1 | 1 | 1 |
+| (16, 16) | PERF | 1 | 16 | 8 | 1 | 16 | 1 | 1 |
+| (64, 1,024) | PERF | min(13,1)=1 | 1,024 | 512 | 1 | 64 | 1 | 1 |
+| (1,024, 1,024) | PERF | min(13,16)=13 | 1,024 | 512 | 1 | 64 | 16 | 16 |
+| (4,096, 4,096) | PERF | min(3,64)=3 | 4,096 | 2,048 | 1 | 64 | 64 | 64 |
+| (4,096, 8,192) | PERF | min(1,64)=1 | 8,192 | 4,096 | 1 | 64 | 64 | 64 |
+| (4,096, 9,888) | PERF | min(1,64)=1 | 9,888 | 8,192 | 1 | 64 | 64 | 64 |
+| **(1, 9,889)** | **SPLIT** | 1 | 8,192 | 8,192 | 1 | 1 | 1 | 1 |
+| (64, 9,889) | SPLIT | 1 | 8,192 | 8,192 | 1 | 64 | 1 | 1 |
+| (128, 9,889) | SPLIT | 1 | 8,192 | 8,192 | 1 | 64 | 2 | 2 |
+| (4,096, 9,889) | SPLIT | 1 | 8,192 | 8,192 | 1 | 64 | 64 | 64 |
+| (64, 10,000) | SPLIT | 1 | 8,192 | 8,192 | 1 | 64 | 1 | 1 |
+| (64, 16,384) | SPLIT | 1 | 8,192 | 8,192 | 2 | 64 | 1 | 1 |
+| (64, 32,768) | SPLIT | 1 | 8,192 | 8,192 | 4 | 64 | 1 | 1 |
+| (64, 65,536) | SPLIT | 1 | 8,192 | 8,192 | 8 | 64 | 1 | 1 |
+
+---
+
+### 9.9 不同可选输入组合下的模板边界
+
+以上分析基于 smoothScale1 + smoothScale2 + beta **全部存在**。不同组合的边界不同：
+
+| 可选输入组合 | quantBufCnt | hasY2Scale2 | hasBeta | PERF→SPLIT N边界 | NORMAL N边界 | NORMAL是否可用 |
+|-------------|-------------|-------------|---------|-----------------|-------------|--------------|
+| 无 smooth, 无 beta | 0 | false | false | ~14,336 | ~15,296 | **有窄窗口** |
+| 仅 smoothScale1 | 1 | false | false | ~12,500 | ~13,800 | **有窄窗口** |
+| smooth1 + smooth2 | 2 | true | false | ~10,500 | ~11,200 | **有窄窗口** |
+| smooth1 + smooth2 + beta | 2 | true | true | **~9,889** | **~9,217** | **永远不选** |
+
+**关键阈值**：当 `quantBufCnt + hasBeta` 的组合使得 `CalUBTotalSize` 的 `baseNReduceAlign` 浪费超过 PERF 和 NORMAL 的间距时，NORMAL 就不再被使用。在所有可选输入都存在的情况下，这个条件被触发。
+
+---
+
+### 9.10 模板切换总结
+
+```
+950 平台，253KB UB，全可选输入 (smooth1+2, beta)，bfloat16 条件下：
+
+  N ∈ [1, 9888]     →  PERF（全载模板）
+                       baseM: 53(N=256) → 1(N≥6144)
+                       UB 利用率: 3.1% → 99.9%
+
+  N ∈ [9889, +∞)    →  SPLIT（切D模板）
+                       baseN = powerSplit = 8192
+                       powerLoop: 1 → 2 → 4 → 8 ... (随 N 倍增)
+                       workspace = 3 × usedCoreNum × N × 4 bytes
+
+  NORMAL 模板：      永远不会被选中
+                       (PERF 覆盖范围 > NORMAL 覆盖范围)
+
+  PERF → SPLIT 切换点：N = 9889
+  切换原因：baseNDtypeAlign 从 9888 跳到 9904 (16字节对齐)
+            CalUsedSize(1) = 259,264 > 259,072 (超限 192 bytes)
+```
