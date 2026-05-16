@@ -19,7 +19,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
-#include "../../../../foreach_utils/op_host/foreach_tiling_def.h"
+#include "../../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
 class ForeachCommonTiling : public testing::Test {
 protected:
@@ -45,8 +45,8 @@ static string to_string(const std::stringstream& tiling_data) {
     return result;
 }
 
-TEST_F(ForeachCommonTiling, foreach_cosh_test_tiling_float16_1) {
-    std::string op_type("ForeachCosh");
+TEST_F(ForeachCommonTiling, foreach_cos_test_tiling_float16_1) {
+    std::string op_type("ForeachCos");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -123,15 +123,13 @@ TEST_F(ForeachCommonTiling, foreach_cosh_test_tiling_float16_1) {
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(ForeachCommonTiling, foreach_cosh_test_tiling_float32_2) {
-    std::string op_type("ForeachCosh");
+TEST_F(ForeachCommonTiling, foreach_cos_test_tiling_float32_2) {
+    std::string op_type("ForeachCos");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -158,14 +156,11 @@ TEST_F(ForeachCommonTiling, foreach_cosh_test_tiling_float32_2) {
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    // compile info
     struct ForeachCompileInfo {
     } compile_info;
 
-    // tilingParseFunc simulate
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -182,7 +177,6 @@ TEST_F(ForeachCommonTiling, foreach_cosh_test_tiling_float32_2) {
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
@@ -208,9 +202,7 @@ TEST_F(ForeachCommonTiling, foreach_cosh_test_tiling_float32_2) {
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
+    ASSERT_EQ(tiling_key, 2);
 }
