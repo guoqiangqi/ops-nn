@@ -49,6 +49,8 @@ private:
     uint64_t outputLength_ = 0;
     uint32_t indexedDimNum_ = 0;
     bool isPerfTemplate_{false};
+    uint64_t factor4Index_ = 1;
+    uint64_t xDtype_ = 0;
     IndexSimtTilingData* tilingData_;
     IndexPerfSimtTilingData* perfTilingData_;
 };

@@ -479,8 +479,8 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const {
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
         isOverlength = inputLength_ > INT32_MAX || outputLength_ > INT32_MAX;
     }
-    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength, isIndexInt64);
-    return GET_TPL_TILING_KEY(GenXDtype(), 0, isPerf, 0, 1, isAccumulate, isOverlength, 0);
+    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
+    return GET_TPL_TILING_KEY(GenXDtype(), 0, isPerf, 0, 1, isAccumulate, isOverlength);
 }
 
 ge::graphStatus IndexNonContinuousTiling::GetWorkspaceSize() {

@@ -44,24 +44,24 @@ uint32_t IndexSimtTiling::ParamsDtypeImprove(uint32_t lastDimSize, uint32_t data
 {
     uint32_t lastAxisByte = lastDimSize * dataTypeBytes;
     // for accumulate mode, atomic add is not supported for int4 type
+    if ((dataTypeBytes < DTYPE_SIZE_B128) && ((lastAxisByte % DTYPE_SIZE_B128) == 0)) {
+        OP_LOGD("IndexSimt", "ParamsDtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B128", lastAxisByte);
+        return DTYPE_SIZE_B128 / dataTypeBytes;
+    }
+
+    if ((dataTypeBytes < DTYPE_SIZE_B64) && ((lastAxisByte % DTYPE_SIZE_B64) == 0)) {
+        OP_LOGD("IndexSimt", "ParamsDtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B64", lastAxisByte);
+        return DTYPE_SIZE_B64 / dataTypeBytes;
+    }
+
+    if ((dataTypeBytes < DTYPE_SIZE_B32) && ((lastAxisByte % DTYPE_SIZE_B32) == 0)) {
+        OP_LOGD("IndexSimt", "ParamsDtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B32", lastAxisByte);
+        return DTYPE_SIZE_B32 / dataTypeBytes;
+    }
+
     if ((dataTypeBytes < DTYPE_SIZE_B16) && ((lastAxisByte % DTYPE_SIZE_B16) == 0)) {
         OP_LOGD("IndexSimt", "ParamsDtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B16", lastAxisByte);
         return DTYPE_SIZE_B16 / dataTypeBytes;
-    }
-
-    if ((dataTypeBytes < DTYPE_SIZE_B8) && ((lastAxisByte % DTYPE_SIZE_B8) == 0)) {
-        OP_LOGD("IndexSimt", "ParamsDtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B8", lastAxisByte);
-        return DTYPE_SIZE_B8 / dataTypeBytes;
-    }
-
-    if ((dataTypeBytes < DTYPE_SIZE_B4) && ((lastAxisByte % DTYPE_SIZE_B4) == 0)) {
-        OP_LOGD("IndexSimt", "ParamsDtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B4", lastAxisByte);
-        return DTYPE_SIZE_B4 / dataTypeBytes;
-    }
-
-    if ((dataTypeBytes < DTYPE_SIZE_B2) && ((lastAxisByte % DTYPE_SIZE_B2) == 0)) {
-        OP_LOGD("IndexSimt", "ParamsDtypeImprove lastAxisByte %u, improve to DTYPE_SIZE_B2", lastAxisByte);
-        return DTYPE_SIZE_B2 / dataTypeBytes;
     }
     return 0;
 }
@@ -79,6 +79,10 @@ uint64_t IndexSimtTiling::UpdateTilingData()
     }
     if (!accumulateMode_ && nonTailIndex) {
         uint64_t dataTypeBytes = GenXDtype();
+        if (dataTypeBytes == 0UL) {
+            OP_LOGE("IndexSimt", "GenXDtype failed");
+            return 0;
+        }
         uint64_t factor = ParamsDtypeImprove(inputShapes_[inputDimNum_ - 1], dataTypeBytes);
         if (factor) {
             inputLength_ /= factor;
@@ -188,27 +192,23 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
         OP_LOGE("IndexSimt", "UpdateTilingData failed");
         return ge::GRAPH_FAILED;
     }
+    xDtype_ = GenXDtype(factor4Index_);
 
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t IndexSimtTiling::GetTilingKey() const
 {
-    auto isOverlength = 0;
-    if (!isIndexPut_) { // Index
-        isOverlength = inputLength_ > INT32_MAX || outputLength_ > INT32_MAX;
-    }
-    auto isIndexInt64 = 0;
-    if (isIndexPut_) {  // IndexPutV2
-        isIndexInt64 = (inputLength_ > UINT32_MAX) || (outputLength_ > UINT32_MAX);
-    }
-    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength, isIndexInt64);
-    return GET_TPL_TILING_KEY(GenXDtype(factor4Index_), 0, isPerfTemplate_, 0, 0, accumulateMode_, isOverlength, isIndexInt64);
+    auto isOverlength = isIndexPut_ ? (inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX) :
+        (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX);
+    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
+    return GET_TPL_TILING_KEY(xDtype_, 0, isPerfTemplate_, 0, 0, accumulateMode_, isOverlength);
 }
 
 ge::graphStatus IndexSimtTiling::GetWorkspaceSize()
 {
     size_t* workspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
     workspace[0] = ASCENDC_TOOLS_WORKSPACE;
     return ge::GRAPH_SUCCESS;
 }

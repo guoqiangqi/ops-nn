@@ -97,7 +97,7 @@ bool IndexFullLoadTiling::IsCapable()
     if (maskIndices_ != indicesTensorNum_) {
         return false;
     }
-    if ((inputDataTypeSize == DTYPE_SIZE_B1 || inputDataTypeSize == DTYPE_SIZE_B2) && inputShapeSize > MAX_UINT16_NUM) {
+    if ((inputDataTypeSize == DTYPE_SIZE_B8 || inputDataTypeSize == DTYPE_SIZE_B16) && inputShapeSize > MAX_UINT16_NUM) {
         return false;
     } else if (inputShapeSize > MAX_INT32_NUM) {
         return false;
@@ -133,11 +133,11 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
         }
     }
     int64_t inputSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
-    if (indicesDtypeSize == DTYPE_SIZE_B8) {
+    if (indicesDtypeSize == DTYPE_SIZE_B64) {
         ubIndices_ =
             (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ - indicesTensorNum_ * blockSize_ * DOUBLE -
              blockSize_) /
-            (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + DTYPE_SIZE_B4 * indicesTensorNum_ * DOUBLE + indicesDtypeSize);
+            (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + DTYPE_SIZE_B32 * indicesTensorNum_ * DOUBLE + indicesDtypeSize);
     } else {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
                       indicesTensorNum_ * blockSize_ * DOUBLE) /
@@ -199,8 +199,8 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     int64_t inputQueueSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
     int64_t indicesDtypeSize = ge::GetSizeByDataType(indicesDtype_);
     int64_t indicesQueueSize = 0;
-    if (indicesDtypeSize == DTYPE_SIZE_B8) {
-        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * DTYPE_SIZE_B4, blockSize_) * indicesTensorNum_;
+    if (indicesDtypeSize == DTYPE_SIZE_B64) {
+        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * DTYPE_SIZE_B32, blockSize_) * indicesTensorNum_;
     } else {
         indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, blockSize_) * indicesTensorNum_;
     }
@@ -255,8 +255,8 @@ uint64_t IndexFullLoadTiling::GetTilingKey() const
     } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_1) {
         fullLoadMode = FULL_LOAD_2D_MASK_1;
     }
-    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength, isIndexInt64);
-    return GET_TPL_TILING_KEY(GenXDtype(), fullLoadMode, 0, 0, 0, 0, 0, 0);
+    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
+    return GET_TPL_TILING_KEY(GenXDtype(), fullLoadMode, 0, 0, 0, 0, 0);
 }
 
 ge::graphStatus IndexFullLoadTiling::GetWorkspaceSize()

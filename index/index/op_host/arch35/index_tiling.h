@@ -84,13 +84,13 @@ protected:
         auto paramsDtype = firstInput->GetDataType();
         uint64_t xDType = 1;
         if (paramsDtype == ge::DT_INT64) {
-            xDType = DTYPE_SIZE_B8;
+            xDType = DTYPE_SIZE_B64;
         } else if (paramsDtype == ge::DT_INT32 || paramsDtype == ge::DT_FLOAT) {
-            xDType = DTYPE_SIZE_B4;
+            xDType = DTYPE_SIZE_B32;
         } else if (paramsDtype == ge::DT_FLOAT16 || paramsDtype == ge::DT_BF16) {
-            xDType = DTYPE_SIZE_B2;
+            xDType = DTYPE_SIZE_B16;
         } else if (paramsDtype == ge::DT_INT8 || paramsDtype == ge::DT_BOOL || paramsDtype == ge::DT_UINT8) {
-            xDType = DTYPE_SIZE_B1;
+            xDType = DTYPE_SIZE_B8;
         } else {
             OP_LOGE("IndexTilingCommon", "input x dtype error!");
             return 0;
@@ -99,11 +99,11 @@ protected:
     }
 
 protected:
-    static constexpr uint64_t DTYPE_SIZE_B1 = 1;
-    static constexpr uint64_t DTYPE_SIZE_B2 = 2;
-    static constexpr uint64_t DTYPE_SIZE_B4 = 4;
-    static constexpr uint64_t DTYPE_SIZE_B8 = 8;
-    static constexpr uint64_t DTYPE_SIZE_B16 = 16;
+    static constexpr uint64_t DTYPE_SIZE_B8 = 1;
+    static constexpr uint64_t DTYPE_SIZE_B16 = 2;
+    static constexpr uint64_t DTYPE_SIZE_B32 = 4;
+    static constexpr uint64_t DTYPE_SIZE_B64 = 8;
+    static constexpr uint64_t DTYPE_SIZE_B128 = 16;
     uint64_t coreNum_{0};
     uint64_t ubSize_{0};
 };
