@@ -26,6 +26,9 @@ constexpr uint64_t PER_BLOCK_SIZE = 128UL;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t DIM_NUM_TWO = 2;
 constexpr size_t SCALE_THREE_DIM = 3;
+constexpr size_t SCALE_NZ_DIM = 5;
+constexpr uint64_t SCALE_NZ_LAST_DIM = 2UL;
+constexpr uint64_t SCALE_NZ_C0_DIM = 16UL;
 constexpr size_t BIAS_THREE_DIM = 3;
 constexpr size_t X1_INNER_IDX = 0;
 constexpr size_t X1_OUTER_IDX = 1;
@@ -649,6 +652,36 @@ actual is [%ld].",
     return true;
 }
 
+bool QuantBatchMatmulV3Checker::MxScaleNzStorageShapeCheck() const
+{
+    auto scaleStorageShape = context_->GetInputShape(GetScaleIdx())->GetStorageShape();
+    auto scaleStorageShapeLen = scaleStorageShape.GetDimNum();
+    OP_TILING_CHECK(
+        scaleStorageShapeLen < SCALE_NZ_DIM,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "In mx quantification, scaleNz's storage dimension must be at least 5, but it is %zu.",
+                              scaleStorageShapeLen),
+        return false);
+    const uint64_t expectN1 = ops::CeilDiv(inputParams_.nSize, SCALE_NZ_C0_DIM);
+    const uint64_t expectK1 = ops::CeilDiv(ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE), SCALE_NZ_C0_DIM);
+    OP_TILING_CHECK(
+        static_cast<uint64_t>(scaleStorageShape.GetDim(scaleStorageShapeLen - 1)) != SCALE_NZ_LAST_DIM ||
+            static_cast<uint64_t>(scaleStorageShape.GetDim(scaleStorageShapeLen - 2)) != SCALE_NZ_C0_DIM ||
+            static_cast<uint64_t>(scaleStorageShape.GetDim(scaleStorageShapeLen - 3)) != SCALE_NZ_C0_DIM ||
+            static_cast<uint64_t>(scaleStorageShape.GetDim(scaleStorageShapeLen - 4)) != expectK1 ||
+            static_cast<uint64_t>(scaleStorageShape.GetDim(scaleStorageShapeLen - 5)) != expectN1,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "In mx quantification, scaleNz's storage shape should end with [%lu, %lu, 16, 16, 2], "
+                              "but actual tail is [%ld, %ld, %ld, %ld, %ld].",
+                              expectN1, expectK1, scaleStorageShape.GetDim(scaleStorageShapeLen - 5),
+                              scaleStorageShape.GetDim(scaleStorageShapeLen - 4),
+                              scaleStorageShape.GetDim(scaleStorageShapeLen - 3),
+                              scaleStorageShape.GetDim(scaleStorageShapeLen - 2),
+                              scaleStorageShape.GetDim(scaleStorageShapeLen - 1)),
+        return false);
+    return true;
+}
+
 bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
 {
     if (inputParams_.kSize <= 2UL) { // k axis cannot be less than 2 in 4B case
@@ -708,8 +741,18 @@ but pertoken is null.");
     }
     OP_TILING_CHECK(!MxPertokenScaleShapeCheck(pertokenShape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
-    OP_TILING_CHECK(!MxScaleShapeCheck(scaleShape),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
+    if (inputParams_.scaleFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "scaleNz is only supported when x2 is FRACTAL_NZ."),
+                        return false);
+        OP_TILING_CHECK(!MxScaleNzStorageShapeCheck(),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scaleNz storage shape check failed."),
+                        return false);
+    } else {
+        OP_TILING_CHECK(!MxScaleShapeCheck(scaleShape),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
+    }
     bool isFp4Input = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     if (isFp4Input) {
         OP_TILING_CHECK(!CheckMXFP4Constraints(dimValueOfMKN),

@@ -346,7 +346,8 @@ public:
         }
     }
 
-    template <QuantBatchMatmul::QuantMode aQuantMode, class AType, bool enableLoadBalance = false>
+    template <QuantBatchMatmul::QuantMode aQuantMode, class AType, bool enableLoadBalance = false,
+              CubeFormat layoutScaleB = CubeFormat::ND>
     __aicore__ inline AscendC::Std::tuple<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t> GetQuantOffset(
         int64_t mTileIdx, int64_t nTileIdx, int64_t mSplitOffset = 0, int64_t nSplitOffset = 0,
         const AscendC::Std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>& loadBalanceParam = {0u, 0u, 0u, 0u})
@@ -374,7 +375,7 @@ public:
             Get<0>(offset) = mOffset * k;
         }
         CalOffset4Weight<AType>(nOffset, offset);
-        
+
         Get<5>(offset) = mOffset * n + nOffset; // 5: idx of y
         if constexpr (
             aQuantMode == QuantBatchMatmul::QuantMode::PERGROUP_MODE ||
@@ -388,7 +389,10 @@ public:
             } else {
                 Get<2>(offset) = mOffset * CeilDiv(k, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE; // 2: idx of x1Scale
             }
-            if constexpr (isTransB) {
+            if constexpr (layoutScaleB == CubeFormat::NZ) {
+                const int64_t scaleGroupKAlign = CeilAlign(CeilDiv(k, MXFP_DIVISOR_SIZE), OUTER_SIZE);
+                Get<3>(offset) = (nOffset / OUTER_SIZE) * scaleGroupKAlign * OUTER_SIZE * MXFP_MULTI_BASE_SIZE;
+            } else if constexpr (isTransB) {
                 Get<3>(offset) = nOffset * CeilDiv(k, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE; // 3: idx of x2Scale
             } else {
                 Get<3>(offset) = nOffset * MXFP_MULTI_BASE_SIZE; // 3: idx of x2Scale

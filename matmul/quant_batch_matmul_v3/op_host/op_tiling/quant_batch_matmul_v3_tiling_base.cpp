@@ -703,9 +703,13 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeGroupInfo(const gert::Shape& scaleShap
     }
     auto scaleInner = scaleShape.GetDim(1);
     auto scaleOuter = scaleShape.GetDim(0);
-    uint64_t scaleNSize = static_cast<uint64_t>(inputParams_.transB ? scaleOuter : scaleInner);
-    if (!ReCalcGroupSize(inputParams_.groupSizeN, inputParams_.nSize, scaleNSize, "n")) {
-        return false;
+    if (inputParams_.scaleFormat != ge::FORMAT_FRACTAL_NZ) {
+        uint64_t scaleNSize = static_cast<uint64_t>(inputParams_.transB ? scaleOuter : scaleInner);
+        if (!ReCalcGroupSize(inputParams_.groupSizeN, inputParams_.nSize, scaleNSize, "n")) {
+            return false;
+        }
+    } else if (IsMicroScaling() && inputParams_.groupSizeN == 0UL) {
+        inputParams_.groupSizeN = 1UL;
     }
     OP_LOGD(inputParams_.opName, "Infer groupSize success. groupSizeM: %lu, groupSizeN: %lu, groupSizeK: %lu.",
              inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK);
@@ -746,6 +750,7 @@ void QuantBatchMatmulV3TilingBase::SetFormat()
 {
     inputParams_.aFormat = ge::FORMAT_ND;
     inputParams_.bFormat = ge::FORMAT_ND;
+    inputParams_.scaleFormat = ge::FORMAT_ND;
     inputParams_.cFormat = ge::FORMAT_ND;
     auto x1Desc = context_->GetInputDesc(GetX1Idx());
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ) {
@@ -754,6 +759,11 @@ void QuantBatchMatmulV3TilingBase::SetFormat()
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ) {
         inputParams_.bFormat = ge::FORMAT_FRACTAL_NZ;
+    }
+    auto scaleDesc = context_->GetInputDesc(GetScaleIdx());
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(scaleDesc->GetStorageFormat())) ==
+        ge::Format::FORMAT_FRACTAL_NZ) {
+        inputParams_.scaleFormat = ge::FORMAT_FRACTAL_NZ;
     }
 }
 
@@ -932,6 +942,7 @@ void QuantBatchMatmulInfo::Reset()
     opName = nullptr;
     aFormat = ge::FORMAT_ND;
     bFormat = ge::FORMAT_ND;
+    scaleFormat = ge::FORMAT_ND;
     cFormat = ge::FORMAT_ND;
 }
 }  // namespace optiling
