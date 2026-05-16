@@ -14,7 +14,7 @@
  */
 
 #pragma once
-
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
@@ -122,6 +122,7 @@ private:
     static constexpr uint16_t SPECIAL_EXP_THRESHOLD = 0x0040;
     static constexpr uint16_t FP4_E2M1_MAX_EXP = 0x0100;
     static constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
+    static constexpr uint16_t SIGN_MASK_FOR_BF16 = 0x8000;
     static constexpr uint16_t ADD_VALUE_FOR_BF16_MAN1 = 0x003f;
     static constexpr uint16_t ADD_VALUE_FOR_BF16_MAN2 = 0x001f;
 
@@ -203,7 +204,7 @@ private:
     __aicore__ inline void InitQuantParams(
         float alpha, int64_t axis, int64_t roundMode, int64_t scaleAlg, float dstTypeMax, float invDstTypeMax)
     {
-        if (alpha > 0.0) {
+        if (alpha > ZERO_FLOAT) {
             alpha_ = alpha;
         }
         axis_ = axis;
@@ -287,9 +288,9 @@ private:
         __ubuf__ uint16_t* maxExpAddr, __ubuf__ bfloat16_t* xClampAddr, __ubuf__ bfloat16_t* xAddr,
         uint32_t totalDataInUB, uint16_t repeatCount, uint32_t oneRepeatSize)
     {
-        if (alpha_ > 0.0) {
+        if (alpha_ >ZERO_FLOAT) {
             if (IsCuBLASMode()) {
-                AscendC::VF_CALL<ClampExpMaxVfcuBLAS>(
+                AscendC::VF_CALL<ClampExpMaxVf>(
                     maxExpAddr, xClampAddr, xAddr, totalDataInUB, alpha_, repeatCount, oneRepeatSize);
             } else {
                 AscendC::VF_CALL<ClampExpMaxVf>(
@@ -325,17 +326,41 @@ private:
         __ubuf__ int8_t* yAddr, __ubuf__ bfloat16_t* xClampAddr, __ubuf__ bfloat16_t* xAddr,
         __ubuf__ uint16_t* deScaleAddr, uint32_t totalDataInUB, uint16_t repeatCount)
     {
-        __ubuf__ bfloat16_t* srcAddr = (alpha_ > 0.0) ? xClampAddr : xAddr;
+        __ubuf__ bfloat16_t* srcAddr = (alpha_ > ZERO_FLOAT) ? xClampAddr : xAddr;
 
-        if (roundMode_ == MODE_RINT) {
-            AscendC::VF_CALL<QuantVf<AscendC::MicroAPI::RoundMode::CAST_RINT>>(
-                yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
-        } else if (roundMode_ == MODE_ROUND) {
-            AscendC::VF_CALL<QuantVf<AscendC::MicroAPI::RoundMode::CAST_ROUND>>(
-                yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
-        } else if (roundMode_ == MODE_FLOOR) {
-            AscendC::VF_CALL<QuantVf<AscendC::MicroAPI::RoundMode::CAST_FLOOR>>(
-                yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+        if constexpr (IsSameType<DataTypeOut, fp4x2_e2m1_t>::value) {
+            if (roundMode_ == MODE_RINT) {
+                AscendC::VF_CALL<QuantVfFP4<AscendC::RoundMode::CAST_RINT>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            } else if (roundMode_ == MODE_ROUND) {
+                AscendC::VF_CALL<QuantVfFP4<AscendC::RoundMode::CAST_ROUND>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            } else if (roundMode_ == MODE_FLOOR) {
+                AscendC::VF_CALL<QuantVfFP4<AscendC::RoundMode::CAST_FLOOR>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            }
+        } else if constexpr (IsSameType<DataTypeOut, fp8_e4m3fn_t>::value) {
+            if (roundMode_ == MODE_RINT) {
+                AscendC::VF_CALL<QuantVfFP8<fp8_e4m3fn_t, AscendC::RoundMode::CAST_RINT>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            } else if (roundMode_ == MODE_ROUND) {
+                AscendC::VF_CALL<QuantVfFP8<fp8_e4m3fn_t, AscendC::RoundMode::CAST_ROUND>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            } else if (roundMode_ == MODE_FLOOR) {
+                AscendC::VF_CALL<QuantVfFP8<fp8_e4m3fn_t, AscendC::RoundMode::CAST_FLOOR>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            }
+        } else if constexpr (IsSameType<DataTypeOut, fp8_e5m2_t>::value) {
+            if (roundMode_ == MODE_RINT) {
+                AscendC::VF_CALL<QuantVfFP8<fp8_e5m2_t, AscendC::RoundMode::CAST_RINT>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            } else if (roundMode_ == MODE_ROUND) {
+                AscendC::VF_CALL<QuantVfFP8<fp8_e5m2_t, AscendC::RoundMode::CAST_ROUND>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            } else if (roundMode_ == MODE_FLOOR) {
+                AscendC::VF_CALL<QuantVfFP8<fp8_e5m2_t, AscendC::RoundMode::CAST_FLOOR>>(
+                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
+            }
         }
     }
 
@@ -350,233 +375,231 @@ private:
 
     static __simd_vf__ inline void ClampExpMaxVf(
         __ubuf__ uint16_t* dstPtr, __ubuf__ bfloat16_t* dst2Ptr, __ubuf__ bfloat16_t* srcPtr, uint32_t count,
-        float alpha, uint16_t repeatTimes, uint32_t oneRepeatSize)
-    {
-        using MicroAPI = AscendC::MicroAPI;
+        bfloat16_t alpha, uint16_t repeatTimes, uint32_t oneRepeatSize)
+{
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
+        AscendC::MicroAPI::RegTensor<uint16_t> vAbsReg0;
+        AscendC::MicroAPI::RegTensor<uint16_t> vAbsReg1;
+        AscendC::MicroAPI::RegTensor<uint16_t> vmaxValueReg;
+        AscendC::MicroAPI::RegTensor<uint16_t> vcgMaxReg;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vLimitReg;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vnegLimitReg;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vclampReg0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vclampReg1;
+        AscendC::MicroAPI::RegTensor<uint16_t> vExpExtract;
+        AscendC::MicroAPI::RegTensor<uint16_t> expMaskBF16;
+        AscendC::MicroAPI::RegTensor<uint16_t> absMask16Bit;
+        AscendC::MicroAPI::RegTensor<uint16_t> signMaskBF16;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> alphaReg;
 
-        MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
-        MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
-        MicroAPI::RegTensor<bfloat16_t> vAbsReg0;
-        MicroAPI::RegTensor<bfloat16_t> vAbsReg1;
-        MicroAPI::RegTensor<bfloat16_t> vmaxValueReg;
-        MicroAPI::RegTensor<bfloat16_t> vcgMaxReg;
-        MicroAPI::RegTensor<bfloat16_t> vLimitReg;
-        MicroAPI::RegTensor<bfloat16_t> vnegLimitReg;
-        MicroAPI::RegTensor<bfloat16_t> vclampReg0;
-        MicroAPI::RegTensor<bfloat16_t> vclampReg1;
-        MicroAPI::RegTensor<uint16_t> vExpExtract;
-        MicroAPI::RegTensor<uint16_t> expMaskBF16;
-
-        MicroAPI::Duplicate(expMaskBF16, MAX_EXP_FOR_BF16);
-        MicroAPI::MaskReg maskReg;
-        MicroAPI::UnalignReg u1;
-        MicroAPI::AddrReg aReg;
+        AscendC::MicroAPI::Duplicate(alphaReg, alpha);
+        AscendC::MicroAPI::Duplicate(expMaskBF16, MAX_EXP_FOR_BF16);
+        AscendC::MicroAPI::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
+        AscendC::MicroAPI::Duplicate(signMaskBF16, SIGN_MASK_FOR_BF16);
+        AscendC::MicroAPI::MaskReg maskReg;
+        AscendC::MicroAPI::UnalignReg u1;
+        AscendC::MicroAPI::AddrReg aReg;
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            aReg = MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
-            maskReg = MicroAPI::UpdateMask<bfloat16_t>(count);
+            aReg = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
+            maskReg = AscendC::MicroAPI::UpdateMask<bfloat16_t>(count);
 
-            MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
-            MicroAPI::Abs(vAbsReg0, vSrcReg0, maskReg);
-            MicroAPI::Abs(vAbsReg1, vSrcReg1, maskReg);
-            MicroAPI::Max(vmaxValueReg, vAbsReg0, vAbsReg1, maskReg);
-            MicroAPI::ReduceDataBlock<MicroAPI::ReduceType::MAX>(vcgMaxReg, vmaxValueReg, maskReg);
-            MicroAPI::Muls(vLimitReg, vcgMaxReg, alpha, maskReg);
-            MicroAPI::And(vExpExtract, (MicroAPI::RegTensor<uint16_t>&)vLimitReg, expMaskBF16, maskReg);
-            MicroAPI::StoreUnAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
+            AscendC::MicroAPI::And(
+                vAbsReg0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0, absMask16Bit, maskReg);
+            AscendC::MicroAPI::And(
+                vAbsReg1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, absMask16Bit, maskReg);
+            AscendC::MicroAPI::Max(vmaxValueReg, vAbsReg0, vAbsReg1, maskReg);
+            AscendC::MicroAPI::ReduceDataBlock<AscendC::MicroAPI::ReduceType::MAX>(vcgMaxReg, vmaxValueReg, maskReg);
+            AscendC::MicroAPI::Mul(vLimitReg, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)vcgMaxReg, alphaReg, maskReg);
+            AscendC::MicroAPI::And(vExpExtract, (AscendC::MicroAPI::RegTensor<uint16_t>&)vLimitReg, expMaskBF16, maskReg);
+            AscendC::MicroAPI::StoreUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 dstPtr, vExpExtract, u1, STORE_UNALIGN_STRIDE_BYTES);
 
-            MicroAPI::Neg(vnegLimitReg, vLimitReg, maskReg);
-            MicroAPI::Max(vclampReg0, vSrcReg0, vnegLimitReg, maskReg);
-            MicroAPI::Min(vclampReg0, vclampReg0, vLimitReg, maskReg);
-            MicroAPI::Max(vclampReg1, vSrcReg1, vnegLimitReg, maskReg);
-            MicroAPI::Min(vclampReg1, vclampReg1, vLimitReg, maskReg);
-            MicroAPI::StoreUnAlign<bfloat16_t, MicroAPI::StoreDist::DIST_NORM_B16>(
+            AscendC::MicroAPI::Xor(
+                (AscendC::MicroAPI::RegTensor<uint16_t>&)vnegLimitReg, (AscendC::MicroAPI::RegTensor<uint16_t>&)vLimitReg, signMaskBF16, maskReg);
+            AscendC::MicroAPI::Max(vclampReg0, vSrcReg0, vnegLimitReg, maskReg);
+            AscendC::MicroAPI::Min(vclampReg0, vclampReg0, vLimitReg, maskReg);
+            AscendC::MicroAPI::Max(vclampReg1, vSrcReg1, vnegLimitReg, maskReg);
+            AscendC::MicroAPI::Min(vclampReg1, vclampReg1, vLimitReg, maskReg);
+            AscendC::MicroAPI::StoreAlign<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_INTLV_B16>(
                 dst2Ptr, vclampReg0, vclampReg1, aReg, maskReg);
         }
-        MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
-        MicroAPI::StoreUnAlignPost(dst2Ptr, u1, 0);
+        AscendC::MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
     }
 
-    static __simd_vf__ inline void ClampExpMaxVfcuBLAS(
-        __ubuf__ uint16_t* dstPtr, __ubuf__ bfloat16_t* dst2Ptr, __ubuf__ bfloat16_t* srcPtr, uint32_t count,
-        float alpha, uint16_t repeatTimes, uint32_t oneRepeatSize)
-    {
-        using MicroAPI = AscendC::MicroAPI;
+//     static __simd_vf__ inline void ClampExpMaxVfcuBLAS(
+//         __ubuf__ uint16_t* dstPtr, __ubuf__ bfloat16_t* dst2Ptr, __ubuf__ bfloat16_t* srcPtr, uint32_t count,
+//         float alpha, uint16_t repeatTimes, uint32_t oneRepeatSize)
+// {
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vAbsReg0;
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vAbsReg1;
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vcgMaxReg;
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vLimitReg;
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vnegLimitReg;
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vclampReg0;
+//         AscendC::MicroAPI::RegTensor<bfloat16_t> vclampReg1;
+//         AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
+//         AscendC::MicroAPI::RegTensor<uint16_t> absMask16Bit;
 
-        MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
-        MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
-        MicroAPI::RegTensor<bfloat16_t> vAbsReg0;
-        MicroAPI::RegTensor<bfloat16_t> vAbsReg1;
-        MicroAPI::RegTensor<bfloat16_t> vcgMaxReg;
-        MicroAPI::RegTensor<bfloat16_t> vLimitReg;
-        MicroAPI::RegTensor<bfloat16_t> vnegLimitReg;
-        MicroAPI::RegTensor<bfloat16_t> vclampReg0;
-        MicroAPI::RegTensor<bfloat16_t> vclampReg1;
-        MicroAPI::RegTensor<uint16_t> vdMaxExp;
-        MicroAPI::RegTensor<uint16_t> absMask16Bit;
+//         AscendC::MicroAPI::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
+//         AscendC::MicroAPI::MaskReg maskReg;
+//         AscendC::MicroAPI::UnalignReg u1;
+//         AscendC::MicroAPI::AddrReg aReg;
 
-        MicroAPI::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
-        MicroAPI::MaskReg maskReg;
-        MicroAPI::UnalignReg u1;
-        MicroAPI::AddrReg aReg;
+//         for (uint16_t i = 0; i < repeatTimes; i++) {
+//             aReg = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
+//             maskReg = AscendC::MicroAPI::UpdateMask<bfloat16_t>(count);
 
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            aReg = MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
-            maskReg = MicroAPI::UpdateMask<bfloat16_t>(count);
+//             AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
+//             AscendC::MicroAPI::And(
+//                 (AscendC::MicroAPI::RegTensor<uint16_t>&)vAbsReg0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0, absMask16Bit,
+//                 maskReg);
+//             AscendC::MicroAPI::And(
+//                 (AscendC::MicroAPI::RegTensor<uint16_t>&)vAbsReg1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, absMask16Bit,
+//                 maskReg);
+//             AscendC::MicroAPI::Max(
+//                 vdMaxExp, (AscendC::MicroAPI::RegTensor<uint16_t>&)vAbsReg0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vAbsReg1, maskReg);
+//             AscendC::MicroAPI::ReduceDataBlock<AscendC::MicroAPI::ReduceType::MAX>(
+//                 vcgMaxReg, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)vdMaxExp, maskReg);
+//             AscendC::MicroAPI::Muls(vLimitReg, vcgMaxReg, alpha, maskReg);
+//             AscendC::MicroAPI::StoreUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+//                 dstPtr, (AscendC::MicroAPI::RegTensor<uint16_t>&)vLimitReg, u1, STORE_UNALIGN_STRIDE_BYTES);
 
-            MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
-            MicroAPI::And(
-                (MicroAPI::RegTensor<uint16_t>&)vAbsReg0, (MicroAPI::RegTensor<uint16_t>&)vSrcReg0, absMask16Bit,
-                maskReg);
-            MicroAPI::And(
-                (MicroAPI::RegTensor<uint16_t>&)vAbsReg1, (MicroAPI::RegTensor<uint16_t>&)vSrcReg1, absMask16Bit,
-                maskReg);
-            MicroAPI::Max(
-                vdMaxExp, (MicroAPI::RegTensor<uint16_t>&)vAbsReg0, (MicroAPI::RegTensor<uint16_t>&)vAbsReg1, maskReg);
-            MicroAPI::ReduceDataBlock<MicroAPI::ReduceType::MAX>(
-                vcgMaxReg, (MicroAPI::RegTensor<bfloat16_t>&)vdMaxExp, maskReg);
-            MicroAPI::Muls(vLimitReg, vcgMaxReg, alpha, maskReg);
-            MicroAPI::StoreUnAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                dstPtr, (MicroAPI::RegTensor<uint16_t>&)vLimitReg, u1, STORE_UNALIGN_STRIDE_BYTES);
-
-            MicroAPI::Neg(vnegLimitReg, vLimitReg, maskReg);
-            MicroAPI::Max(vclampReg0, vSrcReg0, vnegLimitReg, maskReg);
-            MicroAPI::Min(vclampReg0, vclampReg0, vLimitReg, maskReg);
-            MicroAPI::Max(vclampReg1, vSrcReg1, vnegLimitReg, maskReg);
-            MicroAPI::Min(vclampReg1, vclampReg1, vLimitReg, maskReg);
-            MicroAPI::StoreUnAlign<bfloat16_t, MicroAPI::StoreDist::DIST_NORM_B16>(
-                dst2Ptr, vclampReg0, vclampReg1, aReg, maskReg);
-        }
-        MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
-        MicroAPI::StoreUnAlignPost(dst2Ptr, u1, 0);
-    }
+//             AscendC::MicroAPI::Neg(vnegLimitReg, vLimitReg, maskReg);
+//             AscendC::MicroAPI::Max(vclampReg0, vSrcReg0, vnegLimitReg, maskReg);
+//             AscendC::MicroAPI::Min(vclampReg0, vclampReg0, vLimitReg, maskReg);
+//             AscendC::MicroAPI::Max(vclampReg1, vSrcReg1, vnegLimitReg, maskReg);
+//             AscendC::MicroAPI::Min(vclampReg1, vclampReg1, vLimitReg, maskReg);
+//             AscendC::MicroAPI::Interleave(vclampReg0, vclampReg1, vclampReg0, vclampReg1);
+//             AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B16>(
+//                 dst2Ptr, vclampReg0, vclampReg1, aReg, maskReg);
+//         }
+//         AscendC::MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
+//     }
 
     static __simd_vf__ inline void ExpMaxVf(
         __ubuf__ uint16_t* dstPtr, __ubuf__ bfloat16_t* srcPtr, uint32_t count, uint16_t repeatTimes,
         uint32_t oneRepeatSize)
-    {
-        using MicroAPI = AscendC::MicroAPI;
+{
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
+        AscendC::MicroAPI::RegTensor<uint16_t> vExpExtract0;
+        AscendC::MicroAPI::RegTensor<uint16_t> vExpExtract1;
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
+        AscendC::MicroAPI::RegTensor<uint16_t> expMaskBF16;
 
-        MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
-        MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
-        MicroAPI::RegTensor<uint16_t> vExpExtract0;
-        MicroAPI::RegTensor<uint16_t> vExpExtract1;
-        MicroAPI::RegTensor<uint16_t> vdMaxExp;
-        MicroAPI::RegTensor<uint16_t> expMaskBF16;
-
-        MicroAPI::Duplicate(expMaskBF16, MAX_EXP_FOR_BF16);
-        MicroAPI::MaskReg maskReg;
-        MicroAPI::UnalignReg u1;
-        MicroAPI::AddrReg aReg;
+        AscendC::MicroAPI::Duplicate(expMaskBF16, MAX_EXP_FOR_BF16);
+        AscendC::MicroAPI::MaskReg maskReg;
+        AscendC::MicroAPI::UnalignReg u1;
+        AscendC::MicroAPI::AddrReg aReg;
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            aReg = MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
-            maskReg = MicroAPI::UpdateMask<bfloat16_t>(count);
+            aReg = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
+            maskReg = AscendC::MicroAPI::UpdateMask<bfloat16_t>(count);
 
-            MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
-            MicroAPI::And(vExpExtract0, (MicroAPI::RegTensor<uint16_t>&)vSrcReg0, expMaskBF16, maskReg);
-            MicroAPI::And(vExpExtract1, (MicroAPI::RegTensor<uint16_t>&)vSrcReg1, expMaskBF16, maskReg);
-            MicroAPI::Max(vdMaxExp, vExpExtract0, vExpExtract1, maskReg);
-            MicroAPI::ReduceDataBlock<MicroAPI::ReduceType::MAX>(vdMaxExp, vdMaxExp, maskReg);
-            MicroAPI::StoreUnAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
+            AscendC::MicroAPI::And(vExpExtract0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0, expMaskBF16, maskReg);
+            AscendC::MicroAPI::And(vExpExtract1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, expMaskBF16, maskReg);
+            AscendC::MicroAPI::Max(vdMaxExp, vExpExtract0, vExpExtract1, maskReg);
+            AscendC::MicroAPI::ReduceDataBlock<AscendC::MicroAPI::ReduceType::MAX>(vdMaxExp, vdMaxExp, maskReg);
+            AscendC::MicroAPI::StoreUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 dstPtr, vdMaxExp, u1, STORE_UNALIGN_STRIDE_BYTES);
         }
-        MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
+        AscendC::MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
     }
 
     static __simd_vf__ inline void ExpMaxVfcuBLAS(
         __ubuf__ uint16_t* dstPtr, __ubuf__ bfloat16_t* srcPtr, uint32_t count, uint16_t repeatTimes,
         uint32_t oneRepeatSize)
-    {
-        using MicroAPI = AscendC::MicroAPI;
+{
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
+        AscendC::MicroAPI::RegTensor<uint16_t> absMask16Bit;
 
-        MicroAPI::RegTensor<bfloat16_t> vSrcReg0;
-        MicroAPI::RegTensor<bfloat16_t> vSrcReg1;
-        MicroAPI::RegTensor<uint16_t> vdMaxExp;
-        MicroAPI::RegTensor<uint16_t> absMask16Bit;
-
-        MicroAPI::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
-        MicroAPI::MaskReg maskReg;
-        MicroAPI::UnalignReg u1;
-        MicroAPI::AddrReg aReg;
+        AscendC::MicroAPI::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
+        AscendC::MicroAPI::MaskReg maskReg;
+        AscendC::MicroAPI::UnalignReg u1;
+        AscendC::MicroAPI::AddrReg aReg;
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            aReg = MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
-            maskReg = MicroAPI::UpdateMask<bfloat16_t>(count);
+            aReg = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, oneRepeatSize);
+            maskReg = AscendC::MicroAPI::UpdateMask<bfloat16_t>(count);
 
-            MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
-            MicroAPI::And(
-                (MicroAPI::RegTensor<uint16_t>&)vSrcReg0, (MicroAPI::RegTensor<uint16_t>&)vSrcReg0, absMask16Bit,
+            AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
+            AscendC::MicroAPI::And(
+                (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0, absMask16Bit,
                 maskReg);
-            MicroAPI::And(
-                (MicroAPI::RegTensor<uint16_t>&)vSrcReg1, (MicroAPI::RegTensor<uint16_t>&)vSrcReg1, absMask16Bit,
+            AscendC::MicroAPI::And(
+                (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, absMask16Bit,
                 maskReg);
-            MicroAPI::Max(
-                vdMaxExp, (MicroAPI::RegTensor<uint16_t>&)vSrcReg0, (MicroAPI::RegTensor<uint16_t>&)vSrcReg1, maskReg);
-            MicroAPI::ReduceDataBlock<MicroAPI::ReduceType::MAX>(vdMaxExp, vdMaxExp, maskReg);
-            MicroAPI::StoreUnAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::MicroAPI::Max(
+                vdMaxExp, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vSrcReg1, maskReg);
+            AscendC::MicroAPI::ReduceDataBlock<AscendC::MicroAPI::ReduceType::MAX>(vdMaxExp, vdMaxExp, maskReg);
+            AscendC::MicroAPI::StoreUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 dstPtr, vdMaxExp, u1, STORE_UNALIGN_STRIDE_BYTES);
         }
-        MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
+        AscendC::MicroAPI::StoreUnAlignPost(dstPtr, u1, 0);
     }
 
     static __simd_vf__ inline void ScaleVf(
         __ubuf__ uint16_t* dstPtr, __ubuf__ uint16_t* dst2Ptr, __ubuf__ uint16_t* srcPtr, uint32_t scaleNum,
         uint16_t repeatTimes)
-    {
-        using MicroAPI = AscendC::MicroAPI;
+{
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
+        AscendC::MicroAPI::RegTensor<uint16_t> expMask;
+        AscendC::MicroAPI::RegTensor<uint16_t> sharedExp;
+        AscendC::MicroAPI::RegTensor<uint16_t> scaleValue;
+        AscendC::MicroAPI::RegTensor<uint16_t> halfScale;
+        AscendC::MicroAPI::RegTensor<uint16_t> maxExpValue;
+        AscendC::MicroAPI::RegTensor<uint16_t> scaleBias;
+        AscendC::MicroAPI::RegTensor<uint16_t> zeroRegTensor;
+        AscendC::MicroAPI::RegTensor<uint16_t> nanRegTensor;
+        AscendC::MicroAPI::RegTensor<uint16_t> fp8NanRegTensor;
+        AscendC::MicroAPI::RegTensor<uint16_t> specialExpRegTensor;
 
-        MicroAPI::RegTensor<uint16_t> vdMaxExp;
-        MicroAPI::RegTensor<uint16_t> expMask;
-        MicroAPI::RegTensor<uint16_t> sharedExp;
-        MicroAPI::RegTensor<uint16_t> scaleValue;
-        MicroAPI::RegTensor<uint16_t> halfScale;
-        MicroAPI::RegTensor<uint16_t> maxExpValue;
-        MicroAPI::RegTensor<uint16_t> scaleBias;
-        MicroAPI::RegTensor<uint16_t> zeroRegTensor;
-        MicroAPI::RegTensor<uint16_t> nanRegTensor;
-        MicroAPI::RegTensor<uint16_t> fp8NanRegTensor;
-        MicroAPI::RegTensor<uint16_t> specialExpRegTensor;
+        AscendC::MicroAPI::Duplicate(expMask, MAX_EXP_FOR_BF16);
+        AscendC::MicroAPI::Duplicate(maxExpValue, FP4_E2M1_MAX_EXP);
+        AscendC::MicroAPI::Duplicate(scaleBias, BF16_EXP_BIAS);
+        AscendC::MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
+        AscendC::MicroAPI::Duplicate(zeroRegTensor, 0);
+        AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
+        AscendC::MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
 
-        MicroAPI::Duplicate(expMask, MAX_EXP_FOR_BF16);
-        MicroAPI::Duplicate(maxExpValue, FP4_E2M1_MAX_EXP);
-        MicroAPI::Duplicate(scaleBias, BF16_EXP_BIAS);
-        MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
-        MicroAPI::Duplicate(zeroRegTensor, 0);
-        MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
-        MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
-
-        MicroAPI::MaskReg cmpResult;
-        MicroAPI::MaskReg zeroMask;
-        MicroAPI::MaskReg invalidDataMask;
-        MicroAPI::MaskReg specialDataMask;
-        MicroAPI::MaskReg preMaskScale;
+        AscendC::MicroAPI::MaskReg cmpResult;
+        AscendC::MicroAPI::MaskReg zeroMask;
+        AscendC::MicroAPI::MaskReg invalidDataMask;
+        AscendC::MicroAPI::MaskReg specialDataMask;
+        AscendC::MicroAPI::MaskReg preMaskScale;
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            preMaskScale = MicroAPI::UpdateMask<uint16_t>(scaleNum);
-            MicroAPI::LoadAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
+            preMaskScale = AscendC::MicroAPI::UpdateMask<uint16_t>(scaleNum);
+            AscendC::MicroAPI::LoadAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
 
-            MicroAPI::Compare<uint16_t, MicroAPI::CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale);
-            MicroAPI::Compare<uint16_t, MicroAPI::CMPMODE::NE>(zeroMask, vdMaxExp, zeroRegTensor, preMaskScale);
-            MicroAPI::Compare<uint16_t, MicroAPI::CMPMODE::LE>(invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
+            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale);
+            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(zeroMask, vdMaxExp, zeroRegTensor, preMaskScale);
+            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::LE>(invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
 
-            MicroAPI::Select<uint16_t>(vdMaxExp, maxExpValue, vdMaxExp, invalidDataMask);
-            MicroAPI::Sub(sharedExp, vdMaxExp, maxExpValue, preMaskScale);
-            MicroAPI::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
-            MicroAPI::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
-            MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
+            AscendC::MicroAPI::Select<uint16_t>(vdMaxExp, maxExpValue, vdMaxExp, invalidDataMask);
+            AscendC::MicroAPI::Sub(sharedExp, vdMaxExp, maxExpValue, preMaskScale);
+            AscendC::MicroAPI::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
+            AscendC::MicroAPI::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
+            AscendC::MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
 
-            MicroAPI::StoreAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK_B16>(
+            AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
                 dstPtr, scaleValue, vfLen32, preMaskScale);
 
-            MicroAPI::Compare<uint16_t, MicroAPI::CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
-            MicroAPI::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
-            MicroAPI::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
-            MicroAPI::Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
-            MicroAPI::Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
+            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
+            AscendC::MicroAPI::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
+            AscendC::MicroAPI::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
+            AscendC::MicroAPI::Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
+            AscendC::MicroAPI::Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
 
-            MicroAPI::StoreAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 dst2Ptr, halfScale, vfLen16, preMaskScale);
         }
     }
@@ -584,68 +607,66 @@ private:
     static __simd_vf__ inline void ScaleVfDynamic(
         __ubuf__ uint16_t* dstPtr, __ubuf__ uint16_t* dst2Ptr, __ubuf__ uint16_t* srcPtr, uint32_t scaleNum,
         uint16_t repeatTimes, uint16_t addValueBit)
-    {
-        using MicroAPI = AscendC::MicroAPI;
+{
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExp;
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExpAdd;
+        AscendC::MicroAPI::RegTensor<uint16_t> vdMaxExpOnly;
+        AscendC::MicroAPI::RegTensor<uint16_t> sharedExp;
+        AscendC::MicroAPI::RegTensor<uint16_t> scaleValue;
+        AscendC::MicroAPI::RegTensor<uint16_t> halfScale;
+        AscendC::MicroAPI::RegTensor<uint16_t> expMask;
+        AscendC::MicroAPI::RegTensor<uint16_t> addValue;
+        AscendC::MicroAPI::RegTensor<uint16_t> maxExpValue;
+        AscendC::MicroAPI::RegTensor<uint16_t> scaleBias;
+        AscendC::MicroAPI::RegTensor<uint16_t> zeroRegTensor;
+        AscendC::MicroAPI::RegTensor<uint16_t> nanRegTensor;
+        AscendC::MicroAPI::RegTensor<uint16_t> fp8NanRegTensor;
+        AscendC::MicroAPI::RegTensor<uint16_t> specialExpRegTensor;
 
-        MicroAPI::RegTensor<uint16_t> vdMaxExp;
-        MicroAPI::RegTensor<uint16_t> vdMaxExpAdd;
-        MicroAPI::RegTensor<uint16_t> vdMaxExpOnly;
-        MicroAPI::RegTensor<uint16_t> sharedExp;
-        MicroAPI::RegTensor<uint16_t> scaleValue;
-        MicroAPI::RegTensor<uint16_t> halfScale;
-        MicroAPI::RegTensor<uint16_t> expMask;
-        MicroAPI::RegTensor<uint16_t> addValue;
-        MicroAPI::RegTensor<uint16_t> maxExpValue;
-        MicroAPI::RegTensor<uint16_t> scaleBias;
-        MicroAPI::RegTensor<uint16_t> zeroRegTensor;
-        MicroAPI::RegTensor<uint16_t> nanRegTensor;
-        MicroAPI::RegTensor<uint16_t> fp8NanRegTensor;
-        MicroAPI::RegTensor<uint16_t> specialExpRegTensor;
+        AscendC::MicroAPI::Duplicate(expMask, MAX_EXP_FOR_BF16);
+        AscendC::MicroAPI::Duplicate(addValue, addValueBit);
+        AscendC::MicroAPI::Duplicate(maxExpValue, FP4_E2M1_MAX_EXP);
+        AscendC::MicroAPI::Duplicate(scaleBias, BF16_EXP_BIAS);
+        AscendC::MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
+        AscendC::MicroAPI::Duplicate(zeroRegTensor, 0);
+        AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
+        AscendC::MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
 
-        MicroAPI::Duplicate(expMask, MAX_EXP_FOR_BF16);
-        MicroAPI::Duplicate(addValue, addValueBit);
-        MicroAPI::Duplicate(maxExpValue, FP4_E2M1_MAX_EXP);
-        MicroAPI::Duplicate(scaleBias, BF16_EXP_BIAS);
-        MicroAPI::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
-        MicroAPI::Duplicate(zeroRegTensor, 0);
-        MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
-        MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
-
-        MicroAPI::MaskReg cmpResult;
-        MicroAPI::MaskReg zeroMask;
-        MicroAPI::MaskReg invalidDataMask;
-        MicroAPI::MaskReg specialDataMask;
-        MicroAPI::MaskReg preMaskScale;
+        AscendC::MicroAPI::MaskReg cmpResult;
+        AscendC::MicroAPI::MaskReg zeroMask;
+        AscendC::MicroAPI::MaskReg invalidDataMask;
+        AscendC::MicroAPI::MaskReg specialDataMask;
+        AscendC::MicroAPI::MaskReg preMaskScale;
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            preMaskScale = MicroAPI::UpdateMask<uint16_t>(scaleNum);
-            MicroAPI::LoadAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
+            preMaskScale = AscendC::MicroAPI::UpdateMask<uint16_t>(scaleNum);
+            AscendC::MicroAPI::LoadAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
 
-            MicroAPI::And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);
-            MicroAPI::Compare<uint16_t, MicroAPI::CMPMODE::NE>(cmpResult, vdMaxExpOnly, expMask, preMaskScale);
-            MicroAPI::Compare<uint16_t, MicroAPI::CMPMODE::NE>(zeroMask, vdMaxExpOnly, zeroRegTensor, preMaskScale);
-            MicroAPI::Compare<uint16_t, MicroAPI::CMPMODE::LT>(
+            AscendC::MicroAPI::And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);
+            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(cmpResult, vdMaxExpOnly, expMask, preMaskScale);
+            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::NE>(zeroMask, vdMaxExpOnly, zeroRegTensor, preMaskScale);
+            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::LT>(
                 invalidDataMask, vdMaxExpOnly, maxExpValue, preMaskScale);
 
-            MicroAPI::Add(vdMaxExpAdd, vdMaxExp, addValue, preMaskScale);
-            MicroAPI::And(vdMaxExpAdd, vdMaxExpAdd, expMask, preMaskScale);
-            MicroAPI::Select<uint16_t>(vdMaxExpAdd, maxExpValue, vdMaxExpAdd, invalidDataMask);
-            MicroAPI::Sub(sharedExp, vdMaxExpAdd, maxExpValue, preMaskScale);
+            AscendC::MicroAPI::Add(vdMaxExpAdd, vdMaxExp, addValue, preMaskScale);
+            AscendC::MicroAPI::And(vdMaxExpAdd, vdMaxExpAdd, expMask, preMaskScale);
+            AscendC::MicroAPI::Select<uint16_t>(vdMaxExpAdd, maxExpValue, vdMaxExpAdd, invalidDataMask);
+            AscendC::MicroAPI::Sub(sharedExp, vdMaxExpAdd, maxExpValue, preMaskScale);
 
-            MicroAPI::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
-            MicroAPI::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
-            MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
+            AscendC::MicroAPI::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
+            AscendC::MicroAPI::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
+            AscendC::MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
 
-            MicroAPI::StoreAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK_B16>(
+            AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
                 dstPtr, scaleValue, vfLen32, preMaskScale);
 
-            MicroAPI::Compare<uint16_t, MicroAPI::CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
-            MicroAPI::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
-            MicroAPI::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
-            MicroAPI::Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
-            MicroAPI::Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
+            AscendC::MicroAPI::Compare<uint16_t, AscendC::CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
+            AscendC::MicroAPI::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
+            AscendC::MicroAPI::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
+            AscendC::MicroAPI::Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
+            AscendC::MicroAPI::Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
 
-            MicroAPI::StoreAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_NORM>(
+            AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::StoreDist::DIST_NORM>(
                 dst2Ptr, halfScale, vfLen16, preMaskScale);
         }
     }
@@ -653,143 +674,189 @@ private:
     static __simd_vf__ inline void ScaleVfcuBLAS(
         __ubuf__ uint16_t* dstPtr, __ubuf__ uint16_t* dst2Ptr, __ubuf__ uint16_t* srcPtr, uint32_t scaleNum,
         uint16_t repeatTimes, float invDstTypeMax)
-    {
-        using MicroAPI = AscendC::MicroAPI;
+{
+        AscendC::MicroAPI::RegTensor<uint16_t> max16;
+        AscendC::MicroAPI::RegTensor<uint32_t> max32;
+        AscendC::MicroAPI::RegTensor<uint32_t> exp32;
+        AscendC::MicroAPI::RegTensor<uint32_t> man32;
+        AscendC::MicroAPI::RegTensor<uint32_t> expAddOne32;
+        AscendC::MicroAPI::RegTensor<uint32_t> extractExp;
+        AscendC::MicroAPI::RegTensor<uint16_t> expOut;
+        AscendC::MicroAPI::RegTensor<uint32_t> halfScale;
+        AscendC::MicroAPI::RegTensor<uint16_t> recExpOut;
+        AscendC::MicroAPI::RegTensor<uint32_t> manMaskFP32;
+        AscendC::MicroAPI::RegTensor<uint32_t> expMask;
+        AscendC::MicroAPI::RegTensor<uint32_t> zeroRegTensor32;
+        AscendC::MicroAPI::RegTensor<uint32_t> scaleBias;
+        AscendC::MicroAPI::RegTensor<uint32_t> nanRegTensor;
+        AscendC::MicroAPI::RegTensor<uint32_t> fp4NanRegTensor;
+        AscendC::MicroAPI::RegTensor<float> invMax;
 
-        MicroAPI::RegTensor<uint16_t> max16;
-        MicroAPI::RegTensor<uint32_t> max32;
-        MicroAPI::RegTensor<uint32_t> exp32;
-        MicroAPI::RegTensor<uint32_t> man32;
-        MicroAPI::RegTensor<uint32_t> expAddOne32;
-        MicroAPI::RegTensor<uint32_t> extractExp;
-        MicroAPI::RegTensor<uint16_t> expOut;
-        MicroAPI::RegTensor<uint32_t> halfScale;
-        MicroAPI::RegTensor<uint16_t> recExpOut;
-        MicroAPI::RegTensor<uint32_t> manMaskFP32;
-        MicroAPI::RegTensor<uint32_t> expMask;
-        MicroAPI::RegTensor<uint32_t> zeroRegTensor32;
-        MicroAPI::RegTensor<uint32_t> scaleBias;
-        MicroAPI::RegTensor<uint32_t> nanRegTensor;
-        MicroAPI::RegTensor<uint32_t> fp4NanRegTensor;
-        MicroAPI::RegTensor<float> invMax;
+        AscendC::MicroAPI::Duplicate(manMaskFP32, MAN_MASK_FLOAT);
+        AscendC::MicroAPI::Duplicate(expMask, MAX_EXP_FOR_FP32);
+        AscendC::MicroAPI::Duplicate(zeroRegTensor32, 0);
+        AscendC::MicroAPI::Duplicate(scaleBias, FP32_EXP_BIAS_CUBLAS);
+        AscendC::MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION_PACK);
+        AscendC::MicroAPI::Duplicate(fp4NanRegTensor, MAX_EXP_FOR_FP8_IN_FP32);
+        AscendC::MicroAPI::Duplicate(invMax, invDstTypeMax);
 
-        MicroAPI::Duplicate(manMaskFP32, MAN_MASK_FLOAT);
-        MicroAPI::Duplicate(expMask, MAX_EXP_FOR_FP32);
-        MicroAPI::Duplicate(zeroRegTensor32, 0);
-        MicroAPI::Duplicate(scaleBias, FP32_EXP_BIAS_CUBLAS);
-        MicroAPI::Duplicate(nanRegTensor, NAN_CUSTOMIZATION_PACK);
-        MicroAPI::Duplicate(fp4NanRegTensor, MAX_EXP_FOR_FP8_IN_FP32);
-        MicroAPI::Duplicate(invMax, invDstTypeMax);
+        AscendC::MicroAPI::MaskReg cmpResult;
+        AscendC::MicroAPI::MaskReg zeroMask;
+        AscendC::MicroAPI::MaskReg p0;
+        AscendC::MicroAPI::MaskReg p1;
+        AscendC::MicroAPI::MaskReg p2;
+        AscendC::MicroAPI::MaskReg preMaskScale;
+        uint32_t SixtyFour = 64;
+        AscendC::MicroAPI::MaskReg dataMaskB16Half = AscendC::MicroAPI::UpdateMask<uint16_t>(SixtyFour);
 
-        MicroAPI::MaskReg cmpResult;
-        MicroAPI::MaskReg zeroMask;
-        MicroAPI::MaskReg p0;
-        MicroAPI::MaskReg p1;
-        MicroAPI::MaskReg p2;
-        MicroAPI::MaskReg preMaskScale;
-        MicroAPI::MaskReg dataMaskB16Half = MicroAPI::UpdateMask<uint16_t>(64);
-
-        static constexpr MicroAPI::CastTrait castTraitHalf2Float = {
-            MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING,
-            MicroAPI::RoundMode::UNKNOWN};
+        static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Float = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+            AscendC::RoundMode::UNKNOWN};
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            preMaskScale = MicroAPI::UpdateMask<uint32_t>(scaleNum);
-            MicroAPI::LoadAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+            preMaskScale = AscendC::MicroAPI::UpdateMask<uint32_t>(scaleNum);
+            AscendC::MicroAPI::LoadAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                 max16, srcPtr, vfLen32);
 
-            MicroAPI::Cast<float, bfloat16_t, castTraitHalf2Float>(
-                (MicroAPI::RegTensor<float>&)max32, (MicroAPI::RegTensor<bfloat16_t>&)max16, preMaskScale);
-            MicroAPI::Compare<uint32_t, MicroAPI::CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
-            MicroAPI::Compare<uint32_t, MicroAPI::CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
+            AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitHalf2Float>(
+                (AscendC::MicroAPI::RegTensor<float>&)max32, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)max16, preMaskScale);
+            AscendC::MicroAPI::Compare<uint32_t, AscendC::CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
+            AscendC::MicroAPI::Compare<uint32_t, AscendC::CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
 
-            MicroAPI::Mul((MicroAPI::RegTensor<float>&)max32, (MicroAPI::RegTensor<float>&)max32, invMax, preMaskScale);
-            MicroAPI::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMaskScale);
-            MicroAPI::And(man32, max32, manMaskFP32, preMaskScale);
+            AscendC::MicroAPI::Mul((AscendC::MicroAPI::RegTensor<float>&)max32, (AscendC::MicroAPI::RegTensor<float>&)max32, invMax, preMaskScale);
+            AscendC::MicroAPI::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMaskScale);
+            AscendC::MicroAPI::And(man32, max32, manMaskFP32, preMaskScale);
 
-            MicroAPI::CompareScalar<uint32_t, MicroAPI::CMPMODE::GT>(p0, exp32, NUMBER_ZERO, preMaskScale);
-            MicroAPI::CompareScalar<uint32_t, MicroAPI::CMPMODE::LT>(p1, exp32, NUMBER_TWO_FIVE_FOUR, preMaskScale);
-            MicroAPI::CompareScalar<uint32_t, MicroAPI::CMPMODE::GT>(p2, man32, NUMBER_ZERO, preMaskScale);
-            MicroAPI::MaskAnd(p0, p0, p1, preMaskScale);
-            MicroAPI::MaskAnd(p0, p0, p2, preMaskScale);
+            AscendC::MicroAPI::CompareScalar<uint32_t, AscendC::CMPMODE::GT>(p0, exp32, NUMBER_ZERO, preMaskScale);
+            AscendC::MicroAPI::CompareScalar<uint32_t, AscendC::CMPMODE::LT>(p1, exp32, NUMBER_TWO_FIVE_FOUR, preMaskScale);
+            AscendC::MicroAPI::CompareScalar<uint32_t, AscendC::CMPMODE::GT>(p2, man32, NUMBER_ZERO, preMaskScale);
+            AscendC::MicroAPI::MaskAnd(p0, p0, p1, preMaskScale);
+            AscendC::MicroAPI::MaskAnd(p0, p0, p2, preMaskScale);
 
-            MicroAPI::Adds(expAddOne32, exp32, 1, preMaskScale);
-            MicroAPI::Select(extractExp, expAddOne32, exp32, p0);
-            MicroAPI::Select<uint32_t>(extractExp, extractExp, fp4NanRegTensor, cmpResult);
-            MicroAPI::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(expOut, extractExp);
+            AscendC::MicroAPI::Adds(expAddOne32, exp32, 1, preMaskScale);
+            AscendC::MicroAPI::Select(extractExp, expAddOne32, exp32, p0);
+            AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, fp4NanRegTensor, cmpResult);
+            AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
+            AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(expOut, extractExp);
 
-            MicroAPI::StoreAlign<uint16_t, MicroAPI::StoreDist::DIST_PACK_B16>(
+            AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
                 dstPtr + i * SCALE_STORE_STRIDE, expOut, dataMaskB16Half);
 
-            MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
-            MicroAPI::Sub(halfScale, scaleBias, extractExp, preMaskScale);
-            MicroAPI::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
-            MicroAPI::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(recExpOut, halfScale);
+            AscendC::MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
+            AscendC::MicroAPI::Sub(halfScale, scaleBias, extractExp, preMaskScale);
+            AscendC::MicroAPI::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
+            AscendC::MicroAPI::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
+            AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(recExpOut, halfScale);
 
-            MicroAPI::StoreAlign<uint16_t>(dst2Ptr + i * vfLen32, recExpOut, dataMaskB16Half);
+            AscendC::MicroAPI::StoreAlign<uint16_t>(dst2Ptr + i * vfLen32, recExpOut, dataMaskB16Half);
         }
     }
 
-    template <AscendC::MicroAPI::RoundMode roundMode>
-    static __simd_vf__ inline void QuantVf(
+    template <AscendC::RoundMode roundMode>
+    static __simd_vf__ inline void QuantVfFP4(
+        __ubuf__ int8_t* dstPtr, __ubuf__ bfloat16_t* srcPtr, __ubuf__ uint16_t* src2Ptr, uint32_t oneRepeatSize,
+        uint16_t repeatTimes)
+{
+        AscendC::MicroAPI::MaskReg dataMask1;
+        AscendC::MicroAPI::MaskReg dataMask2;
+        AscendC::MicroAPI::RegTensor<uint16_t> halfScaleForMul;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1;
+        AscendC::MicroAPI::RegTensor<fp4x2_e2m1_t> vdExp0FP4;
+        AscendC::MicroAPI::RegTensor<fp4x2_e2m1_t> vdExp1FP4;
+        AscendC::MicroAPI::AddrReg aReg;
+
+        static constexpr AscendC::MicroAPI::CastTrait castTrait = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
+
+        for (uint16_t i = 0; i < repeatTimes; i++) {
+            aReg = AscendC::MicroAPI::CreateAddrReg<uint16_t>(i, oneRepeatSize);
+            dataMask1 = AscendC::MicroAPI::UpdateMask<bfloat16_t>(oneRepeatSize);
+            dataMask2 = AscendC::MicroAPI::UpdateMask<bfloat16_t>(oneRepeatSize);
+
+            AscendC::MicroAPI::DataCopy<
+                bfloat16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
+                vdExp0, vdExp1, srcPtr, 128 * 2);
+            AscendC::MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(
+                halfScaleForMul, src2Ptr, 8);
+
+            AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
+            AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
+            AscendC::MicroAPI::Interleave(vdExp0, vdExp1, vdExp0, vdExp1);
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, castTrait>(vdExp0FP4, vdExp0, dataMask1);
+            AscendC::MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, castTrait>(vdExp1FP4, vdExp1, dataMask2);
+
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                dstPtr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp0FP4, dataMask1);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                dstPtr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp1FP4, dataMask2);
+        }
+    }
+
+    template <typename FP8Type, AscendC::RoundMode roundMode>
+    static __simd_vf__ inline void QuantVfFP8(
         __ubuf__ int8_t* dstPtr, __ubuf__ bfloat16_t* srcPtr, __ubuf__ uint16_t* src2Ptr, uint32_t oneRepeatSize,
         uint16_t repeatTimes)
     {
-        using MicroAPI = AscendC::MicroAPI;
+        AscendC::MicroAPI::MaskReg dataMaskB16;
+        AscendC::MicroAPI::MaskReg dataMaskB32;
+        AscendC::MicroAPI::MaskReg dataMaskB8;
+        AscendC::MicroAPI::RegTensor<uint16_t> halfScaleForMul;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> vdExp1;
+        AscendC::MicroAPI::RegTensor<float> vdExp0FP32;
+        AscendC::MicroAPI::RegTensor<float> vdExp1FP32;
+        AscendC::MicroAPI::RegTensor<FP8Type> vdExp0FP8;
+        AscendC::MicroAPI::RegTensor<FP8Type> vdExp1FP8;
+        AscendC::MicroAPI::AddrReg aReg;
 
-        MicroAPI::MaskReg dataMask1;
-        MicroAPI::MaskReg dataMask2;
-        MicroAPI::RegTensor<uint16_t> halfScaleForMul;
-        MicroAPI::RegTensor<bfloat16_t> vdExp0;
-        MicroAPI::RegTensor<bfloat16_t> vdExp1;
-        MicroAPI::RegTensor<fp4x2_e2m1_t> vdExp0FP4;
-        MicroAPI::RegTensor<fp4x2_e2m1_t> vdExp1FP4;
-        MicroAPI::AddrReg aReg;
+        static constexpr AscendC::MicroAPI::CastTrait castTraitBF16ToF32 = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+        static constexpr AscendC::MicroAPI::CastTrait castTraitF32ToFP8 = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
 
-        static constexpr MicroAPI::CastTrait castTrait = {
-            MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN, MicroAPI::MaskMergeMode::ZEROING, roundMode};
+        dataMaskB8 = AscendC::MicroAPI::CreateMask<FP8Type>();
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            aReg = MicroAPI::CreateAddrReg<uint16_t>(i, oneRepeatSize);
-            dataMask1 = MicroAPI::UpdateMask<bfloat16_t>(oneRepeatSize);
-            dataMask2 = MicroAPI::UpdateMask<bfloat16_t>(oneRepeatSize);
+            aReg = AscendC::MicroAPI::CreateAddrReg<uint16_t>(i, oneRepeatSize);
+            dataMaskB16 = AscendC::MicroAPI::UpdateMask<bfloat16_t>(oneRepeatSize);
+            dataMaskB32 = AscendC::MicroAPI::UpdateMask<uint32_t>(oneRepeatSize);
 
-            MicroAPI::DataCopy<
-                bfloat16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
+            AscendC::MicroAPI::DataCopy<
+                bfloat16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 vdExp0, vdExp1, srcPtr, 128 * 2);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
+            AscendC::MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE, AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(
                 halfScaleForMul, src2Ptr, 8);
 
-            MicroAPI::Mul(vdExp0, vdExp0, (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
-            MicroAPI::Mul(vdExp1, vdExp1, (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMask1);
-            MicroAPI::Interleave(vdExp0, vdExp1, vdExp0, vdExp1);
-            MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, castTrait>(vdExp0FP4, vdExp0, dataMask1);
-            MicroAPI::Cast<fp4x2_e2m1_t, bfloat16_t, castTrait>(vdExp1FP4, vdExp1, dataMask2);
+            AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
+            AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
 
-            MicroAPI::DataCopy<int8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                dstPtr, (MicroAPI::RegTensor<int8_t>&)vdExp0FP4, 64, dataMask1);
-            MicroAPI::DataCopy<int8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                dstPtr, (MicroAPI::RegTensor<int8_t>&)vdExp1FP4, 64, dataMask2);
+            AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitBF16ToF32>(vdExp0FP32, vdExp0, dataMaskB32);
+            AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitBF16ToF32>(vdExp1FP32, vdExp1, dataMaskB32);
+            AscendC::MicroAPI::Cast<FP8Type, float, castTraitF32ToFP8>(vdExp0FP8, vdExp0FP32, dataMaskB8);
+            AscendC::MicroAPI::Cast<FP8Type, float, castTraitF32ToFP8>(vdExp1FP8, vdExp1FP32, dataMaskB8);
+
+            AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
+                dstPtr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vdExp0FP8, dataMaskB8);
+            AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
+                dstPtr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vdExp1FP8, dataMaskB8);
         }
     }
 
     static __simd_vf__ inline void TransLayoutVf(
         __ubuf__ int8_t* scaleAddr, __ubuf__ int8_t* scaleBlkAddr, uint16_t mSize, uint16_t scaleBlockN)
-    {
-        using MicroAPI = AscendC::MicroAPI;
-
+{
         for (uint16_t mIdx = 0; mIdx < mSize; ++mIdx) {
-            MicroAPI::MaskReg maskScaleN = MicroAPI::UpdateMask<int8_t>(scaleBlockN);
-            MicroAPI::RegTensor<int8_t> vReg0;
-            MicroAPI::UnalignReg u0;
+            uint32_t eleNum = scaleBlockN;
+            AscendC::MicroAPI::MaskReg maskScaleN = AscendC::MicroAPI::UpdateMask<int8_t>(eleNum);
+            AscendC::MicroAPI::RegTensor<int8_t> vReg0;
+            AscendC::MicroAPI::UnalignReg u0;
             auto srcUb = scaleAddr + mIdx * scaleBlockN;
             auto dstUb = scaleBlkAddr + mIdx * 32;
 
-            MicroAPI::DataCopyUnAlignPre(u0, srcUb);
-            MicroAPI::DataCopyUnAlign(vReg0, u0, srcUb);
-            MicroAPI::DataCopy<int8_t, MicroAPI::StoreDist::DIST_NORM_B8>(dstUb, vReg0, maskScaleN);
+            AscendC::MicroAPI::DataCopyUnAlignPre(u0, srcUb);
+            AscendC::MicroAPI::DataCopyUnAlign(vReg0, u0, srcUb);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(dstUb, vReg0, maskScaleN);
         }
     }
 };
@@ -797,4 +864,4 @@ private:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif // CMCT_INCLUDE_EPILOGUE_BLOCK_EPILOGUE_ROTATE_QUANT_H
+#endif // __NPU_ARCH__ == 3510
