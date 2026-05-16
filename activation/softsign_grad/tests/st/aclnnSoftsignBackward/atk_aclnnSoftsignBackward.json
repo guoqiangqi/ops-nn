@@ -1,0 +1,3143 @@
+[
+  {
+    "id": 0,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          32
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          32
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          128
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          128
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          256
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          256
+        ],
+        "range_values": [
+          -10,
+          10
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          16,
+          32
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          16,
+          32
+        ],
+        "range_values": [
+          -10,
+          10
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          8,
+          16
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2,
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2,
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          6,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          6,
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          3,
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          3,
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          4,
+          4,
+          4
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          4,
+          4,
+          4
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          2,
+          2,
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          2,
+          2,
+          4,
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2,
+          2,
+          3,
+          4,
+          5
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2,
+          2,
+          3,
+          4,
+          5
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          2,
+          2,
+          2,
+          3,
+          4,
+          5
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          2,
+          2,
+          2,
+          3,
+          4,
+          5
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 22,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          2,
+          2,
+          2,
+          2,
+          3,
+          4,
+          5
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          2,
+          2,
+          2,
+          2,
+          3,
+          4,
+          5
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 23,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 24,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 25,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3,
+          3
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          3,
+          3
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 26,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": 0,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 27,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": 0,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 28,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": 0,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 29,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          100,
+          500
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 30,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          1000,
+          10000
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 31,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          100,
+          500
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 32,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -0.001,
+          0.001
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 33,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -0.0001,
+          0.0001
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 34,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -0.001,
+          0.001
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 35,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": 0,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 36,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": 0,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 37,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": 0,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 38,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -10,
+          -1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 39,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -100,
+          -1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 40,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -10,
+          -1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 41,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -10,
+          -1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 42,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -100,
+          -1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          8
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 43,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2048
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          2048
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 44,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          32,
+          64
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          32,
+          64
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 45,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8,
+          16,
+          4
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          4,
+          8,
+          16,
+          4
+        ],
+        "range_values": [
+          -5,
+          5
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 46,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8,
+          16,
+          32
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          8,
+          16,
+          32
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 47,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          16,
+          16,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          4,
+          16,
+          16,
+          8
+        ],
+        "range_values": [
+          -10,
+          10
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 48,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          2,
+          4,
+          8,
+          16,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          2,
+          4,
+          8,
+          16,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 49,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          2048
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          2048
+        ],
+        "range_values": 0,
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 50,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          32,
+          64
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          32,
+          64
+        ],
+        "range_values": [
+          100,
+          500
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 51,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 52,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 53,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 54,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          4,
+          0
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 55,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          0,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          0,
+          8
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 56,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          16,
+          16
+        ],
+        "range_values": [
+          -10,
+          10
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          16,
+          16
+        ],
+        "range_values": [
+          -10,
+          10
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 57,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          16,
+          16
+        ],
+        "range_values": [
+          -100,
+          100
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          16,
+          16
+        ],
+        "range_values": [
+          -100,
+          100
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 58,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          16,
+          16
+        ],
+        "range_values": [
+          -10,
+          10
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          16,
+          16
+        ],
+        "range_values": [
+          -10,
+          10
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 59,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          1,
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp16",
+        "shape": [
+          1,
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 60,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1,
+          1,
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "fp32",
+        "shape": [
+          1,
+          1,
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  },
+  {
+    "id": 61,
+    "name": "softsign_backward",
+    "aclnn_name": "aclnnSoftsignBackward",
+    "api_type": "function_softsign_backward",
+    "standard": {
+      "acc": {
+        "single_bm": {
+          "type": "high_performance"
+        }
+      },
+      "perf": "not_key"
+    },
+    "inputs": [
+      {
+        "name": "gradients",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      },
+      {
+        "name": "features",
+        "type": "tensor",
+        "required": true,
+        "dtype": "bf16",
+        "shape": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "range_values": [
+          -1,
+          1
+        ],
+        "backward": false,
+        "align_32B": null,
+        "outlier_values": null
+      }
+    ]
+  }
+]
