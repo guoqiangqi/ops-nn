@@ -38,11 +38,8 @@ constexpr uint32_t MAX_ROT_DIM_NUM = 3;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 
 constexpr int64_t SYS_WORKSPACE_SIZE = 16777216;
-} // namespace
 
-namespace optiling {
-
-static RoundModeList GetRoundMode(const std::string& roundMode)
+RoundModeList GetRoundMode(const std::string& roundMode)
 {
     if (roundMode == "rint") {
         return RoundModeList::MODE_RINT;
@@ -53,21 +50,9 @@ static RoundModeList GetRoundMode(const std::string& roundMode)
     }
     return RoundModeList::MODE_UNDEFINED;
 }
+} // namespace
 
-template <typename T>
-std::string Shape2String(const T& shape)
-{
-    std::ostringstream oss;
-    oss << "[";
-    if (shape.GetDimNum() > 0) {
-        for (size_t i = 0; i < shape.GetDimNum() - 1; ++i) {
-            oss << shape.GetDim(i) << ", ";
-        }
-        oss << shape.GetDim(shape.GetDimNum() - 1);
-    }
-    oss << "]";
-    return oss.str();
-}
+namespace optiling {
 
 ge::graphStatus RotateQuantAptTiling::GetPlatformInfo()
 {
