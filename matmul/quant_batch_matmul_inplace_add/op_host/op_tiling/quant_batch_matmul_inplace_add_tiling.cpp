@@ -9,6 +9,7 @@
  */
 
 #include <climits>
+#include <string>
 #include "error_util.h"
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "error_util.h"
@@ -31,16 +32,42 @@ using Ops::Base::CeilDiv;
 using Ops::NN::Optiling::TilingRegistry;
 
 namespace optiling{
+namespace {
+constexpr const char* QBMMIA_OP_NAME = "QuantBatchMatmulInplaceAdd";
+
+const char* GetQbmmiaOpName(const char* opName)
+{
+    return (opName == nullptr || opName[0] == '\0') ? QBMMIA_OP_NAME : opName;
+}
+
+const char* GetQbmmiaOpName(const gert::TilingContext* context)
+{
+    return context == nullptr ? QBMMIA_OP_NAME : GetQbmmiaOpName(context->GetNodeName());
+}
+
+std::string ShapeToString(const gert::Shape& shape)
+{
+    std::string result = "[";
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (i > 0) {
+            result += ", ";
+        }
+        result += std::to_string(shape.GetDim(i));
+    }
+    result += "]";
+    return result;
+}
+} // namespace
 
 bool QuantBatchMatmulInplaceAddTiling::InitMatmulSize(const gert::Shape &x1Shape, const gert::Shape &x2Shape)
 {
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "X1 Shape Length and x2 shape Length should be greater than 2, but actually is %lu and %lu.", x1ShapeLen,
-            x2ShapeLen);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            GetQbmmiaOpName(context_), "x1, x2",
+            (std::string("x1=") + std::to_string(x1ShapeLen) + ", x2=" + std::to_string(x2ShapeLen)).c_str(),
+            "x1 and x2 shape ranks must be greater than or equal to 2.");
         return false;
     }
 
@@ -94,9 +121,10 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeAttrs()
     OP_CHECK_IF(attrs == nullptr, OP_LOGE(inputParams_.opName, "Attrs is nullptr."), return false);
     OP_CHECK_IF(
         attrs->GetAttrNum() < ATTR_INDEX_NUMBERS,
-        OP_LOGE(
-            context_->GetNodeName(), "The num of attrs should be equal to %u, actual is %zu", ATTR_INDEX_NUMBERS,
-            attrs->GetAttrNum()),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            GetQbmmiaOpName(context_), "attrs", std::to_string(attrs->GetAttrNum()).c_str(),
+            (std::string("The number of attrs must be greater than or equal to ") +
+             std::to_string(ATTR_INDEX_NUMBERS) + ".").c_str()),
         return false);
     const bool* transposeXPtr = attrs->GetAttrPointer<bool>(ATTR_INDEX_TRANSPOSE_X1);
     OP_CHECK_IF(transposeXPtr == nullptr, OP_LOGE(context_->GetNodeName(), "Attr transopseX is nullptr"), return false);
@@ -150,44 +178,47 @@ bool QuantBatchMatmulInplaceAddTiling::IsHiFloat8Dtype(const ge::DataType dtype)
 bool QuantBatchMatmulInplaceAddTiling::CheckDtype()
 {
     OP_CHECK_IF(inputParams_.cDtype != ge::DT_FLOAT,
-            OP_LOGE(context_->GetNodeName(),
-                "With DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 inputs, the expected dtype of output dtype should \
-be DT_FLOAT8, but actual dtype is %s.",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                GetQbmmiaOpName(context_), "yRef",
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
+                "With DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 inputs, yRef dtype must be DT_FLOAT."),
             return false);
     OP_CHECK_IF(
         inputParams_.transA != true || inputParams_.transB != false,
-        OP_LOGE(
-            context_->GetNodeName(),
-            "Only support transposeX1=true and transposeX2=false, but actually is %s and %s.",
-            inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false"),
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            GetQbmmiaOpName(context_), "transposeX1, transposeX2",
+            (std::string("transposeX1=") + (inputParams_.transA ? "true" : "false") +
+             ", transposeX2=" + (inputParams_.transB ? "true" : "false")).c_str(),
+            "Only transposeX1=true and transposeX2=false are supported."),
         return false);
     bool isFp8 = IsFp8Dtype(inputParams_.aDtype) && IsFp8Dtype(inputParams_.bDtype);
     bool isHiFloat8 = IsHiFloat8Dtype(inputParams_.aDtype) && IsHiFloat8Dtype(inputParams_.bDtype);
     if (isFp8) {
         OP_CHECK_IF(
             inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 || inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
-            OP_LOGE(
-                context_->GetNodeName(),
-                "With DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 inputs, the expected dtype of x1scale and x2scale \
-should be DT_FLOAT8_E8M0, but actual dtype is %s, %s.",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                GetQbmmiaOpName(context_), "x1Scale, x2Scale",
+                (std::string("x1Scale=") +
+                 ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype) + ", x2Scale=" +
+                 ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype)).c_str(),
+                "With DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 inputs, x1Scale and x2Scale dtypes must be DT_FLOAT8_E8M0."),
             return false);
     } else if (isHiFloat8) {
         OP_CHECK_IF(
             inputParams_.scaleDtype != ge::DT_FLOAT || inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
-            OP_LOGE(
-                context_->GetNodeName(),
-                "With DT_HIFLOAT8 inputs, the expected dtype of x1scale and x2scale should be DT_FLOAT, but actual dtype is %s, %s.",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                GetQbmmiaOpName(context_), "x1Scale, x2Scale",
+                (std::string("x1Scale=") +
+                 ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype) + ", x2Scale=" +
+                 ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype)).c_str(),
+                "With DT_HIFLOAT8 inputs, x1Scale and x2Scale dtypes must be DT_FLOAT."),
             return false);
     } else {
-        OP_LOGE(
-            context_->GetNodeName(), "Quant case with x1 dtype %s and x2 dtype %s is not supported.",
-            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str());
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            GetQbmmiaOpName(context_), "x1, x2",
+            (std::string("x1=") + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) + ", x2=" +
+             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype)).c_str(),
+            "x1 and x2 dtypes must both be DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2 or both be DT_HIFLOAT8.");
         return false;
     }
     return true;
@@ -198,9 +229,11 @@ bool QuantBatchMatmulInplaceAddTiling::CheckShapeVaild(const gert::Shape &x1Shap
     auto x1ShapeLength = x1Shape.GetDimNum();
     auto x2ShapeLength = x2Shape.GetDimNum();
     OP_CHECK_IF(x1ShapeLength != X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLength != X2_MINIMUM_DIMENSION_LENGTH,
-                OP_LOGE(
-                    context_->GetNodeName(), "The dim num of x1 and x2 should be 2, but acutlly is %zu, %zu.",
-                    x1ShapeLength, x2ShapeLength),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    GetQbmmiaOpName(context_), "x1, x2",
+                    (std::string("x1=") + std::to_string(x1ShapeLength) + ", x2=" +
+                     std::to_string(x2ShapeLength)).c_str(),
+                    "x1 and x2 shape ranks must both be 2."),
                 return false);
     auto x2KDimValue =
         static_cast<uint64_t>(inputParams_.transB ? x2Shape.GetDim(1) : // 1 is index for the second dim
@@ -209,10 +242,10 @@ bool QuantBatchMatmulInplaceAddTiling::CheckShapeVaild(const gert::Shape &x1Shap
         static_cast<uint64_t>(inputParams_.transA ? x1Shape.GetDim(0) :
                                                     x1Shape.GetDim(1));
     OP_CHECK_IF(x1KDimValue != x2KDimValue,
-                OP_LOGE(
-                    context_->GetNodeName(),
-                    "The size of k dimension of x1[%lu] is not equal to the size of k dimension of x2[%lu]",
-                    x1KDimValue, x2KDimValue),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    GetQbmmiaOpName(context_), "x1, x2",
+                    (std::string("x1=") + ShapeToString(x1Shape) + ", x2=" + ShapeToString(x2Shape)).c_str(),
+                    "The k dimension of x1 and x2 must be equal."),
                 return false);
     return true;
 }
@@ -222,13 +255,13 @@ bool QuantBatchMatmulInplaceAddTiling::CheckParamsForMxQuant(const gert::Shape &
     auto x1ScaleDimNum = x1ScaleShape.GetDimNum();
     auto x2ScaleDimNum = x2ScaleShape.GetDimNum();
     OP_CHECK_IF(x1ScaleDimNum != MX_X1_SCALE_DIM,
-               OP_LOGE(inputParams_.opName,
-                                         "The dim num of x1 scale should be 3 in mx quant mode, but actual \
-is %zu", x1ScaleDimNum), return false);
+               OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                   GetQbmmiaOpName(inputParams_.opName), "x1Scale", std::to_string(x1ScaleDimNum).c_str(),
+                   "In mx quant mode, x1Scale rank must be 3."), return false);
     OP_CHECK_IF(x2ScaleDimNum != MX_X2_SCALE_DIM,
-               OP_LOGE(inputParams_.opName, 
-                                         "The dim num of x2 Scale should be 3 in mx quant mode, but actual \
-is %zu", x2ScaleDimNum), return false);
+               OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                   GetQbmmiaOpName(inputParams_.opName), "x2Scale", std::to_string(x2ScaleDimNum).c_str(),
+                   "In mx quant mode, x2Scale rank must be 3."), return false);
     auto x2ScaleNDim =
         static_cast<uint64_t>(inputParams_.transB ? x2ScaleShape.GetDim(0) :
                                                     x2ScaleShape.GetDim(1)); // 1 is index for the second dim
@@ -245,17 +278,20 @@ is %zu", x2ScaleDimNum), return false);
     auto x2ScaleLastDim = static_cast<uint64_t>(x2ScaleShape.GetDim(MX_X2_SCALE_DIM - 1));
     auto expectedKDimValue = CeilDiv(inputParams_.kSize, MXFP_BASEK_FACTOR);
     OP_CHECK_IF(x2ScaleKDim != expectedKDimValue || x2ScaleNDim != inputParams_.nSize || x2ScaleLastDim != MXFP_MULTI_BASE_SIZE,
-               OP_LOGE(
-                   inputParams_.opName,
-                   "In mx quant mode, the expected shape of x2 scale is (%lu, %lu, 2), but the actual \
-is (%lu, %lu, %lu).",
-                   expectedKDimValue, inputParams_.nSize, x2ScaleKDim, x2ScaleNDim, x2ScaleLastDim), return false);
+               OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                   GetQbmmiaOpName(inputParams_.opName), "x2Scale", ShapeToString(x2ScaleShape).c_str(),
+                   (std::string("In mx quant mode, x2Scale transformed shape must be (ceil(kSize / 64), nSize, 2), "
+                                "expected (") +
+                    std::to_string(expectedKDimValue) + ", " + std::to_string(inputParams_.nSize) + ", " +
+                    std::to_string(MXFP_MULTI_BASE_SIZE) + ").").c_str()), return false);
     OP_CHECK_IF(x1ScaleMDim != inputParams_.mSize || x1ScaleKDim != expectedKDimValue ||
                    x1ScaleLastDim != MXFP_MULTI_BASE_SIZE,
-               OP_LOGE(
-                   inputParams_.opName,
-                   "In mx quant mode, the expected shape of x1 scale is (%lu, %lu, 2), but the actual \
-is (%lu,%lu,%lu).", expectedKDimValue, inputParams_.mSize, x1ScaleKDim, x1ScaleMDim, x1ScaleLastDim), return false);
+               OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                   GetQbmmiaOpName(inputParams_.opName), "x1Scale", ShapeToString(x1ScaleShape).c_str(),
+                   (std::string("In mx quant mode, x1Scale transformed shape must be (ceil(kSize / 64), mSize, 2), "
+                                "expected (") +
+                    std::to_string(expectedKDimValue) + ", " + std::to_string(inputParams_.mSize) + ", " +
+                    std::to_string(MXFP_MULTI_BASE_SIZE) + ").").c_str()), return false);
     return true;
 }
 
@@ -264,13 +300,19 @@ bool QuantBatchMatmulInplaceAddTiling::CheckParamsForPerTensorQuant(
 {
     OP_CHECK_IF(
         x1ScaleShape.GetDimNum() != 1 || x2ScaleShape.GetDimNum() != 1,
-        OP_LOGE(inputParams_.opName, "In per-tensor quant mode, x1Scale and x2Scale dim num should be 1, but actual is %zu and %zu.",
-                x1ScaleShape.GetDimNum(), x2ScaleShape.GetDimNum()),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            GetQbmmiaOpName(inputParams_.opName), "x1Scale, x2Scale",
+            (std::string("x1Scale=") + std::to_string(x1ScaleShape.GetDimNum()) + ", x2Scale=" +
+             std::to_string(x2ScaleShape.GetDimNum())).c_str(),
+            "In per-tensor quant mode, x1Scale and x2Scale ranks must both be 1."),
         return false);
     OP_CHECK_IF(
         x1ScaleShape.GetDim(0) != 1 || x2ScaleShape.GetDim(0) != 1,
-        OP_LOGE(inputParams_.opName, "In per-tensor quant mode, x1Scale and x2Scale shape should be [1], but actual is [%ld] and [%ld].",
-                x1ScaleShape.GetDim(0), x2ScaleShape.GetDim(0)),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetQbmmiaOpName(inputParams_.opName), "x1Scale, x2Scale",
+            (std::string("x1Scale=") + ShapeToString(x1ScaleShape) + ", x2Scale=" +
+             ShapeToString(x2ScaleShape)).c_str(),
+            "In per-tensor quant mode, x1Scale and x2Scale shapes must both be [1]."),
         return false);
     return true;
 }
@@ -297,7 +339,10 @@ bool QuantBatchMatmulInplaceAddTiling::AnalyzeInputs()
     inputParams_.batchB = GetBatchSize(x2Shape);
     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     OP_TILING_CHECK(!InferOutBatchDim(x1Shape, x2Shape),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Batch dimension can not be broadcasted."), return false);
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        GetQbmmiaOpName(inputParams_.opName), "x1, x2",
+                        (std::string("x1=") + ShapeToString(x1Shape) + ", x2=" + ShapeToString(x2Shape)).c_str(),
+                        "Batch dimensions of x1 and x2 must be broadcastable."), return false);
     if (!SetQuantMode(scaleShape, pertokenShape) ||
         !ValidateQuantParams(x1ScaleShape, scaleShape) ||
         !CheckShapeVaild(x1Shape, x2Shape)) {
