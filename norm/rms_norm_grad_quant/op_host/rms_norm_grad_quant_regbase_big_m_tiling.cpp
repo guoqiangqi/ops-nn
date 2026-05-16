@@ -259,10 +259,6 @@ ge::graphStatus RmsNormGradQuantBigMTiling::PostTiling()
         memcpy_s(ptrData, capSize, ptrStruct, sizeof(tilingData_)) != 0,
         OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
     rawTilingData->SetDataSize(sizeof(tilingData_));
-
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
 

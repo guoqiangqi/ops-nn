@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,20 +18,20 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
-#include "rms_norm_grad_regbase_common.h"
+#include "rms_norm_grad_quant_common.h"
 
-namespace RmsNormGrad {
+namespace RmsNormGradQuant {
 using namespace AscendC;
-template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
+template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DX, typename T_DGAMMA, typename T_SCALES_X, typename T_ZERO_POINT_X, bool HAS_SCALES_X, bool HAS_ZERO_POINT_X, bool DIV_MODE>
 class RegbaseDxSplitD {
 public:
-        __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
+        __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const RmsNormGradQuantRegbaseDxTilingData* tilingData)
         : Ppipe_(pipe), tiling_(tilingData)
     {}
 
     __aicore__ inline void Init(
-        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* dx,
-        __gm__ uint8_t* dgamma)
+        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* scales_x,
+        __gm__ uint8_t* zero_point_x, __gm__ uint8_t* dx, __gm__ uint8_t* dgamma)
     {
         usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
@@ -48,7 +48,7 @@ public:
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + coreIdx * blockFactor_ * cols_);
         rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + coreIdx * blockFactor_);
         gammaGm_.SetGlobalBuffer((__gm__ T_GAMMA*)gamma);
-        dxGm_.SetGlobalBuffer((__gm__ T_X*)dx + coreIdx * blockFactor_ * cols_);
+        dxGm_.SetGlobalBuffer((__gm__ T_DX*)dx + coreIdx * blockFactor_ * cols_);
 
         Ppipe_->InitBuffer(inQueueDy_, DB_NUM, ubFactorD_ * sizeof(float));
         Ppipe_->InitBuffer(inQueueX_, DB_NUM, ubFactorD_ * sizeof(float));
@@ -61,12 +61,27 @@ public:
         Ppipe_->InitBuffer(level2Buf_, ONCE_VECTOR_SIZE * sizeof(float));
         Ppipe_->InitBuffer(tmpSumBuf_, V_LENGTH * sizeof(float));
         Ppipe_->InitBuffer(workBuf_, ONCE_VECTOR_SIZE * sizeof(float));
+        if constexpr (HAS_SCALES_X) {
+            scalesXGm_.SetGlobalBuffer((__gm__ T_SCALES_X*)scales_x);
+            Ppipe_->InitBuffer(scalesXBuf_, sizeof(T_SCALES_X));
+        }
+        if constexpr (HAS_ZERO_POINT_X) {
+            zeroPointXGm_.SetGlobalBuffer((__gm__ T_ZERO_POINT_X*)zero_point_x);
+            Ppipe_->InitBuffer(zeroPointXBuf_, sizeof(T_ZERO_POINT_X));
+        }
     }
     __aicore__ inline void Process()
     {
         uint32_t coreIdx = GetBlockIdx();
         if (coreIdx >= usedCoreNum_) {
             return;
+        }
+        // copyInScalesX
+        if constexpr (HAS_SCALES_X) {
+            CopyInScalesX();
+        }
+        if constexpr (HAS_ZERO_POINT_X) {
+            CopyInZeroPointX();
         }
         int64_t blockTail = rows_ - (usedCoreNum_ - 1) * blockFactor_;
         int64_t calcRowNum = coreIdx == usedCoreNum_ - 1 ? blockTail : blockFactor_;
@@ -200,6 +215,51 @@ public:
         inQueueX_.EnQue(xLocal);
     }
 
+    __aicore__ inline void CopyInScalesX()
+    {
+        LocalTensor<T_SCALES_X> scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
+        DataCopyExtParams copyParams{
+            1,                                              // blockCount
+            static_cast<uint32_t>(1 * sizeof(T_SCALES_X)), // blockLen
+            0,                                              // srcStride
+            0,                                              // dstStride
+            0                                               // rsv
+        };
+
+        DataCopyPad(scalesXLocal, scalesXGm_, copyParams, {true, 0, 0, 0});
+    }
+
+    __aicore__ inline void CopyInZeroPointX()
+    {
+        LocalTensor<T_ZERO_POINT_X> zeroPointXLocal = zeroPointXBuf_.Get<T_ZERO_POINT_X>();
+        DataCopyExtParams copyParams{
+            1,                                                 // blockCount
+            static_cast<uint32_t>(1 * sizeof(T_ZERO_POINT_X)), // blockLen
+            0,                                                 // srcStride
+            0,                                                 // dstStride
+            0                                                  // rsv
+        };
+
+        DataCopyPad(zeroPointXLocal, zeroPointXGm_, copyParams, {true, 0, 0, 0});
+    }
+
+    template <typename T_IN>
+    __aicore__ inline void LoadTensorForDtypeTIn(
+        __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg)
+    {
+        if constexpr (IsSameType<T_IN, float>::value) {
+            DataCopy<float, LoadDist::DIST_BRC_B32>(dst, src);
+        } else if constexpr (IsSameType<T_IN, int32_t>::value) {
+            RegTensor<T_IN> xIn;
+            DataCopy<int32_t, LoadDist::DIST_BRC_B32>(xIn, src);
+            Cast<float, T_IN, castTraitInt322Fp32>(dst, xIn, preg);
+        } else {
+            RegTensor<T_IN> xIn; // 数据类型转化存疑
+            DataCopy<T_IN, LoadDist::DIST_BRC_B16>(xIn, src);
+            Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
+        }
+    }
+
     template <bool IsBody>
     __aicore__ inline void ComputeMul(LocalTensor<float>& rstdLocal, int64_t count)
     {
@@ -275,8 +335,10 @@ public:
         LocalTensor<float> gammaLocal = inQueueGamma_.DeQue<float>();
         LocalTensor<float> dyLocal = inQueueDy_.DeQue<float>();
         LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
-        LocalTensor<float> dxLocal = outQueueDx_.AllocTensor<float>();
+        LocalTensor<T_DX> dxLocal = outQueueDx_.AllocTensor<T_DX>();
         LocalTensor<float> tmpSumLocal = tmpSumBuf_.Get<float>();
+        LocalTensor<T_SCALES_X> scalesXLocal;
+        LocalTensor<T_ZERO_POINT_X> zeroPointXLocal;
 
         uint32_t sreg = count;
         constexpr uint32_t oneRepeat = V_LENGTH;
@@ -286,10 +348,23 @@ public:
         __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
-        __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
+        __local_mem__ T_DX* dxAddr = (__ubuf__ T_DX*)dxLocal.GetPhyAddr();
+        __local_mem__ T_SCALES_X* scalesXAddr;
+        __local_mem__ T_ZERO_POINT_X* zeroPointXAddr;
+
+        if constexpr (HAS_SCALES_X) {
+            scalesXLocal = scalesXBuf_.Get<T_SCALES_X>();
+            scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
+        }
+        if constexpr (HAS_ZERO_POINT_X) {
+            zeroPointXLocal = zeroPointXBuf_.Get<T_ZERO_POINT_X>();
+            zeroPointXAddr = (__ubuf__ T_ZERO_POINT_X*)zeroPointXLocal.GetPhyAddr();
+        }
+
         __VEC_SCOPE__
         {
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, meanReg, dxReg, mulReg0, mulReg2, mulReg4, subReg;
+            RegTensor<float> scalesXReg, scalesXResultReg, zeroPointXReg;
             MaskReg maskReg;
             DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
             DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
@@ -303,12 +378,30 @@ public:
                 Mul(mulReg4, mulReg0, meanReg, maskReg);
                 Sub(subReg, mulReg2, mulReg4, maskReg);
                 Mul(dxReg, subReg, rstdReg, maskReg);
-                if constexpr (IsSameType<T_X, float>::value) {
+                // cal quant
+                if constexpr (HAS_SCALES_X) {
+                    LoadTensorForDtypeTIn(scalesXAddr, scalesXReg, maskReg);
+                    if constexpr (DIV_MODE) {
+                        Div(scalesXResultReg, dxReg, scalesXReg, maskReg);
+                    } else {
+                        Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
+                    }
+                    if constexpr (HAS_ZERO_POINT_X) {
+                        LoadTensorForDtypeTIn(zeroPointXAddr, zeroPointXReg, maskReg);
+                        Add(scalesXResultReg, scalesXResultReg, zeroPointXReg, maskReg);
+                    }
+                }
+                if constexpr (IsSameType<T_DX, float>::value) {
                     DataCopy(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxReg, maskReg);
+                } else if constexpr (HAS_SCALES_X && IsSameType<T_DX, hifloat8_t>::value) {
+                    RegTensor<T_DX> dxRegHif8;
+                    Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
+                    DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegHif8, maskReg);
                 } else {
-                    RegTensor<T_X> dxRegB16;
-                    Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                    DataCopy<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegB16, maskReg);
+                    RegTensor<T_DX> dxRegB16;
+                    Cast<T_DX, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
+                    DataCopy<T_DX, StoreDist::DIST_PACK_B32>(
+                        dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegB16, maskReg);
                 }
             }
         }
@@ -322,13 +415,13 @@ public:
 
     __aicore__ inline void CopyOutDx(int64_t rowIdx, int64_t colIdx, int64_t count)
     {
-        LocalTensor<T_X> dxLocal = outQueueDx_.DeQue<T_X>();
+        LocalTensor<T_DX> dxLocal = outQueueDx_.DeQue<T_DX>();
         DataCopyExtParams copyParams{
-            1,                                          // blockCount
-            static_cast<uint32_t>(count * sizeof(T_X)), // blockLen
-            0,                                          // srcStride
-            0,                                          // dstStride
-            0                                           // rsv
+            1,                                           // blockCount
+            static_cast<uint32_t>(count * sizeof(T_DX)), // blockLen
+            0,                                           // srcStride
+            0,                                           // dstStride
+            0                                            // rsv
         };
         DataCopyPad(dxGm_[rowIdx * cols_ + colIdx], dxLocal, copyParams);
         outQueueDx_.FreeTensor(dxLocal);
@@ -336,12 +429,14 @@ public:
 
 private:
     TPipe* Ppipe_;
-    const RmsNormGradRegbaseDxTilingData* tiling_;
+    const RmsNormGradQuantRegbaseDxTilingData* tiling_;
     GlobalTensor<T_DY> dyGm_;
     GlobalTensor<T_X> xGm_;
     GlobalTensor<T_GAMMA> gammaGm_;
     GlobalTensor<float> rstdGm_;
-    GlobalTensor<T_X> dxGm_;
+    GlobalTensor<T_DX> dxGm_;
+    GlobalTensor<T_SCALES_X> scalesXGm_;
+    GlobalTensor<T_ZERO_POINT_X> zeroPointXGm_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueRstd_;
@@ -353,6 +448,8 @@ private:
     TBuf<TPosition::VECCALC> level2Buf_;
     TBuf<TPosition::VECCALC> tmpSumBuf_;
     TBuf<TPosition::VECCALC> workBuf_;
+    TBuf<TPosition::VECCALC> scalesXBuf_;
+    TBuf<TPosition::VECCALC> zeroPointXBuf_;
     uint32_t usedCoreNum_;
     int64_t rows_;
     int64_t cols_;
@@ -361,5 +458,5 @@ private:
     int64_t bodyPart_;
     float avgFactor1_;
 };
-} // namespace RmsNormGrad
+} // namespace RmsNormGradQuant
 #endif // RMS_NORM_GRAD_REGBASE_DX_SPLIT_D_H

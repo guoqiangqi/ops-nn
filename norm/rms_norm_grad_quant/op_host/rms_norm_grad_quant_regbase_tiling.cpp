@@ -200,6 +200,10 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CheckInputsShape()
     }
 
     CalcRowsAndCols(storageShape0, storageShape3);
+    OP_CHECK_IF(
+        cols_ == 0,
+        OP_LOGE(context_->GetNodeName(), "The shape of input gamma should not be zero."),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

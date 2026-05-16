@@ -156,6 +156,10 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsShape()
     }
 
     CalcRowsAndCols(storageShape3);
+    OP_CHECK_IF(
+        cols_ == 0,
+        OP_LOGE(context_->GetNodeName(), "The shape of input gamma should not be zero."),
+        return ge::GRAPH_FAILED);
 
     // check scalesX
     inputShape = context_->GetInputShape(INPUT_INDEX_4);

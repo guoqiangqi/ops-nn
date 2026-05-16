@@ -9,23 +9,23 @@
  */
 
 /* !
- * \file rms_norm_grad_regbase_dgamma_big_m.h
+ * \file rms_norm_grad_quant_dgamma_big_m.h
  * \brief
  */
 
-#ifndef RMS_NORM_GRAD_DGAMMA_BIG_M_
-#define RMS_NORM_GRAD_DGAMMA_BIG_M_
+#ifndef RMS_NORM_GRAD_QUANT_DGAMMA_BIG_M_
+#define RMS_NORM_GRAD_QUANT_DGAMMA_BIG_M_
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
-#include "rms_norm_grad_dgamma_regbase_helper.h"
-#include "rms_norm_grad_regbase_common.h"
+#include "rms_norm_grad_quant_dgamma_helper.h"
+#include "rms_norm_grad_quant_common.h"
 
-namespace RmsNormGrad {
+namespace RmsNormGradQuant {
 
 template <typename T>
-class RmsNormGradDgammaBigM
+class RmsNormGradQuantDgammaBigM
 {
     static constexpr uint32_t VECTOR_LENGTH = platform::GetVRegSize();
     static constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
@@ -34,10 +34,10 @@ class RmsNormGradDgammaBigM
     static constexpr int64_t DOUBLE_BUFFER = 2;
 
 public:
-    __aicore__ inline RmsNormGradDgammaBigM(){};
+    __aicore__ inline RmsNormGradQuantDgammaBigM(){};
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR pdGamma, GM_ADDR workspace,
-        const RmsNormGradBigMTilingData* tilingData, TPipe* pipeIn)
+        const RmsNormGradQuantRegbaseBigMTilingData* tilingData, TPipe* pipeIn)
     {
         td_ = tilingData;
         blockIdx_ = GetBlockIdx();
@@ -448,7 +448,7 @@ private:
     }
 
 private:
-    const RmsNormGradBigMTilingData* td_;
+    const RmsNormGradQuantRegbaseBigMTilingData* td_;
     TPipe* pipe_;
 
     int64_t blockIdx_ = 0;
@@ -491,7 +491,7 @@ private:
     TBuf<TPosition::VECCALC> dgammaCalcBuf_;
     TBuf<TPosition::VECCALC> reduceCacheBuffer_;
     TBuf<TPosition::VECCALC> reduceOutTmpBuffer_;
-}; // RmsNormGradDgammaBigM
+}; // RmsNormGradQuantDgammaBigM
 
-} // namespace RmsNormGrad
-#endif // RMS_NORM_GRAD_DGAMMA_BIG_M_
+} // namespace RmsNormGradQuant
+#endif // RMS_NORM_GRAD_QUANT_DGAMMA_BIG_M_

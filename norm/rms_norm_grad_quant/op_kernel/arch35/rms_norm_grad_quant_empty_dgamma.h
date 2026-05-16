@@ -122,5 +122,5 @@ TPipe *Ppipe_ = nullptr;
 
 const RmsNormGradQuantRegbaseEmptyTilingData *tiling_;
 };
-} // namespace RmsNormGrad
+} // namespace RmsNormGradQuant
 #endif //RMS_NORM_GRAD_EMPTY_DGAMMA_H

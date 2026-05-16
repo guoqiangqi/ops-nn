@@ -514,5 +514,5 @@ private:
 
     const RmsNormGradQuantRegbaseTilingData* tiling_;
 };
-} // namespace RmsNormGrad
+} // namespace RmsNormGradQuant
 #endif // RMS_NORM_GRAD_REGBASE_DGAMMA_H
