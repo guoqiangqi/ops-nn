@@ -494,7 +494,14 @@ static bool CheckTransposeOutputdingRange(gert::TilingContext *context, Conv3dBp
     OP_LOGE(context, "output_padding_w value[%d] should smaller than dilation_w[%d] or stride_w[%d]",
             otherParams.output_padding.output_padding_w, runInfoV2.dilation_w, runInfoV2.stride_w),
     return false);
-
+  // mdc场景不支持outputPadding>1
+  if (IsSocVersionFuse(context)) {
+    OP_CHECK_IF
+      (otherParams.output_padding.output_padding_d * otherParams.output_padding.output_padding_h * otherParams.output_padding.output_padding_w != 0,
+          OP_LOGE(context, "output_padding_d [%d] output_padding_h [%d] or output_padding_w [%d] must all equal to zero",
+            otherParams.output_padding.output_padding_d, otherParams.output_padding.output_padding_h, otherParams.output_padding.output_padding_w),
+            return false);
+  }
   return true;
 }
 
@@ -591,7 +598,7 @@ static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter
   const auto op_name = context->GetNodeName();
 
   std::unordered_set<ge::Format> valid_out_bp_format;
-  if (IsArchAfter35(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+  if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
     valid_out_bp_format = {ge::FORMAT_NCDHW};
   } else {
     valid_out_bp_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
@@ -599,7 +606,7 @@ static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter
 
   std::unordered_set<ge::Format> valid_filter_format;
   if (IsSocVersionFuse(context)) {
-    valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN, ge::FORMAT_FRACTAL_Z};
+    valid_filter_format = {ge::FORMAT_NDHWC, ge::FORMAT_FRACTAL_Z};
   } else if (op_type == optiling::OpTypeV2::kExtendConvTranspose) {
     valid_filter_format = {ge::FORMAT_NCDHW};
   } else {
@@ -607,7 +614,7 @@ static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter
   }
 
   std::unordered_set<ge::Format> valid_y_format;
-  if (IsArchAfter35(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+  if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
     valid_y_format = {ge::FORMAT_NCDHW};
   } else {
     valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
