@@ -243,8 +243,8 @@ double WeightQuantBatchMatmulV2BasicBlockTiling::GetMte2BW(
             platformParam_.l2BW;
     if (denominator <= 0.0) {
         OP_LOGE(
-             opName_, "Invalid denominator, denominator must be greater than 0, in fact it is denominator: %lf",
-             denominator);
+            opName_, "Invalid denominator, denominator must be greater than 0, in fact it is denominator: %lf",
+            denominator);
         return 0;
     }
     double res = (static_cast<double>(mDim * nDim) *
