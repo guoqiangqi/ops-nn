@@ -216,7 +216,7 @@ struct SyncBatchNormGatherStatsWithCountsTilingData {
 
 ## 六、UB 切分
 
-§6.1 ~ §6.4 描述 **ARA 路径**（`C ≥ 2`，isTailR=0），是典型场景；§6.5 单独写 **AR 路径**（`C = 1`，isTailR=1）的退化处理。
+本节所有切分公式都遵循 [[reduce-ub-partition-rules]] §0 UB 空间分配的基础原则。§6.1 ~ §6.4 描述 **ARA 路径**（`C ≥ 2`，isTailR=0），是典型场景；§6.5 单独写 **AR 路径**（`C = 1`，isTailR=1）的退化处理。
 
 ### 6.1 阶段一：定 `aUbFactor`（ARA 路径）
 
@@ -277,7 +277,7 @@ UB 预算（`ubAvailable = ubSize - 16KB - outBufBytes`）：
 
 ### 6.3 阶段三（若 R 全载）：扩 A
 
-R 全载（`rUbFactor == K`），按 §5.3 反过来扩 aUbFactor：
+R 全载（`rUbFactor == K`），按 [[reduce-normal-pattern-design]] §5.3 反过来扩 aUbFactor：
 
 ```
 cacheCount = 1（因为 rLoopCntTotal = 1）
@@ -288,7 +288,21 @@ a_max_ub    = (ubSize - 16K) / (K × bytesPerRElem + 2 × sizeof(D_T))
 aUnit_new   = min(a_max_cache, a_max_ub, C)
 ```
 
-随后回到 §6.1 反推新的 aUbFactor。重新校验 UB 不溢出。
+⚠ **反推 aUbFactor 必须 FloorAlign 到 `bsElem` 边界**（[[reduce-normal-pattern-design]] §5.0.4 / §5.3 硬要求）：
+
+```cpp
+const int64_t aNewAlign = FloorAlign(aUnit_new, bsElem);
+if (aNewAlign == 0) return;                      // UB 不够装最小 1 个 block，保守不扩
+const int64_t aUbFactorNew = min(aNewAlign, C);
+if (aUbFactorNew > aUbFactor) {
+    aUbFactor      = aUbFactorNew;
+    aUbFactorAlign = aNewAlign;                  // 已对齐，等于自身
+}
+```
+
+**为什么必须 FloorAlign**：`aUnit_new` 是预算反推的 `aTotal = aUbFactorAlign × innerAProdAlign` **上限**（本算子 `innerAProdAlign==1` 所以 `aTotal == aUbFactorAlign`）。要把上限落到合法对齐边界并保持 ≤ 上限，只能向下取——CeilAlign 会把 `aUbFactorAlign` 推过 `aUnit_new`，实际 UB 占用比预算多吃 `(bsElem-1) × denom` 字节直接溢出。
+
+**典型踩坑**：K=64, C=3200, fp32 → `aUnit_new=153`。若 `CeilAlign(153, 8) = 160`，多吃 `7 × 1544 = 10808` 字节，248 KB UB 直接超 ~9.25 KB；FloorAlign 到 152 才合法。
 
 ### 6.4 极小 C 场景（C ≥ 2 但 C × sizeof(D_T) < blockSize）
 
@@ -905,10 +919,21 @@ ARA 路径 `if constexpr (isTailR)` 直接消解 ClearPadVf 调用，此陷阱�
 constexpr int32_t  kRepF32  = 256 / sizeof(float);   // 64 lane / repeat
 constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
 
-// b16↔f32 cast trait（CAST_NONE 不做 round）
-static constexpr AscendC::Reg::CastTrait kCastTrait = {
-    AscendC::Reg::RegLayout::ZERO,    AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::Reg::RoundMode::CAST_NONE
+// b16 ↔ fp32 cast trait —— 扩位 / 缩位必须分别配置（见 [[Cast_regbase_detail]] §3）
+//   - b16 → fp32（扩位，无精度损失）：sat=UNKNOWN, round=CAST_NONE
+//   - fp32 → b16（缩位，精度可丢失 + 可能上溢）：sat=NO_SAT, round=CAST_RINT
+//   注：RoundMode 在顶层 AscendC:: 命名空间，不在 Reg:: 下。
+static constexpr AscendC::Reg::CastTrait kCastTraitB16ToF32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_NONE
+};
+static constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT
 };
 constexpr bool kNeedCast = !std::is_same_v<D_T, float>;
 ```
@@ -940,7 +965,7 @@ __aicore__ inline void ComputeVarSquareEpsVF(
             if constexpr (kNeedCast) {  // b16 → fp32：DIST_UNPACK_B16 半字加载 + Cast
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     srcReg, invStdAllUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(f32Reg, srcReg, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(f32Reg, srcReg, maskReg);
             } else {
                 AscendC::Reg::DataCopy(f32Reg, invStdAllUb + offset);
             }
@@ -985,8 +1010,8 @@ __aicore__ inline void ComputeMeanVarAccumVF(
             if constexpr (kNeedCast) {
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(meanSrc, meanAllUb + offset);
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(bcSrc,   meanBcUb  + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(meanF32, meanSrc, maskReg);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(bcF32,   bcSrc,   maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(meanF32, meanSrc, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(bcF32,   bcSrc,   maskReg);
             } else {
                 AscendC::Reg::DataCopy(meanF32, meanAllUb + offset);
                 AscendC::Reg::DataCopy(bcF32,   meanBcUb  + offset);
@@ -1032,7 +1057,7 @@ __aicore__ inline void ComputeMulCountAllVF(
 
             if constexpr (kNeedCast) {
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(cntSrc, countAllUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(cntF32, cntSrc, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(cntF32, cntSrc, maskReg);
             } else {
                 AscendC::Reg::DataCopy(cntF32, countAllUb + offset);
             }
@@ -1091,7 +1116,7 @@ __aicore__ inline void ComputeInvertStdAndUnbiasedVF(
             AscendC::Reg::DataCopy(varReg, varSumUb + offset);
             if constexpr (kNeedCast) {
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(cntSrc, countSumUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(cntReg, cntSrc, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(cntReg, cntSrc, maskReg);
             } else {
                 AscendC::Reg::DataCopy(cntReg, countSumUb + offset);
             }
@@ -1144,7 +1169,7 @@ __aicore__ inline void ComputeEmaUpdateVF(
             // Load running_var → fp32
             if constexpr (kNeedCast) {
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(rvSrc, runningVarUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(rvF32, rvSrc, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(rvF32, rvSrc, maskReg);
             } else {
                 AscendC::Reg::DataCopy(rvF32, runningVarUb + offset);
             }
@@ -1182,8 +1207,13 @@ __aicore__ inline void CastAndCopyOut(
                 int32_t offset = static_cast<int32_t>(i) * kRepF32;
                 maskReg = AscendC::Reg::UpdateMask<float>(remaining);
                 AscendC::Reg::DataCopy(f32Reg, srcF32Ub + offset);
-                AscendC::Reg::Cast<D_T, float, kCastTrait>(dstReg, f32Reg, maskReg);
-                AscendC::Reg::DataCopy(outBufDtUb_ + offset, dstReg, maskReg);  // outBuf<D_T>
+                AscendC::Reg::Cast<D_T, float, kCastTraitF32ToB16>(dstReg, f32Reg, maskReg);
+                // ⚠ 必须用 StoreDist::DIST_PACK_B32：Cast<b16, float, RegLayout::ZERO> 把 b16
+                //   结果放在每个 fp32 lane 的低 16 位，需 PACK_B32 抽出并打包成 dense b16 →
+                //   与 LoadDist::DIST_UNPACK_B16 对称。默认 DIST_NORM 会读到奇数 b16 lane 的 0，
+                //   表现为 output[0] 对、output[1..] 全错（参 [[Cast_regbase_detail]] §4 / §6 #8）。
+                AscendC::Reg::DataCopy<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(
+                    outBufDtUb_ + offset, dstReg, maskReg);  // outBuf<D_T>
             }
         }
         DataCopyPadOut(dstGm, outBufDtUb_, aLen);   // MTE3

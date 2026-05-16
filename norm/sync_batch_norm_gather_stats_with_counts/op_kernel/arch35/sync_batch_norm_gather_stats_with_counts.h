@@ -56,9 +56,16 @@ constexpr int32_t  kInQueMeanDepth  = 1;
 constexpr int32_t  kInQueBcDepth    = 1;
 constexpr int32_t  kOutQueDtDepth   = 2;                        // post invStd→rv_update 流水
 
-// b16 → fp32 / fp32 → b16 cast trait（设计 §11.5 共享常量）
+// Cast trait（设计 §11.5 共享常量）；扩位 / 缩位必须分别配置：
+//   - b16 → fp32（扩位）：不需 round / sat
+//   - fp32 → b16（缩位）：必须 round；NO_SAT
 //   注：RoundMode 不在 Reg 命名空间，是顶层 AscendC::RoundMode
-static constexpr AscendC::Reg::CastTrait kCastTrait = {
+static constexpr AscendC::Reg::CastTrait kCastTraitB16ToF32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_NONE};
+static constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::NO_SAT,
     AscendC::Reg::MaskMergeMode::ZEROING,
@@ -203,6 +210,11 @@ private:
     int64_t rUbFactor_      = 0;
     int64_t cTotal_         = 0;     // 实际 C 维大小：ARA=axisShape[2]，AR=1
     int64_t kTotal_         = 0;     // = axisShape[1]
+    // cacheBuf 每层 stride（fp32 lane 数）= CeilAlign(aUbFactorAlign_, kFp32PerBlock)。
+    //   AR 路径 aUbFactorAlign_=1，VF DataCopy 要求 32B 对齐，cacheBuf 单独把每层 stride
+    //   抬到 8 lane=32B 避免非对齐访问；ARA 路径 aUbFactorAlign_ 本就是 bsElem 倍数
+    //   (fp32:8 / b16:16)，cacheLevelStride_ == aUbFactorAlign_，行为不变。
+    int64_t cacheLevelStride_ = 0;
     float   eps_            = 0.0f;
     float   mom_            = 0.0f;
 
@@ -254,6 +266,7 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::Init(
     rUbFactor_      = tilingData_->rUbFactor;
     kTotal_         = tilingData_->axisShape[1];
     cTotal_         = isTailR ? int64_t{1} : tilingData_->axisShape[2];
+    cacheLevelStride_ = (aUbFactorAlign_ + kFp32PerBlock - 1) / kFp32PerBlock * kFp32PerBlock;
     eps_            = tilingData_->epsilon;
     mom_            = tilingData_->momentum;
 
@@ -438,10 +451,20 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::CopyInP
         params.dstStride  = 0;
     } else {
         // ARA (C≥2)：UB = [R_outer, A_inner]，burst 尾 = A
+        //
+        // ⚠ dstStride 必须按 aUbFactorAlign 反算，不能写死 0：
+        //   kernel 后续读 tmpBuf 用 aUbFactorAlign × sizeof(D_T) 的行距，
+        //   dstStride=0 让 DataCopyPad 以 CeilAlign(blockLen,32) 紧贴堆叠。
+        //   aLen == aUbFactorAlign 时两者相等（典型场景）；
+        //   尾核 aLen < aUbFactorAlign 时若不补 dstStride，行距塌成 CeilAlign(blockLen,32)，
+        //   除第 0 行外所有 burst 都落在 kernel 读取窗口外，结果错乱（见设计 §十 尾核 case）。
+        const uint32_t blockLenBytes  = static_cast<uint32_t>(aLen) * sizeof(D_T);
+        const uint32_t blockLenAlign  = (blockLenBytes + kBlockSize - 1) / kBlockSize * kBlockSize;
+        const uint32_t rowStrideBytes = static_cast<uint32_t>(aUbFactorAlign_) * sizeof(D_T);
         params.blockCount = static_cast<uint16_t>(rLen);
-        params.blockLen   = static_cast<uint32_t>(aLen * sizeof(D_T));
+        params.blockLen   = blockLenBytes;
         params.srcStride  = static_cast<uint32_t>((cTotal_ - aLen) * sizeof(D_T));
-        params.dstStride  = 0;
+        params.dstStride  = (rowStrideBytes - blockLenAlign) / kBlockSize;
     }
     AscendC::DataCopyPad(dstLocal, srcGm[gmOff], params, padParams);
 }
@@ -503,7 +526,7 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::Compute
             if constexpr (NeedCast<D_T>()) {
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     srcReg, invStdAllUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(f32Reg, srcReg, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(f32Reg, srcReg, maskReg);
             } else {
                 AscendC::Reg::DataCopy(f32Reg, reinterpret_cast<__ubuf__ float*>(invStdAllUb) + offset);
             }
@@ -545,8 +568,8 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::Compute
                     meanSrc, meanAllUb + offset);
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     bcSrc, meanBcUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(meanF32, meanSrc, maskReg);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(bcF32,   bcSrc,   maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(meanF32, meanSrc, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(bcF32,   bcSrc,   maskReg);
             } else {
                 AscendC::Reg::DataCopy(meanF32, reinterpret_cast<__ubuf__ float*>(meanAllUb) + offset);
                 AscendC::Reg::DataCopy(bcF32,   reinterpret_cast<__ubuf__ float*>(meanBcUb)  + offset);
@@ -585,7 +608,7 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::Compute
             if constexpr (NeedCast<D_T>()) {
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     cntSrc, countAllUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(cntF32, cntSrc, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(cntF32, cntSrc, maskReg);
             } else {
                 AscendC::Reg::DataCopy(cntF32, reinterpret_cast<__ubuf__ float*>(countAllUb) + offset);
             }
@@ -626,7 +649,7 @@ SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::ComputeInvertStdAndUnbiasedVF(
             if constexpr (NeedCast<D_T>()) {
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     cntSrc, countSumUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(cntReg, cntSrc, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(cntReg, cntSrc, maskReg);
             } else {
                 AscendC::Reg::DataCopy(cntReg, reinterpret_cast<__ubuf__ float*>(countSumUb) + offset);
             }
@@ -671,7 +694,7 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::Compute
             if constexpr (NeedCast<D_T>()) {
                 AscendC::Reg::DataCopy<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     rvSrc, runningVarUb + offset);
-                AscendC::Reg::Cast<float, D_T, kCastTrait>(rvF32, rvSrc, maskReg);
+                AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(rvF32, rvSrc, maskReg);
             } else {
                 AscendC::Reg::DataCopy(rvF32, reinterpret_cast<__ubuf__ float*>(runningVarUb) + offset);
             }
@@ -688,6 +711,14 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::Compute
 
 // ── §11.6.3：fp32 → D_T 写入 outDt LocalTensor ──
 // 仅 NeedCast<D_T>() 路径调用；fp32 D_T 直接走 outQue 的 fp32 视图，不进这里。
+//
+// ⚠ b16 store 必须用 StoreDist::DIST_PACK_B32：
+//   Cast<b16, float, RegLayout::ZERO> 把 64 个 b16 结果放在每个 fp32 lane 的低 16 位
+//   （即偶数 b16 lane 0/2/4/...，奇数 b16 lane 是 0）。
+//   默认 StoreDist::DIST_NORM 当作 dense b16 (128 lane) 输出，
+//   会把奇数 lane 的 0 混入 UB —— 表现为输出 idx 0 正确、idx 1.. 起全错。
+//   DIST_PACK_B32 把 b16 从 fp32-slot lane 重新打包成 dense b16 写到 UB。
+//   配对：LoadDist::DIST_UNPACK_B16（load）↔ StoreDist::DIST_PACK_B32（store）。
 template <typename D_T, bool isTailR>
 __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::CastF32ToDtVF(
     __ubuf__ float* srcUb, LocalTensor<D_T>& dstLocal, uint32_t aLen)
@@ -706,8 +737,9 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::CastF32
             int32_t offset = static_cast<int32_t>(i) * kVfLaneFp32;
             maskReg = AscendC::Reg::UpdateMask<float>(remaining);
             AscendC::Reg::DataCopy(f32Reg, srcUb + offset);
-            AscendC::Reg::Cast<D_T, float, kCastTrait>(dstReg, f32Reg, maskReg);
-            AscendC::Reg::DataCopy(dstUb + offset, dstReg, maskReg);
+            AscendC::Reg::Cast<D_T, float, kCastTraitF32ToB16>(dstReg, f32Reg, maskReg);
+            AscendC::Reg::DataCopy<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(
+                dstUb + offset, dstReg, maskReg);
         }
     }
 }
@@ -717,7 +749,11 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::CastF32
 // ============================================================================
 
 // ── §11.2：rSplit 方向 [rLen, rUbFactor) 段填 0 ──
-// 几何参数：本算子 innerRProdAlign == 1, aBundleEntries = aUbFactorAlign_
+// 两条 pattern 几何不同，必须分流：
+//   - AR  (isTailR=1, A 外、R 内)：每个 A entry 内部 R 方向 [rLen, rUbFactor) 段清零
+//   - ARA (isTailR=0, R 外、A 内)：rows [rLen, rUbFactor) 在 tmpBuf 里是连续区，
+//                                  起点 rLen*aBundleEntries，长度 (rUbFactor-rLen)*aBundleEntries
+// 本算子 innerRProdAlign == 1, aBundleEntries = aUbFactorAlign_
 template <typename D_T, bool isTailR>
 __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::ClearChunkExtensionVf(
     __ubuf__ float* base, uint32_t aBundleEntries,
@@ -725,24 +761,46 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::ClearCh
 {
     if (rLen >= rUbFactor) return;   // full chunk，零开销 early return
 
-    const uint32_t extStart = rLen * innerRProdAlign;
-    const uint32_t extLanes = (rUbFactor - rLen) * innerRProdAlign;
-    const uint32_t aStride  = rUbFactor * innerRProdAlign;
-    const uint32_t repPerA  = (extLanes + kVfLaneFp32 - 1) / kVfLaneFp32;
-    const uint16_t aU16     = static_cast<uint16_t>(aBundleEntries);
-    const uint16_t rU16     = static_cast<uint16_t>(repPerA);
+    if constexpr (isTailR) {
+        // ── AR (A 外、R 内)：a 外环 stride = rUbFactor*innerRProdAlign ──
+        const uint32_t extStart = rLen * innerRProdAlign;
+        const uint32_t extLanes = (rUbFactor - rLen) * innerRProdAlign;
+        const uint32_t aStride  = rUbFactor * innerRProdAlign;
+        const uint32_t repPerA  = (extLanes + kVfLaneFp32 - 1) / kVfLaneFp32;
+        const uint16_t aU16     = static_cast<uint16_t>(aBundleEntries);
+        const uint16_t rU16     = static_cast<uint16_t>(repPerA);
 
-    __VEC_SCOPE__ {
-        AscendC::Reg::RegTensor<float> zeroReg;
-        AscendC::Reg::Duplicate(zeroReg, 0.0f);
+        __VEC_SCOPE__ {
+            AscendC::Reg::RegTensor<float> zeroReg;
+            AscendC::Reg::Duplicate(zeroReg, 0.0f);
 
-        for (uint16_t a = 0; a < aU16; ++a) {
-            int32_t aOff = static_cast<int32_t>(a) * static_cast<int32_t>(aStride);
-            uint32_t remaining = extLanes;
-            for (uint16_t r = 0; r < rU16; ++r) {
-                int32_t rOff = static_cast<int32_t>(r) * kVfLaneFp32;
+            for (uint16_t a = 0; a < aU16; ++a) {
+                int32_t aOff = static_cast<int32_t>(a) * static_cast<int32_t>(aStride);
+                uint32_t remaining = extLanes;
+                for (uint16_t r = 0; r < rU16; ++r) {
+                    int32_t rOff = static_cast<int32_t>(r) * kVfLaneFp32;
+                    auto mask = AscendC::Reg::UpdateMask<float>(remaining);
+                    AscendC::Reg::DataCopy(base + aOff + static_cast<int32_t>(extStart) + rOff,
+                                           zeroReg, mask);
+                }
+            }
+        }
+    } else {
+        // ── ARA (R 外、A 内)：尾段是连续 (rUbFactor-rLen)*aBundleEntries 个 fp32 ──
+        (void)innerRProdAlign;     // ARA 路径用不到
+        const uint32_t startOff   = rLen * aBundleEntries;
+        const uint32_t totalLanes = (rUbFactor - rLen) * aBundleEntries;
+        const uint16_t repeatTime = static_cast<uint16_t>(
+            (totalLanes + kVfLaneFp32U - 1) / kVfLaneFp32U);
+        uint32_t remaining = totalLanes;
+
+        __VEC_SCOPE__ {
+            AscendC::Reg::RegTensor<float> zeroReg;
+            AscendC::Reg::Duplicate(zeroReg, 0.0f);
+            for (uint16_t i = 0; i < repeatTime; ++i) {
+                int32_t offset = static_cast<int32_t>(i) * kVfLaneFp32;
                 auto mask = AscendC::Reg::UpdateMask<float>(remaining);
-                AscendC::Reg::DataCopy(base + aOff + static_cast<int32_t>(extStart) + rOff,
+                AscendC::Reg::DataCopy(base + static_cast<int32_t>(startOff) + offset,
                                        zeroReg, mask);
             }
         }
@@ -824,40 +882,67 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::ReduceS
     (void)aLen;
     // ReduceSum src/dst 不可重叠（[[ascendc-op-dev-rules]] §6.4）
     //   src = tmpBuf0（merged result）；dst = tmpBuf1（merge 已吸收，安全覆盖）
-    uint32_t srcShape[] = {static_cast<uint32_t>(rUbFactor_),
-                           static_cast<uint32_t>(aUbFactorAlign_)};
+    //
+    // srcShape 顺序与 pattern 选择都需匹配 UB 物理布局，否则要么算错、要么走慢路径：
+    //   - ARA (isTailR=0)：UB = [K_outer, C_inner]，K 是外轴 → Pattern::RA, srcShape={K, C}
+    //   - AR  (isTailR=1)：UB = [1_outer, K_inner]，K 是内轴 → Pattern::AR, srcShape={1, K}
+    //     （内轴归约可走 srcShape[1]*sizeof(T)%32==0 的对齐快速路径）
     if constexpr (isTailR) {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
+        uint32_t srcShape[] = {static_cast<uint32_t>(aUbFactorAlign_),  // outer = 1
+                               static_cast<uint32_t>(rUbFactor_)};       // inner = K
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
             tmpBuf1Local_, tmpBuf0Local_, srcShape, /*srcInnerPad=*/true);
     } else {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
+        uint32_t srcShape[] = {static_cast<uint32_t>(rUbFactor_),         // outer = K
+                               static_cast<uint32_t>(aUbFactorAlign_)};    // inner = C
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
             tmpBuf1Local_, tmpBuf0Local_, srcShape, /*srcInnerPad=*/true);
     }
 }
 
-// 二分缓存树：把 ReduceSum dst (tmpBuf1 前 aUbFactorAlign 个 lane) 累加到 cacheBuf 的对应层
+// 二分缓存树：把 ReduceSum dst (tmpBuf1 前 aUbFactorAlign 个 lane) 写入 cacheBuf 的 cacheLevel 层
+//   算法见 reduce-bisection-algorithm.md §3.2：
+//     for j in [0, cacheLevel)：当前结果 += cache[j]
+//     cache[cacheLevel] = 当前结果（覆盖）
+//   →   level 0 直接覆盖写；高层吸收所有低层后覆盖写
 template <typename D_T, bool isTailR>
 __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::DoCaching(
     uint64_t cacheLevel, int64_t aLen)
 {
     (void)aLen;
-    const uint32_t laneN = static_cast<uint32_t>(aUbFactorAlign_);
+    // laneN：valid lane 数（reduce 后 A bundle 真实大小）；用于 mask / repeatTime
+    // levelStride：cacheBuf 每层 stride，CeilAlign 到 32B（kFp32PerBlock=8 lane）
+    //   VF DataCopy 强制 32B 对齐；AR 下 aUbFactorAlign_=1 不能直接当 stride 用，
+    //   否则 cacheBufUb_ + cacheLevel*1 非对齐，HW 访存出错。
+    const uint32_t laneN       = static_cast<uint32_t>(aUbFactorAlign_);
+    const int32_t  levelStride = static_cast<int32_t>(cacheLevelStride_);
     if (laneN == 0) return;
-    const int32_t levelOff = static_cast<int32_t>(cacheLevel) * static_cast<int32_t>(laneN);
+    const int32_t levelOff = static_cast<int32_t>(cacheLevel) * levelStride;
 
     uint32_t remaining = laneN;
     uint16_t repeatTime = static_cast<uint16_t>((laneN + kVfLaneFp32U - 1) / kVfLaneFp32U);
 
     __VEC_SCOPE__ {
-        AscendC::Reg::RegTensor<float> newReg, oldReg;
+        AscendC::Reg::RegTensor<float> aReg, bReg;
         AscendC::Reg::MaskReg maskReg;
+        const uint16_t cacheLvlU16 = static_cast<uint16_t>(cacheLevel);
+
         for (uint16_t i = 0; i < repeatTime; ++i) {
             int32_t offset = static_cast<int32_t>(i) * kVfLaneFp32;
             maskReg = AscendC::Reg::UpdateMask<float>(remaining);
-            AscendC::Reg::DataCopy(newReg, tmpBuf1Ub_ + offset);   // ReduceSum dst
-            AscendC::Reg::DataCopy(oldReg, cacheBufUb_ + levelOff + offset);
-            AscendC::Reg::Add(newReg, newReg, oldReg, maskReg);
-            AscendC::Reg::DataCopy(cacheBufUb_ + levelOff + offset, newReg, maskReg);
+
+            // 1) 加载本轮 ReduceSum 结果
+            AscendC::Reg::DataCopy(aReg, tmpBuf1Ub_ + offset);
+
+            // 2) 吸收所有低层 cache[0..cacheLevel-1]
+            for (uint16_t j = 0; j < cacheLvlU16; ++j) {
+                int32_t jOff = static_cast<int32_t>(j) * levelStride + offset;
+                AscendC::Reg::DataCopy(bReg, cacheBufUb_ + jOff);
+                AscendC::Reg::Add(aReg, aReg, bReg, maskReg);
+            }
+
+            // 3) 覆盖写入 cache[cacheLevel]
+            AscendC::Reg::DataCopy(cacheBufUb_ + levelOff + offset, aReg, maskReg);
         }
     }
 }
@@ -898,7 +983,9 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::PostEle
 {
     const int64_t bisectionPos = FindNearestPower2(tilingData_->rLoopCntTotal);
     const int64_t treeDepth    = CalLog2(bisectionPos) + 1;
-    const int32_t rootOff      = static_cast<int32_t>((treeDepth - 1) * aUbFactorAlign_);
+    // rootOff 用 cacheLevelStride_（与 DoCaching 一致），AR 路径下 stride=8 而非
+    // aUbFactorAlign_=1，否则 cacheBuf 根偏移非 32B 对齐。
+    const int32_t rootOff      = static_cast<int32_t>((treeDepth - 1) * cacheLevelStride_);
     __ubuf__ float* varSumUb   = cacheBufUb_ + rootOff;
     const uint32_t aLenU       = static_cast<uint32_t>(aLen);
 
@@ -970,3 +1057,4 @@ __aicore__ inline void SyncBatchNormGatherStatsWithCounts<D_T, isTailR>::PostEle
 }  // namespace NsSyncBatchNormGatherStatsWithCounts
 
 #endif  // SYNC_BATCH_NORM_GATHER_STATS_WITH_COUNTS_H
+
