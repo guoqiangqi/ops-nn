@@ -5352,6 +5352,82 @@ static aclnnStatus ProcessConvDepthwise2d(
         self, weight, bias, stride, padding, dilation, false, false, nullptr, groups, cubeMathType, out, executor);
     return ExecuteConvImpl(convImpl);
 }
+
+static aclnnStatus ProcessConvolutionToBmm(
+    ConvEngine& convEngine, ConvToBmmMode convToBmmMode, int8_t cubeMathType, aclTensor* output,
+    aclOpExecutor* executor)
+{
+    OP_LOGD("Aclnn convolution entering batch matmul branch.");
+    BatchMatmulInput bmmInput = {nullptr, nullptr, nullptr, nullptr, false, false};
+    auto ret = GenInOutByConvToBmm(convEngine, convToBmmMode, bmmInput, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    auto convOut = ExecBatchMatmulOpWithBiasAndAttrs(
+        bmmInput.leftData, bmmInput.rightData, bmmInput.biasData, bmmInput.outputData, bmmInput.isLeftTranspose,
+        bmmInput.isRightTranspose, cubeMathType, executor);
+    OP_CHECK(
+        convOut != nullptr, OP_LOGE(ACLNN_ERR_INNER, "The BatchMatmul in Conv Return Nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
+    auto resForBmm = CommonPostProcessForBmm(output, convOut, executor);
+    CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ProcessConvTranspose1DToBmm(
+    ConvEngine& convEngine, ConvTranspose1DToBmmMode convTranspose1DToBmmMode, int8_t cubeMathType, aclTensor* output,
+    aclOpExecutor* executor)
+{
+    BatchMatmulInput bmmInput = {nullptr, nullptr, nullptr, nullptr, false, false};
+    auto ret = GenInOutByConvTranspose1DToBmm(convEngine, convTranspose1DToBmmMode, bmmInput, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    auto convTranspose1DOut = ExecBatchMatmulOpWithBiasAndAttrs(
+        bmmInput.leftData, bmmInput.rightData, bmmInput.biasData, bmmInput.outputData, bmmInput.isLeftTranspose,
+        bmmInput.isRightTranspose, cubeMathType, executor);
+    OP_CHECK(
+        convTranspose1DOut != nullptr, OP_LOGE(ACLNN_ERR_INNER, "The BatchMatmul in ConvTranspose1D Return Nullptr."),
+        return ACLNN_ERR_INNER_NULLPTR);
+    auto resForBmm = CommonPostProcessForBmm(output, convTranspose1DOut, executor);
+    CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ProcessDefaultConvolution(
+    const aclTensor* input, const aclTensor* weight, const aclTensor* bias, const aclIntArray* stride,
+    const aclIntArray* padding, const aclIntArray* dilation, bool transposed, const aclIntArray* outputPadding,
+    int64_t groups, int8_t cubeMathType, aclTensor* output, aclOpExecutor* executor)
+{
+    std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
+        input, weight, bias, stride, padding, dilation, transposed, false, outputPadding, groups, cubeMathType, output,
+        executor);
+    return ExecuteConvImpl(convImpl);
+}
+
+static aclnnStatus ProcessConvolution(
+    ConvEngine& convEngine, const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+    const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool transposed,
+    const aclIntArray* outputPadding, int64_t groups, int8_t cubeMathType, aclTensor* output,
+    aclOpExecutor* executor)
+{
+    if (input->IsEmpty() || weight->IsEmpty() || output->IsEmpty()) {
+        OP_LOGD("Input is zero tensor.");
+        return ACLNN_SUCCESS;
+    }
+
+    auto convToBmmMode = GetConvToBmmMode(convEngine);
+    if (convToBmmMode != ConvToBmmMode::CONV_NO_MM) {
+        return ProcessConvolutionToBmm(convEngine, convToBmmMode, cubeMathType, output, executor);
+    }
+
+    auto convTranspose1DToBmmMode = GetConvTranspose1DToBmmMode(convEngine);
+    if (convTranspose1DToBmmMode != ConvTranspose1DToBmmMode::CONVTRANSPOSE1D_NO_MM) {
+        return ProcessConvTranspose1DToBmm(convEngine, convTranspose1DToBmmMode, cubeMathType, output, executor);
+    }
+
+    return ProcessDefaultConvolution(
+        input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups, cubeMathType, output,
+        executor);
+}
 } // namespace
 
 #ifdef __cplusplus
@@ -5378,46 +5454,11 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     // 创建OpExecutor
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    if (!(input->IsEmpty() || weight->IsEmpty() || output->IsEmpty())) {
-        auto convToBmmMode = GetConvToBmmMode(convEngine);
-        auto convTranspose1DToBmmMode = GetConvTranspose1DToBmmMode(convEngine);
-        if (convToBmmMode != ConvToBmmMode::CONV_NO_MM) {
-            OP_LOGD("Aclnn convolution entering batch matmul branch.");
-            BatchMatmulInput bmmInput = {nullptr, nullptr, nullptr, nullptr, false, false};
-            ret = GenInOutByConvToBmm(convEngine, convToBmmMode, bmmInput, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-            auto convOut = ExecBatchMatmulOpWithBiasAndAttrs(
-                bmmInput.leftData, bmmInput.rightData, bmmInput.biasData, bmmInput.outputData, bmmInput.isLeftTranspose,
-                bmmInput.isRightTranspose, cubeMathType, uniqueExecutor.get());
-            OP_CHECK(
-                convOut != nullptr, OP_LOGE(ACLNN_ERR_INNER, "The BatchMatmul in Conv Return Nullptr."),
-                return ACLNN_ERR_INNER_NULLPTR);
-            auto resForBmm = CommonPostProcessForBmm(output, convOut, uniqueExecutor.get());
-            CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);
-        } else if (convTranspose1DToBmmMode != ConvTranspose1DToBmmMode::CONVTRANSPOSE1D_NO_MM) {
-            BatchMatmulInput bmmInput = {nullptr, nullptr, nullptr, nullptr, false, false};
-            ret = GenInOutByConvTranspose1DToBmm(convEngine, convTranspose1DToBmmMode, bmmInput, uniqueExecutor.get());
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-            auto convTranspose1DOut = ExecBatchMatmulOpWithBiasAndAttrs(
-                bmmInput.leftData, bmmInput.rightData, bmmInput.biasData, bmmInput.outputData, bmmInput.isLeftTranspose,
-                bmmInput.isRightTranspose, cubeMathType, uniqueExecutor.get());
-            OP_CHECK(
-                convTranspose1DOut != nullptr,
-                OP_LOGE(ACLNN_ERR_INNER, "The BatchMatmul in ConvTranspose1D Return Nullptr."),
-                return ACLNN_ERR_INNER_NULLPTR);
-            auto resForBmm = CommonPostProcessForBmm(output, convTranspose1DOut, uniqueExecutor.get());
-            CHECK_RET(resForBmm == ACLNN_SUCCESS, resForBmm);
-        } else {
-            std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
-                input, weight, bias, stride, padding, dilation, transposed, false, outputPadding, groups, cubeMathType,
-                output, uniqueExecutor.get());
-            ret = ExecuteConvImpl(convImpl);
-            CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        }
-    } else {
-        OP_LOGD("Input is zero tensor.");
-    }
+    ret = ProcessConvolution(
+        convEngine, input, weight, bias, stride, padding, dilation, transposed, outputPadding, groups, cubeMathType,
+        output, uniqueExecutor.get());
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     *workspaceSize = (uniqueExecutor.get())->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
