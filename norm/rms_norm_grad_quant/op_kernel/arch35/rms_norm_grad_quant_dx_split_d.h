@@ -393,7 +393,7 @@ public:
                 }
                 if constexpr (IsSameType<T_DX, float>::value) {
                     DataCopy(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxReg, maskReg);
-                } else if constexpr (HAS_SCALES_X && IsSameType<T_DX, hifloat8_t>::value) {
+                } else if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
                     RegTensor<T_DX> dxRegHif8;
                     Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
                     DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(i * oneRepeat), dxRegHif8, maskReg);

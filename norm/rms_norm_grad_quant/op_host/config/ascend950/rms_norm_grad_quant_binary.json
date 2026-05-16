@@ -10,7 +10,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "x",
@@ -18,7 +20,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "rstd",
@@ -26,7 +30,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "gamma",
@@ -34,7 +40,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "scales_x",
@@ -42,7 +50,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "zero_points_x",
@@ -50,7 +60,9 @@
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "outputs": [
@@ -60,7 +72,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "dgamma",
@@ -68,7 +82,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "attrs": [
@@ -80,12 +96,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -98,7 +114,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "x",
@@ -106,7 +124,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "rstd",
@@ -114,7 +134,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "gamma",
@@ -122,7 +144,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "scales_x",
@@ -130,7 +154,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "zero_points_x",
@@ -138,7 +164,9 @@
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "outputs": [
@@ -148,7 +176,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "dgamma",
@@ -156,7 +186,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "attrs": [
@@ -168,12 +200,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -186,7 +218,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "x",
@@ -194,7 +228,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "rstd",
@@ -202,7 +238,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "gamma",
@@ -210,7 +248,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "scales_x",
@@ -218,7 +258,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "zero_points_x",
@@ -226,7 +268,9 @@
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "outputs": [
@@ -236,7 +280,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "dgamma",
@@ -244,7 +290,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "attrs": [
@@ -256,12 +304,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -274,7 +322,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "x",
@@ -282,7 +332,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "rstd",
@@ -290,7 +342,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "gamma",
@@ -298,7 +352,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "scales_x",
@@ -306,7 +362,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "zero_points_x",
@@ -314,7 +372,9 @@
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "outputs": [
@@ -324,7 +384,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "dgamma",
@@ -332,7 +394,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "attrs": [
@@ -344,12 +408,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -362,7 +426,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "x",
@@ -370,7 +436,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "rstd",
@@ -378,7 +446,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "gamma",
@@ -386,7 +456,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "scales_x",
@@ -394,7 +466,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "zero_points_x",
@@ -402,7 +476,9 @@
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "outputs": [
@@ -412,7 +488,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "dgamma",
@@ -420,7 +498,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "attrs": [
@@ -432,12 +512,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -450,7 +530,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "x",
@@ -458,7 +540,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "rstd",
@@ -466,7 +550,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "gamma",
@@ -474,7 +560,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "scales_x",
@@ -482,7 +570,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "zero_points_x",
@@ -490,7 +580,9 @@
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "outputs": [
@@ -500,7 +592,9 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "dgamma",
@@ -508,7 +602,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "attrs": [
@@ -520,12 +616,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -538,7 +634,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "x",
@@ -546,7 +644,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "rstd",
@@ -554,7 +654,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "gamma",
@@ -562,7 +664,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "scales_x",
@@ -570,7 +674,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "zero_points_x",
@@ -578,7 +684,9 @@
                     "dtype": "int32",
                     "format": "ND",
                     "paramType": "optional",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "outputs": [
@@ -588,7 +696,9 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 },
                 {
                     "name": "dgamma",
@@ -596,7 +706,9 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [-2]
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
             "attrs": [
@@ -608,12 +720,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -712,12 +824,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -816,12 +928,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -920,12 +1032,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -1024,12 +1136,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -1128,12 +1240,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -1232,12 +1344,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -1336,12 +1448,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -1440,12 +1552,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         },
@@ -1544,12 +1656,12 @@
                 {
                     "name": "div_mode",
                     "dtype": "bool",
-                    "value": null
+                    "value": true
                 },
                 {
                     "name": "dst_type",
                     "dtype": "int",
-                    "value": null
+                    "value": 34
                 }
             ]
         }
