@@ -21,7 +21,8 @@
 
 using namespace op;
 namespace {
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> X1_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> COMPRESSINDEX_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
@@ -40,8 +41,8 @@ inline static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, con
 inline static bool CheckDtypeValid(const aclTensor* x, const aclTensor* weight, const aclTensor* bias,
                                    const aclTensor* compressIndex, const aclTensor *out)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(x, DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(weight, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x, X1_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(weight, X2_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(bias, BIAS_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(compressIndex, COMPRESSINDEX_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST, return false);
