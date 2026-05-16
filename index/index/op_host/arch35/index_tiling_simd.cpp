@@ -10,7 +10,7 @@
 
 /*!
  * \file index_tiling_simd.cpp
- * \brief ac index tiling using simd
+ * \brief SIMD tiling implementation for Index operator
  */
 
 #include "op_host/tiling_templates_registry.h"
@@ -18,30 +18,22 @@
 #include "tiling/tiling_api.h"
 #include "platform/platform_info.h"
 #include "log/log.h"
-#include "op_common/atvoss/broadcast/broadcast_tiling.h"
 #include "index_tiling.h"
 #include "index_tiling_simd.h"
 #include "../../op_kernel/arch35/index_tiling_key.h"
 
-using namespace AscendC;
 using namespace Index;
-
 namespace optiling {
-
-static constexpr uint32_t SIMD_TILING_KEY = 3001;
-
 static constexpr size_t X_INPUT_IDX = 0;
 static constexpr size_t MASK_INPUT_IDX = 1;
 static constexpr size_t INDICES_IDX = 3;
 static constexpr size_t Y_OUTPUT_IDX = 0;
-// static constexpr size_t INDEXED_SIZES_IDX = 1;
 static constexpr uint32_t MAX_DIM = 8;
 static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(16 * 1024 * 1024);
 static constexpr int32_t INDICES_SIZE = 8192;
 static constexpr int32_t BUFFER_NUM = 2;
 static constexpr uint64_t SIMD_THRES = 256;
 static constexpr int32_t NUM_TWO = 2;
-static constexpr uint32_t MASK_DIM_NUM = 1;
 static constexpr int32_t NUM_ZERO = 0;
 static constexpr int32_t NUM_ONE = 1;
 static constexpr uint32_t MERGE_OUTPUT_SHAPE_DIM = 3;
@@ -67,7 +59,6 @@ ge::graphStatus IndexTilingSimd::GetShapeDtypeSize()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInput);
     inputDtypeSize_ = ge::GetSizeByDataType(xInput->GetDataType());
 
-    uint64_t curIndexSize = 0;
     for (size_t i = 0; i < MAX_DIM; ++i) {
         auto curTensor = context_->GetDynamicInputTensor(INDICES_IDX, i);
         if (curTensor == nullptr) {
@@ -78,8 +69,7 @@ ge::graphStatus IndexTilingSimd::GetShapeDtypeSize()
             auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, i);
             OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
             auto indexShape = Ops::Base::EnsureNotScalar(curIndexShape->GetStorageShape());
-            curIndexSize = indexShape.GetShapeSize();
-            indexSize_ = curIndexSize;
+            indexSize_ = indexShape.GetShapeSize();
         }
     }
     if (context_->GetDynamicInputTensor(INDICES_IDX, NUM_ZERO) != nullptr && indexedDimNum_ == 0) {
@@ -104,14 +94,8 @@ ge::graphStatus IndexTilingSimd::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    uint32_t maskIndices = 0;
     maskTensor_ = context_->GetInputTensor(MASK_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, maskTensor_);
-    for (int64_t i = 0; i < maskShape_.GetDim(NUM_ZERO); i++) {
-        if (maskTensor_->GetData<int64_t>()[i] == NUM_ONE) {
-            maskIndices++;
-        }
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -141,7 +125,7 @@ bool IndexTilingSimd::MargeInputAxis()
     return true;
 }
 
-bool IndexTilingSimd::IsSimd()
+bool IndexTilingSimd::IsCapable()
 {
     if (!MargeInputAxis()) {
         OP_LOGE(context_->GetNodeName(), "merge input shape error!");
@@ -156,13 +140,7 @@ bool IndexTilingSimd::IsSimd()
           indexSize_ >= coreNum_ / static_cast<uint64_t>(NUM_TWO))) {
         return false;
     }
-    isSimdTemplate_ = true;
     return true;
-}
-
-bool IndexTilingSimd::IsCapable()
-{
-    return IsSimd();
 }
 
 void IndexTilingSimd::CalcSimdTiling()
@@ -174,8 +152,8 @@ void IndexTilingSimd::CalcSimdTiling()
         static_cast<int64_t>(outputLength_) / static_cast<int64_t>(mergeOutputShape_[mergeOutputShapeDim_ - 1]) -
         blockFactor * static_cast<int64_t>(coreNum_);
     int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
-    int64_t ubAviable = (static_cast<int64_t>(ubSize_) - static_cast<int64_t>(indexedDimNum_) * INDICES_SIZE) /
-                        ubBlockSize * ubBlockSize / static_cast<int64_t>(inputDtypeSize_) / BUFFER_NUM;
+    int64_t ubAvailable = (static_cast<int64_t>(ubSize_) - static_cast<int64_t>(indexedDimNum_) * INDICES_SIZE) /
+                          ubBlockSize * ubBlockSize / static_cast<int64_t>(inputDtypeSize_) / BUFFER_NUM;
     needCoreNum_ = tailBlockFactor;
     if (blockFactor > 0) {
         needCoreNum_ = static_cast<int64_t>(coreNum_);
@@ -185,7 +163,7 @@ void IndexTilingSimd::CalcSimdTiling()
     simdTilingData_->needCoreNum = needCoreNum_;
     simdTilingData_->perCoreElements = blockFactor;
     simdTilingData_->lastCoreElements = tailBlockFactor;
-    simdTilingData_->maxElement = ubAviable;
+    simdTilingData_->maxElement = ubAvailable;
     simdTilingData_->indiceUbSize = indexedDimNum_ * INDICES_SIZE;
     simdTilingData_->inputDtypeSize = inputDtypeSize_;
     simdTilingData_->indexedDimNum = indexedDimNum_;
@@ -279,15 +257,10 @@ ge::graphStatus IndexTilingSimd::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus IndexTilingSimd::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
-
 uint64_t IndexTilingSimd::GetTilingKey() const
 {
-    // return GET_TPL_TILING_KEY(1, 0, 0, 1, 0, 0, 0);
-    return GET_TPL_TILING_KEY(1, 0, 0, 1, 0, 0);
+    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength, isIndexInt64);
+    return GET_TPL_TILING_KEY(GenXDtype(), 0, 0, 1, 0, 0, 0, 0);
 }
 
 ge::graphStatus IndexTilingSimd::GetWorkspaceSize()
@@ -302,12 +275,8 @@ ge::graphStatus IndexTilingSimd::PostTiling()
 {
     context_->SetBlockDim(needCoreNum_);
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    // if (simdTilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
-    //     return ge::GRAPH_FAILED;
-    // }
-    // simdTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    // context_->GetRawTilingData()->SetDataSize(simdTilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
+
 REGISTER_OPS_TILING_TEMPLATE(Index, IndexTilingSimd, 20);
 } // namespace optiling
