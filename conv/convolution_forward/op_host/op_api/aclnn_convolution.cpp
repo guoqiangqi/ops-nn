@@ -5413,24 +5413,8 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(
             std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
                 input, weight, bias, stride, padding, dilation, transposed, false, outputPadding, groups, cubeMathType,
                 output, uniqueExecutor.get());
-            if (convImpl == nullptr) {
-                return ACLNN_ERR_INNER;
-            }
-
-            ret = convImpl->PreProcess();
-            if (ret != ACLNN_SUCCESS) {
-                return ret;
-            }
-
-            ret = convImpl->Impl();
-            if (ret != ACLNN_SUCCESS) {
-                return ret;
-            }
-
-            ret = convImpl->PostProcess();
-            if (ret != ACLNN_SUCCESS) {
-                return ret;
-            }
+            ret = ExecuteConvImpl(convImpl);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
         }
     } else {
         OP_LOGD("Input is zero tensor.");
