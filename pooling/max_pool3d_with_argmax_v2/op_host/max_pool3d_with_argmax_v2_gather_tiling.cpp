@@ -42,7 +42,7 @@ static constexpr int64_t CACHE_LINE_SIZE = 128;
 static constexpr int64_t MIN_OUTPUT_THRESHOLD = 32;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 static constexpr int64_t BYTE_SIZE_TWO = 2;
-static constexpr int64_t INT16_INDEX_MAX_HALF = 32767;
+static constexpr int64_t INT16_INDEX_MAX = 32767;
 static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP16 = 2;
 static constexpr int64_t SMALL_KERNEL_THRESHOLD_FP32 = 3;
 static constexpr int64_t NUM_TWO_THRESHOLD = 2;
@@ -437,7 +437,7 @@ bool MaxPool3DWithArgmaxV2GatherTiling::IsMeetUBSize()
     DoBufferCalculate();
     if (baseData_.inputBytes == BYTE_SIZE_TWO) {
         int64_t inputElementCount = splitData_.inputBufferSize / baseData_.inputBytes;
-        if (inputElementCount > INT16_INDEX_MAX_HALF) {
+        if (inputElementCount > INT16_INDEX_MAX) {
             return false;
         }
     }
