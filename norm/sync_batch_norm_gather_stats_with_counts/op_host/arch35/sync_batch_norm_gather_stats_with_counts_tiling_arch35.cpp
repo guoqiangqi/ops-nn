@@ -194,17 +194,31 @@ static void ComputeUbSplitARA(int64_t K, int64_t C, int64_t dtBytes, int64_t ubS
     rUbFactor = std::min<int64_t>(r_i_max, K);
 
     // R 全载 → 扩 A
+    // §5.3 / §5.0.4：aNew 是预算反推的 aTotal = aUbFactorAlign × innerAProdAlign 上限
+    //   （本算子 innerAProdAlign==1，aTotal == aUbFactorAlign）
+    //   →  必须 FloorAlign 到 bsElem 边界，让 aUbFactorAlign ≤ aNew，预算才不破。
+    //      若用 CeilAlign(aUbFactor, bsElem)，会把 aUbFactorAlign 推过 aNew，
+    //      实际 UB 占用比预算多吃 (bsElem-1) × denom 字节直接溢出
+    //      （典型踩坑：K=64,C=3200,fp32 → aNew=153, CeilAlign 到 160，超 9.25KB）。
     if (rUbFactor == K) {
-        const int64_t aMaxCache = kCacheBufBytes / (1 * static_cast<int64_t>(sizeof(float)));
+        const int64_t aMaxCache = kCacheBufBytes / static_cast<int64_t>(sizeof(float));
         const int64_t denom     = K * bytesPerRElem + 2 * dtBytes;
         const int64_t aMaxUb    = denom > 0
                                   ? (static_cast<int64_t>(ubSize) - kCacheBufBytes) / denom
                                   : 0;
         int64_t aNew = std::min<int64_t>({aMaxCache, aMaxUb, C});
-        if (aNew < 1) aNew = 1;
-        if (aNew > aUbFactor) {
-            aUbFactor      = std::min<int64_t>(aNew, C);
-            aUbFactorAlign = CeilAlign<int64_t>(aUbFactor, bsElem);
+        // FloorAlign 到 bsElem 边界（向下取，预算硬要求）
+        int64_t aNewAlign = FloorAlign<int64_t>(aNew, bsElem);
+        if (aNewAlign == 0) {
+            // UB 不够装最小 1 个 block —— 守住原 aUbFactor 不扩
+            return;
+        }
+        // aUbFactor 是逻辑值（≤ aUbFactorAlign 且 ≤ C）
+        const int64_t aUbFactorNew      = std::min<int64_t>(aNewAlign, C);
+        const int64_t aUbFactorAlignNew = aNewAlign;   // 已对齐
+        if (aUbFactorNew > aUbFactor) {
+            aUbFactor      = aUbFactorNew;
+            aUbFactorAlign = aUbFactorAlignNew;
         }
     }
 }
@@ -353,6 +367,14 @@ static ge::graphStatus SyncBatchNormGscTilingFunc(gert::TilingContext* context)
 
     tiling->epsilon          = epsilon;
     tiling->momentum         = momentum;
+
+    OP_LOGI(context, "tilingdata: axisNum:%d axisShape0:%ld axisShape1:%ld axisShape2:%ld axisStride0:%ld axisStride1:%ld axisStride2:%ld "
+        "aBlkSplitAxisIdx:%d aBlkFactor:%ld usedCoreNum:%ld aSplitAxisIdx:%ld rSplitAxisIdx:%ld aUbFactor:%ld aUbFactorAlign:%ld "
+        "rUbFactor:%ld rLoopCntTotal:%ld preReduceUbSize:%ld postReduceUbSize:%ld tmpBufUbSize:%ld kCacheBufBytes:%ld epsilon:%f momentum:%f"
+        "isTailR:%d",
+        axisNum, axisShape0, axisShape1, axisShape2, axisStride0, axisStride1, axisStride2,
+        aBlkSplitAxisIdx, aBlkFactor, usedCoreNum, aSplitAxisIdx, rSplitAxisIdx, aUbFactor, aUbFactorAlign,
+        rUbFactor, rLoopCntTotal, preReduceUbSize, postReduceUbSize, tmpBufUbSize, kCacheBufBytes, epsilon, momentum, isTailR);
 
     // 8) workspace
     size_t* workspace = context->GetWorkspaceSizes(1);
