@@ -40,7 +40,10 @@ def torch_npu_npu_transpose_quant_batchmatmul_golden(x1, x2, dtype, *, bias=None
 
     x1 = x_dtype_cope(x1, x1_dtype)
     x2 = x_dtype_cope(x2, x2_dtype)
-
+    m = x1.shape[-2] # 非转置情况下，m是倒数第二维
+    b = x1.shape[0] # 非转置情况下，b是第一维
+    n = x2.shape[-1] # 非转置情况下，n是倒数第一维
+    out = torch.zeros(b, m, n)
     if pertoken_flag:
         out = pertoken_calculation(x1, x2, x1_scale, x2_scale, bias, is_bias_epilogue=False, output_dtype=dtype)
     out = transpose_(out, perm_y)
