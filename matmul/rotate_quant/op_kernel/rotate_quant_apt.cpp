@@ -20,6 +20,7 @@ using namespace AscendC;
 using namespace RotateQuantNS;
 using namespace Cmct;
 using namespace Cmct::Gemm;
+using RotateQuantAptOpt::RotateQuantAptTilingData;
 
 extern "C" __global__ __aicore__ void rotate_quant(
     GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale, GM_ADDR workSpace, GM_ADDR tiling)
