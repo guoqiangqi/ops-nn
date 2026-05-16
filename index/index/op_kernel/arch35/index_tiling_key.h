@@ -20,7 +20,6 @@
 #include "index_tiling_data.h"
 
 namespace Index {
-
 // 数据类型定义
 #define TPL_B8 1    // 8位数据类型
 #define TPL_B16 2   // 16位数据类型
