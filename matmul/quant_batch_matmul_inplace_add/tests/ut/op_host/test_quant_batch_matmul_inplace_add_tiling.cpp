@@ -314,8 +314,15 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam &pa
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    map<string, string> socVersionInfos;
-    socVersionInfos.insert(make_pair("Short_SoC_version", param.socVersion));
+    map<string, string> socVersionInfos = {
+        {"Short_SoC_version", param.socVersion},
+        {"SoC_version", param.socVersion},
+    };
+    const map<string, string> soc2Arch = {{"Ascend950", "3510"}};
+    auto soc2ArchIter = soc2Arch.find(param.socVersion);
+    if (soc2ArchIter != soc2Arch.end()) {
+        socVersionInfos["NpuArch"] = soc2ArchIter->second;
+    }
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
 
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
