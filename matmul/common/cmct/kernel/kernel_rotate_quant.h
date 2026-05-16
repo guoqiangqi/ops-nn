@@ -87,13 +87,13 @@ public:
 
     AscendC::GlobalTensor<AType> aGlobal_;
     AscendC::GlobalTensor<BType> rotGlobal_;
-    AscendC::GlobalTensor<AType> alphaGlobal_;
+    AscendC::GlobalTensor<bfloat16_t> alphaGlobal_;
 
     TupleShape problemShape_{};
     uint64_t m_{0};
     uint64_t n_{0};
     uint64_t k_{0};
-    float alpha_{0.0f};
+    bfloat16_t alpha_{0.0f};
 
     struct Arguments {
         ProblemShape problemShape;
@@ -124,7 +124,7 @@ public:
         k_ = Get<MNK_K>(problemShape_);
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
         rotGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr));
-        alphaGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.cGmAddr));
+        alphaGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(blockMmadParams_.cGmAddr));
         alpha_ = alphaGlobal_.GetValue(0);// alpha是一维的可选输入，且只有一个值
     }
 

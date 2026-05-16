@@ -59,7 +59,7 @@ public:
     __aicore__ inline BlockEpilogueRotateQuant() {}
 
     __aicore__ inline void Init(
-        Params const& params, const ProblemShape& problemShape, float alpha, int64_t axis, int64_t roundMode,
+        Params const& params, const ProblemShape& problemShape, bfloat16_t alpha, int64_t axis, int64_t roundMode,
         int64_t scaleAlg, float dstTypeMax, float invDstTypeMax)
     {
         InitGlobalBuffer(params);
@@ -165,7 +165,7 @@ private:
     event_t eventIdMte3ToV_;
 
     int64_t alignM_ = 0;
-    float alpha_ = 0.0f;
+    bfloat16_t alpha_ = 0.0f;
     int64_t axis_ = 0;
     int64_t roundMode_ = 0;
     int64_t scaleAlg_ = 0;
@@ -202,9 +202,10 @@ private:
     }
 
     __aicore__ inline void InitQuantParams(
-        float alpha, int64_t axis, int64_t roundMode, int64_t scaleAlg, float dstTypeMax, float invDstTypeMax)
+        bfloat16_t alpha, int64_t axis, int64_t roundMode, int64_t scaleAlg, float dstTypeMax, float invDstTypeMax)
     {
-        if (alpha > ZERO_FLOAT) {
+        // if (alpha > ZERO_FLOAT) {
+        if (true) {
             alpha_ = alpha;
         }
         axis_ = axis;
@@ -288,7 +289,8 @@ private:
         __ubuf__ uint16_t* maxExpAddr, __ubuf__ bfloat16_t* xClampAddr, __ubuf__ bfloat16_t* xAddr,
         uint32_t totalDataInUB, uint16_t repeatCount, uint32_t oneRepeatSize)
     {
-        if (alpha_ >ZERO_FLOAT) {
+        // if (alpha_ >ZERO_FLOAT) {
+        if (true) {
             if (IsCuBLASMode()) {
                 AscendC::VF_CALL<ClampExpMaxVf>(
                     maxExpAddr, xClampAddr, xAddr, totalDataInUB, alpha_, repeatCount, oneRepeatSize);
@@ -326,7 +328,8 @@ private:
         __ubuf__ int8_t* yAddr, __ubuf__ bfloat16_t* xClampAddr, __ubuf__ bfloat16_t* xAddr,
         __ubuf__ uint16_t* deScaleAddr, uint32_t totalDataInUB, uint16_t repeatCount)
     {
-        __ubuf__ bfloat16_t* srcAddr = (alpha_ > ZERO_FLOAT) ? xClampAddr : xAddr;
+        // __ubuf__ bfloat16_t* srcAddr = (alpha_ > ZERO_FLOAT) ? xClampAddr : xAddr;
+        __ubuf__ bfloat16_t* srcAddr = (true) ? xClampAddr : xAddr;
 
         if constexpr (IsSameType<DataTypeOut, fp4x2_e2m1_t>::value) {
             if (roundMode_ == MODE_RINT) {
@@ -340,27 +343,11 @@ private:
                     yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
             }
         } else if constexpr (IsSameType<DataTypeOut, fp8_e4m3fn_t>::value) {
-            if (roundMode_ == MODE_RINT) {
-                AscendC::VF_CALL<QuantVfFP8<fp8_e4m3fn_t, AscendC::RoundMode::CAST_RINT>>(
-                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
-            } else if (roundMode_ == MODE_ROUND) {
-                AscendC::VF_CALL<QuantVfFP8<fp8_e4m3fn_t, AscendC::RoundMode::CAST_ROUND>>(
-                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
-            } else if (roundMode_ == MODE_FLOOR) {
-                AscendC::VF_CALL<QuantVfFP8<fp8_e4m3fn_t, AscendC::RoundMode::CAST_FLOOR>>(
-                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
-            }
+            AscendC::VF_CALL<QuantVfFP8<fp8_e4m3fn_t, AscendC::RoundMode::CAST_RINT>>(
+                yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
         } else if constexpr (IsSameType<DataTypeOut, fp8_e5m2_t>::value) {
-            if (roundMode_ == MODE_RINT) {
-                AscendC::VF_CALL<QuantVfFP8<fp8_e5m2_t, AscendC::RoundMode::CAST_RINT>>(
-                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
-            } else if (roundMode_ == MODE_ROUND) {
-                AscendC::VF_CALL<QuantVfFP8<fp8_e5m2_t, AscendC::RoundMode::CAST_ROUND>>(
-                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
-            } else if (roundMode_ == MODE_FLOOR) {
-                AscendC::VF_CALL<QuantVfFP8<fp8_e5m2_t, AscendC::RoundMode::CAST_FLOOR>>(
-                    yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
-            }
+            AscendC::VF_CALL<QuantVfFP8<fp8_e5m2_t, AscendC::RoundMode::CAST_RINT>>(
+                yAddr, srcAddr, deScaleAddr, totalDataInUB, repeatCount);
         }
     }
 
@@ -836,10 +823,10 @@ private:
             AscendC::MicroAPI::Cast<FP8Type, float, castTraitF32ToFP8>(vdExp0FP8, vdExp0FP32, dataMaskB8);
             AscendC::MicroAPI::Cast<FP8Type, float, castTraitF32ToFP8>(vdExp1FP8, vdExp1FP32, dataMaskB8);
 
-            AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
-                dstPtr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vdExp0FP8, dataMaskB8);
-            AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
-                dstPtr, (AscendC::MicroAPI::RegTensor<uint8_t>&)vdExp1FP8, dataMaskB8);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
+                dstPtr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp0FP8, dataMaskB8);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
+                dstPtr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp1FP8, dataMaskB8);
         }
     }
 
