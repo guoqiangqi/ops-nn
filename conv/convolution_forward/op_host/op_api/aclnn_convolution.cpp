@@ -5226,6 +5226,135 @@ std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(
 
 } // namespace AclnnConvolution
 
+namespace {
+struct ConvTbcTransformedParams {
+    const aclTensor* input;
+    const aclTensor* weight;
+    const aclIntArray* stride;
+    const aclIntArray* padding;
+    const aclIntArray* dilation;
+    aclTensor* output;
+};
+
+static aclnnStatus CheckBiasStorageFormatNd(const aclTensor* bias, const char* apiName)
+{
+    if (bias == nullptr) {
+        return ACLNN_SUCCESS;
+    }
+    OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: bias format only supports ND, but got [%s].", apiName,
+                     op::ToString(bias->GetStorageFormat()).GetString()),
+             return ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckConvTbcInputs(const aclTensor* self, const aclTensor* weight, const aclTensor* bias,
+    const aclTensor* output)
+{
+    auto ret = CheckParamsNullptrTbc(self, weight, bias, output);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    ret = CheckBiasStorageFormatNd(bias, "aclnnConvTbcGetWorkspaceSize");
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        ret = CheckParamsEmpty(output, bias);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+    return ACLNN_SUCCESS;
+}
+
+static ConvTbcTransformedParams BuildConvTbcTransformedParams(
+    const aclTensor* self, const aclTensor* weight, const int64_t pad, aclTensor* output, aclOpExecutor* executor)
+{
+    aclIntArray* padding = ViewValueAs1d(pad, executor); // [pad]
+    FVector<int64_t> unitValue{1};
+    const aclIntArray* strideArray = executor->AllocIntArray(unitValue.data(), 1);   // [1]
+    const aclIntArray* dilationArray = executor->AllocIntArray(unitValue.data(), 1); // [1]
+
+    FVector<int64_t> permuteDimsAll{1, 2, 0};
+    FVector<int64_t> permuteDimsWeight{2, 1, 0};
+    op::Shape inputShape = op::Shape({self->GetViewShape()[1], self->GetViewShape()[2], self->GetViewShape()[0]});
+    op::Shape outputShape =
+        op::Shape({output->GetViewShape()[1], output->GetViewShape()[2], output->GetViewShape()[0]});
+    op::Shape weightShape =
+        op::Shape({weight->GetViewShape()[2], weight->GetViewShape()[1], weight->GetViewShape()[0]});
+
+    auto* permuteInput = self->IsEmpty() ? ViewWithShape(self, inputShape, executor) :
+                                           Permute(self, permuteDimsAll, executor);
+    auto* permuteOutput = output->IsEmpty() ? ViewWithShape(output, outputShape, executor) :
+                                              Permute(output, permuteDimsAll, executor);
+    auto* permuteWeight = weight->IsEmpty() ? ViewWithShape(weight, weightShape, executor) :
+                                             Permute(weight, permuteDimsWeight, executor);
+    return {permuteInput, permuteWeight, strideArray, padding, dilationArray, const_cast<aclTensor*>(permuteOutput)};
+}
+
+static aclnnStatus BroadcastConvTbcBiasToOutput(const aclTensor* bias, aclTensor* output, aclOpExecutor* executor)
+{
+    auto biasContiguous = l0op::Contiguous(bias, executor);
+    op::FVector<int64_t, op::MAX_DIM_NUM> broadcastDims = op::ToShapeVector(output->GetViewShape());
+    auto shapes = executor->AllocIntArray(broadcastDims.data(), output->GetViewShape().GetDimNum());
+    auto out = l0op::BroadcastTo(biasContiguous, shapes, executor);
+    auto outCast = l0op::Cast(out, output->GetDataType(), executor);
+    auto viewCopyOut = l0op::ViewCopy(outCast, output, executor);
+    CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ProcessConvTbc(
+    const aclTensor* self, const aclTensor* weight, const aclTensor* bias,
+    const ConvTbcTransformedParams& tbcParams, int8_t cubeMathType, aclTensor* output, aclOpExecutor* executor)
+{
+    if (!(self->IsEmpty() || weight->IsEmpty() || output->IsEmpty())) {
+        std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
+            tbcParams.input, tbcParams.weight, bias, tbcParams.stride, tbcParams.padding, tbcParams.dilation, false,
+            true, nullptr, 1, cubeMathType, output, executor);
+        return ExecuteConvImpl(convImpl);
+    }
+    if ((self->IsEmpty() || weight->IsEmpty()) && !output->IsEmpty()) {
+        OP_LOGD("Input is zero tensor, and output is non-zero tensor.");
+        return BroadcastConvTbcBiasToOutput(bias, output, executor);
+    }
+
+    OP_LOGD("Output is zero tensor.");
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CheckConvDepthwise2dInputs(ConvEngine& convEngine, const aclIntArray* kernelSize,
+    const aclTensor* bias)
+{
+    auto ret = CheckConvDepthwise2dKernelSize(convEngine, kernelSize);
+    CHECK_RET_CODE(ret, "Check kernelSize failed");
+    ret = CheckConvDepthwise2dParams(convEngine);
+    CHECK_RET_CODE(ret, "Check Param failed");
+    return CheckBiasStorageFormatNd(bias, "aclnnConvDepthwise2dGetWorkspaceSize");
+}
+
+static int64_t GetConvDepthwise2dGroups(const aclTensor* self)
+{
+    if (self->GetViewFormat() == op::Format::FORMAT_NHWC) {
+        return self->GetViewShape().GetDim(op::specialChannelIndex);
+    }
+    return self->GetViewShape().GetDim(1);
+}
+
+static aclnnStatus ProcessConvDepthwise2d(
+    const aclTensor* self, const aclTensor* weight, const aclTensor* bias, const aclIntArray* stride,
+    const aclIntArray* padding, const aclIntArray* dilation, int8_t cubeMathType, aclTensor* out,
+    aclOpExecutor* executor)
+{
+    if (self->IsEmpty() || weight->IsEmpty() || out->IsEmpty()) {
+        OP_LOGD("Input is zero tensor.");
+        return ACLNN_SUCCESS;
+    }
+
+    int64_t groups = GetConvDepthwise2dGroups(self);
+    std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
+        self, weight, bias, stride, padding, dilation, false, false, nullptr, groups, cubeMathType, out, executor);
+    return ExecuteConvImpl(convImpl);
+}
+} // namespace
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -5322,69 +5451,24 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParamsNullptrTbc(self, weight, bias, output);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
-    OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "aclnnConvTbcGetWorkspaceSize: bias format only supports ND, but got [%s].",
-                     op::ToString(bias->GetStorageFormat()).GetString()),
-             return ACLNN_ERR_PARAM_INVALID);
-
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        ret = CheckParamsEmpty(output, bias);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    auto ret = CheckConvTbcInputs(self, weight, bias, output);
+    if (ret != ACLNN_SUCCESS) {
+        return ret;
     }
-    // 创建对应TBC的padding, stride, dilation
-    aclIntArray* padding = ViewValueAs1d(pad, uniqueExecutor.get()); // [pad]
-    // 1: 单位步长值
-    FVector<int64_t> unitValue{1};
-    const aclIntArray* strideArray = (uniqueExecutor.get())->AllocIntArray(unitValue.data(), 1);   // [1]
-    const aclIntArray* dilationArray = (uniqueExecutor.get())->AllocIntArray(unitValue.data(), 1); // [1]
-    // permute & unsqueeze input, weight, output
-    FVector<int64_t> permuteDimsAll{1, 2, 0};
-    FVector<int64_t> permuteDimsWeight{2, 1, 0};
-    op::Shape inputShape = op::Shape({self->GetViewShape()[1], self->GetViewShape()[2], self->GetViewShape()[0]});
-    op::Shape outputShape =
-        op::Shape({output->GetViewShape()[1], output->GetViewShape()[2], output->GetViewShape()[0]});
-    op::Shape weightShape =
-        op::Shape({weight->GetViewShape()[2], weight->GetViewShape()[1], weight->GetViewShape()[0]});
 
-    auto* permuteInput = self->IsEmpty() ? ViewWithShape(self, inputShape, uniqueExecutor.get()) :
-                                           Permute(self, permuteDimsAll, uniqueExecutor.get());
-    auto* permuteOutput = output->IsEmpty() ? ViewWithShape(output, outputShape, uniqueExecutor.get()) :
-                                              Permute(output, permuteDimsAll, uniqueExecutor.get());
-    auto* permuteWeight = weight->IsEmpty() ? ViewWithShape(weight, weightShape, uniqueExecutor.get()) :
-                                              Permute(weight, permuteDimsWeight, uniqueExecutor.get());
-    auto permuteOutputT = const_cast<aclTensor*>(permuteOutput);
+    auto tbcParams = BuildConvTbcTransformedParams(self, weight, pad, output, uniqueExecutor.get());
     // construct param and convolution engine
-    ConvParams params = {permuteInput,  permuteWeight, bias,    strideArray, padding,
-                         dilationArray, false,         nullptr, 1,           permuteOutputT,
-                         cubeMathType,  workspaceSize, executor};
+    ConvParams params = {tbcParams.input,    tbcParams.weight, bias,    tbcParams.stride, tbcParams.padding,
+                         tbcParams.dilation, false,            nullptr, 1,    tbcParams.output,
+                         cubeMathType,       workspaceSize,    executor};
     ConvEngine convEngine(params);
     // conv_tbc param check
     ret = CheckConvTbcParams(convEngine);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (!(self->IsEmpty() || weight->IsEmpty() || output->IsEmpty())) {
-        // convTbcImplement
-        std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
-            permuteInput, permuteWeight, bias, strideArray, padding, dilationArray, false, true, nullptr, 1,
-            cubeMathType, output, uniqueExecutor.get());
-        ret = ExecuteConvImpl(convImpl);
-        if (ret != ACLNN_SUCCESS) {
-            return ret;
-        }
-    } else if ((self->IsEmpty() || weight->IsEmpty()) && !output->IsEmpty()) {
-        OP_LOGD("Input is zero tensor, and output is non-zero tensor.");
-        auto biasContiguous = l0op::Contiguous(bias, uniqueExecutor.get());
-        op::FVector<int64_t, op::MAX_DIM_NUM> broadcastDims = op::ToShapeVector(output->GetViewShape());
-        auto shapes = (uniqueExecutor.get())->AllocIntArray(broadcastDims.data(), output->GetViewShape().GetDimNum());
-        auto out = l0op::BroadcastTo(biasContiguous, shapes, uniqueExecutor.get());
-        auto outCast = l0op::Cast(out, output->GetDataType(), uniqueExecutor.get());
-        auto viewCopyOut = l0op::ViewCopy(outCast, output, uniqueExecutor.get());
-        CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else {
-        OP_LOGD("Output is zero tensor.");
+
+    ret = ProcessConvTbc(self, weight, bias, tbcParams, cubeMathType, output, uniqueExecutor.get());
+    if (ret != ACLNN_SUCCESS) {
+        return ret;
     }
 
     *workspaceSize = (uniqueExecutor.get())->GetWorkspaceSize();
@@ -5418,17 +5502,9 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
                          nullptr, groups, out,  cubeMathType, workspaceSize, executor};
     ConvEngine convEngine(params);
     // check param
-    auto ret = CheckConvDepthwise2dKernelSize(convEngine, kernelSize);
-    CHECK_RET_CODE(ret, "Check kernelSize failed");
-    ret = CheckConvDepthwise2dParams(convEngine);
-    CHECK_RET_CODE(ret, "Check Param failed");
-
-    if (bias != nullptr) {
-        OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "aclnnConvDepthwise2dGetWorkspaceSize: bias format only supports ND, but got [%s].",
-                         op::ToString(bias->GetStorageFormat()).GetString()),
-                 return ACLNN_ERR_PARAM_INVALID);
+    auto ret = CheckConvDepthwise2dInputs(convEngine, kernelSize, bias);
+    if (ret != ACLNN_SUCCESS) {
+        return ret;
     }
 
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -5436,34 +5512,9 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 空tensor的情况，由于外部已经将output的shape,type,format设置好，故不需要做任何操作，直接返回
-    if (!(self->IsEmpty() || weight->IsEmpty() || out->IsEmpty())) {
-        groups = self->GetViewShape().GetDim(1);
-        if (self->GetViewFormat() == op::Format::FORMAT_NHWC) {
-            groups = self->GetViewShape().GetDim(op::specialChannelIndex);
-        }
-        std::shared_ptr<AclnnConvolution::ConvolutionImpl> convImpl = AclnnConvolution::CreateConvolutionImpl(
-            self, weight, bias, stride, padding, dilation, false, false, nullptr, groups, cubeMathType, out,
-            uniqueExecutor.get());
-        if (convImpl == nullptr) {
-            return ACLNN_ERR_INNER;
-        }
-
-        ret = convImpl->PreProcess();
-        if (ret != ACLNN_SUCCESS) {
-            return ret;
-        }
-
-        ret = convImpl->Impl();
-        if (ret != ACLNN_SUCCESS) {
-            return ret;
-        }
-
-        ret = convImpl->PostProcess();
-        if (ret != ACLNN_SUCCESS) {
-            return ret;
-        }
-    } else {
-        OP_LOGD("Input is zero tensor.");
+    ret = ProcessConvDepthwise2d(self, weight, bias, stride, padding, dilation, cubeMathType, out, uniqueExecutor.get());
+    if (ret != ACLNN_SUCCESS) {
+        return ret;
     }
     *workspaceSize = (uniqueExecutor.get())->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
