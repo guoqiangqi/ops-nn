@@ -41,6 +41,19 @@ constexpr int64_t SYS_WORKSPACE_SIZE = 16777216;
 } // namespace
 
 namespace optiling {
+
+static RoundModeList GetRoundMode(const std::string& roundMode)
+{
+    if (roundMode == "rint") {
+        return RoundModeList::MODE_RINT;
+    } else if (roundMode == "round") {
+        return RoundModeList::MODE_ROUND;
+    } else if (roundMode == "floor") {
+        return RoundModeList::MODE_FLOOR;
+    }
+    return RoundModeList::MODE_UNDEFINED;
+}
+
 template <typename T>
 std::string Shape2String(const T& shape)
 {
@@ -161,14 +174,14 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
     }
     
     auto* roundModePtr = attrs->GetAttrPointer<char>(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrRoundMode);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, roundModePtr);
     std::string roundModeStr = roundModePtr;
     RoundModeList roundMode = GetRoundMode(roundModeStr);
     OP_CHECK_IF(
         (roundMode == RoundModeList::MODE_UNDEFINED),
         OP_LOGE(
-            context->GetNodeName(), "invalid round_mode:%s; round_mode should be one of {rint, floor, round}",
-            attrRoundMode),
+            context_->GetNodeName(), "invalid round_mode:%s; round_mode should be one of {rint, floor, round}",
+            roundModeStr.c_str()),
         return ge::GRAPH_FAILED);
     inputParams_.roundMode = static_cast<int64_t>(roundMode);
     
@@ -358,18 +371,6 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "scaleAlg:     [%d]", tiling.scaleAlg);
     OP_LOGD(inputParams_.opName, "trans:        [%u]", tiling.trans);
     OP_LOGD(inputParams_.opName, "=== End Tiling Data ===");
-}
-
-static RoundModeList GetRoundMode(const std::string& roundMode)
-{
-    if (roundMode == "rint") {
-        return RoundModeList::MODE_RINT;
-    } else if (roundMode == "round") {
-        return RoundModeList::MODE_ROUND;
-    } else if (roundMode == "floor") {
-        return RoundModeList::MODE_FLOOR;
-    }
-    return RoundModeList::MODE_UNDEFINED;
 }
 
 ge::graphStatus RotateQuantAptTiling::CalcTilingData()
