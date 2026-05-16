@@ -10,9 +10,7 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "x",
@@ -20,9 +18,7 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "rstd",
@@ -30,9 +26,7 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "gamma",
@@ -40,9 +34,23 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
+                },
+                {
+                    "name": "scales_x",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                },
+                {
+                    "name": "zero_points_x",
+                    "index": 5,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
                 }
             ],
             "outputs": [
@@ -52,9 +60,7 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "dgamma",
@@ -62,14 +68,12 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 }
             ],
             "attrs": [
                 {
-                    "name": "quant_mode",
+                    "name": "quantMode",
                     "dtype": "string",
                     "value": "static"
                 },
@@ -94,9 +98,7 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "x",
@@ -104,9 +106,7 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "rstd",
@@ -114,9 +114,7 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "gamma",
@@ -124,9 +122,23 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
+                },
+                {
+                    "name": "scales_x",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                },
+                {
+                    "name": "zero_points_x",
+                    "index": 5,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
                 }
             ],
             "outputs": [
@@ -136,9 +148,7 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "dgamma",
@@ -146,14 +156,12 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 }
             ],
             "attrs": [
                 {
-                    "name": "quant_mode",
+                    "name": "quantMode",
                     "dtype": "string",
                     "value": "static"
                 },
@@ -178,9 +186,7 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "x",
@@ -188,9 +194,7 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "rstd",
@@ -198,9 +202,7 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "gamma",
@@ -208,9 +210,23 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
+                },
+                {
+                    "name": "scales_x",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                },
+                {
+                    "name": "zero_points_x",
+                    "index": 5,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
                 }
             ],
             "outputs": [
@@ -220,9 +236,7 @@
                     "dtype": "float16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "dgamma",
@@ -230,14 +244,12 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 }
             ],
             "attrs": [
                 {
-                    "name": "quant_mode",
+                    "name": "quantMode",
                     "dtype": "string",
                     "value": "static"
                 },
@@ -262,9 +274,7 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "x",
@@ -272,9 +282,7 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "rstd",
@@ -282,9 +290,7 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "gamma",
@@ -292,9 +298,23 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
+                },
+                {
+                    "name": "scales_x",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                },
+                {
+                    "name": "zero_points_x",
+                    "index": 5,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
                 }
             ],
             "outputs": [
@@ -304,9 +324,7 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "dgamma",
@@ -314,14 +332,12 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 }
             ],
             "attrs": [
                 {
-                    "name": "quant_mode",
+                    "name": "quantMode",
                     "dtype": "string",
                     "value": "static"
                 },
@@ -346,9 +362,7 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "x",
@@ -356,9 +370,7 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "rstd",
@@ -366,9 +378,7 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "gamma",
@@ -376,9 +386,23 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
+                },
+                {
+                    "name": "scales_x",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                },
+                {
+                    "name": "zero_points_x",
+                    "index": 5,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
                 }
             ],
             "outputs": [
@@ -388,9 +412,7 @@
                     "dtype": "bfloat16",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 },
                 {
                     "name": "dgamma",
@@ -398,14 +420,188 @@
                     "dtype": "float32",
                     "format": "ND",
                     "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
+                    "shape": [-2]
                 }
             ],
             "attrs": [
                 {
-                    "name": "quant_mode",
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
+                {
+                    "name": "div_mode",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "dst_type",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "RmsNormGradQuant_bf16_bf16_scales_bf16",
+            "inputs": [
+                {
+                    "name": "dy",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "x",
+                    "index": 1,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "rstd",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "gamma",
+                    "index": 3,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "scales_x",
+                    "index": 4,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                },
+                {
+                    "name": "zero_points_x",
+                    "index": 5,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "dx",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dgamma",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "quantMode",
+                    "dtype": "string",
+                    "value": "static"
+                },
+                {
+                    "name": "div_mode",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "dst_type",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "RmsNormGradQuant_fp16_fp16_scales_fp16",
+            "inputs": [
+                {
+                    "name": "dy",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "x",
+                    "index": 1,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "rstd",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "gamma",
+                    "index": 3,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "scales_x",
+                    "index": 4,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                },
+                {
+                    "name": "zero_points_x",
+                    "index": 5,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [-2]
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "dx",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                },
+                {
+                    "name": "dgamma",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [-2]
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "quantMode",
                     "dtype": "string",
                     "value": "static"
                 },
