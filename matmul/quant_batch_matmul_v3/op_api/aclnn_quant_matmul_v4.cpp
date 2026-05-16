@@ -477,11 +477,18 @@ static inline bool CheckFormat(TupleTensor mandatoryTensors, TupleOptional optio
     auto bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
     auto x1StorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x1->GetStorageFormat()));
     auto x2StorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat()));
+    auto scaleStorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(scale->GetStorageFormat()));
+    bool isMxScale = pertokenScaleOptional != nullptr &&
+                     pertokenScaleOptional->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+                     scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+    bool scaleFormatValid = scaleStorageFormat == op::Format::FORMAT_ND ||
+                            (isMxScale && x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ &&
+                             scaleStorageFormat == op::Format::FORMAT_FRACTAL_NZ);
     bool formatValid = ((x1StorageFormat == op::Format::FORMAT_ND) ||
                         (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P &&
                          pertokenScaleOptional != nullptr && x1StorageFormat == op::Format::FORMAT_FRACTAL_NZ)) &&
                        (x2StorageFormat == op::Format::FORMAT_ND || x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ) &&
-                       scale->GetStorageFormat() == op::Format::FORMAT_ND;
+                       scaleFormatValid;
     if (offset != nullptr) {
         formatValid = formatValid && offset->GetStorageFormat() == op::Format::FORMAT_ND;
     }
@@ -509,7 +516,12 @@ static inline bool CheckDimRange(const aclTensor *x1, const aclTensor *x2, const
     OP_CHECK_MAX_DIM(x1, MAX_DIM_NUM_ND, return false);
     OP_CHECK_MAX_DIM(out, MAX_DIM_NUM_ND, return false);
     size_t expectScaleDim = isMx(scale) ? MX_SCALE_DIM_NUM : 1;
-    OP_CHECK_WRONG_DIMENSION(scale, expectScaleDim, return false);
+    if (isMx(scale) &&
+        static_cast<ge::Format>(ge::GetPrimaryFormat(scale->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ) {
+        CHECK_RET(scale->GetViewShape().GetDimNum() >= expectScaleDim, false);
+    } else {
+        OP_CHECK_WRONG_DIMENSION(scale, expectScaleDim, return false);
+    }
     OP_LOGD("QuantMatmul check dim-num range success");
     return true;
 }
@@ -1560,11 +1572,16 @@ static aclnnStatus PreMatmulCalcProcess(TupleTensor &mandatoryTensors, TupleOpti
     CHECK_RET(CheckNotNull(std::tie(x1, x2, scale), out), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
     if (perTokenScale != nullptr) {
- 	    if (IsMicroScaling(perTokenScale, scale)) {
- 	        CHECK_RET(MxScaleContiguousProcess(scale, executor), ACLNN_ERR_INNER_NULLPTR);
- 	        CHECK_RET(MxScaleContiguousProcess(perTokenScale, executor), ACLNN_ERR_INNER_NULLPTR);
- 	    }
- 	}
+        if (IsMicroScaling(perTokenScale, scale)) {
+            bool isScaleNz =
+                static_cast<ge::Format>(ge::GetPrimaryFormat(scale->GetStorageFormat())) ==
+                op::Format::FORMAT_FRACTAL_NZ;
+            if (!isScaleNz) {
+                CHECK_RET(MxScaleContiguousProcess(scale, executor), ACLNN_ERR_INNER_NULLPTR);
+            }
+            CHECK_RET(MxScaleContiguousProcess(perTokenScale, executor), ACLNN_ERR_INNER_NULLPTR);
+        }
+    }
     auto ret = WeightNZCaseProcess(x2, transposeX2, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (isA8W4Float(x1, x2)) {
@@ -1759,11 +1776,16 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
     bool biasTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(bias, biasTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
     bool scaleTransposeValue = false;
- 	CHECK_RET(TensorContiguousProcess(scale, scaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
- 	bool offsetTransposeValue = false;
- 	CHECK_RET(TensorContiguousProcess(offset, offsetTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
- 	bool perTokenScaleTransposeValue = false;
- 	CHECK_RET(TensorContiguousProcess(pertokenScaleOptional, perTokenScaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+    bool isScaleNz =
+        static_cast<ge::Format>(ge::GetPrimaryFormat(scale->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ;
+    if (!isScaleNz) {
+        CHECK_RET(TensorContiguousProcess(scale, scaleTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+    }
+    bool offsetTransposeValue = false;
+    CHECK_RET(TensorContiguousProcess(offset, offsetTransposeValue, executor), ACLNN_ERR_INNER_NULLPTR);
+    bool perTokenScaleTransposeValue = false;
+    CHECK_RET(TensorContiguousProcess(pertokenScaleOptional, perTokenScaleTransposeValue, executor),
+              ACLNN_ERR_INNER_NULLPTR);
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor* reformatedX2 = x2;
     ret = SetReformtedX2(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
