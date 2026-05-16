@@ -122,6 +122,16 @@ public:
     __aicore__ inline static void Normalize(
         const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const LocalTensor<float>& meanTensor,
         const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize);
+    __aicore__ inline static void ComputeGammaCommon(
+        const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
+        const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor, const int64_t rowSize,
+        const int64_t colSize, const int64_t outerStride);
+    template <typename T>
+    __aicore__ inline static void ComputeDxCommon(
+        const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
+        const LocalTensor<float>& gammaTensor, const LocalTensor<float>& sum1Tensor,
+        const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor, const int64_t rowSize,
+        const int64_t colSize, const int64_t stride, const int64_t fullColSize);
     template <typename T>
     __aicore__ inline static void StoreTensorForDtypeT(
         __local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src, AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
@@ -869,6 +879,167 @@ __aicore__ inline void LayerNormGradV3Base::Normalize(
     }
 }
 
+__aicore__ inline void LayerNormGradV3Base::ComputeGammaCommon(
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
+    const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor, const int64_t rowSize,
+    const int64_t colSize, const int64_t outerStride)
+{
+    int64_t colLength = colSize * sizeof(float);
+    uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
+    uint16_t innerLoopTimes = CeilDiv(static_cast<int64_t>(colLength), static_cast<int64_t>(GetVRegSize()));
+    uint32_t innerStride = static_cast<uint32_t>(GetVRegSize() / sizeof(float));
+    if (innerLoopTimes == 1) {
+        __VEC_SCOPE__
+        {
+            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
+            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
+            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
+            __local_mem__ float* mean = (__local_mem__ float*)meanTensor.GetPhyAddr();
+            __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+            uint32_t count = static_cast<uint32_t>(colSize);
+            AscendC::MicroAPI::MaskReg pMask;
+            pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                AscendC::MicroAPI::RegTensor<float> meanReg;
+                AscendC::MicroAPI::RegTensor<float> rstdReg;
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(meanReg, (__local_mem__ float*)mean + i);
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(rstdReg, (__local_mem__ float*)rstd + i);
+
+                AscendC::MicroAPI::RegTensor<float> xReg;
+                AscendC::MicroAPI::RegTensor<float> dyReg;
+                DataCopy(xReg, (__local_mem__ float*)x + i * outerStride + 0 * innerStride);
+                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                DataCopy(dyReg, (__local_mem__ float*)dy + i * outerStride + 0 * innerStride);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                DataCopy((__local_mem__ float*)dst + i * outerStride + 0 * innerStride, xReg, pMask);
+            }
+        }
+    } else {
+        __VEC_SCOPE__
+        {
+            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
+            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
+            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
+            __local_mem__ float* mean = (__local_mem__ float*)meanTensor.GetPhyAddr();
+            __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                uint32_t count = static_cast<uint32_t>(colSize);
+                AscendC::MicroAPI::RegTensor<float> meanReg;
+                AscendC::MicroAPI::RegTensor<float> rstdReg;
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(meanReg, (__local_mem__ float*)mean + i);
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(rstdReg, (__local_mem__ float*)rstd + i);
+
+                AscendC::MicroAPI::RegTensor<float> xReg;
+                AscendC::MicroAPI::RegTensor<float> dyReg;
+                AscendC::MicroAPI::MaskReg pMask;
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                    DataCopy(xReg, (__local_mem__ float*)x + i * outerStride + j * innerStride);
+                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    DataCopy(dyReg, (__local_mem__ float*)dy + i * outerStride + j * innerStride);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    DataCopy((__local_mem__ float*)dst + i * outerStride + j * innerStride, xReg, pMask);
+                }
+            }
+        }
+    }
+}
+
+template <typename T>
+__aicore__ inline void LayerNormGradV3Base::ComputeDxCommon(
+    const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
+    const LocalTensor<float>& gammaTensor, const LocalTensor<float>& sum1Tensor,
+    const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor, const int64_t rowSize,
+    const int64_t colSize, const int64_t stride, const int64_t fullColSize)
+{
+    constexpr static uint32_t VL = GetVRegSize() / sizeof(float);
+    uint16_t outerLoopTimes = rowSize;
+    uint16_t innerLoopTimes =
+        CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
+    uint32_t outerLoopStride = stride;
+    uint32_t innerLoopStride = VL;
+    float floatN = static_cast<float>(fullColSize);
+    float reciprocalN = static_cast<float>(1) / floatN;
+
+    if (innerLoopTimes == 1) {
+        __VEC_SCOPE__
+        {
+            __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
+            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
+            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
+            __local_mem__ float* gamma = (__local_mem__ float*)gammaTensor.GetPhyAddr();
+            __local_mem__ float* sum1 = (__local_mem__ float*)sum1Tensor.GetPhyAddr();
+            __local_mem__ float* sum2 = (__local_mem__ float*)sum2Tensor.GetPhyAddr();
+            __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+            uint32_t count;
+
+            AscendC::MicroAPI::RegTensor<float> xReg, dyReg, dxReg;
+            AscendC::MicroAPI::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
+            AscendC::MicroAPI::RegTensor<float> gammaReg;
+            AscendC::MicroAPI::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
+            AscendC::MicroAPI::MaskReg pMask;
+            count = static_cast<uint32_t>(colSize);
+            pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sum1Reg, (__local_mem__ float*)sum1 + i);
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sum2Reg, (__local_mem__ float*)sum2 + i);
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(rstdReg, (__local_mem__ float*)rstd + i);
+                DataCopy(dyReg, (__local_mem__ float*)dy + i * outerLoopStride + 0 * innerLoopStride);
+                DataCopy(xReg, (__local_mem__ float*)x + i * outerLoopStride + 0 * innerLoopStride);
+                DataCopy(gammaReg, (__local_mem__ float*)gamma + 0 * innerLoopStride);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
+                Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
+                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
+                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+                Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
+                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+                StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride);
+            }
+        }
+    } else {
+        __VEC_SCOPE__
+        {
+            __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
+            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
+            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
+            __local_mem__ float* gamma = (__local_mem__ float*)gammaTensor.GetPhyAddr();
+            __local_mem__ float* sum1 = (__local_mem__ float*)sum1Tensor.GetPhyAddr();
+            __local_mem__ float* sum2 = (__local_mem__ float*)sum2Tensor.GetPhyAddr();
+            __local_mem__ float* rstd = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+            uint32_t count;
+
+            AscendC::MicroAPI::RegTensor<float> xReg, dyReg, dxReg;
+            AscendC::MicroAPI::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
+            AscendC::MicroAPI::RegTensor<float> gammaReg;
+            AscendC::MicroAPI::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
+            AscendC::MicroAPI::MaskReg pMask;
+            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                count = static_cast<uint32_t>(colSize);
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sum1Reg, (__local_mem__ float*)sum1 + i);
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sum2Reg, (__local_mem__ float*)sum2 + i);
+                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(rstdReg, (__local_mem__ float*)rstd + i);
+                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                    DataCopy(dyReg, (__local_mem__ float*)dy + i * outerLoopStride + j * innerLoopStride);
+                    DataCopy(xReg, (__local_mem__ float*)x + i * outerLoopStride + j * innerLoopStride);
+                    DataCopy(gammaReg, (__local_mem__ float*)gamma + j * innerLoopStride);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
+                    Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
+                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
+                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+                    Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
+                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+                    StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride + j * innerLoopStride);
+                }
+            }
+        }
+    }
+}
+
 template <typename T>
 __aicore__ inline void LayerNormGradV3Base::StoreTensorForDtypeT(__local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src,
                                                AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
@@ -881,5 +1052,271 @@ __aicore__ inline void LayerNormGradV3Base::StoreTensorForDtypeT(__local_mem__ T
         DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
     }
 }
+
+template <typename T, typename PD_GAMMA_TYPE, typename TilingData>
+class LayerNormGradV3GammaBetaCommon : public LayerNormGradV3Base {
+public:
+    __aicore__ inline LayerNormGradV3GammaBetaCommon() : LayerNormGradV3Base(){};
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta,
+                                GM_ADDR, const TilingData* tilingData, TPipe* pipeIn)
+    {
+        td_ = tilingData;
+        if (GetBlockIdx() >= td_->gammaBetaBlockDim) {
+            return;
+        }
+
+        if (GetBlockIdx() < (td_->gammaBetaBlockDim - 1)) {
+            NTotalloop = td_->gammaBetaNloopMainBlock;
+            Ntail = td_->gammaBetaNtailMainBlock;
+        } else {
+            NTotalloop = td_->gammaBetaNloopTailBlock;
+            Ntail = td_->gammaBetaNtailTailBlock;
+        }
+
+        dyInTensorGM.SetGlobalBuffer((__gm__ T*)dy + GetBlockIdx() * td_->gammaBetaMainBlockFactor);
+        xInTensorGM.SetGlobalBuffer((__gm__ T*)x + GetBlockIdx() * td_->gammaBetaMainBlockFactor);
+        rstdInTensorGM.SetGlobalBuffer((__gm__ float*)rstd, td_->row);
+        meanInTensorGM.SetGlobalBuffer((__gm__ float*)mean, td_->row);
+        pdGammaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)pdGamma +
+                                           GetBlockIdx() * td_->gammaBetaMainBlockFactor);
+        pdBetaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)pdBeta +
+                                          GetBlockIdx() * td_->gammaBetaMainBlockFactor);
+
+        pipe_ = pipeIn;
+        int64_t dyBufSize = td_->gammaBetaMfactor * td_->gammaBetaNfactor * sizeof(float);
+        int64_t cacheBufSize = td_->gammaBetaCacheBufferCount * td_->gammaBetaNfactor * sizeof(float);
+        pipe_->InitBuffer(inQueueDy, 3, dyBufSize);
+        pipe_->InitBuffer(inQueueX, 3, dyBufSize);
+        pipe_->InitBuffer(inQueueParam, 2, td_->gammaBetaMfactor * sizeof(float));
+        pipe_->InitBuffer(outQueueSum, 2, td_->gammaBetaNfactor * sizeof(float));
+        pipe_->InitBuffer(cacheBuffer0, cacheBufSize);
+        pipe_->InitBuffer(cacheBuffer1, cacheBufSize);
+        pipe_->InitBuffer(tempBuffer, td_->gammaBetaNfactor * sizeof(float));
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (GetBlockIdx() >= td_->gammaBetaBlockDim) {
+            return;
+        }
+        tempTensor = tempBuffer.Get<float>();
+        cacheTensor0 = cacheBuffer0.Get<float>();
+        cacheTensor1 = cacheBuffer1.Get<float>();
+
+        int64_t mfactorMain = td_->gammaBetaBasicBlockLoop
+                                  ? td_->gammaBetaMfactor
+                                  : (td_->row == td_->gammaBetaMfactor ? td_->gammaBetaMfactor : td_->gammaBetaMtail);
+        int64_t loopCount = td_->gammaBetaBasicBlockLoop ? td_->gammaBetaBasicBlockLoop : 1;
+        for (int64_t ni = 0; ni < NTotalloop; ++ni) {
+            Prologue();
+            int64_t nfactor = (ni == NTotalloop - 1) ? Ntail : td_->gammaBetaNfactor;
+            for (int64_t basicBlockIdx = 0; basicBlockIdx < loopCount; ++basicBlockIdx) {
+                ProcessMainBlock(ni, basicBlockIdx, mfactorMain, nfactor);
+                if (td_->gammaBetaBasicBlockLoop > 0 &&
+                    ((basicBlockIdx < td_->gammaBetaMainFoldCount) ||
+                     (basicBlockIdx == td_->gammaBetaMainFoldCount && td_->gammaBetaMtail > 0))) {
+                    const int64_t mfactorFold =
+                        (basicBlockIdx < td_->gammaBetaMainFoldCount) ? td_->gammaBetaMfactor : td_->gammaBetaMtail;
+                    ProcessFoldBlock(ni, basicBlockIdx, mfactorFold, nfactor);
+                }
+                ProcessSummation(ni, basicBlockIdx, mfactorMain, nfactor);
+            }
+            Epilogue(ni * td_->gammaBetaNfactor, nfactor);
+        }
+    }
+
+private:
+    __aicore__ inline void Prologue()
+    {
+        if (td_->pdbetaIsRequire) {
+            beta_ = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
+        }
+        if (td_->pdgammaIsRequire) {
+            gamma_ = outQueueSum.template AllocTensor<PD_GAMMA_TYPE>();
+        }
+    }
+
+    __aicore__ inline void Epilogue(const int64_t offset, const int64_t extent)
+    {
+        if (td_->pdbetaIsRequire) {
+            CopyUB2UBWithCast<PD_GAMMA_TYPE>(beta_, cacheTensor0[td_->gammaBetaResultCacheID * td_->gammaBetaNfactor],
+                                             extent);
+            outQueueSum.EnQue(beta_);
+            beta_ = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
+            CopyOut<PD_GAMMA_TYPE>(pdBetaOutTensorGM[offset], beta_, extent);
+            outQueueSum.FreeTensor(beta_);
+        }
+
+        if (td_->pdgammaIsRequire) {
+            CopyUB2UBWithCast<PD_GAMMA_TYPE>(gamma_, cacheTensor1[td_->gammaBetaResultCacheID * td_->gammaBetaNfactor],
+                                             extent);
+            outQueueSum.EnQue(gamma_);
+            gamma_ = outQueueSum.template DeQue<PD_GAMMA_TYPE>();
+            CopyOut<PD_GAMMA_TYPE>(pdGammaOutTensorGM[offset], gamma_, extent);
+            outQueueSum.FreeTensor(gamma_);
+        }
+    }
+
+    __aicore__ inline void ProcessMainBlock(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor)
+    {
+        int64_t offset = ni * td_->gammaBetaNfactor + basicBlockIdx * td_->gammaBetaMfactor * td_->col;
+        dyMain_ = inQueueDy.template AllocTensor<float>();
+        if constexpr (IsSameType<T, float>::value) {
+            CopyIn(dyMain_, dyInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactor, td_->col);
+            inQueueDy.EnQue(dyMain_);
+            dyMain_ = inQueueDy.template DeQue<float>();
+        } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
+            LocalTensor<T> castTempTensor = dyMain_.ReinterpretCast<T>()[td_->gammaBetaNfactor];
+            CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * td_->gammaBetaNfactor, td_->col);
+            inQueueDy.EnQue(dyMain_);
+            dyMain_ = inQueueDy.template DeQue<float>();
+            CastToFp32From<T>(dyMain_, castTempTensor, mfactor, nfactor, td_->gammaBetaNfactor);
+        }
+
+        if (td_->pdgammaIsRequire) {
+            xMain_ = inQueueX.template AllocTensor<float>();
+            if constexpr (IsSameType<T, float>::value) {
+                CopyIn(xMain_.ReinterpretCast<T>(), xInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactor,
+                       td_->col);
+                inQueueX.EnQue(xMain_);
+                xMain_ = inQueueX.template DeQue<float>();
+            } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
+                LocalTensor<T> castTempTensor = xMain_.ReinterpretCast<T>()[td_->gammaBetaNfactor];
+                CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->gammaBetaNfactor, td_->col);
+                inQueueX.EnQue(xMain_);
+                xMain_ = inQueueX.template DeQue<float>();
+                CastToFp32From<T>(xMain_, castTempTensor, mfactor, nfactor, td_->gammaBetaNfactor);
+            }
+
+            offset = basicBlockIdx * td_->gammaBetaMfactor;
+            rstd_ = inQueueParam.template AllocTensor<float>();
+            CopyIn(rstd_, rstdInTensorGM[offset], mfactor);
+            inQueueParam.EnQue(rstd_);
+            rstd_ = inQueueParam.template DeQue<float>();
+
+            mean_ = inQueueParam.template AllocTensor<float>();
+            CopyIn(mean_, meanInTensorGM[offset], mfactor);
+            inQueueParam.EnQue(mean_);
+            mean_ = inQueueParam.template DeQue<float>();
+
+            ComputeGammaCommon(xMain_, dyMain_, xMain_, rstd_, mean_, mfactor, td_->gammaBetaNfactor,
+                               td_->gammaBetaNfactor);
+            inQueueParam.FreeTensor(rstd_);
+            inQueueParam.FreeTensor(mean_);
+            if (!td_->pdbetaIsRequire) {
+                inQueueDy.FreeTensor(dyMain_);
+            }
+        }
+    }
+
+    __aicore__ inline void ProcessFoldBlock(const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor)
+    {
+        int64_t offset =
+            ni * td_->gammaBetaNfactor + (basicBlockIdx + td_->gammaBetaBasicBlockLoop) * td_->gammaBetaMfactor *
+                                             td_->col;
+        LocalTensor<float> dyFold = inQueueDy.template AllocTensor<float>();
+        if constexpr (IsSameType<T, float>::value) {
+            CopyIn(dyFold, dyInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactor, td_->col);
+            inQueueDy.EnQue(dyFold);
+            dyFold = inQueueDy.template DeQue<float>();
+        } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
+            LocalTensor<T> castTempTensor = dyFold.ReinterpretCast<T>()[td_->gammaBetaNfactor];
+            CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * td_->gammaBetaNfactor, td_->col);
+            inQueueDy.EnQue(dyFold);
+            dyFold = inQueueDy.template DeQue<float>();
+            CastToFp32From<T>(dyFold, castTempTensor, mfactor, nfactor, td_->gammaBetaNfactor);
+        }
+        if (td_->pdbetaIsRequire) {
+            VectorAdd(dyMain_, dyMain_, dyFold, mfactor, nfactor, td_->gammaBetaNfactor);
+        }
+
+        if (td_->pdgammaIsRequire) {
+            LocalTensor<float> xFold = inQueueX.template AllocTensor<float>();
+            if constexpr (IsSameType<T, float>::value) {
+                CopyIn(xFold.ReinterpretCast<T>(), xInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactor,
+                       td_->col);
+                inQueueX.EnQue(xFold);
+                xFold = inQueueX.template DeQue<float>();
+            } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
+                LocalTensor<T> castTempTensor = xFold.ReinterpretCast<T>()[td_->gammaBetaNfactor];
+                CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->gammaBetaNfactor, td_->col);
+                inQueueX.EnQue(xFold);
+                xFold = inQueueX.template DeQue<float>();
+                CastToFp32From<T>(xFold, castTempTensor, mfactor, nfactor, td_->gammaBetaNfactor);
+            }
+
+            offset = (basicBlockIdx + td_->gammaBetaBasicBlockLoop) * td_->gammaBetaMfactor;
+            LocalTensor<float> rstdFold = inQueueParam.template AllocTensor<float>();
+            CopyIn(rstdFold, rstdInTensorGM[offset], mfactor);
+            inQueueParam.EnQue(rstdFold);
+            rstdFold = inQueueParam.template DeQue<float>();
+
+            LocalTensor<float> meanFold = inQueueParam.template AllocTensor<float>();
+            CopyIn(meanFold, meanInTensorGM[offset], mfactor);
+            inQueueParam.EnQue(meanFold);
+            meanFold = inQueueParam.template DeQue<float>();
+
+            ComputeGammaCommon(xFold, dyFold, xFold, rstdFold, meanFold, mfactor, td_->gammaBetaNfactor,
+                               td_->gammaBetaNfactor);
+            inQueueParam.FreeTensor(rstdFold);
+            inQueueParam.FreeTensor(meanFold);
+            inQueueDy.FreeTensor(dyFold);
+            VectorAdd(xMain_, xMain_, xFold, mfactor, nfactor, td_->gammaBetaNfactor);
+            inQueueX.FreeTensor(xFold);
+        } else {
+            inQueueDy.FreeTensor(dyFold);
+        }
+    }
+
+    __aicore__ inline void ProcessSummation(const int64_t, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor)
+    {
+        int64_t cacheID = GetCacheID(basicBlockIdx);
+        uint32_t srcShape[2] = {static_cast<uint32_t>(mfactor), static_cast<uint32_t>(td_->gammaBetaNfactor)};
+        if (td_->pdbetaIsRequire) {
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor, dyMain_, srcShape, false);
+            inQueueDy.FreeTensor(dyMain_);
+            UpdateCache(cacheTensor0, tempTensor, cacheID, td_->gammaBetaNfactor, nfactor);
+        }
+
+        if (td_->pdgammaIsRequire) {
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor, xMain_, srcShape, false);
+            inQueueX.FreeTensor(xMain_);
+            UpdateCache(cacheTensor1, tempTensor, cacheID, td_->gammaBetaNfactor, nfactor);
+        }
+    }
+
+private:
+    const TilingData* __restrict td_;
+    int64_t Ntail = 0;
+    int64_t NTotalloop = 0;
+
+    GlobalTensor<T> dyInTensorGM;
+    GlobalTensor<T> xInTensorGM;
+    GlobalTensor<float> rstdInTensorGM;
+    GlobalTensor<float> meanInTensorGM;
+    GlobalTensor<PD_GAMMA_TYPE> pdGammaOutTensorGM;
+    GlobalTensor<PD_GAMMA_TYPE> pdBetaOutTensorGM;
+
+    LocalTensor<float> tempTensor;
+    LocalTensor<float> cacheTensor0;
+    LocalTensor<float> cacheTensor1;
+    LocalTensor<PD_GAMMA_TYPE> beta_;
+    LocalTensor<PD_GAMMA_TYPE> gamma_;
+    LocalTensor<float> dyMain_;
+    LocalTensor<float> xMain_;
+    LocalTensor<float> rstd_;
+    LocalTensor<float> mean_;
+
+    TQue<QuePosition::VECIN, 1> inQueueDy;
+    TQue<QuePosition::VECIN, 1> inQueueX;
+    TQue<QuePosition::VECIN, 1> inQueueParam;
+    TQue<QuePosition::VECOUT, 1> outQueueSum;
+    TBuf<> cacheBuffer0;
+    TBuf<> cacheBuffer1;
+    TBuf<> tempBuffer;
+};
 } // namespace LayerNormGradV3
 #endif
