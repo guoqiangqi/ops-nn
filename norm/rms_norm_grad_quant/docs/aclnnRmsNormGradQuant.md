@@ -302,13 +302,20 @@ aclnnStatus aclnnRmsNormGradQuant(
     
     | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `scalesXOptional`数据类型 | `zeroPointXOptional`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
     | ------------ | ----------- | -------------- | --------------- | ------------------------- | ---------------------------- | --------------- | ------------------- |
-    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | FLOAT16         | FLOAT32             |
-    | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | BFLOAT16        | FLOAT32             |
-    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | FLOAT32                   | INT32                        | FLOAT16         | FLOAT32             |
-    | FLOAT32      | FLOAT32     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | FLOAT32         | FLOAT32             |
-    | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | FLOAT32                   | INT32                        | BFLOAT16        | FLOAT32             |
-    | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | BFLOAT16                  | INT32                        | BFLOAT16        | FLOAT32             |
-    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | FLOAT16                   | INT32                        | FLOAT16         | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | -                         | -                            | FLOAT16         | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | -                         | -                            | BFLOAT16        | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | -                         | -                            | FLOAT16         | FLOAT32             |
+    | FLOAT32      | FLOAT32     | FLOAT32        | FLOAT32         | -                         | -                            | FLOAT32         | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | -                         | -                            | BFLOAT16        | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |
+    | FLOAT32      | FLOAT32     | FLOAT32        | FLOAT32         | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | FLOAT32                   | INT32                        | HIFLOAT8        | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT16         | FLOAT16                   | INT32                        | HIFLOAT8        | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | BFLOAT16        | BFLOAT16                  | INT32                        | HIFLOAT8        | FLOAT32             |
+    | FLOAT16      | FLOAT16     | FLOAT32        | FLOAT32         | FLOAT16                   | INT32                        | HIFLOAT8        | FLOAT32             |
+    | BFLOAT16     | BFLOAT16    | FLOAT32        | FLOAT32         | BFLOAT16                  | INT32                        | HIFLOAT8        | FLOAT32             |
 
 - 确定性计算：
   - aclnnRmsNormGradQuant默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。

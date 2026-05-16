@@ -241,6 +241,36 @@ ge::graphStatus RmsNormGradQuantEmptyTiling::CheckInputsDtypeAndFormat()
         }
     }
 
+    // check dx dtype
+    auto dxDesc = context_->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dxDesc);
+    auto dxDtype = dxDesc->GetDataType();
+    auto dyDesc = context_->GetInputDesc(INPUT_INDEX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
+    auto dyDtype = dyDesc->GetDataType();
+    if (hasScalesX_ == rms_norm_grad_quant::ComputeModeScalesX::WITH_SCALES_X) {
+        OP_CHECK_IF(
+            (dxDtype != ge::DataType::DT_HIFLOAT8),
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dx", ToString(dxDtype).c_str(), "HIFLOAT8"),
+            return ge::GRAPH_FAILED);
+    } else {
+        if (dyDtype != dxDtype) {
+            std::string dtypeMsg = ToString(dxDtype) + " and " + ToString(dyDtype);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dx and dy", dtypeMsg.c_str(),
+                "The dtypes of output dx and input dy should be the same");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // check dgamma dtype
+    auto dgammaDesc = context_->GetOutputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dgammaDesc);
+    auto dgammaDtype = dgammaDesc->GetDataType();
+    OP_CHECK_IF(
+        (dgammaDtype != ge::DataType::DT_FLOAT),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dgamma", ToString(dgammaDtype).c_str(), "FLOAT"),
+        return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
