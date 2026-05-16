@@ -92,9 +92,6 @@ static inline bool CheckRenormShape(const aclTensor* self, const aclTensor* out)
 static inline bool IsSupportPValue(const aclScalar* p)
 {
     float x = p->ToFloat();
-    if (Ops::NN::AclnnUtil::IsRegbase() && x <= 0) {
-        return false;
-    }
     if (x < 0) {
         return false;
     }
@@ -154,6 +151,8 @@ aclnnStatus aclnnRenormGetWorkspaceSize(
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
+    printf("aclnnRenormGetWorkspaceSize start.\n");
 
     L2_DFX_PHASE_1(aclnnRenorm, DFX_IN(self, p, dim, maxNorm), DFX_OUT(out));
     // 固定写法，创建OpExecutor
