@@ -19,6 +19,7 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/utils/common_utils.h"
+#include "rotate_quant_apt_tiling_data.h"
 namespace Cmct {
 namespace Gemm {
 namespace Block {
@@ -63,7 +64,7 @@ public:
     using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
     struct Params {
-        const RotateQuantAptTilingData* tilingData;
+        const RotateQuantAptOpt::RotateQuantAptTilingData* tilingData;
     };
 
 public:

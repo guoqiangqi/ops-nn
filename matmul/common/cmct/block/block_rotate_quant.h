@@ -181,7 +181,7 @@ public:
     }
 
     __aicore__ inline void CopyOut(
-        const AscendC::LocalTensor<A_T>& dstLocal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
+        const AscendC::LocalTensor<A_T>& dstLocal, const AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
         uint64_t baseN, uint64_t ubOffset)
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
