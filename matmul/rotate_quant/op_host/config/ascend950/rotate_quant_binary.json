@@ -102,7 +102,7 @@
           {
             "name": "alpha",
             "index": 2,
-            "dtype": "float16",
+            "dtype": "bfloat16",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
@@ -260,7 +260,7 @@
           {
             "name": "alpha",
             "index": 2,
-            "dtype": "float16",
+            "dtype": "bfloat16",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
@@ -418,7 +418,7 @@
           {
             "name": "alpha",
             "index": 2,
-            "dtype": "float16",
+            "dtype": "bfloat16",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]

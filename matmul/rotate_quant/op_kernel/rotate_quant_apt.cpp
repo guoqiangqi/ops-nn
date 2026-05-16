@@ -38,6 +38,6 @@ extern "C" __global__ __aicore__ void rotate_quant(
         return;
     }
 
-    RotateQuantCmctKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, layout::RowMajor>(
+    RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(
         x, rot, alpha, y, scale, userWorkspace, tilingData);
 }
