@@ -123,7 +123,7 @@ __aicore__ inline void ReduceSumHalfInterval(
     } else {
         AscendCUtils::SetMask<float>(count);
     }
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ >= 220
     if (g_coreType == AIV) {
         WholeReduceSum<float, false>(dst_local, src_local3, MASK_PLACEHOLDER, 1, 0, 1, 0);
     }
