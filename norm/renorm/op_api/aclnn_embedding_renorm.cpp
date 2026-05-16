@@ -104,7 +104,8 @@ static bool CheckNotNull(const aclTensor *self, const aclTensor *indices) {
 }
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16;
   } else {
     return DTYPE_DTYPE_SUPPORT_LIST;
