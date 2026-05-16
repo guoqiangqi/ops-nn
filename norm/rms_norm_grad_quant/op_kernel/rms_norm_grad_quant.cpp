@@ -26,6 +26,14 @@ using namespace RmsNormGradQuant;
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
+#ifndef DTYPE_SCALES_X
+#define DTYPE_SCALES_X float
+#endif
+
+#ifndef DTYPE_ZERO_POINT_X
+#define DTYPE_ZERO_POINT_X int32_t
+#endif
+
 template <int8_t COMPUTE_DX_MODE, int8_t COMPUTE_DGAMMA_MODE, int8_t COMPUTE_SCALES_X_MODE, int8_t COMPUTE_ZERO_POINT_X_MODE, int8_t COMPUTE_DIV_MODE>
 __global__ __aicore__ void rms_norm_grad_quant(
     GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR scales_x, GM_ADDR zero_point_x, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR workspace, GM_ADDR tiling)
