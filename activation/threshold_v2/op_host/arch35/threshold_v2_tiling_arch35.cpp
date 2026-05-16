@@ -138,24 +138,24 @@ ge::graphStatus ThresholdTiling::RunTiling()
     if (dType == TPL_BF16) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdCastDag<bfloat16_t, float>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdCastDagNoValue<bfloat16_t, float>::OpDag>(*tiling);
-    } else if (dType == TPL_UINT8) {
-        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDagUnsigned<uint8_t>::OpDag>(*tiling)
-            : elewiseBaseTiling.DoTiling<ThresholdDagUnsignedNoValue<uint8_t>::OpDag>(*tiling);
     } else if (dType == TPL_FP16) {
-        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDagSigned<half>::OpDag>(*tiling)
-            : elewiseBaseTiling.DoTiling<ThresholdDagSignedNoValue<half>::OpDag>(*tiling);
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<half>::OpDag>(*tiling)
+            : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<half>::OpDag>(*tiling);
     } else if (dType == TPL_FP32) {
-        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDagSigned<float>::OpDag>(*tiling)
-            : elewiseBaseTiling.DoTiling<ThresholdDagSignedNoValue<float>::OpDag>(*tiling);
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<float>::OpDag>(*tiling)
+            : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<float>::OpDag>(*tiling);
     } else if (dType == TPL_INT8) {
-        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDagSigned<int8_t>::OpDag>(*tiling)
-            : elewiseBaseTiling.DoTiling<ThresholdDagSignedNoValue<int8_t>::OpDag>(*tiling);
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int8_t>::OpDag>(*tiling)
+            : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int8_t>::OpDag>(*tiling);
+    } else if (dType == TPL_UINT8) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<uint8_t>::OpDag>(*tiling)
+            : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<uint8_t>::OpDag>(*tiling);
     } else if (dType == TPL_INT32) {
-        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDagSigned<int32_t>::OpDag>(*tiling)
-            : elewiseBaseTiling.DoTiling<ThresholdDagSignedNoValue<int32_t>::OpDag>(*tiling);
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int32_t>::OpDag>(*tiling)
+            : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int32_t>::OpDag>(*tiling);
     } else if (dType == TPL_INT64) {
-        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDagSigned<int64_t>::OpDag>(*tiling)
-            : elewiseBaseTiling.DoTiling<ThresholdDagSignedNoValue<int64_t>::OpDag>(*tiling);
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int64_t>::OpDag>(*tiling)
+            : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int64_t>::OpDag>(*tiling);
     }
 
     OP_CHECK_IF(res == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "elewiseBaseTiling failed"), return ge::GRAPH_FAILED);
