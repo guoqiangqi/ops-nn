@@ -632,7 +632,7 @@ __aicore__ inline void GenInitial4DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::RegTensor<T> highPartReg;
     AscendC::MicroAPI::RegTensor<T> dPartReg;
     AscendC::MicroAPI::RegTensor<T> hPartReg;
-    AscendC::MicroAPI::RegTensor<T> wPartReg; 
+    AscendC::MicroAPI::RegTensor<T> wPartReg;
 
     AscendC::MicroAPI::Muls(highPartReg, highReg, T(highStride), preg); 
     AscendC::MicroAPI::Muls(dPartReg, dReg, T(depthStride), preg);   
@@ -884,9 +884,6 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, T3, IS_CHECK_RANGE>::ScalarCompute(int64_t loopNum)
 {   
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;  
-    //全载模板主要是每个kernel 处理的起始位置都是整数倍的(dhw)
-
-
     highAxisIndex_ = baseBlockIdx / (dOutputOuter_ * hOutputOuter_ * wOutputOuter_); 
     highAxisActual_ = highAxisIndex_ == (highAxisOuter_ - 1) ? highAxisTail_ : highAxisInner_; 
     int64_t tempTail = baseBlockIdx % (dOutputOuter_ * hOutputOuter_ * wOutputOuter_);  
