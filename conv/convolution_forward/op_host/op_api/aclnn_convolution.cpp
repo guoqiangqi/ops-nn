@@ -5312,6 +5312,18 @@ aclnnStatus aclnnConvolutionGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
+static aclnnStatus CheckBiasFormatNd(const aclTensor* bias, const char* apiName)
+{
+    if (bias == nullptr) {
+        return ACLNN_SUCCESS;
+    }
+    OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: bias format only supports ND, but got [%s].",
+                     apiName, op::ToString(bias->GetStorageFormat()).GetString()),
+             return ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnConvTbcGetWorkspaceSize(
     const aclTensor* self, const aclTensor* weight, const aclTensor* bias, const int64_t pad, aclTensor* output,
     int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -5325,11 +5337,7 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
     auto ret = CheckParamsNullptrTbc(self, weight, bias, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "aclnnConvTbcGetWorkspaceSize: bias format only supports ND, but got [%s].",
-                     op::ToString(bias->GetStorageFormat()).GetString()),
-             return ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckBiasFormatNd(bias, "aclnnConvTbcGetWorkspaceSize"), ACLNN_ERR_PARAM_INVALID);
 
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         ret = CheckParamsEmpty(output, bias);
@@ -5412,6 +5420,7 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
     L2_DFX_PHASE_1(
         aclnnConvDepthwise2d, DFX_IN(self, weight, kernelSize, bias, stride, padding, dilation, cubeMathType),
         DFX_OUT(out));
+
     int64_t groups = 1;
     // construct param and convolution engine
     ConvParams params = {self,    weight, bias, stride,       padding,       dilation, false,
@@ -5423,13 +5432,7 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
     ret = CheckConvDepthwise2dParams(convEngine);
     CHECK_RET_CODE(ret, "Check Param failed");
 
-    if (bias != nullptr) {
-        OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "aclnnConvDepthwise2dGetWorkspaceSize: bias format only supports ND, but got [%s].",
-                         op::ToString(bias->GetStorageFormat()).GetString()),
-                 return ACLNN_ERR_PARAM_INVALID);
-    }
+    CHECK_RET(CheckBiasFormatNd(bias, "aclnnConvDepthwise2dGetWorkspaceSize"), ACLNN_ERR_PARAM_INVALID);
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     // 创建OpExecutor
@@ -5465,6 +5468,7 @@ aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
     } else {
         OP_LOGD("Input is zero tensor.");
     }
+
     *workspaceSize = (uniqueExecutor.get())->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;

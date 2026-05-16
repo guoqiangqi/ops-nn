@@ -969,6 +969,18 @@ public:
     }
 };
 
+static aclnnStatus CheckBiasFormatNd(const aclTensor* bias, const char* apiName)
+{
+    if (bias == nullptr) {
+        return ACLNN_SUCCESS;
+    }
+    OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: bias format only supports ND, but got [%s].",
+                     apiName, op::ToString(bias->GetStorageFormat()).GetString()),
+             return ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CheckQuantConvParams(QuantConvEngine &engine)
 {
     std::vector<unique_ptr<QuantConvolutionChecker>> checkList;
@@ -1331,13 +1343,7 @@ aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(const aclTensor *input, const 
                               transposed, outputPadding, groups, offsetx, roundMode, output, false};
     QuantConvEngine quantConvEngine(params);
 
-    if (bias != nullptr) {
-        OP_CHECK(bias->GetStorageFormat() == Format::FORMAT_ND,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "aclnnQuantConvolutionGetWorkspaceSize: bias format only supports ND, but got [%s].",
-                         op::ToString(bias->GetStorageFormat()).GetString()),
-                 return ACLNN_ERR_PARAM_INVALID);
-    }
+    CHECK_RET(CheckBiasFormatNd(bias, "aclnnQuantConvolutionGetWorkspaceSize"), ACLNN_ERR_PARAM_INVALID);
 
     aclnnStatus ret = CheckQuantConvParams(quantConvEngine);
     if (ret != ACLNN_SUCCESS) {
