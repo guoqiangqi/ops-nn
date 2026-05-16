@@ -98,7 +98,7 @@ uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
     uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     uint32_t isChannelLast = 0;
     uint32_t isSimt = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, splitData.isCheckRange, splitData.isFull);
 }
 
 
@@ -315,6 +315,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0; 
     if (TrySplitNC()) {
+        splitData.isFull = 1; 
         return;
     }
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
