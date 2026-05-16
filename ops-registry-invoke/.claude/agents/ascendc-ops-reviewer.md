@@ -1,0 +1,1 @@
+/mnt/workspace/gitCode/cann/skills_test/plugins-official/ops-registry-invoke/agents/ascendc-ops-reviewer.md

@@ -1,0 +1,80 @@
+aclnn_name: aclnnAdaptiveMaxPool2D
+
+input:
+  type: aclTensor
+  io_type: input
+  factors:
+    input.exist: [true]
+    input.format: [ND]
+    input.dimensions: [3, 4]
+    input.dtype: [float16, bfloat16, float32]
+
+outputSize:
+  type: aclIntArray
+  io_type: input
+  factors:
+    outputSize.exist: [true]
+    outputSize.length_ranges: [[2, 2]]
+    outputSize.dtype: [int64]
+    outputSize.value_range_int64:
+      - [1, 1]         # minimum positive (global pooling)
+      - [1, 3]         # small output
+      - [3, 10]        # typical small
+      - [10, 50]       # typical medium
+      - [50, 224]      # typical large (common in CV)
+      - [224, 1000]    # large output (upsample scenario)
+
+indicesDtype:
+  type: int64_t
+  io_type: input
+  factors:
+    indicesDtype.exist: [true]
+    indicesDtype.dtype: [string]
+    indicesDtype.value: [int32, int64]
+
+output:
+  type: aclTensor
+  io_type: output
+  factors:
+    output.exist: [true]
+    output.format: [ND]
+    output.dimensions: [3, 4]
+    output.dtype: [float16, bfloat16, float32]
+
+indices:
+  type: aclTensor
+  io_type: output
+  factors:
+    indices.exist: [true]
+    indices.format: [ND]
+    indices.dimensions: [3, 4]
+    indices.dtype: [int32, int64]
+
+intermediate:
+  _N:
+    # batch dimension for 4D input; not used for 3D
+    type: int64_t
+    factors:
+      _N.value_range: [[1, 64]]
+      # 来源: 文档未约束N的取值范围，上界由测试资源预算确定
+
+  _C:
+    # channel dimension
+    type: int64_t
+    factors:
+      _C.value_range: [[1, 128]]
+      # 来源: 文档未约束C的取值范围，上界由测试资源预算确定
+
+  _H_in:
+    # input spatial height
+    type: int64_t
+    factors:
+      _H_in.value_range: [[1, 512]]
+      # 来源: 文档约束 H_in >= 1 (维度为正整数)，上界由测试资源预算确定
+
+  _W_in:
+    # input spatial width
+    type: int64_t
+    factors:
+      _W_in.value_range: [[1, 512]]
+      # 来源: 文档约束 W_in >= 1 (维度为正整数)，上界由测试资源预算确定
