@@ -96,7 +96,7 @@ ge::graphStatus FusedQuantMatMulSwigluTiling::GetShapeAttrsInfo()
 
     OP_TILING_CHECK(!AnalyzeAttrs(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "fail to analyze context attr info"), return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(!IsFusedSwigluType(), OP_LOGI(inputParams_.opName, "is not swiglu fused"), return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(!IsFusedSwigluType(), OP_LOGI(inputParams_.opName, "is not swiglu fused"), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!AnalyzeDtype() || !AnalyzeInputs(),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "fail to analyze context dtype/inputs info"), return ge::GRAPH_FAILED);
