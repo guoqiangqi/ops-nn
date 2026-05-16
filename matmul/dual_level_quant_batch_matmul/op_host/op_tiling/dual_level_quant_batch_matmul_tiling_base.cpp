@@ -159,16 +159,10 @@ bool DualLevelQuantBatchMatmulBaseTiling::InitMatmulInfo()
 // 1. 获取shape和属性，并调用checker进行校验
 ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
 {
-    if (!InitMatmulInfo()) {
-        OP_LOGE(context_->GetNodeName(), "failed to instantiate matmul info");
-        return ge::GRAPH_FAILED;
-    }
+    OP_LOGE_IF(!InitMatmulInfo(), ge::GRAPH_FAILED, context_->GetNodeName(), "failed to instantiate matmul info");
 
     // 设置tiling相关的platform信息
-    if (!SetPlatformInfoForTiling()) {
-        OP_LOGE(context_, "Set PlatformInfoFortiling fail");
-        return ge::GRAPH_FAILED;
-    }
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, context_, "Set PlatformInfoFortiling fail");
     // 检查context必要参数是否存在，避免重复判断
     OP_TILING_CHECK(
         Ops::NN::DLQBMMChecker::CheckContext(context_, tilingDataSize_) != ge::GRAPH_SUCCESS,

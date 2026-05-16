@@ -66,10 +66,7 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetShapeAttrsInfo()
 
 ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetPlatformInfo()
 {
-    if (!SetPlatformInfoForTiling()) {
-        OP_LOGE(context_, "GetPlatformInfo fail");
-        return ge::GRAPH_FAILED;
-    }
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, context_, "GetPlatformInfo fail");
     return ge::GRAPH_SUCCESS;
 }
 
