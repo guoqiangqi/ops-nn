@@ -464,9 +464,6 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad()
 
 bool AdaptiveSlidingWindowTiling::GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain)
 {
-    OP_TILING_CHECK(
-        inputParams_.mSize == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input size of the M-axis is zero."),
-        return false);
     uint64_t mCnt = MathUtil::CeilDivision(inputParams_.mSize, adaptiveWin_.baseM);
     uint64_t mTailSize = inputParams_.mSize % adaptiveWin_.baseM;
     uint64_t baseTailCntMax = std::min((adaptiveWin_.baseM - mTailSize) / BASIC_BLOCK_SIZE_16, mCnt);
@@ -546,20 +543,9 @@ bool AdaptiveSlidingWindowTiling::GetOuterNAxisTailCnt(uint64_t& baseTailSplitCn
     uint64_t nTail = inputParams_.nSize % baseN;
     uint64_t totalWindows = MathUtil::CeilDivision(nCnt * mCnt, aicoreParams_.aicNum);
 
-    OP_TILING_CHECK(
-        nCnt == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Subtraction underflow: nCnt(%lu) - 1UL and \
-the divisor is zero: WINDOW_LEN %% nCnt.",
-            nCnt),
-        return false);
     uint64_t mainWindows =
         MathUtil::CeilDivision((nCnt - 1UL) * mCnt + mCnt % aicoreParams_.aicNum, aicoreParams_.aicNum);
 
-    OP_TILING_CHECK(
-        aicoreParams_.aicNum == 0UL,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "The number of enabled Cube cores is 0."), return false);
     if (nCnt * mCnt <= aicoreParams_.aicNum ||
         (mCnt % aicoreParams_.aicNum == 0UL && (nCnt % WINDOW_LEN == 0UL || WINDOW_LEN % nCnt == 0UL))) {
         mainWindows = totalWindows;
