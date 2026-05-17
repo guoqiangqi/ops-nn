@@ -17,6 +17,8 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_matmul_streamk.h"
+#include "cmct/epilogue/block_epilogue_streamk.h"
+#include "cmct/epilogue/block_epilogue_streamk_fusion.h"
 #include "cmct/epilogue/block_epilogue_elementwise.h"
 #include "cmct/epilogue/fusion/fusion_add.h"
 #include "cmct/epilogue/fusion/fusion_mul.h"
@@ -41,6 +43,22 @@ struct FusionOpSelector<OP_TYPE_ADD, OutType> {
 template<class OutType>
 struct FusionOpSelector<OP_TYPE_MUL, OutType> {
     using type = Block::FusionMul<OutType, OutType>;
+};
+
+// BlockEpilogueSelector: ADD/MUL use BlockEpilogueStreamKFusion, others use BlockEpilogueStreamK
+template<uint64_t OpType, class OutType, class DispatchPolicy>
+struct BlockEpilogueSelector {
+    using type = Block::BlockEpilogueStreamK<float, OutType, DispatchPolicy>;
+};
+
+template<class OutType, class DispatchPolicy>
+struct BlockEpilogueSelector<OP_TYPE_ADD, OutType, DispatchPolicy> {
+    using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicy>;
+};
+
+template<class OutType, class DispatchPolicy>
+struct BlockEpilogueSelector<OP_TYPE_MUL, OutType, DispatchPolicy> {
+    using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicy>;
 };
 } // namespace StreamKInternal
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
@@ -74,12 +92,13 @@ __aicore__ inline void MatMulStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     // 定义Fusion类型
     using FusionOp = typename StreamKInternal::FusionOpSelector<FUSED_OP_TYPE, OutType>::type;
 
-    // 定义BlockEpilogue类型 (Phase 2: SK epilogue)
-    using BlockEpilogue =
-        Block::BlockEpilogueStreamK<float, OutType, MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>>;
+    // 定义BlockEpilogue类型: ADD/MUL用BlockEpilogueStreamKFusion, 其他用BlockEpilogueStreamK
+    using DispatchPolicy = MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>;
+    using BlockEpilogue = typename StreamKInternal::BlockEpilogueSelector<
+        FUSED_OP_TYPE, OutType, DispatchPolicy>::type;
 
-    // 定义FusedEpilogue类型 (Phase 3: elementwise fusion)
-    using FusedEpilogue = Block::BlockEpilogueElementwise<L0TileShape, OutType, OutType, FusionOp>;
+    // FusedEpilogue不再使用(融合已在BlockEpilogueStreamKFusion中完成)，保持Empty以兼容模板
+    using FusedEpilogue = Block::BlockEpilogueEmpty;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = MatmulShape;

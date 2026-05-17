@@ -25,7 +25,6 @@
 #include "cmct/kernel/kernel_matmul_iterbatch.h"                  // 没有用到,确认后可删除
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"            // 没有用到,确认后可删除
 #include "../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h"      // 3510独有,低阶API实现,MM,streamK模板
-#include "../mat_mul_v3/arch35/mat_mul_streamk_add_basic_cmct.h"  // 3510独有,streamK + Add模板
 #include "../mat_mul_v3/arch35/mat_mul_mix_basic_cmct.h"          // 3510独有,低阶API实现,MM,MixWithoutQue模板
 #include "../mat_mul_v3/arch35/mat_mul_fixpipe_opti_basic_cmct.h" // 3510独有,低阶API实现,FixpipeOpti模板
 #endif

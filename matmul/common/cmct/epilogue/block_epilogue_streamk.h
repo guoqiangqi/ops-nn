@@ -37,6 +37,7 @@ public:
     struct Arguments {
         GM_ADDR cGmAddr{nullptr};
         GM_ADDR workspaceGmAddr{nullptr};
+        GM_ADDR x3GmAddr{nullptr};
     };
 
     using Params = Arguments;
