@@ -236,52 +236,27 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     uint64_t tempBaseM = baseBlockRes_.baseM;
     uint64_t tempBaseN = baseBlockRes_.baseN;
     uint64_t coreNumMN = compileInfo_.aicNum / batchCoreCnt_;
-    OP_TILING_CHECK(
-        coreNumMN == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Invalid core split: aicNum(%lu) / batchCoreCnt(%lu) should be greater than 0.",
-            static_cast<uint64_t>(compileInfo_.aicNum), batchCoreCnt_),
-        return false);
     if (mMaxtile * nMaxtile < coreNumMN && (inputParams_.transA || !inputParams_.transB)) {
         return true;
     }
 
     uint64_t mCore = MathUtil::CeilDivision(inputParams_.mSize, baseBlockRes_.baseM);
     uint64_t nCore = MathUtil::CeilDivision(inputParams_.nSize, baseBlockRes_.baseN);
-    OP_TILING_CHECK(
-        mCore == 0UL || nCore == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Invalid core count before base block adjustment: mCore(%lu), nCore(%lu) should be greater than 0.", mCore,
-            nCore),
-        return false);
     if (mMaxtile < nMaxtile || (mMaxtile == nMaxtile && baseNAlignNum == CUBE_BLOCK)) {
         tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
         mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
         nCore = coreNumMN / mCore;
-        OP_TILING_CHECK(
-            nCore == 0UL,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid nCore after baseM adjustment: nCore(%lu).", nCore),
-            return false);
         tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlignNum);
     } else {
         tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlignNum);
         nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
         mCore = coreNumMN / nCore;
-        OP_TILING_CHECK(
-            mCore == 0UL,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid mCore after baseN adjustment: mCore(%lu).", mCore),
-            return false);
         tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
     }
 
     while (tempBaseN >= tempBaseM * BASEM_BASEN_RATIO && nCore < coreNumMN / NUM_HALF && tempBaseN != baseNAlignNum) {
         nCore = nCore * DOUBLE_CORE_NUM;
         mCore = coreNumMN / nCore;
-        OP_TILING_CHECK(
-            mCore == 0UL,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid mCore during baseN adjustment: mCore(%lu).", mCore),
-            return false);
         tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
         tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlignNum);
         mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
@@ -290,10 +265,6 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     while (tempBaseM >= tempBaseN * BASEM_BASEN_RATIO && mCore < coreNumMN / NUM_HALF && tempBaseM != baseMAlignNum) {
         mCore = mCore * DOUBLE_CORE_NUM;
         nCore = coreNumMN / mCore;
-        OP_TILING_CHECK(
-            nCore == 0UL,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid nCore during baseM adjustment: nCore(%lu).", nCore),
-            return false);
         tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
         tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlignNum);
         mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
@@ -318,13 +289,6 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
 bool BaseBlockCalculator::AdjustBaseBlockPerblock()
 {
     uint64_t coreNumMN = compileInfo_.aicNum / batchCoreCnt_;
-    OP_TILING_CHECK(
-        coreNumMN == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Invalid perblock core split: aicNum(%lu) / batchCoreCnt(%lu) should be greater than 0.",
-            static_cast<uint64_t>(compileInfo_.aicNum), batchCoreCnt_),
-        return false);
     if (inputParams_.groupSizeM == 1UL) {
         return AdjustBaseBlockPertile(coreNumMN);
     } else if (
@@ -347,32 +311,12 @@ bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
         inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
     uint64_t baseNAlignNum =
         !inputParams_.transB ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype) : CUBE_BLOCK;
-    OP_TILING_CHECK(
-        coreNumMN == 0UL || baseMAlignNum == 0UL || baseNAlignNum == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Invalid pertile base block input: coreNumMN(%lu), baseMAlignNum(%lu), baseNAlignNum(%lu) should be "
-            "greater than 0.",
-            coreNumMN, baseMAlignNum, baseNAlignNum),
-        return false);
     uint64_t adjustBaseM = baseBlockRes_.baseM;
     uint64_t adjustBaseN = baseBlockRes_.baseN;
     uint64_t adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
     uint64_t adjustNCore = MathUtil::CeilDivision(inputParams_.nSize, adjustBaseN);
-    OP_TILING_CHECK(
-        adjustMCore == 0UL || adjustNCore == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Invalid pertile core count: adjustMCore(%lu), adjustNCore(%lu) should be greater than 0.", adjustMCore,
-            adjustNCore),
-        return false);
 
     adjustMCore = coreNumMN / adjustNCore;
-    OP_TILING_CHECK(
-        adjustMCore == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Invalid adjustMCore after pertile split: adjustMCore(%lu).", adjustMCore),
-        return false);
     adjustBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, adjustMCore), baseMAlignNum);
     adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
 
@@ -386,11 +330,6 @@ bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
         uint64_t tempBaseN = adjustBaseN / NUM_HALF;
         uint64_t tempNCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
         uint64_t tempMCore = coreNumMN / tempNCore;
-        OP_TILING_CHECK(
-            tempMCore == 0UL,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Invalid tempMCore during pertile adjustment: tempMCore(%lu).", tempMCore),
-            return false);
         uint64_t tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, tempMCore), baseMAlignNum);
         tempMCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
         uint64_t tempUsedCoreNum = tempMCore * tempNCore;
