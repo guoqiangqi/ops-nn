@@ -17,8 +17,9 @@ import sys
 
 
 def find_commit(repo_path: str, public_commit_id: str) -> str:
-    print(repo_path)
-    print(public_commit_id)
+    print(f"DEBUG: repo_path = {repo_path}", file=sys.stderr)
+    print(f"DEBUG: public_commit_id = {public_commit_id}", file=sys.stderr)
+    
     if not os.path.isdir(repo_path):
         print(f"Error: Repository path does not exist: {repo_path}", file=sys.stderr)
         return ""
