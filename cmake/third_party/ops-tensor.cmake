@@ -64,7 +64,7 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   
   execute_process(
     COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/util/find_commit.py 
-                    --repo-path "${OPTENSOR_SOURCE_PATH}" 
+                    --repo-path "${PROJECT_SOURCE_DIR}/../ops-tensor" 
                     --commit "${OPTENSOR_TAG_ID}"
     OUTPUT_VARIABLE COMMIT_ID
     OUTPUT_STRIP_TRAILING_WHITESPACE
