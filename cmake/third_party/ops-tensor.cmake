@@ -43,18 +43,24 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
   
   execute_process(
-    COMMAND ls -la ${PROJECT_SOURCE_DIR}/..
-    OUTPUT_VARIABLE PARENT_DIR_FILES
+    COMMAND ls -la ${PROJECT_SOURCE_DIR}/../ops-tensor
+    OUTPUT_VARIABLE SYMLINK_INFO
     ERROR_VARIABLE LS_ERROR
   )
-  message(STATUS "Files in parent dir (${PROJECT_SOURCE_DIR}/..):\n${PARENT_DIR_FILES}")
+  message(STATUS "Symlink info for ops-tensor:\n${SYMLINK_INFO}")
   
   execute_process(
     COMMAND ls -la ${OPTENSOR_SOURCE_PATH}
     OUTPUT_VARIABLE OPTENSOR_DIR_FILES
     ERROR_VARIABLE LS_ERROR2
+    RESULT_VARIABLE LS_RESULT2
   )
-  message(STATUS "Files in ops-tensor dir (${OPTENSOR_SOURCE_PATH}):\n${OPTENSOR_DIR_FILES}")
+  if(LS_RESULT2 EQUAL 0)
+    message(STATUS "Files in ops-tensor dir (${OPTENSOR_SOURCE_PATH}):\n${OPTENSOR_DIR_FILES}")
+  else()
+    message(STATUS "ERROR: Cannot list ops-tensor dir (${OPTENSOR_SOURCE_PATH}) - directory does not exist or is broken symlink")
+    message(STATUS "LS error: ${LS_ERROR2}")
+  endif()
   
   execute_process(
     COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/util/find_commit.py 
