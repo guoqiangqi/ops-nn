@@ -320,4 +320,321 @@ static TilingTestParam ascend950_cases_params[] = {
 INSTANTIATE_TEST_CASE_P(TransposeBatchMatMul910B, TransposeBatchMatMulTilingRuntime, testing::ValuesIn(ascend910B_cases_params));
 INSTANTIATE_TEST_CASE_P(TransposeBatchMatMul950, TransposeBatchMatMulTilingRuntime, testing::ValuesIn(ascend950_cases_params));
 
+// ===================== Abnormal Test Cases =====================
+
+using AttrPair = std::pair<std::string, Ops::NN::AnyValue>;
+
+static void TestAbnormalTiling(
+    const std::string& opType,
+    const gert::StorageShape& x1_shape,
+    const gert::StorageShape& x2_shape,
+    const gert::StorageShape& y_shape,
+    const std::vector<AttrPair>& attrs,
+    ge::DataType inputDtype = DT_FLOAT16,
+    ge::DataType yDtype = DT_FLOAT16,
+    ge::Format x1Format = ge::FORMAT_ND,
+    ge::Format x2Format = ge::FORMAT_ND,
+    ge::Format yFormat = ge::FORMAT_ND,
+    int ioNum = 2,
+    const std::vector<gert::StorageShape>* optInputShapes = nullptr,
+    ge::Format x1OriFormat = ge::FORMAT_ND,
+    ge::Format x2OriFormat = ge::FORMAT_ND,
+    ge::Format yOriFormat = ge::FORMAT_ND)
+{
+    const std::string compileInfoStr = R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"enable_hf32":0},
+        "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+        "block_dim":{"CORE_NUM":32},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+        "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend950" },
+        "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+
+    std::vector<gert::StorageShape> output_shapes(1, y_shape);
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    optiling::MatmulV3CompileInfo compile_info;
+    auto kernel_holder =
+        gert::KernelRunContextFaker()
+            .KernelIONum(2, 1)
+            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platform_info)})
+            .Outputs({&compile_info})
+            .Build();
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(compileInfoStr.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    aicore_spec["cube_freq"] = "1800";
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    std::vector<gert::StorageShape> inputShapesVec = {x1_shape, x2_shape};
+    std::vector<void*> inputShapesRef = {&inputShapesVec[0], &inputShapesVec[1]};
+
+    gert::KernelRunContextHolder holder;
+    holder = gert::TilingContextFaker()
+        .SetOpType(opType.c_str())
+        .NodeIoNum(ioNum, 1)
+        .IrInstanceNum({1, 1})
+        .InputShapes(inputShapesRef)
+        .OutputShapes(output_shapes_ref)
+        .NodeAttrs(attrs)
+        .NodeInputTd(0, inputDtype, x1OriFormat, x1Format)
+        .NodeInputTd(1, inputDtype, x2OriFormat, x2Format)
+        .NodeOutputTd(0, yDtype, yOriFormat, yFormat)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size)
+        .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_dtype)
+{
+    // EZ0021: Unsupported data type
+    gert::StorageShape x1_shape = {{2, 32, 128}, {2, 32, 128}};
+    gert::StorageShape x2_shape = {{2, 128, 256}, {2, 128, 256}};
+    gert::StorageShape y_shape = {{2, 32, 256}, {2, 32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs, ge::DT_INT8);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_kdim_mismatch)
+{
+    gert::StorageShape x1_shape = {{2, 32, 128}, {2, 32, 128}};
+    gert::StorageShape x2_shape = {{2, 64, 256}, {2, 64, 256}};
+    gert::StorageShape y_shape = {{2, 32, 256}, {2, 32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_mkn_zero)
+{
+    gert::StorageShape x1_shape = {{2, 0, 128}, {2, 0, 128}};
+    gert::StorageShape x2_shape = {{2, 128, 256}, {2, 128, 256}};
+    gert::StorageShape y_shape = {{2, 0, 256}, {2, 0, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_dim_num)
+{
+    gert::StorageShape x1_shape = {{32, 128}, {32, 128}};
+    gert::StorageShape x2_shape = {{128, 256}, {128, 256}};
+    gert::StorageShape y_shape = {{32, 256}, {32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_aperm)
+{
+    gert::StorageShape x1_shape = {{2, 32, 128}, {2, 32, 128}};
+    gert::StorageShape x2_shape = {{2, 128, 256}, {2, 128, 256}};
+    gert::StorageShape y_shape = {{2, 32, 256}, {2, 32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({2, 0, 1})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_bperm)
+{
+    gert::StorageShape x1_shape = {{2, 32, 128}, {2, 32, 128}};
+    gert::StorageShape x2_shape = {{2, 128, 256}, {2, 128, 256}};
+    gert::StorageShape y_shape = {{2, 32, 256}, {2, 32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({2, 1, 0})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_yperm)
+{
+    gert::StorageShape x1_shape = {{2, 32, 128}, {2, 32, 128}};
+    gert::StorageShape x2_shape = {{2, 128, 256}, {2, 128, 256}};
+    gert::StorageShape y_shape = {{2, 32, 256}, {2, 32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_batch_split_factor)
+{
+    gert::StorageShape x1_shape = {{3, 32, 128}, {3, 32, 128}};
+    gert::StorageShape x2_shape = {{3, 128, 256}, {3, 128, 256}};
+    gert::StorageShape y_shape = {{3, 32, 256}, {3, 32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_bias)
+{
+    gert::StorageShape x1_shape = {{2, 32, 128}, {2, 32, 128}};
+    gert::StorageShape x2_shape = {{2, 128, 256}, {2, 128, 256}};
+    gert::StorageShape y_shape = {{2, 32, 256}, {2, 32, 256}};
+    gert::StorageShape bias_shape = {{256}, {256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    // Pass bias as third input
+    std::vector<gert::StorageShape> input_shapes_list = {x1_shape, x2_shape, bias_shape};
+    std::vector<void*> input_refs = {&input_shapes_list[0], &input_shapes_list[1], &input_shapes_list[2]};
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    const std::string compileInfoStr = R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"enable_hf32":0},
+        "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+        "block_dim":{"CORE_NUM":32},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+        "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "socVersion": "Ascend950" },
+        "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+
+    optiling::MatmulV3CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+        .KernelIONum(2, 1)
+        .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platform_info)})
+        .Outputs({&compile_info})
+        .Build();
+
+    map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+    GetPlatFormInfos(compileInfoStr.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    aicore_spec["cube_freq"] = "1800";
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul"), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->tiling_parse;
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(gert::ContinuousVector::Create<size_t>(4096).get());
+    gert::KernelRunContextHolder holder;
+    std::vector<gert::StorageShape> output_shapes_list = {y_shape};
+    std::vector<void*> output_refs = {&output_shapes_list[0]};
+    holder = gert::TilingContextFaker()
+        .SetOpType("TransposeBatchMatMul")
+        .NodeIoNum(3, 1)
+        .IrInstanceNum({1, 1, 1})
+        .InputShapes(input_refs)
+        .OutputShapes(output_refs)
+        .NodeAttrs(attrs)
+        .NodeInputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+        .NodeInputTd(1, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+        .NodeInputTd(2, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+        .NodeOutputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+        .CompileInfo(&compile_info)
+        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+        .TilingData(tiling_data.get())
+        .Workspace(ws_size)
+        .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+TEST(TransposeBatchMatMulAbnormal, abnormal_batch_mismatch)
+{
+    gert::StorageShape x1_shape = {{2, 32, 128}, {2, 32, 128}};
+    gert::StorageShape x2_shape = {{4, 128, 256}, {4, 128, 256}};
+    gert::StorageShape y_shape = {{2, 32, 256}, {2, 32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs);
+}
+
+// EZ0018: invalid input/output format (FRACTAL_NZ not supported at TBMMOpSpecificCheck L88)
+TEST(TransposeBatchMatMulAbnormal, abnormal_format)
+{
+    gert::StorageShape x1_shape = {{2, 32, 128}, {2, 32, 128}};
+    gert::StorageShape x2_shape = {{2, 128, 256}, {2, 128, 256}};
+    gert::StorageShape y_shape = {{2, 32, 256}, {2, 32, 256}};
+    std::vector<AttrPair> attrs = {
+        {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+        {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}
+    };
+    TestAbnormalTiling("TransposeBatchMatMul", x1_shape, x2_shape, y_shape, attrs,
+                       ge::DT_FLOAT16, ge::DT_FLOAT16, ge::FORMAT_FRACTAL_NZ);
+}
+
 } // namespace

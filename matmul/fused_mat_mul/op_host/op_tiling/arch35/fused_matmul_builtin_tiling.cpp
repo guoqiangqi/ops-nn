@@ -299,6 +299,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
 
 ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
 {
+    args_.opName = context_->GetNodeName();
     // 重写BMM校验Batch和bias
     MatMulV3BatchInfo tempBatchInfo;
     OP_TILING_CHECK(

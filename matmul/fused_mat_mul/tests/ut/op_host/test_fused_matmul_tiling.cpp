@@ -418,4 +418,426 @@ static TilingTestParam ascend950_cases_params[] = {
 };
 
 INSTANTIATE_TEST_CASE_P(FusedMatMulAscend950, FusedMatMulTilingRuntime, testing::ValuesIn(ascend950_cases_params));
+
+// ==================== Abnormal Tiling Tests ====================
+
+static const std::string COMPILE_INFO_ABNORMAL =
+    R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},)"
+    R"("binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,)"
+    R"("block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,)"
+    R"("hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950"},)"
+    R"("format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+
+struct FusedMatMulAbnormalParam {
+    std::string fused_op_type;
+    std::initializer_list<int64_t> x1_origin;
+    std::initializer_list<int64_t> x1_storage;
+    std::initializer_list<int64_t> x2_origin;
+    std::initializer_list<int64_t> x2_storage;
+    std::initializer_list<int64_t> bias_origin;
+    std::initializer_list<int64_t> bias_storage;
+    std::initializer_list<int64_t> y_origin;
+    std::initializer_list<int64_t> y_storage;
+    std::initializer_list<int64_t> x3_origin;
+    std::initializer_list<int64_t> x3_storage;
+    bool trans_a = false;
+    bool trans_b = true;
+    bool enable_hf32 = false;
+    ge::DataType input_dtype = DT_FLOAT16;
+    ge::DataType y_dtype = DT_FLOAT16;
+    ge::DataType bias_dtype = DT_FLOAT16;
+    ge::Format x1_format = ge::FORMAT_ND;
+    ge::Format x2_format = ge::FORMAT_ND;
+    ge::Format y_format = ge::FORMAT_ND;
+};
+
+static void TestFusedMatMulAbnormalCase(const std::string& op_type,
+                                         const FusedMatMulAbnormalParam& p)
+{
+    gert::StorageShape x1_shape = {p.x1_origin, p.x1_storage};
+    gert::StorageShape x2_shape = {p.x2_origin, p.x2_storage};
+    gert::StorageShape bias_shape = {p.bias_origin, p.bias_storage};
+    gert::StorageShape y_shape = {p.y_origin, p.y_storage};
+    // When x3 is not explicitly provided, use y_shape
+    bool hasExplicitX3 = p.x3_origin.size() > 0;
+    gert::StorageShape x3_shape = hasExplicitX3
+        ? gert::StorageShape{p.x3_origin, p.x3_storage}
+        : y_shape;
+
+    std::vector<gert::StorageShape> output_shapes(1, {p.y_origin, p.y_storage});
+    std::vector<void *> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    optiling::MatmulV3CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                      .KernelIONum(2, 1)
+                      .Inputs({const_cast<char *>(COMPILE_INFO_ABNORMAL.c_str()),
+                               reinterpret_cast<void *>(&platform_info)})
+                      .Outputs({&compile_info})
+                      .Build();
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(COMPILE_INFO_ABNORMAL.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    aicore_spec["cube_freq"] = "1800";
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    if (get_map_string(soc_version, "NpuArch") == "3510") {
+        compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+    }
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    gert::KernelRunContextHolder holder;
+    holder = gert::TilingContextFaker()
+                      .SetOpType(op_type.c_str())
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&x1_shape, &x2_shape, &bias_shape, &x3_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(p.trans_a)},
+                                  {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(p.trans_b)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<int64_t>(p.enable_hf32)},
+                                  {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(p.fused_op_type)}})
+                      .NodeInputTd(0, p.input_dtype, p.x1_format, p.x1_format)
+                      .NodeInputTd(1, p.input_dtype, p.x2_format, p.x2_format)
+                      .NodeInputTd(2, p.input_dtype, p.x1_format, p.x1_format)
+                      .NodeInputTd(3, p.input_dtype, p.x1_format, p.x1_format)
+                      .NodeOutputTd(0, p.y_dtype, p.y_format, p.y_format)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .TilingData(tiling_data.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// ===========================
+// Built-in path tests (fused_op_type = "", "relu", "add", "mul", "16cast32")
+// ===========================
+
+// EZ0013: dim > 6 (fused_matmul_builtin_tiling.cpp:213)
+TEST(FusedMatMulAbnormal, BuiltinDimExceeds6)
+{
+    FusedMatMulAbnormalParam p = {
+        "",   // fused_op_type
+        {1, 1, 1, 1, 1, 8, 8},  // x1_origin
+        {1, 1, 1, 1, 1, 8, 8},  // x1_storage
+        {1, 1, 1, 1, 1, 8, 8},  // x2_origin
+        {1, 1, 1, 1, 1, 8, 8},  // x2_storage
+        {},   // bias_origin (empty = no bias)
+        {},   // bias_storage
+        {1, 1, 1, 1, 1, 8, 8},  // y_origin
+        {1, 1, 1, 1, 1, 8, 8},  // y_storage
+        {}, {},  // x3 (auto = y)
+        false, true, false  // trans_a, trans_b, enable_hf32
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0016: batch size zero (fused_matmul_builtin_tiling.cpp:237)
+TEST(FusedMatMulAbnormal, BuiltinBatchZero)
+{
+    FusedMatMulAbnormalParam p = {
+        "",
+        {0, 8, 8}, {0, 8, 8},
+        {0, 8, 8}, {0, 8, 8},
+        {}, {},
+        {0, 8, 8}, {0, 8, 8},
+        {}, {},
+        false, true, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0010: batch broadcast M to N (fused_matmul_builtin_tiling.cpp:250)
+TEST(FusedMatMulAbnormal, BuiltinBatchBroadcast)
+{
+    FusedMatMulAbnormalParam p = {
+        "",
+        {2, 1, 8, 8}, {2, 1, 8, 8},
+        {3, 1, 8, 8}, {3, 1, 8, 8},
+        {}, {},
+        {2, 1, 8, 8}, {2, 1, 8, 8},
+        {}, {},
+        false, true, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0012: bias dim > 2 in GetBmmBiasInfo (fused_matmul_builtin_tiling.cpp:185)
+TEST(FusedMatMulAbnormal, BuiltinBiasDimExceeds2)
+{
+    FusedMatMulAbnormalParam p = {
+        "",
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        {1, 1, 8}, {1, 1, 8},  // 3D bias -> dim > 2
+        {8, 8}, {8, 8},
+        {}, {},
+        false, true, false
+    };
+    p.bias_dtype = DT_FLOAT16;
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0015: bias M != 1 in GetBmmBiasInfo (fused_matmul_builtin_tiling.cpp:194)
+TEST(FusedMatMulAbnormal, BuiltinBiasMNot1)
+{
+    FusedMatMulAbnormalParam p = {
+        "",
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        {2, 8}, {2, 8},  // 2D bias with M=2 -> M != 1
+        {8, 8}, {8, 8},
+        {}, {},
+        false, true, false
+    };
+    p.bias_dtype = DT_FLOAT16;
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0012: x3 dim num must be 2 or 3 (fused_matmul_builtin_tiling.cpp:127)
+// x3 is only checked for fused_op_type "add" or "mul"
+TEST(FusedMatMulAbnormal, BuiltinX3DimInvalid)
+{
+    FusedMatMulAbnormalParam p = {
+        "add",
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        {}, {},
+        {8, 8}, {8, 8},
+        {8}, {8},  // 1D x3 -> dim < 2, invalid
+        false, false, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0010: x3 shape mismatch (fused_matmul_builtin_tiling.cpp:132)
+TEST(FusedMatMulAbnormal, BuiltinX3ShapeMismatch)
+{
+    FusedMatMulAbnormalParam p = {
+        "add",
+        {8, 8}, {8, 8},
+        {8, 16}, {8, 16},
+        {}, {},
+        {8, 16}, {8, 16},
+        {8, 8}, {8, 8},  // x3 has wrong n (8 instead of 16)
+        false, false, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0010: x3 batch mismatch (fused_matmul_builtin_tiling.cpp:141)
+TEST(FusedMatMulAbnormal, BuiltinX3BatchMismatch)
+{
+    FusedMatMulAbnormalParam p = {
+        "add",
+        {2, 8, 8}, {2, 8, 8},
+        {2, 8, 8}, {2, 8, 8},
+        {}, {},
+        {2, 8, 8}, {2, 8, 8},
+        {5, 8, 8}, {5, 8, 8},  // x3 batch=5 but batchC=2
+        false, false, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0021: invalid dtype without bias/x3 (fused_matmul_builtin_tiling.cpp:112)
+TEST(FusedMatMulAbnormal, BuiltinInvalidDtypeNoBias)
+{
+    FusedMatMulAbnormalParam p = {
+        "",
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        {}, {},
+        {8, 8}, {8, 8},
+        {}, {},
+        false, true, false,
+        DT_INT32, DT_FLOAT16, DT_FLOAT16  // DT_INT32 not in support list
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0021: invalid dtype with bias (fused_matmul_builtin_tiling.cpp:106)
+TEST(FusedMatMulAbnormal, BuiltinInvalidDtypeWithBias)
+{
+    FusedMatMulAbnormalParam p = {
+        "",
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        {8}, {8},  // 1D bias (last dim = n)
+        {8, 8}, {8, 8},
+        {}, {},
+        false, true, false,
+        DT_INT32, DT_FLOAT16, DT_FLOAT16
+    };
+    p.bias_dtype = DT_FLOAT16;
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0021: invalid dtype with bias and x3 (fused_matmul_builtin_tiling.cpp:100)
+TEST(FusedMatMulAbnormal, BuiltinInvalidDtypeWithBiasAndX3)
+{
+    FusedMatMulAbnormalParam p = {
+        "add",
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        {8}, {8},
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        false, false, false,
+        DT_INT32, DT_FLOAT16, DT_FLOAT16
+    };
+    p.bias_dtype = DT_FLOAT16;
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0010: built-in OpSpecificCheck bias last dim mismatch (fused_matmul_builtin_tiling.cpp:156)
+TEST(FusedMatMulAbnormal, BuiltinBiasLastDimMismatch)
+{
+    FusedMatMulAbnormalParam p = {
+        "",
+        {8, 8}, {8, 8},
+        {8, 16}, {8, 16},
+        {8}, {8},  // bias last dim=8 != n=16
+        {8, 16}, {8, 16},
+        {}, {},
+        false, true, false
+    };
+    p.bias_dtype = DT_FLOAT16;
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// ===========================
+// Non-built-in path tests (fused_op_type = "gelu_erf" or "gelu_tanh")
+// ===========================
+
+// EZ0013: origin dim != 2 in OpSpecificCheck (fused_matmul_tiling.cpp:155)
+TEST(FusedMatMulAbnormal, NonBuiltinOriginDimNot2)
+{
+    FusedMatMulAbnormalParam p = {
+        "gelu_erf",
+        {8, 8}, {1, 8, 8},   // 2D origin but 3D storage (will fail isMatrix)
+        {8, 8}, {8, 8},
+        {}, {},
+        {8, 8}, {8, 8},
+        {}, {},
+        false, true, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0013: storage dim != 2 (ND) in GetShape (fused_matmul_tiling.cpp:196)
+TEST(FusedMatMulAbnormal, NonBuiltinStorageDimInvalid)
+{
+    FusedMatMulAbnormalParam p = {
+        "gelu_erf",
+        {8, 8, 8}, {8, 8, 8},  // 3D storage, ND format -> fails
+        {8, 8}, {8, 8},
+        {}, {},
+        {8, 8}, {8, 8},
+        {}, {},
+        false, true, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0010: k mismatch (fused_matmul_tiling.cpp:203)
+TEST(FusedMatMulAbnormal, NonBuiltinKMismatch)
+{
+    FusedMatMulAbnormalParam p = {
+        "gelu_erf",
+        {8, 5}, {8, 5},    // M=8, K=5
+        {8, 10}, {8, 10},   // N=8, K=10 (trans_b=true) -> K mismatch: 5 != 10
+        {}, {},
+        {8, 8}, {8, 8},    // M=8, N=8
+        {}, {},
+        false, true, false  // trans_b=true: x2 stored as {N, K}
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0016: m/k/n <= 0 (fused_matmul_tiling.cpp:224)
+TEST(FusedMatMulAbnormal, NonBuiltinMKNZero)
+{
+    FusedMatMulAbnormalParam p = {
+        "gelu_erf",
+        {0, 8}, {0, 8},  // m=0
+        {8, 8}, {8, 8},
+        {}, {},
+        {0, 8}, {0, 8},
+        {}, {},
+        false, true, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0012: output dim < 2 (fused_matmul_tiling.cpp:231)
+TEST(FusedMatMulAbnormal, NonBuiltinOutputDimLessThan2)
+{
+    FusedMatMulAbnormalParam p = {
+        "gelu_erf",
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        {}, {},
+        {8}, {8},  // 1D output
+        {}, {},
+        false, true, false
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0021: invalid dtype for gelu (fused_matmul_tiling.cpp:123)
+TEST(FusedMatMulAbnormal, NonBuiltinInvalidDtype)
+{
+    FusedMatMulAbnormalParam p = {
+        "gelu_erf",
+        {8, 8}, {8, 8},
+        {8, 8}, {8, 8},
+        {}, {},
+        {8, 8}, {8, 8},
+        {}, {},
+        false, true, false,
+        DT_INT32, DT_FLOAT16, DT_FLOAT16  // DT_INT32 not in gelu support list
+    };
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
+
+// EZ0010: bias last dim != n (fused_matmul_tiling.cpp:178)
+TEST(FusedMatMulAbnormal, NonBuiltinBiasLastDimMismatch)
+{
+    FusedMatMulAbnormalParam p = {
+        "gelu_erf",
+        {8, 8}, {8, 8},
+        {8, 16}, {8, 16},
+        {8}, {8},  // bias last dim=8 != n=16
+        {8, 16}, {8, 16},
+        {}, {},
+        false, true, false
+    };
+    p.bias_dtype = DT_FLOAT16;
+    TestFusedMatMulAbnormalCase("FusedMatMul", p);
+}
 } // namespace

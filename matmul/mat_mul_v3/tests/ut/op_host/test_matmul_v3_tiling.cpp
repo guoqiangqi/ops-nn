@@ -2770,4 +2770,889 @@ TEST_F(MatMulV3TilingRuntime, 950_slice_non_contiguous_case) {
   ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
 
+// ========== 异常用例：覆盖 EZ 错误码场景 ==========
+
+static const string ABNORMAL_COMPILE_INFO = R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"opImplMode":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 235952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM":32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+
+// EZ0021: Unsupported dtype (no bias) - use DT_INT32
+TEST_F(MatMulV3TilingRuntime, abnormal_unsupported_dtype) {
+  gert::StorageShape x1_shape = {{127, 640}, {127, 640}};
+  gert::StorageShape x2_shape = {{640, 320}, {640, 320}};
+  std::vector<gert::StorageShape> output_shapes(1, {{127, 320}, {127, 320}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0010: unequal kDim values
+TEST_F(MatMulV3TilingRuntime, abnormal_unequal_kdim) {
+  gert::StorageShape x1_shape = {{8, 64}, {8, 64}};
+  gert::StorageShape x2_shape = {{32, 16}, {32, 16}};
+  std::vector<gert::StorageShape> output_shapes(1, {{8, 16}, {8, 16}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0016: illegal m/k/n <= 0 (set m=0)
+TEST_F(MatMulV3TilingRuntime, abnormal_mkn_illegal) {
+  gert::StorageShape x1_shape = {{0, 640}, {0, 640}};
+  gert::StorageShape x2_shape = {{640, 320}, {640, 320}};
+  std::vector<gert::StorageShape> output_shapes(1, {{0, 320}, {0, 320}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0012: output dim num < 2 (1D output)
+TEST_F(MatMulV3TilingRuntime, abnormal_output_1d) {
+  gert::StorageShape x1_shape = {{127, 640}, {127, 640}};
+  gert::StorageShape x2_shape = {{640, 320}, {640, 320}};
+  std::vector<gert::StorageShape> output_shapes(1, {{320}, {320}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0013: input dim nums not 2 (self 3D)
+TEST_F(MatMulV3TilingRuntime, abnormal_input_3d) {
+  gert::StorageShape x1_shape = {{2, 127, 640}, {2, 127, 640}};
+  gert::StorageShape x2_shape = {{640, 320}, {640, 320}};
+  std::vector<gert::StorageShape> output_shapes(1, {{2, 320}, {2, 320}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0018: NZ format for self
+TEST_F(MatMulV3TilingRuntime, abnormal_nz_format) {
+  gert::StorageShape x1_shape = {{127, 640}, {127, 640}};
+  gert::StorageShape x2_shape = {{640, 320}, {640, 320}};
+  std::vector<gert::StorageShape> output_shapes(1, {{127, 320}, {127, 320}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ)
+                    .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0016: kValue == 0 with hasBias (in GetShape)
+TEST_F(MatMulV3TilingRuntime, abnormal_bias_kvalue_zero) {
+  gert::StorageShape x1_shape = {{8, 0}, {8, 0}};
+  gert::StorageShape x2_shape = {{0, 16}, {0, 16}};
+  gert::StorageShape bias_shape = {{16}, {16}};
+  std::vector<gert::StorageShape> output_shapes(1, {{8, 16}, {8, 16}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(3, 1)
+                    .IrInstanceNum({1, 1, 1})
+                    .InputShapes({&x1_shape, &x2_shape, &bias_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0021: Unsupported dtype with bias
+TEST_F(MatMulV3TilingRuntime, abnormal_unsupported_dtype_with_bias) {
+  gert::StorageShape x1_shape = {{8, 64}, {8, 64}};
+  gert::StorageShape x2_shape = {{64, 16}, {64, 16}};
+  gert::StorageShape bias_shape = {{16}, {16}};
+  std::vector<gert::StorageShape> output_shapes(1, {{8, 16}, {8, 16}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(3, 1)
+                    .IrInstanceNum({1, 1, 1})
+                    .InputShapes({&x1_shape, &x2_shape, &bias_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(2, DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0010: bias last dim != output n
+TEST_F(MatMulV3TilingRuntime, abnormal_bias_n_mismatch) {
+  gert::StorageShape x1_shape = {{8, 64}, {8, 64}};
+  gert::StorageShape x2_shape = {{64, 16}, {64, 16}};
+  gert::StorageShape bias_shape = {{32}, {32}};
+  std::vector<gert::StorageShape> output_shapes(1, {{8, 16}, {8, 16}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(3, 1)
+                    .IrInstanceNum({1, 1, 1})
+                    .InputShapes({&x1_shape, &x2_shape, &bias_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(2, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0026: non-contiguous slice does not support transA
+TEST_F(MatMulV3TilingRuntime, abnormal_slice_transA) {
+  gert::StorageShape x1_shape = {{5, 2, 7}, {70}};
+  gert::StorageShape x2_shape = {{10, 4}, {10, 4}};
+  std::vector<gert::StorageShape> output_shapes(1, {{5, 4}, {5, 4}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+  gert::TensorV2 x1Tensor(
+      x1_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr,
+      nullptr);
+  gert::TensorV2 x2Tensor(
+      x2_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr,
+      nullptr);
+  std::vector<gert::TensorV2*> inputTensors = {&x1Tensor, &x2Tensor};
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .IrInstanceNum({1, 1}, {1})
+                    .InputTensors(inputTensors)
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0012: invalid input dim num for self (self storage dim < 2)
+TEST_F(MatMulV3TilingRuntime, abnormal_input_self_1d) {
+  gert::StorageShape x1_shape = {{8, 64}, {512}};
+  gert::StorageShape x2_shape = {{64, 16}, {64, 16}};
+  std::vector<gert::StorageShape> output_shapes(1, {{8, 16}, {8, 16}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+  gert::TensorV2 x1Tensor(
+      x1_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr,
+      nullptr);
+  gert::TensorV2 x2Tensor(
+      x2_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr,
+      nullptr);
+  std::vector<gert::TensorV2*> inputTensors = {&x1Tensor, &x2Tensor};
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .IrInstanceNum({1, 1}, {1})
+                    .InputTensors(inputTensors)
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0012: invalid input dim num for mat2 (mat2 storage dim < 2)
+TEST_F(MatMulV3TilingRuntime, abnormal_input_mat2_1d) {
+  gert::StorageShape x1_shape = {{8, 64}, {8, 64}};
+  gert::StorageShape x2_shape = {{64, 16}, {1024}};
+  std::vector<gert::StorageShape> output_shapes(1, {{8, 16}, {8, 16}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+  gert::TensorV2 x1Tensor(
+      x1_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr,
+      nullptr);
+  gert::TensorV2 x2Tensor(
+      x2_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost, ge::DT_FLOAT16, nullptr,
+      nullptr);
+  std::vector<gert::TensorV2*> inputTensors = {&x1Tensor, &x2Tensor};
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .IrInstanceNum({1, 1}, {1})
+                    .InputTensors(inputTensors)
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0010: NZ alignment via bFormat=FRACTAL_NZ (GetInputDims L128)
+// self/out are ND, mat2 is FRACTAL_NZ with 4D storage shape not matching ceil-aligned origin
+TEST_F(MatMulV3TilingRuntime, abnormal_nz_align_bformat) {
+  gert::StorageShape x1_shape = {{64, 64}, {64, 64}};
+  gert::StorageShape x2_shape = {{64, 64}, {4, 4, 16, 64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{64, 64}, {64, 64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1800";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+  if (get_map_string(soc_version, "NpuArch") == "3510") {
+    compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+  }
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("MatMulV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    .NodeInputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
+                    .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
 } // namespace

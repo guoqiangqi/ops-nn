@@ -213,4 +213,537 @@ static TilingTestParam general_cases_params[] = {
 };
 
 INSTANTIATE_TEST_CASE_P(GemmV3, GemmV3TilingRuntime, testing::ValuesIn(general_cases_params));
+
+// ========== 异常用例：覆盖 EZ 错误码场景 ==========
+
+static const string GEMMV3_ABNORMAL_COMPILE_INFO = R"({"_pattern": "GemmV3", "attrs":{"alpha":1.0, "beta": 1.0, "transpose_a":false,"transpose_b":false, "enable_hf32":false},
+  "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+  "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+  "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+  "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+
+// EZ0027: alpha/beta != 1.0 (CheckArgs L212)
+TEST_F(GemmV3TilingRuntime, abnormal_alpha_beta) {
+  gert::StorageShape x1_shape = {{64, 64}, {64, 64}};
+  gert::StorageShape x2_shape = {{64, 64}, {64, 64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{64, 64}, {64, 64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(GEMMV3_ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(GEMMV3_ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1650";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("GemmV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(2.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeInputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0013: a/b dim != 2 (GetShape L158)
+TEST_F(GemmV3TilingRuntime, abnormal_input_3d) {
+  gert::StorageShape x1_shape = {{1, 64, 64}, {1, 64, 64}};
+  gert::StorageShape x2_shape = {{1, 64, 64}, {1, 64, 64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{1, 64, 64}, {1, 64, 64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(GEMMV3_ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(GEMMV3_ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1650";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("GemmV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeInputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0012: y dim != 2 (GetShape L160)
+TEST_F(GemmV3TilingRuntime, abnormal_output_1d) {
+  gert::StorageShape x1_shape = {{64, 64}, {64, 64}};
+  gert::StorageShape x2_shape = {{64, 64}, {64, 64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{64}, {64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(GEMMV3_ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(GEMMV3_ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1650";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("GemmV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeInputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0010: k-dim mismatch (GetGemmV3ShapeMKN L101)
+TEST_F(GemmV3TilingRuntime, abnormal_unequal_kdim) {
+  gert::StorageShape x1_shape = {{64, 128}, {64, 128}};
+  gert::StorageShape x2_shape = {{64, 64}, {64, 64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{64, 64}, {64, 64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(GEMMV3_ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(GEMMV3_ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1650";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("GemmV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeInputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0015: m/k/n illegal value (GetGemmV3ShapeMKN L114)
+TEST_F(GemmV3TilingRuntime, abnormal_mkn_illegal) {
+  gert::StorageShape x1_shape = {{64, 0}, {64, 0}};
+  gert::StorageShape x2_shape = {{0, 64}, {0, 64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{64, 64}, {64, 64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(GEMMV3_ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(GEMMV3_ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1650";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("GemmV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeInputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0012: c dim != 2 (GetShape L172)
+TEST_F(GemmV3TilingRuntime, abnormal_c_dim) {
+  gert::StorageShape x1_shape = {{64, 64}, {64, 64}};
+  gert::StorageShape x2_shape = {{64, 64}, {64, 64}};
+  gert::StorageShape x3_shape = {{64}, {64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{64, 64}, {64, 64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(GEMMV3_ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(GEMMV3_ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1650";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("GemmV3")
+                    .NodeIoNum(3, 1)
+                    .IrInstanceNum({1, 1, 1})
+                    .InputShapes({&x1_shape, &x2_shape, &x3_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeInputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(2, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0010: c/y shape mismatch (GetShape L176)
+TEST_F(GemmV3TilingRuntime, abnormal_c_y_mismatch) {
+  gert::StorageShape x1_shape = {{64, 64}, {64, 64}};
+  gert::StorageShape x2_shape = {{64, 64}, {64, 64}};
+  gert::StorageShape x3_shape = {{32, 64}, {32, 64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{64, 64}, {64, 64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(GEMMV3_ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(GEMMV3_ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1650";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("GemmV3")
+                    .NodeIoNum(3, 1)
+                    .IrInstanceNum({1, 1, 1})
+                    .InputShapes({&x1_shape, &x2_shape, &x3_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeInputTd(0, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(1, DT_FLOAT16, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(2, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .NodeOutputTd(0, DT_FLOAT, FORMAT_ND, FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
+// EZ0021: unsupported dtype (IsValidDtype L81)
+TEST_F(GemmV3TilingRuntime, abnormal_unsupported_dtype) {
+  gert::StorageShape x1_shape = {{64, 64}, {64, 64}};
+  gert::StorageShape x2_shape = {{64, 64}, {64, 64}};
+  std::vector<gert::StorageShape> output_shapes(1, {{64, 64}, {64, 64}});
+  std::vector<void *> output_shapes_ref(1);
+  for (size_t i = 0; i < output_shapes.size(); ++i) {
+    output_shapes_ref[i] = &output_shapes[i];
+  }
+
+  fe::PlatFormInfos platform_info;
+  platform_info.Init();
+  optiling::MatmulV3CompileInfo compile_info;
+  auto kernel_holder = gert::KernelRunContextFaker()
+                    .KernelIONum(2, 1)
+                    .Inputs({const_cast<char *>(GEMMV3_ABNORMAL_COMPILE_INFO.c_str()), reinterpret_cast<void *>(&platform_info)})
+                    .Outputs({&compile_info})
+                    .Build();
+
+  map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
+  GetPlatFormInfos(GEMMV3_ABNORMAL_COMPILE_INFO.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+  aicore_spec["cube_freq"] = "1650";
+
+  ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3"), nullptr);
+  auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling;
+  auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmV3")->tiling_parse;
+  ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+  kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+  ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+  auto tiling_data = gert::TilingData::CreateCap(2048);
+  auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+  auto ws_size = reinterpret_cast<gert::ContinuousVector *>(workspace_size_holer.get());
+
+  gert::KernelRunContextHolder holder;
+  holder = gert::TilingContextFaker()
+                    .SetOpType("GemmV3")
+                    .NodeIoNum(2, 1)
+                    .IrInstanceNum({1, 1})
+                    .InputShapes({&x1_shape, &x2_shape})
+                    .OutputShapes(output_shapes_ref)
+                    .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                {"transpose_a", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"transpose_b", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                    .NodeInputTd(0, DT_INT32, FORMAT_ND, FORMAT_ND)
+                    .NodeInputTd(1, DT_INT32, FORMAT_ND, FORMAT_ND)
+                    .NodeOutputTd(0, DT_INT32, FORMAT_ND, FORMAT_ND)
+                    .CompileInfo(&compile_info)
+                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                    .TilingData(tiling_data.get())
+                    .Workspace(ws_size)
+                    .Build();
+
+  auto tiling_context = holder.GetContext<gert::TilingContext>();
+  EXPECT_NE(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+}
+
 } // namespace
