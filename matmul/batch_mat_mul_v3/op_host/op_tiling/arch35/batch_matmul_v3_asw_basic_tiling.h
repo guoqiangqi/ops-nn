@@ -29,7 +29,7 @@ public:
         : MatMulV3BaseTiling(context, cfg) {};
 
     ~BatchMatMulV3AswBasicTiling() override {};
-    // void CheckTensorApiSupport();
+    void CheckTensorApiSupport();
 
 protected:
     bool IsCapable() override;
@@ -46,7 +46,7 @@ protected:
     bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
 
     void CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo) const;
-    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::BASIC_LEVEL};
+    MatMulV3ApiLevel apiLevel_ {MatMulV3ApiLevel::TENSOR_LEVEL_BASIC};
 };
 }
 }

@@ -19,6 +19,7 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
+#define MAT_MUL_TENSOR_LEVEL_BASIC 3
 #define MAT_MUL_TENSOR_LEVEL 2
 #define MAT_MUL_BASIC_LEVEL 1 // 数据类型定义
 #define MAT_MUL_HIGH_LEVEL 0
