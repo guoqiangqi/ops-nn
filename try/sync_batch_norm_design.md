@@ -1260,6 +1260,6 @@ __aicore__ inline void CastAndCopyOut(
 - UB 五分类与预算公式：`reduce-ub-partition-rules.md`
 - 二分累加、缓存树、`FindNearestPower2 / GetCacheID`：`reduce-bisection-algorithm.md`
 - DataCopyPad 用法（CopyIn / CopyOut 字段映射）：`DataCopyPad_detail.md`
-- **AscendC 算子开发通用规则（目录结构、tiling、APT 入口、VF 规则、Regbase API 速查、ReduceSum、UB 分配、二分、陷阱、编译规范）**：`sync-batchnorm-gatherstats-rules.md`（aka [[ascendc-op-dev-rules]]）
+- **AscendC 算子开发通用规则（目录结构、tiling、APT 入口、VF 规则、Regbase API 速查、ReduceSum、UB 分配、二分、陷阱、编译规范）**：`ascendc-op-dev-rules.md`（aka [[ascendc-op-dev-rules]]）
 - Regbase VF 编程深度细节（`UpdateMask` 递减语义、跨 block mask、StoreAlign 等）：`ascendc-regbase-vf-programming.md`
 - 算子数学公式与字段定义：`sync_batch_norm_gather_stats_with_counts_doc.md`
