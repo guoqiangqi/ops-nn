@@ -347,32 +347,12 @@ bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
         inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
     uint64_t baseNAlignNum =
         !inputParams_.transB ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.bDtype) : CUBE_BLOCK;
-    OP_TILING_CHECK(
-        coreNumMN == 0UL || baseMAlignNum == 0UL || baseNAlignNum == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Invalid pertile base block input: coreNumMN(%lu), baseMAlignNum(%lu), baseNAlignNum(%lu) should be "
-            "greater than 0.",
-            coreNumMN, baseMAlignNum, baseNAlignNum),
-        return false);
     uint64_t adjustBaseM = baseBlockRes_.baseM;
     uint64_t adjustBaseN = baseBlockRes_.baseN;
     uint64_t adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
     uint64_t adjustNCore = MathUtil::CeilDivision(inputParams_.nSize, adjustBaseN);
-    OP_TILING_CHECK(
-        adjustMCore == 0UL || adjustNCore == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Invalid pertile core count: adjustMCore(%lu), adjustNCore(%lu) should be greater than 0.", adjustMCore,
-            adjustNCore),
-        return false);
 
     adjustMCore = coreNumMN / adjustNCore;
-    OP_TILING_CHECK(
-        adjustMCore == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Invalid adjustMCore after pertile split: adjustMCore(%lu).", adjustMCore),
-        return false);
     adjustBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, adjustMCore), baseMAlignNum);
     adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);
 
@@ -386,11 +366,6 @@ bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
         uint64_t tempBaseN = adjustBaseN / NUM_HALF;
         uint64_t tempNCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
         uint64_t tempMCore = coreNumMN / tempNCore;
-        OP_TILING_CHECK(
-            tempMCore == 0UL,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Invalid tempMCore during pertile adjustment: tempMCore(%lu).", tempMCore),
-            return false);
         uint64_t tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, tempMCore), baseMAlignNum);
         tempMCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
         uint64_t tempUsedCoreNum = tempMCore * tempNCore;
