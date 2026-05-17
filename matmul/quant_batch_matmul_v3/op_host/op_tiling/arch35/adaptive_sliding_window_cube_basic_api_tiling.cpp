@@ -31,7 +31,6 @@ constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
-constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_BASIC_API_ASW;
@@ -84,20 +83,6 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
            inputParams_.bFormat == ge::FORMAT_ND;
 }
 
-bool AdaptiveSlidingWindowCubeBasicAPITiling::AnalyzeInputs()
-{
-    if (!QuantBatchMatmulV3TilingBase::AnalyzeInputs()) {
-        return false;
-    }
-    isSupportS4S4_ =
-        inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4;
-    if (isSupportS4S4_) {
-        inputParams_.aDtype = ge::DT_INT8;
-        inputParams_.bDtype = ge::DT_INT8;
-    }
-    return true;
-}
-
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const
 {
     return inputParams_.batchC;
@@ -106,20 +91,6 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const
 const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const
 {
     return &tilingData_;
-}
-
-ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::GetWorkspaceSize()
-{
-    OP_LOGE_IF(
-        AdaptiveSlidingWindowTiling::GetWorkspaceSize() != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED, inputParams_.opName,
-        "GetWorkspaceSize failed.");
-    if (isSupportS4S4_) {
-        uint64_t aInt8Size = inputParams_.batchC * inputParams_.mSize * inputParams_.kSize;
-        uint64_t bInt8Size = inputParams_.kSize * inputParams_.nSize;
-        workspaceSize_ +=
-            ops::CeilAlign(aInt8Size, BASIC_BLOCK_SIZE_128) + ops::CeilAlign(bInt8Size, BASIC_BLOCK_SIZE_128);
-    }
-    return ge::GRAPH_SUCCESS;
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CalcBasicBlock()
