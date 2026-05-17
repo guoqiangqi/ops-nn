@@ -16,12 +16,15 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "norm/norm_common/op_host/op_api/norm_tensor_util.h"
 #include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/op_log.h"
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
 
 namespace AclnnBatchNormGradV3 {
+using op::CheckType;
+
 constexpr size_t GRAD_WEIGHT_INDEX = 1;
 constexpr size_t GRAD_BIAS_INDEX = 2;
 constexpr size_t MIN_BN_DIMS = 2;
