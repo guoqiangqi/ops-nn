@@ -226,10 +226,6 @@ bool UseAicore310P(const aclTensor* data, const aclTensor* indices, int64_t axis
     if (!CheckType(data->GetDataType(), AICORE_310P_DTYPE_SUPPORT_LIST)) {
         return false;
     }
-    // 不支持mul模式
-    if (reduction == "mul") {
-        return false;
-    }
     // 只支持尾轴
     if (axis != dataDimSize - 1) {
         return false;
@@ -261,6 +257,9 @@ bool UseScatterElementsV2(
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (Ops::NN::AclnnUtil::IsRegbase()) {
+        if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0) {
+            return false;
+        }
         return CheckType(data->GetDataType(), REGBASE_DTYPE_SUPPORT_LIST.at(reduction));
     }
 
@@ -274,10 +273,6 @@ bool UseScatterElementsV2(
 
     // 如果dtype不支持
     if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST)) {
-        return false;
-    }
-
-    if (reduction == "mul") {
         return false;
     }
 
@@ -318,10 +313,6 @@ bool UseScatterElements(
 
     // 如果index.shape < src.shape  aicore功能不支持
     if (CompareTensorShape(indices, updates)) {
-        return false;
-    }
-
-    if (reduction == "mul") {
         return false;
     }
 
@@ -670,27 +661,33 @@ bool SupportNoTranspose(const aclTensor* data, const aclTensor* indices, const a
 
 const aclTensor* ScatterElements(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
-    const std::string& reduction, aclOpExecutor* executor)
+    const std::string& reduction, aclOpExecutor* executor, bool includeSelf)
 {
     L0_DFX(ScatterElements, data, indices, updates, axis, reduction);
     auto dataDimSize = static_cast<int64_t>(data->GetViewShape().GetDimNum());
     axis = axis >= 0 ? axis : axis + dataDimSize; // axis保证为非负数
+    bool useScatterElementsV2 = UseScatterElementsV2(data, indices, updates, axis, dataDimSize, reduction);
+    bool isBaseReduction = (reduction == "none" || reduction == "add" || reduction == "mul");
+    bool isExtendedV2Reduction = (reduction == "min" || reduction == "max" || reduction == "mean");
     if (dataDimSize > AXIS_LIMIT) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Tensor data dimension size must be in range [0, 8]. Current size is %ld.",
             dataDimSize);
     }
-    if (reduction != "none" && reduction != "add" && reduction != "mul") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "reduction must be one of [none, add, mul]");
+    if (!isBaseReduction && !(useScatterElementsV2 && isExtendedV2Reduction)) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "reduction must be one of [none, add, mul], or one of [min, max, mean] when ScatterElementsV2 is supported");
+        return nullptr;
     }
 
     auto out = executor->AllocTensor(data->GetViewShape(), data->GetDataType(), data->GetViewFormat());
     CHECK_RET(out != nullptr, nullptr);
-    if (UseScatterElementsV2(data, indices, updates, axis, dataDimSize, reduction)) {
-        OP_LOGD("Use AICORE for ScatterElementsV2.");
+    if (useScatterElementsV2) {
         auto selfOut = const_cast<aclTensor*>(data);
         auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-            ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut), OP_ATTR(axis, reduction));
+            ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut),
+            OP_ATTR(axis, reduction, includeSelf));
         OP_CHECK(
             ret == ACLNN_SUCCESS,
             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
@@ -718,13 +715,13 @@ const aclTensor* ScatterElements(
 
 const aclTensor* ScatterElementsNoTranspose(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
-    const std::string& reduction, aclOpExecutor* executor)
+    const std::string& reduction, aclOpExecutor* executor, bool includeSelf)
 {
     OP_LOGD("Use AICORE for ScatterElementsV2 with No Transpose.");
     L0_DFX(ScatterElementsNoTranspose, data, indices, updates, axis, reduction);
     auto selfOut = const_cast<aclTensor*>(data);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut), OP_ATTR(axis, reduction));
+        ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut), OP_ATTR(axis, reduction, includeSelf));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
