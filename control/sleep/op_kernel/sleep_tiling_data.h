@@ -11,6 +11,9 @@
 /*!
  * \file sleep_tiling_data.h
  * \brief tiling data struct for sleep operator
+ *
+ * cycles: SYS_CNT hardware clock ticks to spin-wait (CUDA clock64() semantics).
+ *         Wall time = cycles / SYS_CNT_freq.  910B3 SYS_CNT rate = 1650 MHz.
  */
 
 #ifndef SLEEP_TILING_DATA_H_

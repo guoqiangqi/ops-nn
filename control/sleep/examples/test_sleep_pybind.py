@@ -38,7 +38,7 @@ class SleepOp:
         if self._initialized:
             return
 
-        custom_opp = "/home/developer/Ascend/vendors/custom_nn"
+        custom_opp = "/home/developer/Ascend/cann-9.0.0/opp/vendors/custom_nn"
         ascend_lib = "/home/developer/Ascend/ascend-toolkit/latest/lib64"
 
         # Load core libraries
@@ -134,14 +134,16 @@ def test_direct_aclnn():
     print("=" * 60)
 
     op = SleepOp()
-    test_cycles = [0, 100, 10000, 100000, 1000000, 10000000]
+    FREQ_HZ = 1.65e9  # 1650 MHz
+    test_cycles = [0, 165000, 1650000, 16500000, 165000000, 1650000000]
 
     for cycles in test_cycles:
         start = time.time()
         op.sleep(cycles)
         torch.npu.synchronize()
         elapsed = time.time() - start
-        print(f"  sleep({cycles:>10d}) -> OK  ({elapsed:.6f}s)")
+        expected = cycles / FREQ_HZ
+        print(f"  sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s")
 
     print("Direct ACLNN API test passed.\n")
 
@@ -157,13 +159,15 @@ def test_torch_interface():
     assert hasattr(torch.npu, 'sleep'), "torch.npu.sleep not registered"
     print("torch.npu.sleep interface registered.")
 
-    test_cycles = [0, 1000, 100000, 10000000]
+    FREQ_HZ = 1.65e9
+    test_cycles = [0, 165000, 1650000, 165000000]
     for cycles in test_cycles:
         start = time.time()
         torch.npu.sleep(cycles)
         torch.npu.synchronize()
         elapsed = time.time() - start
-        print(f"  torch.npu.sleep({cycles:>10d}) -> OK  ({elapsed:.6f}s)")
+        expected = cycles / FREQ_HZ
+        print(f"  torch.npu.sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s")
 
     print("Torch interface test passed.\n")
 

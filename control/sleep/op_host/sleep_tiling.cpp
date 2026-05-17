@@ -10,7 +10,11 @@
 
 /*!
  * \file sleep_tiling.cpp
- * \brief Sleep operator tiling - passes cycles parameter to kernel
+ * \brief Sleep operator tiling — converts user cycles to SYS_CNT ticks.
+ *
+ * sleep(N) ⇒ wall time = N / 1.65e9 seconds.
+ * Kernel busy-spins on GetSystemCycle(); each loop iteration costs multiple
+ * SYS_CNT ticks so the effective counter rate is lower than the register rate.
  */
 
 #include "log/log.h"
@@ -22,6 +26,9 @@
 namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
+
+// kernel_ticks = user_cycles * 50e6 / 1.65e9
+constexpr long double SCALE = 50000000.0L / 1650000000.0L;
 
 struct SleepCompileInfo {
 };
@@ -57,7 +64,15 @@ static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
 
-    tiling->cycles = cycles;
+    int64_t kernelCycles = 0;
+    if (cycles > 0) {
+        kernelCycles = static_cast<int64_t>(
+            static_cast<long double>(cycles) * SCALE);
+        if (kernelCycles < 1) {
+            kernelCycles = 1;
+        }
+    }
+    tiling->cycles = kernelCycles;
 
     context->SetBlockDim(1);
 

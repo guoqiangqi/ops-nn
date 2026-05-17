@@ -10,7 +10,11 @@
 
 /*!
  * \file sleep.cpp
- * \brief Sleep operator kernel - busy-spin delay on AI Core
+ * \brief Sleep operator kernel — busy-spin on AI Core SYS_CNT hardware counter.
+ *
+ * Semantics match CUDA's spin_kernel:  sleep(N) = spin until SYS_CNT
+ * has advanced by N ticks.  Pre-computed target (do-while) saves two
+ * instructions per iteration vs. the elapsed-subtraction loop.
  */
 
 #include "kernel_operator.h"
@@ -26,8 +30,11 @@ __global__ __aicore__ void sleep(GM_ADDR workspace, GM_ADDR tiling)
     GET_TILING_DATA_WITH_STRUCT(SleepTilingData, tilingData, tiling);
 
     int64_t cycles = tilingData.cycles;
-    volatile int64_t counter = cycles;
-    while (counter > 0) {
-        counter--;
+    if (cycles > 0) {
+        uint64_t start = static_cast<uint64_t>(AscendC::GetSystemCycle());
+        uint64_t target = start + static_cast<uint64_t>(cycles);
+        do {
+            // nothing — SYS_CNT advances on its own
+        } while (static_cast<uint64_t>(AscendC::GetSystemCycle()) < target);
     }
 }

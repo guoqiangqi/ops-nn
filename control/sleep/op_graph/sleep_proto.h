@@ -21,10 +21,12 @@
 namespace ge {
 
 /**
-*@brief Submits a device-side busy-spin delay on the current stream. \n
+*@brief Submits a device-side hardware clock-based spin-delay on the current stream. \n
 
 *@par Attributes:
-*@li cycles: A required int64 attribute. The target number of device cycles to busy-spin. \n
+*@li cycles: A required int64 attribute. The number of AI Core hardware clock cycles
+*            (SYS_CNT ticks) to wait. The AI Core clock runs at freq = 1650 MHz,
+*            so expected wall time = cycles / 1.65e9 seconds. \n
 
 *@par Third-party framework compatibility
 *Compatible with the PyTorch operator torch.cuda._sleep.

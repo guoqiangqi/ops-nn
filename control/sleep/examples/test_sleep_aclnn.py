@@ -14,7 +14,7 @@ import time
 def load_libraries():
     """Load required CANN and custom op libraries."""
     cann_lib = "/home/developer/Ascend/ascend-toolkit/latest/lib64"
-    custom_opp_path = "/home/developer/Ascend/vendors/custom_nn"
+    custom_opp_path = "/home/developer/Ascend/cann-9.0.0/opp/vendors/custom_nn"
 
     # Load core CANN libraries first
     libs_to_load = [
@@ -83,9 +83,10 @@ def test_sleep():
     assert ret == 0, f"aclrtCreateStream failed: {ret}"
     print("Create stream: OK")
 
-    # Test cases
-    test_cycles = [0, 100, 10000, 100000, 1000000, 10000000]
-    print("\n--- Test Cases ---")
+    # freq = 1650 MHz, expected time = cycles / 1.65e9
+    FREQ_HZ = 1.65e9
+    test_cycles = [0, 165000, 1650000, 16500000, 165000000, 1650000000]
+    print(f"\n--- Test Cases (freq = {FREQ_HZ/1e6:.0f} MHz) ---")
 
     for cycles in test_cycles:
         workspace_size = ctypes.c_uint64(0)
@@ -116,12 +117,8 @@ def test_sleep():
         assert ret == 0, f"Synchronize failed: {ret}"
 
         elapsed = time.time() - start
-        print(f"  sleep({cycles:>10d}) -> OK (elapsed: {elapsed:.4f}s)")
-
-        if workspace_size.value > 0:
-            libascendcl.aclrtFree.restype = ctypes.c_int
-            libascendcl.aclrtFree.argtypes = [ctypes.c_void_p]
-            libascendcl.aclrtFree(workspace_addr)
+        expected = cycles / FREQ_HZ
+        print(f"  sleep({cycles:>12d}) -> OK  elapsed: {elapsed:.4f}s  expected: {expected:.4f}s")
 
     # Cleanup
     print("\n--- Cleanup ---")
