@@ -71,6 +71,8 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
     ERROR_VARIABLE SCRIPT_ERROR
     RESULT_VARIABLE SCRIPT_RESULT
   )
+  message(STATUS "Script output: ${SCRIPT_ERROR}")
+  message(STATUS "COMMIT_ID: ${COMMIT_ID}")
   if(NOT SCRIPT_RESULT EQUAL 0)
     message(FATAL_ERROR "Failed to find internal commit id: ${SCRIPT_ERROR}")
   endif()
