@@ -18,7 +18,16 @@ import sys
 
 def find_commit(repo_path: str, public_commit_id: str) -> str:
     print(f"DEBUG: repo_path = {repo_path}", file=sys.stderr)
-    print(f"DEBUG: public_commit_id = {public_commit_id}", file=sys.stderr)
+    print(f"DEBUG: repo_path type = {type(repo_path)}", file=sys.stderr)
+    print(f"DEBUG: repo_path repr = {repr(repo_path)}", file=sys.stderr)
+    print(f"DEBUG: os.path.exists = {os.path.exists(repo_path)}", file=sys.stderr)
+    print(f"DEBUG: os.path.isdir = {os.path.isdir(repo_path)}", file=sys.stderr)
+    print(f"DEBUG: os.path.islink = {os.path.islink(repo_path)}", file=sys.stderr)
+    
+    if os.path.islink(repo_path):
+        link_target = os.readlink(repo_path)
+        print(f"DEBUG: symlink target = {link_target}", file=sys.stderr)
+        print(f"DEBUG: target exists = {os.path.exists(link_target)}", file=sys.stderr)
     
     if not os.path.isdir(repo_path):
         print(f"Error: Repository path does not exist: {repo_path}", file=sys.stderr)

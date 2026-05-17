@@ -10,8 +10,36 @@
 set(OPTENSOR_TAG_ID 66186294b92970f9f1a044619b15637d65edf8cb)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
+  message(STATUS "DEBUG: PROJECT_SOURCE_DIR = ${PROJECT_SOURCE_DIR}")
+  message(STATUS "DEBUG: Raw path before REALPATH = ${PROJECT_SOURCE_DIR}/../ops-tensor")
+  message(STATUS "DEBUG: EXISTS check result = TRUE")
+  
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
+  
+  message(STATUS "DEBUG: OPTENSOR_SOURCE_PATH after REALPATH = ${OPTENSOR_SOURCE_PATH}")
+  
+  execute_process(
+    COMMAND test -d ${PROJECT_SOURCE_DIR}/../ops-tensor
+    RESULT_VARIABLE TEST_RAW_RESULT
+  )
+  message(STATUS "DEBUG: test -d raw path result = ${TEST_RAW_RESULT}")
+  
+  execute_process(
+    COMMAND test -d ${OPTENSOR_SOURCE_PATH}
+    RESULT_VARIABLE TEST_REALPATH_RESULT
+  )
+  message(STATUS "DEBUG: test -d realpath result = ${TEST_REALPATH_RESULT}")
+  
+  execute_process(
+    COMMAND readlink -f ${PROJECT_SOURCE_DIR}/../ops-tensor
+    OUTPUT_VARIABLE READLINK_OUTPUT
+    ERROR_VARIABLE READLINK_ERROR
+    RESULT_VARIABLE READLINK_RESULT
+  )
+  message(STATUS "DEBUG: readlink -f output = ${READLINK_OUTPUT}")
+  message(STATUS "DEBUG: readlink result = ${READLINK_RESULT}")
+  
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
   
   execute_process(
