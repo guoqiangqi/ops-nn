@@ -127,6 +127,16 @@ class PyAclnnFusedQuantMatmulWeightNz(AclnnBaseApi):
         input_args = []  # 算子的入参列表
         output_packages = []  # 算子的出参数据包列表
 
+        transpose_x1 = input_data.kwargs.pop("transposeX1")
+        self.transpose_x2 = input_data.kwargs.pop("transposeX2")
+        self.is_nz = input_data.kwargs.pop("isNz")
+        input_data.kwargs.pop("out")
+
+        if transpose_x1:
+            input_data.kwargs['x1'] = input_data.kwargs['x1'].transpose(-2, -1)
+        if self.transpose_x2:
+            input_data.kwargs['x2'] = input_data.kwargs['x2'].transpose(-2, -1)
+
         x1 = input_data.kwargs['x1']
         if x1.dtype == torch.int32:
             x1_npu = torch_npu.npu_convert_weight_to_int4pack(x1.npu())
@@ -136,11 +146,6 @@ class PyAclnnFusedQuantMatmulWeightNz(AclnnBaseApi):
         if x2.dtype == torch.int32:
             x2_npu = torch_npu.npu_convert_weight_to_int4pack(x2.npu())
             input_data.kwargs['x2'] = x2_npu
-        x2 = input_data.kwargs['x2']
-
-        self.is_nz = input_data.kwargs['isNz']
-        input_data.kwargs.pop("isNz")
-        input_data.kwargs.pop("out")
 
         for i, arg in enumerate(input_data.args):
             data = self.backend.convert_input_data(arg, index=i)
@@ -163,22 +168,17 @@ class PyAclnnFusedQuantMatmulWeightNz(AclnnBaseApi):
             input_args[8] = TensorPtr()
         
         input_args[9] = TensorPtr()
-        input_args[13] = ctypes.c_long(0) # groupSize
+        input_args[11] = ctypes.c_long(0) # groupSize
         
         input_args.extend(output_packages)
         return input_args, output_packages
     
     def get_storage_shape(self, input_data: InputDataset, index=None, name=None):
         if name == "x2":
-            mat2_nd_shape = input_data.kwargs[name].shape
-
             b = input_data.kwargs['x1'].shape[:-2]
-            if input_data.kwargs['transposeX2']:
-                n, k = input_data.kwargs['x2'].shape[-2:]
-            else:
-                k, n = input_data.kwargs['x2'].shape[-2:]
+            k, n = input_data.kwargs['x2'].shape[-2:]
 
-            mat2_nd_shape = torch.Size([*b, (k + 32 - 1) // 32, (n + 16 - 1) // 16, 16, 32]) if input_data.kwargs['transposeX2'] else \
+            mat2_nd_shape = torch.Size([*b, (k + 32 - 1) // 32, (n + 16 - 1) // 16, 16, 32]) if self.transpose_x2 else \
                 torch.Size([*b, (n + 32 - 1) // 32, (k + 16 - 1) // 16, 16, 32])
             return mat2_nd_shape
         elif name is not None:
