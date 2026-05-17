@@ -188,13 +188,13 @@ tail R 与 tail A 在 step 1 的 `atmp` 计算上分歧，其余共用。
 
 #### 5.0.1 UB 五分类与 DB 策略（摘要）
 
-| 类别 | 个数 | dtype | DB |
-|------|------|-------|----|
-| `preInBuf` 复用槽 | `N_pre_reuse` 路 | D_T | 开（主链路 MTE2/vector 流水） |
-| `preInBuf` 并行槽 | `N_pre_parallel` 路 | D_T | 不开 |
-| `tmpBuf` | 2 份（主+尾，共用 Tbuf） | fp32 | 不开（主+尾代替 DB） |
-| `cacheBuf` | 1 份 = 16 KB | fp32 | 不开 |
-| `outBuf` | `N_out` 路 | D_T | 不开 |
+| 类别 | 个数 | dtype | DB | 总字节数（`unit` / `aTotal` 单位见 §5.0.3） |
+|------|------|-------|----|-----------------------------------------|
+| `preInBuf` 复用槽 | `N_pre_reuse` 路 | D_T | 开（主链路 MTE2/vector 流水） | `DB × N_pre_reuse × unit × sizeof(D_T)` |
+| `preInBuf` 并行槽 | `N_pre_parallel` 路 | D_T | 不开 | `N_pre_parallel × unit × sizeof(D_T)` |
+| `tmpBuf` | 2 份（主+尾，共用 Tbuf） | fp32 | 不开（主+尾代替 DB） | `2 × unit × sizeof(float)` |
+| `cacheBuf` | 1 份 = 16 KB | fp32 | 不开 | `cacheBufUbSize = 16 × 1024`（固定） |
+| `outBuf` | `N_out` 路 | D_T | 不开 | `N_out × aTotal × sizeof(D_T)` |
 
 `postInBuf` 默认复用 `preInBuf` 物理槽、不独立分配；`postReduceUbSize ≤ preReduceUbSize` 即可。
 
@@ -499,6 +499,27 @@ if (rUbFactor == axisShape[rSplit] && 没有更外 R 轴):
 - rUbFactor 不动，所以 R 的 MTE burst 不受影响。
 - **`FloorAlign` 是硬要求**（§5.0.4）：`atmp_new` 是 aTotal 上限，CeilAlign 任何一步都会突破预算。这跟 §5.2c 反解 `rUbFactor` 时用 FloorAlign 同源——一切"从预算上限反推合法对齐值"的步骤都得向下取。
 
+> **⚠ 扩 A 与多核并行度的紧张关系**：
+>
+> 扩 A 把 `aUbFactor` 顶到 `min(a_max_ub, ∏totalA)` 之后，若 `aBlkSplitAxisIdx == aSplitAxisIdx`（同根），§6.2 的同根约束 `aBlkFactor = max(aBlkFactor, aUbFactor)` 会把多核 factor 一并拉到同一水平，反过来压低 `usedCoreNum`。
+>
+> 典型情形（coreNum=56, fp32, K=8, a_max_ub ≈ 1160）：
+>
+> | totalA（aBlk 那根 A 维总长） | aUbFactor（扩 A 后） | aBlkFactor | usedCoreNum |
+> |---|---|---|---|
+> | 56 | 56 | 56 | 1 |
+> | 1024 | 1024 | 1024 | 1 |
+> | 4096 | 1160 | 1160 | 4 |
+> | 65536 | 1160 | 1171 | 56 |
+>
+> 只有 `totalA ≥ coreNum × a_max_ub`（本例 fp32+K=8 时约 65K）才能用满核；中等 totalA（几百到几千）只用少数核——设计上"优先吃满 UB 一次性算完"，避免多核切碎后每核都要二次 chunk。
+>
+> 如果 profiling 发现中等 totalA 多核更优，可以在 §5.3 顶部对 `atmp_new` 加一道二次钳制（**非第一版必需**）：
+> ```
+> atmp_new = min(atmp_new, max(MAX_INNER_A_INIT_ELEM, CeilDiv(totalA, coreNum)))
+> ```
+> 这会把扩 A 上限压回"每核至少分到一个 cacheline 的 A"，让 usedCoreNum 不被极端拉低。
+
 ### 5.4 UB 占用反解公式（完整参考）
 
 §5.2 给出的是反解 rUbFactor 时用到的合并形式。完整 5 类预算复用 [[reduce-ub-partition-rules]] §4.2 的 budget 不等式：UB 占用按 **对齐后** 尺寸计（DataCopyPad 会自动 padding），把"一路 preIn 的内层 UB 行元素数"记作 `unit = aUbFactorAlign × innerAProdAlign × r.i × innerRProdAlign`，则：
@@ -549,6 +570,8 @@ aBlkFactor = CeilDiv(axisShape[aBlkSplitAxisIdx], coreNum_eff);
 if (aBlkSplitAxisIdx == aSplitAxisIdx) {
     // 同根：aBlk 切完后还会在同一根上做 aUbFactor 二次切
     aBlkFactor = max(aBlkFactor, aUbFactor);       // 每核至少装一次 UB
+    // ⚠ 当 §5.3 触发扩 A 后 aUbFactor 可能很大，这里的 max() 会反过来压低 usedCoreNum——
+    //   完整紧张关系与缓解策略详见 §5.3 末尾警示块。
 }
 
 // 实际占用的核数 = 外层 A 多核组合数 × aBlk 切片数
@@ -920,6 +943,8 @@ preInBuf  (N_pre 路, D_T, 主链路开 DB)         // 一次 CopyIn 真实数�
 tmpBuf    (2 份, fp32)                         // 主+尾，二分累加 Phase A 用
 cacheBuf  (1 份, 16KB)                         // 单棵缓存树，每 A 外层 chunk 清零一次
 outBuf    (N_out 路, D_T, 不开 DB)             // 大小 = aUbFactorAlign × innerAProdAlign（reduce 后只剩 A，需 block 对齐）
+                                              //  **必须与 tmpBuf 物理分离**：AscendC ReduceSum src/dst 不支持地址重叠
+                                              //  （AscendC API 通用约束）；reduce 结果写到 outBuf，不能 in-place 覆盖 tmpBuf。
 ```
 
 > **burst 尾轴单位（取决于 tail 类型）**：
@@ -1598,6 +1623,7 @@ return
 | `axisNum` | 2 ≤ N ≤ 9 |
 | `aBlkSplitAxisIdx` | 必须是 A 轴，且 idx ≤ `aSplitAxisIdx` |
 | `aSplitAxisIdx` / `rSplitAxisIdx` | 必须分别是 A / R 轴 |
+| `ReduceSum` src/dst | **不支持地址重叠**（AscendC API 通用约束）；`outBuf` 与 `tmpBuf` 必须分配在 UB 不同段，详见 §九 |
 | 每层 cacheBuf 占用 | `aUbFactorAlign × innerAProdAlign × sizeof(float)` ≤ `cacheBufUbSize / cacheCount`（见 [[reduce-ub-partition-rules]] §3.4） |
 | cacheBuf 每层 stride 32B 对齐 | VF DataCopy 强制 32B 对齐；用 `cacheLevelStride = CeilAlign(aUbFactorAlign × innerAProdAlign, blockSize/sizeof(fp32))` 作为 stride。AR + A bundle=1 时 levelStride=8 而非 1，否则非对齐访问 → 多 chunk 场景 reduce 结果错乱。`DoCaching` / 取 root 都用 levelStride（详见 §7.3.3） |
 | 极小尾 A（axisShape × sizeof(D_T) < blockSize） | `aUbFactor` = axisShape（有效数），`aUbFactorAlign` 仍为一个 block；DataCopyPad blockLen 按真实字节算，UB 行 padding 自动 |
