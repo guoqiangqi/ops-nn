@@ -14,8 +14,8 @@
  */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "arch35/threshold_dag.h"
-#include "arch35/threshold_tiling_struct.h"
+#include "threshold_dag.h"
+#include "threshold_tiling_struct.h"
 #include "atvoss/util/dfx.h"
 #include "atvoss/elewise/elewise_sch.h"
 
