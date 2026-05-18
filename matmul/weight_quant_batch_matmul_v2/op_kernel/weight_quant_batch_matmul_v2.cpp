@@ -15,7 +15,7 @@
 
 #define K_MAX_SHAPE_DIM 0
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
 #include "weight_quant_batch_matmul_v2_constant.h"
 #include "tool.h"
 #include "kernel_operator.h"

@@ -80,40 +80,40 @@
         {
             "bin_filename": "ForeachNonFiniteCheckAndUnscale_a2660f34dd0edf38ba0bb4247b36c091",
             "inputs": [
-              [
+                [
+                    {
+                        "name": "scaled_grads",
+                        "index": 0,
+                        "dtype": "bfloat16",
+                        "format": "ND",
+                        "paramType": "dynamic",
+                        "shape": [
+                            -2
+                        ]
+                    }
+                ],
                 {
-                  "name": "scaled_grads",
-                  "index": 0,
-                  "dtype": "bfloat16",
-                  "format": "ND",
-                  "paramType": "dynamic",
-                  "shape": [
-                    -2
-                  ]
+                    "name": "found_inf",
+                    "index": 1,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ]
+                },
+                {
+                    "name": "inv_scale",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ]
                 }
             ],
-              {
-                "name": "found_inf",
-                "index": 1,
-                "dtype": "float32",
-                "format": "ND",
-                "paramType": "required",
-                "shape": [
-                  -2
-                ]
-              },
-              {
-                "name": "inv_scale",
-                "index": 2,
-                "dtype": "float32",
-                "format": "ND",
-                "paramType": "required",
-                "shape": [
-                  -2
-                ]
-              }
-            ],
             "outputs": []
-          }
+        }
     ]
 }

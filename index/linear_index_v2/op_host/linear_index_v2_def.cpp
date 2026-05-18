@@ -43,6 +43,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend950");
         this->AICore().AddConfig("ascend910_93");
         OpAICoreConfig aicoreConfig;
         aicoreConfig.Input("indices_list")
@@ -72,7 +73,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "linear_index_v2_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        // this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 
