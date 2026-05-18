@@ -21,6 +21,7 @@
 
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
+#include "utils/debug/asc_assert.h"
 
 #ifdef __DAV_FPGA__
 constexpr uint32_t THREAD_NUM_LAUNCH_BOUND_TWO_DIM = 512;
@@ -64,7 +65,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_TWO_DIM) inline void
 
     INDICES_T indicesValue = indices[gatherI];
     INDEX_SIZE_T indicesValueI = static_cast<INDEX_SIZE_T>(indicesValue);
-    INDEX_SIZE_T xIndex = indicesValueI * innerSize + innerI;    
+    INDEX_SIZE_T xIndex = indicesValueI * innerSize + innerI;
+    assert((indicesValueI < gatherDimSize) && (indicesValueI >= 0)); 
     y[yIndex] = x[xIndex];
   }
 }
