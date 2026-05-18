@@ -88,20 +88,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "mul") {
-        OP_TILING_CHECK(
-            (MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
-            CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."), return ge::GRAPH_FAILED);
-        uint64_t remainSizeForAL1BL1 =
-            args_.hasBias ? (compileInfo_.l1Size - BIAS_TABLE_NUM * DATA_SIZE_FP32) : compileInfo_.l1Size;
-        runInfo_.stepKa =
-            remainSizeForAL1BL1 / NUM_TWO / ((runInfo_.baseM + runInfo_.baseN) * runInfo_.baseK) / args_.aDtypeSize;
-        runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
-        runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
-        runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
-        return ge::GRAPH_SUCCESS;
-    }
-    // 16cast32、""、add等支持基础API全载模板
+    // 16cast32、""、add、mul等支持基础API全载模板
     ge::graphStatus status = MatMulV3BasicAswtTiling::DoOpTiling();
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
@@ -116,13 +103,6 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "mul") {
-        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
-            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-            .GetTilingKey();
-    }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
