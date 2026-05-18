@@ -50,8 +50,11 @@ generate_coverage() {
     mk_dir "${_path_to_gen}"
   fi
 
-  lcov --ignore-errors empty,mismatch,negative,source -c -d "${_source_dir}" -o "${_coverage_file}"
-  lcov --ignore-errors empty,inconsistent,mismatch,unused,negative,source -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
+  # Some CI environments ship an older geninfo/lcov that does not recognize
+  # the "empty" ignore-errors token. Keep the remaining filters so coverage
+  # collection stays compatible across toolchain versions.
+  lcov --ignore-errors mismatch,negative,source -c -d "${_source_dir}" -o "${_coverage_file}"
+  lcov --ignore-errors inconsistent,mismatch,unused,negative,source -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
  	
   logging "generated coverage file ${_coverage_file}"
 }
@@ -78,7 +81,7 @@ filter_coverage() {
                                     '*/opensource/*' \
                                     '*/common/*'    \
                                     '*/ops-nn-dev/tests/*'  \
-                                    '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" --ignore-errors inconsistent,mismatch,unused,empty,negative,source
+                                    '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" --ignore-errors inconsistent,mismatch,unused,negative,source
 }
 
 # generate html report
