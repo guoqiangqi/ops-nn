@@ -188,7 +188,8 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
             <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
             <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当数据为其他数据类型时，保持输入类型计算。</li>
             <li>2：USE_FP16，支持将输入降为FLOAT16精度计算，当输入数据类型为BFLOAT16时不支持该选项。</li>
-            <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。</li></ul>
+            <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。</li>
+            <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。目前该算子未对cubeMathType = 4做明确处理，为易用性考虑，现在将该输入路由到cubeMathType = 0。</li></ul>
         </td>
         <td>INT8</td>
         <td>-</td>
