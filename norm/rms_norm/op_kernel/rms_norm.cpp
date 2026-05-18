@@ -73,4 +73,4 @@ extern "C" __global__ __aicore__ void rms_norm(
 #endif
     }
 #endif
-}
+pooling/avg_pool3_d/op_host/avg_pool3_d_def.cpp}
