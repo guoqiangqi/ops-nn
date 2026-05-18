@@ -9,4 +9,4 @@
 # -----------------------------------------------------------------------------------------------------------
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
-        OPTYPE rms_norm_grad_quant ACLNNTYPE aclnn_exclude DEPENDENCIES norm_common)
+        OPTYPE rms_norm_grad_quant ACLNNTYPE aclnn DEPENDENCIES norm_common)
