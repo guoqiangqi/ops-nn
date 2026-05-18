@@ -188,6 +188,8 @@ ge::graphStatus EmbeddingNoContiguousTiling::CheckOutShape()
     innerSize_ = static_cast<int64_t>(xShape_.GetDim(1));
     int64_t indicesDim0Size = static_cast<int64_t>(indicesShape_.GetDim(0));
     indicesDim1Size_ = static_cast<int64_t>(indicesShape_.GetDim(1));
+    indicesTotalSize_ = (indicesDim0Size - 1) * indicesStride_[0] + (indicesDim1Size_ - 1) * (indicesStride_[1]) + 1;
+    indicesDim1Stride_ = static_cast<int64_t>(indicesStride_[1]);
     int64_t yDim0Size = static_cast<int64_t>(yShape_.GetDim(0));
     int64_t yDim1Size = static_cast<int64_t>(yShape_.GetDim(1));
     int64_t yDim2Size = static_cast<int64_t>(yShape_.GetDim(TWO));
@@ -270,6 +272,7 @@ void EmbeddingNoContiguousTiling::SetTilingData()
     m_tilingData_.set_ySize(ySize_);
     m_tilingData_.set_gatherSize(gatherSize_);
     m_tilingData_.set_innerSize(innerSize_);
+    m_tilingData_.set_indicesTotalSize(indicesTotalSize_);
     m_tilingData_.set_indicesDim1Size(indicesDim1Size_);
     m_tilingData_.set_xDim0Stride(xDim0Stride_);
     m_tilingData_.set_xDim1Stride(xDim1Stride_);
