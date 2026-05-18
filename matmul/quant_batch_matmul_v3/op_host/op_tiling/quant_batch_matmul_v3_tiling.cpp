@@ -543,8 +543,8 @@ bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, ui
     int64_t mul = 1;
     int64_t mulBound = 1;
     const char* dimName = shapeIdx == X1_INDEX ? "x1" : "x2";
-    bool is910BOr910C = socVersion == platform_ascendc::SocVersion::ASCEND910B ||
-                        socVersion == platform_ascendc::SocVersion::ASCEND910_93;
+    bool is910BOr910C = compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910B ||
+                        compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND910_93;
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
         if (!is910BOr910C) {
