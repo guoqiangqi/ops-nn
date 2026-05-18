@@ -105,17 +105,6 @@ for (...) {
 | `ZEROING` | mask 外元素置零 |
 | `MERGING` | mask 外元素保持原值 |
 
-## CastTrait
-
-```cpp
-static constexpr AscendC::Reg::CastTrait kCastTraitF32 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::Reg::RoundMode::CAST_NONE
-};
-```
-
 ## 计算操作速查
 
 ```cpp
