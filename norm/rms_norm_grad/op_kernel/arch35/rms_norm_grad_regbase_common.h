@@ -317,44 +317,44 @@ __aicore__ inline void MultiReduceSumImpl(
             __local_mem__ float* masterAddr =
                 (__ubuf__ float*)srcLocal.GetPhyAddr() + r * colsAlign2VL + int64_t(remainTile);
 
+            MaskReg pregMask;
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-            MaskReg pregLoop;
 
             for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-                pregLoop = UpdateMask<float>(remainSreg);
+                pregMask = UpdateMask<float>(remainSreg);
                 DataCopy(mainA, mainAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
                 DataCopy(mainB, mainAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
                 DataCopy(tailA, tailAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
                 DataCopy(tailB, tailAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
 
-                Add(mainA, mainA, tailA, pregLoop);
-                Add(mainB, mainB, tailB, pregLoop);
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vMean, mainA, pregLoop);
+                Add(mainA, mainA, tailA, pregMask);
+                Add(mainB, mainB, tailB, pregMask);
+                Add(mainA, mainA, mainB, pregMask);
+                ReduceSum(vMean, mainA, pregMask);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
             }
             for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-                pregLoop = UpdateMask<float>(masterSreg);
+                pregMask = UpdateMask<float>(masterSreg);
                 DataCopy(mainA, masterAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
                 DataCopy(mainB, masterAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vMean, mainA, pregLoop);
+                Add(mainA, mainA, mainB, pregMask);
+                ReduceSum(vMean, mainA, pregMask);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i), vMean, pregMerge);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-                pregLoop = UpdateMask<float>(mergeSreg);
+                pregMask = UpdateMask<float>(mergeSreg);
                 DataCopy(mainA, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
                 DataCopy(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vMean, mainA, pregLoop);
+                Add(mainA, mainA, mainB, pregMask);
+                ReduceSum(vMean, mainA, pregMask);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             {
-                pregLoop = UpdateMask<float>(meanSreg);
+                pregMask = UpdateMask<float>(meanSreg);
                 DataCopy(mainA, workAddr + 0);
-                ReduceSum(vMean, mainA, pregLoop);
+                ReduceSum(vMean, mainA, pregMask);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + static_cast<uint32_t>(r), vMean, pregMerge);
             }
         }

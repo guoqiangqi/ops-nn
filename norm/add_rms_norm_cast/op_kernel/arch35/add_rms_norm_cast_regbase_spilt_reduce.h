@@ -22,7 +22,7 @@ class KernelAddRmsNormCastRegBaseSpiltReduce {
 public:
     __aicore__ inline KernelAddRmsNormCastRegBaseSpiltReduce(TPipe* pipe)
     {
-        pipe_ = pipe;
+        this->pipe_ = pipe;
     }
 
     __aicore__ inline void Init(
@@ -31,8 +31,8 @@ public:
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
-        baseM_ = tilingData->baseM;
         baseN_ = tilingData->baseN;
+        baseM_ = tilingData->baseM;
         baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
         baseNReduceAlign_ = tilingData->baseNReduceAlign;
         powerSplit_ = tilingData->powerSplit;
@@ -316,9 +316,9 @@ private:
     GlobalTensor<T_X> gammaGm_;
     GlobalTensor<float> y1Gm_;
     GlobalTensor<T_X> y2Gm_;
-    GlobalTensor<float> rstdGm_;
     GlobalTensor<T_X> xGm_;
     GlobalTensor<float> xOutTmpGm_;
+    GlobalTensor<float> rstdGm_;
     // UB Buffer
     TQue<QuePosition::VECIN, 1> inQueueX1_;
     TQue<QuePosition::VECIN, 1> inQueueX2_;

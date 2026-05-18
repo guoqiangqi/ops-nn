@@ -487,14 +487,14 @@ private:
         auto scaleOutAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleOutLocal.GetPhyAddr());
         auto outLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yOutLocal.GetPhyAddr());
 
-        if constexpr (IsSameType<T_Y, fp4x2_e2m1_t>::value || IsSameType<T_Y, fp4x2_e1m2_t>::value) {
+        if constexpr (IsSameType<T_Y, fp4x2_e1m2_t>::value || IsSameType<T_Y, fp4x2_e2m1_t>::value) {
             ComputeMaxExpOCP<T_X>(srcAddr, maxExpAddr, totalCountInUB, loopNum);
             ComputeScaleOCP<T_X, T_Y>(maxExpAddr, scaleOutAddr, halfScaleAddr, totalScaleInUB, loopNumScale);
-            if constexpr (isOptimizeMode) {
-                ComputeDataMxfp4Optimize<T_X, T_Y, toBf16RoundMode, roundMode>(
+            if constexpr (!isOptimizeMode) {
+                ComputeDataMxfp4General<T_X, T_Y, toBf16RoundMode, roundMode>(
                     srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
             } else {
-                ComputeDataMxfp4General<T_X, T_Y, toBf16RoundMode, roundMode>(
+                ComputeDataMxfp4Optimize<T_X, T_Y, toBf16RoundMode, roundMode>(
                     srcAddr, halfScaleAddr, outLocalAddr, totalCountInUB, loopNum);
             }
         } else {

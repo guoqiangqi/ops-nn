@@ -210,8 +210,8 @@ private:
     GlobalTensor<T_X> gammaGm_;
     GlobalTensor<float> y1Gm_;
     GlobalTensor<T_X> y2Gm_;
-    GlobalTensor<float> rstdGm_;
     GlobalTensor<T_X> xGm_;
+    GlobalTensor<float> rstdGm_;
     GlobalTensor<float> wsGm_;
 
     // UB Buffer
