@@ -44,6 +44,7 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         return;
     }
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_TILING_DEFAULT(Index::IndexSimtTilingData);
 
     using indexOffsetType = std::conditional_t<IS_OVERLENGTH, uint64_t, uint32_t>;
 

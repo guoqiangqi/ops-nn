@@ -47,6 +47,7 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
     }
     TPipe tPipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_TILING_DEFAULT(IndexSimtTilingData);
 
     using inputComputeType = typename ComputeTypeBySize<X_DTYPE>::type;
     using indexOffsetType = std::conditional_t<IS_OVERLENGTH, uint64_t, uint32_t>;
