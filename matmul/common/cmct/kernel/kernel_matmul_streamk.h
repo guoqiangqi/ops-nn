@@ -32,6 +32,7 @@
 #include "../block/block_mmad_streamk.h"
 #include "../block/block_mmad_builder.h"
 #include "../epilogue/block_epilogue_streamk.h"
+#include "../epilogue/block_epilogue_streamk_fusion.h"
 #include "../epilogue/block_epilogue_elementwise.h"
 #include "../epilogue/block_epilogue_empty.h"
 #include "../block/block_scheduler_utils.h"
@@ -100,6 +101,30 @@ class KernelMatmulStreamK<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, Bloc
                           AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, bfloat16_t,
                           MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>>> ||
                           AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, bfloat16_t,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, float,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, float,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, bfloat16_t,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, bfloat16_t,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, half,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, half,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, float,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, float,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, bfloat16_t,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, bfloat16_t,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, half,
+                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>>> ||
+                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamKFusion<float, half,
                           MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>>>>>{
 public:
     __aicore__ inline KernelMatmulStreamK() {}
@@ -291,102 +316,21 @@ public:
         if ASCEND_IS_AIV {
             uint64_t lastLoopTotalCnt = (mTileNum * nTileNum * batchNum % usedCoreNum_) * skKTileNum;
             uint64_t curBlockIdxInAiv = AscendC::GetBlockIdx();
-
-            // Phase 2: SK epilogue — accumulate K partials from workspace -> cGM
-            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG);
-            SyncAll();
-            if (curBlockIdxInAiv < lastLoopTotalCnt * AscendC::GetTaskRation()) {
-                BlockEpilogue epilogueOp;
-                BlockEpilogueParams skEpilogueParams{params.epilogueArgs.cGmAddr, params.epilogueArgs.workspaceGmAddr};
-                epilogueOp.Init(skEpilogueParams, problemShape_, tileL1, bs.GetMNKTileNum(), usedCoreNum_,
-                                bs.CheckIsSkScene(0));
-                epilogueOp();
-                // Ensure MTE3 writes from SK epilogue are flushed before Phase 3 reads
-                AscendC::PipeBarrier<PIPE_MTE3>();
-            }
-
-            if constexpr (!(FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL)) {
+            if (curBlockIdxInAiv >= lastLoopTotalCnt * AscendC::GetTaskRation()) {
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG);
+                SyncAll();
                 return;
             }
 
-            // Phase 3: Elementwise fusion (ADD/MUL) — directly call FusionOp
-            if constexpr (FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL) {
-                // Wait for ALL AIV cores to finish Phase 2 SK epilogue before reading cGM
-                SyncAll();
-
-                GM_ADDR x3GmAddr = params.epilogueArgs.x3GmAddr;
-                if (x3GmAddr == nullptr) {
-                    return;
-                }
-
-                // Init FusionOp (FusionAdd/FusionMul) directly
-                using FusionOp = typename FusedEpilogue::FusionOp;
-                using FusionParams = typename FusionOp::Params;
-
-                AscendC::LocalTensor<OutType> cLocal{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-                int64_t nL1Align = AlignBlock<OutType>(nL1);
-                int64_t ubOffset = mL1 * nL1Align;
-                int64_t stageSize = 0;
-
-                FusionOp fusionOp;
-                FusionParams fusionParams{x3GmAddr};
-                fusionOp.Init(fusionParams, cLocal, mL1, nL1Align, ubOffset, stageSize);
-
-                AscendC::LocalTensor<OutType> cLocalTmp = cLocal[ubOffset];
-                AscendC::GlobalTensor<OutType> yGlobal;
-                yGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ OutType*>(params.epilogueArgs.cGmAddr));
-
-                // Partition tiles across all AIV sub-blocks
-                int64_t totalTiles = mTileNum * nTileNum * batchNum;
-                int64_t aivBlockNum = AscendC::GetBlockNum();
-
-                for (int64_t tileIdx = static_cast<int64_t>(curBlockIdxInAiv); tileIdx < totalTiles;
-                     tileIdx += aivBlockNum) {
-                    int64_t bIdx = tileIdx / (mTileNum * nTileNum);
-                    int64_t mnIdx = tileIdx % (mTileNum * nTileNum);
-                    int64_t mIdx = mnIdx / nTileNum;
-                    int64_t nIdx = mnIdx % nTileNum;
-
-                    int64_t curM = (mIdx == mTileNum - 1) ? (m_ - mIdx * mL1) : mL1;
-                    int64_t curN = (nIdx == nTileNum - 1) ? (n_ - nIdx * nL1) : nL1;
-                    int64_t curNAlign = AlignBlock<OutType>(curN);
-                    int64_t tileGmOffset = bIdx * m_ * n_ + mIdx * mL1 * n_ + nIdx * nL1;
-
-                    // Process tile in stages
-                    int64_t inputSize = curM * curNAlign;
-                    int64_t curStageSize = AscendC::Std::min(stageSize, inputSize) / curNAlign * curNAlign;
-                    if (curStageSize <= 0) continue;
-
-                    int64_t stageOffset = 0;
-                    int64_t loop = 0;
-                    while (stageOffset < inputSize) {
-                        int64_t actualStage = AscendC::Std::min(curStageSize, inputSize - stageOffset);
-                        int64_t gmOffset = tileGmOffset + loop * curStageSize / curNAlign * n_;
-
-                        // Step 1: Copy y from GM to cLocal
-                        uint16_t blockCount = static_cast<uint16_t>(actualStage / curNAlign);
-                        uint32_t blockLen = static_cast<uint32_t>(curN * sizeof(OutType));
-                        uint32_t srcStride = static_cast<uint32_t>((n_ - curN) * sizeof(OutType));
-                        AscendC::DataCopyExtParams copyInParams{blockCount, blockLen, srcStride, 0, 0};
-                        AscendC::DataCopyPad(cLocal, yGlobal[gmOffset], copyInParams, {false, 0, 0, 0});
-                        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
-                        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
-
-                        // Step 2: FusionOp — reads x3 from GM, does add/mul: cLocalTmp = cLocal op x3
-                        fusionOp(cLocal, cLocalTmp, gmOffset, curM, curN, n_, actualStage);
-
-                        // Step 3: Copy result from cLocalTmp back to yGM
-                        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
-                        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
-                        AscendC::DataCopyExtParams copyOutParams{blockCount, blockLen, 0,
-                            static_cast<uint32_t>((n_ - curN) * sizeof(OutType)), 0};
-                        AscendC::DataCopyPad(yGlobal[gmOffset], cLocalTmp, copyOutParams);
-
-                        stageOffset += actualStage;
-                        loop++;
-                    }
-                }
-            }
+            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG);
+            SyncAll();
+            BlockEpilogue epilogueOp;
+            BlockEpilogueParams skEpilogueParams{params.epilogueArgs.cGmAddr,
+                                                  params.epilogueArgs.workspaceGmAddr,
+                                                  params.epilogueArgs.x3GmAddr};
+            epilogueOp.Init(skEpilogueParams, problemShape_, tileL1, bs.GetMNKTileNum(), usedCoreNum_,
+                            bs.CheckIsSkScene(0));
+            epilogueOp();
         }
     }
 
