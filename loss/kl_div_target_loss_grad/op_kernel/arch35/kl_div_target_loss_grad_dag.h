@@ -41,16 +41,14 @@ struct KDTLGLogTargetTrue {
     using OpCopySelfCast = Bind<Vec::Cast<T, U, 0>, OpCopySelf>;
     using OpCopyTargetCast = Bind<Vec::Cast<T, U, 0>, OpCopyTarget>;
 
-    // 提前应用reduction缩放因子（防溢出）
-    using OpGradWithReduction = Bind<Vec::Muls<T>, OpCopyGradCast, Placeholder::Var<T,0>>;  // gradOutput * reduction_factor
-
-    // log_target=True时: gradTarget = gradOutput * reduction_factor * (target - self) * exp(target) + gradOutput * reduction_factor * exp(target)
+    // log_target=True时: gradTarget = gradOutput * (target - self) * exp(target) + gradOutput * exp(target)
     using OpTargetExp = Bind<Vec::Exp<T>, OpCopyTargetCast>;           // exp(target)
     using OpTargetSubSelf = Bind<Vec::Sub<T>, OpCopyTargetCast, OpCopySelfCast>;  // target - self
-    using OpGradMulDiff = Bind<Vec::Mul<T>, OpGradWithReduction, OpTargetSubSelf>;    //  gradOutput * reduction_factor * (target - self)
-    using OpGradMulDiffMulExp = Bind<Vec::Mul<T>, OpGradMulDiff, OpTargetExp>;  // gradOutput * reduction_factor * (target - self) * exp(target)
-    using OpGradMulExp = Bind<Vec::Mul<T>, OpGradWithReduction, OpTargetExp>;     // gradOutput * reduction_factor * exp(target)
-    using OpCustom = Bind<Vec::Add<T>, OpGradMulDiffMulExp, OpGradMulExp>;    //  gradOutput * reduction_factor * (target - self) * exp(target) + gradOutput * reduction_factor * exp(target)
+    using OpGradMulDiff = Bind<Vec::Mul<T>, OpCopyGradCast, OpTargetSubSelf>;    //  gradOutput * (target - self)
+    using OpGradMulDiffMulExp = Bind<Vec::Mul<T>, OpGradMulDiff, OpTargetExp>;  // gradOutput * (target - self) * exp(target)
+    using OpGradMulExp = Bind<Vec::Mul<T>, OpCopyGradCast, OpTargetExp>;     // gradOutput * exp(target)
+    using OpCustom = Bind<Vec::Add<T>, OpGradMulDiffMulExp, OpGradMulExp>;    //  gradOutput * (target - self) * exp(target) + gradOutput * exp(target)
+    using OpCustom = Bind<Vec::Muls<T>, OpCustom, Placeholder::Var<T,0>>;
 
     // 转换回输出类型
     using OpRes = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpCustom>;
