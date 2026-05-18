@@ -264,7 +264,8 @@ public:
 
         TupleShape BatchTuple = bs.GetBatchTuple();
 
-        uint64_t mainIterBatchL1 = Get<ITERBATCH_L1_IDX>(iterBatchTuple);
+        // uint64_t mainIterBatchL1 = Get<ITERBATCH_L1_IDX>(iterBatchTuple);
+        uint64_t mainIterBatchL1 = 4;
         uint64_t mainIterBatchL0 = Get<ITERBATCH_L0_IDX>(iterBatchTuple);
         uint64_t baseM = Get<ITERBATCH_BASEM_IDX>(tileL0Tuple);
         uint64_t baseN = Get<ITERBATCH_BASEN_IDX>(tileL0Tuple);
