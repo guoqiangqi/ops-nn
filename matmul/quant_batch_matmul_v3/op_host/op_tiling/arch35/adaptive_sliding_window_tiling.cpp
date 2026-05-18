@@ -12,6 +12,7 @@
  * \file adaptive_sliding_window_tiling.cc
  * \brief
  */
+#include <cmath>
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "quant_batch_matmul_v3_checker_base.h"
 #include "quant_batch_matmul_v3_checker.h"
@@ -20,6 +21,7 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "adaptive_sliding_window_tiling.h"
+#include "platform/platform_infos_def.h"
 
 using Ops::NN::MathUtil;
 using namespace QuantBatchMatmulV3Arch35TilingKey;
@@ -77,6 +79,18 @@ constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
 
 // 控核比例
 constexpr uint32_t CORE_RATIO = 2U;
+
+// 负载均衡相关常量
+constexpr uint64_t BASIC_BLOCK_K_512_BYTE = 512UL;
+constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256UL;
+constexpr uint64_t BASIC_BLOCK_K_128_BYTE = 128UL;
+constexpr uint64_t DATA_SIZE_FP32 = 4UL;
+constexpr uint64_t NUM_EIGHT = 8UL;
+constexpr uint64_t L1_SINGLE_SIZE_LIMIT = 48 * 1024UL;
+constexpr uint64_t MIN_TAIL_BLOCK_SIZE = 1024;
+constexpr uint64_t THOUSAND_NUM_BALANCE = 1000;
+constexpr double CUBE_BOUND_RATIO = 0.85;
+constexpr double EPSILON = 1e-9;
 } // namespace
 
 namespace optiling {
@@ -353,6 +367,20 @@ uint64_t AdaptiveSlidingWindowTiling::GetBatchCoreCnt() const
 
 bool AdaptiveSlidingWindowTiling::CalcBasicBlock()
 {
+    // 当compileInfo_.supportMmadS8S4为true时，使用负载均衡策略
+    if (compileInfo_.supportMmadS8S4) {
+        GetRebalanceBlock();
+        // 计算块数量
+        adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
+        adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
+        adaptiveWin_.totalBlockCnt = GetBatchCoreCnt() * adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
+        adaptiveWin_.mTail = inputParams_.mSize - (adaptiveWin_.mBlockCnt - 1UL) * adaptiveWin_.baseM;
+        adaptiveWin_.nTail = inputParams_.nSize - (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.baseN;
+        adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, aicoreParams_.aicNum);
+        adaptiveWin_.tailWinBlockCnt = adaptiveWin_.totalBlockCnt % aicoreParams_.aicNum;
+        return true;
+    }
+
     // baseM/baseN/baseK对齐原则
     // 原则1：L1上x1、x2都是NZ排布，转置可选          须满足内轴32B对齐，外轴16对齐
     // 原则2：L0上x1是Zz排布，x2是Zn排布，非转置      须满足baseM、baseN关于16对齐，baseK关于32B对齐
@@ -1763,6 +1791,259 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockBfullLoad()
         }
     }
     adaptiveWin_.mTailTile = mTile;
+}
+
+// ============== 负载均衡方法实现（迁移自BatchMatMulV3）==============
+
+double AdaptiveSlidingWindowTiling::GetHbmBW() const
+{
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return 0.0;
+    }
+    std::string coreCntStr = "32";
+    std::string ddrRateStr = "31";
+    platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
+    return GetCoreFreq() * std::atoi(coreCntStr.c_str()) * std::atoi(ddrRateStr.c_str()) /
+           static_cast<double>(KB_SIZE);
+}
+
+double AdaptiveSlidingWindowTiling::GetL2BW() const
+{
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return 0.0;
+    }
+    std::string coreCntStr = "32";
+    std::string l2RateStr = "100";
+    platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
+    return GetCoreFreq() * std::atoi(coreCntStr.c_str()) * std::atoi(l2RateStr.c_str()) /
+           static_cast<double>(KB_SIZE);
+}
+
+double AdaptiveSlidingWindowTiling::GetCoreFreq() const
+{
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return 1.65;  // 默认频率 1650MHz
+    }
+    std::string freqStr = "1650";
+    platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
+    return std::atoi(freqStr.c_str()) / static_cast<double>(THOUSAND_NUM_BALANCE);
+}
+
+uint64_t AdaptiveSlidingWindowTiling::GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit,
+                                                          bool isRightMatrix, bool isMemoryBound) const
+{
+    uint64_t shapeValue = isRightMatrix ? inputParams_.nSize : inputParams_.mSize;
+    uint64_t dtypeSize = isRightMatrix ?
+                         static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.bDtype)) :
+                         static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
+
+    // baseK限制，cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束
+    uint64_t kAlignValue = ops::CeilAlign(inputParams_.kSize, BASIC_BLOCK_SIZE_16);
+    uint64_t kLimitValue = isMemoryBound ? BASIC_BLOCK_SIZE_16 : BASIC_BLOCK_K_128_BYTE / dtypeSize;
+    uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * dtypeSize;
+
+    // L0 buffer限制
+    uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16;
+    uint64_t maxBaseBlock = std::min(aicoreParams_.l0aSize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
+
+    // bias table约束
+    if (isRightMatrix && inputParams_.hasBias) {
+        maxBaseBlock = std::min(maxBaseBlock, compileInfo_.btSize / DB_SIZE / DATA_SIZE_FP32);
+    }
+
+    // K内轴时，要求kL1至少256B对齐
+    bool isKInner = !inputParams_.transA || inputParams_.transB;
+    uint64_t kAlignUnit = isKInner ?
+                              (isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE) / dtypeSize :
+                              BASIC_BLOCK_SIZE_16;
+    uint64_t maxBaseMNWithKInner =
+        aicoreParams_.l1Size / (NUM_TWO * DB_SIZE * dtypeSize * std::min(kAlignUnit, kAlignValue));
+    maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
+
+    // 输入shape约束
+    maxBaseBlock = std::min(ops::CeilAlign(shapeValue, baseAlignUnit),
+                            ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+    return maxBaseBlock;
+}
+
+double AdaptiveSlidingWindowTiling::GetBalanceRateWithTail(uint64_t usedCoreNum, uint64_t baseM,
+                                                           uint64_t baseN) const
+{
+    // 考虑尾轮优化负载均衡率，仅针对cubebound场景生效
+    uint64_t batch = inputParams_.batchA;
+    uint64_t totalRound = batch * MathUtil::CeilDivision(inputParams_.mSize, baseM) *
+                          MathUtil::CeilDivision(inputParams_.nSize, baseN);
+    uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
+    if (mainRound == 0) {
+        return (static_cast<double>(batch) * inputParams_.mSize * inputParams_.nSize / usedCoreNum) /
+               ((mainRound + 1) * baseM * baseN);
+    }
+    uint64_t totalTailSplit = ops::FloorDiv(usedCoreNum, (totalRound - usedCoreNum * mainRound));
+    if (ops::FloorDiv(baseM * baseN, totalTailSplit) < MIN_TAIL_BLOCK_SIZE) {
+        return (static_cast<double>(batch) * inputParams_.mSize * inputParams_.nSize / usedCoreNum) /
+               ((mainRound + 1) * baseM * baseN);
+    }
+    uint64_t tailSplitSqrt = static_cast<uint64_t>(std::sqrt(totalTailSplit));
+    uint64_t offset = ops::FloorDiv(totalTailSplit - tailSplitSqrt * tailSplitSqrt, tailSplitSqrt) + 1;
+    double tailRound = 1.0 / (tailSplitSqrt * (tailSplitSqrt + offset - 1));
+    return (static_cast<double>(inputParams_.mSize) * inputParams_.nSize / usedCoreNum) /
+           ((mainRound + tailRound) * baseM * baseN);
+}
+
+void AdaptiveSlidingWindowTiling::GetBaseKRebalance()
+{
+    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
+    uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, BASIC_BLOCK_SIZE_16);
+    uint64_t maxBaseK = aicoreParams_.l0aSize / DB_SIZE / dtypeSize /
+                        std::max(adaptiveWin_.baseM, adaptiveWin_.baseN);
+
+    if (kValueAlign <= maxBaseK) {
+        adaptiveWin_.baseK = kValueAlign;
+        return;
+    }
+
+    // K外轴场景
+    if (inputParams_.transA && !inputParams_.transB) {
+        adaptiveWin_.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_SIZE_16);
+        return;
+    }
+
+    // K内轴场景：优先256B对齐
+    if (maxBaseK * dtypeSize >= BASIC_BLOCK_K_256_BYTE) {
+        adaptiveWin_.baseK = ops::FloorAlign(maxBaseK, BASIC_BLOCK_K_256_BYTE / dtypeSize);
+        return;
+    }
+
+    // 小K场景：从候选集中选择
+    std::vector<uint64_t> baseKCandidate = {128, 64, 32, 16};
+    for (uint64_t baseK : baseKCandidate) {
+        if (maxBaseK >= baseK) {
+            adaptiveWin_.baseK = baseK;
+            return;
+        }
+    }
+}
+
+void AdaptiveSlidingWindowTiling::GetRebalanceBlock()
+{
+    // 获取规格，计算相关性能指标
+    double hbmBW = GetHbmBW();
+    double l2BW = GetL2BW();
+    double singleCoreComputePower = GetCoreFreq() * NUM_EIGHT;
+    double balanceRateEdge = 0.9;
+    double cmr = (static_cast<double>(inputParams_.mSize) + inputParams_.nSize) /
+                 (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
+    double computePower = singleCoreComputePower * compileInfo_.aicNum;
+
+    // 初始化usedCoreNum
+    basicTiling_.usedCoreNum = compileInfo_.aicNum;
+    uint64_t usedCoreNum = basicTiling_.usedCoreNum;
+
+    // 切K场景，要求输出size同时小于L0C和UB
+    uint64_t baseMNBufferLimit = usedCoreNum == compileInfo_.aicNum ?
+                                     aicoreParams_.l0cSize :
+                                     std::min(aicoreParams_.l0cSize, aicoreParams_.ubSize);
+
+    uint64_t batchNum = inputParams_.batchA;
+    double l2CacheUsage =
+        std::max(static_cast<double>(batchNum * (inputParams_.mSize + inputParams_.nSize) *
+                                      inputParams_.kSize * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype))) /
+                     static_cast<double>(aicoreParams_.l2Size),
+                 1.0);
+
+    double cubeBoundEdge = (l2BW / computePower) +
+                           l2CacheUsage * (1 - l2BW / hbmBW) * cmr -
+                           (1 + l2BW / hbmBW) / inputParams_.kSize;
+
+    uint64_t baseMBest = std::min(ops::CeilAlign(inputParams_.mSize, BASIC_BLOCK_SIZE_16),
+                                  static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+    uint64_t baseNBest = std::max(static_cast<uint64_t>(BASIC_BLOCK_SIZE_16),
+                                  std::min(ops::CeilAlign(inputParams_.nSize, BASIC_BLOCK_SIZE_16),
+                                           ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest,
+                                                           static_cast<uint64_t>(BASIC_BLOCK_SIZE_16))));
+    double cubeBoundParamBest = (1.0 / baseMBest) + (1.0 / baseNBest);
+    bool isMemoryBound = cubeBoundParamBest > cubeBoundEdge;
+    uint64_t innerAlignUnit = isMemoryBound ? static_cast<uint64_t>(BASIC_BLOCK_SIZE_128) :
+                                             static_cast<uint64_t>(BASIC_BLOCK_SIZE_64);
+
+    // fixpipe bound场景下，要求baseN是256B对齐，发挥搬出带宽
+    double fixpBoundEdge = (inputParams_.mSize * inputParams_.nSize * hbmBW) /
+                           ((inputParams_.mSize + inputParams_.nSize) * l2BW);
+    uint64_t dtypeSizeA = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
+    uint64_t dtypeSizeB = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.bDtype));
+    uint64_t baseMAlignUnit = inputParams_.transA ? innerAlignUnit / dtypeSizeA :
+                                                     static_cast<uint64_t>(BASIC_BLOCK_SIZE_16);
+    uint64_t baseNAlignUnit = (static_cast<double>(inputParams_.kSize) < fixpBoundEdge) ?
+                                  (BASIC_BLOCK_K_256_BYTE / dtypeSizeB) :
+                                  (inputParams_.transB ? static_cast<uint64_t>(BASIC_BLOCK_SIZE_16) :
+                                                          innerAlignUnit / dtypeSizeB);
+
+    // 计算候选解集的上界
+    uint64_t maxBaseM = GetMaxBaseWithLimit(baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
+    uint64_t maxBaseN = GetMaxBaseWithLimit(baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
+
+    adaptiveWin_.baseM = std::max(static_cast<uint64_t>(BASIC_BLOCK_SIZE_16),
+                                   std::min(maxBaseM, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)));
+    adaptiveWin_.baseN = std::max(static_cast<uint64_t>(BASIC_BLOCK_SIZE_16),
+                                   std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 /
+                                                                      adaptiveWin_.baseM, baseNAlignUnit)));
+
+    double cubeBoundParam = (1.0 / adaptiveWin_.baseM) + (1.0 / adaptiveWin_.baseN);
+    cubeBoundEdge = cubeBoundEdge * CUBE_BOUND_RATIO;
+    double balanceRate = GetBalanceRateWithTail(usedCoreNum, adaptiveWin_.baseM, adaptiveWin_.baseN);
+
+    // 搜索最优解
+    for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
+        uint64_t curMaxBaseN = std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 /
+                                                                  curBaseM, baseNAlignUnit));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN;
+             curBaseN -= baseNAlignUnit) {
+            double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
+            double curBalanceRate = GetBalanceRateWithTail(usedCoreNum, curBaseM, curBaseN);
+
+            // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
+            if (balanceRate >= balanceRateEdge && curCubeBoundParam > cubeBoundParam &&
+                curCubeBoundParam > cubeBoundEdge) {
+                continue;
+            }
+
+            // 当前解满足cubebound并且负载均衡率更高
+            bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
+            // 综合评选负载均衡和计算访存能力
+            bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (cubeBoundParam / balanceRate)) ||
+                               ((std::abs(curCubeBoundParam / curBalanceRate - cubeBoundParam / balanceRate) < EPSILON) &&
+                                curBalanceRate > balanceRate);
+
+            if (cubeBoundCond || balanceCond) {
+                adaptiveWin_.baseM = curBaseM;
+                adaptiveWin_.baseN = curBaseN;
+                cubeBoundParam = curCubeBoundParam;
+                balanceRate = curBalanceRate;
+            }
+        }
+    }
+
+    // 最终约束
+    adaptiveWin_.baseM = std::min(ops::CeilAlign(inputParams_.mSize, BASIC_BLOCK_SIZE_16), adaptiveWin_.baseM);
+    adaptiveWin_.baseN = std::min(ops::CeilAlign(inputParams_.nSize, BASIC_BLOCK_SIZE_16), adaptiveWin_.baseN);
+    GetBaseKRebalance();
+
+    // 更新核心数
+    uint64_t mCore = MathUtil::CeilDivision(inputParams_.mSize, adaptiveWin_.baseM);
+    uint64_t nCore = MathUtil::CeilDivision(inputParams_.nSize, adaptiveWin_.baseN);
+    basicTiling_.usedCoreNum = static_cast<uint32_t>(std::min(batchNum * mCore * nCore, usedCoreNum));
+
+    // 设置dbL0c
+    basicTiling_.dbL0c = (adaptiveWin_.baseM * adaptiveWin_.baseN * DATA_SIZE_FP32 * DB_SIZE <=
+                          aicoreParams_.l0cSize) ? DB_SIZE : 1U;
+
+    // 禁用尾窗口逻辑（负载均衡模式下）
+    adaptiveWin_.useTailWinLogic = false;
 }
 
 } // namespace optiling
