@@ -62,6 +62,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_TWO_DIM) inline void
     INDEX_SIZE_T gatherI = Simt::UintDiv(yIndex, m0, shift0);
     INDEX_SIZE_T innerI = yIndex  - gatherI * innerSize;
 
+    assert((gatherI < gatherDimSize) && (indices[gatherI] < gatherDimSize) && ((static_cast<INDEX_SIZE_T>(indices[gatherI]) * innerSize + innerI) < gatherDimSize));
     INDICES_T indicesValue = indices[gatherI];
     INDEX_SIZE_T indicesValueI = static_cast<INDEX_SIZE_T>(indicesValue);
     INDEX_SIZE_T xIndex = indicesValueI * innerSize + innerI;    
