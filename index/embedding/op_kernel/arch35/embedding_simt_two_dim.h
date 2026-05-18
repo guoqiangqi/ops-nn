@@ -21,6 +21,7 @@
 
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
+#include "utils/debug/asc_assert.h"
 
 #ifdef __DAV_FPGA__
 constexpr uint32_t THREAD_NUM_LAUNCH_BOUND_TWO_DIM = 512;
@@ -43,7 +44,7 @@ private:
     static __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_TWO_DIM) inline void GatherSimt(
         const INDEX_SIZE_T yIndexBase, INDEX_SIZE_T currentCoreElements, INDEX_SIZE_T m0, INDEX_SIZE_T shift0,
         INDEX_SIZE_T innerSize, INDEX_SIZE_T gatherDimSize, __gm__ X_T* x, __gm__ INDICES_T* indices,
-        __gm__ volatile X_T* y);
+        __gm__ volatile X_T* y, INDEX_SIZE_T gatherSize);
 
 private:
     GlobalTensor<X_T> xGm_;
@@ -58,7 +59,7 @@ __simt_vf__ __aicore__
 LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_TWO_DIM) inline void EmbeddingSimtTwoDim<X_T, INDICES_T, INDEX_SIZE_T>::GatherSimt(
     const INDEX_SIZE_T yIndexBase, INDEX_SIZE_T currentCoreElements, INDEX_SIZE_T m0, INDEX_SIZE_T shift0,
     INDEX_SIZE_T innerSize, INDEX_SIZE_T gatherDimSize, __gm__ X_T* x, __gm__ INDICES_T* indices,
-    __gm__ volatile X_T* y)
+    __gm__ volatile X_T* y, INDEX_SIZE_T gatherSize)
 {
     for (INDEX_SIZE_T index = static_cast<INDEX_SIZE_T>(threadIdx.x); index < currentCoreElements;
          index += static_cast<INDEX_SIZE_T>(blockDim.x)) {
@@ -69,6 +70,7 @@ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_TWO_DIM) inline void EmbeddingSimtTwoDim<X_
         INDICES_T indicesValue = indices[gatherI];
         INDEX_SIZE_T indicesValueI = static_cast<INDEX_SIZE_T>(indicesValue);
         INDEX_SIZE_T xIndex = indicesValueI * innerSize + innerI;
+        assert(((gatherI < gatherSize) && (gatherI >= 0)) && ((indicesValueI < gatherDimSize) && (indicesValueI >= 0)));
         y[yIndex] = x[xIndex];
     }
 }
@@ -92,6 +94,7 @@ __aicore__ inline void EmbeddingSimtTwoDim<X_T, INDICES_T, INDEX_SIZE_T>::Proces
     INDEX_SIZE_T gatherDimSize = static_cast<INDEX_SIZE_T>(tilingData_->gatherDimSize);
     INDEX_SIZE_T innerSize = static_cast<INDEX_SIZE_T>(tilingData_->innerSize);
     INDEX_SIZE_T currentCoreElements = static_cast<INDEX_SIZE_T>(tilingData_->perCoreElements);
+    INDEX_SIZE_T gatherSize = static_cast<INDEX_SIZE_T>(tilingData_->gatherSize);
     if (blockIdx == tilingData_->needCoreNum - 1) {
         currentCoreElements = static_cast<INDEX_SIZE_T>(tilingData_->lastCoreElements);
     }
@@ -105,7 +108,7 @@ __aicore__ inline void EmbeddingSimtTwoDim<X_T, INDICES_T, INDEX_SIZE_T>::Proces
         INDEX_SIZE_T yIndexBase = blockIdx * tilingData_->perCoreElements;
         asc_vf_call<GatherSimt>(dim3(threadNum), yIndexBase, currentCoreElements, m0, shift0, innerSize, gatherDimSize,
                                 (__gm__ X_T*)(xGm_.GetPhyAddr()), (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()),
-                                (__gm__ volatile X_T*)(yGm_.GetPhyAddr()));
+                                (__gm__ volatile X_T*)(yGm_.GetPhyAddr()), gatherSize);
     }
 }
 } // namespace Embedding
