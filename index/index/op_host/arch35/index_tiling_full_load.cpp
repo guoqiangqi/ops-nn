@@ -251,11 +251,11 @@ uint64_t IndexFullLoadTiling::GetTilingKey() const
     // TODO  remove comments here, base + dim_num * 10 + maskMode
     uint32_t fullLoadMode = 0;
     if (inputShape_.GetDimNum() == 1) {
-        fullLoadMode = FULL_LOAD_1D;
+        fullLoadMode = INDEX_FULL_LOAD_1D;
     } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_0) {
-        fullLoadMode = FULL_LOAD_2D_MASK_0;
+        fullLoadMode = INDEX_FULL_LOAD_2D_MASK_0;
     } else if (inputShape_.GetDimNum() == 2 && maskMode_ == MASK_MODE_1) {
-        fullLoadMode = FULL_LOAD_2D_MASK_1;
+        fullLoadMode = INDEX_FULL_LOAD_2D_MASK_1;
     }
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
     return GET_TPL_TILING_KEY(GenXDtype(), fullLoadMode, 0, 0, 0, 0, 0);
