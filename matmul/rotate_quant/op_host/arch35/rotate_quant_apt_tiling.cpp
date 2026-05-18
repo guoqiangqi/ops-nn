@@ -450,4 +450,20 @@ ge::graphStatus RotateQuantAptTiling::PostTiling()
 REGISTER_TILING_TEMPLATE_WITH_ARCH(RotateQuant, RotateQuantAptTiling, 
                                     static_cast<int32_t>(NpuArch::DAV_3510), 0);
 
+static ge::graphStatus RotateQuantAptTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingContext is null!");
+    return Ops::NN::Optiling::TilingRegistryArch::GetInstance().DoTilingImpl(context);
+}
+
+static ge::graphStatus TilingParseForRotateQuantApt(gert::TilingParseContext* context)
+{
+    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingParseContext is null!");
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(RotateQuant)
+    .Tiling(RotateQuantAptTilingFunc)
+    .TilingParse<RotateQuantAptCompileInfo>(TilingParseForRotateQuantApt);
+
 } // namespace optiling
