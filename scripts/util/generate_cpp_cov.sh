@@ -49,7 +49,15 @@ build_ignore_errors() {
   local version
   version=$(get_lcov_version)
   
-  if [[ -n "$version" ]] && version_ge "$version" "1.14"; then
+  logging "lcov version: $version"
+  local ret=1
+  if [[ -n "$version" ]]; then
+    version_ge "$version" "1.14"
+    ret=$?
+  fi
+  logging "version_ge return code: $ret"
+  
+  if [[ $ret -eq 0 ]]; then
     echo "empty,$base_errors"
   else
     echo "$base_errors"
@@ -61,7 +69,15 @@ build_ignore_errors_remove() {
   local version
   version=$(get_lcov_version)
   
-  if [[ -n "$version" ]] && version_ge "$version" "1.14"; then
+  logging "lcov version: $version"
+  local ret=1
+  if [[ -n "$version" ]]; then
+    version_ge "$version" "1.14"
+    ret=$?
+  fi
+  logging "version_ge return code: $ret"
+  
+  if [[ $ret -eq 0 ]]; then
     echo "empty,$base_errors"
   else
     echo "$base_errors"
