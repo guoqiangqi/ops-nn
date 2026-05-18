@@ -22,7 +22,7 @@
 #define IS_BIAS_ELEWISE ((TILING_KEY % 10) == 1)
 #define IS_BIAS_BROADCAST ((TILING_KEY % 10) == 2)
 
-template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
+template <typename T, int TILING_KEY, bool HAS_RES_OUT = false, int BUFFER_NUM = 1>
 class KernelAddLayerNormQuantBase {
 public:
     __aicore__ inline KernelAddLayerNormQuantBase()
@@ -79,11 +79,18 @@ public:
         xGm.SetGlobalBuffer((__gm__ T*)(x) + block_idx * this->gmOffset_);
     }
 
+    __aicore__ inline void InitLayerNormResGlobalTensors(GM_ADDR layernormRes)
+    {
+        if constexpr (HAS_RES_OUT) {
+            layernormResGm.SetGlobalBuffer((__gm__ T*)(layernormRes) + block_idx * this->gmOffset_);
+        }
+    }
+
     __aicore__ inline void InitWorkSpaceGlobalTensors(GM_ADDR workspace)
     {}
 
 protected:
-    GlobalTensor<T> x1Gm, x2Gm, gammaGm, betaGm, biasGm, xGm;
+    GlobalTensor<T> x1Gm, x2Gm, gammaGm, betaGm, biasGm, xGm, resOutGm;
     GlobalTensor<int8_t> y1Gm, y2Gm;
 
     uint32_t numCore;
