@@ -150,11 +150,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::CheckContext()
     auto outputShape = context_->GetOutputShape(Y_OUTPUT_IDX);
     auto outputDesc = context_->GetOutputDesc(Y_OUTPUT_IDX);
     auto attrs = context_->GetAttrs();
-
-    OP_TILING_CHECK(
-        attrs == nullptr, OP_LOGE(inputParams_.opName, "Function context_.GetAttrs() failed!"),
-        return ge::GRAPH_FAILED);
-
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);

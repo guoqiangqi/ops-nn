@@ -70,7 +70,7 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
         inputParams_.kSize % K_ALIGN_SIZE > 0 || inputParams_.kSize <= K_ALIGN_SIZE,
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "kSize", inputParams_.kSize, "must be aligned to 32 and > 32"),
         return false);
-    
+
     OP_CHECK_IF((inputParams_.cDtype != ge::DT_BF16) && (inputParams_.cDtype != ge::DT_FLOAT16),
              OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "y", inputParams_.cDtype, "only DT_BF16 or DT_FLOAT16"),
              return false);
@@ -165,10 +165,10 @@ ge::graphStatus QuantBatchMatmulV4RegBase::PostTiling()
 {
     OP_LOGD(inputParams_.opName, "final tiling data size: %zu", tilingDataSize_);
 
-    OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
-                    OP_LOGE(inputParams_.opName, "tiling data size[%zu] not aligned to 8",
-                                                    tilingDataSize_),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0,
+        OP_LOGE(inputParams_.opName, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
+        return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     context_->SetBlockDim(tilingData_->cubeNumBlocksM * tilingData_->cubeNumBlocksN);
 

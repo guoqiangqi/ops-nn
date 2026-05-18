@@ -48,7 +48,7 @@ inline bool IsNotEmptyShape(const gert::StorageShape* storageShape)
 
 inline bool IsFormatNZ(ge::Format format)
 {
-    return format == ge::FORMAT_FRACTAL_NZ || 
+    return format == ge::FORMAT_FRACTAL_NZ ||
            format == ge::FORMAT_FRACTAL_NZ_C0_4 ||
            format == ge::FORMAT_FRACTAL_NZ_C0_32;
 
@@ -137,10 +137,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
     auto compileInfoPtr = compileInfoPtr_ ? compileInfoPtr_.get() :
         reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
-    if (compileInfoPtr == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "compileInfoPtr is null");
-        return ge::GRAPH_FAILED;
-    }
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
     inputParams_.supportL0c2Out = compileInfoPtr->supportL0c2Out;
     inputParams_.supportL12BtBf16 = compileInfoPtr->supportL12BtBf16;
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
@@ -246,16 +243,22 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(), "only DT_FLOAT4_E2M1 supported for per_group NZ"),
         return false);
     // check y dtype
-    OP_TILING_CHECK(inputParams_.cDtype != ge::DT_BF16 && inputParams_.cDtype != ge::DT_FLOAT16,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(), "only DT_BF16 and DT_FLOAT16 supported"),
+    OP_TILING_CHECK(
+        inputParams_.cDtype != ge::DT_BF16 && inputParams_.cDtype != ge::DT_FLOAT16,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
+            "only DT_BF16 and DT_FLOAT16 supported"),
         return false);
     if (inputParams_.antiQuantType != QuantType::MX) {
         // check yScale dtype
         OP_TILING_CHECK(yScaleDesc == nullptr,
             OP_LOGE(inputParams_.opName, "yScaleDesc is null"),
             return false);
-        OP_TILING_CHECK(yScaleDesc->GetDataType() != ge::DT_UINT64,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "yScale", ge::TypeUtils::DataTypeToSerialString(yScaleDesc->GetDataType()).c_str(), "only DT_UINT64 supported"),
+        OP_TILING_CHECK(
+            yScaleDesc->GetDataType() != ge::DT_UINT64,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                inputParams_.opName, "yScale", ge::TypeUtils::DataTypeToSerialString(yScaleDesc->GetDataType()).c_str(),
+                "only DT_UINT64 supported"),
             return false);
     }
     return AnalyzeBiasDtype(biasDesc) && AnalyzeX1scaleDtype(x1ScaleDesc) && AnalyzeX2scaleDtype(x2ScaleDesc);
@@ -280,7 +283,10 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1scaleDtype(const gert::CompileTimeTe
         inputParams_.x1ScaleDtype = x1ScaleDesc->GetDataType();
         OP_TILING_CHECK(
             inputParams_.x1ScaleDtype != ge::DT_FLOAT8_E8M0,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x1Scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.x1ScaleDtype).c_str(), "only DT_FLOAT8_E8M0 supported"),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                inputParams_.opName, "x1Scale",
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.x1ScaleDtype).c_str(),
+                "only DT_FLOAT8_E8M0 supported"),
             return false);
     }
     return true;
@@ -314,25 +320,29 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeTranspose()
     // check transposeX1
     auto transposeX1 = attrs->GetAttrPointer<bool>(TRANSPOSE_X1_INDEX);
     OP_TILING_CHECK(transposeX1 == nullptr,
-        OP_LOGE(inputParams_.opName, "TransposeX1 false can not be nullptr"),
+        OP_LOGE(inputParams_.opName, "TransposeX1 can not be nullptr"),
         return false);
-    OP_TILING_CHECK(*transposeX1 != false,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1", *transposeX1, "only false is supported"),
+    OP_TILING_CHECK(
+        *transposeX1 != false,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            inputParams_.opName, "transposeX1", *transposeX1, "only false is supported"),
         return false);
     inputParams_.transA = transposeX1 != nullptr && *transposeX1;
     // check transposeX2
     auto transposeX2 = attrs->GetAttrPointer<bool>(TRANSPOSE_X2_INDEX);
     OP_TILING_CHECK(transposeX2 == nullptr,
-        OP_LOGE(inputParams_.opName, "TransposeX2 true can not be nullptr"),
+        OP_LOGE(inputParams_.opName, "TransposeX2 can not be nullptr"),
         return false);
     OP_TILING_CHECK(
         inputParams_.bFormat == ge::FORMAT_ND && *transposeX2 != true,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", *transposeX2, "only true is supported in ND format"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            inputParams_.opName, "transposeX2", *transposeX2, "only true is supported in ND format"),
         return false);
     if (inputParams_.antiQuantType == QuantType::MX) {
         OP_TILING_CHECK(
             inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && *transposeX2 != true,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX2", *transposeX2, "only true is supported in NZ format"),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "transposeX2", *transposeX2, "only true is supported in NZ format"),
             return false);
     } else {
         OP_TILING_CHECK(
@@ -604,10 +614,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
     auto compileInfoPtr = compileInfoPtr_
                               ? compileInfoPtr_.get()
                               : reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
-    if (compileInfoPtr == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "compileInfoPtr is null");
-        return ge::GRAPH_FAILED;
-    }
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
 
     aivNum_ = compileInfoPtr->aivNum;
     aicNum_ = compileInfoPtr->aicNum;
@@ -716,14 +723,10 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::InstantiateTilingData()
 {
     if (tilingData_ == nullptr) {
         tilingDataManager_ = std::make_unique<qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams>();
-        OP_TILING_CHECK(tilingDataManager_ == nullptr,
-                        OP_LOGE(inputParams_.opName, "failed to instantiate tilingData"),
-                        return ge::GRAPH_FAILED);
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingDataManager_);
         tilingData_ = tilingDataManager_.get();
     }
-    OP_TILING_CHECK(tilingData_ == nullptr,
-        OP_LOGE(inputParams_.opName, "failed to instantiate tilingData"),
-        return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
     OP_TILING_CHECK(context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
         OP_LOGE(inputParams_.opName,
             "tiling data capacity %zu < actual tiling data size %zu",

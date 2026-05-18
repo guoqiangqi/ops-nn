@@ -83,10 +83,13 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
                     OP_LOGE(inputParams_.opName, "X1Offset should be null."), return false);
     // x2ffset可取FLOAT
     auto offsetDesc = context_->GetOptionalInputDesc(GetOffsetIdx());
-    OP_TILING_CHECK((offsetDesc && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr) &&
-                        offsetDesc->GetDataType() != ge::DT_FLOAT,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Offset", ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(), "must be FLOAT"),
-                    return false);
+    OP_TILING_CHECK(
+        (offsetDesc && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr) &&
+            offsetDesc->GetDataType() != ge::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams_.opName, "x2Offset", ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType()).c_str(),
+            "must be FLOAT"),
+        return false);
     // yOffset不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(Y_OFFSET_INDEX_V4) != nullptr &&
                      context_->GetOptionalInputShape(Y_OFFSET_INDEX_V4) != nullptr),
@@ -95,14 +98,19 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
     OP_TILING_CHECK(
         context_->GetOptionalInputDesc(GetScaleIdx()) != nullptr &&
             !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64),
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(), "must be UINT64/INT64"),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams_.opName, "x2Scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+            "must be UINT64/INT64"),
         return false);
     // bias可取INT32
-    OP_TILING_CHECK((context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
-                     context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
-                        inputParams_.biasDtype != ge::DT_INT32,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(), "must be INT32"),
-                    return false);
+    OP_TILING_CHECK(
+        (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
+         context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
+            inputParams_.biasDtype != ge::DT_INT32,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
+            "must be INT32"),
+        return false);
     // x1Scale不存在
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
                      context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr),
@@ -113,13 +121,20 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckDtypesInRange() const
                     OP_LOGE(inputParams_.opName, "YScale should be null."), return false);
     if (inputParams_.isLut) {
         // LUT场景，x2 UINT1/INT2对应x2Table INT4, x2 INT4对应x2Table INT8
-        OP_TILING_CHECK((inputParams_.bDtype == ge::DT_INT2 || inputParams_.bDtype == ge::DT_UINT1) &&
-                            inputParams_.x2TableDtype != ge::DT_INT4,
-                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Table", ge::TypeUtils::DataTypeToSerialString(inputParams_.x2TableDtype).c_str(), "must be INT4 when x2 is UINT1/INT2"),
-                        return false);
+        OP_TILING_CHECK(
+            (inputParams_.bDtype == ge::DT_INT2 || inputParams_.bDtype == ge::DT_UINT1) &&
+                inputParams_.x2TableDtype != ge::DT_INT4,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                inputParams_.opName, "x2Table",
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.x2TableDtype).c_str(),
+                "must be INT4 when x2 is UINT1/INT2"),
+            return false);
         OP_TILING_CHECK(
             inputParams_.bDtype == ge::DT_INT4 && inputParams_.x2TableDtype != ge::DT_INT8,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Table", ge::TypeUtils::DataTypeToSerialString(inputParams_.x2TableDtype).c_str(), "must be INT8 when x2 is INT4"),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                inputParams_.opName, "x2Table",
+                ge::TypeUtils::DataTypeToSerialString(inputParams_.x2TableDtype).c_str(),
+                "must be INT8 when x2 is INT4"),
             return false);
     }
     return true;
@@ -140,15 +155,21 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CalcSingleLutSize(const ge::DataType bD
                                                            uint64_t &singleLutSize) const
 {
     auto dtypeBitLengthIterator = DTYPE_BIT_LENGTH_MAP.find(x2TableDtype);
-    OP_TILING_CHECK(dtypeBitLengthIterator == DTYPE_BIT_LENGTH_MAP.end(),
-                    OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(inputParams_.opName, ge::TypeUtils::DataTypeToSerialString(x2TableDtype).c_str(), "x2TableDtype", "DTYPE_BIT_LENGTH_MAP", "dtype not found in bit length map"),
-                    return false);
+    OP_TILING_CHECK(
+        dtypeBitLengthIterator == DTYPE_BIT_LENGTH_MAP.end(),
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(
+            inputParams_.opName, ge::TypeUtils::DataTypeToSerialString(x2TableDtype).c_str(), "x2TableDtype",
+            "DTYPE_BIT_LENGTH_MAP", "dtype not found in bit length map"),
+        return false);
     uint64_t bitLength = dtypeBitLengthIterator->second;
 
     auto dtypeIdxSizeIterator = DTYPE_INDEX_SIZE_MAP.find(bDtype);
-    OP_TILING_CHECK(dtypeIdxSizeIterator == DTYPE_INDEX_SIZE_MAP.end(),
-                    OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(inputParams_.opName, ge::TypeUtils::DataTypeToSerialString(bDtype).c_str(), "bDtype", "DTYPE_INDEX_SIZE_MAP", "dtype not found in index size map"),
-                    return false);
+    OP_TILING_CHECK(
+        dtypeIdxSizeIterator == DTYPE_INDEX_SIZE_MAP.end(),
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(
+            inputParams_.opName, ge::TypeUtils::DataTypeToSerialString(bDtype).c_str(), "bDtype",
+            "DTYPE_INDEX_SIZE_MAP", "dtype not found in index size map"),
+        return false);
     uint64_t idxSize = dtypeIdxSizeIterator->second;
 
     singleLutSize = ops::CeilAlign(idxSize * bitLength, LUT_ALIGN_BIT_LENGTH) / bitLength;
@@ -173,11 +194,14 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2TableShape() const
                     OP_LOGE(inputParams_.opName, "failed to calculate single LUT size"), return false);
     OP_TILING_CHECK(
         ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) * singleLutSize != inputParams_.x2TableKSize,
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(inputParams_.opName, "x2TableKSize", inputParams_.x2TableKSize, "should be ceilDiv(kSize, groupSizeK) * singleLutSize"),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            inputParams_.opName, "x2TableKSize", inputParams_.x2TableKSize,
+            "should be ceilDiv(kSize, groupSizeK) * singleLutSize"),
         return false);
     OP_TILING_CHECK(
         ops::CeilDiv(inputParams_.nSize, inputParams_.groupSizeN) != inputParams_.x2TableNSize,
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(inputParams_.opName, "x2TableNSize", inputParams_.x2TableNSize, "should be ceilDiv(nSize, groupSizeN)"),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            inputParams_.opName, "x2TableNSize", inputParams_.x2TableNSize, "should be ceilDiv(nSize, groupSizeN)"),
         return false);
     return true;
 }

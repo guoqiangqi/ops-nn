@@ -63,8 +63,11 @@ bool AdaptiveSlidingWindowTilingV4::CheckShape(const std::vector<gert::Shape *> 
 {
     if (x2TableShape != nullptr) {
         auto x2TableShapeLen = x2TableShape->GetStorageShape().GetDimNum();
-        OP_TILING_CHECK(x2TableShapeLen != 2,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Table", x2TableShapeLen, "must be 2 dimensions"), return false);
+        OP_TILING_CHECK(
+            x2TableShapeLen != 2,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                inputParams_.opName, "x2Table", x2TableShapeLen, "must be 2 dimensions"),
+            return false);
         // the x2Table is transposed
         inputParams_.x2TableNSize =
             static_cast<uint64_t>(x2TableShape->GetStorageShape().GetDim(x2TableShapeLen - LAST_SECOND_DIM_INDEX));
@@ -92,9 +95,7 @@ ge::graphStatus AdaptiveSlidingWindowTilingV4::CheckContext()
     auto outputShape = context_->GetOutputShape(0);
     auto outputDesc = context_->GetOutputDesc(0);
     auto attrs = context_->GetAttrs();
-    OP_TILING_CHECK(attrs == nullptr,
-                    OP_LOGE(inputParams_.opName, "Function context_->GetAttrs() failed!"),
-                    return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto dtypeAttr = attrs->GetAttrPointer<int64_t>(0);
 
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
@@ -227,7 +228,7 @@ bool AdaptiveSlidingWindowTilingV4::SetPlatformInfoForTiling()
         InitCompileInfo();
         auto mmCompileInfo = reinterpret_cast<const QuantBatchMatmulV4CompileInfo *>(context_->GetCompileInfo());
         OP_TILING_CHECK(mmCompileInfo == nullptr,
-                        OP_LOGE(inputParams_.opName, "get compile info is null"), return false);
+                        OP_LOGE(inputParams_.opName, "compile info is null"), return false);
         try {
             compileInfoPtr_ = std::make_unique<QuantBatchMatmulV4CompileInfo>(*mmCompileInfo);
         } catch (const std::bad_alloc &e) {

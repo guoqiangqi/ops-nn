@@ -162,9 +162,7 @@ ge::graphStatus AdaptiveSlidingWindowBasicTilingV4::CheckContext()
     auto outputShape = context_->GetOutputShape(0);
     auto outputDesc = context_->GetOutputDesc(0);
     auto attrs = context_->GetAttrs();
-    OP_TILING_CHECK(
-        attrs == nullptr, OP_LOGE(inputParams_.opName, "Function context_->GetAttrs() failed!"),
-        return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto dtypeAttr = attrs->GetAttrPointer<int64_t>(0);
 
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
