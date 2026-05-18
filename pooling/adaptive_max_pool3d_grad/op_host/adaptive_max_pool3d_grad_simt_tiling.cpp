@@ -43,9 +43,17 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::DoOpTiling()
 
 ge::graphStatus AdaptiveMaxPool3dGradTilingSimt::PostTiling()
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.dGrad * inputData.hGrad * inputData.wGrad;
-    int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
-    int64_t blockNum = Ops::Base::CeilDiv(outDataCount, threads);
+    int64_t blockNum;
+    if (tilingData_->isOverLap) {
+        int64_t totalNC = inputData.nX * inputData.cX;
+        constexpr int64_t detThreadDim = 512;
+        blockNum = Ops::Base::CeilDiv(totalNC, detThreadDim);
+    } else {
+        int64_t outDataCount = inputData.nX * inputData.cX * inputData.dGrad * inputData.hGrad * inputData.wGrad;
+        int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
+        blockNum = Ops::Base::CeilDiv(outDataCount, threads);
+    }
+    blockNum = std::max(blockNum, static_cast<int64_t>(1));
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum_));
     context_->SetBlockDim(blockNum);
     context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);

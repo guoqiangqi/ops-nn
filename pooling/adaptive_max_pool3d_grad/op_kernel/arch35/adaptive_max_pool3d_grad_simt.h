@@ -139,6 +139,51 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGra
 }
 
 template <typename VALUE_T, typename OFFSET_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveMaxPool3dGradNcdhwDetSimt(
+    const __gm__ VALUE_T* gradData,
+    const __gm__ OFFSET_T* argmaxData,
+    const SimtDivT<OFFSET_T> nDims,
+    const SimtDivT<OFFSET_T> cDims,
+    const SimtDivT<OFFSET_T> inD,
+    const SimtDivT<OFFSET_T> inH,
+    const SimtDivT<OFFSET_T> inW,
+    const SimtDivT<OFFSET_T> outD,
+    const SimtDivT<OFFSET_T> outH,
+    const SimtDivT<OFFSET_T> outW,
+    __gm__ VALUE_T* xGradData)
+{
+    using DIV_T = SimtDivT<OFFSET_T>;
+    using INDEX_T = uint64_t;
+
+    const INDEX_T totalNC = static_cast<INDEX_T>(nDims) * static_cast<INDEX_T>(cDims);
+    const INDEX_T dhOutPlaneSize =
+        static_cast<INDEX_T>(inD) * static_cast<INDEX_T>(inH) * static_cast<INDEX_T>(inW);
+    const INDEX_T inPlaneSize =
+        static_cast<INDEX_T>(outD) * static_cast<INDEX_T>(outH) * static_cast<INDEX_T>(outW);
+    const INDEX_T cStride = static_cast<INDEX_T>(cDims) * inPlaneSize;
+
+    const INDEX_T threadStart =
+        static_cast<INDEX_T>(Simt::GetBlockIdx()) * static_cast<INDEX_T>(Simt::GetThreadNum()) +
+        static_cast<INDEX_T>(Simt::GetThreadIdx());
+    const INDEX_T threadStride =
+        static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
+
+    for (INDEX_T ncIdx = threadStart; ncIdx < totalNC; ncIdx += threadStride) {
+        const DIV_T n = static_cast<DIV_T>(ncIdx / static_cast<INDEX_T>(cDims));
+        const DIV_T c = static_cast<DIV_T>(ncIdx - static_cast<INDEX_T>(n) * static_cast<INDEX_T>(cDims));
+        const INDEX_T ncGradOffset = ncIdx * dhOutPlaneSize;
+        const INDEX_T ncXGradOffset = static_cast<INDEX_T>(n) * cStride +
+                                       static_cast<INDEX_T>(c) * inPlaneSize;
+
+        for (INDEX_T dhwIdx = 0; dhwIdx < dhOutPlaneSize; dhwIdx++) {
+            OFFSET_T maxIdx = argmaxData[ncGradOffset + dhwIdx];
+            INDEX_T inputIdx = ncXGradOffset + static_cast<INDEX_T>(maxIdx);
+            xGradData[inputIdx] += gradData[ncGradOffset + dhwIdx];
+        }
+    }
+}
+
+template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void GradAccumFloatSimt(
     const __gm__ VALUE_T* gradData,
     const __gm__ OFFSET_T* argmaxData,
@@ -192,6 +237,62 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void GradAccumFloatSimt(
         if (isOverLap) {
             asc_atomic_add(&floatBuf[inputIdx], gradVal);
         } else {
+            floatBuf[inputIdx] += gradVal;
+        }
+    }
+    __syncthreads();
+    if (Simt::GetThreadIdx() == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+}
+
+template <typename VALUE_T, typename OFFSET_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void GradAccumFloatDetSimt(
+    const __gm__ VALUE_T* gradData,
+    const __gm__ OFFSET_T* argmaxData,
+    const SimtDivT<OFFSET_T> nDims,
+    const SimtDivT<OFFSET_T> cDims,
+    const SimtDivT<OFFSET_T> inD,
+    const SimtDivT<OFFSET_T> inH,
+    const SimtDivT<OFFSET_T> inW,
+    const SimtDivT<OFFSET_T> outD,
+    const SimtDivT<OFFSET_T> outH,
+    const SimtDivT<OFFSET_T> outW,
+    __gm__ float* floatBuf)
+{
+    using DIV_T = SimtDivT<OFFSET_T>;
+    using INDEX_T = uint64_t;
+
+    const INDEX_T totalNC = static_cast<INDEX_T>(nDims) * static_cast<INDEX_T>(cDims);
+    const INDEX_T dhOutPlaneSize =
+        static_cast<INDEX_T>(inD) * static_cast<INDEX_T>(inH) * static_cast<INDEX_T>(inW);
+    const INDEX_T inPlaneSize =
+        static_cast<INDEX_T>(outD) * static_cast<INDEX_T>(outH) * static_cast<INDEX_T>(outW);
+    const INDEX_T cStride = static_cast<INDEX_T>(cDims) * inPlaneSize;
+
+    const INDEX_T threadStart =
+        static_cast<INDEX_T>(Simt::GetBlockIdx()) * static_cast<INDEX_T>(Simt::GetThreadNum()) +
+        static_cast<INDEX_T>(Simt::GetThreadIdx());
+    const INDEX_T threadStride =
+        static_cast<INDEX_T>(Simt::GetBlockNum()) * static_cast<INDEX_T>(Simt::GetThreadNum());
+
+    for (INDEX_T ncIdx = threadStart; ncIdx < totalNC; ncIdx += threadStride) {
+        const DIV_T n = static_cast<DIV_T>(ncIdx / static_cast<INDEX_T>(cDims));
+        const DIV_T c = static_cast<DIV_T>(ncIdx - static_cast<INDEX_T>(n) * static_cast<INDEX_T>(cDims));
+        const INDEX_T ncGradOffset = ncIdx * dhOutPlaneSize;
+        const INDEX_T ncXGradOffset = static_cast<INDEX_T>(n) * cStride +
+                                       static_cast<INDEX_T>(c) * inPlaneSize;
+
+        for (INDEX_T dhwIdx = 0; dhwIdx < dhOutPlaneSize; dhwIdx++) {
+            OFFSET_T maxIdx = argmaxData[ncGradOffset + dhwIdx];
+            INDEX_T inputIdx = ncXGradOffset + static_cast<INDEX_T>(maxIdx);
+
+            float gradVal;
+            if constexpr (std::is_same<VALUE_T, bfloat16_t>::value) {
+                gradVal = __bfloat162float(gradData[ncGradOffset + dhwIdx]);
+            } else {
+                gradVal = __half2float(gradData[ncGradOffset + dhwIdx]);
+            }
             floatBuf[inputIdx] += gradVal;
         }
     }
@@ -273,9 +374,15 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Process()
 
         auto gradData = (__gm__ float *)grad_.GetPhyAddr();
         auto argmaxData = (__gm__ OFFSET_T *)argmax_.GetPhyAddr();
-        Simt::VF_CALL<AdaptiveMaxPool3dGradNcdhwSimt<float, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM), gradData, argmaxData,
-            nDims, cDims, inD, inH, inW, outD, outH, outW, isOverLap, xGradData);
+        if (isOverLap) {
+            Simt::VF_CALL<AdaptiveMaxPool3dGradNcdhwDetSimt<float, OFFSET_T>>(
+                Simt::Dim3(THREAD_DIM), gradData, argmaxData,
+                nDims, cDims, inD, inH, inW, outD, outH, outW, xGradData);
+        } else {
+            Simt::VF_CALL<AdaptiveMaxPool3dGradNcdhwSimt<float, OFFSET_T>>(
+                Simt::Dim3(THREAD_DIM), gradData, argmaxData,
+                nDims, cDims, inD, inH, inW, outD, outH, outW, isOverLap, xGradData);
+        }
     } else {
         auto floatBufPtr = (__gm__ float *)floatBuf_.GetPhyAddr();
         Simt::VF_CALL<InitOutputZeroSimt<float>>(Simt::Dim3(THREAD_DIM), outputSize, floatBufPtr);
@@ -283,9 +390,15 @@ __aicore__ inline void AdaptiveMaxPool3dGradSimt<VALUE_T, OFFSET_T>::Process()
 
         auto gradData = (__gm__ VALUE_T *)grad_.GetPhyAddr();
         auto argmaxData = (__gm__ OFFSET_T *)argmax_.GetPhyAddr();
-        Simt::VF_CALL<GradAccumFloatSimt<VALUE_T, OFFSET_T>>(
-            Simt::Dim3(THREAD_DIM), gradData, argmaxData,
-            nDims, cDims, inD, inH, inW, outD, outH, outW, isOverLap, floatBufPtr);
+        if (isOverLap) {
+            Simt::VF_CALL<GradAccumFloatDetSimt<VALUE_T, OFFSET_T>>(
+                Simt::Dim3(THREAD_DIM), gradData, argmaxData,
+                nDims, cDims, inD, inH, inW, outD, outH, outW, floatBufPtr);
+        } else {
+            Simt::VF_CALL<GradAccumFloatSimt<VALUE_T, OFFSET_T>>(
+                Simt::Dim3(THREAD_DIM), gradData, argmaxData,
+                nDims, cDims, inD, inH, inW, outD, outH, outW, isOverLap, floatBufPtr);
+        }
         AscendC::SyncAll();
 
         auto outPtr = (__gm__ VALUE_T *)xGrad_.GetPhyAddr();
