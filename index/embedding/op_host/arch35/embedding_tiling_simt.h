@@ -36,6 +36,7 @@ BEGIN_TILING_DATA_DEF(EmbeddingTilingDataSimtTwoDim)
 TILING_DATA_FIELD_DEF(int16_t, needCoreNum);
 TILING_DATA_FIELD_DEF(int16_t, threadNum);
 TILING_DATA_FIELD_DEF(int32_t, gatherDimSize);
+TILING_DATA_FIELD_DEF(int32_t, gatherSize);
 TILING_DATA_FIELD_DEF(int32_t, innerSize);
 TILING_DATA_FIELD_DEF(int32_t, perCoreElements);
 TILING_DATA_FIELD_DEF(int32_t, lastCoreElements);
