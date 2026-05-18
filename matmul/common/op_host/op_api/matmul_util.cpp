@@ -1958,36 +1958,36 @@ bool IsTransposeLastTwoDims(const aclTensor *tensor) {
 }
 
 aclnnStatus SetMmSupportDType(MmOpInfo &mmOpInfo, int8_t cubeMathType) {
-  bool dtypeMismatch = mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.mat2_dtype;
-  bool tensorFloat = mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT ||
-                     mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;
-  bool tensorBfloat16 = mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 ||
+    bool dtypeMismatch = mmOpInfo.ori_info.self_dtype != mmOpInfo.ori_info.mat2_dtype;
+    bool tensorFloat = mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT ||
+                        mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;
+    bool tensorBfloat16 = mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 ||
                         mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16;
-  auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
 
-  bool lowPrecisionInput =
-      (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16) ||
-      (mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT16);
-  if (!IsInputSupportFp32()) {
-    mmOpInfo.support_info.self_dtype = DataType::DT_FLOAT16;
-    mmOpInfo.support_info.mat2_dtype = DataType::DT_FLOAT16;
-  } else if (IsInputSupportFp32() && cubeMathType == USE_FP16 && (!tensorBfloat16)) {
-    // FP16
-    mmOpInfo.support_info.self_dtype = DataType::DT_FLOAT16;
-    mmOpInfo.support_info.mat2_dtype = DataType::DT_FLOAT16;
-    mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT16;
-  } else if (IsInputSupportFp32() && dtypeMismatch && (tensorFloat || tensorBfloat16)) {
-    // BF16或者存在FP32输入则全部dtype统一到FP32
-    mmOpInfo.support_info.self_dtype = DataType::DT_FLOAT;
-    mmOpInfo.support_info.mat2_dtype = DataType::DT_FLOAT;
-    mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
-  } else if (IsInputSupportFp32() && cubeMathType == USE_FP32_ADD && lowPrecisionInput) {
-    mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
-  } else if (npuArch == NpuArch::DAV_3510 && lowPrecisionInput &&
-    (mmOpInfo.ori_info.output_dtype == DataType::DT_FLOAT)) {
-    mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
-  } 
-  return ACLNN_SUCCESS;
+    bool lowPrecisionInput =
+        (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16) ||
+        (mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT16);
+    if (!IsInputSupportFp32()) {
+        mmOpInfo.support_info.self_dtype = DataType::DT_FLOAT16;
+        mmOpInfo.support_info.mat2_dtype = DataType::DT_FLOAT16;
+    } else if (IsInputSupportFp32() && cubeMathType == USE_FP16 && (!tensorBfloat16)) {
+        // FP16
+        mmOpInfo.support_info.self_dtype = DataType::DT_FLOAT16;
+        mmOpInfo.support_info.mat2_dtype = DataType::DT_FLOAT16;
+        mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT16;
+    } else if (IsInputSupportFp32() && dtypeMismatch && (tensorFloat || tensorBfloat16)) {
+        // BF16或者存在FP32输入则全部dtype统一到FP32
+        mmOpInfo.support_info.self_dtype = DataType::DT_FLOAT;
+        mmOpInfo.support_info.mat2_dtype = DataType::DT_FLOAT;
+        mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
+    } else if (IsInputSupportFp32() && cubeMathType == USE_FP32_ADD && lowPrecisionInput) {
+        mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
+    } else if (npuArch == NpuArch::DAV_3510 && lowPrecisionInput &&
+        (mmOpInfo.ori_info.output_dtype == DataType::DT_FLOAT)) {
+        mmOpInfo.support_info.output_dtype = DataType::DT_FLOAT;
+    } 
+    return ACLNN_SUCCESS;
 }
 
 aclnnStatus SetMmSupportFormat(const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo) {
