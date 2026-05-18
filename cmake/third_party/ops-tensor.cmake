@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID d523e5fee545cc6420ff8bf95c0adde1a0d27d55)
+set(OPTENSOR_TAG_ID 49ef735d3e41af9036d09cb507c66b6f397e981e)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
@@ -16,7 +16,7 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   
   execute_process(
     COMMAND python3 ${PROJECT_SOURCE_DIR}/scripts/util/find_commit.py 
-                    --repo-path "${OPTENSOR_SOURCE_PATH}" 
+                    --repo-path "${PROJECT_SOURCE_DIR}/../ops-tensor" 
                     --commit "${OPTENSOR_TAG_ID}"
     OUTPUT_VARIABLE COMMIT_ID
     OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -88,7 +88,7 @@ else()
 
   FetchContent_Declare(
     ops-tensor
-    GIT_REPOSITORY ${OPTENSOR_GIT_URL}
+    GIT_REPOSITORY https://gitcode.com/liuyufan0725/ops-tensor.git
     GIT_TAG ${OPTENSOR_TAG_ID}
     GIT_PROGRESS TRUE
     SOURCE_DIR ${CANN_3RD_LIB_PATH}/ops-tensor)

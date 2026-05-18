@@ -27,7 +27,7 @@ def find_commit(repo_path: str, public_commit_id: str) -> str:
     
     try:
         result = subprocess.run(
-            ["git", "log", "--all", "--oneline", "--grep=" + public_commit_id],
+            ["git", "log", "--all", "--format=%H", "--grep=" + public_commit_id],
             cwd=repo_path,
             capture_output=True,
             text=True,
