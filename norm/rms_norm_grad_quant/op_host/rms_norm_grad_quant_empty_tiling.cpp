@@ -318,8 +318,12 @@ bool RmsNormGradQuantEmptyTiling::IsCapable()
     const gert::StorageShape* dy_shape = context_->GetInputShape(0);
     const gert::StorageShape* gamma = context_->GetInputShape(3);
     auto gamma_dim_num = gamma->GetStorageShape().GetDimNum();
+    auto dyDimNum = dy_shape->GetStorageShape().GetDimNum();
+    if (dyDimNum < gamma_dim_num) {
+        return false;
+    }
     int64_t row_val = 1;
-    for (uint32_t i = 0; i < dy_shape->GetStorageShape().GetDimNum() - gamma_dim_num; i++) {
+    for (uint32_t i = 0; i < dyDimNum - gamma_dim_num; i++) {
         row_val *= dy_shape->GetStorageShape().GetDim(i);
     }
     if (row_val == 0) {

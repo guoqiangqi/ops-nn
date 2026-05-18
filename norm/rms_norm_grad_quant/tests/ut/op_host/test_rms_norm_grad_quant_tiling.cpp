@@ -491,3 +491,136 @@ TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_bf16_scalex_no_zp
     EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
         ge::GRAPH_SUCCESS);
 }
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_regbase_dx_split_dgamma_large)
+{
+    // cols=8192 > DX_UB_FACTOR(6144) => dx SPLIT_D
+    // rows=1024, cols=8192 => dgamma WITH_LARGE_ROWS
+    gert::StorageShape dy_shape = {{1024, 8192}, {1024, 8192}};
+    gert::StorageShape x_shape = {{1024, 8192}, {1024, 8192}};
+    gert::StorageShape rstd_shape = {{1024}, {1024}};
+    gert::StorageShape gamma_shape = {{8192}, {8192}};
+    gert::StorageShape dx_out_shape = {{1024, 8192}, {1024, 8192}};
+    gert::StorageShape dgamma_out_shape = {{8192}, {8192}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 0, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_big_m_with_scalex_zp)
+{
+    gert::StorageShape dy_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape x_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape rstd_shape = {{4096}, {4096}};
+    gert::StorageShape gamma_shape = {{1024}, {1024}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape dgamma_out_shape = {{1024}, {1024}};
+
+    std::vector<gert::StorageShape*> inputs = {
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {
+        ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT32};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 1};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingKey, 9000);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_big_m_div_mode_false)
+{
+    gert::StorageShape dy_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape x_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape rstd_shape = {{4096}, {4096}};
+    gert::StorageShape gamma_shape = {{1024}, {1024}};
+    gert::StorageShape dx_out_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape dgamma_out_shape = {{1024}, {1024}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 0, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, false, tilingKey),
+        ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingKey, 9000);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_big_m_bf16)
+{
+    gert::StorageShape dy_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape x_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape rstd_shape = {{4096}, {4096}};
+    gert::StorageShape gamma_shape = {{1024}, {1024}};
+    gert::StorageShape dx_out_shape = {{4096, 1024}, {4096, 1024}};
+    gert::StorageShape dgamma_out_shape = {{1024}, {1024}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_BF16, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 0, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingKey, 9000);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_rows0_with_scalex_zp)
+{
+    gert::StorageShape dy_shape = {{0, 64}, {0, 64}};
+    gert::StorageShape x_shape = {{0, 64}, {0, 64}};
+    gert::StorageShape rstd_shape = {{0}, {0}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape scales_x_shape = {{1}, {1}};
+    gert::StorageShape zero_point_x_shape = {{1}, {1}};
+    gert::StorageShape dx_out_shape = {{0, 64}, {0, 64}};
+    gert::StorageShape dgamma_out_shape = {{64}, {64}};
+
+    std::vector<gert::StorageShape*> inputs = {
+        &dy_shape, &x_shape, &rstd_shape, &gamma_shape, &scales_x_shape, &zero_point_x_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {
+        ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT32};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_HIFLOAT8, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 1, 1};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RmsNormGradQuantTilingTest, rms_norm_grad_quant_empty_rows0_bf16)
+{
+    gert::StorageShape dy_shape = {{0, 64}, {0, 64}};
+    gert::StorageShape x_shape = {{0, 64}, {0, 64}};
+    gert::StorageShape rstd_shape = {{0}, {0}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape dx_out_shape = {{0, 64}, {0, 64}};
+    gert::StorageShape dgamma_out_shape = {{64}, {64}};
+
+    std::vector<gert::StorageShape*> inputs = {&dy_shape, &x_shape, &rstd_shape, &gamma_shape};
+    std::vector<gert::StorageShape*> outputs = {&dx_out_shape, &dgamma_out_shape};
+    std::vector<ge::DataType> inputDtypes = {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<ge::DataType> outputDtypes = {ge::DT_BF16, ge::DT_FLOAT};
+    std::vector<uint32_t> irInstanceNum = {1, 1, 1, 1, 0, 0};
+
+    uint64_t tilingKey = 0;
+    EXPECT_EQ(RunRmsNormGradQuantTiling(inputs, outputs, inputDtypes, outputDtypes, irInstanceNum, true, tilingKey),
+        ge::GRAPH_SUCCESS);
+}

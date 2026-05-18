@@ -307,7 +307,7 @@ public:
         uint32_t colsTail = colsAlign2VL_ - colsAlignBlock_;
         constexpr uint32_t oneRepeat = V_LENGTH;
         uint16_t repeatCount = DivCeil(colsTail, oneRepeat);
-        int64_t cols = colsAlignBlock_;
+        uint32_t cols = colsAlignBlock_;
         if (colsTail > 0) {
             __VEC_SCOPE__
             {

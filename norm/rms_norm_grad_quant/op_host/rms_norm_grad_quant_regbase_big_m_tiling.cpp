@@ -51,7 +51,7 @@ bool RmsNormGradQuantBigMTiling::IsCapable()
 
 ge::graphStatus RmsNormGradQuantBigMTiling::DoOpTiling()
 {
-    tilingKey_ = TILING_KEY_BIG_M;
+    computeModeDx_ = rms_norm_grad_quant::ComputeModeDx::FULL_LOAD;
     computeModeDgamma_ = rms_norm_grad_quant::ComputeModeDgamma::BIG_M;
     // dgamma 切分
     ge::graphStatus statusGamma = DgammaDoTiling();

@@ -420,6 +420,8 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
             powerofTwoValueDx += 1;
             bodyPart_ = std::pow(TWO, powerofTwoValueDx);
         }
+    } else {
+        bodyPart_ = 1;
     }
 
     return ge::GRAPH_SUCCESS;
