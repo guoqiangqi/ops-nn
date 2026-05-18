@@ -269,6 +269,7 @@ aclnnStatus aclnnAscendAntiQuant(
 
 ## 约束说明
 
+- 当输入x是int4类型时，不支持非连续。
 - 确定性计算：
   - aclnnAscendAntiQuant默认确定性实现。
 

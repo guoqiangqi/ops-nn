@@ -13,6 +13,7 @@
 #include "opdev/op_log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/common_types.h"
+#include "opdev/tensor_view_utils.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
@@ -402,6 +403,11 @@ aclnnStatus aclnnAscendAntiQuantGetWorkspaceSize(
     }
 
     // input参数如果非连续，需要转连续
+    if (x->GetDataType() == op::DataType::DT_INT4 && !IsContiguous(x)) {
+        OP_LOGD("when x is of type int4, it must be contiguous");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     auto xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
     CHECK_RET(xContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
