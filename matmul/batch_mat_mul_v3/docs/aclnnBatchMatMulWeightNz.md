@@ -116,7 +116,8 @@ aclnnStatus aclnnBatchMatMulWeightNz(
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
         <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。不支持该选项。</li>
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。当输入数据类型为BFLOAT16时不支持该选项。</li>
-        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。不支持该选项。</li></ul>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。不支持该选项。</li>
+        <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
       </td>
       <td>INT8</td>
       <td>-</td>
@@ -144,6 +145,12 @@ aclnnStatus aclnnBatchMatMulWeightNz(
       <td>-</td>
     </tr>
   </tbody></table>
+
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=2，当输入数据类型是FLOAT32，会转换为FLOAT16计算；当输入为其他数据类型时不做处理；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=4，目前该算子未对cubeMathType = 4做明确处理，为易用性考虑，现在将该输入路由到cubeMathType = 0。
 
 - **返回值：**
 
