@@ -176,5 +176,50 @@ __aicore__ inline void StoreRegToOutput(__local_mem__ T* dstAddr, RegTensor<floa
     }
 }
 
+template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
+__aicore__ inline void VFWelfordParallelUpdateCommon(
+    __local_mem__ X1_TYPE* x1Local, __local_mem__ X2_TYPE* x2Local, __local_mem__ BIAS_TYPE* biasLocal,
+    __local_mem__ BIAS_TYPE* xOutLocal, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
+    uint64_t calLen, uint16_t loopCount, float scale)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> x1;
+        RegTensor<float> tmpMean;
+        RegTensor<float> tmpVar;
+        RegTensor<float> delta1;
+        RegTensor<float> delta2;
+        RegTensor<float> delta3;
+        RegTensor<float> delat4;
+        MaskReg pregLoop;
+        uint32_t sreg0 = calLen;
+        for (uint16_t i = 0; i < loopCount; i++) {
+            pregLoop = UpdateMask<float>(sreg0);
+            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
+                x1Local, x2Local, biasLocal, x1, pregLoop, i * VL_FP32, i * VL_FP32, i * VL_FP32);
+            StoreRegToOutput(xOutLocal, x1, pregLoop, i * VL_FP32);
+            if constexpr (INIT) {
+                Duplicate(tmpMean, 0.0, pregLoop);
+            } else {
+                DataCopy(tmpMean, tmpMeanLocal + i * VL_FP32);
+            }
+            Sub(delta1, x1, tmpMean, pregLoop);
+            Muls(delta2, delta1, scale, pregLoop);
+            Add(tmpMean, tmpMean, delta2, pregLoop);
+            DataCopy(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
+
+            if constexpr (INIT) {
+                Duplicate(tmpVar, 0.0, pregLoop);
+            } else {
+                DataCopy(tmpVar, tmpVarLocal + i * VL_FP32);
+            }
+            Sub(delta3, x1, tmpMean, pregLoop);
+            Mul(delat4, delta1, delta3, pregLoop);
+            Add(tmpVar, tmpVar, delat4, pregLoop);
+            DataCopy(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
+        }
+    }
+}
+
 } // namespace AddLayerNorm
 #endif // ADD_LAYER_NORM_REGBASE_COMMON_H

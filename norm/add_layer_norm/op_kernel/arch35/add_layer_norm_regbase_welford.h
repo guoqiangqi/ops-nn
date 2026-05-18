@@ -280,60 +280,6 @@ public:
     }
 
     /*
-      Welford update 阶段计算公式如下:
-      count += 1
-      delta = new_value - mean
-      mean += (delta / count)
-      delta2 = new_value - mean
-      var += delta * delta2
-      return count, mean, var
-    */
-    template <bool INIT>
-    __aicore__ inline void VFWelfordParallelUpdateCommon(
-        __local_mem__ X1_TYPE* x1Local, __local_mem__ X2_TYPE* x2Local, __local_mem__ BIAS_TYPE* biasLocal,
-        __local_mem__ BIAS_TYPE* xOutLocal, __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
-        uint64_t calLen, uint16_t loopCount, float scale)
-    {
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> tmpMean;
-            RegTensor<float> tmpVar;
-            RegTensor<float> delta1;
-            RegTensor<float> delta2;
-            RegTensor<float> delta3;
-            RegTensor<float> delat4;
-            MaskReg pregLoop;
-            uint32_t sreg0 = calLen;
-            for (uint16_t i = 0; i < loopCount; i++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                    x1Local, x2Local, biasLocal, x1, pregLoop, i * VL_FP32, i * VL_FP32, i * VL_FP32);
-                StoreRegToOutput(xOutLocal, x1, pregLoop, i * VL_FP32);
-                if constexpr (INIT) {
-                    Duplicate(tmpMean, 0.0, pregLoop);
-                } else {
-                    DataCopy(tmpMean, tmpMeanLocal + i * VL_FP32);
-                }
-                Sub(delta1, x1, tmpMean, pregLoop);
-                Muls(delta2, delta1, scale, pregLoop);
-                Add(tmpMean, tmpMean, delta2, pregLoop);
-                DataCopy(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
-
-                if constexpr (INIT) {
-                    Duplicate(tmpVar, 0.0, pregLoop);
-                } else {
-                    DataCopy(tmpVar, tmpVarLocal + i * VL_FP32);
-                }
-                Sub(delta3, x1, tmpMean, pregLoop);
-                Mul(delat4, delta1, delta3, pregLoop);
-                Add(tmpVar, tmpVar, delat4, pregLoop);
-                DataCopy(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
-            }
-        }
-    }
-
-    /*
       Welford Finalize对齐场景计算公式如下:
       finalize_mean = sum_fun(mean) / parallel_N
       finalize_delta = mean - finalize_mean
@@ -352,8 +298,8 @@ public:
     {
         uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
         uint16_t dichotomyAddReminderLoopCount = CEIL_DIV(dichotomyAddReminder, VL_FP32);
-        uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
         uint32_t tmpReduceCount = dichotomyAddPower / VL_FP32;
+        uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
         uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
         __VEC_SCOPE__
         {
@@ -367,8 +313,8 @@ public:
             RegTensor<float> var;
             RegTensor<float> deltaL;
             RegTensor<float> deltaR;
-            RegTensor<float> one;
             RegTensor<float> rstd;
+            RegTensor<float> one;
             MaskReg pregLoop;
             MaskReg pregMain = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
             MaskReg pregMerge = CreateMask<float, AscendC::MicroAPI::MaskPattern::VL1>();
@@ -514,11 +460,11 @@ public:
             RegTensor<float> rstd;
             RegTensor<float> tmp;
 
+            uint32_t sreg0;
             MaskReg pregLoop;
             MaskReg pregLoop1;
             MaskReg pregMain = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
             MaskReg pregMerge = CreateMask<float, AscendC::MicroAPI::MaskPattern::VL1>();
-            uint32_t sreg0;
 
             // 整块使用tailCountScale,尾块使用tailCountScale
             for (uint16_t i = 0; i < welfordDiffLoopCount; i++) {
@@ -698,8 +644,8 @@ public:
         uint16_t welfordReminderLoopCount = welfordDiffReminderAlign / VL_FP32;
 
         uint16_t dichotomyAddReminderRealLoopCount = CEIL_DIV(dichotomyAddReminder, VL_FP32);
-        uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
         uint32_t tmpReduceCount = dichotomyAddPower / VL_FP32;
+        uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
         uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
 
         uint32_t dichotomyAddReminderAfterSplit =
@@ -906,8 +852,8 @@ public:
         // 二分累加
         uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
         uint16_t dichotomyAddReminderLoopCount = CEIL_DIV(dichotomyAddReminder, VL_FP32);
-        uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
         uint32_t tmpReduceCount = dichotomyAddPower / VL_FP32;
+        uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
         uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
         uint32_t dichotomyAddReminderRoundUp = dichotomyAddReminderLoopCount * VL_FP32;
 
@@ -1195,10 +1141,10 @@ public:
                 float scale = (float)1.0 / static_cast<float>(count);
 
                 if (j == 0) {
-                    VFWelfordParallelUpdateCommon<true>(
+                    AddLayerNorm::VFWelfordParallelUpdateCommon<true, X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
                         x1Addr, x2Addr, biasAddr, xAddr, tmpMeanAddr, tmpVarAddr, copyLen, loopCount, scale);
                 } else {
-                    VFWelfordParallelUpdateCommon<false>(
+                    AddLayerNorm::VFWelfordParallelUpdateCommon<false, X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
                         x1Addr, x2Addr, biasAddr, xAddr, tmpMeanAddr, tmpVarAddr, copyLen, loopCount, scale);
                 }
 
@@ -1209,16 +1155,16 @@ public:
                     CopyXToGm(xLocal, outputOffsetTemp, copyLen);
                 }
 
-                xQueue_.FreeTensor(xLocal);
                 x1Queue_.FreeTensor(x1Local);
                 x2Queue_.FreeTensor(x2Local);
+                xQueue_.FreeTensor(xLocal);
                 if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
                     biasQueue_.FreeTensor(biasLocal);
                 }
 
                 inputOffsetTemp += copyLen;
-                outputOffsetTemp = inputOffsetTemp;
                 biasOffset += copyLen;
+                outputOffsetTemp = inputOffsetTemp;
             }
 
             float reduceScale = float(1.0) / static_cast<float>(cols_);
@@ -1254,10 +1200,10 @@ public:
             inputOffsetTemp = inputOffset;
             outputOffsetTemp = outputOffset;
             biasOffset = 0;
+            int64_t inputOffsetGamma = 0;
             if constexpr (IS_BIAS_ELEWISE) {
                 biasOffset = inputOffsetTemp;
             }
-            int64_t inputOffsetGamma = 0;
             for (int64_t j = 0; j < colsLoopCount_; j++) {
                 int32_t copyLen = (j == colsLoopCount_ - 1) ? colsTail_ : colsPerLoop_;
                 LocalTensor<X1_TYPE> x1Local = x1Queue_.template AllocTensor<X1_TYPE>();
