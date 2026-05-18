@@ -220,6 +220,7 @@ ge::graphStatus EmbeddingTilingBase::SimtTwoDimTiling()
     }
     simtTwoDimTilingData_.set_threadNum(threadNum);
     simtTwoDimTilingData_.set_gatherDimSize(gatherDimSize_);
+    simtTwoDimTilingData_.set_gatherSize(gatherSize_);
     simtTwoDimTilingData_.set_innerSize(innerSize_);
     int64_t perCoreElements = Ops::Base::CeilDiv(ySize_, aivNum_);
     if (ySize_ < threadNum) {
@@ -242,11 +243,12 @@ ge::graphStatus EmbeddingTilingBase::SimtTwoDimTiling()
 void EmbeddingTilingBase::ShowBaseTilingData()
 {
     OP_LOGI(opName_,
-            "simtTwoDimTilingData is needCoreNum: %d, threadNum is: %d, gatherDimSize: %d,"
+            "simtTwoDimTilingData is needCoreNum: %d, threadNum is: %d, gatherDimSize: %d, gatherSize_: %d,"
             "innerSize: %d, perCoreElements: %d, lastCoreElements: %d",
             simtTwoDimTilingData_.get_needCoreNum(), simtTwoDimTilingData_.get_threadNum(),
-            simtTwoDimTilingData_.get_gatherDimSize(), simtTwoDimTilingData_.get_innerSize(),
-            simtTwoDimTilingData_.get_perCoreElements(), simtTwoDimTilingData_.get_lastCoreElements());
+            simtTwoDimTilingData_.get_gatherSize(), simtTwoDimTilingData_.get_gatherDimSize(),
+            simtTwoDimTilingData_.get_innerSize(), simtTwoDimTilingData_.get_perCoreElements(),
+            simtTwoDimTilingData_.get_lastCoreElements());
 }
 
 bool EmbeddingTilingBase::IsSimtTwoDim()
