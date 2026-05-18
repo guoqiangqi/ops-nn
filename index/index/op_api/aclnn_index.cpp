@@ -14,7 +14,7 @@
  */
 #include "aclnn_index.h"
 #include "index.h"
-#include "index/index_check/op_host/op_api/index_check.h"
+#include "index/index_check/op_api/index_check.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/common/op_error_check.h"
