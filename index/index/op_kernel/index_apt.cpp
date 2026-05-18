@@ -53,60 +53,46 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
     using indexOffsetType = std::conditional_t<IS_OVERLENGTH, uint64_t, uint32_t>;
 
     // ---------------- SIMT -------------------------
-    constexpr bool isSimt = FULL_LOAD_TYPE == NOT_FULL_LOAD && !IS_NOCON && !IS_PERF && !IS_SIMD;
-    // ---------------- Perf SIMT --------------------
-    constexpr bool isPerfSimt = FULL_LOAD_TYPE == NOT_FULL_LOAD && !IS_NOCON && IS_PERF && !IS_SIMD;
-    // ---------------- SIMD -------------------------
-    constexpr bool isSimd = IS_SIMD;
-    // ---------------- Full-load --------------------
-    constexpr bool isFullLoad1D = FULL_LOAD_TYPE == FULL_LOAD_1D;
-    constexpr bool isFullLoad2DMask0 = FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_0;
-    constexpr bool isFullLoad2DMask1 = FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_1;
-    // ---------------- Non-contiguous ---------------
-    constexpr bool isNoContiguous = FULL_LOAD_TYPE == NOT_FULL_LOAD && IS_NOCON && !IS_PERF && !IS_SIMD;
-    constexpr bool isNoContiguousPerf = FULL_LOAD_TYPE == NOT_FULL_LOAD && IS_NOCON && IS_PERF && !IS_SIMD;
-
-    // ---------------- SIMT -------------------------
-    if constexpr (isSimt) {
+    if constexpr (FULL_LOAD_TYPE == NOT_FULL_LOAD && !IS_NOCON && !IS_PERF && !IS_SIMD) {
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
         KernelIndex<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
         op.Process();
     // ---------------- Perf SIMT --------------------
-    } else if constexpr (isPerfSimt) {
+    } else if constexpr (FULL_LOAD_TYPE == NOT_FULL_LOAD && !IS_NOCON && IS_PERF && !IS_SIMD) {
         Process<inputComputeType, DTYPE_INDICES, indexOffsetType>(
             (__gm__ inputComputeType*)output, (__gm__ inputComputeType*)inputX, indices,
             (__gm__ const IndexPerfSimtTilingData* __restrict)tiling);
     // ---------------- SIMD -------------------------
-    } else if constexpr (isSimd) {
+    } else if constexpr (IS_SIMD) {
         GET_TILING_DATA_WITH_STRUCT(IndexSimdTilingData, tilingData, tiling);
         IndexSimd<DTYPE_INDICES> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, &tilingData);
         op.Process();
     // ---------------- Full-load --------------------
-    } else if constexpr (isFullLoad1D) {
+    } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_1D) {
         GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
         KernelIndexFullLoad<inputComputeType, int32_t, DTYPE_INDICES, 1, 1> op(tPipe, tilingData);
         op.Init(inputX, indexedSizes, indices, output);
         op.Process();
-    } else if constexpr (isFullLoad2DMask0) {
+    } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_0) {
         GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
         KernelIndexFullLoad<inputComputeType, int32_t, DTYPE_INDICES, 0, DIM2> op(tPipe, tilingData);
         op.Init(inputX, indexedSizes, indices, output);
         op.Process();
-    } else if constexpr (isFullLoad2DMask1) {
+    } else if constexpr (FULL_LOAD_TYPE == FULL_LOAD_2D_MASK_1) {
         GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
         KernelIndexFullLoad<inputComputeType, int32_t, DTYPE_INDICES, 1, DIM2> op(tPipe, tilingData);
         op.Init(inputX, indexedSizes, indices, output);
         op.Process();
     // ---------------- Non-contiguous ---------------
-    } else if constexpr (isNoContiguous) {
+    } else if constexpr (FULL_LOAD_TYPE == NOT_FULL_LOAD && IS_NOCON && !IS_PERF && !IS_SIMD) {
         GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
         KernelIndexNoContiguous<inputComputeType, IndexAssign<inputComputeType, indexOffsetType>,
             DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData);
         op.Process();
-    } else if constexpr (isNoContiguousPerf) {
+    } else if constexpr (FULL_LOAD_TYPE == NOT_FULL_LOAD && IS_NOCON && IS_PERF && !IS_SIMD) {
         GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
         KernelIndexNoContiguousPerf<inputComputeType, DTYPE_INDICES, indexOffsetType> op(tPipe);
         op.Init(output, inputX, indices, tilingData);
