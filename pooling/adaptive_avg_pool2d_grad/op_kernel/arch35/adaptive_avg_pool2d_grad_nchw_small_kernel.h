@@ -64,7 +64,7 @@ public:
     __aicore__ inline AdaptiveAvgPool2dGradNCHWSmallKernel() {}
 
     __aicore__ inline void Init(
-        GM_ADDR gradInput, GM_ADDR y, TPipe& pipeIn,
+        GM_ADDR input_grad, GM_ADDR output_grad, TPipe& pipeIn,
         const AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35& tilingData);
 
     __aicore__ inline void ParseTilingData(const AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35& tilingData);
@@ -106,8 +106,8 @@ private:
     TBuf<QuePosition::VECCALC> computeSrcBuf_;
     TBuf<QuePosition::VECCALC> computeAccumBuf_;
 
-    GlobalTensor<T> gradInputGm_;
-    GlobalTensor<T> yGm_;
+    GlobalTensor<T> inputGradGm_;
+    GlobalTensor<T> outputGradGm_;
 
     uint32_t blockIdx_ = 0;
     int64_t curLoopNum_ = 0;
@@ -240,8 +240,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Init(
 
     curCoreProcessNum_ = (blockIdx_ + 1 == usedCoreNum_) ? tailCoreProcessNum_ : normalCoreProcessNum_;
 
-    gradInputGm_.SetGlobalBuffer((__gm__ T*)gradInput);
-    yGm_.SetGlobalBuffer((__gm__ T*)y);
+    inputGradGm_.SetGlobalBuffer((__gm__ T*)input_grad);
+    outputGradGm_.SetGlobalBuffer((__gm__ T*)output_grad);
 
     pipe_ = pipeIn;
     pipe_.InitBuffer(inputQue_, BUFFER_NUM, inputQueBufferSize_);
@@ -306,7 +306,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::CopyIn()
     SetFlag<HardEvent::V_MTE2>(eventIDVToMte2);
     WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
 
-    const int64_t gradInputGmOffset = highAxisGradInputOffset_ + hAxisGradInputOffset_ + wAxisGradInputOffset_;
+    const int64_t inputGradGmOffset = highAxisGradInputOffset_ + hAxisGradInputOffset_ + wAxisGradInputOffset_;
 
     DataCopyExtParams paramsIn = {
         static_cast<uint16_t>(hGradInputActual_), static_cast<uint32_t>(wGradInputActual_ * sizeof(T)),
@@ -321,7 +321,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::CopyIn()
     loopModeParams.loop1DstStride = hGradInputActual_ * wGradInputAligned_ * sizeof(T);
 
     SetLoopModePara(loopModeParams, DataCopyMVType::OUT_TO_UB);
-    DataCopyPad(gradInputLocal, gradInputGm_[gradInputGmOffset], paramsIn, padParams);
+    DataCopyPad(gradInputLocal, inputGradGm_[inputGradGmOffset], paramsIn, padParams);
     event_t eventIDMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(eventIDMte2ToS);
     WaitFlag<HardEvent::MTE2_S>(eventIDMte2ToS);
@@ -688,7 +688,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::TransOut(
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::CopyOut()
 {
-    LocalTensor<T> yLocal = transQue_.DeQue<T>();
+    LocalTensor<T> outputGradLocal = transQue_.DeQue<T>();
 
     DataCopyExtParams valueParams;
     valueParams.blockCount = static_cast<uint16_t>(hOutputActual_);
@@ -700,7 +700,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::CopyOut()
     const int64_t highAxisOutputOffset = highAxisIndex_ * highAxisInner_ * outputPlaneSize_;
     const int64_t hAxisOutputOffset = hAxisIndex_ * hOutputInner_ * wOutput_;
     const int64_t wAxisOutputOffset = wAxisIndex_ * wOutputInner_;
-    const int64_t outputGmOffset = highAxisOutputOffset + hAxisOutputOffset + wAxisOutputOffset;
+    const int64_t outputGradGmOffset = highAxisOutputOffset + hAxisOutputOffset + wAxisOutputOffset;
 
     const int64_t hwInStride = outputRowNumAligned_;
 
@@ -710,13 +710,13 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::CopyOut()
     loopModeParams.loop1DstStride = outputPlaneSize_ * sizeof(T);
 
     SetLoopModePara(loopModeParams, DataCopyMVType::UB_TO_OUT);
-    DataCopyPad(yGm_[outputGmOffset], yLocal, valueParams);
+    DataCopyPad(outputGradGm_[outputGradGmOffset], outputGradLocal, valueParams);
     event_t eventIDMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
     SetFlag<HardEvent::MTE3_S>(eventIDMte3ToS);
     WaitFlag<HardEvent::MTE3_S>(eventIDMte3ToS);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 
-    transQue_.FreeTensor(yLocal);
+    transQue_.FreeTensor(outputGradLocal);
 }
 
 template <typename T, typename INDEX>

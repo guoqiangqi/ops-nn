@@ -5,18 +5,8 @@
         "bin_filename": "AdaptiveAvgPool2dGrad_bfloat16",
         "inputs": [
           {
-            "name": "y_grad",
+            "name": "input_grad",
             "index": 0,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "x",
-            "index": 1,
             "dtype": "bfloat16",
             "format": "ND",
             "paramType": "required",
@@ -27,7 +17,7 @@
         ],
         "outputs": [
           {
-            "name": "x_grad",
+            "name": "output_grad",
             "index": 0,
             "dtype": "bfloat16",
             "format": "ND",
@@ -39,9 +29,9 @@
         ],
         "attrs": [
           {
-            "name": "data_format",
-            "dtype": "string",
-            "value": "NHWC"
+            "name": "orig_input_shape",
+            "dtype": "list_int",
+            "paramType": "required"
           }
         ]
       },
@@ -49,18 +39,8 @@
         "bin_filename": "AdaptiveAvgPool2dGrad_float16",
         "inputs": [
           {
-            "name": "y_grad",
+            "name": "input_grad",
             "index": 0,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "x",
-            "index": 1,
             "dtype": "float16",
             "format": "ND",
             "paramType": "required",
@@ -71,7 +51,7 @@
         ],
         "outputs": [
           {
-            "name": "x_grad",
+            "name": "output_grad",
             "index": 0,
             "dtype": "float16",
             "format": "ND",
@@ -83,9 +63,9 @@
         ],
         "attrs": [
           {
-            "name": "data_format",
-            "dtype": "string",
-            "value": "NHWC"
+            "name": "orig_input_shape",
+            "dtype": "list_int",
+            "paramType": "required"
           }
         ]
       },
@@ -93,18 +73,8 @@
         "bin_filename": "AdaptiveAvgPool2dGrad_float32",
         "inputs": [
           {
-            "name": "y_grad",
+            "name": "input_grad",
             "index": 0,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "required",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "x",
-            "index": 1,
             "dtype": "float32",
             "format": "ND",
             "paramType": "required",
@@ -115,7 +85,7 @@
         ],
         "outputs": [
           {
-            "name": "x_grad",
+            "name": "output_grad",
             "index": 0,
             "dtype": "float32",
             "format": "ND",
@@ -127,9 +97,9 @@
         ],
         "attrs": [
           {
-            "name": "data_format",
-            "dtype": "string",
-            "value": "NHWC"
+            "name": "orig_input_shape",
+            "dtype": "list_int",
+            "paramType": "required"
           }
         ]
       }
