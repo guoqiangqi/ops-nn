@@ -86,7 +86,6 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
     // 确认是否切换tensor api
     CheckTensorApiSupport();
     // apiLevel_ = MatMulV3ApiLevel::TENSOR_LEVEL;
-    OP_LOGD(args_.opName, "yangtao get in batch_matmul_v3_asw_basic_tiling func DoOpTiling, apiLevel_ value is %ld.", apiLevel_);
     return ge::GRAPH_SUCCESS;
 }
 
