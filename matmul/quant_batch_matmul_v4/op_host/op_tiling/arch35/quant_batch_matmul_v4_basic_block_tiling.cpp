@@ -121,7 +121,7 @@ void QuantBatchMatmulV4BasicBlockTiling::SetShape(int64_t mSize, int64_t nSize, 
     basicBlockParam_.mSize = mSize;
     basicBlockParam_.nSize = nSize;
     basicBlockParam_.kSize = kSize;
-    basicBlockParam_.singleK = kSize;
+    basicBlockParam_.singleK = ops::CeilAlign(kSize, ONE_BLOCK_SIZE);
     basicBlockParam_.groupSize = groupSize;
     OP_LOGI(opName_, "Init shape param, mSize: %ld, nSize: %ld, kSize: %ld, groupSize: %ld", basicBlockParam_.mSize,
             basicBlockParam_.nSize, basicBlockParam_.kSize, basicBlockParam_.groupSize);
