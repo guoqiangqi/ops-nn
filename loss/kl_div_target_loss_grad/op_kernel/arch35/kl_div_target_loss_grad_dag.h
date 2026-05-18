@@ -48,10 +48,10 @@ struct KDTLGLogTargetTrue {
     using OpGradMulDiffMulExp = Bind<Vec::Mul<T>, OpGradMulDiff, OpTargetExp>;  // gradOutput * (target - self) * exp(target)
     using OpGradMulExp = Bind<Vec::Mul<T>, OpCopyGradCast, OpTargetExp>;     // gradOutput * exp(target)
     using OpCustom = Bind<Vec::Add<T>, OpGradMulDiffMulExp, OpGradMulExp>;    //  gradOutput * (target - self) * exp(target) + gradOutput * exp(target)
-    using OpCustom = Bind<Vec::Muls<T>, OpCustom, Placeholder::Var<T,0>>;
+    using Oprst = Bind<Vec::Muls<T>, OpCustom, Placeholder::Var<T,0>>;
 
     // 转换回输出类型
-    using OpRes = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpCustom>;
+    using OpRes = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, Oprst>;
     
     using OpCopyYOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpRes>;
     
