@@ -638,7 +638,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/threshold_v2/README.md">threshold</a></td>
+    <td><a href="../../activation/threshold_v2/README.md">threshold_v2</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
