@@ -10,7 +10,7 @@
 # ----------------------------------------------------------------------------
 
 logging() {
-  echo "[INFO] $@"
+  echo "[INFO] $@" >&2
 }
 
 mk_dir() {
@@ -21,7 +21,10 @@ mk_dir() {
 
 get_lcov_version() {
   local version
-  version=$(lcov --version 2>&1 | grep -oP 'version \K[0-9]+\.[0-9]+' | head -1)
+  local raw_output
+  raw_output=$(lcov --version 2>&1)
+  logging "lcov --version raw output: $raw_output"
+  version=$(echo "$raw_output" | grep -oP 'version \K[0-9]+\.[0-9]+' | head -1)
   echo "$version"
 }
 
@@ -35,11 +38,16 @@ version_ge() {
   v2_major=$(echo "$v2" | cut -d. -f1)
   v2_minor=$(echo "$v2" | cut -d. -f2)
   
+  logging "Comparing versions: v1=$v1 (major=$v1_major, minor=$v1_minor) vs v2=$v2 (major=$v2_major, minor=$v2_minor)"
+  
   if [[ $v1_major -gt $v2_major ]]; then
+    logging "Result: v1 > v2 (major comparison)"
     return 0
   elif [[ $v1_major -eq $v2_major && $v1_minor -ge $v2_minor ]]; then
+    logging "Result: v1 >= v2 (minor comparison)"
     return 0
   else
+    logging "Result: v1 < v2"
     return 1
   fi
 }
@@ -49,7 +57,15 @@ build_ignore_errors() {
   local version
   version=$(get_lcov_version)
   
-  if [[ -n "$version" ]] && version_ge "$version" "1.14"; then
+  logging "lcov version: $version"
+  local ret=1
+  if [[ -n "$version" ]]; then
+    version_ge "$version" "2.0"
+    ret=$?
+  fi
+  logging "version_ge return code: $ret"
+  
+  if [[ $ret -eq 0 ]]; then
     echo "empty,$base_errors"
   else
     echo "$base_errors"
@@ -61,7 +77,15 @@ build_ignore_errors_remove() {
   local version
   version=$(get_lcov_version)
   
-  if [[ -n "$version" ]] && version_ge "$version" "1.14"; then
+  logging "lcov version: $version"
+  local ret=1
+  if [[ -n "$version" ]]; then
+    version_ge "$version" "2.0"
+    ret=$?
+  fi
+  logging "version_ge return code: $ret"
+  
+  if [[ $ret -eq 0 ]]; then
     echo "empty,$base_errors"
   else
     echo "$base_errors"
@@ -99,14 +123,36 @@ generate_coverage() {
     mk_dir "${_path_to_gen}"
   fi
 
-  local _ignore_errors
+local _ignore_errors
   _ignore_errors=$(build_ignore_errors)
   local _ignore_errors_remove
   _ignore_errors_remove=$(build_ignore_errors_remove)
 
+  logging "ignore_errors: ${_ignore_errors}"
+  logging "ignore_errors_remove: ${_ignore_errors_remove}"
+
+  logging "Running lcov capture..."
   lcov --ignore-errors ${_ignore_errors} -c -d "${_source_dir}" -o "${_coverage_file}"
+  if [[ $? -ne 0 ]]; then
+    logging "lcov capture failed"
+  fi
+  
+  if [[ ! -f "${_coverage_file}" ]]; then
+    logging "Coverage file not generated: ${_coverage_file}"
+    exit 1
+  fi
+  
+  logging "Running lcov remove..."
   lcov --ignore-errors ${_ignore_errors_remove} -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
- 	
+  if [[ $? -ne 0 ]]; then
+    logging "lcov remove failed"
+  fi
+  
+  if [[ ! -f "${_coverage_file}" ]]; then
+    logging "Coverage file not found after remove: ${_coverage_file}"
+    exit 1
+  fi
+  
   logging "generated coverage file ${_coverage_file}"
 }
 
@@ -128,6 +174,8 @@ filter_coverage() {
 
   local _ignore_errors_remove
   _ignore_errors_remove=$(build_ignore_errors_remove)
+  
+  logging "filter_coverage ignore_errors_remove: ${_ignore_errors_remove}"
 
   lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
                                     '/usr/include/*'          \
@@ -136,6 +184,14 @@ filter_coverage() {
                                     '*/common/*'    \
                                     '*/ops-nn-dev/tests/*'  \
                                     '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" --ignore-errors ${_ignore_errors_remove}
+  if [[ $? -ne 0 ]]; then
+    logging "lcov filter failed"
+  fi
+  
+  if [[ ! -f "${_filtered_file}" ]]; then
+    logging "Filtered coverage file not generated: ${_filtered_file}"
+    exit 1
+  fi
 }
 
 # generate html report
@@ -178,7 +234,17 @@ fi
 
 # 检查目录是否存在且有覆盖率数据
 if [ -d "${_src}" ] && [ -n "$(find "${_src}" -name "*.gcda" -print -quit 2>/dev/null)" ]; then
+  logging "Source directory: ${_src}"
+  logging "Coverage file: ${_cov_file}"
+  logging "Output path: ${_out}"
+  
   generate_coverage "${_src}" "${_cov_file}"
+  
+  if [[ ! -f "${_cov_file}" ]]; then
+    logging "Failed to generate coverage file, skipping filter and html generation"
+    exit 1
+  fi
+  
   filter_coverage   "${_cov_file}" "${_cov_file}_filtered"
   generate_html     "${_cov_file}_filtered" "${_out}"
 else
