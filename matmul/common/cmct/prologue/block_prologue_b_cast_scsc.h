@@ -422,9 +422,10 @@ private:
         AscendC::DataCopyParams params;
         if constexpr (weightNz) {
             params.blockLen = BLOCK_NUM_REG;
-            params.blockCount = CeilAlign(nUbLen_, BLOCK_CUBE) * 
-                                CeilAlign(kUbLen_, static_cast<int32_t>(ONE_BLK_SIZE)) *  
-                                sizeof(ElementOut) / VECTOR_REG_WIDTH;
+            // params.blockCount = CeilAlign(nUbLen_, BLOCK_CUBE) * 
+            //                     CeilAlign(kUbLen_, static_cast<int32_t>(ONE_BLK_SIZE)) *  
+            //                     sizeof(ElementOut) / VECTOR_REG_WIDTH;
+            params.blockCount = CeilAlign(nUbLen_, BLOCK_CUBE) * kUbLen_ * sizeof(ElementOut) / VECTOR_REG_WIDTH;
             params.srcStride = (l1BufNum_ - 1) * BLOCK_NUM_REG;
             params.dstStride = 0;
             DataCopy(l1Local_[l1Offset], ubLocal, params);
