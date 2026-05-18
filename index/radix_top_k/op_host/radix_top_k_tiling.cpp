@@ -95,7 +95,7 @@ uint64_t RadixTopKTiling::GetTilingKey() const
 // 6、计算Workspace 大小
 ge::graphStatus RadixTopKTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = 4096;
+    workspaceSize_ = 8192;
     return ge::GRAPH_SUCCESS;
 }
 

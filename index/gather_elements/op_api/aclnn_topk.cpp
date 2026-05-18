@@ -438,7 +438,7 @@ static bool IsSpecialCase(const aclTensor* self)
     int64_t batch = inputShape.GetDim(0);
     int64_t sortLen = inputShape.GetDim(1);
     auto dtype = self->GetDataType();
-    if (dimNum == 2 && batch <= 8 && sortLen == 617025600 && IsDataTypeRadixTopKSupported(dtype)) {
+    if (dimNum == 2 && IsDataTypeRadixTopKSupported(dtype)) {
         return true;
     }
     return false;
