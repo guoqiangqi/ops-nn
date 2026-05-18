@@ -111,6 +111,7 @@ static uint64_t CalcRedundantDataMovement(uint64_t baseM, uint64_t baseN, uint64
 }
 } // namespace
 
+
 namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
