@@ -18,6 +18,38 @@
 
 namespace IndexPutV2 {
 
+struct IndexSimtTilingData {
+    uint64_t inputLength = 0;
+    uint64_t outputLength = 0;
+    uint64_t indexSize = 0;
+    uint32_t inputDimNum = 0;
+    uint32_t indexedDimNum = 0;
+    uint32_t indexedSizesNum = 0;
+    uint32_t accumulateMode = 0;
+    uint64_t inputShape[8] = {0};
+};
+
+struct IndexNonContinuousTilingData {
+    uint64_t inputLength = 0;
+    uint64_t outputLength = 0;
+    uint64_t indexSize = 0;
+    uint32_t inputDimNum = 0;
+    uint32_t indexedDimNum = 0;
+    uint32_t indexedSizesNum = 0;
+    uint32_t accumulateMode = 0;
+    uint64_t valueDimNum = 0;
+    int64_t xShape[4] = {0};
+    int64_t indexShape[4] = {0};
+    int64_t valueShape[8] = {0};
+    int64_t xStride[4] = {0};
+    int64_t indexStride1[4] = {0};
+    int64_t indexStride2[4] = {0};
+    int64_t indexStride3[4] = {0};
+    int64_t indexStride4[4] = {0};
+    int64_t valueStride[8] = {0};
+    int64_t yStride[4] = {0};
+};
+
 struct IndexPutV2SimdTilingData {
     int64_t inputLength = 0;
     int64_t valueLength = 0;

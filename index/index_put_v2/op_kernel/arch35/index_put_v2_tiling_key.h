@@ -17,7 +17,6 @@
 #define INDEX_PUT_V2_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
-#include "../../../index/op_kernel/arch35/index_tiling_data.h"
 #include "index_put_v2_tiling_data.h"
 
 namespace IndexPutV2 {
@@ -28,14 +27,11 @@ constexpr uint32_t TPL_B32 = 4;   // 32位数据类型
 constexpr uint32_t TPL_B64 = 8;   // 64位数据类型
 constexpr uint32_t TPL_B128 = 16; // 128位数据类型
 constexpr uint32_t NOT_FULL_LOAD = 0;
-constexpr uint32_t FULL_LOAD_1D = 1;
-constexpr uint32_t FULL_LOAD_2D_MASK_0 = 2;
-constexpr uint32_t FULL_LOAD_2D_MASK_1 = 3;
 
 // 模板参数声明
 ASCENDC_TPL_ARGS_DECL(IndexPutV2,
     ASCENDC_TPL_DTYPE_DECL(X_DTYPE, TPL_B8, TPL_B16, TPL_B32, TPL_B64, TPL_B128),
-    ASCENDC_TPL_DTYPE_DECL(FULL_LOAD_TYPE, NOT_FULL_LOAD, FULL_LOAD_1D, FULL_LOAD_2D_MASK_0, FULL_LOAD_2D_MASK_1),
+    ASCENDC_TPL_DTYPE_DECL(FULL_LOAD_TYPE, NOT_FULL_LOAD),
     ASCENDC_TPL_BOOL_DECL(IS_PERF, 0, 1),
     ASCENDC_TPL_BOOL_DECL(IS_SIMD, 0, 1),
     ASCENDC_TPL_BOOL_DECL(IS_NOCON, 0, 1),

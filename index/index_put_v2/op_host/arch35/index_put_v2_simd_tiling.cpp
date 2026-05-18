@@ -17,6 +17,8 @@
 #include <set>
 #include <utility>
 #include <vector>
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
@@ -192,7 +194,7 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 
 uint64_t IndexPutV2SimdTiling::GetTilingKey() const {
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
-    return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, accumulateMode_, 0);
+    return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, static_cast<uint64_t>(accumulateMode_), 0);
 }
 
 std::set<int64_t> IndexListFactors(int64_t usedCoreNum)
@@ -257,11 +259,11 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTil
 // 核间切UB
 void IndexPutV2SimdTiling::DoUBTiling()
 {
-    int64_t availableUbsize =  ubSize_ - MAX_DIM * MAX_DIM * TWO;
+    uint64_t availableUbsize =  ubSize_ - MAX_DIM * MAX_DIM * TWO;
     int64_t minRows = 8;
     int64_t doubleB = 2;
     int32_t rankDim = 0;
-    int64_t oneRowBuffer = 0;
+    uint64_t oneRowBuffer = 0;
     uint64_t ubBlockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
 
     for (int64_t i = 0; i < indexedSizesNum_; i++) {

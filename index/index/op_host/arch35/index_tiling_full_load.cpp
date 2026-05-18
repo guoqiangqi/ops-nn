@@ -18,6 +18,8 @@
 #include "op_host/tiling_templates_registry.h"
 #include "platform/platform_info.h"
 #include "util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "op_host/tiling_util.h"
 #include "../../op_kernel/arch35/index_tiling_key.h"
 #include "index_tiling.h"
 #include "index_tiling_full_load.h"
@@ -51,11 +53,11 @@ ge::graphStatus IndexFullLoadTiling::GetShapeAttrsInfo()
 
     auto xInputShape = context_->GetInputShape(X_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputShape);
-    inputShape_ = Ops::Base::EnsureNotScalar(xInputShape->GetStorageShape());
+    inputShape_ = Ops::NN::OpTiling::EnsureNotScalar(xInputShape->GetStorageShape());
 
     auto maskInputShape = context_->GetInputShape(MASK_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, maskInputShape);
-    maskShape_ = Ops::Base::EnsureNotScalar(maskInputShape->GetStorageShape());
+    maskShape_ = Ops::NN::OpTiling::EnsureNotScalar(maskInputShape->GetStorageShape());
 
     auto yOutputShape = context_->GetOutputShape(Y_OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutputShape);
@@ -200,7 +202,7 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     int64_t indicesDtypeSize = ge::GetSizeByDataType(indicesDtype_);
     int64_t indicesQueueSize = 0;
     if (indicesDtypeSize == DTYPE_SIZE_B64) {
-        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * DTYPE_SIZE_B32, blockSize_) * indicesTensorNum_;
+        indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * static_cast<int64_t>(DTYPE_SIZE_B32), blockSize_) * indicesTensorNum_;
     } else {
         indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, blockSize_) * indicesTensorNum_;
     }

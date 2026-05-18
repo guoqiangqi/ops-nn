@@ -28,7 +28,7 @@ template <> struct ComputeTypeBySize<TPL_B8> { using type = int8_t; };
 template <> struct ComputeTypeBySize<TPL_B16> { using type = half; };
 template <> struct ComputeTypeBySize<TPL_B32> { using type = float; };
 template <> struct ComputeTypeBySize<TPL_B64> { using type = int64_t; };
-template <> struct ComputeTypeBySize<TPL_B128> { using type = Index::int4; };
+template <> struct ComputeTypeBySize<TPL_B128> { using type = int4; };
 
 template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, bool IS_PERF, bool IS_SIMD, bool IS_NOCON,
     bool IS_ACCUMULATE, bool IS_OVERLENGTH>
@@ -45,12 +45,12 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
     }
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
-    using inputComputeType = typename ComputeTypeBySize<X_DTYPE>::type;
     using indexOffsetType = std::conditional_t<IS_OVERLENGTH, uint64_t, uint32_t>;
 
     // ---------------- SIMT -------------------------
     if constexpr (!IS_NOCON && !IS_SIMD && !IS_ACCUMULATE) {
         GET_TILING_DATA_WITH_STRUCT(Index::IndexSimtTilingData, tilingData, tiling);
+        using inputComputeType = typename ComputeTypeBySize<X_DTYPE>::type;
         Index::KernelIndex<inputComputeType, Index::IndexPutAssign<inputComputeType>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();

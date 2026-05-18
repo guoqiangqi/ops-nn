@@ -14,6 +14,7 @@
  */
 
 #include <string_view>
+#include "op_common/op_host/util/const_util.h"
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"

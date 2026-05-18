@@ -14,6 +14,8 @@
  */
 
 #include "log/log.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "platform/platform_info.h"
 #include "register/op_def_registry.h"
@@ -41,13 +43,13 @@ ge::graphStatus IndexTilingSimd::CheckShapeInfo()
 {
     auto xInputShape = context_->GetInputShape(X_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputShape);
-    inputShapes_ = Ops::Base::EnsureNotScalar(xInputShape->GetStorageShape());
+    inputShapes_ = Ops::NN::OpTiling::EnsureNotScalar(xInputShape->GetStorageShape());
     auto maskInputShape = context_->GetInputShape(MASK_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, maskInputShape);
-    maskShape_ = Ops::Base::EnsureNotScalar(maskInputShape->GetStorageShape());
+    maskShape_ = Ops::NN::OpTiling::EnsureNotScalar(maskInputShape->GetStorageShape());
     auto yOutputShape = context_->GetOutputShape(Y_OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutputShape);
-    auto outputShape = Ops::Base::EnsureNotScalar(yOutputShape->GetStorageShape());
+    auto outputShape = Ops::NN::OpTiling::EnsureNotScalar(yOutputShape->GetStorageShape());
     outputLength_ = outputShape.GetShapeSize();
     return ge::GRAPH_SUCCESS;
 }
@@ -67,7 +69,7 @@ ge::graphStatus IndexTilingSimd::GetShapeDtypeSize()
         } else {
             auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, i);
             OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
-            auto indexShape = Ops::Base::EnsureNotScalar(curIndexShape->GetStorageShape());
+            auto indexShape = Ops::NN::OpTiling::EnsureNotScalar(curIndexShape->GetStorageShape());
             indexSize_ = indexShape.GetShapeSize();
         }
     }
