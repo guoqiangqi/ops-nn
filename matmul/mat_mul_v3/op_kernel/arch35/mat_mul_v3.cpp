@@ -25,7 +25,7 @@
 #include "mat_mul_input_k_eq_zero_clear_output.h"
 #include "mat_mul_streamk_basic_cmct.h"
 #include "mat_mul_fixpipe_opti_basic_cmct.h"
-#include "mat_mul_pingpong_basic_demo.h"
+#include "mat_mul_pingpong_basic.h"
 #endif
 
 #include "mat_mul_pingpong_basic_cmct.h"
