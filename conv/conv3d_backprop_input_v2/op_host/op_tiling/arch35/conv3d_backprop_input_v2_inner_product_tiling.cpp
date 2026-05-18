@@ -140,6 +140,10 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
     // 超出累加阈值准入
     uint64_t kValue = static_cast<uint64_t>(runInfo_.dedy_cout1_g) * tilingRunInfo_.lenHkWkC0;
     uint32_t kValueThreshold = (tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK) ? MAX_K_VALUE_SPLIT_K : MAX_K_VALUE_TILING_KERNEL;
+    if (static_cast<int32_t>(runInfo_.c_dtype_bytes) == ge::GetSizeByDataType(ge::DT_FLOAT)
+        && runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.yFormat == ge::FORMAT_NCDHW) {
+        kValueThreshold = MAX_K_VALUE_FP32_DN;
+    }
     if (kValue < kValueThreshold) {
         return ge::GRAPH_FAILED;
     }
@@ -153,16 +157,14 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::CalcKSegment() {
         hkWk = static_cast<uint32_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
     }
 
-    // CoutThreshold: 每个K段能容纳的Cout数量
-    // CoutThreshold = FloorAlign(65536 / HkWk, k0)
+    // CoutThreshold: 每个K段能容纳的Cout数量 -> CoutThreshold = FloorAlign(65536 / HkWk, k0)
     uint32_t coutThreshold =
         (hkWk >= kValueThreshold) ?
             runInfo_.dedy_cout_g :
             std::max(Ops::Base::FloorDiv(kValueThreshold, hkWk), ONE_U32);
     coutThreshold = std::max(Ops::Base::FloorAlign(coutThreshold, tilingRunInfo_.k0), ONE_U32);
 
-    // CoutSegmentCount: Cout方向的分段数量
-    // CoutSegmentCount = ceil(Cout / CoutThreshold)
+    // CoutSegmentCount: Cout方向的分段数量 -> CoutSegmentCount = ceil(Cout / CoutThreshold)
     uint32_t coutSegmentCount =
         std::max(Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedy_cout_g), coutThreshold), ONE_U32);
 
@@ -736,7 +738,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 
     // 核间默认不切K，只设置MN方向分核
     L1TilingParams l1Params;
-    InitL1Params(l1Params, l0Params);
+    if (!InitL1Params(l1Params, l0Params)) {
+        return ge::GRAPH_FAILED;
+    }
 
     // 设置MN和循环轴的核间切分策略，只允许调小baseMN
     CoreTilingParams coreParams;
@@ -1082,23 +1086,29 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
     UpdateL0CBufferMode(l0Params);
 }
 
-void Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
         ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-    if (l0Params.baseN * dtypeByteBtBuffer > BT_BUFFER_SIZE) {
+    uint64_t biasSize = l0Params.baseN * dtypeByteBtBuffer;
+    if (biasSize > BT_BUFFER_SIZE) {
         l1Params.isBiasFullLoad = 0U;
-        OP_LOGD(opName_, "Bias too big, disable bias full load");
+        OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: false", biasSize, BT_BUFFER_SIZE);
+        if (hasBiasFlag_ && context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
+            OP_LOGE(opName_, "bias size exceeds BT buffer limit, not support");
+            return false;
+        }
     } else {
         l1Params.isBiasFullLoad = 1U;
-        OP_LOGD(opName_, "Enable bias full load");
+        OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: true", biasSize, BT_BUFFER_SIZE);
     }
+    return true;
 }
 
-void Conv3DDXV2InnerProductTiling::InitL1Params(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+bool Conv3DDXV2InnerProductTiling::InitL1Params(L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     l1Params.iterateOrder = 1U; // 默认orderN, 暂无左矩阵全载逻辑
-    UpdateIsBiasFullLoad(l1Params, l0Params);
+    return UpdateIsBiasFullLoad(l1Params, l0Params);
 }
 
 static inline uint32_t GetMaxDivisor(uint32_t a, uint32_t b, uint32_t step)

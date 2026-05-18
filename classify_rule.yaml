@@ -428,10 +428,6 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/add_layer_norm/op_host/config/ascend950/
                 - ops/ops-nn/norm/add_layer_norm/op_kernel/arch35/
                 - ops/ops-nn/norm/add_layer_norm/op_kernel/add_layer_norm_apt.cpp
-                - ops/ops-nn/quant/dequant_swiglu_quant/op_host/dequant_swiglu_quant_def.cpp
-                - ops/ops-nn/quant/dequant_swiglu_quant/op_host/dequant_swiglu_quant_infershape.cpp
-                - ops/ops-nn/quant/dequant_swiglu_quant/op_host/dequant_swiglu_quant_tiling_arch35.cpp
-                - ops/ops-nn/quant/dequant_swiglu_quant/op_kernel/arch35/
                 - ops/ops-nn/norm/rms_norm/op_kernel/arch35/
                 - ops/ops-nn/norm/rms_norm_grad/op_host/rms_norm_grad_regbase_tiling.cpp
                 - ops/ops-nn/norm/rms_norm_grad/op_kernel/arch35/
@@ -607,6 +603,10 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/common/inc/
         - ops/ops-nn/common/stub/
         - ops/ops-nn/common/src/legacy_common_manager.cpp
+        - ops/ops-nn/matmul/quant_batch_matmul_v3/examples/
+        - ops/ops-nn/matmul/quant_batch_matmul_v3/tests/
+        - ops/ops-nn/matmul/quant_batch_matmul_v4/examples/
+        - ops/ops-nn/matmul/quant_batch_matmul_v4/tests/
       non_delivery: null
       open_source: null
 conv_forward_ascendc@ops-nn:
@@ -1448,6 +1448,10 @@ HPTG3@ops-nn:
         - ops/ops-nn/optim/apply_gradient_descent/apply_gradient_descent_def.cpp
         - ops/ops-nn/optim/apply_gradient_descent/op_kernel/arch35/
         - ops/ops-nn/optim/apply_gradient_descent/op_kernel/apply_gradient_descent_apt.cpp
+        - ops/ops-nn/quant/dequant_swiglu_quant/op_host/dequant_swiglu_quant_def.cpp
+        - ops/ops-nn/quant/dequant_swiglu_quant/op_host/dequant_swiglu_quant_infershape.cpp
+        - ops/ops-nn/quant/dequant_swiglu_quant/op_host/dequant_swiglu_quant_tiling_arch35.cpp
+        - ops/ops-nn/quant/dequant_swiglu_quant/op_kernel/arch35/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -1736,6 +1740,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/grouped_dynamic_block_quant/
         - ops/ops-nn/quant/dynamic_mx_quant/
         - ops/ops-nn/quant/dynamic_mx_quant_with_dual_axis/
+        - ops/ops-nn/quant/dynamic_quant/docs/
         - ops/ops-nn/quant/dynamic_quant/framework/
         - ops/ops-nn/quant/dynamic_quant/op_graph/
         - ops/ops-nn/quant/dynamic_quant/op_host/config/ascend950/
