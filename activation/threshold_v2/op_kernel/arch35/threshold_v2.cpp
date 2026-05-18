@@ -23,10 +23,11 @@ using namespace AscendC;
 using namespace ThresholdOp;
 
 template <uint64_t schMode, uint8_t valueMode, uint64_t dType>
-__global__ __aicore__ void threshold_v2(GM_ADDR x, GM_ADDR threshold, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void threshold_v2(
+    GM_ADDR x, GM_ADDR threshold, GM_ADDR value, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(EleBaseTilingDataV2);
-    GET_TILING_DATA_WITH_STRUCT(EleBaseTilingDataV2, tilingData, tiling);          
+    GET_TILING_DATA_WITH_STRUCT(EleBaseTilingDataV2, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
     using T = std::conditional_t<dType == TPL_BF16, bfloat16_t,

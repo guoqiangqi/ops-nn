@@ -112,23 +112,23 @@ ge::graphStatus ThresholdTiling::CheckShape()
 
 ge::graphStatus ThresholdTiling::RunTiling()
 {
-    OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling RunTiling enter.");
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
 
     OP_CHECK_IF(
-        CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get input dtype failed"), return ge::GRAPH_FAILED);
+        CalcInputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "invalid in dtype"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "get output dtype failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "check shape failed"), return ge::GRAPH_FAILED);
+        CalcOutputDtype() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "invalid out dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() == ge::GRAPH_FAILED, OP_LOGE(tilingContext, "invalid shape"), return ge::GRAPH_FAILED);
 
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
     OP_CHECK_IF(
         (tiling == nullptr), OP_LOGE(tilingContext->GetNodeName(), "Get ThresholdV2Tiling from GE context failed"),
         return ge::GRAPH_FAILED);
 
-    static const std::unordered_map<ge::DataType, uint64_t> dtypeToTplMap =
-        {{ge::DT_FLOAT16, TPL_FP16}, {ge::DT_BF16, TPL_BF16}, {ge::DT_FLOAT, TPL_FP32},
-        {ge::DT_INT8, TPL_INT8}, {ge::DT_UINT8, TPL_UINT8}, {ge::DT_INT32, TPL_INT32}, {ge::DT_INT64, TPL_INT64}};
+    static const std::unordered_map<ge::DataType, uint64_t> dtypeToTplMap = {
+        {ge::DT_FLOAT16, TPL_FP16}, {ge::DT_BF16, TPL_BF16}, {ge::DT_FLOAT, TPL_FP32},
+        {ge::DT_INT8, TPL_INT8}, {ge::DT_UINT8, TPL_UINT8}, {ge::DT_INT32, TPL_INT32}, {ge::DT_INT64, TPL_INT64}
+    };
     auto it = dtypeToTplMap.find(this->inputDtype);
     OP_CHECK_IF(it == dtypeToTplMap.end(), OP_LOGE(tilingContext->GetNodeName(), "Input dtype not support."),
         return ge::GRAPH_FAILED);
@@ -175,6 +175,7 @@ ge::graphStatus TilingForThreshold(gert::TilingContext* tilingContext)
     auto compileInfo = tilingContext->GetCompileInfo<ThresholdCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
     ThresholdTiling baseOpTiling(tilingContext);
+    OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling RunTiling start.");
     return baseOpTiling.RunTiling();
 }
 

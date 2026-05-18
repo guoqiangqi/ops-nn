@@ -26,8 +26,7 @@ struct ThresholdCompileInfo {
     uint64_t ubSize = 0;
 };
 
-class ThresholdTiling
-{
+class ThresholdTiling {
 public:
     explicit ThresholdTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();

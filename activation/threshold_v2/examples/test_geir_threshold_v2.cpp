@@ -50,10 +50,12 @@ using std::vector;
     Tensor tensor_placeholder##intputIndex;                                                                     \
     if (useRandom) {                                                                                            \
         ret = GenRandomDataFloat32(                                                                             \
-            placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, minVal, maxVal); \
+            placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                                  \
+            placeholder##intputIndex##_desc, minVal, maxVal);                                                   \
     } else {                                                                                                    \
         ret = GenOnesDataFloat32(                                                                               \
-            placeholder##intputIndex##_shape, tensor_placeholder##intputIndex, placeholder##intputIndex##_desc, fixedValue); \
+            placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                                  \
+            placeholder##intputIndex##_desc, fixedValue);                                                       \
     }                                                                                                           \
     if (ret != SUCCESS) {                                                                                       \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                          \
@@ -140,7 +142,8 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
-int32_t GenRandomDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float minVal, float maxVal)
+int32_t GenRandomDataFloat32(vector<int64_t> shapes,
+    Tensor& input_tensor, TensorDesc& input_tensor_desc, float minVal, float maxVal)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
