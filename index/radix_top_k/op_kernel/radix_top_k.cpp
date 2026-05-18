@@ -11,7 +11,9 @@
 #include "kernel_operator.h"
 #include "radix_top_k_struct.h"
 #include "radix_top_k_tiling_key.h"
-#include "radix_top_k.h"
+// #include "radix_top_k.h"
+#include "radix_top_k_perf.h"
+// #include "radix_top_k_test.h"
 
 template <bool sorted, bool largest>
 __global__ __aicore__ void radix_top_k(

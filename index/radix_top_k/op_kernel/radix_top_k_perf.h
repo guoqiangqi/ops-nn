@@ -22,12 +22,15 @@ namespace RadixTopK {
 using namespace AscendC;
 
 static const uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
+static const uint32_t REPEAT_SIZE = 256;
+static const uint32_t BYTE_SIZE = 8;
 static const uint32_t TWO_BIT = 2;
 static const uint32_t NUM_VALUE_2BIT = 4;
 static const uint32_t INT32_NUM_PER_REPEAT = 64;
 static const int32_t XOR_OP_VALUE = 0x80000000;
 static const int16_t XOR_OP_VALUE_16 = 0x8000;
 static const uint32_t HALF_SAFE_MAX = 2048;
+static const uint32_t BUFFER_NUM = 1;
 
 template <typename T, bool largest>
 class RadixTopKLarge {
@@ -41,10 +44,10 @@ public:
         this->valueGm_.SetGlobalBuffer((__gm__ T*)values);
         this->indexGm_.SetGlobalBuffer((__gm__ int32_t*)indices);
         // Workspace
-        this->globalHistGm_.SetGlobalBuffer((__gm__ int32_t*)workspace);
+        this->globalHistGm_.SetGlobalBuffer((__gm__ int32_t*)indices);
         // 每个核内等于边界值的元素数的累计和（包括前序核）
-        this->boundaryBinCumSumGm_.SetGlobalBuffer((__gm__ int32_t*)workspace + 4 * 48);
-        this->coreTopKGm_.SetGlobalBuffer((__gm__ int32_t*)workspace + 4 * 48 + coreNum_);
+        this->boundaryBinCumSumGm_.SetGlobalBuffer((__gm__ int32_t*)indices + 4 * 48);
+        this->coreTopKGm_.SetGlobalBuffer((__gm__ int32_t*)indices + 4 * 48 + coreNum_);
         InitBuffers();
     }
 
@@ -71,13 +74,16 @@ public:
     __aicore__ inline void InitBuffers()
     {
         // TODO:ALIGN
-        tpipe_.InitBuffer(xQue_, 1, tileLen_ * sizeof(float));
+        tpipe_.InitBuffer(xQue_, BUFFER_NUM, tileLen_ * sizeof(float));
         tpipe_.InitBuffer(tileTopKBuf_, tileNumAlign_ * sizeof(int32_t));
-        tpipe_.InitBuffer(tempBuf_, tileLen_ * 5 * sizeof(int32_t));
+        uint32_t tileHistSize = NUM_VALUE_2BIT * tileNumAlign_ * sizeof(int32_t);
+        uint32_t cmpMaskSize = tileLen_ * sizeof(uint8_t) / BYTE_SIZE;
+        uint32_t tempBufSize = AscendC::Std::max(tileHistSize, cmpMaskSize);
+        tpipe_.InitBuffer(tempBuf_, tempBufSize);
 
         tpipe_.InitBuffer(globalHistQue_, 1, NUM_VALUE_2BIT * sizeof(int32_t));
-        tpipe_.InitBuffer(outValueQue_, 1, tileLen_ * sizeof(float));
-        tpipe_.InitBuffer(outIndexQue_, 1, tileLen_ * sizeof(int32_t));
+        tpipe_.InitBuffer(outValueQue_, BUFFER_NUM, tileLen_ * sizeof(float));
+        tpipe_.InitBuffer(outIndexQue_, BUFFER_NUM, tileLen_ * sizeof(int32_t));
     }
 
     __aicore__ inline void Process()
@@ -143,13 +149,58 @@ public:
         globalHist = globalHistQue_.DeQue<int32_t>();
         globalHistQue_.FreeTensor<int32_t>(globalHist);
         SyncAll();
-        TopKPerTile(batchId, blockOffset);
+        TopKPerTileNew(batchId, blockOffset);
     }
 
     __aicore__ inline void ClearTileTopK()
     {
         LocalTensor<int32_t> tileTopK = tileTopKBuf_.Get<int32_t>();
         Duplicate<int32_t>(tileTopK, 0, tileNum_);
+    }
+
+    template <typename CT>
+    __aicore__ inline void CopyData(const LocalTensor<CT> &dstTensor, const LocalTensor<CT> &srcTensor, const uint64_t &dataNum)
+    {
+        uint64_t numPerRepeat = REPEAT_SIZE / sizeof(CT);
+        uint64_t repeatTimes = dataNum / numPerRepeat;
+        uint64_t remain = dataNum % numPerRepeat;
+        if (repeatTimes > 0) {
+            Copy(dstTensor, srcTensor, numPerRepeat, repeatTimes, {1, 1, 8, 8});
+        }
+        if (remain > 0) {
+            Copy(dstTensor[repeatTimes * numPerRepeat], srcTensor[repeatTimes * numPerRepeat], remain, 1, {1, 1, 8, 8});
+        }
+    }
+
+    template <typename CT>
+    __aicore__ inline void CreateVecIndexData(const LocalTensor<CT> &dstTensor, const CT &firstValue, const uint32_t &dataNum, const uint32_t &baseDataNum)
+    {
+        CreateVecIndex(dstTensor, firstValue, baseDataNum);
+        if (dataNum == baseDataNum) return;
+        uint32_t repeatTimes = dataNum / baseDataNum;
+        uint32_t remain = dataNum % baseDataNum;
+        for (int i = 1; i < repeatTimes; i++) {
+            Adds(dstTensor[i * baseDataNum], dstTensor, static_cast<CT>(i * baseDataNum), static_cast<int32_t>(baseDataNum));
+        }
+        if (remain > 0) {
+            Adds(dstTensor[repeatTimes * baseDataNum], dstTensor, static_cast<CT>(repeatTimes * baseDataNum), static_cast<int32_t>(remain));
+        }
+    }
+
+    template <typename CT>
+    __aicore__ inline void CreateVecIndexPerf(const LocalTensor<CT> &dstTensor, const CT &firstValue, const uint32_t &dataNum)
+    {
+        if (dataNum < 32) {
+            CreateVecIndexData<CT>(dstTensor, firstValue, dataNum, dataNum);
+        } else if (dataNum < 256) {
+            CreateVecIndexData<CT>(dstTensor, firstValue, dataNum, 32);
+        } else if (dataNum < 2048) {
+            CreateVecIndexData<CT>(dstTensor, firstValue, dataNum, 256);
+        } else if (dataNum < 7680) {
+            CreateVecIndexData<CT>(dstTensor, firstValue, dataNum, 512);
+        } else {
+            CreateVecIndexData<CT>(dstTensor, firstValue, dataNum, 1024);
+        }
     }
 
     __aicore__ inline void ClearHist(const int32_t &roundId)
@@ -162,19 +213,14 @@ public:
                 tileHist.SetValue(tileNum_ - 1, tailTileLen_);
             }
             globalHistBoundaryNum_ = (tileNum_ - 1) * tileLen_ + tailTileLen_;
-        } else if (boundaryBin) {
+        } else {
             if (boundaryBin < NUM_VALUE_2BIT - 1) {
                 Sub(tileHist, tileHist[boundaryBin * tileNumAlign_], tileHist[boundaryBinPrev * tileNumAlign_], tileNum_);
             } else {
-                uint64_t repeatTimes = tileNum_ / INT32_NUM_PER_REPEAT;
-                uint64_t remain = tileNum_ % INT32_NUM_PER_REPEAT;
-                if (repeatTimes > 0) {
-                    Copy(tileHist, tileHist[boundaryBin * tileNumAlign_], INT32_NUM_PER_REPEAT, repeatTimes, {1, 1, 8, 8});
-                }
-                Copy(tileHist[repeatTimes * INT32_NUM_PER_REPEAT], tileHist[boundaryBin * tileNumAlign_][repeatTimes * INT32_NUM_PER_REPEAT], remain, 1, {1, 1, 8, 8});
+                CopyData<int32_t>(tileHist, tileHist[boundaryBin * tileNumAlign_], tileNum_);
             }
         }
-        // globalHist.SetValue(0, globalHistBoundaryNum_);
+        globalHist.SetValue(0, globalHistBoundaryNum_);
         Duplicate<int32_t>(tileHist[tileNumAlign_], 0, (NUM_VALUE_2BIT - 1) * tileNumAlign_);
         // tileHistQue_.EnQue<int32_t>(tileHist);
         globalHistQue_.EnQue<int32_t>(globalHist);
@@ -213,13 +259,14 @@ public:
         LocalTensor<int16_t> tempTensor = outIndexQue_.AllocTensor<int16_t>();
 
         uint64_t calcLen = curTileLen * (sizeof(T) / sizeof(int16_t));
-        LocalTensor<int16_t> temp1 = tempBuf_.GetWithOffset<int16_t>(calcLen, NUM_VALUE_2BIT * tileNumAlign_ * sizeof(int32_t));
+        uint64_t curTileLenAlign = ops::CeilAlign(curTileLen, BLOCK_SIZE / sizeof(int16_t));
+        LocalTensor<int16_t> temp1 = tempTensor[curTileLenAlign];
 
         ShiftRight(tempTensor, xLocalInt16, (int16_t)15, curTileLen);
         Duplicate<int16_t>(signMaskTensor, XOR_OP_VALUE_16, curTileLen);
         Or(tempTensor, tempTensor, signMaskTensor, calcLen);
         
-        // Xor
+        // Xor: a ^ b = ~(a & b) & (a | b)
         And(temp1, xLocalInt16, tempTensor, calcLen);
         Or(xLocalInt16, xLocalInt16, tempTensor, calcLen);
         Not(temp1, temp1, calcLen);
@@ -257,7 +304,7 @@ public:
     {
         LocalTensor<int16_t> xLocalInt16 = xQue_.DeQue<int16_t>(); // 视为int16
         uint64_t calcLen = curTileLen * (sizeof(T) / sizeof(int16_t));
-        LocalTensor<int32_t> maskTensor = tempBuf_.GetWithOffset<int32_t>(calcLen, NUM_VALUE_2BIT * tileNumAlign_ * sizeof(int32_t));
+        LocalTensor<int32_t> maskTensor = outValueQue_.AllocTensor<int32_t>();
         if constexpr (sizeof(T) == TWO_BIT) {
             Duplicate<int16_t>(maskTensor.ReinterpretCast<int16_t>(), andMask16_, curTileLen);
             And(xLocalInt16[tileLen_], xLocalInt16[tileLen_], maskTensor.ReinterpretCast<int16_t>(), calcLen);
@@ -266,6 +313,7 @@ public:
             And(xLocalInt16, xLocalInt16, maskTensor.ReinterpretCast<int16_t>(), calcLen);
         }
         xQue_.EnQue<int16_t>(xLocalInt16);
+        outValueQue_.FreeTensor<int32_t>(maskTensor);
     }
 
     __aicore__ inline void CalcCumsumHistogram16(const int32_t &roundId, const int32_t &tileId, const uint64_t &curTileLen)
@@ -276,36 +324,32 @@ public:
         LocalTensor<float> xLocalFp32 = xLocalInt16.ReinterpretCast<float>();
         Cast(xLocalFp32, xLocalInt16[tileLen_], RoundMode::CAST_NONE, curTileLen);
         Cast(xLocalInt32, xLocalFp32, RoundMode::CAST_RINT, curTileLen);
-        
-        LocalTensor<half> cmpMask16 = tempBuf_.GetWithOffset<half>(curTileLen, NUM_VALUE_2BIT * tileNumAlign_ * sizeof(int32_t));
+
+        LocalTensor<half> tempHalf = outValueQue_.AllocTensor<half>();
+        LocalTensor<uint8_t> cmpMaskTensor = outIndexQue_.AllocTensor<uint8_t>();
         LocalTensor<int32_t> tileHist = tempBuf_.Get<int32_t>();
         LocalTensor<int32_t> globalHist = globalHistQue_.DeQue<int32_t>();
+        
         int32_t cumSumOne = 0;
-        for (int16_t binMask = NUM_VALUE_2BIT - 1; binMask >= 0; binMask--) {
-            int32_t involvedMaskTemp = static_cast<int32_t>(involvedMask16_ | static_cast<int16_t>(binMask << (roundId * TWO_BIT)));
-            // TODO: curTileLen需向上对齐为8的整数倍
-            LocalTensor<uint8_t> cmpMaskTensor = tempBuf_.GetWithOffset<uint8_t>(curTileLen / 8, NUM_VALUE_2BIT * tileNumAlign_ * sizeof(int32_t) + tileLen_ * sizeof(half));
-            
-            // TODO:curTileLen需256B对齐(针对tailTileLen)
-            // TODO: 优化思路————按int64_t查表
+        for (int16_t binMask = NUM_VALUE_2BIT - 1; binMask > 0; binMask--) {
+            int32_t involvedMaskTemp = static_cast<int32_t>(involvedMask16_ | static_cast<int16_t>(binMask << (roundId * TWO_BIT)));  
+            uint32_t curTileLenAlign = ops::CeilAlign(curTileLen, REPEAT_SIZE / sizeof(int32_t)); // Compares要求count为256B的整数倍
             Compares<int32_t, uint8_t>(
                 cmpMaskTensor,
                 xLocalInt32,
                 involvedMaskTemp,
                 AscendC::CMPMODE::EQ,
-                curTileLen);
-            Duplicate<half>(cmpMask16, 1, curTileLen);
-            Select(cmpMask16, cmpMaskTensor, cmpMask16, static_cast<half>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, curTileLen);
-            for (uint64_t offset = 0; offset < curTileLen; offset += HALF_SAFE_MAX) {
-                uint64_t chunkSize = (curTileLen - offset > HALF_SAFE_MAX) ? HALF_SAFE_MAX : (curTileLen - offset);
-                LocalTensor<half> subTensor = cmpMask16[offset];
-                ReduceSum(subTensor, subTensor, subTensor, chunkSize);
-                cumSumOne += static_cast<int32_t>(subTensor.GetValue(0));
-            }
+                curTileLenAlign);
+            uint64_t rsvdCnt = 0;
+            GatherMask(tempHalf, tempHalf, cmpMaskTensor.ReinterpretCast<uint16_t>(), true, curTileLenAlign, {1, 1, 0, 0}, rsvdCnt);
+            VToSSync();
+            cumSumOne += rsvdCnt;
             tileHist[binMask * tileNumAlign_].SetValue(tileId, cumSumOne);
             globalHist.SetValue(binMask, globalHist.GetValue(binMask) + cumSumOne);
         }
         xQue_.FreeTensor<int16_t>(xLocalInt16);
+        outValueQue_.FreeTensor<half>(tempHalf);
+        outIndexQue_.FreeTensor<uint8_t>(cmpMaskTensor);
         globalHistQue_.EnQue<int32_t>(globalHist);
     }
 
@@ -352,6 +396,7 @@ public:
             if (boundaryBin < NUM_VALUE_2BIT - 1) {
                 globalHistBoundaryNum_ -= globalHist.GetValue(boundaryBinPrev);
             }
+            SToVSync();
             Duplicate<int32_t>(globalHist, 0, maskLen);
             VToMTE3Sync();
         }
@@ -370,12 +415,24 @@ public:
             static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(int32_t) * NUM_VALUE_2BIT * coreNum_),
             0, 0, 0};
         DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
+        // 因为无法获得AtomicAdd结束同步信号，需要存储所有核的globalHist，再update中累加获得全局直方图
         DataCopyPad(globalHist, globalHistGm_, copyParams, padParams);
+        // for (int32_t binMask = 0; binMask < NUM_VALUE_2BIT; binMask++) {
+        //     for (int32_t coreId = 1; coreId < coreNum_; coreId++) {
+        //         globalHist.SetValue(binMask, globalHist(binMask) + globalHist(coreId * NUM_VALUE_2BIT + binMask));
+        //     }
+        // }
+        MTE2ToVSync();
+        Add(globalHist, globalHist, globalHist[32 * NUM_VALUE_2BIT], 16 * NUM_VALUE_2BIT);
+        Add(globalHist, globalHist, globalHist[16 * NUM_VALUE_2BIT], 16 * NUM_VALUE_2BIT);
+        Add(globalHist, globalHist, globalHist[8 * NUM_VALUE_2BIT], 8 * NUM_VALUE_2BIT);
+        Add(globalHist, globalHist, globalHist[4 * NUM_VALUE_2BIT], 4 * NUM_VALUE_2BIT);
+        Add(globalHist, globalHist, globalHist[2 * NUM_VALUE_2BIT], 2 * NUM_VALUE_2BIT);
+        VToSSync();
         for (int32_t binMask = 0; binMask < NUM_VALUE_2BIT; binMask++) {
-            for (int32_t coreId = 1; coreId < coreNum_; coreId++) {
-                globalHist.SetValue(binMask, globalHist(binMask) + globalHist(coreId * NUM_VALUE_2BIT + binMask));
-            }
+            globalHist.SetValue(binMask, globalHist(binMask) + globalHist(NUM_VALUE_2BIT + binMask));
         }
+
         boundaryBin = -1;
         boundaryBinPrev = -1;
         for (int32_t binMask = NUM_VALUE_2BIT - 1; binMask >= 0; binMask--) {
@@ -476,46 +533,12 @@ public:
         return (remainK_ == 0 || roundId == 0);
     }
 
-    __aicore__ inline void TopKPerTile(const uint64_t &batchId, const uint64_t &blockOffset)
+    __aicore__ inline void TopKPerTileNew(const uint64_t &batchId, const uint64_t &blockOffset)
     {
         LocalTensor<int32_t> tileTopK = tileTopKBuf_.Get<int32_t>();
         int32_t coreTopKOffset = CopyInCoreTopK();
         uint64_t batchIndexOffset = batchId * kValue_;
         coreTopKOffset += batchIndexOffset;
-
-        TopkTiling topkTiling;
-        topkTiling.tmpLocalSize = 28160;
-        topkTiling.allDataSize = 5632;
-        topkTiling.innerDataSize = 11264;
-        topkTiling.sortRepeat = 176;
-        topkTiling.mrgSortRepeat = 1408;
-        topkTiling.kAlignFourBytes = 5000;
-        topkTiling.kAlignTwoBytes = 5008;
-        topkTiling.maskOffset = 5000;
-        topkTiling.maskVreducev2FourBytes = 10000;
-        topkTiling.maskVreducev2TwoBytes = 20000;
-        topkTiling.mrgSortSrc1offset = 2;
-        topkTiling.mrgSortSrc2offset = 4;
-        topkTiling.mrgSortSrc3offset = 6;
-        topkTiling.mrgSortTwoQueueSrc1Offset = 2;
-        topkTiling.mrgFourQueueTailPara1 = 11264;
-        topkTiling.mrgFourQueueTailPara2 = 1;
-        topkTiling.srcIndexOffset = 22528;
-        topkTiling.copyUbToUbBlockCount = 1408;
-        topkTiling.topkMrgSrc1MaskSizeOffset = 0;
-        topkTiling.topkNSmallSrcIndexOffset = 0;
-        topkTiling.vreduceValMask0 = 0;
-        topkTiling.vreduceValMask1 = 0;
-        topkTiling.vreduceIdxMask0 = 0;
-        topkTiling.vreduceIdxMask1 = 0;
-        topkTiling.vreducehalfValMask0 = 0;
-        topkTiling.vreducehalfValMask1 = 0;
-        topkTiling.vreducehalfValMask2 = 0;
-        topkTiling.vreducehalfValMask3 = 0;
-        topkTiling.vreducehalfValMask4 = 0;
-        topkTiling.vreducehalfValMask5 = 0;
-        topkTiling.vreducehalfValMask6 = 0;
-        topkTiling.vreducehalfValMask7 = 0;
 
         for (uint64_t tileId = 0; tileId < tileNum_; tileId++) {
             int32_t curTileK = tileTopK.GetValue(tileId);
@@ -528,71 +551,84 @@ public:
             CopyIn(curTileLen, xOffset);
 
             LocalTensor<T> xLocal = xQue_.DeQue<T>();
-            LocalTensor<T> outValueLocal = outValueQue_.AllocTensor<T>();
-            LocalTensor<int32_t> srcIndexLocal;
-            LocalTensor<int32_t> outIndexLocal = outIndexQue_.AllocTensor<int32_t>();
-            LocalTensor<bool> finishLocal;
-            LocalTensor<uint8_t> tmpLocal = tempBuf_.Get<uint8_t>();
-
-            topkTiling.kAlignFourBytes = ops::CeilAlign(curTileK, 8);
-            topkTiling.kAlignTwoBytes = ops::CeilAlign(curTileK, 16);
-            topkTiling.maskOffset = topkTiling.kAlignFourBytes;
-            topkTiling.maskVreducev2FourBytes = curTileK * 2;
-            topkTiling.maskVreducev2TwoBytes = curTileK * 4;
-
-            if (blockIdx_ == coreNum_ - 1 && tileId == tileNum_ - 1) {
-                topkTiling.tmpLocalSize = 2880;
-                topkTiling.allDataSize = 576;
-                topkTiling.innerDataSize = 1152;
-                topkTiling.sortRepeat = 18;
-                topkTiling.mrgSortRepeat = 144;
-                topkTiling.mrgSortTwoQueueSrc1Offset = 2;
-                topkTiling.mrgFourQueueTailPara1 = 1152;
-                topkTiling.mrgFourQueueTailPara2 = 1;
-                topkTiling.srcIndexOffset = 2304;
-                topkTiling.copyUbToUbBlockCount = 144;
-            }
-            
-            TopKInfo topKInfo;
-            topKInfo.outter = 1;
-            topKInfo.inner = static_cast<int32_t>(curTileLen);
-            topKInfo.n = static_cast<int32_t>(curTileLen);
 
             if constexpr (IsSameType<T, bfloat16_t>::value) {
                 LocalTensor<float> xLocalFp32 = xLocal.template ReinterpretCast<float>();
-                LocalTensor<float> outValueLocalFp32 = outValueLocal.template ReinterpretCast<float>();
                 Cast(xLocalFp32, xLocal[tileLen_], RoundMode::CAST_NONE, curTileLen);
-                AscendC::TopK<float, false, false, false, AscendC::TopKMode::TOPK_NORMAL>(
-                    outValueLocalFp32, outIndexLocal, xLocalFp32, srcIndexLocal,
-                    finishLocal, tmpLocal, curTileK, topkTiling, topKInfo, true);
-                Cast(outValueLocal, outValueLocalFp32, RoundMode::CAST_RINT, curTileK);
+                // 边界值twiddleOut
+                int16_t boundaryNumber16 = involvedMask16_ ^ ((~(involvedMask16_ >> 15)) | 0x8000);
+                bfloat16_t boundaryBf16 = *reinterpret_cast<bfloat16_t*>(&boundaryNumber16);
+                float boundaryNumber = AscendC::Cast(boundaryBf16);
                 
+                // 处理大于边界值部分（全搬出）
+                SubTopKAndCopyOut<AscendC::CMPMODE::GT>(xLocalFp32, boundaryNumber, curTileLen, curTileK, coreTopKOffset);
+
+                // 处理等于边界值部分（按顺序部分搬出）
+                SubTopKAndCopyOut<AscendC::CMPMODE::EQ>(xLocalFp32, boundaryNumber, curTileLen, curTileK, coreTopKOffset);
             } else if constexpr (IsSameType<T, half>::value) {
+                // TODO: twiddleOut
+                int16_t boundaryNumber16 = involvedMask16_ ^ ((~(involvedMask16_ >> 15)) | 0x8000);
+                half boundaryNumber = *reinterpret_cast<half*>(&boundaryNumber16);
                 LocalTensor<half> xLocalHalf = xLocal[tileLen_];
-                AscendC::TopK<half, false, false, false, AscendC::TopKMode::TOPK_NORMAL>(
-                    outValueLocal, outIndexLocal, xLocalHalf, srcIndexLocal,
-                    finishLocal, tmpLocal, curTileK, topkTiling, topKInfo, true);
+                // AscendC::TopK<half, false, false, false, AscendC::TopKMode::TOPK_NORMAL>(
+                //     outValueLocal, outIndexLocal, xLocalHalf, srcIndexLocal,
+                //     finishLocal, tmpLocal, curTileK, topkTiling, topKInfo, true);
             } else {
-                AscendC::TopK<T, false, false, false, AscendC::TopKMode::TOPK_NORMAL>(
-                    outValueLocal, outIndexLocal, xLocal, srcIndexLocal,
-                    finishLocal, tmpLocal, curTileK, topkTiling, topKInfo, true);
+                // AscendC::TopK<T, false, false, false, AscendC::TopKMode::TOPK_NORMAL>(
+                //     outValueLocal, outIndexLocal, xLocal, srcIndexLocal,
+                //     finishLocal, tmpLocal, curTileK, topkTiling, topKInfo, true);
             }
-
-            if (!largest) {
-                if constexpr (IsSameType<T, bfloat16_t>::value) {
-                    Muls(outValueLocal.template ReinterpretCast<half>(), outValueLocal.template ReinterpretCast<half>(), (half)-1, curTileK);
-                } else {
-                    Muls(outValueLocal, outValueLocal, (T)-1, curTileK);
-                }
-            }
-
-            outValueQue_.EnQue<T>(outValueLocal);
-            outIndexQue_.EnQue<int32_t>(outIndexLocal);
             xQue_.FreeTensor<T>(xLocal);
-
-            CopyOutResult(curTileK, coreTopKOffset);
-            coreTopKOffset += curTileK;
         }
+    }
+
+    template <AscendC::CMPMODE cmpMode>
+    __aicore__ inline void SubTopKAndCopyOut(
+        LocalTensor<float> &xLocalFp32, const float &boundaryNumber,
+        const uint64_t &curTileLen, int32_t &curTileK, int32_t &coreTopKOffset) {
+        if (curTileK <= 0) {
+            return;
+        }
+        LocalTensor<T> outValueLocal = outValueQue_.AllocTensor<T>();
+        LocalTensor<float> outValueLocalFp32 = outValueLocal.template ReinterpretCast<float>();
+        LocalTensor<int32_t> outIndexLocal = outIndexQue_.AllocTensor<int32_t>();
+        LocalTensor<uint8_t> cmpMaskTensor = tempBuf_.Get<uint8_t>(); // 占用curTileLenAlign / 8 * sizeof(uint8_t)
+        
+        uint64_t curTileLenAlign = ops::CeilAlign(curTileLen, REPEAT_SIZE / sizeof(float));
+
+        Compares<float, uint8_t>(
+            cmpMaskTensor,
+            xLocalFp32,
+            boundaryNumber,
+            cmpMode,
+            curTileLenAlign);
+        uint64_t rsvdCntV = 0;
+        uint64_t rsvdCntI = 0;
+        CreateVecIndexPerf(outIndexLocal, 0, curTileLen);
+        GatherMask(outValueLocalFp32, xLocalFp32, cmpMaskTensor.ReinterpretCast<uint32_t>(), true, curTileLen, {1, 1, 0, 0}, rsvdCntV);
+        GatherMask(outIndexLocal, outIndexLocal, cmpMaskTensor.ReinterpretCast<uint32_t>(), true, curTileLen, {1, 1, 0, 0}, rsvdCntI);
+        VToSSync();
+        uint32_t count = 0;
+        if constexpr (cmpMode == AscendC::CMPMODE::GT) {
+            count = rsvdCntV;
+        } else {
+            count = curTileK;
+        }
+        Cast(outValueLocal, outValueLocalFp32, RoundMode::CAST_RINT, count);
+        if constexpr (!largest) {
+            if constexpr (IsSameType<T, bfloat16_t>::value) {
+                Muls(outValueLocal.template ReinterpretCast<half>(), outValueLocal.template ReinterpretCast<half>(), (half)-1, curTileK);
+            } else {
+                Muls(outValueLocal, outValueLocal, (T)-1, curTileK);
+            }
+        }
+
+        outValueQue_.EnQue<T>(outValueLocal);
+        outIndexQue_.EnQue<int32_t>(outIndexLocal);
+
+        CopyOutResult(count, coreTopKOffset);
+        curTileK -= count;
+        coreTopKOffset += count;
     }
 
     __aicore__ inline void CopyOutResult(const int32_t &count, const int32_t &coreTopKOffset)
@@ -615,13 +651,14 @@ public:
     __aicore__ inline int32_t CopyInCoreTopK()
     {
         int32_t coreTopKOffset = 0;
-        LocalTensor<int32_t> tmpLocal = tempBuf_.Get<int32_t>();
+        LocalTensor<int32_t> tmpLocal = tempBuf_.Get<int32_t>(); // 临时占用48 * sizeof(int32_t)
         if (blockIdx_) {
             DataCopyExtParams copyParams{
                 static_cast<uint16_t>(1), static_cast<uint32_t>(sizeof(int32_t) * blockIdx_),
                 0, 0, 0};
             DataCopyPadExtParams<int32_t> padParams{true, 0, 0, 0};
             DataCopyPad(tmpLocal, coreTopKGm_, copyParams, padParams);
+            MTE2ToSSync();
             for (int32_t coreId = 0; coreId < blockIdx_; coreId++) {
                 coreTopKOffset += tmpLocal.GetValue(coreId);
             }          
@@ -650,6 +687,20 @@ public:
         SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
     }
+
+    __aicore__ inline void VToSSync()
+    {
+        event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventIDVToS);
+        WaitFlag<HardEvent::V_S>(eventIDVToS);
+    }
+
+    __aicore__ inline void SToVSync()
+    {
+        event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventIDSToV);
+        WaitFlag<HardEvent::S_V>(eventIDSToV);
+    }
     
     __aicore__ inline void MTE2ToVSync()
     {
@@ -657,6 +708,14 @@ public:
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
     }
+
+    __aicore__ inline void MTE2ToSSync()
+    {
+        event_t eventIDMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+    }
+
     __aicore__ inline void MTE3ToVSync()
     {
         event_t eventIDMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -716,5 +775,6 @@ private:
 
     TBuf<TPosition::VECCALC> tileTopKBuf_;
     TBuf<TPosition::VECCALC> tempBuf_;
+    TBuf<TPosition::VECCALC> bitCountMapBuf_;
 };
 } // namespace RadixTopK
