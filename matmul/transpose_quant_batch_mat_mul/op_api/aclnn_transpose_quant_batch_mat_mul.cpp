@@ -40,7 +40,7 @@ static const std::initializer_list<op::DataType> X1_SUPPORT_LIST_FP8 = {DataType
 static const std::initializer_list<op::DataType> X2_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
                                                                         DataType::DT_FLOAT8_E4M3FN};
 static const std::initializer_list<op::DataType> X_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> X_SUPPORT_LIST_HIFLOAT8 = {DataType::DT_HIFLOAT8};
+static const std::initializer_list<op::DataType> X_SUPPORT_LIST_HIFP8 = {DataType::DT_HIFLOAT8};
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
@@ -48,9 +48,9 @@ static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_HIFP8 = {
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIFLOAT8 = {DataType::DT_FLOAT16, 
-                                                                                    DataType::DT_BF16,
-                                                                                    DataType::DT_HIFLOAT8};
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIFP8 = {DataType::DT_FLOAT16,
+                                                                                 DataType::DT_BF16,
+                                                                                 DataType::DT_HIFLOAT8};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr size_t EXPECTED_SCALE_DIM = 1;
 static constexpr size_t EXPECTED_MX_SCALE_DIM = 4;
@@ -92,8 +92,8 @@ inline static bool CheckDtypeValid(
                 (void)const_cast<aclTensor *>(x1Scale)->SetDataType(op::DataType::DT_UINT64);
                 (void)const_cast<aclTensor *>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
             }
-            OP_CHECK_DTYPE_NOT_SUPPORT(x1, X_SUPPORT_LIST_HIFLOAT8, return false);
-            OP_CHECK_DTYPE_NOT_SUPPORT(x2, X_SUPPORT_LIST_HIFLOAT8, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT(x1, X_SUPPORT_LIST_HIFP8, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT(x2, X_SUPPORT_LIST_HIFP8, return false);
             OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST_HIFP8, return false);
             OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST_HIFP8, return false);
         } else {
@@ -110,9 +110,9 @@ inline static bool CheckDtypeValid(
     }
     // Only support FP16 and BF16 output, and HIFLOAT8 is supported in TCQuant Mode 
     if (IsTCQuant(x1, x2)) {
-        // OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_HIFLOAT8, return false);
-        if (find(OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.begin(), OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.end(),
-                dtype) == OUT_DTYPE_SUPPORT_LIST_HIFLOAT8.end()) {
+        // OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_HIFP8, return false);
+        if (find(OUT_DTYPE_SUPPORT_LIST_HIFP8.begin(), OUT_DTYPE_SUPPORT_LIST_HIFP8.end(),
+                dtype) == OUT_DTYPE_SUPPORT_LIST_HIFP8.end()) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Out dtype %d is not supported in TCQuant Mode", dtype);
             return false;
         }
