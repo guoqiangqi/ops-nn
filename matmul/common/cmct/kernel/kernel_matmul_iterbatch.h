@@ -264,7 +264,8 @@ public:
 
         TupleShape BatchTuple = bs.GetBatchTuple();
 
-        uint64_t mainIterBatchL1 = Get<ITERBATCH_L1_IDX>(iterBatchTuple);
+        // uint64_t mainIterBatchL1 = Get<ITERBATCH_L1_IDX>(iterBatchTuple);
+        uint64_t mainIterBatchL1 = 4;
         uint64_t mainIterBatchL0 = Get<ITERBATCH_L0_IDX>(iterBatchTuple);
         uint64_t baseM = Get<ITERBATCH_BASEM_IDX>(tileL0Tuple);
         uint64_t baseN = Get<ITERBATCH_BASEN_IDX>(tileL0Tuple);
@@ -274,7 +275,7 @@ public:
         uint64_t batch1 = Get<BATCH_IDX_2>(BatchTuple);
         uint64_t batch2 = Get<BATCH_IDX_3>(BatchTuple);
         uint64_t batch_sum = Get<MNK_B>(problemShape_);
-        uint64_t singleCoreTileNum =  batch_sum / tileNum / mainIterBatchL1;
+        uint64_t singleCoreTileNum =  CeilDiv(batch_sum / mainIterBatchL1, tileNum);
 
         int64_t realBlockNum = bs.GetBlockNum(params.problemShape, blockNum);
         if (curBlockIdx >= realBlockNum) {
@@ -296,8 +297,11 @@ public:
         bool isPreLoadRound = true; // records if first loop, which need copy double buffer data parts to L1.
         bool isFinalRound = false; // records if last loop, which do not need copy any data.
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-
-            for (int64_t bidx = 0; bidx < singleCoreTileNum; bidx++){
+            int64_t curSingleCoreTileNum = (tileIdx + 1) * singleCoreTileNum  >= (batch_sum / mainIterBatchL1) ? batch_sum / mainIterBatchL1 - tileIdx * singleCoreTileNum : singleCoreTileNum;
+            if(curSingleCoreTileNum <= 0){
+                break;
+            }
+            for (int64_t bidx = 0; bidx < curSingleCoreTileNum; bidx++){
                 int64_t batchIdx = tileIdx * singleCoreTileNum + bidx;
                 int64_t batch1Idx = batchIdx / batch2 / 2; // (0-5)
                 int64_t batch2Idx = batchIdx % (batch2 * 2); // (0-512)
@@ -313,10 +317,10 @@ public:
                 int64_t offsetA = Get<0>(blockOffset);
                 int64_t offsetB = Get<1>(blockOffset);
                 int64_t offsetC = Get<2>(blockOffset);
-                uint64_t curIterBatchL1 = batchIdx + 1 == (tileNum * singleCoreTileNum) ? (b_ - batchIdx * mainIterBatchL1)  : mainIterBatchL1;
-                bool isLastTurn = (batchIdx + 1 == singleCoreTileNum); // records if last turn, which do need set CrossCoreFlag
-                uint64_t nextIterBatchL1 = batchIdx + 2 == (tileNum * singleCoreTileNum) ? (b_ - (batchIdx + 1) * mainIterBatchL1)  : mainIterBatchL1;
-                if (bidx + 1 == singleCoreTileNum) {
+                uint64_t curIterBatchL1 = batchIdx + 1 == (batch_sum / mainIterBatchL1) ? (b_ - batchIdx * mainIterBatchL1)  : mainIterBatchL1;
+                bool isLastTurn = (batchIdx + 1 == (batch_sum / mainIterBatchL1)); // records if last turn, which do need set CrossCoreFlag
+                uint64_t nextIterBatchL1 = batchIdx + 2 == (batch_sum / mainIterBatchL1) ? (b_ - (batchIdx + 1) * mainIterBatchL1)  : mainIterBatchL1;
+                if (bidx + 1 == curSingleCoreTileNum) {
                     isFinalRound = true;
                 }
                 // ASCEND_IS_NOT_AIV 等价于 (分离架构ASCEND_IS_AIC OR 耦合架构)
@@ -338,12 +342,12 @@ public:
                         epilogueOp(offsetC, baseM, baseN, curIterBatchL1, mainIterBatchL0, isLastTurn);
                     }
                 }
-                if (bs.GetHf32Flag()) {
-                AscendC::SetHF32Mode(0);
-                } 
             }
             
         }
+        if (bs.GetHf32Flag()) {
+            AscendC::SetHF32Mode(0);
+        } 
             
     }
 };
