@@ -20,31 +20,32 @@ using namespace AdaptiveAvgPool2dGradOp;
 
 template <uint64_t TEMPLATE_MODE = TPL_SMALL_KERNEL, uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_CHANNEL_LAST = 0>
 __global__ __aicore__ void adaptive_avg_pool2d_grad(
-    GM_ADDR input_grad, GM_ADDR output_grad, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR inputGrad, GM_ADDR outputGrad, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
     REGISTER_TILING_DEFAULT(AdaptiveAvgPool2dGradSimtTiling);
+
     if constexpr (TEMPLATE_MODE == TPL_SIMT_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dGradSimtTiling, tilingData, tiling);
         if constexpr (INDEX_DTYPE == TPL_INT32) {
             AdaptiveAvgPool2dGradSimt<DTYPE_INPUT_GRAD, int32_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
-            op.Init(input_grad, output_grad);
+            op.Init(inputGrad, outputGrad);
             op.Process();
         } else if constexpr (INDEX_DTYPE == TPL_INT64) {
             AdaptiveAvgPool2dGradSimt<DTYPE_INPUT_GRAD, int64_t, IS_CHANNEL_LAST> op(&pipe, &tilingData);
-            op.Init(input_grad, output_grad);
+            op.Init(inputGrad, outputGrad);
             op.Process();
         }
     } else if constexpr (TEMPLATE_MODE == TPL_SMALL_KERNEL && IS_CHANNEL_LAST == 0) {
         GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35, tilingData, tiling);
         if constexpr (INDEX_DTYPE == TPL_INT32) {
             AdaptiveAvgPool2dGradNCHWSmallKernel<DTYPE_INPUT_GRAD, int32_t> op;
-            op.Init(input_grad, output_grad, pipe, tilingData);
+            op.Init(inputGrad, outputGrad, pipe, tilingData);
             op.Process();
-        } else {
+        } else if constexpr (INDEX_DTYPE == TPL_INT64) {
             AdaptiveAvgPool2dGradNCHWSmallKernel<DTYPE_INPUT_GRAD, int64_t> op;
-            op.Init(input_grad, output_grad, pipe, tilingData);
+            op.Init(inputGrad, outputGrad, pipe, tilingData);
             op.Process();
         }
     }

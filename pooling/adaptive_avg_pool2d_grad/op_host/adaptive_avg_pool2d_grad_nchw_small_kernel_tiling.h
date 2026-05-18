@@ -16,6 +16,7 @@
 
 #ifndef ADAPTIVE_AVG_POOL2D_GRAD_SMALL_KERNEL_TILING_H_
 #define ADAPTIVE_AVG_POOL2D_GRAD_SMALL_KERNEL_TILING_H_
+
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -74,11 +75,11 @@ struct AdaptiveAvgPool2dGradNCHWSplitInfo {
     int64_t totalBaseBlockNum{0};
 
     int64_t inputQueBufferSize{0};
-    int64_t transOutQueBufferSize{0};
     int64_t transQueBufferSize{0};
-    int64_t totalBufferSize{0};
+    int64_t transOutQueBufferSize{0};
     int64_t computeSrcBufferSize{0};
     int64_t computeAccumBufferSize{0};
+    int64_t totalBufferSize{0};
 };
 
 class AdaptiveAvgPool2dGradTilingSmallKernel : public AdaptiveAvgPool2dGradTilingBase {
@@ -103,32 +104,37 @@ protected:
 
     void InitializationVars();
     void DoBufferCalculate();
+
     bool IsMeetTargetCoreNum();
     bool IsMeetUBSize();
+
     bool TrySplitNC();
+
     void SplitAlignHW();
+    void DynamicAdjustmentAlignHW();
+
+    void SplitUnalignHW();
+    void DynamicAdjustmentHW();
+
     void SearchBestTiling();
     void DoUBTiling();
-    void DynamicAdjustmentAlignWH();
     void DoBlockTiling();
     void SetTilingData();
     void PrintSplitData() const;
-    void SplitUnalignHW();
-    void DynamicAdjustmentWH();
 
 public:
-    int64_t gradInputN;
-    int64_t gradInputC;
-    int64_t gradInputH;
-    int64_t gradInputW;
+    int64_t gradInputN{0};
+    int64_t gradInputC{0};
+    int64_t gradInputH{0};
+    int64_t gradInputW{0};
 
-    int64_t gradOutputN;
-    int64_t gradOutputC;
-    int64_t gradOutputH;
-    int64_t gradOutputW;
+    int64_t gradOutputN{0};
+    int64_t gradOutputC{0};
+    int64_t gradOutputH{0};
+    int64_t gradOutputW{0};
 
-    int64_t kernelH;
-    int64_t kernelW;
+    int64_t kernelH{0};
+    int64_t kernelW{0};
 
     AdaptiveAvgPool2dGradNCHWBaseInfo baseData;
     AdaptiveAvgPool2dGradNCHWSplitInfo splitData;
@@ -136,4 +142,4 @@ public:
 
 } // namespace optiling
 
-#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_ADAPTIVE_AVG_POOL2D_GRAD_H_
+#endif // ADAPTIVE_AVG_POOL2D_GRAD_SMALL_KERNEL_TILING_H_
