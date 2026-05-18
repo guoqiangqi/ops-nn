@@ -177,6 +177,10 @@ builtin_ops_name=()
 experimental_ops_name=()
 build_all=${build_all:-"false"}
 
+if [[ ${#builtin_ops_name[@]} -eq 0 && ${#experimental_ops_name[@]} -eq 0 ]]; then
+    build_all=true
+fi
+
 mapfile -t lines < ${pr_file}
 
 for file_path in "${lines[@]}"
