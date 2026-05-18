@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：[Hardshrink](../hard_shrink/README.md)的反向算子，计算反向传播的梯度gradInput。
+- 算子功能：[HardShrink](../hard_shrink/README.md)的反向算子，计算反向传播的梯度gradInput。
 
 - 计算公式：
 
@@ -51,20 +51,20 @@
     </tr></thead>
   <tbody>
       <tr>
-      <td>gradOutput</td>
+      <td>gradients</td>
       <td>输入</td>
       <td>反向传播过程中上一步输出的梯度，作为本反向算子的输入，公式中的grad。</td>
-      <td><ul><li>gradOutput与self的shape满足broadcast关系。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td><ul><li>gradients与features的shape满足broadcast关系。</li><li>gradients与features、backprops的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>self</td>
+      <td>features</td>
       <td>输入</td>
       <td>表示输入的Tensor，公式中的x。</td>
-      <td><ul><li>gradOutput与self的shape满足broadcast关系。</li><li>gradOutput与self、gradInput的数据类型一致。</li></ul></td>
+      <td><ul><li>gradients与features的shape满足broadcast关系。</li><li>gradients与features、backprops的数据类型一致。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -81,10 +81,10 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>gradInput</td>
+      <td>backprops</td>
       <td>输出</td>
       <td>反向传播梯度输出，公式中的HardshrinkBackward(x,grad)。</td>
-      <td><ul><li>gradInput的shape与self和gradOutput的broadcast后的shape一致。</li><li>gradOutput与self、gradInput的数据类型一致。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>backprops的shape与features和gradients的broadcast后的shape一致。</li><li>gradients与features、backprops的数据类型一致。</li><li>支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
