@@ -1022,7 +1022,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                 }
                 UB_INDEXT wOffsetTail = ncInputOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
                                         hLoopTimes * hBatchCount * hStride * wInputActualAlignedPad;
-                UB_INDEXT wOutputOffsetTail = nc * dOutputActual * hOutputActual * +wOutputActual +
+                UB_INDEXT wOutputOffsetTail = nc * dOutputActual * hOutputActual * wOutputActual +
                                               dLoop * hOutputActual * wOutputActual +
                                               hLoopTimes * hBatchCount * wOutputActual;
                 ProcessW(
