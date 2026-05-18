@@ -82,6 +82,7 @@ public:
         nL1Len_ = Get<1>(actualBlockShape);
         ComputeBiasUbParams();
         uint64_t kTileCount = CeilDiv(kSize_, static_cast<uint64_t>(Get<2>(params.tileShapeL1)));
+        printf("[my DEBUG] kTileCount = %d \n", kTileCount);
         for (uint64_t kLoopIdx = 0; kLoopIdx < kTileCount; kLoopIdx++) {
             calcBias_ = hasBias_ && kLoopIdx == 0 && nBiasUbLen_ > 0;
             kGmOffset_ = kLoopIdx * kL1Size_;
@@ -324,6 +325,8 @@ private:
     {
         int32_t bUbNFactor = CeilDiv(nL1Len_, nUbSize_);
         int32_t bUbKFactor = CeilDiv(kL1Len_, kUbSize_);
+        printf("[my DEBUG] bUbNFactor = %d \n", bUbNFactor);
+        printf("[my DEBUG] bUbKFactor = %d \n", bUbKFactor);
         for (int32_t bUbNLoopIdx = 0; bUbNLoopIdx < bUbNFactor; bUbNLoopIdx++) {
             nL1Offset_ = bUbNLoopIdx * nUbSize_;
             nUbLen_ = Min(nL1Len_ - static_cast<int32_t>(nL1Offset_), nUbSize_);
@@ -393,6 +396,13 @@ private:
         uint64_t weightInOffset = ubBufIdx_ * (vecWeightInLen_ << INT4_DTYPE_PARAM) / l1BufNum_;
         AscendC::GlobalTensor<ElementIn> srcTensor;
         srcTensor.SetGlobalBuffer(bGlobal.address_);
+        printf("[my DEBUG] intriParams.blockCount = %d \n", intriParams.blockCount);
+        printf("[my DEBUG] intriParams.blockLen = %d \n", intriParams.blockLen);
+        printf("[my DEBUG] intriParams.srcStride = %d \n", intriParams.srcStride);
+        printf("[my DEBUG] kL1Offset_ = %d \n", kL1Offset_);
+        printf("[my DEBUG] nSize_ = %d \n", nSize_);    
+        printf("[my DEBUG] nL1Offset_ = %d \n", nL1Offset_);
+        printf("[my DEBUG] C0_SIZE_B8 = %d \n", C0_SIZE_B8);     
         if constexpr (weightNz) {
             DataCopyPad(
                 weightInUb_[weightInOffset], srcTensor[kL1Offset_ * nSize_ + nL1Offset_ * C0_SIZE_B8], intriParams,
