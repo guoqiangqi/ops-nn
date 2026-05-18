@@ -127,6 +127,16 @@ protected:
     bool GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     virtual bool CheckCoreNum() const;
 
+    // 负载均衡相关方法（迁移自BatchMatMulV3）
+    void GetRebalanceBlock();
+    uint64_t GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix,
+                                 bool isMemoryBound) const;
+    double GetBalanceRateWithTail(uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN) const;
+    void GetBaseKRebalance();
+    double GetHbmBW() const;
+    double GetL2BW() const;
+    double GetCoreFreq() const;
+
     DequantBmm::QuantBatchMatmulV3TilingDataParams tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3TilingDataParams &tilingData_;
     AdaptiveSlidingWindow adaptiveWin_;
