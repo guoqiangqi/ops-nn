@@ -20,25 +20,33 @@
 
 namespace ge {
 /**
-* @brief Compute gradients of adaptive average pooling function.
+* @brief Applies a 2D adaptive average pooling backward over
+* an input signal composed of several input planes.
 
-* @par Inputs:
-* @li input_grad: A Tensor. Must be one of the following data types:
-* float16, float32, bfloat16.
+* @par Inputs
+* Two input, including:
+* @li y_grad: A Tensor. Must be one of the following data types:
+*     float16, bfloat16, float32. \n
 
-* @par Attributes:
-* @li orig_input_shape: A required tuple or list of type int64.
+* @li x: A Tensor. Must be one of the following data types:
+*     float16, bfloat16, float32. \n
 
-* @par Outputs:
-* @li output_grad: A tensor with the same type as "input_grad".
+* @par Outputs
+*     x_grad: A Tensor. Has the same data type as "x". \n
+
+* @par Attributes
+*     data_format: An optional string, Specify the data format of the input and
+* output data. With the default format "NHWC". \n
+* For Ascend 950PR/Ascend 950DT, both "NHWC" and "NCHW" are supported. All other platforms support only "NHWC".
 
 * @par Third-party framework compatibility
-* Compatible with the Pytorch operator AdaptiveAvgPool2dGrad.
+* Compatible with the PyTorch operator AdaptiveAvgPool2dGrad.
 */
 REG_OP(AdaptiveAvgPool2dGrad)
-    .INPUT(input_grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(output_grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .REQUIRED_ATTR(orig_input_shape, ListInt)
+    .INPUT(y_grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(x_grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .ATTR(data_format, String, "NHWC")
     .OP_END_FACTORY_REG(AdaptiveAvgPool2dGrad)
 
 } // namespace ge
