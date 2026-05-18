@@ -82,7 +82,6 @@ public:
         nL1Len_ = Get<1>(actualBlockShape);
         ComputeBiasUbParams();
         uint64_t kTileCount = CeilDiv(kSize_, static_cast<uint64_t>(Get<2>(params.tileShapeL1)));
-        printf("[my DEBUG] kTileCount = %d \n", kTileCount);
         for (uint64_t kLoopIdx = 0; kLoopIdx < kTileCount; kLoopIdx++) {
             calcBias_ = hasBias_ && kLoopIdx == 0 && nBiasUbLen_ > 0;
             kGmOffset_ = kLoopIdx * kL1Size_;
@@ -101,16 +100,6 @@ public:
             }
             nUbLen_ = nL1Len_;
             kUbLen_ = kL1Len_;
-            printf("================================= \n");
-            printf("[my DEBUG] kLoopIdx = %d \n", kLoopIdx);
-            printf("[my DEBUG] nUbSize_ = %d \n", nUbSize_);
-            printf("[my DEBUG] kUbSize_ = %d \n", kUbSize_);
-            printf("[my DEBUG] nL1Size_ = %d \n", nL1Size_);
-            printf("[my DEBUG] kL1Size_ = %d \n", kL1Size_);
-            printf("[my DEBUG] nL1Len_ = %d \n", nL1Len_);
-            printf("[my DEBUG] kL1Len_ = %d \n", kL1Len_);   
-            printf("[my DEBUG] nUbLen_ = %d \n", nUbLen_);
-            printf("[my DEBUG] kUbLen_ = %d \n", kUbLen_);         
             if constexpr (weightNz) { // weightNz 只有4buffer 1buffer，1buffer直接使用AIV0
                 if (likely(l1BufNum_ == QUADRUPLE_BUFFER)) {
                     ComputeUbParamsByL1Size();
@@ -335,9 +324,6 @@ private:
     {
         int32_t bUbNFactor = CeilDiv(nL1Len_, nUbSize_);
         int32_t bUbKFactor = CeilDiv(kL1Len_, kUbSize_);
-        printf("\n");
-        printf("[my DEBUG] bUbNFactor = %d \n", bUbNFactor);
-        printf("[my DEBUG] bUbKFactor = %d \n", bUbKFactor);
         for (int32_t bUbNLoopIdx = 0; bUbNLoopIdx < bUbNFactor; bUbNLoopIdx++) {
             nL1Offset_ = bUbNLoopIdx * nUbSize_;
             nUbLen_ = Min(nL1Len_ - static_cast<int32_t>(nL1Offset_), nUbSize_);
@@ -407,14 +393,6 @@ private:
         uint64_t weightInOffset = ubBufIdx_ * (vecWeightInLen_ << INT4_DTYPE_PARAM) / l1BufNum_;
         AscendC::GlobalTensor<ElementIn> srcTensor;
         srcTensor.SetGlobalBuffer(bGlobal.address_);
-        printf("\n");
-        printf("[my DEBUG] intriParams.blockCount = %d \n", intriParams.blockCount);
-        printf("[my DEBUG] intriParams.blockLen = %d \n", intriParams.blockLen);
-        printf("[my DEBUG] intriParams.srcStride = %d \n", intriParams.srcStride);
-        printf("[my DEBUG] kL1Offset_ = %d \n", kL1Offset_);
-        printf("[my DEBUG] nSize_ = %d \n", nSize_);    
-        printf("[my DEBUG] nL1Offset_ = %d \n", nL1Offset_);
-        printf("[my DEBUG] C0_SIZE_B8 = %d \n", C0_SIZE_B8);     
         if constexpr (weightNz) {
             DataCopyPad(
                 weightInUb_[weightInOffset], srcTensor[kL1Offset_ * nSize_ + nL1Offset_ * C0_SIZE_B8], intriParams,
@@ -490,12 +468,11 @@ private:
         wParams.dataBlockStride = CeilAlign(nUbLen_, BLOCK_CUBE) + 1;
         wParams.repeatStride = wParams.dataBlockStride * BLOCK_CUBE;
         wParams.outDimOffset = ONE_BLOCK_SIZE - wParams.innerExtend * wParams.repeatStride * ONE_BLOCK_SIZE;
-        int32_t kUbLenAlign = CeilAlign(kUbLen_, static_cast<int32_t>(ONE_BLOCK_SIZE));
-        wParams.maskB8Tail0 = Min(kUbLenAlign % VECTOR_REG_WIDTH_FOR_4BITS, static_cast<int32_t>(VECTOR_REG_WIDTH)) +
-                              kUbLenAlign / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
+        wParams.maskB8Tail0 = Min(kUbLen_ % VECTOR_REG_WIDTH_FOR_4BITS, static_cast<int32_t>(VECTOR_REG_WIDTH)) +
+                              kUbLen_ / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
         wParams.maskB8Tail1 =
-            Cmct::Gemm::Max(kUbLenAlign % VECTOR_REG_WIDTH_FOR_4BITS - static_cast<int32_t>(VECTOR_REG_WIDTH), 0) +
-            kUbLenAlign / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
+            Cmct::Gemm::Max(kUbLen_ % VECTOR_REG_WIDTH_FOR_4BITS - static_cast<int32_t>(VECTOR_REG_WIDTH), 0) +
+            kUbLen_ / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
         wParams.weightInUbBaseAddr = weightInUbBaseAddr_;
         wParams.weightOutUbAddr = weightOutUbAddr_;
         wParams.weightOutUbAddr1 = weightOutUbAddr1_;
