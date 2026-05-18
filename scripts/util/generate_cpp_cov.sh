@@ -19,6 +19,41 @@ mk_dir() {
   logging "Created ${create_dir}"
 }
 
+run_lcov() {
+  local _log_file
+  _log_file=$(mktemp)
+
+  if lcov "$@" 2> "${_log_file}"; then
+    rm -f "${_log_file}"
+    return 0
+  fi
+
+  if grep -q "unknown argument for --ignore-errors" "${_log_file}"; then
+    logging "Current lcov/geninfo does not support some ignore-errors values, retry without --ignore-errors"
+    local _args=()
+    local _skip_next=0
+    local _arg
+    for _arg in "$@"; do
+      if [[ ${_skip_next} -eq 1 ]]; then
+        _skip_next=0
+        continue
+      fi
+      if [[ "${_arg}" == "--ignore-errors" ]]; then
+        _skip_next=1
+        continue
+      fi
+      _args+=("${_arg}")
+    done
+    rm -f "${_log_file}"
+    lcov "${_args[@]}"
+    return $?
+  fi
+
+  cat "${_log_file}" >&2
+  rm -f "${_log_file}"
+  return 1
+}
+
 # using lcov to generate coverage for cpp files
 generate_coverage() {
   local _source_dir="$1"
@@ -50,8 +85,8 @@ generate_coverage() {
     mk_dir "${_path_to_gen}"
   fi
 
-  lcov --ignore-errors empty,mismatch,negative,source -c -d "${_source_dir}" -o "${_coverage_file}"
-  lcov --ignore-errors empty,inconsistent,mismatch,unused,negative,source -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
+  run_lcov --ignore-errors mismatch,negative,source -c -d "${_source_dir}" -o "${_coverage_file}"
+  run_lcov --ignore-errors inconsistent,mismatch,unused,negative,source -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
  	
   logging "generated coverage file ${_coverage_file}"
 }
@@ -72,13 +107,13 @@ filter_coverage() {
     exit 1
   fi
 
-  lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
-                                    '/usr/include/*'          \
-                                    '*/third_party/*' \
-                                    '*/opensource/*' \
-                                    '*/common/*'    \
-                                    '*/ops-nn-dev/tests/*'  \
-                                    '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" --ignore-errors inconsistent,mismatch,unused,empty,negative,source
+  run_lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
+                                        '/usr/include/*'          \
+                                        '*/third_party/*' \
+                                        '*/opensource/*' \
+                                        '*/common/*'    \
+                                        '*/ops-nn-dev/tests/*'  \
+                                        '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" --ignore-errors inconsistent,mismatch,unused,negative,source
 }
 
 # generate html report
