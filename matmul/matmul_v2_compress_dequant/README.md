@@ -23,7 +23,7 @@
   
   其中x2表示右矩阵经过msModelSlim工具压缩后的一维数据，x2_unzip是接口内部进行无损解压缩后的数据（与原始右矩阵数据一致）。
 
-## 参数说明约束说明
+## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 869px"><colgroup>
 <col style="width: 144px">
@@ -106,13 +106,9 @@
   </tr>
 </tbody></table>
 
+## 约束说明
+
 - x1和x2_unzip的Reduce维度大小必须相等。
 - 所有输入张量不支持非连续的Tensor。
 - deqScale需要将原始float类型参数转换为UINT64数据格式。
 - 当前offsetW仅支持空指针，offsetX仅支持0。
-
-## 调用说明
-
-| 调用方式  | 样例代码                                                     | 说明                                                         |
-| --------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| aclnn接口 | [test_aclnn_matmul_compress_dequant](./examples/test_aclnn_matmul_compress_dequant.cpp) | 通过[aclnnMatmulCompressDequant](docs/aclnnMatmulCompressDequant.md)接口方式调用MatmulCompressDequant算子。 |
