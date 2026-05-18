@@ -168,21 +168,24 @@ public:
                 // Read x3 from GM into UB behind ubCastDst
                 AscendC::LocalTensor<OutType> ubX3 = ubCastDst[fusionElemCnt];
                 uint64_t x3GmOffset = copyUb2GmParams_.offsetCGm;
+                uint32_t x3BytesPerRow = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType));
+                uint32_t x3ElemsPerRow = CeilAlign(x3BytesPerRow, UB_ALIGN_SIZE) / sizeof(OutType);
                 AscendC::DataCopyExtParams x3CopyParams{
                     static_cast<uint16_t>(copyGm2UbParams_.mBurst),
-                    static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType)),
+                    x3BytesPerRow,
                     static_cast<uint32_t>((n_ - aivParams_.curNL1InAiv) * sizeof(OutType)),
-                    static_cast<uint32_t>((aivParams_.curAlignedNInAiv - aivParams_.curNL1InAiv) * sizeof(OutType)),
+                    0,
                     0};
                 AscendC::DataCopyPad(ubX3, x3Global_[x3GmOffset], x3CopyParams, {false, 0, 0, 0});
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
                 // Elementwise Add or Mul — row by row to handle misalignment between
-                // ubCastDst (padded per row) and ubX3 (contiguous)
+                // ubCastDst (padded per row) and ubX3 (contiguous, aligned per row)
+                // x3ElemsPerRow: UB spacing after DataCopyPad auto-aligns each row to 32B
                 for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
                     int64_t mmOffset = static_cast<int64_t>(row * aivParams_.curAlignedNInAiv);
-                    int64_t x3Offset = static_cast<int64_t>(row * aivParams_.curNL1InAiv);
+                    int64_t x3Offset = static_cast<int64_t>(row * x3ElemsPerRow);
                     if constexpr (DispatchPolicy::enableAdd) {
                         AscendC::Add(ubCastDst[mmOffset], ubCastDst[mmOffset], ubX3[x3Offset], aivParams_.curNL1InAiv);
                     } else if constexpr (DispatchPolicy::enableMul) {
@@ -194,33 +197,48 @@ public:
                 // Write fused result back to yGM
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-                DataCopyExtParams ub2gmExtParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
-                    static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
-                    static_cast<uint32_t>(copyUb2GmParams_.srcGap * sizeof(OutType) / UB2GM_SRCGAP_UNIT),
-                    static_cast<uint32_t>(copyUb2GmParams_.dstGap * sizeof(OutType)), 0};
-                DataCopyPad<OutType, (DispatchPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2) ?
-                                      PaddingMode::Normal : PaddingMode::Compact>(
-                    cGlobal_[copyUb2GmParams_.offsetCGm], ubCastDst, ub2gmExtParams);
+                if constexpr (DispatchPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2) {
+                    // FIXPIPE_1V2: srcStride unit is 32B, cannot precisely skip UB padding
+                    // when curAlignedNInAiv - curNL1InAiv is small. Use row-by-row copy.
+                    for (uint64_t row = 0; row < copyUb2GmParams_.mLength; ++row) {
+                        uint64_t srcOffset = row * aivParams_.curAlignedNInAiv;
+                        uint64_t dstOffset = copyUb2GmParams_.offsetCGm + row * n_;
+                        DataCopyExtParams singleRowParams{1,
+                            static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
+                            0, 0, 0};
+                        DataCopyPad<OutType>(cGlobal_[dstOffset], ubCastDst[srcOffset], singleRowParams);
+                    }
+                } else {
+                    DataCopyExtParams ub2gmExtParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
+                        static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
+                        static_cast<uint32_t>(copyUb2GmParams_.srcGap * sizeof(OutType) / UB2GM_SRCGAP_UNIT),
+                        static_cast<uint32_t>(copyUb2GmParams_.dstGap * sizeof(OutType)), 0};
+                    DataCopyPad<OutType, PaddingMode::Compact>(
+                        cGlobal_[copyUb2GmParams_.offsetCGm], ubCastDst, ub2gmExtParams);
+                }
             } else {
                 // float / bfloat16 output: read x3 (same dtype) and Add/Mul directly
                 AscendC::LocalTensor<OutType> ubX3 =
                     ubAddTensor[fusionBufOffset].template ReinterpretCast<OutType>();
                 uint64_t x3GmOffset = copyUb2GmParams_.offsetCGm;
+                uint32_t x3BytesPerRow = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType));
+                uint32_t x3ElemsPerRow = CeilAlign(x3BytesPerRow, UB_ALIGN_SIZE) / sizeof(OutType);
                 AscendC::DataCopyExtParams x3CopyParams{
                     static_cast<uint16_t>(copyGm2UbParams_.mBurst),
-                    static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType)),
+                    x3BytesPerRow,
                     static_cast<uint32_t>((n_ - aivParams_.curNL1InAiv) * sizeof(OutType)),
-                    static_cast<uint32_t>((aivParams_.curAlignedNInAiv - aivParams_.curNL1InAiv) * sizeof(OutType)),
+                    0,
                     0};
                 AscendC::DataCopyPad(ubX3, x3Global_[x3GmOffset], x3CopyParams, {false, 0, 0, 0});
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
                 // Row-by-row Add/Mul to handle misalignment between workspace data (padded)
-                // and x3 (contiguous)
+                // and ubX3 (contiguous, aligned per row)
+                // x3ElemsPerRow: UB spacing after DataCopyPad auto-aligns each row to 32B
                 for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
                     int64_t mmOffset = static_cast<int64_t>(row * aivParams_.curAlignedNInAiv);
-                    int64_t x3Offset = static_cast<int64_t>(row * aivParams_.curNL1InAiv);
+                    int64_t x3Offset = static_cast<int64_t>(row * x3ElemsPerRow);
                     if constexpr (DispatchPolicy::enableAdd) {
                         AscendC::Add(ubAddTensor[mmOffset], ubAddTensor[mmOffset], ubX3[x3Offset], aivParams_.curNL1InAiv);
                     } else if constexpr (DispatchPolicy::enableMul) {
@@ -231,13 +249,25 @@ public:
 
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-                DataCopyExtParams ub2gmExtParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
-                    static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
-                    static_cast<uint32_t>(copyUb2GmParams_.srcGap * sizeof(OutType) / UB2GM_SRCGAP_UNIT),
-                    static_cast<uint32_t>(copyUb2GmParams_.dstGap * sizeof(OutType)), 0};
-                DataCopyPad<OutType, (DispatchPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2) ?
-                                      PaddingMode::Normal : PaddingMode::Compact>(
-                    cGlobal_[copyUb2GmParams_.offsetCGm], ubAddTensor, ub2gmExtParams);
+                if constexpr (DispatchPolicy::fixpOpti_ == MatMulL0C2Out::ND_FIXPIPE_1_2) {
+                    // FIXPIPE_1V2: srcStride unit is 32B, cannot precisely skip UB padding
+                    // when curAlignedNInAiv - curNL1InAiv is small. Use row-by-row copy.
+                    for (uint64_t row = 0; row < copyUb2GmParams_.mLength; ++row) {
+                        uint64_t srcOffset = row * aivParams_.curAlignedNInAiv;
+                        uint64_t dstOffset = copyUb2GmParams_.offsetCGm + row * n_;
+                        DataCopyExtParams singleRowParams{1,
+                            static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
+                            0, 0, 0};
+                        DataCopyPad<OutType>(cGlobal_[dstOffset], ubAddTensor[srcOffset], singleRowParams);
+                    }
+                } else {
+                    DataCopyExtParams ub2gmExtParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
+                        static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
+                        static_cast<uint32_t>(copyUb2GmParams_.srcGap * sizeof(OutType) / UB2GM_SRCGAP_UNIT),
+                        static_cast<uint32_t>(copyUb2GmParams_.dstGap * sizeof(OutType)), 0};
+                    DataCopyPad<OutType, PaddingMode::Compact>(
+                        cGlobal_[copyUb2GmParams_.offsetCGm], ubAddTensor, ub2gmExtParams);
+                }
             }
         }
     }
