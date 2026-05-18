@@ -33,6 +33,7 @@
 #include "mat_mul_fixpipe_opti_basic_cmct.h"
 #if IS_BLAZE
 #include "mat_mul_streamk.h"
+#include "mat_mul_pingpong_basic.h"
 #endif
 #endif
 
