@@ -86,6 +86,7 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
     // 确认是否切换tensor api
     CheckTensorApiSupport();
     // apiLevel_ = MatMulV3ApiLevel::TENSOR_LEVEL;
+    OP_LOGD(args_.opName, "yangtao get in batch_matmul_v3_asw_basic_tiling func DoOpTiling, apiLevel_ value is %ld.", apiLevel_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -112,7 +113,7 @@ void BatchMatMulV3AswBasicTiling::CheckTensorApiSupport()
         isSplitK = true;
     }
     // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (!isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL_BASIC : MatMulV3ApiLevel::TENSOR_LEVEL;
+    apiLevel_ = (!isSlice && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL_BASIC : MatMulV3ApiLevel::BASIC_LEVEL;
 }
 
 bool BatchMatMulV3AswBasicTiling::IsTransposeNonContiguous(uint64_t idx) const
