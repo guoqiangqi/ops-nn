@@ -20,14 +20,14 @@
 namespace optiling {
 using namespace AdaptiveAvgPool2dGradOp;
 
-constexpr uint64_t TRANS_ADDR_LEN = 16;
-constexpr uint64_t BUFFER_NUM = 2;
-constexpr uint64_t KERNEL_SIZE_MAX = 256;
-constexpr uint64_t HIGH_THRESHOLD = 128;
-constexpr uint64_t WINSIZE_THRESHOLD = 16;
-constexpr uint64_t INPUTW_FLOAT_THRESHOLD = 8;
-constexpr uint64_t INPUTW_BFLOAT_THRESHOLD = 16;
-constexpr uint64_t LIMIT = 1;
+constexpr int64_t TRANS_ADDR_LEN = 16;
+constexpr int64_t BUFFER_NUM = 2;
+constexpr int64_t KERNEL_SIZE_MAX = 256;
+constexpr int64_t HIGH_THRESHOLD = 128;
+constexpr int64_t WINSIZE_THRESHOLD = 16;
+constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
+constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
+constexpr int64_t LIMIT = 1;
 
 static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
 {
@@ -42,24 +42,24 @@ static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
         nextInner = curInner - 1;
     }
 
-    return std::max<int64_t>(static_cast<int64_t>(LIMIT), nextInner);
+    return std::max<int64_t>(LIMIT, nextInner);
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::InitializationVars()
 {
-    gradInputN = inputData.nGrad;
-    gradInputC = inputData.cGrad;
-    gradInputH = inputData.hGrad;
-    gradInputW = inputData.wGrad;
+    gradInputN = inputData_.nGrad;
+    gradInputC = inputData_.cGrad;
+    gradInputH = inputData_.hGrad;
+    gradInputW = inputData_.wGrad;
 
-    gradOutputN = inputData.nX;
-    gradOutputC = inputData.cX;
-    gradOutputH = inputData.hX;
-    gradOutputW = inputData.wX;
+    gradOutputN = inputData_.nX;
+    gradOutputC = inputData_.cX;
+    gradOutputH = inputData_.hX;
+    gradOutputW = inputData_.wX;
 
     baseData.vRegSize = Ops::Base::GetVRegSize(context_);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
-    baseData.inputBytes = inputData.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
+    baseData.inputBytes = inputData_.inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
     baseData.availableUb = ubSize_ - UB_RESVERVED_SIZE - UB_TEMP_BUFF_SIZE;
     baseData.totalCoreNum = coreNum_;
     baseData.coreUsedForBestPerformance = baseData.totalCoreNum;
@@ -79,7 +79,7 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoBufferCalculate()
 
     const int64_t transRowAlign = TRANS_ADDR_LEN;
     const int64_t transColAlign = baseData.maxDataNumInOneBlock;
-    const bool needFp32Scratch = inputData.inputDtype != ge::DT_FLOAT;
+    const bool needFp32Scratch = inputData_.inputDtype != ge::DT_FLOAT;
 
     const int64_t hInputInner =
         Ops::Base::CeilDiv(splitData.hOutputInner * gradInputH, gradOutputH) + 1;
@@ -123,11 +123,6 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
 {
     InitializationVars();
 
-    if (inputData.inputFormat != ge::Format::FORMAT_NCHW &&
-        inputData.inputFormat != ge::Format::FORMAT_ND) {
-        return false;
-    }
-
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
 
@@ -137,7 +132,7 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
         return false;
     }
 
-    if (inputData.inputDtype == ge::DT_FLOAT) {
+    if (inputData_.inputDtype == ge::DT_FLOAT) {
         if (gradInputW < INPUTW_FLOAT_THRESHOLD) {
             return false;
         }
@@ -368,9 +363,9 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::GetWorkspaceSize()
 
 uint64_t AdaptiveAvgPool2dGradTilingSmallKernel::GetTilingKey() const
 {
-    int64_t outDataCount = inputData.nX * inputData.cX * inputData.hX * inputData.wX;
-    uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
-    uint32_t isChannelLast = 0;
+    const int64_t outDataCount = inputData_.nX * inputData_.cX * inputData_.hX * inputData_.wX;
+    const uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    const uint32_t isChannelLast = 0;
     return GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, idxDtype, isChannelLast);
 }
 
