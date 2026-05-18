@@ -39,6 +39,7 @@
 
 #include <algorithm>
 #include <array>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -47,7 +48,7 @@
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
-#include "platform/platform_info.h"
+#include "opdev/platform.h"
 
 using namespace ge;
 using namespace fe;
@@ -61,19 +62,14 @@ const int64_t kInputIdx = 0L;
 const int64_t kPoolIdx = 1L;
 const size_t kAttrVecSize = 4U;
 
-bool IsValidPlatform()
+/**
+ * 检查当前芯片架构是否为RegBase
+ */
+inline static bool IsRegBase()
 {
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS, false,
-        kPassName.c_str(), "Get platform_info failed.");
-    const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950") {
-        OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported.", soc.c_str());
-        return false;
-    }
-    return true;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510, NpuArch::DAV_5102};
+    return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
 bool IsDtypeSupported(const DataType dtype)
@@ -268,9 +264,7 @@ std::vector<PatternUniqPtr> MaxPoolWithArgmaxV3FusionPass::Patterns()
 
 bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
-    if (!IsValidPlatform()) {
-        return false;
-    }
+    OP_LOGE_IF(!IsRegBase(), false, kPassName.c_str(), "MaxPoolWithArgmaxV3FusionPass can only support regbase arch, do nothing.");
 
     NodeIo inputIo;
     OP_LOGE_IF(

@@ -17,6 +17,7 @@
 #include "register/register_custom_pass.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
+#include "opdev/platform.h"
 #include "../../../op_graph/fusion_pass/max_pool_with_argmax_v3_fusion_pass.h"
 
 using namespace ge;
@@ -155,7 +156,18 @@ protected:
     void SetUp() override
     {
         SetPlatform("Ascend950");
+        npuArchManager_ = new ::op::NpuArchManager(::NpuArch::DAV_3510);
     }
+
+    void TearDown() override
+    {
+        if (npuArchManager_) {
+            delete npuArchManager_;
+            npuArchManager_ = nullptr;
+        }
+    }
+
+    ::op::NpuArchManager* npuArchManager_ = nullptr;
 };
 
 TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v1_to_v3_success)
@@ -219,6 +231,11 @@ TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v2_invalid_dilation_
 
 TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_unsupported_soc_not_fused)
 {
+    // 设置不支持的平台
+    delete npuArchManager_;
+    npuArchManager_ = nullptr;
+    ::op::NpuArchManager nonRegbaseArchManager(::NpuArch::DAV_2201); // Ascend910B
+
     SetPlatform("Ascend910_95");
     auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_unsupported_soc_not_fused");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {64, 32, 32, 32});

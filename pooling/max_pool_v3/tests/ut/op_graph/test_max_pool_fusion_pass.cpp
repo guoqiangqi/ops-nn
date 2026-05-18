@@ -17,6 +17,7 @@
 #include "register/register_custom_pass.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
+#include "opdev/platform.h"
 #include "../../../op_graph/fusion_pass/max_pool_fusion_pass.h"
 
 using namespace ge;
@@ -139,8 +140,26 @@ class MaxPoolFusionPassTest : public testing::Test {
 protected:
     void SetUp() override
     {
-        SetPlatform("Ascend950");
+        fe::PlatformInfo platformInfo;
+        fe::OptionalInfo optionalInfo;
+        platformInfo.soc_info.ai_core_cnt = 64;
+        platformInfo.str_info.short_soc_version = "Ascend950";
+        optionalInfo.soc_version = "Ascend950";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+
+        npuArchManager_ = new ::op::NpuArchManager(::NpuArch::DAV_3510);
     }
+
+    void TearDown() override
+    {
+        if (npuArchManager_) {
+            delete npuArchManager_;
+            npuArchManager_ = nullptr;
+        }
+    }
+
+    ::op::NpuArchManager* npuArchManager_ = nullptr;
 };
 
 // ========== 旧版7个测试用例 ==========
@@ -223,6 +242,11 @@ TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_test_nchw)
 // test6: unsupported soc Ascend310 -> 融合失败
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_unsupported_soc)
 {
+    // 设置不支持的平台
+    delete npuArchManager_;
+    npuArchManager_ = nullptr;
+    ::op::NpuArchManager nonRegbaseArchManager(::NpuArch::DAV_2002); // Ascend310
+
     SetPlatform("Ascend310");
     auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_unsupported_soc");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
