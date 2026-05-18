@@ -32,7 +32,7 @@
 namespace optiling {
 using namespace AscendAntiQuantOp;
 
-static constexpr uint64_t ASCEND_WORKSPACE         = 16777216;
+static constexpr uint64_t ASCEND_WORKSPACE         = 0;
 static constexpr int32_t  ATTR_AAQ_SCALE_POS       = 0;
 static constexpr int32_t  ATTR_AAQ_OFFSET_POS      = 1;
 static constexpr int32_t  ATTR_AAQ_DTYPE_POS       = 2;
@@ -88,8 +88,9 @@ ge::graphStatus AscendAntiQuantTiling::GetCompileInfo() {
     coreNum_ = ci->vectorCoreNum;
     ubSize_  = ci->ubSize;
     OP_CHECK_IF(coreNum_ <= 0 || ubSize_ == 0,
-        OP_LOGE(tilingContext->GetNodeName(),
-                "GetCompileInfo failed, coreNum=%ld, ubSize=%lu", coreNum_, ubSize_),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "compile_info",
+                ("coreNum=" + std::to_string(coreNum_) + ", ubSize=" + std::to_string(ubSize_)).c_str(),
+                "coreNum must be greater than 0 and ubSize must be greater than 0"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -100,9 +101,9 @@ ge::graphStatus AscendAntiQuantTiling::CalcInputDtype() {
     inputDtype = d->GetDataType();
     OP_CHECK_IF(inputDtype != ge::DT_INT8 && inputDtype != ge::DT_HIFLOAT8 &&
                 inputDtype != ge::DT_FLOAT8_E5M2 && inputDtype != ge::DT_FLOAT8_E4M3FN,
-        OP_LOGE(tilingContext->GetNodeName(),
-                "input x dtype[%s] not support, only int8/hifloat8/float8_e5m2/float8_e4m3fn allowed",
-                ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "x",
+                ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                "int8, hifloat8, float8_e5m2 or float8_e4m3fn"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -112,9 +113,9 @@ ge::graphStatus AscendAntiQuantTiling::CalcOutputDtype() {
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, d);
     outputDtype = d->GetDataType();
     OP_CHECK_IF(outputDtype != ge::DT_FLOAT16 && outputDtype != ge::DT_FLOAT,
-        OP_LOGE(tilingContext->GetNodeName(),
-                "output y dtype[%s] not support, only fp16/fp32 allowed",
-                ge::TypeUtils::DataTypeToSerialString(outputDtype).c_str()),
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y",
+                ge::TypeUtils::DataTypeToSerialString(outputDtype).c_str(),
+                "float16 or float"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -127,13 +128,17 @@ ge::graphStatus AscendAntiQuantTiling::CheckShape() {
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, ys);
     const gert::Shape& yShape = Ops::NN::OpTiling::EnsureNotScalar(ys->GetStorageShape());
     OP_CHECK_IF(xShape != yShape,
-        OP_LOGE(tilingContext->GetNodeName(), "input x and output y shape not same"),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext->GetNodeName(), "x and y",
+                (Ops::Base::ToString(xShape) + " and " + Ops::Base::ToString(yShape)).c_str(),
+                "The shapes of x and y must be the same"),
         return ge::GRAPH_FAILED);
     elemNum_ = 1;
     for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
         int64_t d = xShape.GetDim(i);
         OP_CHECK_IF(d == 0,
-            OP_LOGE(tilingContext->GetNodeName(), "input x dim[%zu] is 0", i),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "x",
+                    ("dim[" + std::to_string(i) + "] is 0").c_str(),
+                    "All axes of x must be greater than 0"),
             return ge::GRAPH_FAILED);
         elemNum_ *= d;
     }
@@ -156,15 +161,15 @@ ge::graphStatus AscendAntiQuantTiling::FetchAttrs() {
     if (dstTypePtr != nullptr) {
         const auto dstType = static_cast<ge::DataType>(*dstTypePtr);
         OP_CHECK_IF(dstType != ge::DT_FLOAT16 && dstType != ge::DT_FLOAT,
-            OP_LOGE(tilingContext->GetNodeName(),
-                    "attr dtype[%s] not support, only fp16/fp32 allowed",
-                    ge::TypeUtils::DataTypeToSerialString(dstType).c_str()),
+            OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "dtype",
+                    ge::TypeUtils::DataTypeToSerialString(dstType).c_str(),
+                    "float16 or float"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(dstType != outputDtype,
-            OP_LOGE(tilingContext->GetNodeName(),
-                    "attr dtype[%s] not match output y dtype[%s]",
-                    ge::TypeUtils::DataTypeToSerialString(dstType).c_str(),
-                    ge::TypeUtils::DataTypeToSerialString(outputDtype).c_str()),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "dtype and y",
+                    (ge::TypeUtils::DataTypeToSerialString(dstType) + " and " +
+                     ge::TypeUtils::DataTypeToSerialString(outputDtype)).c_str(),
+                    "The dtype attribute must match the dtype of y"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -277,15 +282,15 @@ ge::graphStatus AscendAntiQuantTiling::SetTilingData() {
 ge::graphStatus AscendAntiQuantTiling::RunTiling() {
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
     OP_CHECK_IF(GetCompileInfo()  == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext, "get compile info failed"), return ge::GRAPH_FAILED);
+        OP_LOGE(tilingContext, "Failed to get compile info"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CalcInputDtype()  == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext, "calc input dtype failed"),  return ge::GRAPH_FAILED);
+        OP_LOGE(tilingContext, "Failed to check input dtype"),  return ge::GRAPH_FAILED);
     OP_CHECK_IF(CalcOutputDtype() == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext, "calc output dtype failed"), return ge::GRAPH_FAILED);
+        OP_LOGE(tilingContext, "Failed to check output dtype"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckShape()      == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext, "check shape failed"),       return ge::GRAPH_FAILED);
+        OP_LOGE(tilingContext, "Failed to check shape"),       return ge::GRAPH_FAILED);
     OP_CHECK_IF(FetchAttrs()      == ge::GRAPH_FAILED,
-        OP_LOGE(tilingContext, "fetch attrs failed"),       return ge::GRAPH_FAILED);
+        OP_LOGE(tilingContext, "Failed to fetch attrs"),       return ge::GRAPH_FAILED);
 
     CalcBaseTiling(elemNum_);
     return SetTilingData();
@@ -293,7 +298,7 @@ ge::graphStatus AscendAntiQuantTiling::RunTiling() {
 
 ge::graphStatus Tiling4AscendAntiQuant(gert::TilingContext* context) {
     OP_CHECK_IF(context == nullptr,
-        OP_LOGE(context, "Tiling context is null."),
+        OP_LOGE("AscendAntiQuant", "Tiling context is null."),
         return ge::GRAPH_FAILED);
     AscendAntiQuantTiling t(context);
     OP_CHECK_NULL_WITH_CONTEXT(context, t.tiling);
@@ -312,9 +317,10 @@ ge::graphStatus TilingPrepareForAscendAntiQuant(gert::TilingParseContext* contex
     ci->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ci->ubSize);
     OP_CHECK_IF(ci->vectorCoreNum <= 0 || ci->ubSize == 0,
-        OP_LOGE(context->GetNodeName(),
-                "GetHardwareInfo failed, vectorCoreNum=%d ubSize=%lu",
-                ci->vectorCoreNum, ci->ubSize),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("AscendAntiQuant", "hardware_info",
+                ("vectorCoreNum=" + std::to_string(ci->vectorCoreNum) +
+                 ", ubSize=" + std::to_string(ci->ubSize)).c_str(),
+                "vectorCoreNum must be greater than 0 and ubSize must be greater than 0"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
