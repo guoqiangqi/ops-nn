@@ -280,7 +280,7 @@ static aclnnStatus ScatterToIndexPutV2(aclOpExecutor* uniqueExecutor, const aclT
     auto sourceView = uniqueExecutor->CreateView(sourceReShape, sourceReShape->GetViewShape(), sourceReShape->GetViewOffset());
     OP_CHECK(sourceView != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceView is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
 
-    if (selfRefReShape->GetDataType() == DataType::DT_COMPLEX64 || selfRefReShape->GetDataType() == DataType::DT_UINT64) {
+    if (selfRefReShape->GetDataType() == DataType::DT_COMPLEX64 || selfRefReShape->GetDataType() == DataType::DT_UINT64 || selfRefReShape->GetDataType() == DataType::DT_DOUBLE) {
       selfView->SetDataType(DataType::DT_INT64);
       sourceView->SetDataType(DataType::DT_INT64);
       aclTensor* out = const_cast<aclTensor*>(selfView);
@@ -289,8 +289,10 @@ static aclnnStatus ScatterToIndexPutV2(aclOpExecutor* uniqueExecutor, const aclT
       auto curKernelOut = const_cast<aclTensor*>(kernelOut);
       if (selfRefReShape->GetDataType() == DataType::DT_COMPLEX64) {
         curKernelOut->SetDataType(DataType::DT_COMPLEX64);
-      } else {
+      } else if (selfRefReShape->GetDataType() == DataType::DT_UINT64) {
         curKernelOut->SetDataType(DataType::DT_UINT64);
+      } else {
+        curKernelOut->SetDataType(DataType::DT_DOUBLE);
       }
       kernelOut = const_cast<const aclTensor*>(curKernelOut);
     } else if (selfRefReShape->GetDataType() == DataType::DT_UINT32) {
@@ -301,6 +303,15 @@ static aclnnStatus ScatterToIndexPutV2(aclOpExecutor* uniqueExecutor, const aclT
       OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
       auto curKernelOut = const_cast<aclTensor*>(kernelOut);
       curKernelOut->SetDataType(DataType::DT_UINT32);
+      kernelOut = const_cast<const aclTensor*>(curKernelOut);
+    } else if (selfRefReShape->GetDataType() == DataType::DT_INT16) {
+      selfView->SetDataType(DataType::DT_FLOAT16);
+      sourceView->SetDataType(DataType::DT_FLOAT16);
+      aclTensor* out = const_cast<aclTensor*>(selfView);
+      kernelOut = l0op::IndexPutV2(selfView, allIndicesTensorList, sourceView, maskTensor, false, out, uniqueExecutor);
+      OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"), return ACLNN_ERR_INNER_NULLPTR);
+      auto curKernelOut = const_cast<aclTensor*>(kernelOut);
+      curKernelOut->SetDataType(DataType::DT_INT16);
       kernelOut = const_cast<const aclTensor*>(curKernelOut);
     } else {
       aclTensor* out = const_cast<aclTensor*>(selfRefReShape);
