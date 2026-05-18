@@ -17,15 +17,12 @@
 #include "log/log.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
-#include "platform/soc_spec.h"
 #include "register/op_def_registry.h"
 #include "op_host/tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
 #include "matmul/common/op_host/math_util.h"
 
 using namespace optiling;
-using Ops::NN::Optiling::TilingRegistry;
-using Ops::NN::Optiling::TilingRegistryArch;
 
 namespace {
 constexpr uint32_t X_INDEX = 0;
@@ -435,13 +432,7 @@ REGISTER_TILING_TEMPLATE("RotateQuant", RotateQuantTiling, 0);
 static ge::graphStatus RotateQuantTilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingContext is null!");
-    auto platformInfoPtr = context->GetPlatformInfo();
-    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
-        return TilingRegistryArch::GetInstance().DoTilingImpl(context);
-    }
-    return TilingRegistry::GetInstance().DoTilingImpl(context);
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus TilingParseForRotateQuant(gert::TilingParseContext* context)
