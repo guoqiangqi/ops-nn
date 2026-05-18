@@ -80,10 +80,10 @@ struct  KDTLGLogTargetFalse {
     // 提前应用reduction缩放因子（防溢出）
     using OpGradWithReduction = Bind<Vec::Muls<T>, OpCopyGradCast, Placeholder::Var<T,0>>;  // gradOutput * reduction_factor
 
-    // log_target=False时: gradTarget = gradOutput * reduction_factor * (log(target) - self + 1)
+    // log_target=False时: gradTarget = gradOutput * reduction_factor * (log(target) + 1 - self)
     using OpTargetLog = Bind<Vec::Log<T>, OpCopyTargetCast>;           // log(target)
-    using OpLogSubSelf = Bind<Vec::Sub<T>, OpTargetLog, OpCopySelfCast>;  // log(target) - self
-    using OpLogSubSelfPlusOne = Bind<Vec::Adds<T>, OpLogSubSelf, OpOne>;     // log(target) - self + 1
+    using OpLogPlusOne = Bind<Vec::Adds<T>, OpTargetLog, OpOne>;     // log(target) + 1
+    using OpLogSubSelfPlusOne = Bind<Vec::Sub<T>, OpLogPlusOne, OpCopySelfCast>;  // log(target) +1 - self
     using OpCustom = Bind<Vec::Mul<T>, OpGradWithReduction, OpLogSubSelfPlusOne>;  // gradOutput * reduction_factor * (log(target) - self + 1)
 
     // 转换回输出类型
