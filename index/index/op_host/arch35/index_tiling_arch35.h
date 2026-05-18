@@ -16,10 +16,10 @@
 #ifndef INDEX_TILING_ARCH35_H
 #define INDEX_TILING_ARCH35_H
 
-#include "index_tiling.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "../../op_kernel/arch35/index_tiling_data.h"
+#include "index_tiling.h"
 
 namespace optiling {
 using namespace Index;

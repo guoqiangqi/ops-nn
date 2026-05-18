@@ -20,17 +20,17 @@
 #include "../../../index/op_kernel/arch35/index_tiling_data.h"
 #include "index_put_v2_tiling_data.h"
 
-using namespace Index;
+namespace IndexPutV2 {
 
-#define TPL_B8 1    // 8位数据类型
-#define TPL_B16 2   // 16位数据类型
-#define TPL_B32 4   // 32位数据类型
-#define TPL_B64 8   // 64位数据类型
-#define TPL_B128 16 // 128位数据类型
-#define NOT_FULL_LOAD 0
-#define FULL_LOAD_1D 1
-#define FULL_LOAD_2D_MASK_0 2
-#define FULL_LOAD_2D_MASK_1 3
+constexpr uint32_t TPL_B8 = 1;    // 8位数据类型
+constexpr uint32_t TPL_B16 = 2;   // 16位数据类型
+constexpr uint32_t TPL_B32 = 4;   // 32位数据类型
+constexpr uint32_t TPL_B64 = 8;   // 64位数据类型
+constexpr uint32_t TPL_B128 = 16; // 128位数据类型
+constexpr uint32_t NOT_FULL_LOAD = 0;
+constexpr uint32_t FULL_LOAD_1D = 1;
+constexpr uint32_t FULL_LOAD_2D_MASK_0 = 2;
+constexpr uint32_t FULL_LOAD_2D_MASK_1 = 3;
 
 // 模板参数声明
 ASCENDC_TPL_ARGS_DECL(IndexPutV2,
@@ -55,26 +55,26 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_BOOL_SEL(IS_NOCON, 0),
         ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0, 1),
         ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0, 1),
-        ASCENDC_TPL_TILING_STRUCT_SEL(IndexSimtTilingData)
+        ASCENDC_TPL_TILING_STRUCT_SEL(Index::IndexSimtTilingData)
     ),
 
     // index_tiling_no_continuous.cpp: 非连续模板
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-        ASCENDC_TPL_DTYPE_SEL(X_DTYPE, TPL_B8, TPL_B16, TPL_B32, TPL_B64),
+        ASCENDC_TPL_DTYPE_SEL(X_DTYPE, 0),
         ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, NOT_FULL_LOAD),
         ASCENDC_TPL_BOOL_SEL(IS_PERF, 0),
         ASCENDC_TPL_BOOL_SEL(IS_SIMD, 0),
         ASCENDC_TPL_BOOL_SEL(IS_NOCON, 1),
         ASCENDC_TPL_BOOL_SEL(IS_ACCUMULATE, 0, 1),
         ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0, 1),
-        ASCENDC_TPL_TILING_STRUCT_SEL(IndexNonContinuousTilingData)
+        ASCENDC_TPL_TILING_STRUCT_SEL(Index::IndexNonContinuousTilingData)
     ),
 
     // index_put_v2_simd_tiling.cpp: SIMD 模板
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-        ASCENDC_TPL_DTYPE_SEL(X_DTYPE, TPL_B8, TPL_B16, TPL_B32, TPL_B64),
+        ASCENDC_TPL_DTYPE_SEL(X_DTYPE, 0),
         ASCENDC_TPL_DTYPE_SEL(FULL_LOAD_TYPE, NOT_FULL_LOAD),
         ASCENDC_TPL_BOOL_SEL(IS_PERF, 0),
         ASCENDC_TPL_BOOL_SEL(IS_SIMD, 1),
@@ -84,5 +84,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_TILING_STRUCT_SEL(IndexPutV2SimdTilingData)
     )
 );
+
+} // namespace IndexPutV2
 
 #endif // INDEX_PUT_V2_TILING_KEY_H

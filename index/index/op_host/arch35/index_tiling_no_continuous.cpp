@@ -14,17 +14,17 @@
  * \brief Non-continuous tiling implementation for Index/IndexPutV2 operators
  */
 
-#include "index_tiling_no_continuous.h"
+#include <string_view>
+#include "log/log.h"
+#include "op_common/op_host/util/const_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "platform/platform_info.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
-#include "log/log.h"
-#include "platform/platform_info.h"
-#include "op_common/op_host/util/const_util.h"
 #include "util/math_util.h"
-#include "index_tiling.h"
 #include "../../op_kernel/arch35/index_tiling_key.h"
-#include <string_view>
+#include "index_tiling.h"
+#include "index_tiling_no_continuous.h"
 
 using namespace Index;
 namespace optiling{
@@ -479,7 +479,8 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const {
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
     }
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
-    return GET_TPL_TILING_KEY(GenXDtype(), 0, isPerf, 0, 1, isAccumulate, isOverlength);
+    auto xDtype = isIndexPut_ ? 0 : GenXDtype();
+    return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength);
 }
 
 ge::graphStatus IndexNonContinuousTiling::PostTiling() {

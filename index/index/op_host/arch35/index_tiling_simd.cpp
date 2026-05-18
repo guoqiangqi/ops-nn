@@ -13,14 +13,14 @@
  * \brief SIMD tiling implementation for Index operator
  */
 
+#include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
+#include "platform/platform_info.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
-#include "platform/platform_info.h"
-#include "log/log.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 #include "index_tiling.h"
 #include "index_tiling_simd.h"
-#include "../../op_kernel/arch35/index_tiling_key.h"
 
 using namespace Index;
 namespace optiling {

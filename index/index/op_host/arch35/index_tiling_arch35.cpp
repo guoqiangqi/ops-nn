@@ -13,15 +13,15 @@
  * \brief SIMT tiling implementation for Index/IndexPutV2 operators
  */
 
+#include <string_view>
+#include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
-#include "log/log.h"
 #include "util/math_util.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 #include "index_tiling.h"
 #include "index_tiling_arch35.h"
-#include <string_view>
-#include "../../op_kernel/arch35/index_tiling_key.h"
 
 using namespace Index;
 namespace optiling {

@@ -21,8 +21,8 @@
 #include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
 #include "register/op_def_registry.h"
-#include "index_put_v2_simd_tiling.h"
 #include "../../op_kernel/arch35/index_put_v2_tiling_key.h"
+#include "index_put_v2_simd_tiling.h"
 
 using namespace IndexPutV2;
 
@@ -190,15 +190,9 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-void IndexPutV2SimdTiling::GenIndexSimdTilingKey() {
-    xDType = static_cast<uint32_t>(GenXDtype());
-    isSimd = 1;
-    isAccumulate = accumulateMode_;
-    return;
-}
-
 uint64_t IndexPutV2SimdTiling::GetTilingKey() const {
-    return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, 0);
+    // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
+    return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, accumulateMode_, 0);
 }
 
 std::set<int64_t> IndexListFactors(int64_t usedCoreNum)
@@ -321,7 +315,6 @@ ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
 
     DoUBTiling();
     SetTilingData();
-    GenIndexSimdTilingKey();
     return ge::GRAPH_SUCCESS;
 }
 

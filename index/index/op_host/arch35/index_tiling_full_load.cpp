@@ -14,12 +14,13 @@
  */
 
 #include <vector>
+
 #include "op_host/tiling_templates_registry.h"
 #include "platform/platform_info.h"
 #include "util/math_util.h"
+#include "../../op_kernel/arch35/index_tiling_key.h"
 #include "index_tiling.h"
 #include "index_tiling_full_load.h"
-#include "../../op_kernel/arch35/index_tiling_key.h"
 
 using namespace Index;
 namespace optiling {

@@ -20,6 +20,8 @@
 #include "../../../index/op_host/arch35/index_tiling.h"
 #include "../../op_kernel/arch35/index_put_v2_tiling_data.h"
 
+using namespace IndexPutV2;
+
 namespace optiling {
 constexpr size_t MAX_DIM_NUM = 8;
 
@@ -41,7 +43,6 @@ protected:
     void DoUBTiling();
     bool IsContinuous();
     void AutoTilingRowCol(int64_t& blockNumInRow, int64_t& blockNumInCol, int64_t usedCoreNum, int64_t rowTotalNum, int64_t colTotalNum);
-    void GenIndexSimdTilingKey();
 
 private:
     uint64_t valueTypeSize = 0;
@@ -67,12 +68,6 @@ private:
     int64_t blockNumInRow_ = 0;
     int64_t colsFactor_ = 0;
     int64_t rowsFactor_ = 0;
-    uint32_t xDType = 1;
-    uint32_t fullLoadMode = 0;
-    uint32_t isPerf = 0;
-    uint32_t isSimd = 0;
-    uint32_t isNoCon = 0;
-    uint32_t isAccumulate = 0;
 
     IndexPutV2SimdTilingData* tilingData_;
 };

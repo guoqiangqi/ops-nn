@@ -18,10 +18,11 @@
 
 #include <string>
 #include <vector>
-#include "index_tiling.h"
+
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "../../op_kernel/arch35/index_tiling_data.h"
+#include "index_tiling.h"
 
 namespace optiling {
 using namespace Index;

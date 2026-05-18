@@ -15,8 +15,8 @@
 
 #include "op_host/tiling_templates_registry.h"
 #include "platform/platform_info.h"
-#include "tiling/tiling_api.h"
 #include "register/op_def_registry.h"
+#include "tiling/tiling_api.h"
 #include "index_tiling.h"
 
 using namespace ge;

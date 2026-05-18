@@ -46,7 +46,6 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
         return;
     }
     TPipe tPipe;
-    REGISTER_TILING_DEFAULT(IndexSimdTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
     using inputComputeType = typename ComputeTypeBySize<X_DTYPE>::type;

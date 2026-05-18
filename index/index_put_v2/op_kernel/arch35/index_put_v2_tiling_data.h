@@ -16,6 +16,8 @@
  #ifndef _INDEX_PUT_V2_TILING_DATA_H_
  #define _INDEX_PUT_V2_TILING_DATA_H_
 
+namespace IndexPutV2 {
+
 struct IndexPutV2SimdTilingData {
     int64_t inputLength = 0;
     int64_t valueLength = 0;
@@ -38,5 +40,7 @@ struct IndexPutV2SimdTilingData {
     int64_t inputShapes[8] = {0};
     int64_t indexedStrides[8] = {0};
 };
+
+} // namespace IndexPutV2
 
 #endif // _INDEX_PUT_V2_TILING_DATA_H_
