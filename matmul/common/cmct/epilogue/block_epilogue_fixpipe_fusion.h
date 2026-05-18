@@ -168,11 +168,11 @@ public:
                 // Read x3 from GM into UB behind ubCastDst
                 AscendC::LocalTensor<OutType> ubX3 = ubCastDst[fusionElemCnt];
                 uint64_t x3GmOffset = copyUb2GmParams_.offsetCGm;
-                uint32_t x3BlockLenBytes = CeilAlign(
-                    static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType)), UB_ALIGN_SIZE);
+                uint32_t x3BytesPerRow = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType));
+                uint32_t x3ElemsPerRow = CeilAlign(x3BytesPerRow, UB_ALIGN_SIZE) / sizeof(OutType);
                 AscendC::DataCopyExtParams x3CopyParams{
                     static_cast<uint16_t>(copyGm2UbParams_.mBurst),
-                    x3BlockLenBytes,
+                    x3BytesPerRow,
                     static_cast<uint32_t>((n_ - aivParams_.curNL1InAiv) * sizeof(OutType)),
                     0,
                     0};
@@ -182,7 +182,7 @@ public:
 
                 // Elementwise Add or Mul — row by row to handle misalignment between
                 // ubCastDst (padded per row) and ubX3 (contiguous, aligned per row)
-                uint32_t x3ElemsPerRow = x3BlockLenBytes / sizeof(OutType);
+                // x3ElemsPerRow: UB spacing after DataCopyPad auto-aligns each row to 32B
                 for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
                     int64_t mmOffset = static_cast<int64_t>(row * aivParams_.curAlignedNInAiv);
                     int64_t x3Offset = static_cast<int64_t>(row * x3ElemsPerRow);
@@ -221,11 +221,11 @@ public:
                 AscendC::LocalTensor<OutType> ubX3 =
                     ubAddTensor[fusionBufOffset].template ReinterpretCast<OutType>();
                 uint64_t x3GmOffset = copyUb2GmParams_.offsetCGm;
-                uint32_t x3BlockLenBytes = CeilAlign(
-                    static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType)), UB_ALIGN_SIZE);
+                uint32_t x3BytesPerRow = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType));
+                uint32_t x3ElemsPerRow = CeilAlign(x3BytesPerRow, UB_ALIGN_SIZE) / sizeof(OutType);
                 AscendC::DataCopyExtParams x3CopyParams{
                     static_cast<uint16_t>(copyGm2UbParams_.mBurst),
-                    x3BlockLenBytes,
+                    x3BytesPerRow,
                     static_cast<uint32_t>((n_ - aivParams_.curNL1InAiv) * sizeof(OutType)),
                     0,
                     0};
@@ -235,7 +235,7 @@ public:
 
                 // Row-by-row Add/Mul to handle misalignment between workspace data (padded)
                 // and ubX3 (contiguous, aligned per row)
-                uint32_t x3ElemsPerRow = x3BlockLenBytes / sizeof(OutType);
+                // x3ElemsPerRow: UB spacing after DataCopyPad auto-aligns each row to 32B
                 for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
                     int64_t mmOffset = static_cast<int64_t>(row * aivParams_.curAlignedNInAiv);
                     int64_t x3Offset = static_cast<int64_t>(row * x3ElemsPerRow);
