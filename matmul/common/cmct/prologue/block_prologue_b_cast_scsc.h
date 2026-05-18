@@ -101,6 +101,16 @@ public:
             }
             nUbLen_ = nL1Len_;
             kUbLen_ = kL1Len_;
+            printf("================================= \n");
+            printf("[my DEBUG] kLoopIdx = %d \n", kLoopIdx);
+            printf("[my DEBUG] nUbSize_ = %d \n", nUbSize_);
+            printf("[my DEBUG] kUbSize_ = %d \n", kUbSize_);
+            printf("[my DEBUG] nL1Size_ = %d \n", nL1Size_);
+            printf("[my DEBUG] kL1Size_ = %d \n", kL1Size_);
+            printf("[my DEBUG] nL1Len_ = %d \n", nL1Len_);
+            printf("[my DEBUG] kL1Len_ = %d \n", kL1Len_);   
+            printf("[my DEBUG] nUbLen_ = %d \n", nUbLen_);
+            printf("[my DEBUG] kUbLen_ = %d \n", kUbLen_);         
             if constexpr (weightNz) { // weightNz 只有4buffer 1buffer，1buffer直接使用AIV0
                 if (likely(l1BufNum_ == QUADRUPLE_BUFFER)) {
                     ComputeUbParamsByL1Size();
@@ -325,6 +335,7 @@ private:
     {
         int32_t bUbNFactor = CeilDiv(nL1Len_, nUbSize_);
         int32_t bUbKFactor = CeilDiv(kL1Len_, kUbSize_);
+        printf("\n");
         printf("[my DEBUG] bUbNFactor = %d \n", bUbNFactor);
         printf("[my DEBUG] bUbKFactor = %d \n", bUbKFactor);
         for (int32_t bUbNLoopIdx = 0; bUbNLoopIdx < bUbNFactor; bUbNLoopIdx++) {
@@ -396,6 +407,7 @@ private:
         uint64_t weightInOffset = ubBufIdx_ * (vecWeightInLen_ << INT4_DTYPE_PARAM) / l1BufNum_;
         AscendC::GlobalTensor<ElementIn> srcTensor;
         srcTensor.SetGlobalBuffer(bGlobal.address_);
+        printf("\n");
         printf("[my DEBUG] intriParams.blockCount = %d \n", intriParams.blockCount);
         printf("[my DEBUG] intriParams.blockLen = %d \n", intriParams.blockLen);
         printf("[my DEBUG] intriParams.srcStride = %d \n", intriParams.srcStride);
