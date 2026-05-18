@@ -34,7 +34,7 @@ static std::tuple<aclTensor*, aclTensor*> RotateQuantAICore(
     L0_DFX(RotateQuantAICore, x, rotation, alpha, axis, round_mode, scale_alg, dst_type_max, trans, dst_dtype, yOut, scaleOut);
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
         RotateQuant, OP_INPUT(x, rotation, alpha), OP_OUTPUT(yOut, scaleOut),
-        OP_ATTR(axis, round_mode, scale_alg, dst_type_max, trans, dst_dtype));
+        OP_ATTR(dst_dtype, axis, round_mode, scale_alg, dst_type_max, trans));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(
         retAicore != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr), "RotateQuant add to aicore launch list failed.");
     return std::tie(yOut, scaleOut);
