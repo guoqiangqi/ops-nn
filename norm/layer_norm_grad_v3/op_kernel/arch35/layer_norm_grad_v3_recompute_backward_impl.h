@@ -152,11 +152,11 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::ProcessMainBlock(
         inQueueGamma.EnQue(gammaMain_);
         gammaMain_ = inQueueGamma.template DeQue<float>();
     } else if constexpr (IsSameType<U, bfloat16_t>::value || IsSameType<U, half>::value) {
-        LocalTensor<U> castTempTensor = gammaMain_.ReinterpretCast<U>()[td_->backwardNfactorBlockAligned];
-        CopyIn(castTempTensor, gammaInTensorGM[offset], nfactor);
+        LocalTensor<U> gammaMainCastTensor = gammaMain_.ReinterpretCast<U>()[td_->backwardNfactorBlockAligned];
+        CopyIn(gammaMainCastTensor, gammaInTensorGM[offset], nfactor);
         inQueueGamma.EnQue(gammaMain_);
         gammaMain_ = inQueueGamma.template DeQue<float>();
-        CastToFp32From<U>(gammaMain_, castTempTensor, nfactor);
+        CastToFp32From<U>(gammaMain_, gammaMainCastTensor, nfactor);
     }
     // 计算
     NlastBroadcastMul(sum1Main_, sum1Main_, gammaMain_, mfactor, td_->backwardNfactorBlockAligned);
@@ -169,11 +169,11 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::ProcessMainBlock(
         inQueueX.EnQue(sum2Main_);
         sum2Main_ = inQueueX.template DeQue<float>();
     } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-        LocalTensor<T> castTempTensor = sum2Main_.ReinterpretCast<T>()[td_->backwardNfactorBlockAligned];
-        CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->backwardNfactorBlockAligned, td_->col);
+        LocalTensor<T> sum2CastTensor = sum2Main_.ReinterpretCast<T>()[td_->backwardNfactorBlockAligned];
+        CopyIn(sum2CastTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->backwardNfactorBlockAligned, td_->col);
         inQueueX.EnQue(sum2Main_);
         sum2Main_ = inQueueX.template DeQue<float>();
-        CastToFp32From<T>(sum2Main_, castTempTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
+        CastToFp32From<T>(sum2Main_, sum2CastTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
     }
     // 计算
     Normalize(sum2Main_, sum2Main_, mean_, rstd_, mfactor, td_->backwardNfactorBlockAligned);
@@ -207,11 +207,11 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::ProcessFoldBlock(
         inQueueGamma.EnQue(gammaFold_);
         gammaFold_ = inQueueGamma.template DeQue<float>();
     } else if constexpr (IsSameType<U, bfloat16_t>::value || IsSameType<U, half>::value) {
-        LocalTensor<U> castTempTensor = gammaFold_.ReinterpretCast<U>()[td_->backwardNfactorBlockAligned];
-        CopyIn(castTempTensor, gammaInTensorGM[offset], nfactor);
+        LocalTensor<U> gammaFoldCastTensor = gammaFold_.ReinterpretCast<U>()[td_->backwardNfactorBlockAligned];
+        CopyIn(gammaFoldCastTensor, gammaInTensorGM[offset], nfactor);
         inQueueGamma.EnQue(gammaFold_);
         gammaFold_ = inQueueGamma.template DeQue<float>();
-        CastToFp32From<U>(gammaFold_, castTempTensor, nfactor);
+        CastToFp32From<U>(gammaFold_, gammaFoldCastTensor, nfactor);
     }
     // 进行计算
     PRELOAD(2);
@@ -225,18 +225,18 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::ProcessFoldBlock(
         inQueueX.EnQue(xFold_);
         xFold_ = inQueueX.template DeQue<float>();
     } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-        LocalTensor<T> castTempTensor = xFold_.ReinterpretCast<T>()[td_->backwardNfactorBlockAligned];
-        CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->backwardNfactorBlockAligned, td_->col);
+        LocalTensor<T> xFoldCastTensor = xFold_.ReinterpretCast<T>()[td_->backwardNfactorBlockAligned];
+        CopyIn(xFoldCastTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->backwardNfactorBlockAligned, td_->col);
         inQueueX.EnQue(xFold_);
         xFold_ = inQueueX.template DeQue<float>();
-        CastToFp32From<T>(xFold_, castTempTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
+        CastToFp32From<T>(xFold_, xFoldCastTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
     }
     Normalize(xFold_, xFold_, mean_, rstd_, mfactor, td_->backwardNfactorBlockAligned);
     VectorMul(xFold_, xFold_, dyFold_, mfactor * td_->backwardNfactorBlockAligned);
 
     VectorAdd(sum1Main_, sum1Main_, dyFold_, mfactor, nfactor, td_->backwardNfactorBlockAligned);
-    inQueueDy.FreeTensor(dyFold_);
     VectorAdd(sum2Main_, sum2Main_, xFold_, mfactor, nfactor, td_->backwardNfactorBlockAligned);
+    inQueueDy.FreeTensor(dyFold_);
     inQueueX.FreeTensor(xFold_);
 }
 
@@ -247,11 +247,11 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::ProcessSummation(
     // Process Summation
     int64_t cacheID = GetCacheID(basicBlockIdx);
     LastReduceSum(tempTensor, sum1Main_, reduceSumTempTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
-    inQueueDy.FreeTensor(sum1Main_);
     UpdateCache(cacheTensor0, tempTensor, cacheID, td_->backwardMfactorBlockAligned, mfactor);
+    inQueueDy.FreeTensor(sum1Main_);
     LastReduceSum(tempTensor, sum2Main_, reduceSumTempTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
-    inQueueX.FreeTensor(sum2Main_);
     UpdateCache(cacheTensor1, tempTensor, cacheID, td_->backwardMfactorBlockAligned, mfactor);
+    inQueueX.FreeTensor(sum2Main_);
 }
 
 template <typename T, typename U>
@@ -266,11 +266,11 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::ProcessX(
         inQueueX.EnQue(x_);
         x_ = inQueueX.template DeQue<float>();
     } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-        LocalTensor<T> castTempTensor = x_.ReinterpretCast<T>()[td_->backwardNfactorBlockAligned];
-        CopyIn(castTempTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->backwardNfactorBlockAligned, td_->col);
+        LocalTensor<T> xCastTensor = x_.ReinterpretCast<T>()[td_->backwardNfactorBlockAligned];
+        CopyIn(xCastTensor, xInTensorGM[offset], mfactor, nfactor, 2 * td_->backwardNfactorBlockAligned, td_->col);
         inQueueX.EnQue(x_);
         x_ = inQueueX.template DeQue<float>();
-        CastToFp32From<T>(x_, castTempTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
+        CastToFp32From<T>(x_, xCastTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
     }
     Normalize(x_, x_, mean_, rstd_, mfactor, td_->backwardNfactorBlockAligned);
 
@@ -280,11 +280,11 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::ProcessX(
         inQueueDy.EnQue(dy_);
         dy_ = inQueueDy.template DeQue<float>();
     } else if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
-        LocalTensor<T> castTempTensor = dy_.ReinterpretCast<T>()[td_->backwardNfactorBlockAligned];
-        CopyIn(castTempTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * td_->backwardNfactorBlockAligned, td_->col);
+        LocalTensor<T> dyCastTensor = dy_.ReinterpretCast<T>()[td_->backwardNfactorBlockAligned];
+        CopyIn(dyCastTensor, dyInTensorGM[offset], mfactor, nfactor, 2 * td_->backwardNfactorBlockAligned, td_->col);
         inQueueDy.EnQue(dy_);
         dy_ = inQueueDy.template DeQue<float>();
-        CastToFp32From<T>(dy_, castTempTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
+        CastToFp32From<T>(dy_, dyCastTensor, mfactor, nfactor, td_->backwardNfactorBlockAligned);
     }
 
     LocalTensor<float> gamma_ = inQueueGamma.template AllocTensor<float>();
@@ -293,19 +293,19 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::ProcessX(
         inQueueGamma.EnQue(gamma_);
         gamma_ = inQueueGamma.template DeQue<float>();
     } else if constexpr (IsSameType<U, bfloat16_t>::value || IsSameType<U, half>::value) {
-        LocalTensor<U> castTempTensor = gamma_.ReinterpretCast<U>()[td_->backwardNfactorBlockAligned];
-        CopyIn(castTempTensor, gammaInTensorGM[ni * td_->backwardNfactor], nfactor);
+        LocalTensor<U> gammaCastTensor = gamma_.ReinterpretCast<U>()[td_->backwardNfactorBlockAligned];
+        CopyIn(gammaCastTensor, gammaInTensorGM[ni * td_->backwardNfactor], nfactor);
         inQueueGamma.EnQue(gamma_);
         gamma_ = inQueueGamma.template DeQue<float>();
-        CastToFp32From<U>(gamma_, castTempTensor, nfactor);
+        CastToFp32From<U>(gamma_, gammaCastTensor, nfactor);
     }
 
     LocalTensor<T> dx_ = outQueueDx.template AllocTensor<T>();
     ComputeDxCommon<T>(dx_, dy_, x_, gamma_, sum1Tensor, sum2Tensor, rstd_, mfactor, nfactor,
                        td_->backwardNfactorBlockAligned, td_->col);
-    inQueueDy.FreeTensor(dy_);
-    inQueueX.FreeTensor(x_);
     inQueueGamma.FreeTensor(gamma_);
+    inQueueX.FreeTensor(x_);
+    inQueueDy.FreeTensor(dy_);
 
     outQueueDx.EnQue(dx_);
     dx_ = outQueueDx.template DeQue<T>();

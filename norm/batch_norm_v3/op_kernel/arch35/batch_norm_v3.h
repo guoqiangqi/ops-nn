@@ -29,8 +29,8 @@ using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::MaskReg;
 using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
+using AscendC::MicroAPI::StoreDist;
 
 constexpr static int64_t BLOCK_SIZE = 32;
 constexpr static uint32_t FLOAT_BYTES = 4;
@@ -310,12 +310,12 @@ private:
         LocalTensor<T_RUNNING_MEAN> runningMeanInUb = runningMeanInQueue.AllocTensor<T_RUNNING_MEAN>();
         DataCopyPadExtParams<T_RUNNING_MEAN> dataCopyPadExtParams;
         dataCopyPadExtParams.leftPadding = 0;
-        dataCopyPadExtParams.isPad = false;
         dataCopyPadExtParams.rightPadding = 0;
+        dataCopyPadExtParams.isPad = false;
         dataCopyPadExtParams.paddingValue = 0;
         DataCopyExtParams copyInParams;
-        copyInParams.blockLen = currentANum * sizeof(T_RUNNING_MEAN);
         copyInParams.blockCount = 1;
+        copyInParams.blockLen = currentANum * sizeof(T_RUNNING_MEAN);
         copyInParams.srcStride = 0;
         copyInParams.dstStride = 0;
         DataCopyPad(runningMeanInUb, runningMeanGm[offset], copyInParams, dataCopyPadExtParams);
@@ -353,14 +353,14 @@ private:
         LocalTensor<float> batchMeanInUb = batchMeanQueue.template DeQue<float>();
         LocalTensor<float> batchRstdInUb = batchRstdQueue.template DeQue<float>();
         DataCopyExtParams copyInParams;
-        copyInParams.blockLen = currentANum * sizeof(float);
         copyInParams.blockCount = 1;
-        copyInParams.srcStride = 0;
+        copyInParams.blockLen = currentANum * sizeof(float);
         copyInParams.dstStride = 0;
+        copyInParams.srcStride = 0;
         DataCopyPad(batchMeanGm[offset], batchMeanInUb, copyInParams);
         DataCopyPad(batchRstdGm[offset], batchRstdInUb, copyInParams);
-        batchMeanQueue.FreeTensor(batchMeanInUb);
         batchRstdQueue.FreeTensor(batchRstdInUb);
+        batchMeanQueue.FreeTensor(batchMeanInUb);
     }
 
     __aicore__ inline void CopyOutRunningMeanVar(int64_t offset, int64_t currentANum)
@@ -369,8 +369,8 @@ private:
         LocalTensor<T_RUNNING_MEAN> runningVarOutUb = runningVarOutQueue.template DeQue<T_RUNNING_MEAN>();
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = 1;
-        copyInParams.blockLen = currentANum * sizeof(T_RUNNING_MEAN);
         copyInParams.srcStride = 0;
+        copyInParams.blockLen = currentANum * sizeof(T_RUNNING_MEAN);
         copyInParams.dstStride = 0;
         DataCopyPad(runningMeanOutGm[offset], runningMeanOutUb, copyInParams);
         DataCopyPad(runningVarOutGm[offset], runningVarOutUb, copyInParams);
@@ -637,10 +637,10 @@ private:
         __local_mem__ T_RUNNING_MEAN* runningMeanOutUbAddr, __local_mem__ T_RUNNING_MEAN* runningVarOutUbAddr,
         uint16_t currentANum)
     {
-        uint16_t aLoop = CEIL_DIV(currentANum, VL_F32);
         CalculateRunningMeanVarWithRstdVF<T_RUNNING_MEAN>(batchMeanInUb, batchRstdInUb, runningMeanInUbAddr,
-            runningVarInUbAddr, runningMeanOutUbAddr, runningVarOutUbAddr, currentANum, aLoop, VL_F32,
-            this->besselCorrectionFactor, this->momentum, this->oneSubMomentum, this->epsilon);
+            runningVarInUbAddr, runningMeanOutUbAddr, runningVarOutUbAddr, currentANum,
+            static_cast<uint16_t>(CEIL_DIV(currentANum, VL_F32)), VL_F32, this->besselCorrectionFactor, this->momentum,
+            this->oneSubMomentum, this->epsilon);
     }
 
     __aicore__ inline void CalculateNormalizeVF(
@@ -655,8 +655,8 @@ private:
             RegTensor<float> mean;
 
             RegTensor<float> x2;
-            RegTensor<float> y2;
             RegTensor<float> rsqrtVar;
+            RegTensor<float> y2;
 
             RegTensor<float> beta;
             RegTensor<float> gamma;
@@ -695,15 +695,15 @@ private:
     }
 
     /* global memory address */
-    GlobalTensor<T> xGm;
     GlobalTensor<T_BETA> betaGm;
+    GlobalTensor<T> xGm;
     GlobalTensor<T_BETA> gammaGm;
-    GlobalTensor<T_RUNNING_MEAN> runningMeanGm;
     GlobalTensor<T_RUNNING_MEAN> runningVarGm;
+    GlobalTensor<T_RUNNING_MEAN> runningMeanGm;
 
     GlobalTensor<T> yGm;
-    GlobalTensor<float> batchMeanGm;
     GlobalTensor<float> batchRstdGm;
+    GlobalTensor<float> batchMeanGm;
     GlobalTensor<T_RUNNING_MEAN> runningMeanOutGm;
     GlobalTensor<T_RUNNING_MEAN> runningVarOutGm;
 

@@ -620,8 +620,8 @@ ge::graphStatus BatchNormV3RAFullReduceTilingBase::BinaryAddTiling()
     int64_t binaryQuotient = GetBatchNormV3BinaryQuotient(r1, RA_BINARY_ADD_THRESHOLD);
     batchNormV3TilingData.set_binaryAddQuotient(binaryQuotient);
     int64_t binaryAddNum = binaryQuotient / RA_BINARY_ADD_THRESHOLD;
-    int64_t binaryAddK = 0;
     int64_t binaryAddLast = 0;
+    int64_t binaryAddK = 0;
     if (!GetBatchNormV3BinaryAddParam(binaryAddNum, binaryAddK, binaryAddLast)) {
         OP_LOGE(context_->GetNodeName(), "Binary add calculate error.");
         return ge::GRAPH_FAILED;
@@ -680,9 +680,9 @@ uint64_t BatchNormV3RAFullReduceTilingBase::GetTilingKey() const
 ge::graphStatus BatchNormV3RAFullReduceTilingBase::PostTiling()
 {
     context_->SetBlockDim(blockNum);
+    auto rawTilingData = context_->GetRawTilingData();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize_;
-    auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(
         batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
         OP_LOGE(

@@ -555,15 +555,15 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMBackward<T, U>::Prologue(
 {
     // Prologue
     int64_t offset = mi * backwardMfactor;
+    rstd_ = this->inQueueParam.template AllocTensor<float>();
+    CopyIn(rstd_, rstdInTensorGM[offset], mfactor);
+    inQueueParam.EnQue(rstd_);
+    rstd_ = inQueueParam.template DeQue<float>();
+
     mean_ = inQueueParam.template AllocTensor<float>();
     CopyIn(mean_, meanInTensorGM[offset], mfactor);
     inQueueParam.EnQue(mean_);
     mean_ = inQueueParam.template DeQue<float>();
-
-    rstd_ = inQueueParam.template AllocTensor<float>();
-    CopyIn(rstd_, rstdInTensorGM[offset], mfactor);
-    inQueueParam.EnQue(rstd_);
-    rstd_ = inQueueParam.template DeQue<float>();
 }
 
 template <typename T, typename U>

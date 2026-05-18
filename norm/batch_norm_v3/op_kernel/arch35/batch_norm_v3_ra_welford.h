@@ -78,16 +78,16 @@ public:
                                                            this->aBlockFactor;
         int64_t aGmOffset = this->aBlockFactor * blockIdx;
         xGm.SetGlobalBuffer((__gm__ T*)x + aGmOffset);
-        betaGm.SetGlobalBuffer((__gm__ T_BETA*)beta + aGmOffset);
         gammaGm.SetGlobalBuffer((__gm__ T_BETA*)gamma + aGmOffset);
-        runningMeanGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)mean + aGmOffset);
+        betaGm.SetGlobalBuffer((__gm__ T_BETA*)beta + aGmOffset);
         runningVarGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)var + aGmOffset);
+        runningMeanGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)mean + aGmOffset);
 
         yGm.SetGlobalBuffer((__gm__ T*)y + aGmOffset);
-        batchMeanGm.SetGlobalBuffer((__gm__ float*)batch_mean + aGmOffset);
         batchRstdGm.SetGlobalBuffer((__gm__ float*)batch_rstd + aGmOffset);
-        runningMeanOutGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)mean_out + aGmOffset);
+        batchMeanGm.SetGlobalBuffer((__gm__ float*)batch_mean + aGmOffset);
         runningVarOutGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)var_out + aGmOffset);
+        runningMeanOutGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)mean_out + aGmOffset);
 
         pipe.InitBuffer(xQueue, DOUBLE_BUFFER, this->rFactor * this->aFactor * sizeof(T));
         pipe.InitBuffer(yQueue, DOUBLE_BUFFER, this->rFactor * this->aFactor * sizeof(T));
@@ -683,17 +683,17 @@ private:
     }
 
     /* global memory address */
-    GlobalTensor<T> xGm;
     GlobalTensor<T_BETA> betaGm;
+    GlobalTensor<T> xGm;
     GlobalTensor<T_BETA> gammaGm;
     GlobalTensor<T_RUNNING_MEAN> runningMeanGm;
     GlobalTensor<T_RUNNING_MEAN> runningVarGm;
 
     GlobalTensor<T> yGm;
-    GlobalTensor<float> batchMeanGm;
     GlobalTensor<float> batchRstdGm;
-    GlobalTensor<T_RUNNING_MEAN> runningMeanOutGm;
+    GlobalTensor<float> batchMeanGm;
     GlobalTensor<T_RUNNING_MEAN> runningVarOutGm;
+    GlobalTensor<T_RUNNING_MEAN> runningMeanOutGm;
 
     /* variable */
     int64_t r;

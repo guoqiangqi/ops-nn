@@ -48,7 +48,7 @@ static int64_t FindBinaryQuotient(int64_t len)
 {
     int64_t binaryQuotient = 1;
     while (binaryQuotient <= len) {
-        binaryQuotient *= BINARY_ADD_COEF;
+        binaryQuotient = binaryQuotient * BINARY_ADD_COEF;
     }
     binaryQuotient /= BINARY_ADD_COEF;
     return binaryQuotient;
@@ -225,20 +225,20 @@ uint64_t BatchNormV3BlockSplitRTiling::GetTilingKey() const
 ge::graphStatus BatchNormV3BlockSplitRTiling::PostTiling()
 {
     context_->SetBlockDim(usedCoreNum);
+    auto rawTilingData = context_->GetRawTilingData();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] =
         WSP_RESERVED_SIZE + usedCoreNum * MEAN_AND_VAR_NODE_NUM * batchNormV3TilingData.get_patternAAlign() * FP32_BYTE;
-    auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_IF(
         batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
         OP_LOGE(
             context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
             batchNormV3TilingData.GetDataSize(), rawTilingData->GetCapacity()),
         return ge::GRAPH_FAILED);
+    uint32_t batch_mode = 1U;
     batchNormV3TilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(batchNormV3TilingData.GetDataSize());
-    uint32_t batch_mode = 1U;
     auto ret = context_->SetScheduleMode(batch_mode);
 
     return ret;

@@ -85,14 +85,14 @@ private:
     LocalTensor<PD_GAMMA_TYPE> betaStag2;
     LocalTensor<PD_GAMMA_TYPE> gammaStag2;
 
-    LocalTensor<float> dyMain_;
     LocalTensor<float> xMain_;
+    LocalTensor<float> dyMain_;
     LocalTensor<float> rstd_;
     LocalTensor<float> mean_;
 
     // TQue
-    TQue<QuePosition::VECIN, 1> inQueueDy;
     TQue<QuePosition::VECIN, 1> inQueueX;
+    TQue<QuePosition::VECIN, 1> inQueueDy;
     TQue<QuePosition::VECIN, 1> inQueueParam;
     TQue<QuePosition::VECOUT, 1> outQueueSum;
     TBuf<> cacheBuffer0;
@@ -162,33 +162,33 @@ private:
     int64_t ResultCacheID = 0;
 
     // GM Tensor
-    GlobalTensor<T> dyInTensorGM;
     GlobalTensor<T> xInTensorGM;
-    GlobalTensor<float> rstdInTensorGM;
+    GlobalTensor<T> dyInTensorGM;
     GlobalTensor<float> meanInTensorGM;
+    GlobalTensor<float> rstdInTensorGM;
     GlobalTensor<U> gammaInTensorGM;
     GlobalTensor<T> pdXOutTensorGM;
 
     // Local Tensor
-    LocalTensor<float> mean_;
     LocalTensor<float> rstd_;
+    LocalTensor<float> mean_;
     LocalTensor<float> sum1Tensor;
     LocalTensor<float> sum2Tensor;
-    LocalTensor<float> sum1Main_;
     LocalTensor<float> sum2Main_;
+    LocalTensor<float> sum1Main_;
     LocalTensor<float> tempTensor;
     LocalTensor<float> cacheTensor0;
     LocalTensor<float> cacheTensor1;
     LocalTensor<float> reduceSumTempTensor;
 
     // TQue
-    TQue<QuePosition::VECIN, 1> inQueueDy;
     TQue<QuePosition::VECIN, 1> inQueueX;
+    TQue<QuePosition::VECIN, 1> inQueueDy;
     TQue<QuePosition::VECIN, 1> inQueueParam;
     TQue<QuePosition::VECIN, 1> inQueueGamma;
     TQue<QuePosition::VECOUT, 1> outQueueDx;
-    TBuf<> reduceSumTempBuffer;
     TBuf<> tempBuffer;
+    TBuf<> reduceSumTempBuffer;
     TBuf<> cacheBuffer0;
     TBuf<> cacheBuffer1;
 };  // LayerNormGradV3GroupedReduceBigMBackward
@@ -218,8 +218,8 @@ private:
         const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
     __aicore__ inline void ProcessSummation(
         const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessX(const int64_t mi, const int64_t ni, const int64_t mfactor, const int64_t nfactor);
     __aicore__ inline void Epilogue();
+    __aicore__ inline void ProcessX(const int64_t mi, const int64_t ni, const int64_t mfactor, const int64_t nfactor);
     __aicore__ inline void PostPrologue(const int64_t mi, const int64_t mfactor);
 
 private:
@@ -247,27 +247,27 @@ private:
     GlobalTensor<float> partialSum1GM, partialSum2GM, finalSumGM;
 
     // Local Tensor
-    LocalTensor<float> mean_;
     LocalTensor<float> rstd_;
+    LocalTensor<float> mean_;
     LocalTensor<float> sum1Tensor;
     LocalTensor<float> sum2Tensor;
-    LocalTensor<float> sum1Main_;
     LocalTensor<float> sum2Main_;
+    LocalTensor<float> sum1Main_;
     LocalTensor<float> tempTensor;
     LocalTensor<float> cacheTensor0;
     LocalTensor<float> cacheTensor1;
     LocalTensor<float> reduceSumTempTensor;
 
     // TQue
-    TQue<QuePosition::VECIN, 1> inQueueDy;
     TQue<QuePosition::VECIN, 1> inQueueX;
+    TQue<QuePosition::VECIN, 1> inQueueDy;
     TQue<QuePosition::VECIN, 1> inQueueParam;
     TQue<QuePosition::VECIN, 1> inQueueGamma;
     TQue<QuePosition::VECOUT, 1> outQueueDx;
     TQue<QuePosition::VECOUT, 1> outTmpQueue0;
     TQue<QuePosition::VECOUT, 1> outTmpQueue1;
-    TBuf<> reduceSumTempBuffer;
     TBuf<> tempBuffer;
+    TBuf<> reduceSumTempBuffer;
     TBuf<> cacheBuffer0;
     TBuf<> cacheBuffer1;
 }; // LayerNormGradV3GroupedReduceBigNBackward

@@ -163,15 +163,15 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigNBackward<T, U>::Prologue(
 {
     // Prologue
     int64_t offset = mi * td_->backwardMfactor;
-    mean_ = inQueueParam.template AllocTensor<float>();
-    CopyIn(mean_, meanInTensorGM[offset], mfactor);
-    inQueueParam.EnQue(mean_);
-    mean_ = inQueueParam.template DeQue<float>();
-
     rstd_ = inQueueParam.template AllocTensor<float>();
     CopyIn(rstd_, rstdInTensorGM[offset], mfactor);
     inQueueParam.EnQue(rstd_);
     rstd_ = inQueueParam.template DeQue<float>();
+
+    mean_ = inQueueParam.template AllocTensor<float>();
+    CopyIn(mean_, meanInTensorGM[offset], mfactor);
+    inQueueParam.EnQue(mean_);
+    mean_ = inQueueParam.template DeQue<float>();
 }
 
 template <typename T, typename U>
@@ -387,15 +387,15 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigNBackward<T, U>::PostProlo
 {
     // Prologue
     int64_t offset = mi * td_->backwardMfactor;
-    mean_ = inQueueParam.template AllocTensor<float>();
-    CopyIn(mean_, meanInTensorGM[offset], mfactor);
-    inQueueParam.EnQue(mean_);
-    mean_ = inQueueParam.template DeQue<float>();
-
     rstd_ = inQueueParam.template AllocTensor<float>();
     CopyIn(rstd_, rstdInTensorGM[offset], mfactor);
     inQueueParam.EnQue(rstd_);
     rstd_ = inQueueParam.template DeQue<float>();
+
+    mean_ = inQueueParam.template AllocTensor<float>();
+    CopyIn(mean_, meanInTensorGM[offset], mfactor);
+    inQueueParam.EnQue(mean_);
+    mean_ = inQueueParam.template DeQue<float>();
 
     LocalTensor<float> tempSum1 = inQueueDy.template AllocTensor<float>();
     CopyIn(tempSum1, partialSum1GM[mi * td_->backwardMfactor], td_->backwardBlockDim, mfactor,

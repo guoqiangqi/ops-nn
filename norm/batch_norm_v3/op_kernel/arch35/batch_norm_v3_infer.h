@@ -157,21 +157,20 @@ private:
 
         if (needCopy) {
             DataCopyExtParams extParam;
-            extParam.blockCount = 1;
 
             // beta、gamma
             extParam.blockLen = curTileALen * sizeof(T_GAMMA);
+            extParam.blockCount = 1;
 
             DataCopyPadExtParams<T_GAMMA> padExtParam;
             padExtParam.isPad = false;
 
-            DataCopyPad(betaLocal, betaGm_[offset], extParam, padExtParam);
             DataCopyPad(gammaLocal, gammaGm_[offset], extParam, padExtParam);
+            DataCopyPad(betaLocal, betaGm_[offset], extParam, padExtParam);
 
             // mean、var
-            extParam.blockLen = curTileALen * sizeof(T_RUNNING_MEAN);
-
             DataCopyPadExtParams<T_RUNNING_MEAN> padExtParams1;
+            extParam.blockLen = curTileALen * sizeof(T_RUNNING_MEAN);
             padExtParams1.isPad = false;
 
             DataCopyPad(meanLocal, meanGm_[offset], extParam, padExtParams1);
@@ -187,18 +186,18 @@ private:
     __aicore__ inline void Compute(int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len)
     {
         LocalTensor<T> x = xQueue_.DeQue<T>();
-        LocalTensor<T_GAMMA> beta = betaQueue_.DeQue<T_GAMMA>();
         LocalTensor<T_GAMMA> gamma = gammaQueue_.DeQue<T_GAMMA>();
+        LocalTensor<T_GAMMA> beta = betaQueue_.DeQue<T_GAMMA>();
         LocalTensor<T_RUNNING_MEAN> mean = meanQueue_.DeQue<T_RUNNING_MEAN>();
         LocalTensor<T_RUNNING_MEAN> var = varQueue_.DeQue<T_RUNNING_MEAN>();
         LocalTensor<T> y = yQueue_.AllocTensor<T>();
 
         __local_mem__ T* xLocal = (__local_mem__ T*)x.GetPhyAddr();
-        __local_mem__ T_GAMMA* betaLocal = (__local_mem__ T_GAMMA*)beta.GetPhyAddr();
         __local_mem__ T_GAMMA* gammaLocal = (__local_mem__ T_GAMMA*)gamma.GetPhyAddr();
+        __local_mem__ T_GAMMA* betaLocal = (__local_mem__ T_GAMMA*)beta.GetPhyAddr();
         __local_mem__ T_RUNNING_MEAN* meanLocal = (__local_mem__ T_RUNNING_MEAN*)mean.GetPhyAddr();
-        __local_mem__ T_RUNNING_MEAN* varLocal = (__local_mem__ T_RUNNING_MEAN*)var.GetPhyAddr();
         __local_mem__ T* yLocal = (__local_mem__ T*)y.GetPhyAddr();
+        __local_mem__ T_RUNNING_MEAN* varLocal = (__local_mem__ T_RUNNING_MEAN*)var.GetPhyAddr();
 
         VFNormalize(
             xLocal, gammaLocal, betaLocal, meanLocal, varLocal, yLocal, curTileB0Len, curTileALen, curTileB1Len);
@@ -207,8 +206,8 @@ private:
 
         xQueue_.FreeTensor<T>(x);
         betaQueue_.FreeTensor<T_GAMMA>(beta);
-        gammaQueue_.FreeTensor<T_GAMMA>(gamma);
         meanQueue_.FreeTensor<T_RUNNING_MEAN>(mean);
+        gammaQueue_.FreeTensor<T_GAMMA>(gamma);
         varQueue_.FreeTensor<T_RUNNING_MEAN>(var);
     }
 
@@ -220,8 +219,8 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> x;
-            RegTensor<float> gamma;
             RegTensor<float> beta;
+            RegTensor<float> gamma;
             RegTensor<float> mean;
             RegTensor<float> var;
             RegTensor<float> y;

@@ -73,19 +73,19 @@ public:
         GM_ADDR batch_mean, GM_ADDR batch_rstd)
     {
         auto blockIdx = GetBlockIdx();
+        int64_t aGmOffset = this->aBlockFactor * blockIdx;
 
         this->singleA = (blockIdx == this->blockNum - 1) ? (this->a - this->aBlockFactor * (this->blockNum - 1)) :
                                                            this->aBlockFactor;
-        int64_t aGmOffset = this->aBlockFactor * blockIdx;
         xGm.SetGlobalBuffer((__gm__ T*)x + aGmOffset);
-        betaGm.SetGlobalBuffer((__gm__ T_BETA*)beta + aGmOffset);
         gammaGm.SetGlobalBuffer((__gm__ T_BETA*)gamma + aGmOffset);
+        betaGm.SetGlobalBuffer((__gm__ T_BETA*)beta + aGmOffset);
         runningMeanGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)mean + aGmOffset);
         runningVarGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)var + aGmOffset);
 
         yGm.SetGlobalBuffer((__gm__ T*)y + aGmOffset);
-        batchMeanGm.SetGlobalBuffer((__gm__ float*)batch_mean + aGmOffset);
         batchRstdGm.SetGlobalBuffer((__gm__ float*)batch_rstd + aGmOffset);
+        batchMeanGm.SetGlobalBuffer((__gm__ float*)batch_mean + aGmOffset);
         runningMeanOutGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)mean_out + aGmOffset);
         runningVarOutGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)var_out + aGmOffset);
 
@@ -211,22 +211,22 @@ private:
 
             MultiCopyLoopInfo<NDDMA_DIM_NUM> loopInfo;
             loopInfo.loopSize[0] = currentANum;
-            loopInfo.loopSrcStride[0] = 1;
             loopInfo.loopDstStride[0] = 1;
+            loopInfo.loopSrcStride[0] = 1;
             loopInfo.loopLpSize[0] = 0;
             loopInfo.loopRpSize[0] = 0;
 
             loopInfo.loopSize[1] = this->r1;
-            loopInfo.loopSrcStride[1] = this->a;
             loopInfo.loopDstStride[1] = currentANumAlign;
+            loopInfo.loopSrcStride[1] = this->a;
             loopInfo.loopLpSize[1] = 0;
             loopInfo.loopRpSize[1] = 0;
             MultiCopyParams<T, NDDMA_DIM_NUM> paramsMain = {loopInfo, constValue};
             DataCopy<T, NDDMA_DIM_NUM, config>(xInUb, xGm[offset], paramsMain);
         } else {
             DataCopyPadExtParams<T> dataCopyPadExtParams;
-            dataCopyPadExtParams.isPad = (currentANum != currentANumAlign);
             dataCopyPadExtParams.leftPadding = 0;
+            dataCopyPadExtParams.isPad = (currentANum != currentANumAlign);
             // isPad配置True，rightPadding配置0，表示自动Pad到32B对齐
             dataCopyPadExtParams.rightPadding = 0;
             dataCopyPadExtParams.paddingValue = 0;
@@ -808,15 +808,15 @@ private:
     }
 
     /* global memory address */
-    GlobalTensor<T> xGm;
     GlobalTensor<T_BETA> betaGm;
+    GlobalTensor<T> xGm;
     GlobalTensor<T_BETA> gammaGm;
     GlobalTensor<T_RUNNING_MEAN> runningMeanGm;
     GlobalTensor<T_RUNNING_MEAN> runningVarGm;
 
     GlobalTensor<T> yGm;
-    GlobalTensor<float> batchMeanGm;
     GlobalTensor<float> batchRstdGm;
+    GlobalTensor<float> batchMeanGm;
     GlobalTensor<T_RUNNING_MEAN> runningMeanOutGm;
     GlobalTensor<T_RUNNING_MEAN> runningVarOutGm;
 
@@ -854,15 +854,15 @@ private:
     static constexpr uint16_t ROW_SIX = 6;
     static constexpr uint16_t ROW_SEVEN = 7;
 
-    static constexpr uint32_t ROW_TWO_OFFSET = 2;
     static constexpr uint32_t ROW_THREE_OFFSET = 3;
+    static constexpr uint32_t ROW_TWO_OFFSET = 2;
     static constexpr uint32_t ROW_FOUR_OFFSET = 4;
     static constexpr uint32_t ROW_FIVE_OFFSET = 5;
     static constexpr uint32_t ROW_SIX_OFFSET = 6;
     static constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 
-    static constexpr float POS_INF = 3.40282366920938E+38;
     float epsilon = 1e-5;
+    static constexpr float POS_INF = 3.40282366920938E+38;
     float momentum = 0.1;
     float besselCorrectionFactor;
     float oneSubMomentum;
@@ -871,15 +871,15 @@ private:
 
     /* ascendc variable */
     TPipe pipe;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQueue;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> betaQueue;
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQueue;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> gammaQueue;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> runningMeanInQueue;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> runningVarInQueue;
 
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> yQueue;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> batchMeanQueue;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> batchRstdQueue;
+    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> batchMeanQueue;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> runningMeanOutQueue;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> runningVarOutQueue;
 

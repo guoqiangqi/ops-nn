@@ -22,12 +22,12 @@ constexpr int64_t TILINGKEY_INFER = 910000;
 
 constexpr int64_t DIM_NUM_4 = 4;
 constexpr int64_t DIM_NUM_5 = 5;
-constexpr int64_t WEIGHT_BIAS_NUM = 2;
 constexpr int64_t INPUT_OUTPUT_NUM = 2;
+constexpr int64_t WEIGHT_BIAS_NUM = 2;
 constexpr int64_t MEAN_VAR_NUM = 2;
 
-constexpr int64_t FLOAT16_BYTES = 2;
 constexpr int64_t FLOAT32_BYTES = 4;
+constexpr int64_t FLOAT16_BYTES = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
 
 constexpr int64_t DIM_0 = 0;
@@ -82,10 +82,10 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     // 5、计算TilingKey
     uint64_t GetTilingKey() const override;
-    // 6、计算Workspace 大小
-    ge::graphStatus GetWorkspaceSize() override;
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
+    // 6、计算Workspace 大小
+    ge::graphStatus GetWorkspaceSize() override;
 
     void Reset();
 
@@ -137,18 +137,18 @@ ge::graphStatus BatchNormV3InferTiling::GetPlatformInfo()
 {
     auto compileInfo = reinterpret_cast<const BatchNormV3CompileInfo*>(context_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    opName = context_->GetNodeName();
     blockSize_ = static_cast<uint64_t>(compileInfo->blockSize);
     vlFp32_ = static_cast<uint64_t>(compileInfo->vectorLength) / FLOAT32_BYTES;
     vlFp16_ = static_cast<uint64_t>(compileInfo->vectorLength) / FLOAT16_BYTES;
 
-    opName = context_->GetNodeName();
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        aicoreParams_.numBlocks = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         aicoreParams_.ubSize = ubSizePlatForm;
+        aicoreParams_.numBlocks = ascendcPlatform.GetCoreNumAiv();
     } else {
         aicoreParams_.numBlocks = compileInfo->coreNum;
         aicoreParams_.ubSize = compileInfo->ubSize;
