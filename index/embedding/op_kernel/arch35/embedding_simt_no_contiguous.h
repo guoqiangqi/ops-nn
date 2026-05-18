@@ -46,6 +46,7 @@ private:
     COM_T curIndicesNum_ = 0;
     COM_T indicesStart_ = 0;
     COM_T yIndexStart_ = 0;
+    int64_t idsAlign_ = 0;
 };
 
 template <typename X_T, typename INDICES_T, typename COM_T>
@@ -53,7 +54,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void Compute
     __gm__ X_T* x, __gm__ INDICES_T* indicesGm, __ubuf__ INDICES_T* indicesUb, __gm__ X_T* y, COM_T yIndexBase,
     COM_T currentCoreElements, COM_T indicesBase, COM_T curIndicesNum, COM_T m0, COM_T shift0, COM_T m1, COM_T shift1,
     COM_T indicesDim1Size, COM_T indicesDim0Stride, COM_T indicesDim1Stride, COM_T gatherSize, COM_T innerSize,
-    COM_T xDim0Stride, COM_T xDim1Stride)
+    COM_T xDim0Stride, COM_T xDim1Stride, COM_T indicesTotalSize, COM_T idsAlign_)
 {
     for (COM_T index = static_cast<COM_T>(threadIdx.x); index < curIndicesNum;
          index += static_cast<COM_T>(blockDim.x)) {
@@ -61,8 +62,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void Compute
         // get indices dim0 dim1 index
         COM_T dim0Idx = Simt::UintDiv(idsIndex, m1, shift1);
         COM_T dim1Idx = idsIndex - dim0Idx * indicesDim1Size;
-
         COM_T indicesIdx = dim0Idx * indicesDim0Stride + dim1Idx * indicesDim1Stride;
+        assert((indicesIdx < indicesTotalSize) && (dim1Idx < indicesDim1Size));
         indicesUb[index] = indicesGm[indicesIdx];
     }
 
@@ -75,6 +76,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void Compute
         COM_T gatherIdx = Simt::UintDiv(yIndex, m0, shift0);
         COM_T innerIdx = yIndex - gatherIdx * innerSize;
 
+        assert(((gatherIdx - indicesBase) < idsAlign_) && ((gatherIdx - indicesBase) >= 0) && (indicesUb[gatherIdx - indicesBase] < gatherSize) && (innerIdx < innerSize) );
         COM_T indicesVal = static_cast<COM_T>(indicesUb[gatherIdx - indicesBase]);
         COM_T xIndex = indicesVal * xDim0Stride + innerIdx * xDim1Stride;
         y[yIndex] = x[xIndex];
@@ -94,8 +96,8 @@ __aicore__ inline void EmbeddingKernelNoContiguous<X_T, INDICES_T, COM_T>::Init(
     COM_T yIndexEnd = yIndexStart_ + currentCoreElements_ - 1;
     indicesStart_ = yIndexStart_ / tilingData_->innerSize;
     curIndicesNum_ = yIndexEnd / tilingData_->innerSize - indicesStart_ + 1;
-    int64_t idsAlign = ops::Aligned(static_cast<int64_t>(curIndicesNum_ * sizeof(INDICES_T)), ONE_BLOCK_SIZE);
-    pipe_->InitBuffer(idsBuf_, idsAlign);
+    idsAlign_ = ops::Aligned(static_cast<int64_t>(curIndicesNum_ * sizeof(INDICES_T)), ONE_BLOCK_SIZE);
+    pipe_->InitBuffer(idsBuf_, idsAlign_);
 }
 
 template <typename X_T, typename INDICES_T, typename COM_T>
@@ -121,7 +123,7 @@ __aicore__ inline void EmbeddingKernelNoContiguous<X_T, INDICES_T, COM_T>::Proce
         static_cast<COM_T>(tilingData_->indicesDim1Size), static_cast<COM_T>(tilingData_->indicesDim0Stride),
         static_cast<COM_T>(tilingData_->indicesDim1Stride), static_cast<COM_T>(tilingData_->gatherSize),
         static_cast<COM_T>(tilingData_->innerSize), static_cast<COM_T>(tilingData_->xDim0Stride),
-        static_cast<COM_T>(tilingData_->xDim1Stride));
+        static_cast<COM_T>(tilingData_->xDim1Stride), static_cast<COM_T>(tilingData_->indicesTotalSize), static_cast<COM_T>(idsAlign_));
 }
 } // namespace Embedding
 #endif // EMBEDDING_NO_CONTIGUOUS_H

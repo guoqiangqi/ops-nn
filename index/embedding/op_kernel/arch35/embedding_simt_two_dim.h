@@ -65,6 +65,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND_TWO_DIM) inline void
     INDICES_T indicesValue = indices[gatherI];
     INDEX_SIZE_T indicesValueI = static_cast<INDEX_SIZE_T>(indicesValue);
     INDEX_SIZE_T xIndex = indicesValueI * innerSize + innerI;    
+    assert(xIndex < gatherDimSize * innerSize);
     y[yIndex] = x[xIndex];
   }
 }
