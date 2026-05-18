@@ -62,6 +62,7 @@ const std::array<aclTensor*, ADD_LAYER_NORM_QUANT_OUT_NUM> AddLayerNormQuant(
                             executor->AllocTensor(dummyShape, DataType::DT_INT8, op::Format::FORMAT_ND);
     auto outScales2Out = (isDual) ? executor->AllocTensor(reduceShape, DataType::DT_FLOAT, op::Format::FORMAT_ND) :
                                     executor->AllocTensor(dummyShape, DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    auto dummyLayernormRes = executor->AllocTensor(dummyShape, x1->GetDataType(), op::Format::FORMAT_ND);
 
     OP_LOGI("AddLayerNormQuant alloc out.");
 
@@ -76,7 +77,7 @@ const std::array<aclTensor*, ADD_LAYER_NORM_QUANT_OUT_NUM> AddLayerNormQuant(
         OP_INPUT(
             x1, x2, gamma, beta, biasOptional, scales1Optional, scales2Optional, zeroPoints1Optional,
             zeroPoints2Optional),
-        OP_OUTPUT(y1Out, y2Out, xOut, outScales1Out, outScales2Out),
+        OP_OUTPUT(y1Out, y2Out, xOut, outScales1Out, outScales2Out, dummyLayernormRes),
         OP_ATTR(quantMode, static_cast<float>(epsilon), additionalOutput, divMode));
 
     OP_LOGI("AddLayerNormQuant Launch finish.");

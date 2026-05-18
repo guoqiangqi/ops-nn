@@ -18,8 +18,8 @@
 
 #include "add_layer_norm_quant_base.h"
 
-template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
-class KernelAddLayerNormDynamicQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, BUFFER_NUM> {
+template <typename T, int TILING_KEY, bool HAS_RES_OUT = false, int BUFFER_NUM = 1>
+class KernelAddLayerNormDynamicQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, HAS_RES_OUT, BUFFER_NUM> {
 public:
     __aicore__ inline KernelAddLayerNormDynamicQuantSingleRow(TPipe* pipe)
     {
@@ -29,12 +29,16 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* smooth1, __gm__ uint8_t* smooth2, __gm__ uint8_t* zeroOffset1, __gm__ uint8_t* zeroOffset2,
-        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* outScale1, __gm__ uint8_t* outScale2,
+        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes,
+        __gm__ uint8_t* outScale1, __gm__ uint8_t* outScale2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y1, y2, x);
+        if constexpr (HAS_RES_OUT) {
+            this->InitLayerNormResGlobalTensors(layernormRes);
+        }
 
         smooth1Exist = tiling->scaleOffsetMode >= 100;
         smooth2Exist = tiling->scaleOffsetMode >= 200;
@@ -214,6 +218,10 @@ private:
             inRowsQue.FreeTensor(gammaBetaLocal);
         }
         PipeBarrier<PIPE_V>();
+
+        if constexpr (HAS_RES_OUT) {
+            CopyOutLayerNormResSingleRow(gmOffset, xLocalFp32);
+        }
     }
 
     __aicore__ inline void ComputeDynamicQuant(int32_t idx, LocalTensor<float>& scalesLocalOut, int32_t gmOffset)
@@ -353,6 +361,23 @@ private:
             DataCopyEx(outScale2Gm[gmOffset], outScales2Local, copyInNums);
         }
         scalesQue.FreeTensor(outScalesLocal);
+    }
+
+    __aicore__ inline void CopyOutLayerNormResSingleRow(int32_t gmOffset, LocalTensor<float>& xTensor)
+    {
+        LocalTensor<T> layernormResLocal = yQue.template AllocTensor<T>();
+        if constexpr (is_same<T, float>::value) {
+            Adds(layernormResLocal, xTensor, ZERO, this->numLastDim);
+        } else if constexpr (is_same<T, half>::value) {
+            Cast(layernormResLocal, xTensor, RoundMode::CAST_NONE, this->numLastDim);
+        } else {
+            Cast(layernormResLocal, xTensor, RoundMode::CAST_RINT, this->numLastDim);
+        }
+        PipeBarrier<PIPE_V>();
+        yQue.template EnQue<T>(layernormResLocal);
+        auto layernormRes = yQue.template DeQue<T>();
+        DataCopyEx(this->layernormResGm[gmOffset], layernormRes, this->numLastDim);
+        yQue.FreeTensor(layernormRes);
     }
 
 private:

@@ -18,8 +18,8 @@
 
 #include "add_layer_norm_quant_base.h"
 
-template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
-class KernelAddLayerNormDynamicQuantNormal : public KernelAddLayerNormQuantBase<T, TILING_KEY, BUFFER_NUM> {
+template <typename T, int TILING_KEY, bool HAS_RES_OUT = false, int BUFFER_NUM = 1>
+class KernelAddLayerNormDynamicQuantNormal : public KernelAddLayerNormQuantBase<T, TILING_KEY, HAS_RES_OUT, BUFFER_NUM> {
 public:
     __aicore__ inline KernelAddLayerNormDynamicQuantNormal(TPipe* pipe)
     {
@@ -29,12 +29,16 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* smooth1, __gm__ uint8_t* smooth2, __gm__ uint8_t* fake1, __gm__ uint8_t* fake2,
-        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* outScale1, __gm__ uint8_t* outScale2,
+        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes,
+        __gm__ uint8_t* outScale1, __gm__ uint8_t* outScale2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y1, y2, x);
+        if constexpr (HAS_RES_OUT) {
+            this->InitLayerNormResGlobalTensors(layernormRes);
+        }
 
         this->smooth1Exist = tiling->scaleOffsetMode >= 100;
         this->smooth2Exist = tiling->scaleOffsetMode >= 200;
@@ -249,6 +253,10 @@ private:
             repeatByRow(xLocalFp32, xLocalFp32, betaLocal, UINT32_ONE, repeatParamsGamma);
         }
         PipeBarrier<PIPE_V>();
+
+        if constexpr (HAS_RES_OUT) {
+            CopyOutLayerNormRes(nums, elementCount);
+        }
     }
 
     __aicore__ inline void ComputeDynamicQuant(int32_t nums, int32_t elementCount)
@@ -545,6 +553,26 @@ private:
             Mul(dstLocal[this->mulLoopFp32 * NUM_PER_REP_FP32], src1Local[this->mulLoopFp32 * NUM_PER_REP_FP32], src2Local[src2Offset], this->mulTailFp32, calcRowNum, {1, 1, src1BlkStride, this->dstRepStrideFp32, this->dstRepStrideFp32, src1RepStride});
             PipeBarrier<PIPE_V>();
         }
+    }
+
+    __aicore__ inline void CopyOutLayerNormRes(int32_t nums, int32_t elementCount)
+    {
+        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
+        LocalTensor<T> layernormResLocal = outRowQue.template AllocTensor<T>();
+        if constexpr (is_same<T, float>::value) {
+            Adds(layernormResLocal, xLocalFp32, ZERO, elementCount);
+        } else if constexpr (is_same<T, half>::value) {
+            Cast(layernormResLocal, xLocalFp32, RoundMode::CAST_NONE, elementCount);
+        } else {
+            Cast(layernormResLocal, xLocalFp32, RoundMode::CAST_RINT, elementCount);
+        }
+        PipeBarrier<PIPE_V>();
+        outRowQue.template EnQue<T>(layernormResLocal);
+        auto layernormRes = outRowQue.template DeQue<T>();
+        for (int32_t rid = 0; rid < nums; ++rid) {
+            DataCopyEx(this->layernormResGm[rid * this->numLastDim], layernormRes[rid * this->numLastDimAligned], this->numLastDim);
+        }
+        outRowQue.FreeTensor(layernormRes);
     }
 
 private:

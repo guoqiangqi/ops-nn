@@ -46,8 +46,8 @@ static inline bool CheckPlatform()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     OP_CHECK(
-        Ops::NN::AclnnUtil::IsRegbase(curArch),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for npuArch %u is not implemented.", static_cast<uint32_t>(curArch)),
+        !Ops::NN::AclnnUtil::IsRegbase(curArch),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "AddLayerNormQuant only supports npuArch DAV_3510 (Regbase), current npuArch is %u, please use AddLayerNormQuantV2 instead.", static_cast<uint32_t>(curArch)),
         return false);
     return true;
 }

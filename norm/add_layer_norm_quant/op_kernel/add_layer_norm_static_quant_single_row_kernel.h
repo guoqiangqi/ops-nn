@@ -17,8 +17,8 @@
 
 #include "add_layer_norm_quant_base.h"
 
-template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
-class KernelAddLayerNormDualStaticQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, BUFFER_NUM> {
+template <typename T, int TILING_KEY, bool HAS_RES_OUT = false, int BUFFER_NUM = 1>
+class KernelAddLayerNormDualStaticQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, HAS_RES_OUT, BUFFER_NUM> {
 public:
     __aicore__ inline KernelAddLayerNormDualStaticQuantSingleRow(TPipe* pipe)
     {
@@ -28,12 +28,16 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales1, __gm__ uint8_t* scales2, __gm__ uint8_t* zeroPoints1, __gm__ uint8_t* zeroPoints2,
-        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
+        __gm__ uint8_t* y1, __gm__ uint8_t* y2, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes,
+        __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y1, y2, x);
+        if constexpr (HAS_RES_OUT) {
+            this->InitLayerNormResGlobalTensors(layernormRes);
+        }
 
         isZeroPoint1Exist = tiling->scaleOffsetMode % 100 >= 10;
         isZeroPoint2Exist = tiling->scaleOffsetMode % 10 >= 1;
@@ -173,6 +177,10 @@ private:
         Add(xTensor, xTensor, constsTensor, this->numLastDim); // xTensor <-- (x - E(X)) * rstd * gamma + beta
         PipeBarrier<PIPE_V>();
 
+        if constexpr (HAS_RES_OUT) {
+            CopyOutLayerNormResSingleRow(gm_offset, xTensor);
+        }
+
         // small operator action
         Cast(constsTensor.ReinterpretCast<T>(), xTensor, RoundMode::CAST_RINT, this->numLastDim);
         PipeBarrier<PIPE_V>();
@@ -254,6 +262,23 @@ private:
         quantizeOutQue.FreeTensor(y2Out);
     }
 
+    __aicore__ inline void CopyOutLayerNormResSingleRow(uint32_t gm_offset, LocalTensor<float>& xTensor)
+    {
+        LocalTensor<T> layernormResLocal = rowOutQue.template AllocTensor<T>();
+        if constexpr (is_same<T, float>::value) {
+            Adds(layernormResLocal, xTensor, ZERO, this->numLastDim);
+        } else if constexpr (is_same<T, half>::value) {
+            Cast(layernormResLocal, xTensor, RoundMode::CAST_NONE, this->numLastDim);
+        } else {
+            Cast(layernormResLocal, xTensor, RoundMode::CAST_RINT, this->numLastDim);
+        }
+        PipeBarrier<PIPE_V>();
+        rowOutQue.template EnQue<T>(layernormResLocal);
+        auto layernormRes = rowOutQue.template DeQue<T>();
+        DataCopyEx(this->layernormResGm[gm_offset], layernormRes, this->numLastDim);
+        rowOutQue.FreeTensor(layernormRes);
+    }
+
 private:
     TPipe* Ppipe = nullptr;
     TQue<QuePosition::VECIN, BUFFER_NUM> rowInQue;
@@ -273,8 +298,8 @@ private:
     bool isZeroPoint2Exist;
 };
 
-template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
-class KernelAddLayerNormSoleStaticQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, BUFFER_NUM> {
+template <typename T, int TILING_KEY, bool HAS_RES_OUT = false, int BUFFER_NUM = 1>
+class KernelAddLayerNormSoleStaticQuantSingleRow : public KernelAddLayerNormQuantBase<T, TILING_KEY, HAS_RES_OUT, BUFFER_NUM> {
 public:
     __aicore__ inline KernelAddLayerNormSoleStaticQuantSingleRow(TPipe* pipe)
     {
@@ -284,12 +309,16 @@ public:
     __aicore__ inline void Init(
         __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
         __gm__ uint8_t* scales, __gm__ uint8_t* fakeScale, __gm__ uint8_t* offsets, __gm__ uint8_t* fakeOffsets,
-        __gm__ uint8_t* y, __gm__ uint8_t* fakeY, __gm__ uint8_t* x, __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
+        __gm__ uint8_t* y, __gm__ uint8_t* fakeY, __gm__ uint8_t* x, __gm__ uint8_t* layernormRes,
+        __gm__ uint8_t* fakeOut1, __gm__ uint8_t* fakeOut2,
         __gm__ uint8_t* workspace, const AddLayerNormQuantTilingData* tiling)
     {
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, beta, bias);
         this->InitOutGlobalTensors(y, fakeY, x);
+        if constexpr (HAS_RES_OUT) {
+            this->InitLayerNormResGlobalTensors(layernormRes);
+        }
 
         isOffsetExist = tiling->scaleOffsetMode % 100 >= 10;
 
@@ -413,6 +442,10 @@ private:
         PipeBarrier<PIPE_V>();
         Add(xTensor, tmpTensor, xTensor, this->numLastDim);
 
+        if constexpr (HAS_RES_OUT) {
+            CopyOutLayerNormResSingleRow(row_idx, xTensor);
+        }
+
         // small operator action
         if constexpr (!is_same<float, T>::value) {
             PipeBarrier<PIPE_V>();
@@ -484,6 +517,23 @@ private:
         auto biasTensor = rowInQue.template DeQue<T>();
 
         rowInQue.FreeTensor(biasTensor);
+    }
+
+    __aicore__ inline void CopyOutLayerNormResSingleRow(int32_t row_idx, LocalTensor<float>& xTensor)
+    {
+        LocalTensor<T> layernormResLocal = rowOutQue.template AllocTensor<T>();
+        if constexpr (is_same<T, float>::value) {
+            Adds(layernormResLocal, xTensor, ZERO, this->numLastDim);
+        } else if constexpr (is_same<T, half>::value) {
+            Cast(layernormResLocal, xTensor, RoundMode::CAST_NONE, this->numLastDim);
+        } else {
+            Cast(layernormResLocal, xTensor, RoundMode::CAST_RINT, this->numLastDim);
+        }
+        PipeBarrier<PIPE_V>();
+        rowOutQue.template EnQue<T>(layernormResLocal);
+        auto layernormRes = rowOutQue.template DeQue<T>();
+        DataCopyEx(this->layernormResGm[row_idx * this->numLastDim], layernormRes, this->numLastDim);
+        rowOutQue.FreeTensor(layernormRes);
     }
 
 private:
