@@ -45,6 +45,23 @@ private:
     __aicore__ inline void ComputeSumTwoPass(const int64_t num, const int64_t index);
     __aicore__ inline void ComputeGroupNormSwish(
         const int64_t gammaOffset, const float mean, const float rstd, const int64_t calcNum);
+    static __simd_vf__ inline void SubSquareVf(
+        __ubuf__ float* dstPtr, __ubuf__ float* srcPtr, const float mean, uint32_t calCount);
+    __aicore__ inline void SubSquareTemplate(
+        const LocalTensor<float>& dstLocal, const LocalTensor<float>& srcLocal, const float mean,
+        const int64_t calcNum);
+    static __simd_vf__ inline void GroupNormSwishActiveVf(
+        __ubuf__ float* xPtr, __ubuf__ float* gammaPtr, __ubuf__ float* betaPtr, const float mean, const float rstd,
+        const float scaleFactor, uint32_t calCount);
+    static __simd_vf__ inline void GroupNormNoSwishVf(
+        __ubuf__ float* xPtr, __ubuf__ float* gammaPtr, __ubuf__ float* betaPtr, const float mean, const float rstd,
+        uint32_t calCount);
+    __aicore__ inline void GroupNormSwishTemplate(
+        const LocalTensor<float>& xLocal, const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal,
+        const float mean, const float rstd, const int64_t calcNum);
+    static __simd_vf__ inline void SwishActiveInplaceVf(
+        __ubuf__ float* xPtr, const float scaleFactor, uint32_t calCount);
+    __aicore__ inline void SwishActiveInplaceTemplate(const LocalTensor<float>& xLocal, const int64_t calcNum);
     __aicore__ inline void ComputeEqual(const int64_t groupNum);
     __aicore__ inline void ComputeEqualMeanSameType();
     __aicore__ inline void ComputeEqualRstdSameType();
@@ -63,6 +80,7 @@ private:
     int32_t loopENum = 8192;
     int32_t outQueSize = 2048;
     int32_t meanBufSize = 512;
+    static constexpr uint32_t oneRepeatSizeB32 = AscendC::GetVecLen() / sizeof(float);
 };
 
 template <typename T1, typename T2>
@@ -178,10 +196,7 @@ __aicore__ inline void GroupNormSwishHW1B16<T1, T2>::AccumulateXandX2OneLoop(con
 
     float mean = this->meanUb(0) + this->meanUb(1);
     mean = mean / this->tiling->numPerGroup;
-    Adds(this->x2Ub32, this->x1Ub32, -mean, this->tiling->numPerGroup);
-    PipeBarrier<PIPE_V>();
-    Mul(this->x2Ub32, this->x2Ub32, this->x2Ub32, this->tiling->numPerGroup);
-    PipeBarrier<PIPE_V>();
+    SubSquareTemplate(this->x2Ub32, this->x1Ub32, mean, this->tiling->numPerGroup);
     this->ReduceSumCustom(this->rstdUb, this->x2Ub32, this->x2Ub32, this->tiling->numPerGroup);
 }
 
@@ -201,15 +216,7 @@ __aicore__ inline void GroupNormSwishHW1B16<T1, T2>::ComputeOneLoopInner(
     this->meanOut.SetValue(groupId, mean);
     this->rstdOut.SetValue(groupId, rstd);
 
-    Adds(this->x1Ub32, this->x1Ub32, -mean, this->tiling->shapeD);
-    PipeBarrier<PIPE_V>();
-    Muls(this->x1Ub32, this->x1Ub32, rstd, this->tiling->shapeD);
-    PipeBarrier<PIPE_V>();
-    Mul(this->x1Ub32, this->x1Ub32, gammaLocal, this->tiling->shapeD);
-    PipeBarrier<PIPE_V>();
-    Add(this->x1Ub32, this->x1Ub32, betaLocal, this->tiling->shapeD);
-    PipeBarrier<PIPE_V>();
-    this->ComputeSwishB16(this->tiling->shapeD);
+    GroupNormSwishTemplate(this->x1Ub32, gammaLocal, betaLocal, mean, rstd, this->tiling->shapeD);
     Cast(yUb, this->x1Ub32, this->GetRoundMode(), this->tiling->numPerGroup);
     PipeBarrier<PIPE_V>();
     this->outQueueY.template EnQue(yUb);
@@ -312,10 +319,7 @@ __aicore__ inline void GroupNormSwishHW1B16<T1, T2>::ComputeSumTwoPass(const int
     mean = mean / num;
     this->meanUb(index * 2) = mean;
     // two-pass
-    Adds(this->x2Ub32, this->x1Ub32, -mean, num);
-    PipeBarrier<PIPE_V>();
-    Mul(this->x2Ub32, this->x2Ub32, this->x2Ub32, num);
-    PipeBarrier<PIPE_V>();
+    SubSquareTemplate(this->x2Ub32, this->x1Ub32, mean, num);
     this->ReduceSumCustom(this->rstdUb[index * 2], this->x2Ub32, this->x2Ub32, num);
 }
 
@@ -333,21 +337,52 @@ __aicore__ inline void GroupNormSwishHW1B16<T1, T2>::ComputeGroupNormSwish(
     if constexpr (!std::is_same_v<T2, float>) {
         this->CastGammaAndBeta(gammaLocal, betaLocal, this->tiling->numPerLoop);
     }
-    Adds(this->x1Ub32, this->x1Ub32, -mean, calcNum);
-    PipeBarrier<PIPE_V>();
-    Muls(this->x1Ub32, this->x1Ub32, rstd, calcNum);
-    PipeBarrier<PIPE_V>();
-    Mul(this->x1Ub32, this->x1Ub32, gammaLocal, calcNum);
-    PipeBarrier<PIPE_V>();
+    GroupNormSwishTemplate(this->x1Ub32, gammaLocal, betaLocal, mean, rstd, calcNum);
     this->inQueueGamma.template FreeTensor(gammaLocal);
-    Add(this->x1Ub32, this->x1Ub32, betaLocal, calcNum);
-    PipeBarrier<PIPE_V>();
     this->inQueueBeta.template FreeTensor(betaLocal);
-    this->ComputeSwishB16(calcNum);
     LocalTensor<T1> yUb = this->outQueueY.template AllocTensor<T1>();
     Cast(yUb, this->x1Ub32, this->GetRoundMode(), calcNum);
     PipeBarrier<PIPE_V>();
     this->outQueueY.template EnQue(yUb);
+}
+
+template <typename T1, typename T2>
+__aicore__ inline void GroupNormSwishHW1B16<T1, T2>::SubSquareTemplate(
+    const LocalTensor<float>& dstLocal, const LocalTensor<float>& srcLocal, const float mean, const int64_t calcNum)
+{
+    __ubuf__ float* dstPtr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* srcPtr = (__ubuf__ float*)srcLocal.GetPhyAddr();
+    PipeBarrier<PIPE_V>();
+    SubSquareVf(dstPtr, srcPtr, mean, static_cast<uint32_t>(calcNum));
+    PipeBarrier<PIPE_V>();
+}
+
+template <typename T1, typename T2>
+__aicore__ inline void GroupNormSwishHW1B16<T1, T2>::GroupNormSwishTemplate(
+    const LocalTensor<float>& xLocal, const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal,
+    const float mean, const float rstd, const int64_t calcNum)
+{
+    __ubuf__ float* xPtr = (__ubuf__ float*)xLocal.GetPhyAddr();
+    __ubuf__ float* gammaPtr = (__ubuf__ float*)gammaLocal.GetPhyAddr();
+    __ubuf__ float* betaPtr = (__ubuf__ float*)betaLocal.GetPhyAddr();
+    PipeBarrier<PIPE_V>();
+    if (this->tiling->activateSwish) {
+        GroupNormSwishActiveVf(
+            xPtr, gammaPtr, betaPtr, mean, rstd, -this->tiling->swishScale, static_cast<uint32_t>(calcNum));
+    } else {
+        GroupNormNoSwishVf(xPtr, gammaPtr, betaPtr, mean, rstd, static_cast<uint32_t>(calcNum));
+    }
+    PipeBarrier<PIPE_V>();
+}
+
+template <typename T1, typename T2>
+__aicore__ inline void GroupNormSwishHW1B16<T1, T2>::SwishActiveInplaceTemplate(
+    const LocalTensor<float>& xLocal, const int64_t calcNum)
+{
+    __ubuf__ float* xPtr = (__ubuf__ float*)xLocal.GetPhyAddr();
+    PipeBarrier<PIPE_V>();
+    SwishActiveInplaceVf(xPtr, -this->tiling->swishScale, static_cast<uint32_t>(calcNum));
+    PipeBarrier<PIPE_V>();
 }
 
 template <typename T1, typename T2>
@@ -506,14 +541,7 @@ __aicore__ inline void GroupNormSwishHW1B16<T1, T2>::ComputeEqualYSameType(const
         if (this->tiling->activateSwish) {
             Cast(this->x1Ub32, xUb, RoundMode::CAST_NONE, movingNum);
             PipeBarrier<PIPE_V>();
-            Muls(this->x2Ub32, this->x1Ub32, -this->tiling->swishScale, movingNum);
-            PipeBarrier<PIPE_V>();
-            Exp(this->x2Ub32, this->x2Ub32, movingNum);
-            PipeBarrier<PIPE_V>();
-            Adds(this->x2Ub32, this->x2Ub32, this->scalarOne, movingNum);
-            PipeBarrier<PIPE_V>();
-            Div(this->x1Ub32, this->x1Ub32, this->x2Ub32, movingNum);
-            PipeBarrier<PIPE_V>();
+            SwishActiveInplaceTemplate(this->x1Ub32, movingNum);
             Cast(xUb, this->x1Ub32, this->GetRoundMode(), movingNum);
             PipeBarrier<PIPE_ALL>();
         }
@@ -549,14 +577,7 @@ __aicore__ inline void GroupNormSwishHW1B16<T1, T2>::ComputeEqualYDiffType(const
 #endif
         PipeBarrier<PIPE_ALL>();
         if (this->tiling->activateSwish) {
-            Muls(this->x2Ub32, xUb, -this->tiling->swishScale, movingNum);
-            PipeBarrier<PIPE_V>();
-            Exp(this->x2Ub32, this->x2Ub32, movingNum);
-            PipeBarrier<PIPE_V>();
-            Adds(this->x2Ub32, this->x2Ub32, this->scalarOne, movingNum);
-            PipeBarrier<PIPE_V>();
-            Div(xUb, xUb, this->x2Ub32, movingNum);
-            PipeBarrier<PIPE_V>();
+            SwishActiveInplaceTemplate(xUb, movingNum);
         }
         LocalTensor<T1> xUbFp16 = xUb.template ReinterpretCast<T1>();
         Cast(xUbFp16, xUb, this->GetRoundMode(), movingNum);
@@ -571,6 +592,147 @@ __aicore__ inline void GroupNormSwishHW1B16<T1, T2>::ComputeEqualYDiffType(const
         movingNum = this->GetMin(this->tiling->numGroups - groupIdGlobal, loopENum);
         PipeBarrier<PIPE_ALL>();
         this->inQueueX.template FreeTensor(xUb);
+    }
+}
+
+template <typename T1, typename T2>
+__simd_vf__ inline void GroupNormSwishHW1B16<T1, T2>::SubSquareVf(
+    __ubuf__ float* dstPtr, __ubuf__ float* srcPtr, const float mean, uint32_t calCount)
+{
+    AscendC::MicroAPI::MaskReg maskFull0;
+    AscendC::MicroAPI::MaskReg maskFull1;
+    AscendC::MicroAPI::RegTensor<float> vSrc0, vSrc1;
+    AscendC::MicroAPI::RegTensor<float> vSub0, vSub1;
+    AscendC::MicroAPI::RegTensor<float> vSquare0, vSquare1;
+
+    uint32_t fullRepeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
+    uint16_t pairRepeatTimes = static_cast<uint16_t>((fullRepeatTimes + 1) / 2);
+    for (uint16_t i = 0; i < pairRepeatTimes; i++) {
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
+        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
+        uint32_t offset0 = i * 2 * oneRepeatSizeB32;
+        uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        AscendC::MicroAPI::LoadAlign(vSrc0, srcPtr + offset0);
+        AscendC::MicroAPI::LoadAlign(vSrc1, srcPtr + offset1);
+        AscendC::MicroAPI::Adds(vSub0, vSrc0, -mean, maskFull0);
+        AscendC::MicroAPI::Adds(vSub1, vSrc1, -mean, maskFull1);
+        AscendC::MicroAPI::Mul(vSquare0, vSub0, vSub0, maskFull0);
+        AscendC::MicroAPI::Mul(vSquare1, vSub1, vSub1, maskFull1);
+        AscendC::MicroAPI::StoreAlign(dstPtr + offset0, vSquare0, maskFull0);
+        AscendC::MicroAPI::StoreAlign(dstPtr + offset1, vSquare1, maskFull1);
+    }
+}
+
+template <typename T1, typename T2>
+__simd_vf__ inline void GroupNormSwishHW1B16<T1, T2>::GroupNormSwishActiveVf(
+    __ubuf__ float* xPtr, __ubuf__ float* gammaPtr, __ubuf__ float* betaPtr, const float mean, const float rstd,
+    const float scaleFactor, uint32_t calCount)
+{
+    AscendC::MicroAPI::MaskReg maskFull0;
+    AscendC::MicroAPI::MaskReg maskFull1;
+    AscendC::MicroAPI::RegTensor<float> vX0, vGamma0, vBeta0, vSub0, vNorm0, vMul0, vY0;
+    AscendC::MicroAPI::RegTensor<float> vDenScaled0, vDenExp0, vDen0, vOut0;
+    AscendC::MicroAPI::RegTensor<float> vX1, vGamma1, vBeta1, vSub1, vNorm1, vMul1, vY1;
+    AscendC::MicroAPI::RegTensor<float> vDenScaled1, vDenExp1, vDen1, vOut1;
+
+    uint32_t fullRepeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
+    uint16_t pairRepeatTimes = static_cast<uint16_t>((fullRepeatTimes + 1) / 2);
+    for (uint16_t i = 0; i < pairRepeatTimes; i++) {
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
+        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
+        uint32_t offset0 = i * 2 * oneRepeatSizeB32;
+        uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        AscendC::MicroAPI::LoadAlign(vX0, xPtr + offset0);
+        AscendC::MicroAPI::LoadAlign(vGamma0, gammaPtr + offset0);
+        AscendC::MicroAPI::LoadAlign(vBeta0, betaPtr + offset0);
+        AscendC::MicroAPI::LoadAlign(vX1, xPtr + offset1);
+        AscendC::MicroAPI::LoadAlign(vGamma1, gammaPtr + offset1);
+        AscendC::MicroAPI::LoadAlign(vBeta1, betaPtr + offset1);
+        AscendC::MicroAPI::Adds(vSub0, vX0, -mean, maskFull0);
+        AscendC::MicroAPI::Adds(vSub1, vX1, -mean, maskFull1);
+        AscendC::MicroAPI::Muls(vNorm0, vSub0, rstd, maskFull0);
+        AscendC::MicroAPI::Muls(vNorm1, vSub1, rstd, maskFull1);
+        AscendC::MicroAPI::Mul(vMul0, vNorm0, vGamma0, maskFull0);
+        AscendC::MicroAPI::Mul(vMul1, vNorm1, vGamma1, maskFull1);
+        AscendC::MicroAPI::Add(vY0, vMul0, vBeta0, maskFull0);
+        AscendC::MicroAPI::Add(vY1, vMul1, vBeta1, maskFull1);
+        AscendC::MicroAPI::Muls(vDenScaled0, vY0, scaleFactor, maskFull0);
+        AscendC::MicroAPI::Muls(vDenScaled1, vY1, scaleFactor, maskFull1);
+        AscendC::MicroAPI::Exp(vDenExp0, vDenScaled0, maskFull0);
+        AscendC::MicroAPI::Exp(vDenExp1, vDenScaled1, maskFull1);
+        AscendC::MicroAPI::Adds(vDen0, vDenExp0, float(1.0), maskFull0);
+        AscendC::MicroAPI::Adds(vDen1, vDenExp1, float(1.0), maskFull1);
+        AscendC::MicroAPI::Div(vOut0, vY0, vDen0, maskFull0);
+        AscendC::MicroAPI::Div(vOut1, vY1, vDen1, maskFull1);
+        AscendC::MicroAPI::StoreAlign(xPtr + offset0, vOut0, maskFull0);
+        AscendC::MicroAPI::StoreAlign(xPtr + offset1, vOut1, maskFull1);
+    }
+}
+
+template <typename T1, typename T2>
+__simd_vf__ inline void GroupNormSwishHW1B16<T1, T2>::GroupNormNoSwishVf(
+    __ubuf__ float* xPtr, __ubuf__ float* gammaPtr, __ubuf__ float* betaPtr, const float mean, const float rstd,
+    uint32_t calCount)
+{
+    AscendC::MicroAPI::MaskReg maskFull0;
+    AscendC::MicroAPI::MaskReg maskFull1;
+    AscendC::MicroAPI::RegTensor<float> vX0, vGamma0, vBeta0, vSub0, vNorm0, vMul0, vOut0;
+    AscendC::MicroAPI::RegTensor<float> vX1, vGamma1, vBeta1, vSub1, vNorm1, vMul1, vOut1;
+
+    uint32_t fullRepeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
+    uint16_t pairRepeatTimes = static_cast<uint16_t>((fullRepeatTimes + 1) / 2);
+    for (uint16_t i = 0; i < pairRepeatTimes; i++) {
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
+        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
+        uint32_t offset0 = i * 2 * oneRepeatSizeB32;
+        uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        AscendC::MicroAPI::LoadAlign(vX0, xPtr + offset0);
+        AscendC::MicroAPI::LoadAlign(vGamma0, gammaPtr + offset0);
+        AscendC::MicroAPI::LoadAlign(vBeta0, betaPtr + offset0);
+        AscendC::MicroAPI::LoadAlign(vX1, xPtr + offset1);
+        AscendC::MicroAPI::LoadAlign(vGamma1, gammaPtr + offset1);
+        AscendC::MicroAPI::LoadAlign(vBeta1, betaPtr + offset1);
+        AscendC::MicroAPI::Adds(vSub0, vX0, -mean, maskFull0);
+        AscendC::MicroAPI::Adds(vSub1, vX1, -mean, maskFull1);
+        AscendC::MicroAPI::Muls(vNorm0, vSub0, rstd, maskFull0);
+        AscendC::MicroAPI::Muls(vNorm1, vSub1, rstd, maskFull1);
+        AscendC::MicroAPI::Mul(vMul0, vNorm0, vGamma0, maskFull0);
+        AscendC::MicroAPI::Mul(vMul1, vNorm1, vGamma1, maskFull1);
+        AscendC::MicroAPI::Add(vOut0, vMul0, vBeta0, maskFull0);
+        AscendC::MicroAPI::Add(vOut1, vMul1, vBeta1, maskFull1);
+        AscendC::MicroAPI::StoreAlign(xPtr + offset0, vOut0, maskFull0);
+        AscendC::MicroAPI::StoreAlign(xPtr + offset1, vOut1, maskFull1);
+    }
+}
+
+template <typename T1, typename T2>
+__simd_vf__ inline void GroupNormSwishHW1B16<T1, T2>::SwishActiveInplaceVf(
+    __ubuf__ float* xPtr, const float scaleFactor, uint32_t calCount)
+{
+    AscendC::MicroAPI::MaskReg maskFull0;
+    AscendC::MicroAPI::MaskReg maskFull1;
+    AscendC::MicroAPI::RegTensor<float> vX0, vDenScaled0, vDenExp0, vDen0, vOut0;
+    AscendC::MicroAPI::RegTensor<float> vX1, vDenScaled1, vDenExp1, vDen1, vOut1;
+
+    uint32_t fullRepeatTimes = (calCount + oneRepeatSizeB32 - 1) / oneRepeatSizeB32;
+    uint16_t pairRepeatTimes = static_cast<uint16_t>((fullRepeatTimes + 1) / 2);
+    for (uint16_t i = 0; i < pairRepeatTimes; i++) {
+        maskFull0 = AscendC::MicroAPI::UpdateMask<float>(calCount);
+        maskFull1 = AscendC::MicroAPI::UpdateMask<float>(calCount);
+        uint32_t offset0 = i * 2 * oneRepeatSizeB32;
+        uint32_t offset1 = offset0 + oneRepeatSizeB32;
+        AscendC::MicroAPI::LoadAlign(vX0, xPtr + offset0);
+        AscendC::MicroAPI::LoadAlign(vX1, xPtr + offset1);
+        AscendC::MicroAPI::Muls(vDenScaled0, vX0, scaleFactor, maskFull0);
+        AscendC::MicroAPI::Muls(vDenScaled1, vX1, scaleFactor, maskFull1);
+        AscendC::MicroAPI::Exp(vDenExp0, vDenScaled0, maskFull0);
+        AscendC::MicroAPI::Exp(vDenExp1, vDenScaled1, maskFull1);
+        AscendC::MicroAPI::Adds(vDen0, vDenExp0, float(1.0), maskFull0);
+        AscendC::MicroAPI::Adds(vDen1, vDenExp1, float(1.0), maskFull1);
+        AscendC::MicroAPI::Div(vOut0, vX0, vDen0, maskFull0);
+        AscendC::MicroAPI::Div(vOut1, vX1, vDen1, maskFull1);
+        AscendC::MicroAPI::StoreAlign(xPtr + offset0, vOut0, maskFull0);
+        AscendC::MicroAPI::StoreAlign(xPtr + offset1, vOut1, maskFull1);
     }
 }
 
