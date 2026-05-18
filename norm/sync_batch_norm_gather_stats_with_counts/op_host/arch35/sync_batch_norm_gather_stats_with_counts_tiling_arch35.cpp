@@ -16,10 +16,12 @@
  *
  * 输入 shape：mean_all/invert_std_all/count_all/mean_broadcast 形为 (K, C) 或 (K, C, 1...)；
  *             count_sum/running_var 形为 (1, C) 或 (C,)。
- * Pattern 预处理（去 1 → 合 → 补 1）：
- *   - K == 1 → host DISPATCH_TO_ELEWISE（这里直接 GRAPH_FAILED）
- *   - C == 1 → AR (isTailR=1, axisNum=2)，单核处理
- *   - C ≥ 2  → ARA (isTailR=0, axisNum=3)，多核切 C
+ * Pattern 预处理（去 1 → 合轴 → 补 leading A → 补 ARA，见 [[reduce-normal-pattern-design]] §1.1）：
+ *   - (K≥2, C≥2)：ARA (isTailR=0, axisNum=3)，多核切 C
+ *   - (K≥2, C=1)：AR  (isTailR=1, axisNum=2)，单核处理
+ *   - (K=1, C≥2)：去 1 删 K → 补 ARA 前置 [A=1, R=1] → ARA (isTailR=0, axisShape={1,1,C})
+ *   - (K=1, C=1)：去 1 全删 → §1.1 步骤 1 "非空保留" 不变量保留 [A=1] → 补 ARA → ARA (isTailR=0, axisShape={1,1,1})
+ * 即：除 (K≥2, C=1) 之外，所有 case 都收敛到 ARA。判定改用 isTailR = (axisNum % 2 == 0)。
  */
 
 #include "sync_batch_norm_gather_stats_with_counts_tiling_arch35.h"
@@ -82,7 +84,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context,
 //
 // 把 (K, C[, 1...]) 与 (1, C[, 1...]) / (C,) 都规范成 (K, C)。
 // 校验：
-//  - K ≥ 1（K=1 由 host 拒绝）
+//  - K ≥ 1（K=1 走 §3.1 ARA 路径的 R=1 子情形，由 §1.1 步骤 4 "补 ARA" 增广覆盖）
 //  - 4 路 preIn shape 必须一致：(K, C)
 //  - count_sum / running_var 末维必须 == C
 //
@@ -270,50 +272,56 @@ static ge::graphStatus SyncBatchNormGscTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetShapeAttrsInfo(context, K, C, dataType, momentum, epsilon) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
 
-    // 3) host 拒绝 K=1
-    OP_CHECK_IF(K == 1,
-                OP_LOGE(context, "K=1 should DISPATCH_TO_ELEWISE; not supported here"),
-                return ge::GRAPH_FAILED);
+    // 3) §1.1 四步预处理（去 1 → 合轴 → 补 leading A → 补 ARA）
+    //   针对 SBN (K, C) 2 维输入，闭式映射只有 2 个分支：
+    //     - (K≥2, C=1)：去 1 删 C → [R=K] → 补 leading A → [A=1, R=K]               → AR  (axisNum=2)
+    //     - 其余三种   ：统一收敛到 ARA (axisNum=3)
+    //         (K≥2, C≥2)：去 1 不动 → 补 leading A → [A=1, R=K, A=C]
+    //         (K=1, C≥2)：去 1 删 K → [A=C] → 补 ARA 前置 [A=1, R=1] → [A=1, R=1, A=C]
+    //         (K=1, C=1)：去 1 全删 → §1.1 非空保留 [A=1] → 补 ARA → [A=1, R=1, A=1]
+    int32_t axisNum = 0;
+    int64_t axisShape0 = 1, axisShape1 = 1, axisShape2 = 1;
+    int64_t axisStride0 = 0, axisStride1 = 0, axisStride2 = 0;
+    if (C == 1 && K >= 2) {
+        // AR
+        axisNum     = 2;
+        axisShape0  = 1;  axisShape1  = K;  axisShape2  = 1;        // axisShape[2] 占位未用
+        axisStride0 = K;  axisStride1 = 1;  axisStride2 = 0;
+    } else {
+        // ARA (含 K=1 / (1,1) 全 1 情形)
+        axisNum     = 3;
+        axisShape0  = 1;       axisShape1  = K;  axisShape2  = C;
+        axisStride0 = K * C;   axisStride1 = C;  axisStride2 = 1;
+    }
 
-    // 4) 路径 dispatch
-    const bool isTailR = (C == 1);
+    // 4) 由 axisNum 推 isTailR（[[reduce-normal-pattern-design]] §1.2）
+    const bool isTailR = (axisNum % 2 == 0);
+
+    // 5) 路径分发：分支体不再赋 axisNum/axisShape/axisStride
     const int64_t dtBytes = DtypeBytes(dataType);
     const int64_t bsElem  = kBlockSize / dtBytes;
 
     int64_t aUbFactor = 0, aUbFactorAlign = 0, rUbFactor = 0;
     int64_t aBlkFactor = 0, usedCoreNum = 0;
-    int32_t axisNum = 0;
     int32_t aBlkSplitAxisIdx = 0;
     int32_t aSplitAxisIdx = 0;
     int32_t rSplitAxisIdx = 1;
-    int64_t axisShape0 = 1, axisShape1 = K, axisShape2 = 1;
-    int64_t axisStride0 = 0, axisStride1 = 1, axisStride2 = 0;
 
     if (!isTailR) {
-        // ARA (C ≥ 2)
-        axisNum          = 3;
-        axisShape2       = C;
-        axisStride0      = K * C;
-        axisStride1      = C;
-        axisStride2      = 1;
+        // ARA：aSplit=2 (LastA, 即 C 维)，rSplit=1 (R 维)
         aBlkSplitAxisIdx = 2;
         aSplitAxisIdx    = 2;
-        ComputeUbSplitARA(K, C, dtBytes, static_cast<int64_t>(ubSize),
+        ComputeUbSplitARA(axisShape1, axisShape2, dtBytes, static_cast<int64_t>(ubSize),
                            aUbFactor, aUbFactorAlign, rUbFactor);
 
         // 多核切分（§7）：aBlkSplit == aSplit，每核至少装一次 UB
-        aBlkFactor   = std::max<int64_t>(CeilDiv<int64_t>(C, coreNum), aUbFactor);
-        usedCoreNum  = CeilDiv<int64_t>(C, aBlkFactor);
+        aBlkFactor   = std::max<int64_t>(CeilDiv<int64_t>(axisShape2, coreNum), aUbFactor);
+        usedCoreNum  = CeilDiv<int64_t>(axisShape2, aBlkFactor);
     } else {
-        // AR (C = 1)
-        axisNum          = 2;
-        axisShape2       = 1;
-        axisStride0      = K;
-        axisStride1      = 1;
-        axisStride2      = 0;
+        // AR
         aBlkSplitAxisIdx = 0;
         aSplitAxisIdx    = 0;
-        OP_CHECK_IF(ComputeUbSplitAR(context, K, dtBytes, static_cast<int64_t>(ubSize),
+        OP_CHECK_IF(ComputeUbSplitAR(context, axisShape1, dtBytes, static_cast<int64_t>(ubSize),
                                        aUbFactor, aUbFactorAlign, rUbFactor) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context, "ComputeUbSplitAR failed"), return ge::GRAPH_FAILED);
         aBlkFactor  = 1;

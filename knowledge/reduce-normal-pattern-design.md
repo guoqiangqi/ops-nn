@@ -16,15 +16,23 @@ UB 大小划分见 [[reduce-ub-partition-rules]]；二分累加流程见 [[reduc
 
 ### 1.1 输入 pattern 规则（host 侧已经做完）
 
-按顺序执行三步：
+按顺序执行四步：
 
 - **去 1 轴**（最先做）：无论 A 轴或 R 轴，size == 1 的整根轴直接删除 —— 它在所有 reduce / 搬运语义下都不影响计算，留着只会让相邻同类型轴看起来不连续，阻碍下一步合轴。
+
+  **不变量（非空保留）**：若整张图所有轴 size 都为 1（∏shape == 1），上述删除会把轴列表清空；此时**保留 1 根占位 `A=1` 作为去 1 结果**，不允许列表为空。原因：输入只有 1 个元素时，做不做 reduce、reduce 哪几根都不影响结果，把它压扁成"一个保留维 A=1"是合法且最简的归一化；同时让后续 步骤 3 / 步骤 4 始终在非空列表上工作，"补 ARA 增广"也只剩单分支（直接前置 `[A=1, R=1]` → `ARA`），不必为空列表再挂特例。
 - **合轴**：去 1 之后再合轴；连续 A 轴合并为 1 根 A 轴，连续 R 轴合并为 1 根 R 轴。
-- **补 1 轴**：若第 0 轴是 R 轴，前置一根大小为 1 的 A 轴，保证最高轴必为 A。
+- **补 leading A 轴**：若第 0 轴是 R 轴，前置一根大小为 1 的 A 轴，保证最高轴必为 A。
+- **补 ARA 增广（纯 A 退化路径）**：若上一步完成后仍无 R 轴（纯 A 场景），前置 `[A=1, R=1]`，pattern 由 `A` 变 `ARA`。这样纯 A 与正常 ARA 路径共用同一份 kernel / tilingkey / tilingdata 结构，**kernel 与 tilingkey 零改动**。
 
-> 顺序很重要：先去 1 再合轴。预处理后若已无 R 轴（纯 A），**本算子暂不支持**，由 host 侧拒绝。
+> ⚠ **"补 ARA 增广"必须前置 `[A=1, R=1]`（pattern 变 `ARA`、tail A），绝不能改为末尾补 R=1 的 `AR`**：
+> - **`AR` 路径**：tail R → UB burst 尾轴是 R=1，DataCopyPad 每行只搬几个字节，MTE burst 长度塌到底，性能崩。
+> - **`ARA` 路径**：tail A → UB burst 尾轴仍是原 A 维（C），MTE burst 与原生纯 A 直接搬一模一样；唯一代价是 ReduceSum / DoCaching / cacheBuf 各跑一次 identity（< 1% 开销）。
+> - 后人改回 AR 形态是典型反优化，这条注释必须保留。
+>
+> 顺序也很重要：先去 1 再合轴，再补 leading A，最后补 ARA。
 
-去 1/合轴/补 1 三步执行完后，pattern 必然形如 `A R A R … A R …`，由 A 起头，A/R 严格交替，且每根轴 size ≥ 2（首根补 1 的 A 除外）。
+去 1 / 合轴 / 补 leading A / 补 ARA 四步执行完后，pattern 必然形如 `A R A R … A R …`，由 A 起头，A/R 严格交替，且每根轴 size ≥ 2（首部补 1 的 A、紧随其后补 1 的 R 除外）。
 
 ### 1.2 本算子支持的 pattern
 
@@ -1066,12 +1074,15 @@ GenericReduceTiling(context):
     GetPlatformInfo()                         // coreNum, ubSize, blockSize, cacheLineSize
     GetShapeAttrsInfo()                       // 原始 shape, dtype
 
-    // ─── pattern 预处理（§1.1，三步顺序不可换）───
-    DropSizeOneAxes();                        // 去 1：所有 size==1 的 A/R 整根删除
+    // ─── pattern 预处理（§1.1，四步顺序不可换）───
+    DropSizeOneAxes();                        // 去 1：所有 size==1 的 A/R 整根删除；
+                                              //   若 ∏shape==1 会清空，保留 1 根 A=1 占位
+                                              //   （§1.1 步骤 1 非空保留不变量）
     FuseAxis();                               // 合轴：连续 A→1，连续 R→1
-    PadLeadingOneA();                         // 补 1：若第 0 轴是 R，前置 size=1 的 A 轴
+    PadLeadingOneA();                         // 补 leading A：若第 0 轴是 R，前置 size=1 的 A 轴
+    PadAraIfPureA();                          // 补 ARA：若仍无 R，前置 [A=1, R=1]（§1.1 第 4 步；
+                                              //   绝不能改为末尾补 R=1，否则 burst 尾轴退化）
 
-    if (no R axis left) return INVALID;       // 纯 A：本算子暂不支持，host 拒绝
     if (axisNum < 2 || axisNum > 9) return FAIL;
 
     isTailR = (axisNum % 2 == 0);

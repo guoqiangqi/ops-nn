@@ -90,28 +90,31 @@ fp16 / bf16 / fp32 —— **UB 内中间计算一律 fp32**（[[reduce-ub-partit
 
 ## 三、Pattern 适配
 
-输入 shape `(K, C)`，reduce 轴 = axis 0（设备维）。按 [[reduce-normal-pattern-design]] §1.1 **去 1 → 合轴 → 补 1** 三步预处理（**顺序不可换**）：
+输入 shape `(K, C)`，reduce 轴 = axis 0（设备维）。按 [[reduce-normal-pattern-design]] §1.1 **去 1 → 合轴 → 补 leading A → 补 ARA** 四步预处理（**顺序不可换**）：
 
 1. **去 1**（最先做）：size==1 的整根轴直接删除。
-   - `K==1` → R 轴被删，预处理后只剩 A 轴，本算子拒绝，host **DISPATCH_TO_ELEWISE**
+   - `K==1` → R 轴被删，预处理后只剩 A 轴（C）→ 触发第 4 步"补 ARA"，最终走 §3.1 ARA 路径（R=1 子情形）
    - `C==1` → A 轴被删，预处理后只剩 1 根 R 轴（K），进入下一步
 2. **合轴**：仅 2 根轴（或去 1 后 1 根），无相邻同类型可合，跳过。
-3. **补 1**：第 0 轴若是 R，前置 A=1。
+3. **补 leading A**：第 0 轴若是 R，前置 A=1。
+4. **补 ARA**：若上一步完成后仍无 R（纯 A），前置 `[A=1, R=1]`（[[reduce-normal-pattern-design]] §1.1 第 4 步）——`K==1` 走这条。
 
-按 `C` 的取值，预处理结果分两条路径：
+按 `C` / `K` 取值，预处理结果分两条路径：
 
-### 3.1 路径 A：ARA pattern（**C ≥ 2**，典型场景）
+### 3.1 路径 A：ARA pattern（**C ≥ 2**，含 `K == 1` 子情形与 `(K=1, C=1)` 全 1 退化）
 
 ```
-axis 0:  A = 1       （补的）
-axis 1:  R = K       （设备维，要被 reduce）
-axis 2:  A = C       （channel 维，保留）
+axis 0:  A = 1            （补的；K≥2 时由 §1.1 第 3 步补，K=1 时由第 4 步补）
+axis 1:  R = K  或  R = 1  （K≥2 → 原始 R；K=1 → 第 4 步补的 R=1 占位）
+axis 2:  A = C            （channel 维，保留）
 ```
 
 - **axisNum = 3**，pattern = `A0R0A1`（即 ARA）
 - **isTailR = false**（奇数轴，tail A）
-- **UB bundled layout**：`[R_bundle 外, A_bundle 内]` = `[K.i, C.i]`，burst 尾轴 = 最内 A (C) 行
+- **UB bundled layout**：`[R_bundle 外, A_bundle 内]` = `[K.i, C.i]`（K=1 时 K.i 退化为 1），burst 尾轴 = 最内 A (C) 行
 - **ReduceSum pattern**：`Pattern::Reduce::AR`（沿 R 轴 reduce、保留 A 轴；UB 内是 RA 布局，遵循 [[reduce-normal-pattern-design]] §11 if-constexpr 分发约定）
+- **K=1 子情形**：`axisShape[1]=1` → `rUbFactor=1`、`rLoopCntTotal=1`、`cacheCount=1`、Phase A 空跑、Phase B 单次、ReduceSum / DoCaching 各退化为 identity（< 1% 开销）。kernel 完全无感知，零分支差异。
+- **`(K=1, C=1)` 全 1 退化**：去 1 把两根轴都删掉 → 由 [[reduce-normal-pattern-design]] §1.1 步骤 1 **"非空保留"不变量**保留 `[A=1]` 占位 → 步骤 3 不触发 → 步骤 4 补 ARA 增广前置 `[A=1, R=1]` → 最终得到 `[A=1, R=1, A=1]`。同样走本路径，`axisShape={1, 1, 1}`，`usedCoreNum=1`，单 chunk 单元素，正确性与 K=1 子情形同源。
 
 ### 3.2 路径 B：AR pattern（**C = 1**，退化场景）
 
@@ -505,9 +508,12 @@ SyncBatchNormGatherStatsWithCountsTiling(context):
     GetPlatformInfo()             // coreNum=56, ubSize=248KB, blockSize=32, cacheLineSize
     GetShapeAttrsInfo()           // (K, C), dtype
 
-    // ─── pattern 预处理（按 [[reduce-normal-pattern-design]] §1.1 顺序）───
-    if (K == 1) return DISPATCH_TO_ELEWISE;     // 去 1：R 轴被删，无 R 可 reduce
-    bool isTailR = (C == 1);                    // C=1 → AR (tail R)；C≥2 → ARA (tail A)
+    // ─── pattern 预处理（按 [[reduce-normal-pattern-design]] §1.1 四步顺序）───
+    // 去 1：K=1 → R 删；C=1 → A 删
+    // 合轴：跳过（≤ 2 根真实轴）
+    // 补 leading A：C=1 时由此步前置 A=1
+    // 补 ARA：K=1 时由此步前置 [A=1, R=1]（详见 [[reduce-normal-pattern-design]] §1.1）
+    bool isTailR = (C == 1);                    // C=1 → AR (tail R)；C≥2（含 K=1 子情形）→ ARA (tail A)
 
     if (!isTailR) {
         // ─── ARA 路径 (isTailR=0, axisNum=3) ───
@@ -1239,9 +1245,9 @@ __aicore__ inline void CastAndCopyOut(
 | MTE 搬运 | 必须 `DataCopyPad`（**禁用** `DataCopy`，[[ascendc-op-dev-rules]] §9.5） |
 | ReduceSum src/dst | **不支持地址重叠**；`outBufFp32_` 与 `tmpBuf_[0]` 必须分开分配（§6.4） |
 | UB 起始地址 | 32B 对齐；tiling 侧 `CeilAlign(..., blockSize)`（§7.2）|
-| `K`（设备数）| ≥ 2（K=1 → 去 1 后无 R 轴，host DISPATCH_TO_ELEWISE） |
-| `C`（channel）| ≥ 1；**C=1 走 AR 退化路径**（isTailR=1，单核处理，§3.2 / §6.5 / §7.3） |
-| pattern 路径分发 | host 按 axisNum 决定 `isTailR`：C≥2 → ARA (isTailR=0)；C=1 → AR (isTailR=1)。Kernel 用 `if constexpr (isTailR)` 编译期分发 |
+| `K`（设备数）| ≥ 1；**K=1 走 §3.1 ARA 路径的 R=1 子情形**（由 [[reduce-normal-pattern-design]] §1.1 第 4 步"补 ARA"前置 `[A=1, R=1]`），kernel 完全不感知，开销 < 1% |
+| `C`（channel）| ≥ 1；**C=1 走 §3.2 AR 退化路径**（isTailR=1，单核处理，§6.5 / §7.3） |
+| pattern 路径分发 | host 按 `C` 决定 `isTailR`：C≥2 → ARA (isTailR=0，含 K=1 子情形)；C=1 → AR (isTailR=1)。Kernel 用 `if constexpr (isTailR)` 编译期分发 |
 | dtype | fp16 / bf16 / fp32（kNeedCast = `!std::is_same_v<D_T, float>`）|
 | `running_var` 必须存在 | 算子契约：第二个输出依赖此输入；shape `(1, C)` 或 `(C,)` per-channel |
 | `count_sum` shape | 必须为 `(1, C)` 或 `(C,)` per-channel tensor（**不是 scalar**），host 校验，否则 tiling FAIL |
