@@ -33,6 +33,11 @@ public:
         __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* scales_x,
         __gm__ uint8_t* zero_point_x, __gm__ uint8_t* dx, __gm__ uint8_t* dgamma)
     {
+        printf("sizeof(T_DY): %d\n", sizeof(T_DY));
+        printf("sizeof(T_X): %d\n\n", sizeof(T_X));
+        printf("sizeof(T_SCALES_X): %d\n", sizeof(T_SCALES_X));
+        printf("sizeof(T_ZERO_POINT_X): %d\n", sizeof(T_ZERO_POINT_X));
+
         usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
         if (coreIdx >= usedCoreNum_) {
