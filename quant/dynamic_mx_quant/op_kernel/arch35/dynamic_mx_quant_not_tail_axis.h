@@ -52,8 +52,11 @@ private:
     uint32_t subNumForFP32Scale_ = 0;
     uint16_t subNumForBF16Scale_ = 0;
     float invDstTypeMax_ = 0.0;
-    using calcType = typename std::conditional<IsSame<T, half>::value, float, T>::type;
-    using calcTypeInt = typename std::conditional<IsSame<T, half>::value, uint32_t, uint16_t>::type;
+    // half / float 都用 32-bit 浮点中间类型；bf16 保持原 16-bit
+    using calcType = typename std::conditional<
+        IsSame<T, half>::value || IsSame<T, float>::value, float, T>::type;
+    using calcTypeInt = typename std::conditional<
+        IsSame<T, half>::value || IsSame<T, float>::value, uint32_t, uint16_t>::type;
 };
 
 template <typename T, typename U, const bool ISTAIL>
@@ -329,7 +332,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
 
         if constexpr (calcMode == ModeTwo) {
             AscendC::MicroAPI::Duplicate(absForXRegTensor, this->absForX_);
-            if constexpr (IsSame<T, half>::value) {
+            if constexpr (IsSame<T, half>::value || IsSame<T, float>::value) {
                 AscendC::MicroAPI::Duplicate(subNumForScale, subNumForFP32Scale_);
             } else {
                 AscendC::MicroAPI::Duplicate(subNumForScale, subNumForBF16Scale_);
@@ -362,7 +365,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 }
                 AscendC::MicroAPI::ShiftRights(mxScaleRegTensor, expMaxRegTensor, this->shrNum_, p0); // 计算scale
                 AscendC::MicroAPI::Select<calcTypeInt>(mxScaleRegTensor, mxScaleRegTensor, fp8NanRegTensor, infMask);
-                if constexpr (IsSame<T, half>::value) {
+                AscendC::MicroAPI::Select<calcTypeInt>(mxScaleRegTensor, mxScaleRegTensor, zeroRegTensor, zeroMask);
+                if constexpr (IsSame<T, half>::value || IsSame<T, float>::value) {
                     AscendC::MicroAPI::Pack(fp16MxScale, mxScaleRegTensor);
                     AscendC::MicroAPI::Pack(mxScale, fp16MxScale);
                 } else {
@@ -415,7 +419,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 }
                 AscendC::MicroAPI::ShiftRights(mxScaleRegTensor, expMaxRegTensor, this->shrNum_, p1);
                 AscendC::MicroAPI::Select<calcTypeInt>(mxScaleRegTensor, mxScaleRegTensor, fp8NanRegTensor, infMask);
-                if constexpr (IsSame<T, half>::value) {
+                AscendC::MicroAPI::Select<calcTypeInt>(mxScaleRegTensor, mxScaleRegTensor, zeroRegTensor, zeroMask);
+                if constexpr (IsSame<T, half>::value || IsSame<T, float>::value) {
                     AscendC::MicroAPI::Pack(fp16MxScale, mxScaleRegTensor);
                     AscendC::MicroAPI::Pack(mxScale, fp16MxScale);
                 } else {
@@ -469,7 +474,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 }
                 AscendC::MicroAPI::ShiftRights(mxScaleRegTensor, expMaxRegTensor, this->shrNum_, p0);
                 AscendC::MicroAPI::Select<calcTypeInt>(mxScaleRegTensor, mxScaleRegTensor, fp8NanRegTensor, infMask);
-                if constexpr (IsSame<T, half>::value) {
+                AscendC::MicroAPI::Select<calcTypeInt>(mxScaleRegTensor, mxScaleRegTensor, zeroRegTensor, zeroMask);
+                if constexpr (IsSame<T, half>::value || IsSame<T, float>::value) {
                     AscendC::MicroAPI::Pack(fp16MxScale, mxScaleRegTensor);
                     AscendC::MicroAPI::Pack(mxScale, fp16MxScale);
                 } else {
@@ -519,7 +525,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 }
                 AscendC::MicroAPI::ShiftRights(mxScaleRegTensor, expMaxRegTensor, this->shrNum_, p1);
                 AscendC::MicroAPI::Select<calcTypeInt>(mxScaleRegTensor, mxScaleRegTensor, fp8NanRegTensor, infMask);
-                if constexpr (IsSame<T, half>::value) {
+                AscendC::MicroAPI::Select<calcTypeInt>(mxScaleRegTensor, mxScaleRegTensor, zeroRegTensor, zeroMask);
+                if constexpr (IsSame<T, half>::value || IsSame<T, float>::value) {
                     AscendC::MicroAPI::Pack(fp16MxScale, mxScaleRegTensor);
                     AscendC::MicroAPI::Pack(mxScale, fp16MxScale);
                 } else {

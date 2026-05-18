@@ -206,15 +206,19 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     // maxUbBlockNum * DIGIT_EIGHT * (BYTES_OF_MAX_VALUE_TYPE + BYTES_OF_SCALE_TYPE * DB_BUFFER +
     // BYTES_OF_INVERSE_SCALE_TYPE)
     // <= ubSize
+    // fp16/bf16 输入 DB_BUFFER 总字节数 = 2*2 = 4；fp32 输入需要 fp32 数据(4*2=8) + bf16 中转(2*2=4) = 12
+    int64_t bytesInputDbBuffer = tilingParam_.isFp32Input ?
+                                     static_cast<int64_t>(12) :
+                                     BYTES_OF_INPUT_UINT16_DB_BUFFER_TYPE;
     if (tilingParam_.dstType == 40 || tilingParam_.dstType == 41) { // Y FP4
         tilingParam_.maxUbBlockNum =
             tilingParam_.ubSize /
-            (SLICE_SIZE_256 * (BYTES_OF_INPUT_UINT16_DB_BUFFER_TYPE + BYTES_OF_OUTPUT_FP4_DB_BUFFER_TYPE) +
+            (SLICE_SIZE_256 * (bytesInputDbBuffer + BYTES_OF_OUTPUT_FP4_DB_BUFFER_TYPE) +
              DIGIT_EIGHT * (BYTES_OF_MAX_VALUE_TYPE + BYTES_OF_SCALE_TYPE * DB_BUFFER + BYTES_OF_INVERSE_SCALE_TYPE));
     } else if (tilingParam_.dstType == 35 || tilingParam_.dstType == 36) { // Y FP8
         tilingParam_.maxUbBlockNum =
             tilingParam_.ubSize /
-            (SLICE_SIZE_256 * (BYTES_OF_INPUT_UINT16_DB_BUFFER_TYPE + BYTES_OF_OUTPUT_FP8_DB_BUFFER_TYPE) +
+            (SLICE_SIZE_256 * (bytesInputDbBuffer + BYTES_OF_OUTPUT_FP8_DB_BUFFER_TYPE) +
              DIGIT_EIGHT * (BYTES_OF_MAX_VALUE_TYPE + BYTES_OF_SCALE_TYPE * DB_BUFFER + BYTES_OF_INVERSE_SCALE_TYPE));
     }
     tilingParam_.maxUbBlockNum *= DIGIT_EIGHT; // 转换成UB可以放下的block（1×32）数量

@@ -39,10 +39,13 @@ private:
     __aicore__ inline void Compute(int64_t ubFactorRowBlockNum, int64_t ubFactorColBlockNum);
     __aicore__ inline void CopyOut(int64_t dim0LoopIdx, int64_t dim1LoopIdx, int64_t ubFactorRowNum, int64_t ubFactorColNum, int64_t ubFactorColBlockNum);
     __aicore__ inline void ComputeMaxExpOCP(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF);
+    __aicore__ inline void ComputeMaxExpOCPBf16(__ubuf__ bfloat16_t* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF);
     __aicore__ inline void ComputeScaleOCP(__ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t LoopNum1VF, uint32_t totalScaleInUB);
     __aicore__ inline void ComputeMaxExpcuBLAS(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF);
+    __aicore__ inline void ComputeMaxExpcuBLASBf16(__ubuf__ bfloat16_t* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF);
     __aicore__ inline void ComputeScalecuBLAS(__ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t LoopNumHalfVF, uint32_t totalScaleInUB);
     __aicore__ inline void ComputeData(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, __ubuf__ int8_t* yLocalAddr, uint16_t LoopNum2VF);
+    __aicore__ inline void ComputeDataBf16(__ubuf__ bfloat16_t* xLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, __ubuf__ int8_t* yLocalAddr, uint16_t LoopNum2VF);
 
 private:
     TPipe pipe_;
@@ -55,6 +58,8 @@ private:
 
     TBuf<QuePosition::VECCALC> maxExpBuffer_;
     TBuf<QuePosition::VECCALC> recipScaleBuffer_;
+    // fp32 输入专用：UB 内 fp32→bf16 中转 buffer
+    TBuf<QuePosition::VECCALC> bf16ScratchBuffer_;
 
     int64_t roundMode_ = 0;
     int64_t blockSize_ = 0;
@@ -114,6 +119,10 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::Init(
     pipe_.InitBuffer(mxScaleQueue_, DB_BUFFER, maxUbBlockNum_ * sizeof(uint8_t));
     pipe_.InitBuffer(maxExpBuffer_, maxUbBlockNum_ * sizeof(uint16_t));
     pipe_.InitBuffer(recipScaleBuffer_, maxUbBlockNum_ * sizeof(uint16_t));
+    if constexpr (IsSame<T, float>::value) {
+        // fp32 输入：分配 bf16 中转 buffer，供 ComputeMaxExp / ComputeScale 复用 bf16 算法
+        pipe_.InitBuffer(bf16ScratchBuffer_, maxUbBlockNum_ * blockSize_ * sizeof(bfloat16_t));
+    }
 
     xGm_.SetGlobalBuffer((__gm__ T*)x + xGmOffset_);
     yGm_.SetGlobalBuffer((__gm__ uint8_t*)y + xGmOffset_);
@@ -275,8 +284,89 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::CopyOut(int64
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExpOCPBf16(__ubuf__ bfloat16_t* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF)
+{
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<bfloat16_t> vdExp0;
+        Reg::RegTensor<bfloat16_t> vdExp1;
+        Reg::RegTensor<uint16_t> vdMaxExp;
+        Reg::RegTensor<uint16_t> vdExpExtract0;
+        Reg::RegTensor<uint16_t> vdExpExtract1;
+
+        Reg::RegTensor<uint16_t> expMaskBF16;
+        Reg::Duplicate(expMaskBF16, MAX_EXP_FOR_BF16);
+
+        Reg::MaskReg Mask = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::UnalignReg ureg;
+
+        for (uint16_t i = 0; i < LoopNum2VF; i++) {
+            Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
+                vdExp0, vdExp1, xLocalAddr, vfLen16Double);
+            Reg::And(
+                vdExpExtract0, (Reg::RegTensor<uint16_t>&)vdExp0, expMaskBF16, Mask);
+            Reg::And(
+                vdExpExtract1, (Reg::RegTensor<uint16_t>&)vdExp1, expMaskBF16, Mask);
+            Reg::Max(vdMaxExp, vdExpExtract0, vdExpExtract1, Mask);
+            Reg::ReduceMaxWithDataBlock(vdMaxExp, vdMaxExp, Mask);
+
+            Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
+                maxExpAddr, vdMaxExp, ureg, elementAfterReduce_);
+        }
+        Reg::StoreUnAlignPost(maxExpAddr, ureg, 0);
+    }
+    return;
+}
+
+template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExpcuBLASBf16(__ubuf__ bfloat16_t* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF)
+{
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<bfloat16_t> vdExp0;
+        Reg::RegTensor<bfloat16_t> vdExp1;
+        Reg::RegTensor<uint16_t> vdMaxExp;
+
+        Reg::RegTensor<uint16_t> absMask16Bit;
+        Reg::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
+
+        Reg::MaskReg Mask = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::UnalignReg ureg;
+
+        for (uint16_t i = 0; i < LoopNum2VF; i++) {
+            Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
+                vdExp0, vdExp1, xLocalAddr, vfLen16Double);
+            Reg::And(
+                (Reg::RegTensor<uint16_t>&)vdExp0, (Reg::RegTensor<uint16_t>&)vdExp0,
+                absMask16Bit, Mask);
+            Reg::And(
+                (Reg::RegTensor<uint16_t>&)vdExp1, (Reg::RegTensor<uint16_t>&)vdExp1,
+                absMask16Bit, Mask);
+            Reg::Max(
+                vdMaxExp, (Reg::RegTensor<uint16_t>&)vdExp0,
+                (Reg::RegTensor<uint16_t>&)vdExp1, Mask);
+            Reg::ReduceMaxWithDataBlock(vdMaxExp, vdMaxExp, Mask);
+            Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
+                maxExpAddr, vdMaxExp, ureg, elementAfterReduce_);
+        }
+        Reg::StoreUnAlignPost(maxExpAddr, ureg, 0);
+    }
+    return;
+}
+
+template <typename T, typename U, int64_t SCALE_ALG>
 __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExpOCP(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF)
 {
+    if constexpr (IsSame<T, bfloat16_t>::value) {
+        // bf16 直接复用 bf16 helper
+        ComputeMaxExpOCPBf16(reinterpret_cast<__ubuf__ bfloat16_t*>(xLocalAddr), maxExpAddr, LoopNum2VF);
+        return;
+    }
+    // T == float 时由 Compute() 中预 cast 到 bf16 后直接调用 ComputeMaxExpOCPBf16，本函数不会执行到下面的 __VEC_SCOPE__
+    if constexpr (!IsSame<T, half>::value) {
+        return;
+    }
+    if constexpr (IsSame<T, half>::value) {
     __VEC_SCOPE__
     {
         Reg::RegTensor<T> vdExp0;
@@ -339,12 +429,21 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExp
         }
         Reg::StoreUnAlignPost(maxExpAddr, ureg, 0);
     }
+    } // close: if constexpr (IsSame<T, half>::value)
     return;
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
 __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExpcuBLAS(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, uint16_t LoopNum2VF)
 {
+    if constexpr (IsSame<T, bfloat16_t>::value) {
+        ComputeMaxExpcuBLASBf16(reinterpret_cast<__ubuf__ bfloat16_t*>(xLocalAddr), maxExpAddr, LoopNum2VF);
+        return;
+    }
+    if constexpr (!IsSame<T, half>::value) {
+        return;
+    }
+    if constexpr (IsSame<T, half>::value) {
     __VEC_SCOPE__
     {
         Reg::RegTensor<T> vdExp0;
@@ -375,6 +474,7 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeMaxExp
         }
         Reg::StoreUnAlignPost(maxExpAddr, ureg, 0);
     }
+    } // close: if constexpr (IsSame<T, half>::value)
     return;
 }
 
@@ -485,14 +585,22 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeScalec
         Reg::MaskReg dataMaskB16Half = Reg::UpdateMask<uint16_t>(SixtyFour);
         Reg::MaskReg maskFloat = Reg::CreateMask<uint32_t>();
 
-        static constexpr Reg::CastTrait castTraitHalf2Float = {
+        static constexpr Reg::CastTrait castTrait2Float = {
+            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+            Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr Reg::CastTrait castTraitBf162Float = {
             Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
             Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
         for (uint16_t i = 0; i < LoopNumHalfVF; i++) {
-            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(max16, maxExpAddr, vfLen32);         // 单搬 64 个数
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_UNPACK_B16>(max16, maxExpAddr, vfLen32);
 
-            Reg::Cast<float, T, castTraitHalf2Float>(
-                (Reg::RegTensor<float>&)max32, (Reg::RegTensor<T>&)max16, maskFloat);
+            if constexpr (IsSame<T, float>::value) {
+                Reg::Cast<float, bfloat16_t, castTraitBf162Float>(
+                    (Reg::RegTensor<float>&)max32, (Reg::RegTensor<bfloat16_t>&)max16, maskFloat);
+            } else {
+                Reg::Cast<float, T, castTrait2Float>(
+                    (Reg::RegTensor<float>&)max32, (Reg::RegTensor<T>&)max16, maskFloat);
+            }
             Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, maskFloat);
             Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, maskFloat);
 
@@ -597,25 +705,49 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeData(
             Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         
         for (uint16_t i = 0; i < LoopNum2VF; i++) {
-            Reg::LoadAlign<
-                T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
-                vdExp0, vdExp1, xLocalAddr, vfLen16Double);
-            Reg::LoadAlign<
-                uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
-                halfScaleForMul, recipScaleLocalAddr, elementAfterReduce_);
-            if constexpr (IsSame<T, half>::value) {
+            if constexpr (IsSame<T, float>::value) {
+                Reg::MaskReg maskFP32 = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+                Reg::LoadAlign<
+                    uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                    halfScaleForMul, recipScaleLocalAddr, elementAfterReduce_);
+                Reg::Cast<float, bfloat16_t, castTraitZero>(
+                    floatScaleForMul, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, maskFP32);
+                Reg::LoadAlign<
+                    float, Reg::LoadDist::DIST_NORM>(
+                    vdExp0FP32Zero, xLocalAddr);
+                Reg::LoadAlign<
+                    float, Reg::LoadDist::DIST_NORM>(
+                    vdExp0FP32One, xLocalAddr + vfLen32);
+                Reg::LoadAlign<
+                    float, Reg::LoadDist::DIST_NORM>(
+                    vdExp1FP32Zero, xLocalAddr + vfLen32 * 2);
+                Reg::LoadAlign<
+                    float, Reg::LoadDist::DIST_NORM>(
+                    vdExp1FP32One, xLocalAddr + vfLen32 * 3);
+                xLocalAddr += vfLen32 * 4;
+                Reg::Mul(vdExp0FP32Zero, vdExp0FP32Zero, floatScaleForMul, dataMask3);
+                Reg::Mul(vdExp0FP32One, vdExp0FP32One, floatScaleForMul, dataMask4);
+                Reg::Mul(vdExp1FP32Zero, vdExp1FP32Zero, floatScaleForMul, dataMask3);
+                Reg::Mul(vdExp1FP32One, vdExp1FP32One, floatScaleForMul, dataMask4);
+            } else {
+                Reg::LoadAlign<
+                    T, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
+                    vdExp0, vdExp1, xLocalAddr, vfLen16Double);
+                Reg::LoadAlign<
+                    uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                    halfScaleForMul, recipScaleLocalAddr, elementAfterReduce_);
+                if constexpr (IsSame<T, half>::value) {
                 Reg::Cast<float, T, castTraitZero>(vdExp0FP32Zero, vdExp0, dataMask1);
                 Reg::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, dataMask1);
                 Reg::Cast<float, bfloat16_t, castTraitZero>(
                     floatScaleForMul, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, maskAll);
                 Reg::Mul(vdExp0FP32Zero, vdExp0FP32Zero, floatScaleForMul, dataMask3);
                 Reg::Mul(vdExp0FP32One, vdExp0FP32One, floatScaleForMul, dataMask4);
-            
+
                 Reg::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, dataMask1);
                 Reg::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, dataMask1);
                 Reg::Mul(vdExp1FP32Zero, vdExp1FP32Zero, floatScaleForMul, dataMask3);
                 Reg::Mul(vdExp1FP32One, vdExp1FP32One, floatScaleForMul, dataMask4);
-            
             } else {
                 Reg::Mul(vdExp0, vdExp0, (Reg::RegTensor<T>&)halfScaleForMul, dataMask1);
                 Reg::Mul(vdExp1, vdExp1, (Reg::RegTensor<T>&)halfScaleForMul, dataMask1);
@@ -624,8 +756,9 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeData(
                 Reg::Cast<float, T, castTraitOne>(vdExp0FP32One, vdExp0, dataMask1);
                 Reg::Cast<float, T, castTraitZero>(vdExp1FP32Zero, vdExp1, dataMask2);
                 Reg::Cast<float, T, castTraitOne>(vdExp1FP32One, vdExp1, dataMask2);
-              
-            }  
+
+            }
+            }
             Reg::Cast<U, float, castTrait32to80>(vdExp0FP8Zero, vdExp0FP32Zero, dataMask3);
             Reg::Cast<U, float, castTrait32to82>(vdExp0FP8One, vdExp0FP32One, dataMask3);
             Reg::Cast<U, float, castTrait32to81>(vdExp1FP8Zero, vdExp1FP32Zero, dataMask4);
@@ -638,6 +771,87 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeData(
             Reg::StoreAlign<int8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_NORM_B8>(
                 yLocalAddr, (Reg::RegTensor<int8_t>&)vdExp0FP8Zero, vfLen16Double, dataMask5);
 
+        }
+    }
+    return;
+}
+
+template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::ComputeDataBf16(
+    __ubuf__ bfloat16_t* xLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, __ubuf__ int8_t* yLocalAddr, uint16_t LoopNum2VF)
+{
+    __VEC_SCOPE__
+    {
+        Reg::MaskReg dataMask1 = Reg::CreateMask<bfloat16_t>();
+        Reg::MaskReg dataMask3 = Reg::CreateMask<float>();
+        Reg::MaskReg dataMask4 = Reg::CreateMask<float>();
+        Reg::MaskReg dataMask5 = Reg::CreateMask<U>();
+
+        Reg::RegTensor<uint16_t> halfScaleForMul;
+        Reg::RegTensor<bfloat16_t> vdExp0;
+        Reg::RegTensor<bfloat16_t> vdExp1;
+        Reg::RegTensor<float> vdExp0FP32Zero;
+        Reg::RegTensor<float> vdExp0FP32One;
+        Reg::RegTensor<float> vdExp1FP32Zero;
+        Reg::RegTensor<float> vdExp1FP32One;
+        Reg::RegTensor<U> vdExp0FP8Zero;
+        Reg::RegTensor<U> vdExp0FP8One;
+        Reg::RegTensor<U> vdExp1FP8Zero;
+        Reg::RegTensor<U> vdExp1FP8One;
+
+        static constexpr Reg::CastTrait castTraitZero = {
+            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+            Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr Reg::CastTrait castTraitOne = {
+            Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN,
+            Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr Reg::CastTrait castTrait32to80 = {
+            Reg::RegLayout::ZERO, Reg::SatMode::SAT,
+            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr Reg::CastTrait castTrait32to82 = {
+            Reg::RegLayout::TWO, Reg::SatMode::SAT,
+            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr Reg::CastTrait castTrait32to81 = {
+            Reg::RegLayout::ONE, Reg::SatMode::SAT,
+            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr Reg::CastTrait castTrait32to83 = {
+            Reg::RegLayout::THREE, Reg::SatMode::SAT,
+            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+
+        Reg::RegTensor<float> floatScaleForMul;
+        Reg::MaskReg maskAll = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+
+        for (uint16_t i = 0; i < LoopNum2VF; i++) {
+            Reg::LoadAlign<
+                bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
+                vdExp0, vdExp1, xLocalAddr, vfLen16Double);
+            Reg::LoadAlign<
+                uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                halfScaleForMul, recipScaleLocalAddr, elementAfterReduce_);
+
+            Reg::Cast<float, bfloat16_t, castTraitZero>(vdExp0FP32Zero, vdExp0, dataMask1);
+            Reg::Cast<float, bfloat16_t, castTraitOne>(vdExp0FP32One, vdExp0, dataMask1);
+            Reg::Cast<float, bfloat16_t, castTraitZero>(
+                floatScaleForMul, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, maskAll);
+            Reg::Mul(vdExp0FP32Zero, vdExp0FP32Zero, floatScaleForMul, dataMask3);
+            Reg::Mul(vdExp0FP32One, vdExp0FP32One, floatScaleForMul, dataMask4);
+
+            Reg::Cast<float, bfloat16_t, castTraitZero>(vdExp1FP32Zero, vdExp1, dataMask1);
+            Reg::Cast<float, bfloat16_t, castTraitOne>(vdExp1FP32One, vdExp1, dataMask1);
+            Reg::Mul(vdExp1FP32Zero, vdExp1FP32Zero, floatScaleForMul, dataMask3);
+            Reg::Mul(vdExp1FP32One, vdExp1FP32One, floatScaleForMul, dataMask4);
+
+            Reg::Cast<U, float, castTrait32to80>(vdExp0FP8Zero, vdExp0FP32Zero, dataMask3);
+            Reg::Cast<U, float, castTrait32to82>(vdExp0FP8One, vdExp0FP32One, dataMask3);
+            Reg::Cast<U, float, castTrait32to81>(vdExp1FP8Zero, vdExp1FP32Zero, dataMask4);
+            Reg::Cast<U, float, castTrait32to83>(vdExp1FP8One, vdExp1FP32One, dataMask4);
+
+            Reg::Add((Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8One, dataMask5);
+            Reg::Add((Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp1FP8One, dataMask5);
+            Reg::Add((Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp0FP8Zero, (Reg::RegTensor<uint8_t>&)vdExp1FP8Zero, dataMask5);
+
+            Reg::StoreAlign<int8_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_NORM_B8>(
+                yLocalAddr, (Reg::RegTensor<int8_t>&)vdExp0FP8Zero, vfLen16Double, dataMask5);
         }
     }
     return;
@@ -666,17 +880,46 @@ __aicore__ inline void DynamicMxQuantTailAxisFP8<T, U, SCALE_ALG>::Compute(int64
     auto recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
 
     if constexpr (SCALE_ALG == 0) {
-        ComputeMaxExpOCP(xLocalAddr, maxExpLocalAddr, LoopNum2VF);
-        maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
-        ComputeScaleOCP(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNum1VF, totalBlockNum);
+        if constexpr (IsSame<T, float>::value) {
+            LocalTensor<bfloat16_t> bf16Scratch = bf16ScratchBuffer_.Get<bfloat16_t>();
+            uint32_t totalElems = static_cast<uint32_t>(maxUbBlockNum_ * blockSize_);
+            Cast<bfloat16_t, float>(bf16Scratch, xLocal, RoundMode::CAST_TRUNC, totalElems);
+            PipeBarrier<PIPE_V>();
+            auto bf16Addr = reinterpret_cast<__ubuf__ bfloat16_t*>(bf16Scratch.GetPhyAddr());
+            ComputeMaxExpOCPBf16(bf16Addr, maxExpLocalAddr, LoopNum2VF);
+            maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
+            ComputeScaleOCP(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNum1VF, totalBlockNum);
+            recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
+            ComputeDataBf16(bf16Addr, recipScaleLocalAddr, yLocalAddr, LoopNum2VF);
+        } else {
+            ComputeMaxExpOCP(xLocalAddr, maxExpLocalAddr, LoopNum2VF);
+            maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
+            ComputeScaleOCP(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNum1VF, totalBlockNum);
+            xLocalAddr = reinterpret_cast<__ubuf__ T*>(xLocal.GetPhyAddr());
+            recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
+            ComputeData(xLocalAddr, recipScaleLocalAddr, yLocalAddr, LoopNum2VF);
+        }
     } else if constexpr (SCALE_ALG == 1) {
-        ComputeMaxExpcuBLAS(xLocalAddr, maxExpLocalAddr, LoopNum2VF);
-        maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
-        ComputeScalecuBLAS(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNumHalfVF, totalBlockNum);
+        if constexpr (IsSame<T, float>::value) {
+            LocalTensor<bfloat16_t> bf16Scratch = bf16ScratchBuffer_.Get<bfloat16_t>();
+            uint32_t totalElems = static_cast<uint32_t>(maxUbBlockNum_ * blockSize_);
+            Cast<bfloat16_t, float>(bf16Scratch, xLocal, RoundMode::CAST_TRUNC, totalElems);
+            PipeBarrier<PIPE_V>();
+            auto bf16Addr = reinterpret_cast<__ubuf__ bfloat16_t*>(bf16Scratch.GetPhyAddr());
+            ComputeMaxExpcuBLASBf16(bf16Addr, maxExpLocalAddr, LoopNum2VF);
+            maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
+            ComputeScalecuBLAS(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNumHalfVF, totalBlockNum);
+            recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
+            ComputeDataBf16(bf16Addr, recipScaleLocalAddr, yLocalAddr, LoopNum2VF);
+        } else {
+            ComputeMaxExpcuBLAS(xLocalAddr, maxExpLocalAddr, LoopNum2VF);
+            maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
+            ComputeScalecuBLAS(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNumHalfVF, totalBlockNum);
+            xLocalAddr = reinterpret_cast<__ubuf__ T*>(xLocal.GetPhyAddr());
+            recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
+            ComputeData(xLocalAddr, recipScaleLocalAddr, yLocalAddr, LoopNum2VF);
+        }
     }
-    xLocalAddr = reinterpret_cast<__ubuf__ T*>(xLocal.GetPhyAddr());
-    recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
-    ComputeData(xLocalAddr, recipScaleLocalAddr, yLocalAddr, LoopNum2VF);
 
     inQueue_.FreeTensor(xLocal);
     mxScaleQueue_.EnQue(scaleLocal);

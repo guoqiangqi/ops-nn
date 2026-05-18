@@ -184,127 +184,127 @@ extern "C" __global__ __aicore__ void dynamic_mx_quant(
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODEZERO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 0> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 0> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODEZERO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 0> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 0> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODEZERO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 0> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 0> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODEONE)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 1> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 1> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODETWO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 2> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 2> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODETWO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 2> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 2> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODETWO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 2> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 2> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_ROUND_MODETHREE)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 3> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 3> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_FLOOR_MODETHREE)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 3> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 3> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_SMALL_RINT_MODETHREE)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuantNotTailAxisOptimizeHighPerf<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 3> op;
+        DynamicMxQuantNotTailAxisOptimizeSmallTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 3> op;
         op.Init(&pipe, x, y, mxScale, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODEZERO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 0> op(
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 0> op(
             &tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODEZERO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 0> op(
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 0> op(
             &tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODEZERO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 0> op(&tilingData, &pipe);
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 0> op(&tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODEONE)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 1> op(&tilingData, &pipe);
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 1> op(&tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODETWO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 2> op(
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 2> op(
             &tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODETWO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 2> op(
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 2> op(
             &tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODETWO)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 2> op(&tilingData, &pipe);
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 2> op(&tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_ROUND_MODETHREE)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 3> op(
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_ROUND, 3> op(
             &tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_FLOOR_MODETHREE)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 3> op(
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_FLOOR, 3> op(
             &tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_OPT_FOR_NOT_LAST_QUANT_AXIS_LARGE_RINT_MODETHREE)) {
         GET_TILING_DATA_WITH_STRUCT(DynamicMxQuant4OptimizeTilingData, tilingData, tiling);
         TPipe pipe;
-        DynamicMxQuant::DynamicMxQuantHP2000<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 3> op(&tilingData, &pipe);
+        DynamicMxQuantNotTailAxisOptimizeLargeTail<DTYPE_X, DTYPE_Y, AscendC::RoundMode::CAST_RINT, 3> op(&tilingData, &pipe);
         op.Init(x, y, mxScale);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_TAIL_AXIS_SCALE_ALG_ZERO)) {

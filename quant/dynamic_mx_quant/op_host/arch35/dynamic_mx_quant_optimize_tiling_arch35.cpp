@@ -109,7 +109,9 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
         // 尾轴是否需要补
         tilingParam_.needPadPostAxis = tilingParam_.postAxisSize % tilingParam_.nAlignNum != 0;
     } else { // 大尾轴
-        tilingParam_.ubRowLen = tilingParam_.vfLen / BYTES_OF_INPUT_TYPE;
+        // fp32 输入按 4 字节计算 ubRowLen，bf16/fp16 按 2 字节
+        int64_t inBytes = tilingParam_.isFp32Input ? static_cast<int64_t>(4) : static_cast<int64_t>(BYTES_OF_INPUT_TYPE);
+        tilingParam_.ubRowLen = tilingParam_.vfLen / inBytes;
         tilingParam_.ubRowLenTail = tilingParam_.postAxisSize % tilingParam_.ubRowLen == 0 ?
                                         tilingParam_.ubRowLen :
                                         tilingParam_.postAxisSize % tilingParam_.ubRowLen;
