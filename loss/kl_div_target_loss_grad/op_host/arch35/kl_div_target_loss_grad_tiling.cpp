@@ -172,7 +172,7 @@ float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelS
         OP_LOGE(context_->GetNodeName(), "dimVal must greater 0, but is %ld", dimVal),
         return negReductionCof);
     OP_LOGD(context_->GetNodeName(), "[dimVal] : dimVal = %ld", dimVal);
-    reducationCof = static_cast<float>(reducationCof / static_cast<double>(dimVal));
+    reducationCof = static_cast<float>(dimVal);
     OP_LOGD(context_->GetNodeName(), "[TilingData] : reducationCof = %f", reducationCof);
     return reducationCof;
 }
