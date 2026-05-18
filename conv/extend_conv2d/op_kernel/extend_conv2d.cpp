@@ -18,6 +18,7 @@
 #include "../conv2d_v2/arch35/conv2d_v2.h"
 #include "../conv2d_v2/arch35/conv2d_v2_group.h"
 #include "../conv2d_v2/arch35/conv2d_v2_tilingkey.h"
+#include "./conv2d_group_kernel.h"
 
 using namespace AscendC;
 
@@ -120,36 +121,40 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
     using output1Type = half;  // only for compile
 #endif
 
-    ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
-        Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
-            Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
-                          EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous, BatchOne, NoPad, SmallWeight,
-                          IsExtendConv2D::TRUE, output1Type>> baseConv2d;
-        baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
-    } else {
-        GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
-            Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
-                          EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous, BatchOne, NoPad, SmallWeight,
-                          IsExtendConv2D::TRUE, output1Type>> groupConv2d;
-        groupConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
-    }
-#else
-    if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
-        Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
-            Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
-                          EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous,
-                          0, 0, 0, IsExtendConv2D::TRUE, output1Type>> baseConv2d;
-        baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
-    } else {
-        GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
-            Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
-                          EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous,
-                          0, 0, 0, IsExtendConv2D::TRUE, output1Type>> groupConv2d;
-        groupConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
-    }
-#endif
+    Conv2dGroupKernel op(tilingData);
+    op.Init(x, filter, bias, scale0, y0);
+    op.Process();
+
+    // ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
+// #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+//     if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
+//         Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
+//             Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
+//                           EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous, BatchOne, NoPad, SmallWeight,
+//                           IsExtendConv2D::TRUE, output1Type>> baseConv2d;
+// baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
+//     } else {
+//         GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
+//             Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
+//                           EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous, BatchOne, NoPad, SmallWeight,
+//                           IsExtendConv2D::TRUE, output1Type>> groupConv2d;
+//         groupConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
+//     }
+// #else
+//     if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
+//         Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
+//             Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
+//                           EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous,
+//                           0, 0, 0, IsExtendConv2D::TRUE, output1Type>> baseConv2d;
+//         baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
+//     } else {
+//         GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
+//             Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder, GroupType,
+//                           EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, DisContinuous,
+//                           0, 0, 0, IsExtendConv2D::TRUE, output1Type>> groupConv2d;
+//         groupConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
+//     }
+// #endif
 
 #endif
 }
