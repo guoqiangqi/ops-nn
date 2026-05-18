@@ -13,6 +13,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CANN_ROOT=${ASCEND_HOME_PATH:-/usr/local/Ascend/cann}
+HOST_ARCH=$(uname -m)
 
 source "${CANN_ROOT}/set_env.sh"
 export LD_LIBRARY_PATH="${CANN_ROOT}/opp/vendors/customize_nn/op_api/lib:${LD_LIBRARY_PATH:-}"
@@ -20,9 +21,22 @@ export LD_LIBRARY_PATH="${CANN_ROOT}/opp/vendors/customize_nn/op_api/lib:${LD_LI
 BUILD_DIR="${SCRIPT_DIR}/build"
 mkdir -p "${BUILD_DIR}"
 
+if [[ -n "${CANN_INCLUDE_DIR:-}" ]]; then
+    CANN_INCLUDE_DIR="${CANN_INCLUDE_DIR}"
+elif [[ -d "${CANN_ROOT}/${HOST_ARCH}-linux/include" ]]; then
+    CANN_INCLUDE_DIR="${CANN_ROOT}/${HOST_ARCH}-linux/include"
+elif [[ -d "${CANN_ROOT}/aarch64-linux/include" ]]; then
+    CANN_INCLUDE_DIR="${CANN_ROOT}/aarch64-linux/include"
+elif [[ -d "${CANN_ROOT}/x86_64-linux/include" ]]; then
+    CANN_INCLUDE_DIR="${CANN_ROOT}/x86_64-linux/include"
+else
+    echo "Cannot find CANN headers under ${CANN_ROOT}. Set CANN_INCLUDE_DIR explicitly." >&2
+    exit 1
+fi
+
 g++ -std=c++17 -O2 \
     "${SCRIPT_DIR}/test_aclnn_hard_sigmoid_v2.cpp" \
-    -I"${CANN_ROOT}/aarch64-linux/include" \
+    -I"${CANN_INCLUDE_DIR}" \
     -I"${CANN_ROOT}/opp/vendors/customize_nn/op_api/include" \
     -L"${CANN_ROOT}/lib64" \
     -L"${CANN_ROOT}/opp/vendors/customize_nn/op_api/lib" \
@@ -32,7 +46,7 @@ g++ -std=c++17 -O2 \
 
 g++ -std=c++17 -O2 \
     "${SCRIPT_DIR}/test_aclnn_inplace_hard_sigmoid_v2.cpp" \
-    -I"${CANN_ROOT}/aarch64-linux/include" \
+    -I"${CANN_INCLUDE_DIR}" \
     -I"${CANN_ROOT}/opp/vendors/customize_nn/op_api/include" \
     -L"${CANN_ROOT}/lib64" \
     -L"${CANN_ROOT}/opp/vendors/customize_nn/op_api/lib" \

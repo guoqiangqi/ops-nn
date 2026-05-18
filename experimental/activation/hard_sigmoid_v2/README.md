@@ -155,6 +155,8 @@ cd <ops-nn-repo>/experimental/activation/hard_sigmoid_v2/examples
 bash run.sh
 ```
 
+`examples/run.sh` 会优先使用 `CANN_INCLUDE_DIR`，否则按当前主机架构自动选择 `${ASCEND_HOME_PATH:-/usr/local/Ascend/cann}/<arch>-linux/include`。如果本机的 CANN 安装目录布局不同，执行前显式导出 `CANN_INCLUDE_DIR` 即可。
+
 ## Tests 运行
 
 ### 1. op_api 单元测试
