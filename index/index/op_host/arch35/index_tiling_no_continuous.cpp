@@ -40,7 +40,6 @@ constexpr int32_t DIM_1 = 1;
 constexpr int32_t DIM_2 = 2;
 constexpr int32_t DIM_3 = 3;
 constexpr uint32_t DCACHE_SIZE = 32 * 1024;
-constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr uint32_t MAX_SUPPORT_DIM_NUM = 4;
 static constexpr int64_t IN_X_IDX = 0;
 static constexpr int64_t IN_INDEXSIZE_IDX = 1;
@@ -474,20 +473,13 @@ ge::graphStatus IndexNonContinuousTiling::DoOpTiling() {
 
 uint64_t IndexNonContinuousTiling::GetTilingKey() const {
     uint32_t isPerf = 0;
-    uint32_t isOverlength = 0;
+    uint32_t isOverlength = isIndexPut_ ? (inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX) :
+        (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX);
     if (isIndexPut_ == false) {
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
-        isOverlength = inputLength_ > INT32_MAX || outputLength_ > INT32_MAX;
     }
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
     return GET_TPL_TILING_KEY(GenXDtype(), 0, isPerf, 0, 1, isAccumulate, isOverlength);
-}
-
-ge::graphStatus IndexNonContinuousTiling::GetWorkspaceSize() {
-    size_t* workspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
-    workspace[0] = ASCENDC_TOOLS_WORKSPACE;
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexNonContinuousTiling::PostTiling() {

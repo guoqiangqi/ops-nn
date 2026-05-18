@@ -22,6 +22,8 @@
 #include "../../op_kernel/arch35/index_tiling_data.h"
 
 namespace optiling {
+using namespace Index;
+
 constexpr int64_t MAX_DIM_NUM = 8;
 
 class IndexTilingSimd : public IndexTilingCommon {
@@ -35,7 +37,6 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
     uint64_t GetTilingKey() const override;
-    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
     // customized functions

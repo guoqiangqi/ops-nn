@@ -37,7 +37,6 @@ constexpr uint32_t LIMIT_THREAD = 64;
 constexpr uint32_t MAX_THREAD = 512;
 constexpr uint32_t LIMIT_THREAD = 256;
 #endif
-constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int32_t DIM_2 = 2;
 
 uint32_t IndexSimtTiling::ParamsDtypeImprove(uint32_t lastDimSize, uint32_t dataTypeBytes)
@@ -203,14 +202,6 @@ uint64_t IndexSimtTiling::GetTilingKey() const
         (inputLength_ > INT32_MAX || outputLength_ > INT32_MAX);
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
     return GET_TPL_TILING_KEY(xDtype_, 0, isPerfTemplate_, 0, 0, accumulateMode_, isOverlength);
-}
-
-ge::graphStatus IndexSimtTiling::GetWorkspaceSize()
-{
-    size_t* workspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
-    workspace[0] = ASCENDC_TOOLS_WORKSPACE;
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexSimtTiling::PostTiling()

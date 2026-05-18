@@ -15,6 +15,8 @@
 #ifndef INDEX_TILING_H
 #define INDEX_TILING_H
 
+#include <cstddef>
+#include <cstdint>
 #include "op_host/tiling_base.h"
 #include "tiling/tiling_api.h"
 
@@ -74,6 +76,14 @@ protected:
         return ge::GRAPH_SUCCESS;
     }
 
+    ge::graphStatus GetWorkspaceSize() override
+    {
+        size_t* workspace = context_->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
+        workspace[0] = ASCENDC_TOOLS_WORKSPACE;
+        return ge::GRAPH_SUCCESS;
+    }
+
     uint64_t GenXDtype(uint64_t factor = 1) const
     {
         auto firstInput = context_->GetInputDesc(0);
@@ -104,6 +114,7 @@ protected:
     static constexpr uint64_t DTYPE_SIZE_B32 = 4;
     static constexpr uint64_t DTYPE_SIZE_B64 = 8;
     static constexpr uint64_t DTYPE_SIZE_B128 = 16;
+    static constexpr size_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
     uint64_t coreNum_{0};
     uint64_t ubSize_{0};
 };

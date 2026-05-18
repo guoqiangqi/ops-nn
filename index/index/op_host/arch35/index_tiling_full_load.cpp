@@ -32,7 +32,6 @@ static constexpr size_t DIM_THRESHOLD = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t INDEX_THRESHOLD = 16;
 static constexpr int64_t LAST_AXIS_THRESHOLD = 64;
-static constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
 static constexpr int64_t MAX_INT32_NUM = 2147483647;
 static constexpr int64_t MAX_UINT16_NUM = 65535;
 static constexpr uint8_t MASK_MODE_0 = 0;
@@ -257,14 +256,6 @@ uint64_t IndexFullLoadTiling::GetTilingKey() const
     }
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
     return GET_TPL_TILING_KEY(GenXDtype(), fullLoadMode, 0, 0, 0, 0, 0);
-}
-
-ge::graphStatus IndexFullLoadTiling::GetWorkspaceSize()
-{
-    auto workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = DEFAULT_WORKSPACE_SIZE;
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexFullLoadTiling::PostTiling()

@@ -23,7 +23,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
-#include "../../../../op_host/arch35/index_put_v2_tiling.h"
+#include "../../../../../index/op_host/arch35/index_tiling.h"
 #include "any_value.h"
 
 using namespace ut_util;
@@ -101,7 +101,7 @@ TEST_F(IndexPutV2Tiling, IndexPutV2_AC_tiling_fp16_continue_0) {
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::IndexPutV2CompileInfo compile_info; 
+    optiling::IndexCompileInfo compile_info;
 
     std::string op_type("IndexPutV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);

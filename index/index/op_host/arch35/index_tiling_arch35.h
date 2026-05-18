@@ -22,6 +22,7 @@
 #include "../../op_kernel/arch35/index_tiling_data.h"
 
 namespace optiling {
+using namespace Index;
 
 class IndexSimtTiling : public IndexTilingCommon {
 public:
@@ -31,7 +32,6 @@ public:
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     uint64_t GetTilingKey() const override;
-    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
     // customized functions

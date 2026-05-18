@@ -29,7 +29,6 @@ static constexpr size_t MASK_INPUT_IDX = 1;
 static constexpr size_t INDICES_IDX = 3;
 static constexpr size_t Y_OUTPUT_IDX = 0;
 static constexpr uint32_t MAX_DIM = 8;
-static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(16 * 1024 * 1024);
 static constexpr int32_t INDICES_SIZE = 8192;
 static constexpr int32_t BUFFER_NUM = 2;
 static constexpr uint64_t SIMD_THRES = 256;
@@ -261,14 +260,6 @@ uint64_t IndexTilingSimd::GetTilingKey() const
 {
     // return GET_TPL_TILING_KEY(xDType, fullLoadMode, isPerf, isSimd, isNoCon, isAccumulate, isOverlength);
     return GET_TPL_TILING_KEY(GenXDtype(), 0, 0, 1, 0, 0, 0);
-}
-
-ge::graphStatus IndexTilingSimd::GetWorkspaceSize()
-{
-    size_t* workspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
-    workspace[0] = ASCENDC_TOOLS_WORKSPACE;
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexTilingSimd::PostTiling()

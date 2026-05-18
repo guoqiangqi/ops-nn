@@ -13,6 +13,7 @@
  * \brief Ascendc IndexPutV2 kernel
  */
 
+#include <type_traits>
 #include "../index/arch35/index.h"
 #include "../index/arch35/index_no_continuous.h"
 #include "arch35/index_put_v2_simd.h"
@@ -22,7 +23,8 @@
 using namespace Index;
 using namespace IndexPutV2;
 
-template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, uint32_t IS_PERF, uint32_t IS_SIMD, uint32_t IS_NOCON, uint32_t IS_ACCUMULATE>
+template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, bool IS_PERF, bool IS_SIMD, bool IS_NOCON,
+    bool IS_ACCUMULATE, bool IS_OVERLENGTH>
 __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes,
                                                    GM_ADDR indexedStrides, GM_ADDR indices, GM_ADDR output,
                                                    GM_ADDR workspace, GM_ADDR tiling) {
@@ -36,6 +38,7 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
     }
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(IndexSimtTilingData);
+    using indexOffsetType = std::conditional_t<IS_OVERLENGTH, uint64_t, uint32_t>;
     if constexpr (IS_SIMD == 1 && IS_ACCUMULATE == 0) {
         GET_TILING_DATA_WITH_STRUCT(IndexPutV2SimdTilingData, tilingData, tiling);
         IndexPutV2Simd<DTYPE_X, DTYPE_INDICES, false> op;
@@ -48,42 +51,42 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         op.Process();
     } else if constexpr (IS_NOCON == 1 && IS_SIMD == 0 && IS_ACCUMULATE == 0) {
         GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-        KernelIndexNoContiguous<DTYPE_X, IndexPutAssign<DTYPE_X>, DTYPE_INDICES, uint64_t> op;
+        KernelIndexNoContiguous<DTYPE_X, IndexPutAssign<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process(); 
     } else if constexpr (IS_NOCON == 1 && IS_SIMD == 0 && IS_ACCUMULATE == 1 && (IsSameType<DTYPE_X, float16_t>::value || IsSameType<DTYPE_X, float32_t>::value || IsSameType<DTYPE_X, bfloat16_t>::value || IsSameType<DTYPE_X, int32_t>::value)) {
         GET_TILING_DATA_WITH_STRUCT(IndexNonContinuousTilingData, tilingData, tiling);
-        KernelIndexNoContiguous<DTYPE_X, IndexPutAdd<DTYPE_X>, DTYPE_INDICES, uint64_t> op;
+        KernelIndexNoContiguous<DTYPE_X, IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process(); 
     } else if constexpr (X_DTYPE == TPL_B8 && IS_NOCON == 0 && IS_SIMD == 0 && IS_ACCUMULATE == 0 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value)) {
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        KernelIndex<int8_t, IndexPutAssign<int8_t>, DTYPE_INDICES, uint64_t> op;
+        KernelIndex<int8_t, IndexPutAssign<int8_t>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
     } else if constexpr (X_DTYPE == TPL_B16 && IS_NOCON == 0 && IS_SIMD == 0 && IS_ACCUMULATE == 0 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value || IsSameType<DTYPE_X, bfloat16_t>::value || IsSameType<DTYPE_X, float16_t>::value)) {
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        KernelIndex<half, IndexPutAssign<half>, DTYPE_INDICES, uint64_t> op;
+        KernelIndex<half, IndexPutAssign<half>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
     } else if constexpr (X_DTYPE == TPL_B32 && IS_NOCON == 0 && IS_SIMD == 0 && IS_ACCUMULATE == 0 && (IsSameType<DTYPE_X, int8_t>::value || IsSameType<DTYPE_X, uint8_t>::value || IsSameType<DTYPE_X, bool>::value || IsSameType<DTYPE_X, bfloat16_t>::value || IsSameType<DTYPE_X, float16_t>::value || IsSameType<DTYPE_X, float32_t>::value || IsSameType<DTYPE_X, int32_t>::value)) {
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        KernelIndex<float, IndexPutAssign<float>, DTYPE_INDICES, uint64_t> op;
+        KernelIndex<float, IndexPutAssign<float>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
     } else if constexpr (X_DTYPE == TPL_B64 && IS_NOCON == 0 && IS_SIMD == 0 && IS_ACCUMULATE == 0) {
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        KernelIndex<int64_t, IndexPutAssign<int64_t>, DTYPE_INDICES, uint64_t> op;
+        KernelIndex<int64_t, IndexPutAssign<int64_t>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
     } else if constexpr (X_DTYPE == TPL_B128 && IS_NOCON == 0 && IS_SIMD == 0 && IS_ACCUMULATE == 0) {
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        KernelIndex<int4, IndexPutAssign<int4>, DTYPE_INDICES, uint64_t> op;
+        KernelIndex<int4, IndexPutAssign<int4>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
     } else if constexpr (IS_NOCON == 0 && IS_SIMD == 0 && IS_ACCUMULATE == 1 && (IsSameType<DTYPE_X, float16_t>::value || IsSameType<DTYPE_X, float32_t>::value || IsSameType<DTYPE_X, bfloat16_t>::value || IsSameType<DTYPE_X, int32_t>::value)) {
         GET_TILING_DATA_WITH_STRUCT(IndexSimtTilingData, tilingData, tiling);
-        KernelIndex<DTYPE_X, IndexPutAdd<DTYPE_X>, DTYPE_INDICES, uint64_t> op;
+        KernelIndex<DTYPE_X, IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
     }
