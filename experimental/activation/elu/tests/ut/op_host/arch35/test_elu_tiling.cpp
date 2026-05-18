@@ -26,7 +26,7 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class EluTilingTest : public testing::Test {
+class TestEluTiling : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
@@ -39,7 +39,7 @@ protected:
     }
 };
 
-TEST_F(EluTilingTest, test_tiling_fp16_001)
+TEST_F(TestEluTiling, test_tiling_fp16_001)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -134,7 +134,7 @@ TEST_F(EluTilingTest, test_tiling_fp16_001)
     ASSERT_EQ(tiling_key, 0);
 }
 
-TEST_F(EluTilingTest, test_tiling_fp32_002)
+TEST_F(TestEluTiling, test_tiling_fp32_002)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -229,7 +229,7 @@ TEST_F(EluTilingTest, test_tiling_fp32_002)
     ASSERT_EQ(tiling_key, 0);
 }
 
-TEST_F(EluTilingTest, test_tiling_bf16_007)
+TEST_F(TestEluTiling, test_tiling_bf16_007)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -324,7 +324,7 @@ TEST_F(EluTilingTest, test_tiling_bf16_007)
     ASSERT_EQ(tiling_key, 0);
 }
 
-TEST_F(EluTilingTest, test_tiling_failed_bf16_fp32_008)
+TEST_F(TestEluTiling, test_tiling_failed_bf16_fp32_008)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -415,7 +415,7 @@ TEST_F(EluTilingTest, test_tiling_failed_bf16_fp32_008)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-TEST_F(EluTilingTest, test_tiling_failed_empty_tensor_009)
+TEST_F(TestEluTiling, test_tiling_failed_empty_tensor_009)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -506,7 +506,7 @@ TEST_F(EluTilingTest, test_tiling_failed_empty_tensor_009)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-TEST_F(EluTilingTest, test_tiling_failed_unsupport_type_010)
+TEST_F(TestEluTiling, test_tiling_failed_unsupport_type_010)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     string compile_info_string = R"({
@@ -597,7 +597,7 @@ TEST_F(EluTilingTest, test_tiling_failed_unsupport_type_010)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-TEST_F(EluTilingTest, test_tiling_failed_diff_shape_010)
+TEST_F(TestEluTiling, test_tiling_failed_diff_shape_010)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     string compile_info_string = R"({

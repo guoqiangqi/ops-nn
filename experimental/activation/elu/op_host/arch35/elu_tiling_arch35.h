@@ -28,9 +28,9 @@ struct EluCompileInfo {
     uint64_t ubSize = 0;
 };
 
-class EluTiling {
+class EluTilingArch35 {
 public:
-    explicit EluTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit EluTilingArch35(gert::TilingContext* context) : tilingContext(context) {}
     ge::graphStatus RunTiling();
     EluTilingData* tiling = nullptr;
 
@@ -46,5 +46,7 @@ private:
     uint64_t schMode = 0;
     uint64_t dType = 0;
 };
+
+using EluTiling = EluTilingArch35;
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_ELU_TILING_H

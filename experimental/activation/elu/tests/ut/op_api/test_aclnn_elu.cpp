@@ -21,7 +21,7 @@
 using namespace op;
 using namespace std;
 
-class l2_elu_test : public testing::Test {
+class TestAclnnElu : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
@@ -35,7 +35,7 @@ protected:
 };
 
 // 正常场景_FLOAT_ND
-TEST_F(l2_elu_test, l2_elu_normal_FLOAT_ND)
+TEST_F(TestAclnnElu, l2_elu_normal_FLOAT_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -58,7 +58,7 @@ TEST_F(l2_elu_test, l2_elu_normal_FLOAT_ND)
 }
 
 // alpha = inf场景_FLOAT_ND
-TEST_F(l2_elu_test, l2_elu_inf_FLOAT_ND)
+TEST_F(TestAclnnElu, l2_elu_inf_FLOAT_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0f / 0.0f;
@@ -81,7 +81,7 @@ TEST_F(l2_elu_test, l2_elu_inf_FLOAT_ND)
 }
 
 // 非法dtype场景_DOUBLE_ND
-TEST_F(l2_elu_test, l2_elu_inf_DOUBLE_ND)
+TEST_F(TestAclnnElu, l2_elu_inf_DOUBLE_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_DOUBLE, ACL_FORMAT_ND);
     float alpha = 1.0f / 0.0f;
@@ -104,7 +104,7 @@ TEST_F(l2_elu_test, l2_elu_inf_DOUBLE_ND)
 }
 
 // 正常场景_FLOAT_NCHW_INPLACE
-TEST_F(l2_elu_test, l2_elu_normal_FLOAT_NCHW_INPLACE)
+TEST_F(TestAclnnElu, l2_elu_normal_FLOAT_NCHW_INPLACE)
 {
     auto selfDesc = TensorDesc({2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
     float alpha = 1.0;
@@ -126,7 +126,7 @@ TEST_F(l2_elu_test, l2_elu_normal_FLOAT_NCHW_INPLACE)
 }
 
 // 正常场景_FLOAT16_NHWC
-TEST_F(l2_elu_test, l2_elu_normal_FLOAT16_NHWC)
+TEST_F(TestAclnnElu, l2_elu_normal_FLOAT16_NHWC)
 {
     auto selfDesc = TensorDesc({2, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NHWC);
     float alpha = 1.0;
@@ -149,7 +149,7 @@ TEST_F(l2_elu_test, l2_elu_normal_FLOAT16_NHWC)
 }
 
 // 正常场景_ratio_uint8_NDHWC
-TEST_F(l2_elu_test, l2_elu_normal_ratio_uint8_NDHWC)
+TEST_F(TestAclnnElu, l2_elu_normal_ratio_uint8_NDHWC)
 {
     auto selfDesc = TensorDesc({2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_NDHWC);
     uint8_t alpha = 1;
@@ -172,7 +172,7 @@ TEST_F(l2_elu_test, l2_elu_normal_ratio_uint8_NDHWC)
 }
 
 // 正常场景_alpha_1/2_NCHW_NHWC
-TEST_F(l2_elu_test, l2_elu_normal_alpha_half_NCHW_NHWC)
+TEST_F(TestAclnnElu, l2_elu_normal_alpha_half_NCHW_NHWC)
 {
     auto selfDesc = TensorDesc({2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
     float alpha = 0.5;
@@ -195,7 +195,7 @@ TEST_F(l2_elu_test, l2_elu_normal_alpha_half_NCHW_NHWC)
 }
 
 // 正常场景_alpha_2_ND
-TEST_F(l2_elu_test, l2_elu_normal_alpha_2_ND)
+TEST_F(TestAclnnElu, l2_elu_normal_alpha_2_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 2.0;
@@ -218,7 +218,7 @@ TEST_F(l2_elu_test, l2_elu_normal_alpha_2_ND)
 }
 
 // 正常场景_scale_1/2_ND
-TEST_F(l2_elu_test, l2_elu_normal_scale_half_ND)
+TEST_F(TestAclnnElu, l2_elu_normal_scale_half_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -241,7 +241,7 @@ TEST_F(l2_elu_test, l2_elu_normal_scale_half_ND)
 }
 
 // 正常场景_scale_2_ND
-TEST_F(l2_elu_test, l2_elu_normal_scale_2_ND)
+TEST_F(TestAclnnElu, l2_elu_normal_scale_2_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -264,7 +264,7 @@ TEST_F(l2_elu_test, l2_elu_normal_scale_2_ND)
 }
 
 // 正常场景_input_scale_1/2_ND
-TEST_F(l2_elu_test, l2_elu_normal_input_scale_half_ND)
+TEST_F(TestAclnnElu, l2_elu_normal_input_scale_half_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -287,7 +287,7 @@ TEST_F(l2_elu_test, l2_elu_normal_input_scale_half_ND)
 }
 
 // 正常场景_input_scale_2_ND
-TEST_F(l2_elu_test, l2_elu_normal_input_scale_2_ND)
+TEST_F(TestAclnnElu, l2_elu_normal_input_scale_2_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -310,7 +310,7 @@ TEST_F(l2_elu_test, l2_elu_normal_input_scale_2_ND)
 }
 
 // 空tensor场景
-TEST_F(l2_elu_test, l2_elu_normal_empty_tensor)
+TEST_F(TestAclnnElu, l2_elu_normal_empty_tensor)
 {
     auto selfDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -333,7 +333,7 @@ TEST_F(l2_elu_test, l2_elu_normal_empty_tensor)
 }
 
 // CheckNotNull_self_nullptr
-TEST_F(l2_elu_test, l2_elu_abnormal_self_nullptr)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_nullptr)
 {
     auto selfDesc = nullptr;
     float alpha = 1.0;
@@ -353,7 +353,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_nullptr)
 }
 
 // CheckNotNull_alpha_nullptr
-TEST_F(l2_elu_test, l2_elu_abnormal_alpha_nullptr)
+TEST_F(TestAclnnElu, l2_elu_abnormal_alpha_nullptr)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     auto alphaDesc = nullptr;
@@ -372,7 +372,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_alpha_nullptr)
 }
 
 // CheckNotNull_scale_nullptr
-TEST_F(l2_elu_test, l2_elu_abnormal_scale_nullptr)
+TEST_F(TestAclnnElu, l2_elu_abnormal_scale_nullptr)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -391,7 +391,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_scale_nullptr)
 }
 
 // CheckNotNull_inputScale_nullptr
-TEST_F(l2_elu_test, l2_elu_abnormal_inputScale_nullptr)
+TEST_F(TestAclnnElu, l2_elu_abnormal_inputScale_nullptr)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -410,7 +410,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_inputScale_nullptr)
 }
 
 // CheckNotNull_out_nullptr
-TEST_F(l2_elu_test, l2_elu_abnormal_out_nullptr)
+TEST_F(TestAclnnElu, l2_elu_abnormal_out_nullptr)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -430,7 +430,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_out_nullptr)
 }
 
 // CheckDtypeValid_self_INT32
-TEST_F(l2_elu_test, l2_elu_abnormal_self_INT32)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_INT32)
 {
     auto selfDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -450,7 +450,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_INT32)
 }
 
 // CheckDtypeValid_self_INT64
-TEST_F(l2_elu_test, l2_elu_abnormal_self_INT64)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_INT64)
 {
     auto selfDesc = TensorDesc({2}, ACL_INT64, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -470,7 +470,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_INT64)
 }
 
 // CheckDtypeValid_self_INT16
-TEST_F(l2_elu_test, l2_elu_abnormal_self_INT16)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_INT16)
 {
     auto selfDesc = TensorDesc({2}, ACL_INT16, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -490,7 +490,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_INT16)
 }
 
 // CheckDtypeValid_self_INT8
-TEST_F(l2_elu_test, l2_elu_abnormal_self_INT8)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_INT8)
 {
     auto selfDesc = TensorDesc({2}, ACL_INT8, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -510,7 +510,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_INT8)
 }
 
 // CheckDtypeValid_self_UINT8
-TEST_F(l2_elu_test, l2_elu_abnormal_self_UINT8)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_UINT8)
 {
     auto selfDesc = TensorDesc({2}, ACL_UINT8, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -530,7 +530,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_UINT8)
 }
 
 // CheckDtypeValid_self_BOOL
-TEST_F(l2_elu_test, l2_elu_abnormal_self_BOOL)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_BOOL)
 {
     auto selfDesc = TensorDesc({2}, ACL_BOOL, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -550,7 +550,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_BOOL)
 }
 
 // CheckDtypeValid_self_COMPLEX64
-TEST_F(l2_elu_test, l2_elu_abnormal_self_COMPLEX64)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_COMPLEX64)
 {
     auto selfDesc = TensorDesc({2}, ACL_COMPLEX64, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -570,7 +570,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_COMPLEX64)
 }
 
 // CheckDtypeValid_self_COMPLEX128
-TEST_F(l2_elu_test, l2_elu_abnormal_self_COMPLEX128)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_COMPLEX128)
 {
     auto selfDesc = TensorDesc({2}, ACL_COMPLEX128, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -590,7 +590,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_COMPLEX128)
 }
 
 // CheckDtypeValid_self_UNDEFINED
-TEST_F(l2_elu_test, l2_elu_abnormal_self_UNDEFINED)
+TEST_F(TestAclnnElu, l2_elu_abnormal_self_UNDEFINED)
 {
     auto selfDesc = TensorDesc({2}, ACL_DT_UNDEFINED, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -610,7 +610,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_self_UNDEFINED)
 }
 
 // CheckPromoteType_out_INT32
-TEST_F(l2_elu_test, l2_elu_abnormal_out_INT32)
+TEST_F(TestAclnnElu, l2_elu_abnormal_out_INT32)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -630,7 +630,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_out_INT32)
 }
 
 // CheckShape_unequal
-TEST_F(l2_elu_test, l2_elu_abnormal_shape_unequal)
+TEST_F(TestAclnnElu, l2_elu_abnormal_shape_unequal)
 {
     auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -650,7 +650,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_shape_unequal)
 }
 
 // CheckShape_10D
-TEST_F(l2_elu_test, l2_elu_abnormal_shape_10D)
+TEST_F(TestAclnnElu, l2_elu_abnormal_shape_10D)
 {
     auto selfDesc = TensorDesc({2, 2, 2, 2, 2, 2, 2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -670,7 +670,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_shape_10D)
 }
 
 // CheckShape_shape_size_over_int32_max
-TEST_F(l2_elu_test, l2_elu_abnormal_shape_size_over_int32_max)
+TEST_F(TestAclnnElu, l2_elu_abnormal_shape_size_over_int32_max)
 {
     auto selfDesc = TensorDesc({2147483648LL}, ACL_FLOAT, ACL_FORMAT_ND);
     float alpha = 1.0;
@@ -689,7 +689,7 @@ TEST_F(l2_elu_test, l2_elu_abnormal_shape_size_over_int32_max)
 }
 
 // 数据范围[-1，1]
-TEST_F(l2_elu_test, l2_elu_normal_valuerange)
+TEST_F(TestAclnnElu, l2_elu_normal_valuerange)
 {
     auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     float alpha = 1.0;
@@ -712,7 +712,7 @@ TEST_F(l2_elu_test, l2_elu_normal_valuerange)
 }
 
 // 非连续
-TEST_F(l2_elu_test, l2_elu_normal_uncontiguous)
+TEST_F(TestAclnnElu, l2_elu_normal_uncontiguous)
 {
     auto selfDesc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 0, {4, 2});
     float alpha = 1.0;
@@ -735,7 +735,7 @@ TEST_F(l2_elu_test, l2_elu_normal_uncontiguous)
 }
 
 // 正常场景_BF16_ND
-TEST_F(l2_elu_test, ascend950_l2_elu_normal_BF16_ND)
+TEST_F(TestAclnnElu, ascend950_l2_elu_normal_BF16_ND)
 {
     auto selfDesc = TensorDesc({2}, ACL_BF16, ACL_FORMAT_ND);
     float alpha = 1.0;
