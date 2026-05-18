@@ -207,6 +207,7 @@ template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, cons
 __aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::LoadData(
     __ubuf__ T* xAddr, uint64_t offset, AscendC::MicroAPI::RegTensor<T>& xRegTensor, AscendC::MicroAPI::MaskReg& mask)
 {
+    // 类型透明的 UnalignLoad：T 可以是 half / bfloat16_t / float，按 sizeof(T) 字节加载到对应位宽的寄存器。
     AscendC::MicroAPI::UnalignReg uReg;
     AscendC::MicroAPI::DataCopyUnAlignPre(uReg, xAddr + offset);
     AscendC::MicroAPI::DataCopyUnAlign(xRegTensor, uReg, xAddr + offset);

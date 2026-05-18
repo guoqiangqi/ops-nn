@@ -27,9 +27,9 @@ namespace DynamicMxQuant {
 using namespace AscendC;
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-class DynamicMxQuantHP2000 {
+class DynamicMxQuantNotTailAxisOptimizeLargeTail {
 public:
-    __aicore__ inline DynamicMxQuantHP2000(const DynamicMxQuant4OptimizeTilingData* tilingData, TPipe* pipe)
+    __aicore__ inline DynamicMxQuantNotTailAxisOptimizeLargeTail(const DynamicMxQuant4OptimizeTilingData* tilingData, TPipe* pipe)
         : tilingData_(tilingData), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale);
     __aicore__ inline void Process();
@@ -59,6 +59,9 @@ private:
     __aicore__ inline void ComputeYFromBf16(
         uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpAddr,
         __ubuf__ uint8_t* yAddr);
+    __aicore__ inline void ComputeYFromFp32(
+        uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpAddr,
+        __ubuf__ uint8_t* yAddr);
     __aicore__ inline void ComputeFP4FromHalf(AscendC::MicroAPI::RegTensor<float>& Reg);
 
 private:
@@ -72,6 +75,7 @@ private:
     TQue<QuePosition::VECOUT, DB_BUFFER> mxScaleQueue;
     TBuf<TPosition::VECCALC> tmpScaleBuf;
     TBuf<TPosition::VECCALC> tmpBuf;
+    TBuf<TPosition::VECCALC> bf16ScratchBuffer_;
 
     // gm
     GlobalTensor<xDtype> xGm_;
@@ -117,7 +121,7 @@ private:
 };
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::InitParams()
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::InitParams()
 {
     blockIdx_ = GetBlockIdx();
     int64_t headCoreNum = tilingData_->totalTaskNum <= tilingData_->totalCoreNum ?
@@ -174,7 +178,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::InitCalcParams(int64_t index)
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::InitCalcParams(int64_t index)
 {
     int64_t curBlockOffset = blockOffset_ + index;
     int64_t curBlockBatchOffset = curBlockOffset / blockCountPerBatch_;
@@ -200,7 +204,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ProcessOneLoop(int64_t index)
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ProcessOneLoop(int64_t index)
 {
     CopyIn(ubOffset_, calcCol_, calcRow_);
     ComputeAll(calcCol_, calcRow_);
@@ -208,7 +212,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::CopyIn(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::CopyIn(
     int64_t offset, int64_t blockCount, int64_t dataLen)
 {
     int64_t rightPadding =
@@ -227,7 +231,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeAll(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeAll(
     int64_t blockCount, int64_t dataLen)
 {
     LocalTensor<xDtype> x = inQueue.template DeQue<xDtype>();
@@ -294,7 +298,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::CopyOut(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::CopyOut(
     int64_t yOffset, int64_t scaleOutOffset, int64_t blockCount, int64_t dataLen)
 {
     uint16_t outBurst = 0;
@@ -337,15 +341,23 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCuBlas(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCuBlas(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleAddr,
     __ubuf__ uint16_t* tmpAddr)
 {
     uint16_t loopNum = blockCount / 2;
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor0;
-        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor1;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor0;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor1;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor2;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor3;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor1;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor2;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor3;
+        AscendC::MicroAPI::RegTensor<uint16_t> xRegTensor0;
+        AscendC::MicroAPI::RegTensor<uint16_t> xRegTensor1;
         AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor;
         AscendC::MicroAPI::RegTensor<uint16_t> absRegTensor0;       // x绝对值
         AscendC::MicroAPI::RegTensor<uint16_t> absRegTensor1;       // x绝对值
@@ -382,6 +394,10 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::MaskReg pregAll32 =
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
+        static constexpr Reg::CastTrait castTraitFp32toBF16Zero = {
+            Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        static constexpr Reg::CastTrait castTraitFp32toBF16One = {
+            Reg::RegLayout::ONE, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
         static constexpr AscendC::MicroAPI::CastTrait castTraitZero = {
             AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
             AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
@@ -402,8 +418,26 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
 
         for (uint16_t j = 0; j <= loopNum; j++) {
-            DataCopy(xRegTensor0, xAddr + j * dataLen16Align_);
-            DataCopy(xRegTensor1, xAddr + (blockCount - j - 1) * dataLen16Align_);
+            if constexpr (IsSame<xDtype, float>::value) {
+                DataCopy<xDtype, MicroAPI::LoadDist::DIST_DINTLV_B32>(xFP32RegTensor0, xFP32RegTensor1, xAddr + j * dataLen16Align_);
+                DataCopy<xDtype, MicroAPI::LoadDist::DIST_DINTLV_B32>(xFP32RegTensor2, xFP32RegTensor3, xAddr + (blockCount - j - 1) * dataLen16Align_);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16Zero>(xBF16RegTensor0, xFP32RegTensor0, pregAll32);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16One>(xBF16RegTensor1, xFP32RegTensor1, pregAll32);
+
+                AscendC::MicroAPI::Add(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor0, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor0, 
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor1, pregAll16);
+
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16Zero>(xBF16RegTensor2, xFP32RegTensor2, pregAll32);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16One>(xBF16RegTensor3, xFP32RegTensor3, pregAll32);
+
+                AscendC::MicroAPI::Add(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor2, 
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor3, pregAll16);
+            } else {
+                DataCopy((AscendC::MicroAPI::RegTensor<xDtype>&)xRegTensor0, xAddr + j * dataLen16Align_);
+                DataCopy((AscendC::MicroAPI::RegTensor<xDtype>&)xRegTensor1, xAddr + (blockCount - j - 1) * dataLen16Align_);
+            }
             AscendC::MicroAPI::And(
                 absRegTensor0, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor0, absForX, pregAll16);
             AscendC::MicroAPI::And(
@@ -501,15 +535,23 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCuBlasOptimize(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCuBlasOptimize(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleAddr,
     __ubuf__ uint16_t* tmpAddr)
 {
     uint16_t loopNum = blockCount / 2;
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor0;
-        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor1;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor0;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor1;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor2;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor3;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor1;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor2;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor3;
+        AscendC::MicroAPI::RegTensor<uint16_t> xRegTensor0;
+        AscendC::MicroAPI::RegTensor<uint16_t> xRegTensor1;
         AscendC::MicroAPI::RegTensor<uint16_t> expMaxRegTensor;
         AscendC::MicroAPI::RegTensor<uint16_t> mxScaleRegTensor;
         AscendC::MicroAPI::RegTensor<uint16_t> reversedShareExpRegTensor;
@@ -528,6 +570,9 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::RegTensor<uint16_t> fp8NanRegTensor;
         AscendC::MicroAPI::RegTensor<uint16_t> absForX;
 
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor;
+        AscendC::MicroAPI::UnalignReg u0;
+
         AscendC::MicroAPI::MaskReg infMask;
         AscendC::MicroAPI::MaskReg zeroMask;
         AscendC::MicroAPI::MaskReg invalidDataMask;
@@ -535,10 +580,16 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
             AscendC::MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg pregAll16 =
             AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg pregAll32 =
+            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
-        static constexpr AscendC::MicroAPI::CastTrait castTraitCublsHalf2Bf16 = {
+        static constexpr AscendC::MicroAPI::CastTrait castTraitOcpHalf2Bf16 = {
             AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        static constexpr Reg::CastTrait castTraitFp32toBF16Zero = {
+            Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        static constexpr Reg::CastTrait castTraitFp32toBF16One = {
+            Reg::RegLayout::ONE, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
 
         AscendC::MicroAPI::Duplicate(maxEleRegTensor, MAX_EXP_FOR_BF16);
         AscendC::MicroAPI::Duplicate(subNumForScale, subNumForScale_);
@@ -553,19 +604,39 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::Duplicate(maxRegTensor, 0);
 
         for (uint16_t j = 0; j <= loopNum; j++) {
-            DataCopy(xRegTensor0, xAddr + j * dataLen16Align_);
-            DataCopy(xRegTensor1, xAddr + (blockCount - j - 1) * dataLen16Align_);
+            if constexpr (IsSame<xDtype, float>::value) {
+                DataCopy<xDtype, MicroAPI::LoadDist::DIST_DINTLV_B32>(xFP32RegTensor0, xFP32RegTensor1, xAddr + j * dataLen16Align_);
+                DataCopy<xDtype, MicroAPI::LoadDist::DIST_DINTLV_B32>(xFP32RegTensor2, xFP32RegTensor3, xAddr + (blockCount - j - 1) * dataLen16Align_);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16Zero>(xBF16RegTensor0, xFP32RegTensor0, pregAll32);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16One>(xBF16RegTensor1, xFP32RegTensor1, pregAll32);
+
+                AscendC::MicroAPI::Add(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor0, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor0, 
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor1, pregAll16);
+
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16Zero>(xBF16RegTensor2, xFP32RegTensor2, pregAll32);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16One>(xBF16RegTensor3, xFP32RegTensor3, pregAll32);
+
+                AscendC::MicroAPI::Add(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor2, 
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor3, pregAll16);
+            } else {
+                DataCopy((AscendC::MicroAPI::RegTensor<xDtype>&)xRegTensor0, xAddr + j * dataLen16Align_);
+                DataCopy((AscendC::MicroAPI::RegTensor<xDtype>&)xRegTensor1, xAddr + (blockCount - j - 1) * dataLen16Align_);
+            }
             AscendC::MicroAPI::And(
                 absRegTensor0, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor0, absForX, pregAll16);
             AscendC::MicroAPI::And(
                 absRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor1, absForX, pregAll16);
-            if constexpr (IsSame<xDtype, half>::value) {
-                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitCublsHalf2Bf16>(
-                    (AscendC::MicroAPI::RegTensor<bfloat16_t>&)absRegTensor0,
-                    (AscendC::MicroAPI::RegTensor<float16_t>&)absRegTensor0, pregAll16);
-                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitCublsHalf2Bf16>(
-                    (AscendC::MicroAPI::RegTensor<bfloat16_t>&)absRegTensor1,
-                    (AscendC::MicroAPI::RegTensor<float16_t>&)absRegTensor1, pregAll16);
+            if constexpr (!IsSame<xDtype, bfloat16_t>::value) {
+                AscendC::MicroAPI::DataCopyUnAlignPre(u0, bf16Addr + j * dataLen16Align_);
+                AscendC::MicroAPI::DataCopyUnAlign(xBF16RegTensor, u0, bf16Addr + j * dataLen16Align_);
+                AscendC::MicroAPI::And(
+                    absRegTensor0, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor, absForX, pregAll16);
+                AscendC::MicroAPI::DataCopyUnAlignPre(u0, bf16Addr + (blockCount - j - 1) * dataLen16Align_);
+                AscendC::MicroAPI::DataCopyUnAlign(xBF16RegTensor, u0, bf16Addr + (blockCount - j - 1) * dataLen16Align_);
+                AscendC::MicroAPI::And(
+                    absRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor, absForX, pregAll16);
             }
             AscendC::MicroAPI::Max(absRegTensor1, absRegTensor1, absRegTensor0, pregAll16);
             AscendC::MicroAPI::Max(maxRegTensor, maxRegTensor, absRegTensor1, pregAll16);
@@ -599,16 +670,23 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
     }
 }
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeScaleOcp(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeScaleOcp(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleAddr,
     __ubuf__ uint16_t* tmpAddr)
 {
     uint16_t loopNum = blockCount / 2;
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor;
-        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor1;
-        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor0;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor1;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor2;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor3;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor1;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor2;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor3;
+        AscendC::MicroAPI::RegTensor<uint16_t> xRegTensor0;
+        AscendC::MicroAPI::RegTensor<uint16_t> xRegTensor1;
         AscendC::MicroAPI::RegTensor<uint16_t> expRegTensor;
         AscendC::MicroAPI::RegTensor<uint16_t> expRegTensor1;
         AscendC::MicroAPI::RegTensor<uint16_t> expMaxRegTensor;
@@ -629,6 +707,8 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::RegTensor<uint16_t> fp8NanRegTensor;
         AscendC::MicroAPI::RegTensor<uint16_t> absForX;
 
+        AscendC::MicroAPI::UnalignReg u0;
+
         AscendC::MicroAPI::MaskReg infMask;
         AscendC::MicroAPI::MaskReg zeroMask;
         AscendC::MicroAPI::MaskReg invalidDataMask;
@@ -636,10 +716,16 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
             AscendC::MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg pregAll16 =
             AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg pregAll32 =
+            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
         static constexpr AscendC::MicroAPI::CastTrait castTraitOcpHalf2Bf16 = {
             AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        static constexpr Reg::CastTrait castTraitFp32toBF16Zero = {
+            Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+        static constexpr Reg::CastTrait castTraitFp32toBF16One = {
+            Reg::RegLayout::ONE, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
 
         AscendC::MicroAPI::Duplicate(maxEleRegTensor, MAX_EXP_FOR_BF16);
         AscendC::MicroAPI::Duplicate(subNumForScale, subNumForScale_);
@@ -655,13 +741,31 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::Duplicate(maxRegTensor, 0);
 
         for (uint16_t j = 0; j <= loopNum; j++) {
-            DataCopy(xRegTensor, xAddr + j * dataLen16Align_);
-            DataCopy(xRegTensor1, xAddr + (blockCount - j - 1) * dataLen16Align_);
+            if constexpr (IsSame<xDtype, float>::value) {
+                DataCopy<xDtype, MicroAPI::LoadDist::DIST_DINTLV_B32>(xFP32RegTensor0, xFP32RegTensor1, xAddr + j * dataLen16Align_);
+                DataCopy<xDtype, MicroAPI::LoadDist::DIST_DINTLV_B32>(xFP32RegTensor2, xFP32RegTensor3, xAddr + (blockCount - j - 1) * dataLen16Align_);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16Zero>(xBF16RegTensor0, xFP32RegTensor0, pregAll32);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16One>(xBF16RegTensor1, xFP32RegTensor1, pregAll32);
+
+                AscendC::MicroAPI::Add(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor0, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor0, 
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor1, pregAll16);
+
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16Zero>(xBF16RegTensor2, xFP32RegTensor2, pregAll32);
+                AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitFp32toBF16One>(xBF16RegTensor3, xFP32RegTensor3, pregAll32);
+
+                AscendC::MicroAPI::Add(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor2, 
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor3, pregAll16);
+            } else {
+                DataCopy((AscendC::MicroAPI::RegTensor<xDtype>&)xRegTensor0, xAddr + j * dataLen16Align_);
+                DataCopy((AscendC::MicroAPI::RegTensor<xDtype>&)xRegTensor1, xAddr + (blockCount - j - 1) * dataLen16Align_);
+            }
 
             if constexpr (IsSame<xDtype, half>::value) {
                 AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitOcpHalf2Bf16>(
                     (AscendC::MicroAPI::RegTensor<bfloat16_t>&)expRegTensor,
-                    (AscendC::MicroAPI::RegTensor<float16_t>&)xRegTensor, pregAll16);
+                    (AscendC::MicroAPI::RegTensor<float16_t>&)xRegTensor0, pregAll16);
                 AscendC::MicroAPI::And(
                     expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)expRegTensor, maxEleRegTensor, pregAll16);
                 AscendC::MicroAPI::Cast<bfloat16_t, xDtype, castTraitOcpHalf2Bf16>(
@@ -671,7 +775,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
                     expRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)expRegTensor1, maxEleRegTensor, pregAll16);
             } else {
                 AscendC::MicroAPI::And(
-                    expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor, maxEleRegTensor, pregAll16);
+                    expRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor0, maxEleRegTensor, pregAll16);
                 AscendC::MicroAPI::And(
                     expRegTensor1, (AscendC::MicroAPI::RegTensor<uint16_t>&)xRegTensor1, maxEleRegTensor, pregAll16);
             }
@@ -705,18 +809,21 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeYVf(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeYVf(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpAddr, __ubuf__ uint8_t* yAddr)
 {
-    if constexpr (IsSame<xDtype, half>::value) {
+    if constexpr (IsSame<xDtype, half>::value || IsSame<xDtype, float>::value) {
+        // half: fp16 → fp32 widen via ZERO/ONE cast；float: layout-only register split
         ComputeYFromHalf(dataLen, blockCount, xAddr, tmpAddr, yAddr);
-    } else {
+    } else if constexpr (IsSame<xDtype, bfloat16_t>::value) {
         ComputeYFromBf16(dataLen, blockCount, xAddr, tmpAddr, yAddr);
+    } else if constexpr (IsSame<xDtype, float>::value) {
+        ComputeYFromFp32(dataLen, blockCount, xAddr, tmpAddr, yAddr);
     }
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeYFromHalf(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeYFromHalf(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpAddr, __ubuf__ uint8_t* yAddr)
 {
     __VEC_SCOPE__
@@ -768,7 +875,11 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         for (uint16_t j = 0; j < blockCount; j++) {
             AscendC::MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_NORM>(xRegTensor, xAddr + j * dataLen16Align_);
 
-            AscendC::MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(xFP32RegTensor0, xRegTensor, pregAll16);
+            if constexpr (IsSame<xDtype, float>::value) {
+                AscendC::MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(xFP32RegTensor0, xRegTensor, pregAll16);
+            } else {
+                AscendC::MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(xFP32RegTensor0, xRegTensor, pregAll16);
+            }
             AscendC::MicroAPI::Cast<float, xDtype, castTraitXdtypetoFp32One>(xFP32RegTensor1, xRegTensor, pregAll16);
 
             AscendC::MicroAPI::Mul(xFP32RegTensor0, xFP32RegTensor0, reversedShareExpFP32RegTensor0, pregAll32);
@@ -822,7 +933,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeFP4FromHalf(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeFP4FromHalf(
     AscendC::MicroAPI::RegTensor<float>& Reg)
 {
     AscendC::MicroAPI::MaskReg pregAll32 =
@@ -873,7 +984,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::ComputeYFromBf16(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeYFromBf16(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpAddr, __ubuf__ uint8_t* yAddr)
 {
     __VEC_SCOPE__
@@ -962,7 +1073,103 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::Init(
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeYFromFp32(
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* tmpAddr, __ubuf__ uint8_t* yAddr)
+{
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<xDtype> xRegTensor;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> valueRegTensor;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor0;
+        AscendC::MicroAPI::RegTensor<bfloat16_t> xBF16RegTensor1;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor0;
+        AscendC::MicroAPI::RegTensor<float> xFP32RegTensor1;
+        AscendC::MicroAPI::RegTensor<uint16_t> reversedShareExpRegTensor;
+        AscendC::MicroAPI::RegTensor<float> reversedShareExpFP32RegTensor0;
+        AscendC::MicroAPI::RegTensor<float> reversedShareExpFP32RegTensor1;
+        AscendC::MicroAPI::RegTensor<yDtype> yZeroFP8;
+        AscendC::MicroAPI::RegTensor<yDtype> yOneFP8;
+        AscendC::MicroAPI::RegTensor<yDtype> yZeroFP4;
+
+        AscendC::MicroAPI::MaskReg pregAll8 =
+            AscendC::MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg pregAll16 =
+            AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg pregAll32 =
+            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+
+        static constexpr AscendC::MicroAPI::CastTrait castTraitBf16toFp4 = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, roundMode};
+        static constexpr AscendC::MicroAPI::CastTrait castTraitXdtypetoFp32Zero = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr AscendC::MicroAPI::CastTrait castTraitXdtypetoFp32One = {
+            AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr AscendC::MicroAPI::CastTrait castTraitFp32toYdtype = {
+            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
+            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr Reg::CastTrait castTraitFp32toBF16Zero = {
+            Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, roundMode};
+        static constexpr Reg::CastTrait castTraitFp32toBF16One = {
+            Reg::RegLayout::ONE, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, roundMode};
+
+        AscendC::MicroAPI::DataCopy<uint16_t, MicroAPI::LoadDist::DIST_NORM>(reversedShareExpRegTensor, tmpAddr);
+
+        AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32Zero>(
+            reversedShareExpFP32RegTensor0, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor,
+            pregAll16);
+        AscendC::MicroAPI::Cast<float, bfloat16_t, castTraitXdtypetoFp32One>(
+            reversedShareExpFP32RegTensor1, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor,
+            pregAll16);
+
+        for (uint16_t j = 0; j < blockCount; j++) {
+            AscendC::MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_DINTLV_B32>(xFP32RegTensor0, xFP32RegTensor1, xAddr + j * dataLen16Align_);
+
+            if constexpr (IsSame<yDtype, fp4x2_e2m1_t>::value || IsSame<yDtype, fp4x2_e1m2_t>::value) {
+                AscendC::MicroAPI::Cast<bfloat16_t, T, castTraitFp32toBF16Zero>(xBF16RegTensor0, xFP32RegTensor0, pregAll32);
+                AscendC::MicroAPI::Cast<bfloat16_t, T, castTraitFp32toBF16One>(xBF16RegTensor1, xFP32RegTensor1, pregAll32);
+
+                AscendC::MicroAPI::Add(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)valueRegTensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor0, 
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)xBF16RegTensor1, pregAll16);
+                AscendC::MicroAPI::Mul(
+                    valueRegTensor, xRegTensor, (AscendC::MicroAPI::RegTensor<bfloat16_t>&)reversedShareExpRegTensor,
+                    pregAll16);
+                AscendC::MicroAPI::Cast<yDtype, bfloat16_t, castTraitBf16toFp4>(yZeroFP4, valueRegTensor, pregAll16);
+
+                DataCopy<uint8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(
+                    yAddr + (j * dataLen64Align_ / DIGIT_TWO), (AscendC::MicroAPI::RegTensor<uint8_t>&)yZeroFP4,
+                    pregAll8);
+            } else {
+                AscendC::MicroAPI::Mul(xFP32RegTensor0, xFP32RegTensor0, reversedShareExpFP32RegTensor0, pregAll32);
+                AscendC::MicroAPI::Mul(xFP32RegTensor1, xFP32RegTensor1, reversedShareExpFP32RegTensor1, pregAll32);
+                AscendC::MicroAPI::Cast<yDtype, float, castTraitFp32toYdtype>(
+                    yZeroFP8, (AscendC::MicroAPI::RegTensor<float>&)xFP32RegTensor0, pregAll32);
+                AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)yZeroFP8,
+                    (AscendC::MicroAPI::RegTensor<uint32_t>&)yZeroFP8);
+
+                AscendC::MicroAPI::Cast<yDtype, float, castTraitFp32toYdtype>(
+                    yOneFP8, (AscendC::MicroAPI::RegTensor<float>&)xFP32RegTensor1, pregAll32);
+                AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)yOneFP8, (AscendC::MicroAPI::RegTensor<uint32_t>&)yOneFP8);
+
+                AscendC::MicroAPI::Interleave(
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (AscendC::MicroAPI::RegTensor<uint16_t>&)yOneFP8,
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)yZeroFP8,
+                    (AscendC::MicroAPI::RegTensor<uint16_t>&)yOneFP8);
+
+                DataCopy<uint8_t, Reg::StoreDist::DIST_PACK_B16>(
+                    yAddr + (j * dataLen32Align_), (AscendC::MicroAPI::RegTensor<uint8_t>&)yZeroFP8, pregAll8);
+            }
+        }
+    }
+}
+
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR mxScale)
 {
 #if (__NPU_ARCH__ == 3510)
@@ -998,10 +1205,13 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
     pipe_->InitBuffer(outQueue, DB_BUFFER, outBufferSize_);
     pipe_->InitBuffer(tmpBuf, tmpBufferSize_);
     pipe_->InitBuffer(tmpScaleBuf, tmpScaleBufferSize_);
+    if constexpr (!IsSame<xDtype, bfloat16_t>::value) {
+        pipe_->InitBuffer(bf16ScratchBuffer_, inBufferSize_ / sizeof(xDtype) * sizeof(bfloat16_t));
+    }
 }
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
-__aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>::Process()
+__aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::Process()
 {
     if (blockIdx_ >= tilingData_->usedCoreNum) {
         return;

@@ -78,7 +78,9 @@ protected:
     float invDstTypeMax_ = 0;
     bool isPad_ = false;
     bool isTailBlock_ = false;
-    using intCalcType = typename std::conditional<IsSame<T, half>::value, uint32_t, uint16_t>::type;
+    // half 与 float 都使用 32-bit 中间整数类型（fp32 直接、fp16 升 fp32）；bf16 保持 16-bit
+    using intCalcType = typename std::conditional<
+        IsSame<T, half>::value || IsSame<T, float>::value, uint32_t, uint16_t>::type;
     constexpr static int16_t shrNum_ = GetShrNum<T>();
     constexpr static intCalcType maxExp_ = GetMaxExp<intCalcType>();
     constexpr static intCalcType absForX_ = GetabsForX<intCalcType>();
@@ -227,6 +229,10 @@ __aicore__ inline void DynamicMxQuantBase<T, U, ISTAIL>::LoadData(
         AscendC::MicroAPI::UnPack(
             (AscendC::MicroAPI::RegTensor<uint32_t>&)fp16Tensor, (AscendC::MicroAPI::RegTensor<uint16_t>&)fp16Tensor);
         AscendC::MicroAPI::Cast<ComType, T, castTraitHalf2Fp32>(xRegTensor, fp16Tensor, mask);
+    } else if constexpr (IsSame<T, float>::value) {
+        // fp32 输入：数据已是 32-bit，直接加载到 ComType (uint32_t) 寄存器，省掉 UnPack + Cast
+        AscendC::MicroAPI::DataCopyUnAlignPre(uReg, xAddr + offset);
+        AscendC::MicroAPI::DataCopyUnAlign(xRegTensor, uReg, xAddr + offset);
     } else {
         AscendC::MicroAPI::DataCopyUnAlignPre(uReg, xAddr + offset);
         AscendC::MicroAPI::DataCopyUnAlign(xRegTensor, uReg, xAddr + offset);
