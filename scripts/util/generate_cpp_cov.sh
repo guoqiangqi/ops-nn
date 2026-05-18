@@ -13,6 +13,16 @@ logging() {
   echo "[INFO] $@"
 }
 
+get_lcov_major() {
+  lcov --version 2>/dev/null | grep -oE '[0-9]+' | head -n 1
+}
+
+run_lcov() {
+  unset LCOV_OPTS
+  unset GENINFO_OPTS
+  LCOV_CONFIG_FILE=/dev/null lcov "$@"
+}
+
 mk_dir() {
   local create_dir="$1"
   mkdir -pv "${create_dir}"
@@ -23,6 +33,9 @@ mk_dir() {
 generate_coverage() {
   local _source_dir="$1"
   local _coverage_file="$2"
+  local _lcov_major=""
+  local _capture_args=()
+  local _remove_args=()
 
   if [[ -z "${_source_dir}" ]]; then
     logging "directory required to find the .da files"
@@ -50,9 +63,14 @@ generate_coverage() {
     mk_dir "${_path_to_gen}"
   fi
 
-  lcov --ignore-errors empty,mismatch,negative,source -c -d "${_source_dir}" -o "${_coverage_file}"
-  lcov --ignore-errors empty,inconsistent,mismatch,unused,negative,source -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}"
- 	
+  _lcov_major="$(get_lcov_major)"
+  if [[ -n "${_lcov_major}" && "${_lcov_major}" -ge 2 ]]; then
+    _capture_args=(--ignore-errors mismatch --ignore-errors source)
+    _remove_args=(--ignore-errors unused)
+  fi
+
+  run_lcov -c -d "${_source_dir}" -o "${_coverage_file}" "${_capture_args[@]}"
+  run_lcov -r "${_coverage_file}" "${ASCEND_PARENT_PATH}/*" -o "${_coverage_file}" "${_remove_args[@]}"
   logging "generated coverage file ${_coverage_file}"
 }
 
@@ -60,6 +78,8 @@ generate_coverage() {
 filter_coverage() {
   local _coverage_file="$1"
   local _filtered_file="$2"
+  local _lcov_major=""
+  local _remove_args=()
 
   if [[ ! -f "${_coverage_file}" ]]; then
     logging "coverage data file required"
@@ -72,13 +92,18 @@ filter_coverage() {
     exit 1
   fi
 
-  lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
-                                    '/usr/include/*'          \
-                                    '*/third_party/*' \
-                                    '*/opensource/*' \
-                                    '*/common/*'    \
-                                    '*/ops-nn-dev/tests/*'  \
-                                    '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" --ignore-errors inconsistent,mismatch,unused,empty,negative,source
+  _lcov_major="$(get_lcov_major)"
+  if [[ -n "${_lcov_major}" && "${_lcov_major}" -ge 2 ]]; then
+    _remove_args=(--ignore-errors inconsistent)
+  fi
+
+  run_lcov --remove "${_coverage_file}" '${ASCEND_PARENT_PATH}/*'\
+                                      '/usr/include/*'          \
+                                      '*/third_party/*' \
+                                      '*/opensource/*' \
+                                      '*/common/*'    \
+                                      '*/ops-nn-dev/tests/*'  \
+                                      '*/ops-nn-dev/*/*/tests/*' -o "${_filtered_file}" "${_remove_args[@]}"
 }
 
 # generate html report
