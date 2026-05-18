@@ -223,7 +223,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ParseTili
 
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Init(
-    GM_ADDR gradInput, GM_ADDR y, TPipe& pipeIn, const AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35& tilingData)
+    GM_ADDR input_grad, GM_ADDR output_grad, TPipe& pipeIn, const AdaptiveAvgPool2dNCHWGradSmallKernelTilingDataV35& tilingData)
 {
     ParseTilingData(tilingData);
 
