@@ -40,6 +40,7 @@ TILING_DATA_FIELD_DEF(int64_t, ySize);             // 输出y的数据量大小
 TILING_DATA_FIELD_DEF(int64_t, gatherSize);        // 输入x的0轴大小
 TILING_DATA_FIELD_DEF(int64_t, innerSize);         // 输入x的尾轴大小
 TILING_DATA_FIELD_DEF(int64_t, indicesDim1Size);   // 输入indices的尾轴大小
+TILING_DATA_FIELD_DEF(int64_t, indicesTotalSize);   // 输入indices的总大小
 TILING_DATA_FIELD_DEF(int64_t, xDim0Stride);       // 输入x第0维stride
 TILING_DATA_FIELD_DEF(int64_t, xDim1Stride);       // 输入x第1维stride
 TILING_DATA_FIELD_DEF(int64_t, indicesDim0Stride); // 输入indices第0维stride
@@ -102,6 +103,8 @@ private:
 
 private:
     int64_t ySize_ = 1;
+    int64_t indicesTotalSize_ = 0;
+    // int64_t indicesDim0Size_ = 0;
     int64_t indicesDim1Size_ = 0;
     int64_t gatherSize_ = 0;
     int64_t innerSize_ = 0;
