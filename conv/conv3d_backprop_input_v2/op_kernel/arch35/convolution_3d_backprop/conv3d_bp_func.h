@@ -758,13 +758,14 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
     // bias 需计算singlecoreM部分
     int32_t computeBiasTimes = (self->ctx.tiling_->singleCoreM - 1) / self->ctx.tiling_->baseM;
     self->ctx.computeBiasOnce_ = false;
+    bool hasBias = self->ctx.hasBias_;
     for (uint32_t kIdx = self->ctx.curCoutStartIdx_; kIdx < self->ctx.tiling_->coutG; kIdx += self->ctx.kSegment_) {
         self->ctx.curCoutStartIdx_ = kIdx;
         UpdateSplitKTail<Intf>(self, kIdx);
         // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
         enAtomic = (kIdx == 0) ? 0 : 1;
         uint32_t iterCnt = 0;
-        while (self->template Iterate<sync>()) {
+        while (self->template Iterate<sync>(false, hasBias)) {
             self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
             self->template GetTensorC<sync>(output, enAtomic);
             if (computeBiasTimes > 0) {
@@ -1051,7 +1052,8 @@ struct IterateAll {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf *self, const GlobalTensor<typename Intf::DstT> &output, uint8_t enAtomic, bool fullLoadBiasFlag_, bool freeBiasFlag_)
     {
-        if (self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad) {
+        bool hasBias = self->ctx.hasBias_;
+        if (hasBias && self->ctx.tiling_->isBiasFullLoad) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
                     self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
@@ -1067,7 +1069,7 @@ struct IterateAll {
             if (self->ctx.enableSplitK_) {
                 CalcSplitK_<Intf, sync>(self, enAtomic, output);
             } else {
-                while (self->template Iterate<sync>(hasBias = hasBias)) {
+                while (self->template Iterate<sync>(false, hasBias)) {
                     self->template VecPreProcess<sync>(output, enAtomic);
                     self->template GetTensorC<sync>(output, enAtomic);
                     self->template VecPostProcess<sync>(output, enAtomic);
