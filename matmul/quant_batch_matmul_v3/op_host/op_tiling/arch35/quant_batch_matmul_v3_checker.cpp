@@ -92,32 +92,28 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
         LogicXOR(inputParams_.aDtype == ge::DT_INT4, inputParams_.bDtype == ge::DT_INT4),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            (std::string("x1=") + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) + ", x2=" +
-             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype)).c_str(),
+            DtypesToString(inputParams_.aDtype, inputParams_.bDtype),
             "When one input dtype is INT4, the other input dtype must also be INT4."),
         return false);
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_INT8, inputParams_.bDtype == ge::DT_INT8),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            (std::string("x1=") + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) + ", x2=" +
-             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype)).c_str(),
+            DtypesToString(inputParams_.aDtype, inputParams_.bDtype),
             "When one input dtype is INT8, the other input dtype must also be INT8."),
         return false);
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_HIFLOAT8, inputParams_.bDtype == ge::DT_HIFLOAT8),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            (std::string("x1=") + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) + ", x2=" +
-             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype)).c_str(),
+            DtypesToString(inputParams_.aDtype, inputParams_.bDtype),
             "When one input dtype is HIFLOAT8, the other input dtype must also be HIFLOAT8."),
         return false);
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_FLOAT4_E2M1, inputParams_.bDtype == ge::DT_FLOAT4_E2M1),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            (std::string("x1=") + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) + ", x2=" +
-             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype)).c_str(),
+            DtypesToString(inputParams_.aDtype, inputParams_.bDtype),
             "When one input dtype is FLOAT4, the other input dtype must also be FLOAT4."),
         return false);
     OP_TILING_CHECK(
@@ -125,8 +121,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
                  (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2)),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "x1, x2",
-            (std::string("x1=") + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) + ", x2=" +
-             ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype)).c_str(),
+            DtypesToString(inputParams_.aDtype, inputParams_.bDtype),
             "When one input dtype is FLOAT8, the other input dtype must also be FLOAT8."),
         return false);
     return true;
