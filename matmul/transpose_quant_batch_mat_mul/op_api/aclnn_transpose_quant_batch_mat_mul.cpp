@@ -237,13 +237,8 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
 
 static inline bool CheckNzStorageShape(const aclTensor* x2)
 {
-    op::Shape x2Shape = x2->GetViewShape();
     auto storageShape = x2->GetStorageShape();
     auto storageShapeDim = storageShape.GetDimNum();
-    if (x2Shape[1] == 1 || x2Shape[NUM_TWO] == 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1 when the format is nz.");
-        return false;
-    }
     OP_CHECK(
         storageShapeDim == EXPECTED_NZ_DIM,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Only support x2 storageShapeDim is 5, which are [%zu].", storageShapeDim),
