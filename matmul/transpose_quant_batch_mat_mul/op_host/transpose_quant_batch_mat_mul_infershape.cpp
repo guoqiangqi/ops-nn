@@ -127,12 +127,10 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
         CUBE_INNER_ERR_REPORT(nameOp, "[InferShape] Failed to transpose shape of x2"), return ge::GRAPH_FAILED);
 
     // Check x1 and x2 shape
-    CHECK(
-        (shapeX1Transposed.GetDimNum() != PERM_DIM_NUM) || (shapeX2Transposed.GetDimNum() != PERM_DIM_NUM),
-        CUBE_INNER_ERR_REPORT(
-            nameOp, "The dims of the two inputs should be 3, now x1 dims: %zu and x2 dims: %zu.", shapeX1Transposed.GetDimNum(),
-            shapeX2Transposed.GetDimNum()),
-        return ge::GRAPH_FAILED);
+    CHECK((shapeX1Transposed.GetDimNum() != PERM_DIM_NUM) || (shapeX2Transposed.GetDimNum() != PERM_DIM_NUM),
+          CUBE_INNER_ERR_REPORT(nameOp, "The dims of the two inputs should be 3, now x1 dims: %zu and x2 dims: %zu.",
+                                shapeX1Transposed.GetDimNum(), shapeX2Transposed.GetDimNum()),
+          return ge::GRAPH_FAILED);
     // check x1 and x2 k-axis
     CHECK(
         shapeX1Transposed.GetDim(DIM_2) != shapeX2Transposed.GetDim(DIM_1),
