@@ -44,7 +44,7 @@ using namespace MaxPool3DGradWithArgmax;
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
 using namespace MaxPool3DGradWithArgmaxOp;
-template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0>
+template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CHANNEL_LAST = 0, uint64_t IS_CHECK_RANGE = 0, uint64_t IS_FULL = 0>
 __global__ __aicore__ void max_pool3d_grad_with_argmax(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
