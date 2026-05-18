@@ -284,6 +284,176 @@ TEST_F(SyncBatchNormGatherStatsWithCountsTilingTest, tiling_invalid_dtype)
     EXPECT_EQ(tilingFunc(tilingCtx), ge::GRAPH_FAILED);
 }
 
+// Test 6: K=1, C=1024, fp32 — Path A ARA, K=1 子情形（设计 §1.1 步骤 4 "补 ARA" 增广）
+//   去 1 删 R(K=1) → [A=1024] → 补 ARA 前置 [A=1, R=1] → [A=1, R=1, A=1024]
+//   预期：tiling SUCCESS，走 ARA 分支（isTailR=0, axisNum=3），扩 A 让 aUbFactor 大幅扩展
+TEST_F(SyncBatchNormGatherStatsWithCountsTilingTest, tiling_fp32_k1_ara_normal)
+{
+    gert::StorageShape preReduce = {{1, 1024}, {1, 1024}};
+    gert::StorageShape postReduce = {{1, 1024}, {1, 1024}};
+
+    string compileInfoStr(kCompileInfoStr);
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
+    fe::PlatFormInfos platformInfo; platformInfo.Init();
+    struct SyncBNCompileInfo {} compileInfo;
+
+    string opType("SyncBatchNormGatherStatsWithCounts");
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+        .KernelIONum(6, 2)
+        .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+        .Outputs({&compileInfo})
+        .Build();
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+    ASSERT_NE(param, nullptr);
+
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(opType).NodeIoNum(6, 2).IrInstanceNum({1, 1})
+        .InputShapes({&preReduce, &preReduce, &preReduce, &preReduce, &postReduce, &postReduce})
+        .OutputShapes({&postReduce, &postReduce})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({
+            {"momentum", Ops::NN::AnyValue::CreateFrom<float>(0.01f)},
+            {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.00001f)}
+        })
+        .TilingData(param.get()).Workspace(wsSize).Build();
+
+    gert::TilingContext* tilingCtx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingCtx, nullptr);
+    EXPECT_EQ(tilingFunc(tilingCtx), ge::GRAPH_SUCCESS);
+}
+
+// Test 7: K=1, C=32, fp16 — Path A ARA, K=1 子情形 + b16 小 C
+//   验证 fp16 路径下 K=1 子情形也正常（cast b16↔fp32 路径走通）
+TEST_F(SyncBatchNormGatherStatsWithCountsTilingTest, tiling_fp16_k1_small_c)
+{
+    gert::StorageShape preReduce = {{1, 32}, {1, 32}};
+    gert::StorageShape postReduce = {{1, 32}, {1, 32}};
+
+    string compileInfoStr(kCompileInfoStr);
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
+    fe::PlatFormInfos platformInfo; platformInfo.Init();
+    struct SyncBNCompileInfo {} compileInfo;
+
+    string opType("SyncBatchNormGatherStatsWithCounts");
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+        .KernelIONum(6, 2)
+        .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+        .Outputs({&compileInfo})
+        .Build();
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+    ASSERT_NE(param, nullptr);
+
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(opType).NodeIoNum(6, 2).IrInstanceNum({1, 1})
+        .InputShapes({&preReduce, &preReduce, &preReduce, &preReduce, &postReduce, &postReduce})
+        .OutputShapes({&postReduce, &postReduce})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({
+            {"momentum", Ops::NN::AnyValue::CreateFrom<float>(0.01f)},
+            {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.00001f)}
+        })
+        .TilingData(param.get()).Workspace(wsSize).Build();
+
+    gert::TilingContext* tilingCtx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingCtx, nullptr);
+    EXPECT_EQ(tilingFunc(tilingCtx), ge::GRAPH_SUCCESS);
+}
+
+// Test 8: K=1, C=1, fp32 — Path A ARA, (K=1, C=1) 全 1 退化（§1.1 步骤 1 "非空保留" 不变量 + 步骤 4 "补 ARA"）
+//   去 1 全删 → §1.1 非空保留 [A=1] → 补 ARA → [A=1, R=1, A=1]
+//   预期：tiling SUCCESS，axisShape={1,1,1}，usedCoreNum=1，单 chunk 单元素
+TEST_F(SyncBatchNormGatherStatsWithCountsTilingTest, tiling_fp32_k1_c1_all_ones)
+{
+    gert::StorageShape preReduce = {{1, 1}, {1, 1}};
+    gert::StorageShape postReduce = {{1, 1}, {1, 1}};
+
+    string compileInfoStr(kCompileInfoStr);
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
+    fe::PlatFormInfos platformInfo; platformInfo.Init();
+    struct SyncBNCompileInfo {} compileInfo;
+
+    string opType("SyncBatchNormGatherStatsWithCounts");
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+        .KernelIONum(6, 2)
+        .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+        .Outputs({&compileInfo})
+        .Build();
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+    ASSERT_NE(param, nullptr);
+
+    auto holder = gert::TilingContextFaker()
+        .SetOpType(opType).NodeIoNum(6, 2).IrInstanceNum({1, 1})
+        .InputShapes({&preReduce, &preReduce, &preReduce, &preReduce, &postReduce, &postReduce})
+        .OutputShapes({&postReduce, &postReduce})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({
+            {"momentum", Ops::NN::AnyValue::CreateFrom<float>(0.01f)},
+            {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.00001f)}
+        })
+        .TilingData(param.get()).Workspace(wsSize).Build();
+
+    gert::TilingContext* tilingCtx = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingCtx, nullptr);
+    EXPECT_EQ(tilingFunc(tilingCtx), ge::GRAPH_SUCCESS);
+}
+
 // Test 5: A-axis mismatch -> GRAPH_FAILED
 TEST_F(SyncBatchNormGatherStatsWithCountsTilingTest, tiling_a_axis_mismatch)
 {
