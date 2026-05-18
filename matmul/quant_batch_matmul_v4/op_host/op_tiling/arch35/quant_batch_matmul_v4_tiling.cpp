@@ -158,11 +158,20 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
             "only support MKN in range [1, %lu], get actual value[%lu, %lu, %lu]",
             MAX_SHAPE_DIM, inputParams_.mSize, inputParams_.kSize, inputParams_.nSize),
         return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.groupSize > inputParams_.kSize || inputParams_.groupSize % MIN_GROUP_SIZE != 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-            "Only support group size greater than %lu, less than K and align to %lu, get K[%lu] and group size[%lu]",
-            MIN_GROUP_SIZE, MIN_GROUP_SIZE, inputParams_.kSize, inputParams_.groupSize),
-        return ge::GRAPH_FAILED);
+    if (inputParams_.antiQuantType == QuantType::MX) {
+        OP_TILING_CHECK(inputParams_.groupSize % MIN_GROUP_SIZE != 0,
+            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                "Only support group size greater than %lu and align to %lu, get group size[%lu]",
+                MIN_GROUP_SIZE, MIN_GROUP_SIZE, inputParams_.groupSize),
+            return ge::GRAPH_FAILED);
+    } else {
+        OP_TILING_CHECK(inputParams_.groupSize > inputParams_.kSize || inputParams_.groupSize % MIN_GROUP_SIZE != 0,
+            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                "Only support group size greater than %lu, less than K and align to %lu, get K[%lu] and group size[%lu]",
+                MIN_GROUP_SIZE, MIN_GROUP_SIZE, inputParams_.kSize, inputParams_.groupSize),
+            return ge::GRAPH_FAILED);
+    }
+
     OP_TILING_CHECK(inputParams_.supportL0c2Out && !inputParams_.supportL12BtBf16 &&
                         inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
                         (inputParams_.bDtype != ge::DT_INT8 || inputParams_.antiQuantType != QuantType::PER_CHANNEL ||

@@ -42,6 +42,7 @@ constexpr double BYTE_BITS = 8;
 constexpr int64_t BITS_16 = 16;
 constexpr int64_t BITS_4 = 4;
 constexpr int64_t BLOCK_CUBE = 16;
+constexpr int64_t ONE_BLOCK_SIZE = 32;
 constexpr int64_t BUFF_NUM_1 = 1;
 constexpr int64_t BUFF_NUM_2 = 2;
 constexpr int64_t BUFF_NUM_3 = 3;
