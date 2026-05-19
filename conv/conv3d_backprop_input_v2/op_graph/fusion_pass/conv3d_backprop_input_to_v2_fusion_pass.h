@@ -11,23 +11,40 @@
 #ifndef CONV3D_BACKPROP_INPUT_TO_V2_FUSION_PASS_H
 #define CONV3D_BACKPROP_INPUT_TO_V2_FUSION_PASS_H
 
+#include <map>
 #include <memory>
 #include <vector>
-#include <map>
 #include <string>
 
-#include "ge/fusion/pass/pattern_fusion_pass.h"
-#include "platform/platform_info.h"
+#include "ge/fusion/pass/decompose_pass.h"
 #include "ge/es_tensor_holder.h"
 #include "ge/es_graph_builder.h"
+#include "platform/platform_info.h"
+#include "platform/soc_spec.h"
 
 namespace ops {
+namespace Conv3DBackpropInputToV2 {
 
-static const std::string kPassName = "Conv3DBackpropInputToV2FusionPass";
-static const std::string kConv3DBackpropInput = "Conv3DBackpropInput";
-static const std::string kConv3DBackpropInputV2 = "Conv3DBackpropInputV2";
+using ge::AscendString;
+using ge::DataType;
+using ge::Format;
+using ge::GNode;
+using ge::Shape;
+using ge::TensorDesc;
 
-// Input indices for Conv3DBackpropInput
+// Supported SOC list - only Ascend950 is supported
+const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
+    {"Ascend950", NpuArch::DAV_3510}
+};
+
+// Supported dtype combinations
+const std::vector<std::vector<DataType>> CONV_BP_INPUT_SUPPORT_DTYPES = {
+    {DataType::DT_BF16, DataType::DT_BF16, DataType::DT_BF16},
+    {DataType::DT_FLOAT16, DataType::DT_FLOAT16, DataType::DT_FLOAT16},
+    {DataType::DT_FLOAT, DataType::DT_FLOAT, DataType::DT_FLOAT}
+};
+
+// Input indices
 constexpr int32_t INPUT_SIZE_INDEX = 0;
 constexpr int32_t FILTER_INDEX = 1;
 constexpr int32_t OUT_BACKPROP_INDEX = 2;
@@ -40,11 +57,12 @@ constexpr int32_t CONV3D_DIM_LENGTH = 5;
 
 // Dimension indices for NDHWC format
 constexpr int64_t N_DIM_NDHWC_INDEX = 0;
+constexpr int64_t D_DIM_NDHWC_INDEX = 1;
 constexpr int64_t H_DIM_NDHWC_INDEX = 2;
 constexpr int64_t W_DIM_NDHWC_INDEX = 3;
 constexpr int64_t C_DIM_NDHWC_INDEX = 4;
 
-// PrecisionMode
+// Precision mode for HF32
 constexpr int64_t HF32_PRECISION_MODE_INT = 0x40;
 
 // Transpose perm vectors
@@ -55,8 +73,8 @@ const std::vector<int32_t> DEDY_TRANSPOSE_PERM = {0, 4, 1, 2, 3};
 // NCDHW -> NDHWC
 const std::vector<int32_t> OUTPUT_TRANSPOSE_PERM = {0, 2, 3, 4, 1};
 
-// Shape whitelists
-const std::vector<std::vector<int64_t>> kOutputShapeWhitelist = {
+// Shape whitelists for transpose optimization
+const std::vector<std::vector<int64_t>> OUTPUT_SHAPE_WHITELIST = {
     {256, 1, 8, 8, 512},
     {256, 1, 32, 32, 128},
     {256, 1, 8, 8, 1024},
@@ -70,7 +88,7 @@ const std::vector<std::vector<int64_t>> kOutputShapeWhitelist = {
     {64, 1, 64, 64, 32}
 };
 
-const std::vector<std::vector<int64_t>> kFilterShapeWhitelist = {
+const std::vector<std::vector<int64_t>> FILTER_SHAPE_WHITELIST = {
     {1, 4, 4, 512, 1037},
     {1, 4, 4, 128, 269},
     {1, 4, 4, 1024, 1037},
@@ -84,7 +102,7 @@ const std::vector<std::vector<int64_t>> kFilterShapeWhitelist = {
     {1, 5, 5, 32, 128}
 };
 
-const std::vector<std::vector<int64_t>> kDedyShapeWhitelist = {
+const std::vector<std::vector<int64_t>> DEDY_SHAPE_WHITELIST = {
     {256, 1, 4, 4, 1037},
     {256, 1, 16, 16, 269},
     {256, 1, 4, 4, 1037},
@@ -98,42 +116,40 @@ const std::vector<std::vector<int64_t>> kDedyShapeWhitelist = {
     {64, 1, 32, 32, 128}
 };
 
-// Supported dtype map
-const std::map<ge::DataType, std::string> Conv3ddx_Input_Dtype_Map = {
-    {ge::DT_BF16, "bfloat16"},
-    {ge::DT_FLOAT16, "float16"},
-    {ge::DT_FLOAT, "float32"}
-};
+// Conv3DBackpropInput OpType
+const AscendString CONV3D_BACKPROP_INPUT = "Conv3DBackpropInput";
+} // namespace Conv3DBackpropInputToV2
 
-class __attribute__((visibility("default"))) Conv3DBackpropInputToV2FusionPass : public ge::fusion::PatternFusionPass {
+class __attribute__((visibility("default"))) Conv3DBackpropInputToV2FusionPass : public ge::fusion::DecomposePass {
+public:
+    explicit Conv3DBackpropInputToV2FusionPass(const std::vector<ge::AscendString> &opTypes)
+        : DecomposePass(opTypes) {}
+
 protected:
-    std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
-    bool MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
-    ge::fusion::GraphUniqPtr Replacement(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
+    bool MeetRequirements(const ge::GNode &convBpInputNode) override;
+    ge::fusion::GraphUniqPtr Replacement(const ge::GNode &convBpInputNode) override;
 
 private:
-    bool CheckPlatformSupport();
-    bool CheckDtypeSupport(const ge::GNode& node);
-    bool CheckTransposeNeeded(const ge::GNode& node);
-    bool CheckShapeWhitelist(const std::vector<int64_t>& outputShape,
-                             const std::vector<int64_t>& filterShape,
-                             const std::vector<int64_t>& dedyShape);
+    bool CheckTransposeNeeded(const ge::GNode &node);
+    bool CheckShapeWhitelist(const std::vector<int64_t> &outputShape,
+                              const std::vector<int64_t> &filterShape,
+                              const std::vector<int64_t> &dedyShape);
     
-    bool GetNodeAttrs(const ge::GNode& node,
-                      std::vector<int64_t>& strides,
-                      std::vector<int64_t>& pads,
-                      std::vector<int64_t>& dilations,
-                      int64_t& groups,
-                      std::string& dataFormat,
-                      int64_t& opImplModeEnum);
+    bool GetNodeAttrs(const ge::GNode &node,
+                      std::vector<int64_t> &strides,
+                      std::vector<int64_t> &pads,
+                      std::vector<int64_t> &dilations,
+                      int64_t &groups,
+                      std::string &dataFormat,
+                      int64_t &opImplModeEnum);
 
-    // Helper function to create Transpose node
-    ge::es::EsTensorHolder CreateTransposeNode(ge::es::EsGraphBuilder& builder,
-                                               const ge::es::EsTensorHolder& input,
-                                               const std::vector<int32_t>& perm,
-                                               const std::string& nodeName);
+ge::es::EsTensorHolder CreateTransposeNode(ge::es::EsGraphBuilder &builder,
+                                                const ge::es::EsTensorHolder &input,
+                                                const std::vector<int32_t> &perm,
+                                                const std::string &nodeName);
 
     bool isDynamic = false;
+    NpuArch npuArch = NpuArch::DAV_RESV;
 };
 
 } // namespace ops

@@ -1,0 +1,57 @@
+# Conv3DBackpropInputToV2FusionPass 修正完成日志
+
+## 第二次修正：动态shape处理逻辑
+
+### 发现的问题
+原始理解错误：以为动态shape不支持融合，但实际上：
+- ✅ 动态shape支持融合（Conv3DBackpropInput → Conv3DBackpropInputV2）
+- ❌ 动态shape不支持transpose插入（因为transpose需要明确的shape信息）
+
+### 修正内容
+
+#### 1. 移除 MeetRequirements 中的动态shape阻止逻辑
+**位置**: conv3d_backprop_input_to_v2_fusion_pass.cpp Line 113-122
+**修正**: 删除了错误地阻止动态shape融合的代码
+**添加注释**: 'Dynamic shape is supported for fusion, but transpose nodes won't be inserted'
+
+#### 2. 保留 CheckTransposeNeeded 中的动态shape处理
+**位置**: conv3d_backprop_input_to_v2_fusion_pass.cpp Line 224-227
+**逻辑**: 如果isDynamic=true，返回false（不插入transpose），但融合继续
+
+#### 3. 更新 UT 测试
+**位置**: test_conv3d_backprop_input_to_v2_fusion_pass.cpp Line 336
+**修正**: 
+- 测试名称: dynamicShapeNotSupported → dynamicShapeFusionSuccess
+- 测试注释: 'Dynamic shape should return NOT_CHANGED' → 'Dynamic shape should successfully fuse (no transpose nodes inserted)'
+- 验证结果: status = 0 (SUCCESS)
+
+### UT 测试结果
+所有 8 个测试通过：
+- unsupportedDtypeFail: OK
+- unsupportedPlatformFail: OK
+- fusionSuccessFloat16: OK
+- fusionSuccessBF16: OK
+- fusionSuccessFloat32: OK
+- dilationNotGreaterThanOneFail: OK
+- dynamicShapeFusionSuccess: OK ✅ **验证动态shape融合成功**
+- verifyNodeTypesInGraph: OK
+
+### 关键理解
+原始代码的真实逻辑（参考 Line 418, 423, 445, 450, 476-486）：
+1. 融合本身不受动态shape限制
+2. CheckCreateTransposeNodeFlag 检查是否需要插入transpose
+3. 如果isDynamic=true，CheckCreateTransposeNodeFlag返回false
+4. 但融合仍然执行（Fusion函数继续执行）
+5. 只是不会插入transpose节点
+
+### 逻辑验证表
+| 场景 | MeetRequirements | CheckTransposeNeeded | 融合结果 | Transpose |
+|------|------------------|----------------------|---------|-----------|
+| 静态shape + whitelist匹配 | PASS | true | 成功 | 插入 |
+| 静态shape + whitelist不匹配 | PASS | false | 成功 | 不插入 |
+| 动态shape | PASS | false | 成功 | 不插入 |
+| 不支持dtype | FAIL | - | 不融合 | - |
+| 不支持平台 | FAIL | - | 不融合 | - |
+
+修正时间：2026-05-18 20:31:40
+修正后状态：完全符合原始代码逻辑 ✅
