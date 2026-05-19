@@ -58,7 +58,8 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         Index::KernelIndex<inputComputeType, Index::IndexPutAssign<inputComputeType>, DTYPE_INDICES, indexOffsetType> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
         op.Process();
-    } else if constexpr (!IS_NOCON && !IS_SIMD && IS_ACCUMULATE) {
+    } else if constexpr (!IS_NOCON && !IS_SIMD && IS_ACCUMULATE &&
+        !std::is_same<DTYPE_X, int8_t>::value && !std::is_same<DTYPE_X, uint8_t>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
             "FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexSimtTilingData);
