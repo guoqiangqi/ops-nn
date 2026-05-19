@@ -65,6 +65,7 @@ ${op_name}                              # 替换为实际算子名的小写下�
 │   ├── ${op_name}_infershape.cpp       # InferShape实现，实现算子形状推导，在运行时推导输出shape
 │   └── ${op_name}_tiling.cpp           # Tiling实现，将张量划分为多个小块，区分数据类型进行并行计算
 ├── op_kernel                           # Device侧Kernel实现
+│   ├── CMakeLists.txt                  # Kernel编译配置，定义各平台的编译选项
 │   ├── ${op_name}_tiling_key.h         # Tilingkey文件，定义Tiling策略的Key，标识不同的划分方式
 │   ├── ${op_name}_tiling_data.h        # Tilingdata文件，存储Tiling策略相关的配置数据，如块大小、并行度
 │   ├── ${op_name}.cpp                  # Kernel入口文件，包含主函数和调度逻辑
@@ -73,6 +74,8 @@ ${op_name}                              # 替换为实际算子名的小写下�
 │   └── ut                              # tiling/kernel/aclnn UT实现
 └── CMakeLists.txt                      # 算子cmakelist入口
 ```
+
+> **说明**：kernel编译配置在`op_kernel/CMakeLists.txt`中统一配置各平台的编译选项（如`simplified_key_mode`、`auto_sync`、`impl_mode`等）。Ascend950 PR/DT平台的kernel入口文件建议放在`arch35/`目录下。
 
 若`${op_class}`为全新算子分类需额外在`CMakeLists.txt`中添加`add_subdirectory(${op_class})`，否则无法正常编译。
 
@@ -256,12 +259,15 @@ graph LR
 Kernel一共需要两个交付件：```${op_name}.cpp``` ```${op_name}.h```
 > 说明：
 >
-> 1. `${op_name}.cpp`为kernel的入口函数只能放在`${op_name}/op_kernel`目录下；
+> 1. `${op_name}.cpp`为kernel的入口文件，放在`${op_name}/op_kernel`目录下（通用平台）或`${op_name}/op_kernel/archxx`目录下（特定平台）；
 > 2. `${op_name}.h`文件可以按照不同SoC或模板放在对应目录下，例如：`${op_name}/op_kernel/arch32`、`${op_name}/op_kernel/arch35`或`${op_name}/op_kernel/impl`等目录下；
 
 **交付件1：${op_name}.cpp**
 
 Kernel入口文件，包含主函数和调度逻辑。
+
+- 通用平台（如ascend910b、ascend910_93等）：放在`${op_name}/op_kernel/${op_name}.cpp`
+- 特定平台（如Ascend950 PR/DT）：推荐放在`${op_name}/op_kernel/archxx/${op_name}.cpp`
 
 如需查看详细实现，请参考[add_example.cpp](../../../examples/add_example/op_kernel/add_example.cpp)。
 
@@ -375,7 +381,13 @@ __aicore__ inline void AddExample<T>::Process()
 
 通常算子开发和编译完成后，会自动生成aclnn接口（一套基于C 的API），可直接在应用程序中调用aclnn接口实现调用算子。
 
-为实现该调用方式，需提前生成算子对应的二进制包，增加二进制编译json文件，以`AddExample`算子为例：
+为实现该调用方式，需提前生成算子对应的二进制包，有两种配置方式，以`AddExample`算子为例：
+
+**方式1：在`op_kernel/CMakeLists.txt`中配置（推荐）**
+
+在算子目录下的`op_kernel/CMakeLists.txt`文件中配置各平台的编译选项，参考[add_example/op_kernel/CMakeLists.txt](../../../examples/add_example/op_kernel/CMakeLists.txt)。
+
+**方式2：在ascendc_config.json中配置（废弃）**
 
 在`scripts/kernel/binary_config`目录[ascendc_config.json](../../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下，输入实际name和compute_units即可。
 
