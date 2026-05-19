@@ -56,8 +56,8 @@ private:
     uint64_t GetDepthB1AfullLoad(uint64_t leftSize) const;
     uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize) const;
 
-    QuantBatchMatmulInfo inputParams_;
-    QuantBatchMatmulV3CompileInfo compileInfo_;
+    const QuantBatchMatmulInfo& inputParams_;
+    const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t baseM_ = 0UL;
     uint64_t baseN_ = 0UL;
     uint64_t baseK_ = 0UL;
