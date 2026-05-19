@@ -152,7 +152,7 @@ public:
                 return ge::GRAPH_FAILED;
             }
         }
-        auto tilingTemplateRegistryMap = GetTilingTemplates(opType, arch);
+        const auto& tilingTemplateRegistryMap = GetTilingTemplates(opType, arch);
         for (auto priorityId : priorities) {
             auto tilingCaseIter = tilingTemplateRegistryMap.find(priorityId);
             if (tilingCaseIter != tilingTemplateRegistryMap.end()) {

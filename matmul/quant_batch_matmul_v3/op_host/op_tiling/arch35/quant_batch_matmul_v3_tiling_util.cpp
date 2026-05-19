@@ -15,8 +15,6 @@
 #include "quant_batch_matmul_v3_tiling_util.h"
 
 #include <map>
-#include <new>
-
 #include "error_util.h"
 #include "quant_batch_matmul_v3_checker.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
@@ -32,12 +30,8 @@ using CheckShapeFunc = bool (*)(
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
 {
-    auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
-    OP_TILING_CHECK(
-        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmV3Checker."),
-        return false);
-    bool res = qmmV3Checker->CheckDtype();
-    delete qmmV3Checker;
+    Checker qmmV3Checker(context, inputParams);
+    bool res = qmmV3Checker.CheckDtype();
     OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams.opName, "CheckDtype failed."), return false);
     return true;
 }
@@ -48,12 +42,8 @@ bool CheckShapeWithChecker(
     const std::vector<gert::Shape *>& mandatoryShape, const gert::StorageShape *biasShape,
     const gert::StorageShape *pertokenShape, const std::vector<int64_t>& dimValueOfMKN)
 {
-    auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
-    OP_TILING_CHECK(
-        qmmV3Checker == nullptr, CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to instantiate qmmV3Checker."),
-        return false);
-    bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
-    delete qmmV3Checker;
+    Checker qmmV3Checker(context, inputParams);
+    bool res = qmmV3Checker.CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
     OP_TILING_CHECK(!res, CUBE_INNER_ERR_REPORT(inputParams.opName, "CheckShape failed."), return false);
     return true;
 }

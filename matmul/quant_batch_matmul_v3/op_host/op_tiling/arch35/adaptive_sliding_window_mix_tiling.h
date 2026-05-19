@@ -27,6 +27,7 @@ public:
 protected:
     bool IsCapable() override;
     bool CheckCoreNum() const override;
+    ge::graphStatus GetWorkspaceSize() override;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
@@ -34,6 +35,7 @@ protected:
 
 private:
     void UpdateAFullLoadStatus();
+    bool isSupportS4S4_ = false;
 };
 
 } // namespace optiling

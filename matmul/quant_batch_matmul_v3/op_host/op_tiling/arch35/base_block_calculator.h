@@ -68,8 +68,8 @@ private:
         uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum, uint64_t baseKAlignNum) const;
     bool IsMxBackwardTrans() const;
 
-    QuantBatchMatmulInfo inputParams_;
-    QuantBatchMatmulV3CompileInfo compileInfo_;
+    const QuantBatchMatmulInfo& inputParams_;
+    const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
     BaseBlockRes baseBlockRes_;
 };
